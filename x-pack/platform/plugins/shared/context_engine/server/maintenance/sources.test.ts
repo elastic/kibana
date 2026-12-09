@@ -6,7 +6,7 @@
  */
 
 import type { DreamedKi } from '../dreaming/dreamed_ki';
-import { citedMemoryKiIds, sourceVerdictOf } from './sources';
+import { citedReadableMemoryIds, sourceVerdictOf } from './sources';
 
 const derivedFrom = (...uris: string[]) =>
   uris.map((uri) => ({ uri, relation: 'derived_from' as const }));
@@ -29,11 +29,13 @@ const memory = (id: string, deleted = false): [string, DreamedKi] => [
   },
 ];
 
-describe('citedMemoryKiIds', () => {
-  it('lists the memory KIs, leaving out trace rounds', () => {
+describe('citedReadableMemoryIds', () => {
+  it('lists the memory KIs and session memories, leaving out session turns', () => {
     expect(
-      citedMemoryKiIds(fact({ references: derivedFrom('ki://m-1', 'session://abc') }))
-    ).toEqual(['m-1']);
+      citedReadableMemoryIds(
+        fact({ references: derivedFrom('ki://m-1', 'session-memory://sm-1', 'session://abc/t-1') })
+      )
+    ).toEqual(['m-1', 'session-memory:sm-1']);
   });
 });
 
@@ -104,6 +106,55 @@ describe('sourceVerdictOf', () => {
       verdict: 'rewrite',
       lostIds: ['m-1'],
       remainingIds: [],
+    });
+  });
+
+  describe('from session memories', () => {
+    const fromSessionMemories = fact({
+      references: derivedFrom('session-memory://sm-1', 'session-memory://sm-2'),
+    });
+
+    it('tombstones an item whose session memories were all forgotten', () => {
+      expect(
+        sourceVerdictOf(
+          fromSessionMemories,
+          new Map([memory('session-memory:sm-1', true), memory('session-memory:sm-2', true)])
+        )
+      ).toEqual({ verdict: 'tombstone', reason: 'Every memory it came from was deleted.' });
+    });
+
+    it('rewrites an item from the session memories that remain', () => {
+      expect(
+        sourceVerdictOf(
+          fromSessionMemories,
+          new Map([memory('session-memory:sm-1', true), memory('session-memory:sm-2')])
+        )
+      ).toEqual({
+        verdict: 'rewrite',
+        lostIds: ['session-memory:sm-1'],
+        remainingIds: ['session-memory:sm-2'],
+      });
+    });
+
+    it('leaves for review an item that lost a session memory while another aged out', () => {
+      expect(
+        sourceVerdictOf(fromSessionMemories, new Map([memory('session-memory:sm-1', true)]))
+      ).toEqual({
+        verdict: 'needs_review',
+        reason: expect.stringContaining('1 more aged out'),
+      });
+    });
+
+    it('still counts a session turn as present, and leaves such an item for review', () => {
+      const withTurn = fact({
+        references: derivedFrom('session-memory://sm-1', 'session://abc/t-1'),
+      });
+
+      expect(sourceVerdictOf(withTurn, new Map([memory('session-memory:sm-1', true)]))).toEqual({
+        verdict: 'needs_review',
+        reason:
+          '1 of the memories it came from were deleted, and it also came from agent conversations, which maintenance cannot read.',
+      });
     });
   });
 
