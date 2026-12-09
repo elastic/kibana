@@ -66,12 +66,19 @@ export const useEntitySparklines = ({
       if (entities.length === 0 || !range) {
         return NO_SERIES;
       }
-      const { timeseries } = await inventoryApi.getEntityDetails(
-        entityType,
-        { ...range, entities },
-        { signal }
-      );
-      return timeseries;
+      try {
+        const { timeseries } = await inventoryApi.getEntityDetails(
+          entityType,
+          { ...range, entities },
+          { signal }
+        );
+        return timeseries;
+      } catch (error) {
+        if (signal.aborted) {
+          return NO_SERIES;
+        }
+        throw error;
+      }
     },
     [inventoryApi, entityType, entities, dateRange],
     {

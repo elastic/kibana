@@ -258,6 +258,22 @@ describe('useEntitySparklines', () => {
     expect(services.notifications.toasts.addError).toHaveBeenCalledTimes(1);
   });
 
+  it('does not show an error toast when unmounted while the request is in flight', async () => {
+    const inventoryApi = createClientMock();
+    inventoryApi.getEntityDetails.mockImplementationOnce(
+      (_type, _request, { signal } = {}) =>
+        new Promise<DetailsResponse>((_, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('The operation was aborted')));
+        })
+    );
+    const { unmount, services } = renderUseEntitySparklines(inventoryApi);
+
+    unmount();
+    await flushRequests();
+
+    expect(services.notifications.toasts.addError).not.toHaveBeenCalled();
+  });
+
   it('skips a row without an entity id', () => {
     const inventoryApi = createClientMock();
     const visibleRows = [{ ...PAGE_1[0], 'entity.id': null }, PAGE_1[1]];
