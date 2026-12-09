@@ -38,7 +38,7 @@ mapped_pages:
 | [discover](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/discover/README.md) | Discover is Kibana's data exploration application: a dynamic chart area above a document table with rich content, for querying and exploring Elasticsearch data. It runs in two query modes, classic (data view with KQL/Lucene) and ES\|QL. It also ships the saved search embeddable that renders Discover sessions on dashboards. |
 | [discoverShared](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/discover_shared/README.md) | A stateful layer to register shared features and provide an access point to discover without a direct dependency. |
 | [embeddable](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/embeddable/README.md) | Embeddables require registration in both server and public. |
-| [esql](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/esql/README.md) | The editor accepts the following properties: |
+| [esql](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/esql/README.md) | Plugin id esql. It wires the ES\|QL editor into Kibana and serves the backend the editor needs. |
 | [esqlDataGrid](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/esql_datagrid/README.md) | Contains a Discover-like table specifically for ES\|QL queries: |
 | [esUiShared](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/es_ui_shared/README.md) | This plugin contains reusable code in the form of self-contained modules (or libraries). Each of these modules exports a set of functionality relevant to the domain of the module. |
 | [eventAnnotation](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/event_annotation/README.md) | The Event Annotation service contains expressions for event annotations |
@@ -101,7 +101,7 @@ mapped_pages:
 | [visTypeVislib](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/vis_types/vislib) | WARNING: Missing or empty README. |
 | [visTypeXy](https://github.com/elastic/kibana/blob/main/src/platform/plugins/private/vis_types/xy) | WARNING: Missing or empty README. |
 | [visualizationListing](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/visualization_listing/README.md) | This plugin contains the library listing page for visualizations. |
-| [visualizations](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/visualizations) | WARNING: Missing or empty README. |
+| [visualizations](https://github.com/elastic/kibana/blob/main/src/platform/plugins/shared/visualizations/README.md) | The Visualizations plugin registers the visualization saved object type, the legacy_vis embeddable, and the vis type registries that the individual vis_types plugins add to. |
 
 ## x-pack/plugins [_x_packplugins]
 
