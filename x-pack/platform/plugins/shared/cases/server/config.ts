@@ -123,6 +123,10 @@ export const ConfigSchema = schema.object({
   attachments: schema.object({
     enabled: schema.boolean({ defaultValue: true }),
   }),
+  // Write new observables to cases-observables instead of the case field. Reads use both stores.
+  observablesTypeWrites: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
+  }),
   chat: schema.object({
     enabled: schema.boolean({ defaultValue: true }),
   }),

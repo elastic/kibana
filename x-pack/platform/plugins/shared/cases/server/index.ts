@@ -5,25 +5,10 @@
  * 2.0.
  */
 
-import type { FeatureFlagDefinitions } from '@kbn/core-feature-flags-server';
 import type { PluginConfigDescriptor, PluginInitializerContext } from '@kbn/core/server';
-import { OBSERVABLES_TYPE_WRITES_FEATURE_FLAG } from '../common/constants';
 export { CasesClient } from './client';
 import type { ConfigType } from './config';
 import { ConfigSchema } from './config';
-
-export const featureFlags: FeatureFlagDefinitions = [
-  {
-    key: OBSERVABLES_TYPE_WRITES_FEATURE_FLAG,
-    name: 'Write case observables as separate saved objects',
-    tags: ['cases'],
-    variationType: 'boolean',
-    variations: [
-      { name: 'Disabled', value: false },
-      { name: 'Enabled', value: true },
-    ],
-  },
-];
 
 export const config: PluginConfigDescriptor<ConfigType> = {
   schema: ConfigSchema,
