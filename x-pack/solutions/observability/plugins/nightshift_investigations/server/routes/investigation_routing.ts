@@ -1,0 +1,110 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { notFound } from '@hapi/boom';
+import { z } from '@kbn/zod/v4';
+import type { InvestigationRoutingView } from '@kbn/agentic-investigations-plugin/common';
+import { MAX_NAME_LENGTH } from '../../common/ownership';
+import {
+  decideHandover,
+  getRoutingView,
+  setResponsibleTeam,
+  type RoutingDeps,
+} from '../ownership/investigation_routing';
+import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { manageSecurity, readSecurity, rethrow } from './ownership';
+
+/**
+ * Who an investigation goes to: the responsible and affected teams, the state of the alerted-on
+ * service's owner, and a person's answers (confirm the owner, choose a team, accept a hand-off).
+ */
+
+const idParam = z.object({ id: z.string().min(1).max(256) });
+
+const withDeps = async (
+  getRoutingDeps: (request: never) => Promise<RoutingDeps | undefined>,
+  request: unknown
+): Promise<RoutingDeps> => {
+  const deps = await getRoutingDeps(request as never);
+  if (!deps) {
+    throw notFound('Investigations are not available.');
+  }
+  return deps;
+};
+
+export const getInvestigationRoutingRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'GET /internal/nightshift/investigations/{id}/routing',
+  options: { access: 'internal', summary: 'Who an investigation goes to, and why' },
+  security: readSecurity,
+  params: z.object({ path: idParam }),
+  handler: async ({ request, params, getRoutingDeps }): Promise<InvestigationRoutingView> => {
+    try {
+      return await getRoutingView(await withDeps(getRoutingDeps, request), params.path.id);
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
+export const setResponsibleTeamRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/investigations/{id}/_responsible',
+  options: {
+    access: 'internal',
+    summary: 'Make a team responsible for an investigation',
+    description:
+      'With confirm_link, also confirms that the team owns the service (and so the team and the service). Other investigations are not re-routed.',
+  },
+  security: manageSecurity,
+  params: z.object({
+    path: idParam,
+    body: z.object({
+      team: z.string().min(1).max(200),
+      service: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+      confirm_link: z.boolean().optional(),
+    }),
+  }),
+  handler: async ({ request, params, getRoutingDeps }) => {
+    try {
+      await setResponsibleTeam(await withDeps(getRoutingDeps, request), params.path.id, {
+        team: params.body.team,
+        service: params.body.service,
+        confirmLink: params.body.confirm_link,
+      });
+      return { acknowledged: true };
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
+export const decideHandoverRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/investigations/{id}/_handover',
+  options: {
+    access: 'internal',
+    summary: 'Accept or decline the hand-off to the team that owns the cause',
+  },
+  security: manageSecurity,
+  params: z.object({ path: idParam, body: z.object({ accept: z.boolean() }) }),
+  handler: async ({ request, params, getRoutingDeps }) => {
+    try {
+      await decideHandover(
+        await withDeps(getRoutingDeps, request),
+        params.path.id,
+        params.body.accept
+      );
+      return { acknowledged: true };
+    } catch (error) {
+      return rethrow(error);
+    }
+  },
+});
+
+export const investigationRoutingRoutes = {
+  ...getInvestigationRoutingRoute,
+  ...setResponsibleTeamRoute,
+  ...decideHandoverRoute,
+};

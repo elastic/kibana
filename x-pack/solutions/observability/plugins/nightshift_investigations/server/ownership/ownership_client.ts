@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { OBSERVABILITY_NIGHTSHIFT_FALLBACK_TEAM } from '@kbn/management-settings-ids';
 import type { CoreStart, KibanaRequest, SavedObject } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
@@ -84,6 +85,7 @@ export interface OwnershipClientDeps {
   savedObjects?: CoreStart['savedObjects'];
   spaces?: SpacesPluginStart;
   security?: CoreStart['security'];
+  uiSettings?: CoreStart['uiSettings'];
 }
 
 /** Evidence text keeps its https links; a plain http one is dropped, as it is not safe to open. */
@@ -173,6 +175,14 @@ export interface OwnershipClient {
     inputs: ObservationInput[],
     options?: ObservationOptions
   ): Promise<ObservationResult[]>;
+
+  /**
+   * The space's fallback team (a slug): it takes an investigation whose alerted service has no
+   * confirmed owner. Undefined when none is set or the setting cannot be read.
+   */
+  getFallbackTeam(request: KibanaRequest): Promise<string | undefined>;
+  /** Who is calling, as a write records it: a person's name or an API key's name. */
+  whoAmI(request: KibanaRequest): string;
 }
 
 /** How long a read of the records is reused. Every list and page asks for them again and again. */
@@ -582,6 +592,23 @@ export const createOwnershipClient = ({
         }
         return toServiceRecord(state, name)!;
       }),
+
+    whoAmI: (request) => writer(request).by,
+
+    getFallbackTeam: async (request) => {
+      const { savedObjects, uiSettings } = getDeps();
+      if (!savedObjects || !uiSettings) {
+        return undefined;
+      }
+      try {
+        const value = await uiSettings
+          .asScopedToClient(savedObjects.getScopedClient(request))
+          .get<string>(OBSERVABILITY_NIGHTSHIFT_FALLBACK_TEAM);
+        return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+      } catch {
+        return undefined;
+      }
+    },
 
     observe: async (request, input, options = {}) =>
       update(request, (state, ctx) => observe(state, ctx, input), options),

@@ -507,7 +507,20 @@ export const setServiceOwner = (
       state.services = state.services.filter((s) => s !== standalone);
     }
   }
+  if (status === 'accepted') {
+    confirmOwnerTeam(state, ctx, team);
+  }
   return team;
+};
+
+/**
+ * Accepting an owner link confirms the rest of it: a suggested team that owns a service a person
+ * confirmed is a real team, so it is accepted too, by the same person at the same time.
+ */
+const confirmOwnerTeam = (state: OwnershipState, ctx: WriteContext, team: Team) => {
+  if (!isAccepted(team.status)) {
+    acceptTeam(state, ctx, team.slug);
+  }
 };
 
 /** Accepts a team's suggested ownership of a service. */
@@ -535,6 +548,7 @@ export const acceptServiceOwner = (
     }
   }
   record(team, ctx, `confirmed ${owned.name}`);
+  confirmOwnerTeam(state, ctx, team);
   return team;
 };
 

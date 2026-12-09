@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import {
   EuiBadge,
   EuiButtonIcon,
@@ -20,6 +20,12 @@ import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
+import { useOpenOwnershipObject } from './use_open_ownership_object';
+import {
+  InvestigationAffectedBlock,
+  InvestigationResponsibleBlock,
+  useInvestigationRouting,
+} from './responsible_blocks';
 import { investigationTeams } from '../../../../../common';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { useSetInvestigationTeam } from '../../../../investigations/hooks/use_investigations_api';
@@ -28,7 +34,6 @@ import { investigationQueryKeys } from '../../../../investigations/query_keys';
 import {
   getTeamProvider,
   useTeamList,
-  type OwnershipObjectRef,
   type TeamSummary,
 } from '../../../../investigations/team_provider';
 
@@ -43,32 +48,6 @@ const chipRowCss = css`
 `;
 
 const VISIBLE_CHIPS = 3;
-
-/**
- * Opens a team or service in its own flyout over the investigation, through the registered
- * provider. Without one it goes to the provider's page for it (the Teams or Services list with the
- * object open), and with neither it does nothing.
- */
-const useOpenOwnershipObject = () => {
-  const {
-    services: { application },
-  } = useKibana<CoreStart>();
-  return useCallback(
-    (ref: OwnershipObjectRef) => {
-      const provider = getTeamProvider();
-      if (provider?.openObject) {
-        provider.openObject(ref);
-        return;
-      }
-      const url =
-        ref.kind === 'team' ? provider?.getTeamUrl?.(ref.id) : provider?.getServiceUrl?.(ref.id);
-      if (url) {
-        void application.navigateToUrl(url);
-      }
-    },
-    [application]
-  );
-};
 
 /** The first chips of a group, and the rest in a "+N" popover. */
 const ChipOverflow = ({
@@ -328,6 +307,13 @@ export const TEAMS_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.he
 export const SERVICES_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.services', {
   defaultMessage: 'Services',
 });
+export const RESPONSIBLE_TITLE = i18n.translate(
+  'xpack.agenticInvestigations.flyout.header.responsible',
+  { defaultMessage: 'Responsible' }
+);
+export const AFFECTED_TITLE = i18n.translate('xpack.agenticInvestigations.flyout.header.affected', {
+  defaultMessage: 'Affected (FYI)',
+});
 
 /**
  * Teams and Services as one compact line of plain chips for the flyout header, under the title
@@ -336,11 +322,13 @@ export const SERVICES_TITLE = i18n.translate('xpack.agenticInvestigations.flyout
 export const InvestigationOwnershipMeta: React.FC<{ conversationId: string }> = ({
   conversationId,
 }) => {
+  // With a provider that knows routing, Responsible and Affected replace the plain team chips.
+  const { data: routing } = useInvestigationRouting(conversationId);
   const group = (title: string, subj: string, body: React.ReactNode) => (
     <div
       css={css`
         display: flex;
-        align-items: center;
+        align-items: baseline;
         gap: 6px;
         min-inline-size: 0;
         max-inline-size: 100%;
@@ -363,10 +351,27 @@ export const InvestigationOwnershipMeta: React.FC<{ conversationId: string }> = 
       `}
       data-test-subj="investigationOwnershipMeta"
     >
-      {group(
-        TEAMS_TITLE,
-        'investigationOwnershipTeams',
-        <InvestigationTeamsBlock conversationId={conversationId} />
+      {routing ? (
+        <>
+          {group(
+            RESPONSIBLE_TITLE,
+            'investigationOwnershipResponsible',
+            <InvestigationResponsibleBlock conversationId={conversationId} routing={routing} />
+          )}
+          {routing.affected.length > 0
+            ? group(
+                AFFECTED_TITLE,
+                'investigationOwnershipAffected',
+                <InvestigationAffectedBlock routing={routing} />
+              )
+            : null}
+        </>
+      ) : (
+        group(
+          TEAMS_TITLE,
+          'investigationOwnershipTeams',
+          <InvestigationTeamsBlock conversationId={conversationId} />
+        )
       )}
       {group(
         SERVICES_TITLE,

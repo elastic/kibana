@@ -22,6 +22,7 @@ import { sandboxAllowlistRoutes } from './sandbox_allowlist';
 import { customContextRoutes } from './custom_context';
 import { ownershipRoutes } from './ownership';
 import { ownershipApiRoutes } from './ownership_api';
+import { investigationRoutingRoutes } from './investigation_routing';
 import { rootlyImportRoute } from './rootly_import';
 import { pagerDutyImportRoute } from './pagerduty_import';
 import { githubImportRoute } from './github_import';
@@ -84,6 +85,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...customContextRoutes,
   ...ownershipRoutes,
   ...ownershipApiRoutes,
+  ...investigationRoutingRoutes,
   ...rootlyImportRoute,
   ...pagerDutyImportRoute,
   ...githubImportRoute,

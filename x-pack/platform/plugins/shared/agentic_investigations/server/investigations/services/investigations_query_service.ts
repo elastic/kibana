@@ -51,6 +51,10 @@ import {
   investigationTeams,
   normalizeServiceName,
 } from '../../../common/investigations/team_change';
+import {
+  INVESTIGATION_ROUTING_STATES,
+  parseTeamRoles,
+} from '../../../common/investigations/team_roles';
 import { isInvestigationTitlePending } from '../../../common/investigations/title';
 import type {
   InvestigationSubject,
@@ -983,6 +987,11 @@ export const toMetadata = (
   const teamSuggestions = optionalTextList(metadata?.team_suggestions);
   const removedTeams = optionalTextList(metadata?.removed_teams);
   const tagEvidence = optionalTextList(metadata?.tag_evidence);
+  const teamRoles = parseTeamRoles(optionalTextList(metadata?.team_roles));
+  const affectedTeams = optionalTextList(metadata?.affected_teams);
+  const routing = INVESTIGATION_ROUTING_STATES.find((state) => state === metadata?.routing);
+  const suggestedOwners = optionalTextList(metadata?.suggested_owners);
+  const handoverService = optionalText(metadata?.handover_service);
   return {
     status: metadata?.status === 'closed' ? 'closed' : 'open',
     ...(isInvestigationSeverity(severity) && { severity }),
@@ -1007,6 +1016,11 @@ export const toMetadata = (
     ...(teamSuggestions !== undefined && { team_suggestions: teamSuggestions }),
     ...(removedTeams !== undefined && { removed_teams: removedTeams }),
     ...(tagEvidence !== undefined && { tag_evidence: tagEvidence }),
+    ...(teamRoles.length > 0 && { team_roles: teamRoles }),
+    ...(affectedTeams !== undefined && { affected_teams: affectedTeams }),
+    ...(routing !== undefined && { routing }),
+    ...(suggestedOwners !== undefined && { suggested_owners: suggestedOwners }),
+    ...(handoverService !== undefined && { handover_service: handoverService }),
   };
 };
 

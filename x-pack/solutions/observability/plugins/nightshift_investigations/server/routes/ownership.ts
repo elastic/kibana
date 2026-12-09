@@ -6,7 +6,6 @@
  */
 
 import { badRequest, notFound } from '@hapi/boom';
-import type { KibanaRequest } from '@kbn/core/server';
 import { z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
@@ -20,19 +19,6 @@ import {
 import { toLegacyOwners, toLegacyTeam } from '../ownership/legacy';
 import { OwnershipNotFoundError, OwnershipValidationError } from '../ownership/ownership_client';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
-
-/** A changed owner is applied to the service's open investigations. It never fails the change. */
-export const reapply = async (
-  reapplyOwnership: (request: KibanaRequest, services?: string[]) => Promise<unknown>,
-  request: KibanaRequest,
-  services: string[]
-) => {
-  try {
-    await reapplyOwnership(request, services);
-  } catch {
-    // The ownership change is already saved; the next change or the apply route catches up.
-  }
-};
 
 export const rethrow = (error: unknown): never => {
   if (error instanceof OwnershipNotFoundError) {
@@ -125,13 +111,9 @@ const deleteTeamRoute = createNightshiftInvestigationsServerRoute({
   options: { access: 'internal', summary: 'Delete a team' },
   security: manageSecurity,
   params: z.object({ path: z.object({ slug: slugParam }) }),
-  handler: async ({ request, params, ownershipClient, reapplyOwnership }) => {
+  handler: async ({ request, params, ownershipClient }) => {
     try {
-      const services = (await ownershipClient.getTeam(request, params.path.slug)).services.map(
-        (service) => service.name
-      );
       await ownershipClient.deleteTeam(request, params.path.slug);
-      await reapply(reapplyOwnership, request, services);
       return { acknowledged: true };
     } catch (error) {
       return rethrow(error);
@@ -156,7 +138,7 @@ const setServiceOwnerRoute = createNightshiftInvestigationsServerRoute({
       source: z.string().max(100).optional(),
     }),
   }),
-  handler: async ({ request, params, ownershipClient, reapplyOwnership }): Promise<LegacyTeam> => {
+  handler: async ({ request, params, ownershipClient }): Promise<LegacyTeam> => {
     try {
       const team = await ownershipClient.setServiceOwner(
         request,
@@ -164,7 +146,6 @@ const setServiceOwnerRoute = createNightshiftInvestigationsServerRoute({
         params.body.team,
         { status: params.body.status, source: params.body.source }
       );
-      await reapply(reapplyOwnership, request, [params.path.service]);
       return toLegacyTeam(team);
     } catch (error) {
       return rethrow(error);
@@ -186,14 +167,13 @@ const confirmServiceRoute = createNightshiftInvestigationsServerRoute({
   options: { access: 'internal', summary: 'Confirm that a team owns a service' },
   security: manageSecurity,
   params: z.object({ path: z.object({ slug: slugParam, service: serviceParam }) }),
-  handler: async ({ request, params, ownershipClient, reapplyOwnership }): Promise<LegacyTeam> => {
+  handler: async ({ request, params, ownershipClient }): Promise<LegacyTeam> => {
     try {
       const team = await ownershipClient.confirmService(
         request,
         params.path.slug,
         params.path.service
       );
-      await reapply(reapplyOwnership, request, [params.path.service]);
       return toLegacyTeam(team);
     } catch (error) {
       return rethrow(error);
@@ -206,14 +186,13 @@ const removeServiceRoute = createNightshiftInvestigationsServerRoute({
   options: { access: 'internal', summary: 'Remove a service from a team' },
   security: manageSecurity,
   params: z.object({ path: z.object({ slug: slugParam, service: serviceParam }) }),
-  handler: async ({ request, params, ownershipClient, reapplyOwnership }): Promise<LegacyTeam> => {
+  handler: async ({ request, params, ownershipClient }): Promise<LegacyTeam> => {
     try {
       const team = await ownershipClient.removeService(
         request,
         params.path.slug,
         params.path.service
       );
-      await reapply(reapplyOwnership, request, [params.path.service]);
       return toLegacyTeam(team);
     } catch (error) {
       return rethrow(error);
@@ -242,11 +221,9 @@ const importTeamsRoute = createNightshiftInvestigationsServerRoute({
         .max(500),
     }),
   }),
-  handler: async ({ request, params, ownershipClient, reapplyOwnership }) => {
+  handler: async ({ request, params, ownershipClient }) => {
     try {
       const result = await ownershipClient.importTeams(request, params.body.teams);
-      // New owners may cover services that investigations already concern.
-      await reapply(reapplyOwnership, request, []);
       return result;
     } catch (error) {
       return rethrow(error);

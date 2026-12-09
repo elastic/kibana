@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import type { InvestigationRoutingView } from '../../common';
 
 /**
  * What the investigation UI needs from whoever owns teams. Nightshift registers it; without a
@@ -17,6 +18,8 @@ export interface TeamSummary {
   name: string;
   /** The services the team owns, in lowercase. */
   services?: string[];
+  /** Accepted (active) or only suggested; pickers list them in two sections. */
+  status?: 'accepted' | 'suggested';
 }
 
 /**
@@ -65,6 +68,25 @@ export interface TeamProvider {
   setServiceOwner: (service: string, team: string) => Promise<void>;
   /** Sets teams from the ownership records again, for the investigations of these services. */
   applyOwnership: (services?: string[]) => Promise<void>;
+  /**
+   * Who the investigation goes to and why, with what the ownership records say about its
+   * alerted-on service now. Without it, the header shows the teams as plain chips.
+   */
+  getRouting?: (conversationId: string) => Promise<InvestigationRoutingView>;
+  /**
+   * A person makes `team` responsible for the investigation. With `confirmLink`, they also confirm
+   * that it owns `service` (which never re-routes other investigations).
+   */
+  setResponsible?: (
+    conversationId: string,
+    choice: { team: string; service?: string; confirmLink?: boolean }
+  ) => Promise<void>;
+  /** Accepts or declines the hand-off to the team that owns the cause. */
+  decideHandover?: (conversationId: string, accept: boolean) => Promise<void>;
+  /** Records a service that is not known yet. */
+  addService?: (service: string) => Promise<void>;
+  /** Opens the agent with a drafted message, for a person to send. */
+  askAgent?: (message: string) => void;
   /** Where a service's wiki entry is. */
   getServiceUrl?: (service: string) => string;
   /** Where a team's wiki entry is. */

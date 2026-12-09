@@ -13,6 +13,7 @@
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/management-settings-ids",
     "@kbn/elastic-apps-common",
     "@kbn/dev-cli-runner",
     "@kbn/share-plugin",

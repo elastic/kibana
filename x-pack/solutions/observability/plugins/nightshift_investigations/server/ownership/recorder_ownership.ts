@@ -7,10 +7,9 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
-import { splitServices, teamSlug } from '../../common/ownership';
+import { isAccepted, splitServices, teamSlug } from '../../common/ownership';
 import type { OwnershipClient } from './ownership_client';
-import type { OwnershipConversations } from './apply_ownership';
-import { resolveTeam } from './resolve_team';
+import { asList, type OwnershipConversations } from './apply_ownership';
 
 /**
  * Service names the alerts of an investigation carry on their own rule tags (`service.name:x`),
@@ -94,8 +93,10 @@ export const suggestOwnership = async ({
 };
 
 /**
- * When the root cause sits in a service another team owns, the investigation offers that team as a
- * handover. It never switches the team itself: that is a person's call during an incident.
+ * When the findings place the cause (`cause_service`) in a service another team owns through an
+ * accepted owner link, the investigation offers that team as a hand-off, with the service. It never
+ * switches the team itself: that is a person's call during an incident. A suggested owner of the
+ * cause is not offered, and a hand-off a person already answered is not offered again.
  */
 export const offerHandover = async ({
   ownership,
@@ -114,12 +115,27 @@ export const offerHandover = async ({
     return;
   }
   const { metadata = {} } = await conversations.get(conversationId);
-  const resolved = resolveTeam({
-    services: [causeService],
-    teams: await ownership.listTeams(request),
-  });
-  const current = typeof metadata.team === 'string' ? metadata.team : '';
-  if (resolved && resolved.team !== current) {
-    await conversations.patchMetadata(conversationId, { handover_team: resolved.team });
+  const [service] = splitServices(causeService);
+  const teams = await ownership.listTeams(request);
+  const owner = service
+    ? teams.find(
+        (team) =>
+          team.status !== 'dismissed' &&
+          team.services.some((owned) => owned.name === service && isAccepted(owned.status))
+      )
+    : undefined;
+  const responsible = new Set(
+    [metadata.team, ...asList(metadata.teams)].filter(
+      (slug): slug is string => typeof slug === 'string' && slug.length > 0
+    )
+  );
+  const declined = asList(metadata.removed_teams);
+  if (owner && service && !responsible.has(owner.slug) && !declined.includes(owner.slug)) {
+    if (metadata.handover_team !== owner.slug || metadata.handover_service !== service) {
+      await conversations.patchMetadata(conversationId, {
+        handover_team: owner.slug,
+        handover_service: service,
+      });
+    }
   }
 };

@@ -17,6 +17,13 @@ interface EntityChipProps {
   openAriaLabel: string;
   onRemove?: () => void;
   removeAriaLabel?: string;
+  /**
+   * `outline` (the default) for a team or service; `solid` for a team the investigation is routed
+   * to; `dashed` for an owner nobody confirmed yet; `small` for a team told for information.
+   */
+  variant?: 'outline' | 'solid' | 'dashed' | 'small';
+  /** Shown on hover instead of the name, e.g. why the team is there. */
+  tooltip?: React.ReactNode;
 }
 
 /**
@@ -31,6 +38,8 @@ export const EntityChip = ({
   openAriaLabel,
   onRemove,
   removeAriaLabel = '',
+  variant = 'outline',
+  tooltip,
 }: EntityChipProps) => {
   const { euiTheme } = useEuiTheme();
   const wrapperCss = css`
@@ -54,15 +63,30 @@ export const EntityChip = ({
   `;
   return (
     <span css={wrapperCss} data-test-subj={testSubj}>
-      <EuiToolTip content={name} position="bottom" anchorProps={{ css: { minInlineSize: 0 } }}>
+      <EuiToolTip
+        content={tooltip ?? name}
+        position="bottom"
+        anchorProps={{ css: { minInlineSize: 0 } }}
+      >
         <EuiBadge
-          color="hollow"
+          color={variant === 'solid' ? 'default' : 'hollow'}
           onClick={onOpen}
           onClickAriaLabel={openAriaLabel}
-          css={css`
-            max-inline-size: 160px;
-            margin-inline-end: 0;
-          `}
+          css={[
+            css`
+              max-inline-size: 160px;
+              margin-inline-end: 0;
+            `,
+            variant === 'dashed' &&
+              css`
+                border-style: dashed;
+              `,
+            variant === 'small' &&
+              css`
+                font-size: ${euiTheme.size.m};
+                line-height: ${euiTheme.size.base};
+              `,
+          ]}
           data-test-subj={`${testSubj}-open`}
         >
           <span data-test-subj="investigationChipName">{name}</span>

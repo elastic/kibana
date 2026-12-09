@@ -1,0 +1,164 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { Team } from '../../common/ownership';
+import { resolveRouting } from './routing';
+
+const team = (
+  slug: string,
+  services: Array<[string, 'accepted' | 'suggested' | 'dismissed', string?]>,
+  status: Team['status'] = 'accepted'
+): Team => ({
+  slug,
+  name: slug.toUpperCase(),
+  status,
+  aliases: [],
+  history: [],
+  services: services.map(([name, linkStatus, source]) => ({
+    name,
+    status: linkStatus,
+    ...(source ? { source } : {}),
+  })),
+});
+
+const now = new Date('2026-12-09T10:00:00.000Z');
+
+describe('resolveRouting', () => {
+  it('routes to the owner of the alerted-on service once the link is accepted', () => {
+    const decision = resolveRouting({
+      subjectServices: ['Frontend'],
+      teams: [team('billing', [['frontend', 'accepted']])],
+      now,
+    });
+
+    expect(decision.state).toBe('routed');
+    expect(decision.responsible).toEqual([
+      {
+        team_id: 'billing',
+        name: 'BILLING',
+        role: 'responsible',
+        reason: 'alerted_on',
+        set_by: 'rule',
+        set_at: now.toISOString(),
+        service: 'frontend',
+      },
+    ]);
+  });
+
+  it('routes a known service (seen in data, recorded on its own) once a link is accepted', () => {
+    const decision = resolveRouting({
+      subjectServices: ['frontend'],
+      teams: [team('billing', [['frontend', 'accepted']], 'suggested')],
+      knownServices: ['frontend'],
+    });
+
+    expect(decision.state).toBe('routed');
+    expect(decision.responsible.map(({ team_id: id }) => id)).toEqual(['billing']);
+  });
+
+  it('does not route on a suggested link; it names the owner to confirm', () => {
+    const decision = resolveRouting({
+      subjectServices: ['frontend'],
+      teams: [team('billing', [['frontend', 'suggested', 'PagerDuty']])],
+    });
+
+    expect(decision.state).toBe('owner_not_confirmed');
+    expect(decision.responsible).toEqual([]);
+    expect(decision.suggested).toEqual([{ team: 'billing', name: 'BILLING', source: 'PagerDuty' }]);
+  });
+
+  it('lists several suggested owners for a person to pick one', () => {
+    const decision = resolveRouting({
+      subjectServices: ['frontend'],
+      teams: [
+        team('billing', [['frontend', 'suggested']]),
+        team('web', [['frontend', 'suggested']]),
+      ],
+    });
+
+    expect(decision.state).toBe('several_suggested');
+    expect(decision.suggested.map(({ team: slug }) => slug)).toEqual(['billing', 'web']);
+  });
+
+  it('says a recorded service has no owner, and an unrecorded one is not known', () => {
+    expect(
+      resolveRouting({ subjectServices: ['frontend'], teams: [], knownServices: ['frontend'] })
+        .state
+    ).toBe('no_owner');
+    expect(
+      resolveRouting({
+        subjectServices: ['frontend'],
+        teams: [team('billing', [['frontend', 'dismissed']])],
+      }).state
+    ).toBe('no_owner');
+    expect(resolveRouting({ subjectServices: ['frontend'], teams: [] }).state).toBe('not_recorded');
+  });
+
+  it('routes to the fallback team when set and nobody confirmed owns the service', () => {
+    const teams = [team('sre', []), team('billing', [['frontend', 'suggested']])];
+
+    const withFallback = resolveRouting({
+      subjectServices: ['frontend'],
+      teams,
+      fallbackTeam: 'sre',
+    });
+    expect(withFallback.state).toBe('fallback');
+    expect(withFallback.responsible).toEqual([
+      expect.objectContaining({ team_id: 'sre', reason: 'fallback', service: 'frontend' }),
+    ]);
+    expect(withFallback.suggested.map(({ team: slug }) => slug)).toEqual(['billing']);
+
+    const empty = resolveRouting({ subjectServices: ['frontend'], teams, fallbackTeam: '' });
+    expect(empty.state).toBe('owner_not_confirmed');
+    expect(empty.responsible).toEqual([]);
+
+    // An unknown fallback team is no fallback.
+    expect(
+      resolveRouting({ subjectServices: ['frontend'], teams, fallbackTeam: 'gone' }).responsible
+    ).toEqual([]);
+  });
+
+  it('never uses the fallback when the owner is confirmed', () => {
+    const decision = resolveRouting({
+      subjectServices: ['frontend'],
+      teams: [team('sre', []), team('billing', [['frontend', 'accepted']])],
+      fallbackTeam: 'sre',
+    });
+    expect(decision.responsible.map(({ team_id: id }) => id)).toEqual(['billing']);
+  });
+
+  it('makes owners of impacted services affected, suggested ones included, never responsible', () => {
+    const decision = resolveRouting({
+      subjectServices: ['frontend'],
+      impactServices: ['checkout-api', 'frontend', 'cart'],
+      teams: [
+        team('billing', [['frontend', 'accepted']]),
+        team('payments', [['checkout-api', 'suggested']]),
+        team('carts', [['cart', 'accepted']]),
+        team('gone', [['cart', 'dismissed']]),
+      ],
+    });
+
+    expect(decision.responsible.map(({ team_id: id }) => id)).toEqual(['billing']);
+    expect(
+      decision.affected.map(({ team_id: id, reason, service }) => [id, reason, service])
+    ).toEqual([
+      ['payments', 'impact', 'checkout-api'],
+      ['carts', 'impact', 'cart'],
+    ]);
+  });
+
+  it('skips teams a person removed', () => {
+    expect(
+      resolveRouting({
+        subjectServices: ['frontend'],
+        teams: [team('billing', [['frontend', 'accepted']])],
+        removed: ['billing'],
+      }).responsible
+    ).toEqual([]);
+  });
+});

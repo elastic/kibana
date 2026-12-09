@@ -20,7 +20,7 @@ import { mergeSeenInData } from '../ownership/seen_in_data';
 import { getWikiLinks } from '../ownership/wiki_links';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import type { NightshiftInvestigationsRouteHandlerResources } from './types';
-import { manageSecurity, readSecurity, reapply, rethrow } from './ownership';
+import { manageSecurity, readSecurity, rethrow } from './ownership';
 
 /**
  * One set of routes for teams and services, for the pages, scripts and GitOps alike. A write is
@@ -162,16 +162,11 @@ export const acceptTeam = createNightshiftInvestigationsServerRoute({
   },
   security: manageSecurity,
   params: z.object({ path: z.object({ id: idParam }), body: acceptBody.optional() }),
-  handler: async ({ request, params, ownershipClient, reapplyOwnership }): Promise<Team> => {
+  handler: async ({ request, params, ownershipClient }): Promise<Team> => {
     try {
       const team = await ownershipClient.acceptTeam(request, params.path.id, {
         suggestionId: params.body?.suggestion_id,
       });
-      await reapply(
-        reapplyOwnership,
-        request,
-        team.services.map(({ name }) => name)
-      );
       return team;
     } catch (error) {
       return rethrow(error);
@@ -243,18 +238,12 @@ export const createService = createNightshiftInvestigationsServerRoute({
   options: { access: 'internal', summary: 'Create a service (accepted unless a status is given)' },
   security: manageSecurity,
   params: z.object({ body: serviceWrite.extend({ name: text.min(1) }) }),
-  handler: async ({
-    request,
-    params,
-    ownershipClient,
-    reapplyOwnership,
-  }): Promise<ServiceRecord> => {
+  handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.createService(request, {
         ...toServiceInput(params.body),
         name: params.body.name,
       });
-      await reapply(reapplyOwnership, request, [service.name]);
       return service;
     } catch (error) {
       return rethrow(error);
@@ -284,19 +273,13 @@ export const patchService = createNightshiftInvestigationsServerRoute({
   options: { access: 'internal', summary: 'Change a service: its kind, telemetry names or owner' },
   security: manageSecurity,
   params: z.object({ path: z.object({ id: idParam }), body: serviceWrite }),
-  handler: async ({
-    request,
-    params,
-    ownershipClient,
-    reapplyOwnership,
-  }): Promise<ServiceRecord> => {
+  handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.patchService(
         request,
         params.path.id,
         toServiceInput(params.body)
       );
-      await reapply(reapplyOwnership, request, [service.name]);
       return service;
     } catch (error) {
       return rethrow(error);
@@ -312,18 +295,12 @@ export const acceptService = createNightshiftInvestigationsServerRoute({
   },
   security: manageSecurity,
   params: z.object({ path: z.object({ id: idParam }), body: acceptBody.optional() }),
-  handler: async ({
-    request,
-    params,
-    ownershipClient,
-    reapplyOwnership,
-  }): Promise<ServiceRecord> => {
+  handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.acceptService(request, params.path.id, {
         team: params.body?.team,
         suggestionId: params.body?.suggestion_id,
       });
-      await reapply(reapplyOwnership, request, [service.name]);
       return service;
     } catch (error) {
       return rethrow(error);
@@ -344,18 +321,12 @@ export const dismissService = createNightshiftInvestigationsServerRoute({
       .object({ team: idParam.optional(), suggestion_id: z.string().max(100).optional() })
       .optional(),
   }),
-  handler: async ({
-    request,
-    params,
-    ownershipClient,
-    reapplyOwnership,
-  }): Promise<ServiceRecord> => {
+  handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.dismissService(request, params.path.id, {
         team: params.body?.team,
         suggestionId: params.body?.suggestion_id,
       });
-      await reapply(reapplyOwnership, request, [service.name]);
       return service;
     } catch (error) {
       return rethrow(error);
@@ -385,17 +356,9 @@ export const postObservation = createNightshiftInvestigationsServerRoute({
       summary: z.string().max(MAX_SUMMARY_LENGTH).optional(),
     }),
   }),
-  handler: async ({
-    request,
-    params,
-    ownershipClient,
-    reapplyOwnership,
-  }): Promise<ObservationResult> => {
+  handler: async ({ request, params, ownershipClient }): Promise<ObservationResult> => {
     try {
       const result = await ownershipClient.observe(request, params.body);
-      if (params.body.entity === 'service' && params.body.field === 'owner') {
-        await reapply(reapplyOwnership, request, [params.body.name]);
-      }
       return result;
     } catch (error) {
       return rethrow(error);

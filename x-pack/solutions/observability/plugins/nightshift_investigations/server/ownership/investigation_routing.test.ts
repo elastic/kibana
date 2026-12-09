@@ -1,0 +1,291 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { httpServerMock } from '@kbn/core-http-server-mocks';
+import { parseTeamRoles, serializeTeamRoles } from '@kbn/agentic-investigations-plugin/common';
+import type { Team } from '../../common/ownership';
+import { applyOwnership } from './apply_ownership';
+import {
+  decideHandover,
+  getRoutingView,
+  setResponsibleTeam,
+  type RoutingDeps,
+} from './investigation_routing';
+import { setupOwnership } from './ownership_test_utils';
+
+const request = httpServerMock.createKibanaRequest();
+const NOW = new Date('2026-12-09T10:00:00.000Z');
+
+/** One investigation's metadata, patched in place like the conversation client would. */
+const fakeConversations = (initial: Record<string, unknown> = {}, createdAt?: string) => {
+  let metadata = { ...initial };
+  const events: Array<{ type: string; data: Record<string, unknown> }> = [];
+  return {
+    conversations: {
+      get: jest.fn(async () => ({ metadata, created_at: createdAt })),
+      patchMetadata: jest.fn(async (_id: string, patch: Record<string, unknown>) => {
+        metadata = { ...metadata, ...patch };
+      }),
+      addEvents: jest.fn(async ({ events: added }: { events: typeof events }) => {
+        events.push(...added);
+      }),
+    },
+    metadata: () => metadata,
+    events,
+  };
+};
+
+const seedTeams = (teams: Array<Partial<Team> & { slug: string }>) =>
+  teams.map((team) => ({
+    name: team.slug.toUpperCase(),
+    status: 'accepted' as const,
+    aliases: [],
+    history: [],
+    services: [],
+    ...team,
+  }));
+
+const setup = (
+  teams: Array<Partial<Team> & { slug: string }>,
+  metadata = {},
+  fallback?: string
+) => {
+  const ownership = setupOwnership();
+  ownership.seed({ teams: seedTeams(teams) });
+  const fake = fakeConversations(metadata);
+  const client = {
+    ...ownership.client,
+    getFallbackTeam: async () => fallback,
+  };
+  const deps: RoutingDeps = {
+    conversations: fake.conversations,
+    ownership: client,
+    request,
+    alertServices: async () => ['frontend'],
+    now: () => NOW,
+  };
+  return { ...fake, ownership, client, deps };
+};
+
+describe('investigation routing view', () => {
+  it('shows a routed team with who confirmed the owner link', async () => {
+    const { deps, client } = setup([
+      {
+        slug: 'billing',
+        services: [
+          {
+            name: 'frontend',
+            status: 'accepted',
+            accepted: { by: 'Roshan', via: 'ui', at: '2026-12-01T00:00:00.000Z' },
+          },
+        ],
+      },
+    ]);
+    await applyOwnership({
+      conversations: deps.conversations,
+      conversationId: 'c1',
+      subjectServices: ['frontend'],
+      teams: await client.listTeams(request),
+    });
+
+    const view = await getRoutingView(deps, 'c1');
+
+    expect(view.state).toBe('routed');
+    expect(view.responsible).toEqual([
+      expect.objectContaining({
+        team_id: 'billing',
+        name: 'BILLING',
+        reason: 'alerted_on',
+        service: 'frontend',
+        confirmed_by: 'Roshan',
+      }),
+    ]);
+  });
+
+  it('shows a suggested owner, with its source, when the link is not confirmed', async () => {
+    const { deps } = setup([
+      {
+        slug: 'billing',
+        status: 'suggested',
+        services: [{ name: 'frontend', status: 'suggested', source: 'PagerDuty' }],
+      },
+    ]);
+
+    const view = await getRoutingView(deps, 'c1');
+
+    expect(view).toMatchObject({
+      state: 'owner_not_confirmed',
+      service: 'frontend',
+      responsible: [],
+      suggested: [{ team: 'billing', name: 'BILLING', source: 'PagerDuty' }],
+    });
+  });
+
+  it('says when nobody owns the service, or it is not recorded', async () => {
+    expect((await getRoutingView(setup([{ slug: 'sre' }]).deps, 'c1')).state).toBe('not_recorded');
+  });
+
+  it('shows the fallback line when the fallback team has it', async () => {
+    const { deps, client } = setup([{ slug: 'sre' }], {}, 'sre');
+    await applyOwnership({
+      conversations: deps.conversations,
+      conversationId: 'c1',
+      subjectServices: ['frontend'],
+      teams: await client.listTeams(request),
+      fallbackTeam: 'sre',
+    });
+
+    const view = await getRoutingView(deps, 'c1');
+
+    expect(view.state).toBe('fallback');
+    expect(view.fallback).toEqual({ team: 'sre', name: 'SRE' });
+    expect(view.responsible).toEqual([expect.objectContaining({ reason: 'fallback' })]);
+  });
+});
+
+describe('confirm owner from an investigation', () => {
+  it('accepts the link (and the team and service), routes this investigation, and records who', async () => {
+    const { deps, metadata, events, ownership } = setup([
+      {
+        slug: 'billing',
+        status: 'suggested',
+        services: [{ name: 'frontend', status: 'suggested', source: 'PagerDuty' }],
+      },
+    ]);
+
+    await setResponsibleTeam(deps, 'c1', {
+      team: 'billing',
+      service: 'frontend',
+      confirmLink: true,
+    });
+
+    const stored = ownership.stored()!.teams[0];
+    expect(stored.status).toBe('accepted');
+    expect(stored.accepted?.by).toBe('Ana');
+    expect(stored.services[0]).toMatchObject({ status: 'accepted', accepted: { by: 'Ana' } });
+
+    expect(metadata()).toMatchObject({
+      team: 'billing',
+      teams: ['billing'],
+      team_set_by_person: true,
+      routing: 'person',
+    });
+    expect(parseTeamRoles(metadata().team_roles as string[])).toEqual([
+      {
+        team_id: 'billing',
+        name: 'BILLING',
+        role: 'responsible',
+        reason: 'alerted_on',
+        set_by: 'person',
+        set_at: NOW.toISOString(),
+        service: 'frontend',
+        set_by_user: 'Ana',
+      },
+    ]);
+    expect(events).toEqual([{ type: 'investigation_team_changed', data: { team: 'billing' } }]);
+  });
+
+  it('does not re-route another investigation of the same service', async () => {
+    const { deps, client } = setup([
+      {
+        slug: 'billing',
+        status: 'suggested',
+        services: [{ name: 'frontend', status: 'suggested' }],
+      },
+    ]);
+    const other = fakeConversations({}, '2026-12-08T00:00:00.000Z');
+    await applyOwnership({
+      conversations: other.conversations,
+      conversationId: 'c2',
+      subjectServices: ['frontend'],
+      teams: await client.listTeams(request),
+    });
+    const before = other.metadata();
+
+    await setResponsibleTeam(deps, 'c1', {
+      team: 'billing',
+      service: 'frontend',
+      confirmLink: true,
+    });
+
+    expect(other.metadata()).toEqual(before);
+    expect(before.team).toBeUndefined();
+    // The next pass over the older investigation still leaves it unrouted: the link is newer.
+    await applyOwnership({
+      conversations: other.conversations,
+      conversationId: 'c2',
+      subjectServices: ['frontend'],
+      teams: await client.listTeams(request),
+    });
+    expect(other.metadata().team).toBeUndefined();
+  });
+});
+
+describe('hand-off to the team that owns the cause', () => {
+  const responsible = serializeTeamRoles([
+    {
+      team_id: 'web',
+      name: 'WEB',
+      role: 'responsible',
+      reason: 'alerted_on',
+      set_by: 'rule',
+      set_at: '2026-12-09T09:00:00.000Z',
+      service: 'frontend',
+    },
+  ]);
+
+  it('makes the cause owner responsible and keeps the previous team as affected', async () => {
+    const { deps, metadata, events } = setup([{ slug: 'web' }, { slug: 'db' }], {
+      team: 'web',
+      teams: ['web'],
+      team_roles: responsible,
+      handover_team: 'db',
+      handover_service: 'postgres',
+    });
+
+    await decideHandover(deps, 'c1', true);
+
+    expect(metadata()).toMatchObject({
+      team: 'db',
+      teams: ['db'],
+      affected_teams: ['web'],
+      handover_team: '',
+      handover_service: '',
+      team_set_by_person: true,
+    });
+    expect(parseTeamRoles(metadata().team_roles as string[])).toEqual([
+      expect.objectContaining({
+        team_id: 'db',
+        role: 'responsible',
+        reason: 'likely_cause',
+        set_by: 'person',
+        service: 'postgres',
+      }),
+      expect.objectContaining({
+        team_id: 'web',
+        role: 'affected',
+        was_responsible_until: NOW.toISOString(),
+      }),
+    ]);
+    expect(events).toEqual([
+      { type: 'investigation_team_changed', data: { team: 'db', previous_team: 'web' } },
+    ]);
+  });
+
+  it('declining drops the offer and changes nothing else', async () => {
+    const { deps, metadata } = setup([{ slug: 'web' }, { slug: 'db' }], {
+      team: 'web',
+      teams: ['web'],
+      handover_team: 'db',
+      handover_service: 'postgres',
+    });
+
+    await decideHandover(deps, 'c1', false);
+
+    expect(metadata()).toMatchObject({ team: 'web', handover_team: '', handover_service: '' });
+  });
+});

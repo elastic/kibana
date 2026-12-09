@@ -151,8 +151,36 @@ describe('teams and services routes', () => {
     expect(
       await call('POST /internal/ownership/services/{id}/_dismiss', { path: { id: 'orphan' } })
     ).toMatchObject({ status: 'dismissed' });
-    // A changed owner is applied to the service's investigations.
-    expect(reapplyOwnership).toHaveBeenCalledWith(expect.anything(), ['checkout-api']);
+    // Ownership changes never re-route investigations that already exist.
+    expect(reapplyOwnership).not.toHaveBeenCalled();
+  });
+
+  it('accepting a suggested owner link also confirms the team, recording who and when', async () => {
+    const { call, stored } = setup();
+    await call('POST /internal/ownership/observations', {
+      body: {
+        entity: 'service',
+        name: 'frontend',
+        field: 'owner',
+        value: 'Billing',
+        source: 'PagerDuty',
+      },
+    });
+    expect(stored()!.teams[0]).toMatchObject({ slug: 'billing', status: 'suggested' });
+
+    await call('POST /internal/ownership/services/{id}/_accept', {
+      path: { id: 'frontend' },
+      body: { team: 'billing' },
+    });
+
+    const [billing] = stored()!.teams;
+    expect(billing.status).toBe('accepted');
+    expect(billing.accepted).toMatchObject({ by: 'Ana', via: 'ui' });
+    expect(billing.services[0]).toMatchObject({
+      name: 'frontend',
+      status: 'accepted',
+      accepted: { by: 'Ana', via: 'ui', at: expect.any(String) },
+    });
   });
 
   it('moving an owned service to another team just moves it, as the person asked', async () => {

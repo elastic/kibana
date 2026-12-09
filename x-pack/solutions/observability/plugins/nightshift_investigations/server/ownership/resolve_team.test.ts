@@ -87,132 +87,205 @@ describe('resolveTeam', () => {
 });
 
 describe('applyOwnership', () => {
-  const makeConversations = (metadata: Record<string, unknown>) => ({
-    get: jest.fn().mockResolvedValue({ metadata }),
+  const makeConversations = (metadata: Record<string, unknown>, createdAt?: string) => ({
+    get: jest.fn().mockResolvedValue({ metadata, created_at: createdAt }),
     patchMetadata: jest.fn().mockResolvedValue({}),
   });
   const teams = [team('payments', [['checkout', 'confirmed']])];
+  const now = new Date('2026-12-09T10:00:00.000Z');
 
-  it('records the services and the resolved team', async () => {
+  it('records the services, the responsible team (team/teams too) and its role', async () => {
     const conversations = makeConversations({});
 
     const result = await applyOwnership({
       conversations,
       conversationId: 'c1',
-      services: ['Checkout'],
+      subjectServices: ['Checkout'],
       teams,
+      now,
     });
 
     expect(result).toMatchObject({ changed: true, team: 'payments' });
-    expect(conversations.patchMetadata).toHaveBeenCalledWith('c1', {
+    const patch = conversations.patchMetadata.mock.calls[0][1];
+    expect(patch).toMatchObject({
       services: ['checkout'],
       team: 'payments',
       team_status: 'confirmed',
       team_source: 'checkout is owned by PAYMENTS',
       teams: ['payments'],
+      routing: 'routed',
+    });
+    expect(patch.team_roles.map((entry: string) => JSON.parse(entry))).toEqual([
+      {
+        team_id: 'payments',
+        name: 'PAYMENTS',
+        role: 'responsible',
+        reason: 'alerted_on',
+        set_by: 'rule',
+        set_at: now.toISOString(),
+        service: 'checkout',
+      },
+    ]);
+  });
+
+  it('does not route on a suggested owner, and records the owner to confirm', async () => {
+    const conversations = makeConversations({});
+
+    await applyOwnership({
+      conversations,
+      conversationId: 'c1',
+      subjectServices: ['checkout'],
+      teams: [team('billing', [['checkout', 'suggested', 'PagerDuty']])],
+    });
+
+    const patch = conversations.patchMetadata.mock.calls[0][1];
+    expect(patch).not.toHaveProperty('team', 'billing');
+    expect(patch).toMatchObject({ routing: 'owner_not_confirmed', suggested_owners: ['billing'] });
+  });
+
+  it('routes to the fallback team when nobody confirmed owns the alerted service', async () => {
+    const conversations = makeConversations({});
+
+    await applyOwnership({
+      conversations,
+      conversationId: 'c1',
+      subjectServices: ['checkout'],
+      teams: [team('sre', [])],
+      fallbackTeam: 'sre',
+    });
+
+    expect(conversations.patchMetadata.mock.calls[0][1]).toMatchObject({
+      team: 'sre',
+      teams: ['sre'],
+      routing: 'fallback',
     });
   });
 
-  it('never changes a team a person chose, but still records the services', async () => {
+  it('never changes a team a person chose, but still records services and affected teams', async () => {
     const conversations = makeConversations({ team: 'platform', team_set_by_person: true });
 
     const result = await applyOwnership({
       conversations,
       conversationId: 'c1',
-      services: ['checkout'],
-      teams,
+      subjectServices: ['checkout'],
+      impactServices: ['cart'],
+      teams: [...teams, team('carts', [['cart', 'suggested']])],
     });
 
     expect(result).toMatchObject({ changed: true, skippedPersonSet: true });
-    expect(conversations.patchMetadata).toHaveBeenCalledWith('c1', { services: ['checkout'] });
+    const patch = conversations.patchMetadata.mock.calls[0][1];
+    expect(patch).not.toHaveProperty('team');
+    expect(patch).toMatchObject({ services: ['checkout', 'cart'], affected_teams: ['carts'] });
   });
 
-  it('assigns every owning team, but not one a person removed', async () => {
+  it('sets affected teams from the impacted services after the run, never as responsible', async () => {
     const conversations = makeConversations({ removed_teams: ['cart-team'] });
 
     await applyOwnership({
       conversations,
       conversationId: 'c1',
-      services: ['checkout', 'shipping', 'cart'],
+      subjectServices: ['checkout'],
+      impactServices: ['shipping', 'cart'],
       teams: [
         ...teams,
         team('logistics', [['shipping', 'suggested']]),
-        team('cart-team', [['cart', 'suggested']]),
+        team('cart-team', [['cart', 'confirmed']]),
       ],
     });
 
-    expect(conversations.patchMetadata).toHaveBeenCalledWith(
-      'c1',
-      expect.objectContaining({
-        team: 'payments',
-        team_status: 'confirmed',
-        teams: ['payments', 'logistics'],
-      })
-    );
-    expect(conversations.patchMetadata.mock.calls[0][1]).not.toHaveProperty('team_suggestions');
+    const patch = conversations.patchMetadata.mock.calls[0][1];
+    expect(patch).toMatchObject({ team: 'payments', teams: ['payments'] });
+    expect(patch.affected_teams).toEqual(['logistics']);
+    expect(
+      patch.team_roles.map((entry: string) => JSON.parse(entry)).map(({ role }: never) => role)
+    ).toEqual(['responsible', 'affected']);
   });
 
-  it('re-assigns when the owner of a service changes', async () => {
-    const conversations = makeConversations({
-      services: ['checkout'],
-      team: 'payments',
-      teams: ['payments'],
-      team_source: 'checkout is owned by PAYMENTS',
-    });
+  it('does not route on a link accepted after the investigation began (no re-routing)', async () => {
+    const accepted: Team = {
+      ...team('billing', []),
+      services: [
+        {
+          name: 'checkout',
+          status: 'accepted',
+          accepted: { by: 'Ana', via: 'ui', at: '2026-12-09T12:00:00.000Z' },
+        },
+      ],
+    };
 
+    const older = makeConversations({}, '2026-12-09T11:00:00.000Z');
+    await applyOwnership({
+      conversations: older,
+      conversationId: 'c1',
+      subjectServices: ['checkout'],
+      teams: [accepted],
+    });
+    expect(older.patchMetadata.mock.calls[0][1]).toMatchObject({
+      routing: 'owner_not_confirmed',
+      suggested_owners: ['billing'],
+    });
+    expect(older.patchMetadata.mock.calls[0][1]).not.toHaveProperty('team', 'billing');
+
+    const newer = makeConversations({}, '2026-12-09T13:00:00.000Z');
+    await applyOwnership({
+      conversations: newer,
+      conversationId: 'c2',
+      subjectServices: ['checkout'],
+      teams: [accepted],
+    });
+    expect(newer.patchMetadata.mock.calls[0][1]).toMatchObject({ team: 'billing' });
+  });
+
+  it('does nothing when nothing changed', async () => {
+    const conversations = makeConversations({});
     await applyOwnership({
       conversations,
       conversationId: 'c1',
-      services: [],
-      teams: [team('billing', [['checkout', 'confirmed']])],
-    });
-
-    expect(conversations.patchMetadata).toHaveBeenCalledWith(
-      'c1',
-      expect.objectContaining({ team: 'billing', teams: ['billing'] })
-    );
-  });
-
-  it('keeps the alerted service first and does nothing when nothing changed', async () => {
-    const conversations = makeConversations({
-      services: ['checkout', 'cart'],
-      team: 'payments',
-      teams: ['payments'],
-      team_status: 'confirmed',
-      team_source: 'checkout is owned by PAYMENTS',
-    });
-
-    const result = await applyOwnership({
-      conversations,
-      conversationId: 'c1',
-      services: ['checkout'],
+      subjectServices: ['checkout'],
       teams,
+      now,
+    });
+    const stored = conversations.patchMetadata.mock.calls[0][1];
+
+    const again = makeConversations({ ...stored, team_status: 'confirmed' });
+    const result = await applyOwnership({
+      conversations: again,
+      conversationId: 'c1',
+      subjectServices: ['checkout'],
+      teams,
+      now: new Date('2026-12-10T10:00:00.000Z'),
     });
 
     expect(result.changed).toBe(false);
-    expect(conversations.patchMetadata).not.toHaveBeenCalled();
+    expect(again.patchMetadata).not.toHaveBeenCalled();
   });
 
   it('clears an automatic team whose service lost its owner, only when asked', async () => {
     const meta = { services: ['checkout'], team: 'payments', team_status: 'confirmed' };
 
     const kept = makeConversations(meta);
-    await applyOwnership({ conversations: kept, conversationId: 'c1', services: [], teams: [] });
-    expect(kept.patchMetadata).not.toHaveBeenCalled();
+    await applyOwnership({
+      conversations: kept,
+      conversationId: 'c1',
+      subjectServices: ['checkout'],
+      teams: [],
+    });
+    expect(kept.patchMetadata.mock.calls[0]?.[1] ?? {}).not.toHaveProperty('team');
 
     const cleared = makeConversations(meta);
     await applyOwnership({
       conversations: cleared,
       conversationId: 'c1',
-      services: [],
+      subjectServices: ['checkout'],
       teams: [],
       clearWhenUnowned: true,
     });
-    expect(cleared.patchMetadata).toHaveBeenCalledWith('c1', {
+    expect(cleared.patchMetadata.mock.calls[0][1]).toMatchObject({
       team: '',
       team_status: 'confirmed',
       team_source: '',
       teams: [],
+      routing: 'not_recorded',
     });
   });
 });

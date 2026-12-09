@@ -505,8 +505,42 @@ describe('runFindingsPass', () => {
 
       await run(deps, memory, { answer: 'Root cause: bad deploy' });
 
-      expect(patches).toContainEqual({ handover_team: 'control-plane-hosted' });
+      expect(patches).toContainEqual({
+        handover_team: 'control-plane-hosted',
+        handover_service: 'ingress-proxy',
+      });
       expect(patches.some((patch) => patch.team === 'control-plane-hosted')).toBe(false);
+    });
+
+    it('offers no hand-off when the cause service only has a suggested owner', async () => {
+      const { deps, memory, patches } = withOwnership({
+        answers: [answerWith({ ...output, cause_service: 'ingress-proxy' })] as unknown[],
+        metadata: { team: 'platform' },
+        teams: [
+          team('platform', [['shipping', 'confirmed']]),
+          team('control-plane-hosted', [['ingress-proxy', 'suggested']]),
+        ],
+      });
+
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      expect(patches.some((patch) => 'handover_team' in patch)).toBe(false);
+    });
+
+    it('routes only on the alerted service; owners of what the agent found are affected', async () => {
+      const { deps, memory, patches } = withOwnership({
+        answers: [answerWith({ ...output, services: ['checkout'] })] as unknown[],
+        metadata: {},
+        teams: [
+          team('platform', [['shipping', 'confirmed']]),
+          team('payments', [['checkout', 'confirmed']]),
+        ],
+      });
+
+      await run(deps, memory, { answer: 'Root cause: bad deploy' });
+
+      const ownership = patches.find((patch) => 'team_roles' in patch)!;
+      expect(ownership).toMatchObject({ team: 'platform', affected_teams: ['payments'] });
     });
   });
 

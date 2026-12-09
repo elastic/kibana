@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { applyOwnership } from '../ownership/apply_ownership';
+import { applyOwnership, readRoutingInputs } from '../ownership/apply_ownership';
 import type { OwnershipClient } from '../ownership/ownership_client';
 import { serviceNamesFromSubjects } from '../ownership/recorder_ownership';
 import { v4 as uuidv4 } from 'uuid';
@@ -1154,15 +1154,16 @@ export class NightshiftInvestigationsClient {
       });
     }
 
-    // The alerted service gives the investigation its team before the agent has done anything. A
-    // failure here must never fail the run: the recorder tries again when the agent finishes.
-    if (this.ownership && subjects.length > 0) {
+    // The accepted owner of the alerted service (or the fallback team) is responsible before the
+    // agent has done anything. A failure here must never fail the run: the recorder tries again
+    // when the agent finishes.
+    if (this.ownership) {
       try {
         await applyOwnership({
           conversations,
           conversationId: conversation.id,
-          services: serviceNamesFromSubjects(subjects),
-          teams: await this.ownership.listTeams(this.request),
+          subjectServices: serviceNamesFromSubjects(subjects),
+          ...(await readRoutingInputs(this.ownership, this.request)),
           logger: this.logger,
         });
       } catch (error) {

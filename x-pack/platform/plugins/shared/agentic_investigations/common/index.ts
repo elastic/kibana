@@ -214,6 +214,23 @@ export type {
   SetInvestigationTeamRequest,
   SetInvestigationTeamResponse,
 } from './investigations/team_change';
+export {
+  INVESTIGATION_ROUTING_STATES,
+  INVESTIGATION_TEAM_ROLE_REASONS,
+  INVESTIGATION_TEAM_ROLES,
+  affectedRoles,
+  isUnrouted,
+  parseTeamRoles,
+  responsibleRoles,
+  serializeTeamRoles,
+} from './investigations/team_roles';
+export type {
+  InvestigationRoutingState,
+  InvestigationRoutingView,
+  InvestigationTeamRole,
+  InvestigationTeamRoleName,
+  InvestigationTeamRoleReason,
+} from './investigations/team_roles';
 export type { NormalizeTagResult, NormalizeTagsResult, TagVocabulary } from './investigations/tags';
 export { isInvestigationTitlePending } from './investigations/title';
 export {

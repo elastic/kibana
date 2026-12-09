@@ -35,7 +35,7 @@ describe('services read from investigations', () => {
         patchMetadata,
       },
       conversationId: 'c1',
-      services: ['cart, payment'],
+      subjectServices: ['cart, payment'],
       teams: [],
     });
 

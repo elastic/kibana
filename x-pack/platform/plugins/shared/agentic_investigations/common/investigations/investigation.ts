@@ -29,6 +29,7 @@ import {
   MAX_INVESTIGATION_ID_FILTER_VALUES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
 } from './constants';
+import type { InvestigationRoutingState, InvestigationTeamRole } from './team_roles';
 
 const MAX_ID_LENGTH = 256;
 const MAX_FILTER_TEXT_LENGTH = 256;
@@ -159,6 +160,16 @@ export interface InvestigationMetadata {
   removed_teams?: string[];
   /** One line per tag, `"<tag> <- <source>"`, saying where Nightshift got it. */
   tag_evidence?: string[];
+  /** Each team's part in the investigation: responsible (also `team` / `teams`) or affected. */
+  team_roles?: InvestigationTeamRole[];
+  /** The affected teams (slugs), for filtering; they never route the investigation. */
+  affected_teams?: string[];
+  /** How the investigation was routed, or why it was not. */
+  routing?: InvestigationRoutingState;
+  /** Teams suggested (not confirmed) as owner of the alerted-on service. They do not route. */
+  suggested_owners?: string[];
+  /** The service the findings place the cause in, when `handover_team` owns it. */
+  handover_service?: string;
 }
 
 /** What the investigation is about, one entry per subject. */

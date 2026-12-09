@@ -75,7 +75,7 @@ describe('reapplyOwnership', () => {
         team_status: 'confirmed',
       }),
     ]);
-    expect(patches).toContainEqual(['b', { services: ['frontend'] }]);
+    expect(patches).toContainEqual(['b', { services: ['frontend'], routing: 'not_recorded' }]);
   });
 
   it('only visits investigations of the changed services, and skips a team a person chose', async () => {

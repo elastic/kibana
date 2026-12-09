@@ -5,87 +5,189 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { MetadataFieldValue } from '@kbn/agent-builder-common';
+import {
+  parseTeamRoles,
+  serializeTeamRoles,
+  type InvestigationTeamRole,
+} from '@kbn/agentic-investigations-plugin/common';
 import { splitServices, type Team } from '../../common/ownership';
-import { resolveTeam } from './resolve_team';
+import type { OwnershipClient } from './ownership_client';
+import { resolveRouting } from './routing';
+
+/** What routing reads from the ownership records: teams, recorded services and the fallback. */
+export const readRoutingInputs = async (
+  ownership: Pick<OwnershipClient, 'listTeams'> &
+    Partial<Pick<OwnershipClient, 'listServices' | 'getFallbackTeam'>>,
+  request: KibanaRequest
+) => {
+  const [teams, services, fallbackTeam] = await Promise.all([
+    ownership.listTeams(request),
+    ownership.listServices?.(request).catch(() => []) ?? [],
+    ownership.getFallbackTeam?.(request).catch(() => undefined),
+  ]);
+  return { teams, knownServices: services.map(({ name }) => name), fallbackTeam };
+};
 
 /** The part of Agent Builder's conversation client this needs. */
 export interface OwnershipConversations {
-  get: (id: string) => Promise<{ metadata?: Record<string, unknown> }>;
+  get: (id: string) => Promise<{ metadata?: Record<string, unknown>; created_at?: string }>;
   patchMetadata: (id: string, patch: Record<string, MetadataFieldValue>) => Promise<unknown>;
 }
 
 const MAX_SERVICES = 20;
 
-const asList = (value: unknown): string[] =>
+export const asList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
+const sameList = (a: readonly string[], b: readonly string[]) => a.join('\n') === b.join('\n');
 
 export interface AppliedOwnership {
   changed: boolean;
-  /** A person chose this team, so only the services were merged. */
+  /** A person chose this team, so only the services and affected teams were merged. */
   skippedPersonSet: boolean;
   team?: string;
 }
 
 /**
- * Sets an investigation's services and owning team from the ownership records. A team a person
- * chose is never touched. `clearWhenUnowned` removes an automatically set team whose service no
- * longer has an owner (used when ownership changes), so a stale team does not linger.
+ * Owner links accepted after the investigation began do not route it: accepting a link never
+ * re-routes an investigation that already exists. Such a link counts as suggested here, so the
+ * investigation shows it for a person to confirm.
+ */
+const asOfInvestigation = (teams: readonly Team[], since: string | undefined): Team[] =>
+  since
+    ? teams.map((team) => ({
+        ...team,
+        services: team.services.map((owned) =>
+          owned.accepted?.at && owned.accepted.at > since
+            ? { ...owned, status: 'suggested' as const }
+            : owned
+        ),
+      }))
+    : [...teams];
+
+/**
+ * Sets an investigation's services, its responsible team and its affected teams from the
+ * ownership records. Only the accepted owner of an alerted-on service makes a team responsible (or
+ * the space's fallback team when there is none); owners of impacted services are affected, for
+ * their information. A team a person chose is never touched. `clearWhenUnowned` removes an
+ * automatically set responsible team that no longer applies.
  */
 export const applyOwnership = async ({
   conversations,
   conversationId,
-  services: incoming,
+  subjectServices,
+  impactServices = [],
   teams,
+  knownServices,
+  fallbackTeam,
   clearWhenUnowned = false,
   logger,
+  now = new Date(),
 }: {
   conversations: OwnershipConversations;
   conversationId: string;
-  /** Services in priority order. They are put ahead of the ones already recorded. */
-  services: readonly string[];
+  /** The alerted-on services, in order. Only their accepted owners route. */
+  subjectServices: readonly string[];
+  /** Impacted services and the ones the findings name; their owners are affected. */
+  impactServices?: readonly string[];
   teams: readonly Team[];
+  knownServices?: readonly string[];
+  fallbackTeam?: string;
   clearWhenUnowned?: boolean;
   logger?: Logger;
+  now?: Date;
 }): Promise<AppliedOwnership> => {
-  const { metadata = {} } = await conversations.get(conversationId);
+  const { metadata = {}, created_at: createdAt } = await conversations.get(conversationId);
   const known = splitServices(asList(metadata.services));
-  const services = splitServices([...incoming, ...known]).slice(0, MAX_SERVICES);
+  const services = splitServices([...subjectServices, ...impactServices, ...known]).slice(
+    0,
+    MAX_SERVICES
+  );
 
   const patch: Record<string, MetadataFieldValue> = {};
-  if (services.join('\n') !== asList(metadata.services).join('\n')) {
+  if (!sameList(services, asList(metadata.services))) {
     patch.services = services;
   }
 
+  const removed = asList(metadata.removed_teams);
+  const decision = resolveRouting({
+    subjectServices,
+    impactServices,
+    teams: asOfInvestigation(teams, createdAt),
+    knownServices,
+    fallbackTeam,
+    removed,
+    now,
+  });
+
+  const storedRoles = parseTeamRoles(asList(metadata.team_roles));
+  const currentTeam =
+    typeof metadata.team === 'string' && metadata.team ? metadata.team : undefined;
+  const currentTeams = asList(metadata.teams);
   const personSet = metadata.team_set_by_person === true;
-  if (!personSet) {
-    // The owner teams of the services are assigned directly; a team a person removed stays off.
-    const resolved = resolveTeam({
-      services,
-      teams,
-      removed: asList(metadata.removed_teams),
-    });
-    const currentTeam =
-      typeof metadata.team === 'string' && metadata.team ? metadata.team : undefined;
-    if (resolved) {
-      if (
-        resolved.team !== currentTeam ||
-        resolved.source !== metadata.team_source ||
-        resolved.teams.join('\n') !== asList(metadata.teams).join('\n')
-      ) {
-        patch.team = resolved.team;
-        // Kept for compatibility with the stored field; never shown.
-        patch.team_status = 'confirmed';
-        patch.team_source = resolved.source;
-        patch.teams = resolved.teams;
-      }
-    } else if (clearWhenUnowned && (currentTeam || asList(metadata.teams).length > 0)) {
-      patch.team = '';
+
+  // Responsible: the rule's answer, unless a person chose, or nothing applies now and the team
+  // already set is kept (only `clearWhenUnowned` clears it).
+  let responsible: InvestigationTeamRole[];
+  const keepCurrent =
+    personSet ||
+    (decision.responsible.length === 0 &&
+      !clearWhenUnowned &&
+      (currentTeam !== undefined || currentTeams.length > 0));
+  if (keepCurrent) {
+    responsible = storedRoles.filter(({ role }) => role === 'responsible');
+  } else {
+    responsible = decision.responsible;
+    const slugs = responsible.map(({ team_id: id }) => id);
+    const changedTeam =
+      (slugs[0] ?? '') !== (currentTeam ?? '') ||
+      !sameList(slugs, currentTeams) ||
+      (decision.source ?? '') !== (metadata.team_source ?? '');
+    if (changedTeam) {
+      patch.team = slugs[0] ?? '';
+      // Kept for compatibility with the stored field; never shown.
       patch.team_status = 'confirmed';
-      patch.team_source = '';
-      patch.teams = [];
+      patch.team_source = decision.source ?? '';
+      patch.teams = slugs;
     }
+    if (decision.state !== metadata.routing) {
+      patch.routing = decision.state;
+    }
+    const suggested = decision.suggested.map(({ team }) => team);
+    if (!sameList(suggested, asList(metadata.suggested_owners))) {
+      patch.suggested_owners = suggested;
+    }
+  }
+
+  // Affected: owners of the impacted services, never a responsible team. A team a person handed
+  // the investigation away from stays affected with its note.
+  const responsibleIds = new Set(responsible.map(({ team_id: id }) => id));
+  const kept = storedRoles.filter(
+    (role) =>
+      role.role === 'affected' &&
+      role.set_by === 'person' &&
+      !responsibleIds.has(role.team_id) &&
+      !removed.includes(role.team_id)
+  );
+  const affected = [
+    ...kept,
+    ...decision.affected.filter(
+      ({ team_id: id }) =>
+        !responsibleIds.has(id) && !kept.some(({ team_id: keptId }) => keptId === id)
+    ),
+  ];
+  const roles = [...responsible, ...affected];
+  // `set_at` changes on every pass, so the comparison leaves it out.
+  const comparable = (list: InvestigationTeamRole[]) =>
+    list.map(({ set_at: _at, ...rest }) => JSON.stringify(rest));
+  if (!sameList(comparable(roles), comparable(storedRoles))) {
+    patch.team_roles = serializeTeamRoles(roles);
+  }
+  const affectedSlugs = affected.map(({ team_id: id }) => id);
+  if (!sameList(affectedSlugs, asList(metadata.affected_teams))) {
+    patch.affected_teams = affectedSlugs;
   }
 
   if (Object.keys(patch).length === 0) {

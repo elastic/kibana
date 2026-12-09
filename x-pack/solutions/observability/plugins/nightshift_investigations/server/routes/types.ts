@@ -6,6 +6,7 @@
  */
 
 import type { ReapplyResult } from '../ownership/reapply_ownership';
+import type { RoutingDeps } from '../ownership/investigation_routing';
 import type { OwnershipClient } from '../ownership/ownership_client';
 import type { ObservedService } from '../ownership/seen_in_data';
 import type { KibanaRequest } from '@kbn/core-http-server';
@@ -109,6 +110,8 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   getSeenServices: (request: KibanaRequest) => Promise<ObservedService[]>;
   /** Sets the team of existing investigations from the ownership records (see reapplyOwnership). */
   reapplyOwnership: (request: KibanaRequest, services?: string[]) => Promise<ReapplyResult>;
+  /** What an investigation's routing reads and writes; undefined without investigations. */
+  getRoutingDeps: (request: KibanaRequest) => Promise<RoutingDeps | undefined>;
   investigationQuotaClient: InvestigationQuotaClient;
   onboardingClient: OnboardingClient;
   getDecisionTreeStore: GetDecisionTreeStore;

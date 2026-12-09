@@ -495,6 +495,8 @@ export class InvestigationStatusService {
           team_source: '',
           team_set_by_person: false,
           handover_team: '',
+          handover_service: '',
+          routing: '',
         },
         { access: 'converse', refresh: 'wait_for' }
       );
@@ -510,6 +512,9 @@ export class InvestigationStatusService {
         team_source: 'person',
         team_set_by_person: true,
         handover_team: '',
+        handover_service: '',
+        // Chosen by a person; with no team left, nobody has it.
+        routing: next ? 'person' : '',
         ...(allTeams && {
           teams: allTeams,
           // An added team is no longer a suggestion.

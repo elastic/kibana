@@ -6,6 +6,7 @@
  */
 
 import { reapplyOwnership } from './ownership/reapply_ownership';
+import { readAlertServices } from './ownership/recorder_ownership';
 import { createOwnershipClient, type OwnershipClient } from './ownership/ownership_client';
 import { createSeenInDataLookup } from './ownership/seen_in_data';
 import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
@@ -347,6 +348,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         savedObjects: this.savedObjects,
         security: this.security,
         spaces: this.spaces,
+        uiSettings: this.uiSettings,
       }),
     });
     this.ownershipClient = ownershipClient;
@@ -885,6 +887,20 @@ export class NightshiftInvestigationsPlugin implements Plugin<
                 `anonymous-${request.id}`,
               this.elasticsearch.client.asScoped(request).asCurrentUser
             );
+          },
+          getRoutingDeps: async (request: KibanaRequest) => {
+            const agentBuilder = this.agentBuilder;
+            const agenticInvestigations = this.agenticInvestigations;
+            if (!agentBuilder || !agenticInvestigations) {
+              return undefined;
+            }
+            return {
+              conversations: await agentBuilder.conversations.getScopedClient({ request }),
+              ownership: ownershipClient,
+              request,
+              alertServices: (conversationId: string) =>
+                readAlertServices(agenticInvestigations, request, conversationId),
+            };
           },
           reapplyOwnership: async (request: KibanaRequest, services?: string[]) => {
             if (!this.agentBuilder || !this.agenticInvestigations) {

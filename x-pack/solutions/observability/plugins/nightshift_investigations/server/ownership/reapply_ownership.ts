@@ -8,7 +8,7 @@
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-plugin/server';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
-import { applyOwnership } from './apply_ownership';
+import { applyOwnership, readRoutingInputs } from './apply_ownership';
 import type { OwnershipClient } from './ownership_client';
 import { serviceNamesFromSubjects } from './recorder_ownership';
 import { resolveTeam } from './resolve_team';
@@ -48,7 +48,8 @@ export const reapplyOwnership = async ({
   const result: ReapplyResult = { examined: 0, updated: 0, skipped_person_set: 0, no_owner: 0 };
   const conversations = await agentBuilder.conversations.getScopedClient({ request });
   const investigations = agenticInvestigations.getInvestigationsClient(request);
-  const teams = await ownership.listTeams(request);
+  const inputs = await readRoutingInputs(ownership, request);
+  const { teams } = inputs;
 
   for (let page = 1; page <= MAX_PAGES; page++) {
     const { results, pagination } = await investigations.list({
@@ -59,17 +60,16 @@ export const reapplyOwnership = async ({
     });
     for (const investigation of results) {
       result.examined += 1;
-      const known = [
-        ...serviceNamesFromSubjects(investigation.subjects),
-        ...(investigation.impact?.entities ?? [])
-          .map((entity) => (entity.name ?? entity.id).trim())
-          .filter((name) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)),
-      ];
+      const subjectServices = serviceNamesFromSubjects(investigation.subjects);
+      const impactServices = (investigation.impact?.entities ?? [])
+        .map((entity) => (entity.name ?? entity.id).trim())
+        .filter((name) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name));
       const applied = await applyOwnership({
         conversations,
         conversationId: investigation.id,
-        services: known,
-        teams,
+        subjectServices,
+        impactServices,
+        ...inputs,
         clearWhenUnowned: true,
         logger,
       });
@@ -78,7 +78,7 @@ export const reapplyOwnership = async ({
       }
       if (applied.skippedPersonSet) {
         result.skipped_person_set += 1;
-      } else if (!resolveTeam({ services: investigation.metadata.services ?? known, teams })) {
+      } else if (!resolveTeam({ services: subjectServices, teams })) {
         result.no_owner += 1;
       }
     }

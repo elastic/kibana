@@ -145,6 +145,11 @@ export const investigationTemplate: TemplateDefinition = {
       return InvestigationOwnershipMeta;
     });
 
+    const LazyWhoIsInvolved = makeLazyWithSharedClient<{ conversationId: string }>(async () => {
+      const { WhoIsInvolved } = await import('./flyout/responsible_blocks');
+      return WhoIsInvolved;
+    });
+
     const LazyInvestigationBriefCard =
       makeLazyWithSharedClient<ConversationTemplateBriefCardRenderProps>(async () => {
         const [{ InvestigationBriefCard }, { createInvestigationCardsLoader }] = await Promise.all([
@@ -201,6 +206,13 @@ export const investigationTemplate: TemplateDefinition = {
           React.Suspense,
           { fallback: null },
           React.createElement(LazyOwnershipMeta, { conversationId })
+        ),
+      // "Who's involved" opens the Overview tab: who is responsible and affected, and why.
+      renderBelowBlocks: ({ conversationId }) =>
+        React.createElement(
+          React.Suspense,
+          { fallback: null },
+          React.createElement(LazyWhoIsInvolved, { conversationId })
         ),
       briefCard: InvestigationBriefCardWithFallback,
       // The flyout's Copy link button confirms success itself; only a failure needs a toast.

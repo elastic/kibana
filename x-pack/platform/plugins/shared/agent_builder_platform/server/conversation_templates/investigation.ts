@@ -9,7 +9,7 @@ import type { ConversationTemplate } from '@kbn/agent-builder-common';
 
 export const investigationTemplate: ConversationTemplate = {
   id: 'investigation',
-  version: 8,
+  version: 9,
   name: 'Investigation',
   description: 'Use for investigations',
   fields: {
@@ -105,6 +105,35 @@ export const investigationTemplate: ConversationTemplate = {
       input_type: 'TEXT_ARRAY',
       required: false,
       description: 'Suggested teams a person dismissed, so they are not suggested again (slugs).',
+    },
+    team_roles: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description:
+        "Each team's part in the investigation (responsible or affected) and why, one JSON object per entry.",
+      max_length: 2000,
+    },
+    affected_teams: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Teams told for their information because they own impacted services (slugs).',
+    },
+    routing: {
+      input_type: 'TEXT',
+      required: false,
+      description: 'How the investigation was routed, or why it was not.',
+      max_length: 50,
+    },
+    suggested_owners: {
+      input_type: 'TEXT_ARRAY',
+      required: false,
+      description: 'Teams suggested, not confirmed, as owner of the alerted-on service (slugs).',
+    },
+    handover_service: {
+      input_type: 'TEXT',
+      required: false,
+      description: 'The service the findings place the cause in, owned by the handover team.',
+      max_length: 200,
     },
     tags: {
       input_type: 'TEXT_ARRAY',

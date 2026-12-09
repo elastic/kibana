@@ -43,7 +43,7 @@ import {
 } from './output_schema';
 import { buildRecorderSystemPrompt } from './prompt';
 import { RECORDER_MAX_TOOL_CALLS, RECORDER_MAX_TOOL_ROUNDS } from './constants';
-import { applyOwnership } from '../ownership/apply_ownership';
+import { applyOwnership, readRoutingInputs } from '../ownership/apply_ownership';
 import {
   offerHandover,
   readAlertServices,
@@ -989,9 +989,10 @@ const runTrackedFindingsPass = async (
         await applyOwnership({
           conversations,
           conversationId,
-          // The alerted service stays first; then what the agent found.
-          services: [...alertServices, ...(record?.services ?? []), ...entityNames],
-          teams: await ownership.listTeams(request),
+          // Only the alerted service routes; the owners of what the agent found are affected.
+          subjectServices: alertServices,
+          impactServices: [...(record?.services ?? []), ...entityNames],
+          ...(await readRoutingInputs(ownership, request)),
           logger,
         });
         await offerHandover({
