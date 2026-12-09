@@ -20,36 +20,23 @@ import { z, lazySchema } from '@kbn/zod/v4';
  * Why AI search cannot run at all, in the order the gate checks it.
  */
 export const RuleAiSearchGateReason = lazySchema(() =>
-  z.enum([
-    'feature_flag_off',
-    'license',
-    'ai_features_off',
-    'service_accounts_off',
-    'models_missing',
-  ])
+  z.enum(['license', 'ai_features_off', 'service_accounts_off', 'models_missing'])
 );
 export type RuleAiSearchGateReason = z.infer<typeof RuleAiSearchGateReason>;
 export type RuleAiSearchGateReasonEnum = typeof RuleAiSearchGateReason.enum;
 export const RuleAiSearchGateReasonEnum = RuleAiSearchGateReason.enum;
 
 /**
-  * Why an AI search request failed. 400: a gate reason, `not_enabled`,
-`too_many_filtered_rules`. 503: `first_sync_running`, `index_failed`, `rerank_failed`.
+  * Why an AI search request failed. 400: `too_many_filtered_rules`. 503: `unavailable`, for
+each other cause. The `message` gives the cause.
 
   */
 export const RuleAiSearchErrorReason = lazySchema(() =>
-  z.union([
-    RuleAiSearchGateReason,
-    z.enum([
-      'not_enabled',
-      'too_many_filtered_rules',
-      'first_sync_running',
-      'index_failed',
-      'rerank_failed',
-    ]),
-  ])
+  z.enum(['too_many_filtered_rules', 'unavailable'])
 );
 export type RuleAiSearchErrorReason = z.infer<typeof RuleAiSearchErrorReason>;
+export type RuleAiSearchErrorReasonEnum = typeof RuleAiSearchErrorReason.enum;
+export const RuleAiSearchErrorReasonEnum = RuleAiSearchErrorReason.enum;
 
 export const RuleAiSearchErrorResponse = lazySchema(() =>
   z
@@ -78,20 +65,7 @@ export type RuleAiSearchGate = z.infer<typeof RuleAiSearchGate>;
 export const DisableRuleAiSearchResponse = lazySchema(() => z.object({}).strict());
 export type DisableRuleAiSearchResponse = z.infer<typeof DisableRuleAiSearchResponse>;
 
-export const EnableRuleAiSearchResponse = lazySchema(() =>
-  z
-    .object({
-      workflow_id: z.string(),
-      /**
-       * The id of the first sync run, when the workflow was off or not installed.
-       */
-      execution_id: z
-        .string()
-        .optional()
-        .describe('The id of the first sync run, when the workflow was off or not installed.'),
-    })
-    .strict()
-);
+export const EnableRuleAiSearchResponse = lazySchema(() => z.object({}).strict());
 export type EnableRuleAiSearchResponse = z.infer<typeof EnableRuleAiSearchResponse>;
 
 export const GetRuleAiSearchStatusResponse = lazySchema(() =>
@@ -102,13 +76,28 @@ export const GetRuleAiSearchStatusResponse = lazySchema(() =>
        * The workflow of the space is installed, on and able to run.
        */
       enabled: z.boolean().describe('The workflow of the space is installed, on and able to run.'),
-      workflow_id: z.string(),
       /**
        * The first full sync of the space ended with no error.
        */
       first_sync_complete: z
         .boolean()
         .describe('The first full sync of the space ended with no error.'),
+      /**
+       * The first sync is not complete, and the last run of the workflow of the space failed.
+       */
+      first_sync_failed: z
+        .boolean()
+        .describe(
+          'The first sync is not complete, and the last run of the workflow of the space failed.'
+        ),
+      /**
+       * The user can turn AI search on and off. It requires the `manage_security` cluster privilege.
+       */
+      can_manage: z
+        .boolean()
+        .describe(
+          'The user can turn AI search on and off. It requires the `manage_security` cluster privilege.'
+        ),
     })
     .strict()
 );

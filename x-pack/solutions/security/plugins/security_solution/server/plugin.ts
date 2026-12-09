@@ -281,7 +281,6 @@ export class Plugin implements ISecuritySolutionPlugin {
     this.ruleMonitoringService = createRuleMonitoringService(this.config, this.logger);
     this.ruleAiSearch = new RuleAiSearchService({
       logger: this.logger.get('ruleAiSearch'),
-      isFeatureFlagEnabled: this.config.experimentalFeatures.rulesAiSearchEnabled,
       productFeaturesService: this.productFeaturesService,
     });
     this.telemetryEventsSender = new TelemetryEventsSender(

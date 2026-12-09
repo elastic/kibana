@@ -16,7 +16,7 @@ export const RULE_SEARCH_INDEX = '.kibana_security_rule_search';
 
 /** The model of `text.semantic` cannot change in an existing index. */
 export const RULE_SEARCH_EMBEDDING_MODEL = '.jina-embeddings-v5-text-small';
-/** A new rerank model needs a new minimum best score in `rule_search_query.ts`. */
+/** A new rerank model needs a new minimum best score in `search_rules_with_ai.ts`. */
 export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
 export interface RuleSearchRuleDocument {
@@ -95,11 +95,17 @@ export const readRuleSearchMarker = async (
 
 export const writeRuleSearchMarker = async (
   esClient: ElasticsearchClient,
-  marker: RuleSearchMarkerDocument
+  spaceId: string,
+  firstSyncComplete: boolean
 ): Promise<void> => {
+  const marker: RuleSearchMarkerDocument = {
+    type: 'marker',
+    space_id: spaceId,
+    first_sync_complete: firstSyncComplete,
+  };
   await esClient.index({
     index: RULE_SEARCH_INDEX,
-    id: ruleSearchMarkerId(marker.space_id),
+    id: ruleSearchMarkerId(spaceId),
     document: marker,
     refresh: 'wait_for',
   });

@@ -15,18 +15,29 @@ const RULE_AI_SEARCH_STATUS_QUERY_KEY = ['GET', RULE_AI_SEARCH_STATUS_URL];
 
 const SYNC_POLL_INTERVAL_MS = 3_000;
 
-export const useRuleAiSearchStatusQuery = () => {
+/** Reads the status, and reads it again every 3 seconds while the first sync runs. */
+export const useRuleAiSearchStatusQuery = ({ enabled }: { enabled: boolean }) => {
   const isFeatureEnabled = useIsExperimentalFeatureEnabled('rulesAiSearchEnabled');
   return useQuery(RULE_AI_SEARCH_STATUS_QUERY_KEY, fetchRuleAiSearchStatus, {
-    enabled: isFeatureEnabled,
+    enabled: isFeatureEnabled && enabled,
     retry: false,
     refetchInterval: (data) =>
-      data?.enabled && !data.first_sync_complete ? SYNC_POLL_INTERVAL_MS : false,
+      data?.enabled && !data.first_sync_complete && !data.first_sync_failed
+        ? SYNC_POLL_INTERVAL_MS
+        : false,
   });
 };
 
+/** Reads the status once. */
 export const useIsRuleAiSearchAvailable = (): boolean => {
-  const { data } = useRuleAiSearchStatusQuery();
+  const isFeatureEnabled = useIsExperimentalFeatureEnabled('rulesAiSearchEnabled');
+  const { data } = useQuery(RULE_AI_SEARCH_STATUS_QUERY_KEY, fetchRuleAiSearchStatus, {
+    enabled: isFeatureEnabled,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
   return data?.gate.open === true && data.enabled && data.first_sync_complete;
 };
 

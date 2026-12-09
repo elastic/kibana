@@ -9,9 +9,6 @@ import { createHash } from 'crypto';
 import type { RuleAlertType } from '../../../../rule_schema';
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
-/** A new value changes every hash, so every rule is embedded again. */
-const RULE_TEXT_VERSION = '1';
-
 const unique = (values: ReadonlyArray<string | undefined>): string[] => [
   ...new Set(values.filter((value): value is string => Boolean(value?.trim()))),
 ];
@@ -45,7 +42,7 @@ const buildRuleSearchText = (rule: RuleAlertType): string => {
 };
 
 const hashRuleSearchText = (text: string): string =>
-  createHash('sha256').update(`${RULE_TEXT_VERSION}\n${text}`).digest('hex');
+  createHash('sha256').update(text).digest('hex');
 
 export const buildRuleSearchDocument = (
   spaceId: string,

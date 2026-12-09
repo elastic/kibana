@@ -40,7 +40,7 @@ import { translateSearchFieldsToSoFields } from '../../../logic/search/search_ru
 export const searchRulesRoute = (
   router: SecuritySolutionPluginRouter,
   _logger: Logger,
-  ruleAiSearch: RuleAiSearchService
+  ruleAiSearch?: RuleAiSearchService
 ) => {
   router.versioned
     .post({
@@ -66,6 +66,9 @@ export const searchRulesRoute = (
         const siemResponse = buildSiemResponse(response);
 
         const validationErrors = validateSearchRulesRequestBody(request.body);
+        if (request.body.search?.mode === 'ai' && !ruleAiSearch) {
+          validationErrors.push('unsupported search.mode "ai"');
+        }
         if (validationErrors.length) {
           return siemResponse.error({ statusCode: 400, body: validationErrors });
         }
@@ -146,7 +149,7 @@ export const searchRulesRoute = (
           const categoryCounts = aggregations?.counts ?? [];
           const effectiveFields = translateSearchFieldsToSoFields(fields);
 
-          if (aiSearchTerm) {
+          if (ruleAiSearch && aiSearchTerm) {
             const body = await handleAiSearch({
               ruleAiSearch,
               request,

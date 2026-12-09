@@ -69,11 +69,8 @@ export const ruleAiSearchRoutes = (
       async (context, request, response): Promise<IKibanaResponse<EnableRuleAiSearchResponse>> => {
         try {
           const ctx = await context.resolve(['securitySolution']);
-          const body = await ruleAiSearch.enable({
-            request,
-            spaceId: ctx.securitySolution.getSpaceId(),
-          });
-          return response.ok({ body });
+          await ruleAiSearch.enable({ request, spaceId: ctx.securitySolution.getSpaceId() });
+          return response.ok({ body: {} });
         } catch (err) {
           return buildRuleAiSearchErrorResponse(response, err);
         }

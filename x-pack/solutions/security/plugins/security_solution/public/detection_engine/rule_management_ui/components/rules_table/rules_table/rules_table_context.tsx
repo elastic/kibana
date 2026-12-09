@@ -333,6 +333,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
   }, [selectedRuleIds, isRefreshOn]);
 
   const isAiSearch = findRulesQueryArgs.search?.mode === 'ai';
+  const canAutoRefetch = isRefreshOn && !isActionInProgress && !isAiSearch;
 
   // Fetch rules
   const {
@@ -351,9 +352,9 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     isRefetching,
   } = useFindRules(findRulesQueryArgs, {
     // We don't need refreshes on windows focus and reconnects if auto-refresh if off
-    refetchOnWindowFocus: isRefreshOn && !isActionInProgress,
-    refetchOnReconnect: isRefreshOn && !isActionInProgress,
-    refetchInterval: isRefreshOn && !isActionInProgress && autoRefreshSettings.value,
+    refetchOnWindowFocus: canAutoRefetch,
+    refetchOnReconnect: canAutoRefetch,
+    refetchInterval: canAutoRefetch && autoRefreshSettings.value,
     keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
     ...(isAiSearch ? { onError: noop, retry: false } : {}),
   });

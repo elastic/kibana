@@ -51,10 +51,11 @@ export const registerRuleManagementRoutes = (
 
   // Rules search
   findRulesRoute(router, logger);
-  searchRulesRoute(router, logger, ruleAiSearch);
+  const { rulesAiSearchEnabled } = config.experimentalFeatures;
+  searchRulesRoute(router, logger, rulesAiSearchEnabled ? ruleAiSearch : undefined);
 
   // Rules AI search
-  if (config.experimentalFeatures.rulesAiSearchEnabled) {
+  if (rulesAiSearchEnabled) {
     ruleAiSearchRoutes(router, ruleAiSearch);
   }
 

@@ -16,7 +16,7 @@ export const useRuleAiSearchSetting = ({
   isShown: boolean;
   isSavingOtherSettings: boolean;
 }) => {
-  const { data: status } = useRuleAiSearchStatusQuery();
+  const { data: status } = useRuleAiSearchStatusQuery({ enabled: isShown });
   const { mutateAsync, isLoading } = useToggleRuleAiSearchMutation();
   const [draft, setDraft] = useState<boolean>();
   const savedOn = status?.enabled === true;

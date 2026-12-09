@@ -23,19 +23,24 @@ paths:
                 required:
                   - gate
                   - enabled
-                  - workflow_id
                   - first_sync_complete
+                  - first_sync_failed
+                  - can_manage
                 properties:
                   gate:
                     $ref: '#/components/schemas/RuleAiSearchGate'
                   enabled:
                     type: boolean
                     description: The workflow of the space is installed, on and able to run.
-                  workflow_id:
-                    type: string
                   first_sync_complete:
                     type: boolean
                     description: The first full sync of the space ended with no error.
+                  first_sync_failed:
+                    type: boolean
+                    description: The first sync is not complete, and the last run of the workflow of the space failed.
+                  can_manage:
+                    type: boolean
+                    description: The user can turn AI search on and off. It requires the `manage_security` cluster privilege.
 
   /internal/detection_engine/rules/ai_search/_enable:
     post:
@@ -58,16 +63,9 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required:
-                  - workflow_id
-                properties:
-                  workflow_id:
-                    type: string
-                  execution_id:
-                    type: string
-                    description: The id of the first sync run, when the workflow was off or not installed.
-        '400':
-          description: AI search cannot run until a setting changes.
+                properties: {}
+        '503':
+          description: AI search is not available now.
           content:
             application/json:
               schema:
@@ -105,25 +103,19 @@ components:
       type: string
       description: Why AI search cannot run at all, in the order the gate checks it.
       enum:
-        - feature_flag_off
         - license
         - ai_features_off
         - service_accounts_off
         - models_missing
 
     RuleAiSearchErrorReason:
+      type: string
       description: |
-        Why an AI search request failed. 400: a gate reason, `not_enabled`,
-        `too_many_filtered_rules`. 503: `first_sync_running`, `index_failed`, `rerank_failed`.
-      anyOf:
-        - $ref: '#/components/schemas/RuleAiSearchGateReason'
-        - type: string
-          enum:
-            - not_enabled
-            - too_many_filtered_rules
-            - first_sync_running
-            - index_failed
-            - rerank_failed
+        Why an AI search request failed. 400: `too_many_filtered_rules`. 503: `unavailable`, for
+        each other cause. The `message` gives the cause.
+      enum:
+        - too_many_filtered_rules
+        - unavailable
 
     RuleAiSearchErrorResponse:
       type: object

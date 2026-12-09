@@ -156,8 +156,8 @@ paths:
         '400':
           description: |
             Request validation failed (for example invalid KQL, incompatible sort and
-            `search_after`, or gap filter constraints), or AI search cannot run until a setting or
-            the request changes.
+            `search_after`, or gap filter constraints), or the filter of an AI search keeps too
+            many rules.
           content:
             application/json:
               schema:
@@ -184,7 +184,7 @@ paths:
                   value:
                     message: 'The first sync of AI search in this space has not finished yet.'
                     status_code: 503
-                    reason: first_sync_running
+                    reason: unavailable
 components:
   schemas:
     SearchRulesSearchMode:

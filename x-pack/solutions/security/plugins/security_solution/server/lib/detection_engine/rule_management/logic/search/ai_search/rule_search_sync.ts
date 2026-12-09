@@ -23,14 +23,6 @@ import type { RuleSearchRuleDocument } from './rule_search_index';
 const SYNC_PAGE_SIZE = 200;
 const MAX_SAME_TIME_RULES = 10_000;
 
-export interface SyncRuleSearchParams {
-  spaceId: string;
-  rulesClient: RulesClient;
-  esClient: ElasticsearchClient;
-  abortSignal?: AbortSignal;
-  logger: Logger;
-}
-
 export interface SyncRuleSearchResult {
   rulesCompared: number;
   documentsWritten: number;
@@ -38,8 +30,6 @@ export interface SyncRuleSearchResult {
   documentsDeleted: number;
   completed: boolean;
 }
-
-const SYNC_STOPPED = Symbol('syncStopped');
 
 type DocumentVersion = Pick<RuleSearchRuleDocument, 'text_hash' | 'source_updated_at'>;
 
@@ -52,206 +42,191 @@ type BulkEntry =
   | { action: 'index'; id: string; document: RuleSearchRuleDocument }
   | { action: 'update'; id: string; sourceUpdatedAt: string };
 
-const toIsoString = (value: Date | string | number): string => new Date(value).toISOString();
+const toRuleVersion = (rule: { id: string; updatedAt: Date }): RuleVersion => ({
+  id: rule.id,
+  updatedAt: new Date(rule.updatedAt).toISOString(),
+});
 
-class RuleSearchSync {
-  private readonly result: SyncRuleSearchResult = {
-    rulesCompared: 0,
-    documentsWritten: 0,
-    documentsTimeUpdated: 0,
-    documentsDeleted: 0,
-    completed: false,
+/**
+ * The rules client has no point in time, so the sort by `updatedAt` has no tiebreaker. When a
+ * full page ends at the time `t`, the page also reads every rule updated at `t`, and the next
+ * page starts after `t`.
+ */
+const readPage = async (
+  rulesClient: RulesClient,
+  spaceId: string,
+  searchAfter: SortResults | undefined
+): Promise<{ rules: RuleVersion[]; next?: SortResults }> => {
+  const page = await findRules({
+    rulesClient,
+    filter: undefined,
+    fields: ['updatedAt'],
+    sortField: 'updatedAt',
+    sortOrder: 'asc',
+    page: 1,
+    perPage: SYNC_PAGE_SIZE,
+    searchAfter,
+  });
+  const rules = page.data.map(toRuleVersion);
+  if (page.data.length < SYNC_PAGE_SIZE || !page.searchAfter) {
+    return { rules };
+  }
+
+  const lastTime = new Date(page.searchAfter[0] as number | string).toISOString();
+  const sameTime = await findRules({
+    rulesClient,
+    filter: `alert.attributes.updatedAt >= "${lastTime}" and alert.attributes.updatedAt <= "${lastTime}"`,
+    fields: ['updatedAt'],
+    sortField: undefined,
+    sortOrder: undefined,
+    page: 1,
+    perPage: MAX_SAME_TIME_RULES,
+  });
+  if (sameTime.total > MAX_SAME_TIME_RULES) {
+    throw new Error(
+      `${sameTime.total} rules of space [${spaceId}] have the same update time ${lastTime}. The sync can read at most ${MAX_SAME_TIME_RULES}.`
+    );
+  }
+  return {
+    rules: uniqBy([...rules, ...sameTime.data.map(toRuleVersion)], 'id'),
+    next: page.searchAfter,
   };
-  private readonly ruleIds = new Set<string>();
+};
 
-  constructor(private readonly params: SyncRuleSearchParams) {}
-
-  private throwIfAborted(): void {
-    if (this.params.abortSignal?.aborted) {
-      throw new Error('the run timed out or was cancelled', { cause: SYNC_STOPPED });
+const buildBulkEntries = async (
+  esClient: ElasticsearchClient,
+  rulesClient: RulesClient,
+  spaceId: string,
+  rules: RuleVersion[]
+): Promise<BulkEntry[]> => {
+  const { docs } = await esClient.mget<DocumentVersion>({
+    index: RULE_SEARCH_INDEX,
+    ids: rules.map(({ id }) => ruleSearchDocumentId(spaceId, id)),
+    _source: ['text_hash', 'source_updated_at'],
+  });
+  const existing = new Map<string, DocumentVersion>();
+  for (const doc of docs) {
+    if ('error' in doc) {
+      throw new Error(`Could not read rule search document ${doc._id}: ${doc.error.reason}`);
+    }
+    if (doc.found && doc._source) {
+      existing.set(doc._id, doc._source);
     }
   }
 
-  public async run(): Promise<SyncRuleSearchResult> {
-    const { esClient, spaceId, logger } = this.params;
-    await ensureRuleSearchIndex(esClient);
-    try {
-      let searchAfter: SortResults | undefined;
-      do {
-        this.throwIfAborted();
-        const page = await this.readPage(searchAfter);
-        await this.syncRules(page.rules);
-        searchAfter = page.next;
-      } while (searchAfter);
-      this.throwIfAborted();
-    } catch (error) {
-      if (error instanceof Error && error.cause === SYNC_STOPPED) {
-        logger.warn(
-          `AI search sync of space [${spaceId}] stopped after ${this.ruleIds.size} rules: ${error.message}. The next run continues.`
-        );
-        return this.result;
+  const changedIds = rules
+    .filter(
+      ({ id, updatedAt }) =>
+        existing.get(ruleSearchDocumentId(spaceId, id))?.source_updated_at !== updatedAt
+    )
+    .map(({ id }) => id);
+  if (changedIds.length === 0) {
+    return [];
+  }
+
+  const { data: changedRules } = await findRules({
+    rulesClient,
+    filter: undefined,
+    ruleIds: changedIds,
+    sortField: undefined,
+    sortOrder: undefined,
+    page: 1,
+    perPage: changedIds.length,
+  });
+  return changedRules.map((rule): BulkEntry => {
+    const document = buildRuleSearchDocument(spaceId, rule);
+    const id = ruleSearchDocumentId(spaceId, rule.id);
+    // The text is the same: Elasticsearch keeps the embedding, and no model is called.
+    return existing.get(id)?.text_hash === document.text_hash
+      ? { action: 'update', id, sourceUpdatedAt: document.source_updated_at }
+      : { action: 'index', id, document };
+  });
+};
+
+const writeBulkEntries = async (
+  esClient: ElasticsearchClient,
+  entries: BulkEntry[]
+): Promise<void> => {
+  if (entries.length === 0) {
+    return;
+  }
+  const response = await esClient.bulk({
+    index: RULE_SEARCH_INDEX,
+    operations: entries.flatMap((entry): Array<BulkOperationContainer | object> =>
+      entry.action === 'index'
+        ? [{ index: { _id: entry.id } }, entry.document]
+        : [{ update: { _id: entry.id } }, { doc: { source_updated_at: entry.sourceUpdatedAt } }]
+    ),
+  });
+  const failures = response.items.flatMap((item) => {
+    const outcome = item.index ?? item.update;
+    return outcome?.error ? [`${outcome._id}: ${outcome.error.reason ?? outcome.error.type}`] : [];
+  });
+  if (failures.length > 0) {
+    throw new Error(
+      `Could not write ${failures.length} rule search documents: ${failures.slice(0, 5).join('; ')}`
+    );
+  }
+};
+
+export const syncRuleSearch = async ({
+  spaceId,
+  rulesClient,
+  esClient,
+  abortSignal,
+  logger,
+}: {
+  spaceId: string;
+  rulesClient: RulesClient;
+  esClient: ElasticsearchClient;
+  abortSignal?: AbortSignal;
+  logger: Logger;
+}): Promise<SyncRuleSearchResult> => {
+  const ruleIds = new Set<string>();
+  let documentsWritten = 0;
+  let documentsTimeUpdated = 0;
+  let documentsDeleted = 0;
+  const result = (completed: boolean): SyncRuleSearchResult => ({
+    rulesCompared: ruleIds.size,
+    documentsWritten,
+    documentsTimeUpdated,
+    documentsDeleted,
+    completed,
+  });
+  const stopped = (): SyncRuleSearchResult => {
+    logger.warn(
+      `AI search sync of space [${spaceId}] stopped after ${ruleIds.size} rules: the run timed out or was cancelled. The next run continues.`
+    );
+    return result(false);
+  };
+
+  await ensureRuleSearchIndex(esClient);
+  let searchAfter: SortResults | undefined;
+  do {
+    if (abortSignal?.aborted) {
+      return stopped();
+    }
+    const page = await readPage(rulesClient, spaceId, searchAfter);
+    for (const batch of chunk(page.rules, SYNC_PAGE_SIZE)) {
+      if (abortSignal?.aborted) {
+        return stopped();
       }
-      throw error;
-    }
-
-    this.result.rulesCompared = this.ruleIds.size;
-    this.result.documentsDeleted = await deleteRuleSearchDocumentsNotIn(esClient, spaceId, [
-      ...this.ruleIds,
-    ]);
-    await writeRuleSearchMarker(esClient, {
-      type: 'marker',
-      space_id: spaceId,
-      first_sync_complete: true,
-    });
-    this.result.completed = true;
-    return this.result;
-  }
-
-  /**
-   * The rules client has no point in time, so the sort by `updatedAt` has no tiebreaker. When a
-   * full page ends at the time `t`, the page also reads every rule updated at `t`, and the next
-   * page starts after `t`.
-   */
-  private async readPage(
-    searchAfter: SortResults | undefined
-  ): Promise<{ rules: RuleVersion[]; next?: SortResults }> {
-    const { rulesClient } = this.params;
-    const page = await findRules({
-      rulesClient,
-      filter: undefined,
-      fields: ['updatedAt'],
-      sortField: 'updatedAt',
-      sortOrder: 'asc',
-      page: 1,
-      perPage: SYNC_PAGE_SIZE,
-      searchAfter,
-    });
-    const rules = page.data.map((rule) => ({
-      id: rule.id,
-      updatedAt: toIsoString(rule.updatedAt),
-    }));
-    const read = page.data.length + (page.errors?.length ?? 0);
-    if (read < SYNC_PAGE_SIZE || !page.searchAfter) {
-      return { rules };
-    }
-
-    const lastTime = toIsoString(page.searchAfter[0] as number | string);
-    const sameTime = await findRules({
-      rulesClient,
-      filter: `alert.attributes.updatedAt >= "${lastTime}" and alert.attributes.updatedAt <= "${lastTime}"`,
-      fields: ['updatedAt'],
-      sortField: undefined,
-      sortOrder: undefined,
-      page: 1,
-      perPage: MAX_SAME_TIME_RULES,
-    });
-    if (sameTime.total > MAX_SAME_TIME_RULES) {
-      throw new Error(
-        `${sameTime.total} rules of space [${this.params.spaceId}] have the same update time ${lastTime}. The sync can read at most ${MAX_SAME_TIME_RULES}.`
-      );
-    }
-    const sameTimeRules = sameTime.data.map((rule) => ({
-      id: rule.id,
-      updatedAt: toIsoString(rule.updatedAt),
-    }));
-    return { rules: uniqBy([...rules, ...sameTimeRules], 'id'), next: page.searchAfter };
-  }
-
-  private async syncRules(rules: RuleVersion[]): Promise<void> {
-    for (const batch of chunk(rules, SYNC_PAGE_SIZE)) {
-      this.throwIfAborted();
-      await this.syncBatch(batch);
+      const entries = await buildBulkEntries(esClient, rulesClient, spaceId, batch);
+      await writeBulkEntries(esClient, entries);
+      const written = entries.filter(({ action }) => action === 'index').length;
+      documentsWritten += written;
+      documentsTimeUpdated += entries.length - written;
       for (const { id } of batch) {
-        this.ruleIds.add(id);
+        ruleIds.add(id);
       }
     }
+    searchAfter = page.next;
+  } while (searchAfter);
+  if (abortSignal?.aborted) {
+    return stopped();
   }
 
-  private async syncBatch(rules: RuleVersion[]): Promise<void> {
-    const { esClient, rulesClient, spaceId } = this.params;
-    const { docs } = await esClient.mget<DocumentVersion>({
-      index: RULE_SEARCH_INDEX,
-      ids: rules.map(({ id }) => ruleSearchDocumentId(spaceId, id)),
-      _source: ['text_hash', 'source_updated_at'],
-    });
-    const existing = new Map<string, DocumentVersion>();
-    for (const doc of docs) {
-      if ('error' in doc) {
-        throw new Error(`Could not read rule search document ${doc._id}: ${doc.error.reason}`);
-      }
-      if (doc.found && doc._source) {
-        existing.set(doc._id, doc._source);
-      }
-    }
-
-    const changedIds = rules
-      .filter(
-        ({ id, updatedAt }) =>
-          existing.get(ruleSearchDocumentId(spaceId, id))?.source_updated_at !== updatedAt
-      )
-      .map(({ id }) => id);
-    if (changedIds.length === 0) {
-      return;
-    }
-
-    const { data: changedRules } = await findRules({
-      rulesClient,
-      filter: undefined,
-      ruleIds: changedIds,
-      sortField: undefined,
-      sortOrder: undefined,
-      page: 1,
-      perPage: changedIds.length,
-    });
-    const entries: BulkEntry[] = [];
-    for (const rule of changedRules) {
-      const document = buildRuleSearchDocument(spaceId, rule);
-      const id = ruleSearchDocumentId(spaceId, rule.id);
-      if (existing.get(id)?.text_hash !== document.text_hash) {
-        entries.push({ action: 'index', id, document });
-      } else {
-        // The text is the same: Elasticsearch keeps the embedding, and no model is called.
-        entries.push({ action: 'update', id, sourceUpdatedAt: document.source_updated_at });
-      }
-    }
-    await this.write(entries);
-  }
-
-  private async write(batch: BulkEntry[]): Promise<void> {
-    if (batch.length === 0) {
-      return;
-    }
-    const response = await this.params.esClient.bulk({
-      index: RULE_SEARCH_INDEX,
-      operations: batch.flatMap((entry): Array<BulkOperationContainer | object> =>
-        entry.action === 'index'
-          ? [{ index: { _id: entry.id } }, entry.document]
-          : [{ update: { _id: entry.id } }, { doc: { source_updated_at: entry.sourceUpdatedAt } }]
-      ),
-    });
-
-    const failures: string[] = [];
-    response.items.forEach((item, index) => {
-      const outcome = item.index ?? item.update;
-      if (!outcome?.error) {
-        if (batch[index].action === 'index') {
-          this.result.documentsWritten += 1;
-        } else {
-          this.result.documentsTimeUpdated += 1;
-        }
-      } else {
-        failures.push(`${outcome._id}: ${outcome.error.reason ?? outcome.error.type}`);
-      }
-    });
-    if (failures.length > 0) {
-      throw new Error(
-        `Could not write ${failures.length} rule search documents: ${failures
-          .slice(0, 5)
-          .join('; ')}`
-      );
-    }
-  }
-}
-
-export const syncRuleSearch = (params: SyncRuleSearchParams): Promise<SyncRuleSearchResult> =>
-  new RuleSearchSync(params).run();
+  documentsDeleted = await deleteRuleSearchDocumentsNotIn(esClient, spaceId, [...ruleIds]);
+  await writeRuleSearchMarker(esClient, spaceId, true);
+  return result(true);
+};
