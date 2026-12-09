@@ -854,9 +854,13 @@ describe('createTransport', () => {
       await transport.request(requestParams, {});
 
       expect(getUiamClientAuthenticationHeaders).toHaveBeenCalledTimes(2);
-      expect(getUiamClientAuthenticationHeaders).toHaveBeenCalledWith({
+      expect(getUiamClientAuthenticationHeaders).toHaveBeenNthCalledWith(1, {
         authorization: 'Bearer essu_token',
         [CLIENT_AUTHENTICATION]: 'stale-assertion',
+      });
+      expect(getUiamClientAuthenticationHeaders).toHaveBeenNthCalledWith(2, {
+        authorization: 'Bearer essu_token',
+        [CLIENT_AUTHENTICATION]: 'first-assertion',
       });
       expect(transportRequestMock).toHaveBeenNthCalledWith(
         1,
@@ -941,7 +945,7 @@ describe('createTransport', () => {
       expect(getUiamClientAuthenticationHeaders).toHaveBeenCalledTimes(2);
       expect(getUiamClientAuthenticationHeaders).toHaveBeenLastCalledWith({
         authorization: 'Bearer essu_token',
-        [CLIENT_AUTHENTICATION]: 'stale-assertion',
+        [CLIENT_AUTHENTICATION]: 'expired-assertion',
       });
       expect(transportRequestMock).toHaveBeenCalledTimes(2);
       expect(transportRequestMock).toHaveBeenNthCalledWith(

@@ -172,7 +172,11 @@ export const createTransport = ({
   /**
    * Resolves the UIAM client authentication headers for the credential in the transport's current
    * headers. Called only for a UIAM credential: before each request, and again when Elasticsearch
-   * reports that the signed assertion expired.
+   * reports that the signed assertion expired. The transport keeps the result in its headers.
+   *
+   * The result is bound to the transport's own credential. A request that overrides
+   * `authorization` has to override the client authentication header as well, or UIAM rejects
+   * the pair.
    */
   getUiamClientAuthenticationHeaders?: (
     headers: IncomingHttpHeaders
@@ -219,15 +223,13 @@ export const createTransport = ({
         opts.opaqueId = opaqueId;
       }
 
-      const uiamClientAuthenticationHeaders =
-        getUiamClientAuthenticationHeaders && hasUiamCredential(this.headers)
-          ? getUiamClientAuthenticationHeaders(this.headers)
-          : {};
+      if (getUiamClientAuthenticationHeaders && hasUiamCredential(this.headers)) {
+        this.headers = { ...this.headers, ...getUiamClientAuthenticationHeaders(this.headers) };
+      }
 
       // add stored headers to the options
       opts.headers = {
         ...this.headers,
-        ...uiamClientAuthenticationHeaders,
         ...options?.headers,
       };
 
