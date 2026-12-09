@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/logging'
   - '@kbn/config-schema'
+  - '@kbn/actions-plugin'
   - '@kbn/agent-builder-server'
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-common'

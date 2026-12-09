@@ -38,7 +38,7 @@ const makeProposalsService = (
       proposals,
       total: total ?? proposals.length,
     }),
-  } as unknown as ReturnType<ProposalsPluginStart['getProposalsService']>);
+  }) as unknown as ReturnType<ProposalsPluginStart['getProposalsService']>;
 
 /**
  * Builds an Agent Builder mock whose scoped client exposes `bulkGet`.
@@ -50,11 +50,13 @@ const makeProposalsService = (
  *   present in the response, matching what `bulkGet`'s `_source` allowlist always returns.
  * @param assigneesById - Raw `metadata.assignees` per conversation. Omitted entries carry no
  *   `metadata` at all, which is the shape an unassigned conversation comes back as.
+ * @param statusById - Raw `metadata.status` per conversation.
  */
 const makeAgentBuilder = (
   titlesById?: Record<string, string>,
   agentIdsById?: Record<string, string>,
-  assigneesById?: Record<string, unknown>
+  assigneesById?: Record<string, unknown>,
+  statusById?: Record<string, unknown>
 ): AgentBuilderPluginStart =>
   ({
     conversations: {
@@ -68,10 +70,15 @@ const makeAgentBuilder = (
             const title = titlesById ? titlesById[id] : `Title for ${id}`;
             if (title !== undefined) {
               const assignees = assigneesById?.[id];
+              const status = statusById?.[id];
+              const metadata = {
+                ...(assignees !== undefined ? { assignees } : {}),
+                ...(status !== undefined ? { status } : {}),
+              };
               result.set(id, {
                 title,
                 agent_id: agentIdsById ? agentIdsById[id] : 'elastic-ai-agent',
-                ...(assignees !== undefined ? { metadata: { assignees } } : {}),
+                ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
               });
             }
           }
@@ -79,7 +86,7 @@ const makeAgentBuilder = (
         }),
       }),
     },
-  } as unknown as AgentBuilderPluginStart);
+  }) as unknown as AgentBuilderPluginStart;
 
 const makeImpactClient = (
   conversationIdsByEntity: Record<string, string[]> = {}
@@ -218,6 +225,41 @@ describe('ConversationProposalsService', () => {
       expect(result.proposals[0]).not.toHaveProperty('conversationAgentId');
     });
 
+    it.each([
+      ['closed', 'closed'],
+      ['open', 'open'],
+    ])('attaches the %s status from conversation metadata', async (raw, expected) => {
+      const service = new ConversationProposalsService(
+        makeProposalsService([makeProposal({ conversationId: 'conv-1' })]),
+        makeAgentBuilder(undefined, undefined, undefined, { 'conv-1': raw }),
+        logger,
+        makeImpactClient()
+      );
+
+      const result = await service.listByCategory('investigate', request, spaceId, {
+        size: 10,
+        from: 0,
+      });
+
+      expect(result.proposals[0].conversationStatus).toBe(expected);
+    });
+
+    it('omits the status when the metadata has none or an unknown one', async () => {
+      const service = new ConversationProposalsService(
+        makeProposalsService([makeProposal({ conversationId: 'conv-1' })]),
+        makeAgentBuilder(undefined, undefined, undefined, { 'conv-1': 'archived' }),
+        logger,
+        makeImpactClient()
+      );
+
+      const result = await service.listByCategory('investigate', request, spaceId, {
+        size: 10,
+        from: 0,
+      });
+
+      expect(result.proposals[0]).not.toHaveProperty('conversationStatus');
+    });
+
     it('attaches assignees from conversation metadata', async () => {
       const proposals = [makeProposal({ conversationId: 'conv-assigned' })];
 
@@ -276,7 +318,7 @@ describe('ConversationProposalsService', () => {
                 bulkGet: jest.fn().mockRejectedValue(new Error('access denied')),
               }),
             },
-          } as unknown as AgentBuilderPluginStart),
+          }) as unknown as AgentBuilderPluginStart,
       ],
     ])('defaults assignees to an empty array when %s', async (_label, buildAgentBuilder) => {
       const proposals = [makeProposal({ conversationId: 'conv-1' })];

@@ -174,35 +174,33 @@ export const getSourceLayer = (
     sourceDescriptor: {
       id: uuidv4(),
       type: 'ES_SEARCH',
-      applyGlobalQuery: true,
-      geoField: layerDetails.geoField,
-      filterByMapBounds: false,
-      tooltipProperties: layerDetails.tooltipProperties,
-      useTopHits: false,
-      topHitsTimeField: '@timestamp',
-      topHitsSize: 1,
-      indexPatternId,
+      apply_global_query: true,
+      geo_field: layerDetails.geoField,
+      filter_by_map_bounds: false,
+      tooltip_properties: layerDetails.tooltipProperties,
+      top_hits_size: 1,
+      index_pattern_id: indexPatternId,
     },
     style: {
       type: 'VECTOR',
       properties: {
-        fillColor: {
+        fill_color: {
           type: 'STATIC',
           options: {
             color: dependencies.euiTheme.colors.vis.euiColorVis4,
           },
         },
-        lineColor: {
+        line_color: {
           type: 'STATIC',
           options: { color: dependencies.euiTheme.colors.vis.euiColorVisBase0 },
         },
-        lineWidth: { type: 'STATIC', options: { size: 2 } },
-        iconSize: { type: 'STATIC', options: { size: 8 } },
-        iconOrientation: {
+        line_width: { type: 'STATIC', options: { size: 2 } },
+        icon_size: { type: 'STATIC', options: { size: 8 } },
+        icon_orientation: {
           type: 'STATIC',
           options: { orientation: 0 },
         },
-        symbolizeAs: {
+        symbolize_as: {
           options: { value: 'icon' },
         },
         icon: {
@@ -245,34 +243,32 @@ export const getDestinationLayer = (
     sourceDescriptor: {
       id: uuidv4(),
       type: 'ES_SEARCH',
-      scalingType: SCALING_TYPES.LIMIT,
-      applyGlobalQuery: true,
-      geoField: layerDetails.geoField,
-      filterByMapBounds: true,
-      tooltipProperties: layerDetails.tooltipProperties,
-      useTopHits: false,
-      topHitsTimeField: '@timestamp',
-      topHitsSize: 1,
-      indexPatternId,
+      scaling_type: SCALING_TYPES.LIMIT,
+      apply_global_query: true,
+      geo_field: layerDetails.geoField,
+      filter_by_map_bounds: true,
+      tooltip_properties: layerDetails.tooltipProperties,
+      top_hits_size: 1,
+      index_pattern_id: indexPatternId,
     },
     style: {
       type: 'VECTOR',
       properties: {
-        fillColor: {
+        fill_color: {
           type: 'STATIC',
           options: { color: dependencies.euiTheme.colors.vis.euiColorVis2 },
         },
-        lineColor: {
+        line_color: {
           type: 'STATIC',
           options: { color: dependencies.euiTheme.colors.vis.euiColorVisBase0 },
         },
-        lineWidth: { type: 'STATIC', options: { size: 2 } },
-        iconSize: { type: 'STATIC', options: { size: 8 } },
-        iconOrientation: {
+        line_width: { type: 'STATIC', options: { size: 2 } },
+        icon_size: { type: 'STATIC', options: { size: 8 } },
+        icon_orientation: {
           type: 'STATIC',
           options: { orientation: 0 },
         },
-        symbolizeAs: {
+        symbolize_as: {
           options: { value: 'icon' },
         },
         icon: {
@@ -313,11 +309,11 @@ export const getLineLayer = (
   return {
     sourceDescriptor: {
       type: SOURCE_TYPES.ES_PEW_PEW,
-      applyGlobalQuery: true,
+      apply_global_query: true,
       id: uuidv4(),
-      indexPatternId,
-      sourceGeoField: layerDetails.source.geoField,
-      destGeoField: layerDetails.destination.geoField,
+      index_pattern_id: indexPatternId,
+      source_geo_field: layerDetails.source.geoField,
+      dest_geo_field: layerDetails.destination.geoField,
       metrics: [
         {
           type: 'sum',
@@ -334,15 +330,15 @@ export const getLineLayer = (
     style: {
       type: 'VECTOR',
       properties: {
-        fillColor: {
+        fill_color: {
           type: 'STATIC',
           options: { color: euiVisColorPalette[1] },
         },
-        lineColor: {
+        line_color: {
           type: 'STATIC',
           options: { color: euiVisColorPalette[1] },
         },
-        lineWidth: {
+        line_width: {
           type: 'DYNAMIC',
           options: {
             field: {
@@ -350,20 +346,20 @@ export const getLineLayer = (
               name: 'doc_count',
               origin: 'source',
             },
-            minSize: 1,
-            maxSize: 8,
-            fieldMetaOptions: {
-              isEnabled: true,
+            min_size: 1,
+            max_size: 8,
+            field_meta_options: {
+              is_enabled: true,
               sigma: 3,
             },
           },
         },
-        iconSize: { type: 'STATIC', options: { size: 10 } },
-        iconOrientation: {
+        icon_size: { type: 'STATIC', options: { size: 10 } },
+        icon_orientation: {
           type: 'STATIC',
           options: { orientation: 0 },
         },
-        symbolizeAs: {
+        symbolize_as: {
           options: { value: 'icon' },
         },
         icon: {

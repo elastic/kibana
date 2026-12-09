@@ -7,15 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const preset = require('../jest-preset');
+const { createJestPreset } = require('../src/create_jest_preset');
 
-const presetClone = { ...preset };
-
-delete presetClone.testEnvironment; // simply redefining as `testEnvironment: 'node'` has some weird side-effects (https://github.com/elastic/kibana/pull/138877)
+// Integration tests keep every import eager, whatever KBN_JEST_LAZY_REQUIRE says.
+const preset = createJestPreset({ lazyRequire: 'off', environment: 'node' });
 
 /** @type {import("@jest/types").Config.InitialOptions} */
 module.exports = {
-  ...presetClone,
+  ...preset,
   testMatch: ['**/integration_tests**/*.test.{js,mjs,ts,tsx}'],
   testPathIgnorePatterns: preset.testPathIgnorePatterns.filter(
     (pattern) => !pattern.includes('integration_tests')
@@ -23,12 +22,13 @@ module.exports = {
   // An array of regexp pattern strings that are matched against, matched files will skip transformation:
   transformIgnorePatterns: [
     // since ESM modules are not natively supported in Jest yet (https://github.com/facebook/jest/issues/4842)
-    '[/\\\\]node_modules(?![\\/\\\\](@apidevtools/json-schema-ref-parser|langchain|langsmith|gpt-tokenizer|flat|@langchain|eventsource-parser|exit-hook|zod/v4|ansi-styles|inversify|@inversifyjs|uuid|globby|unicorn-magic|is-path-inside|slash|@sindresorhus/merge-streams|query-string|decode-uri-component|split-on-first|filter-obj|ccount|character-entities[^/\\\\]*|decode-named-character-reference|devlop|escape-string-regexp|longest-streak|markdown-table|mdast-util-[^/\\\\]*|micromark[^/\\\\]*|unist-util-[^/\\\\]*|zwitch))[/\\\\].+\\.js$',
-    '[/\\\\]node_modules(?![\\/\\\\](langchain|langsmith|@langchain|zod/v4))/dist/[/\\\\].+\\.js$',
-    '[/\\\\]node_modules(?![\\/\\\\](langchain|langsmith|@langchain|zod/v4))/dist/util/[/\\\\].+\\.js$',
+    '[/\\\\]node_modules(?![\\/\\\\](@apidevtools/json-schema-ref-parser|langchain|langsmith|gpt-tokenizer|flat|@langchain|eventsource-parser|exit-hook|@tanstack|zod/v4|ansi-styles|inversify|@inversifyjs|uuid|globby|unicorn-magic|is-path-inside|slash|@sindresorhus/merge-streams|jsondiffpatch|query-string|decode-uri-component|split-on-first|filter-obj|ccount|character-entities[^/\\\\]*|decode-named-character-reference|devlop|escape-string-regexp|longest-streak|markdown-table|mdast-util-[^/\\\\]*|micromark[^/\\\\]*|unist-util-[^/\\\\]*|zwitch|cbor2|@cto.af/wtf8|get-port|http-proxy-agent|https-proxy-agent|proxy|agent-base|proxy-agent-negotiate))[/\\\\].+\\.js$',
+    '[/\\\\]node_modules(?![\\/\\\\](langchain|langsmith|@langchain|zod/v4|get-port|http-proxy-agent|https-proxy-agent|proxy|agent-base|proxy-agent-negotiate))/dist/[/\\\\].+\\.js$',
+    '[/\\\\]node_modules(?![\\/\\\\](langchain|langsmith|@langchain|zod/v4|get-port|http-proxy-agent|https-proxy-agent|proxy|agent-base|proxy-agent-negotiate))/dist/util/[/\\\\].+\\.js$',
   ],
   setupFilesAfterEnv: [
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/disallow_code_generation.js',
+    '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/stack_trace_limit.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/after_env.integration.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.moment_timezone.js',
   ],
@@ -59,11 +59,4 @@ module.exports = {
   coverageReporters: !!process.env.CI
     ? [['json', { file: 'jest-integration.json' }]]
     : ['html', 'text'],
-
-  snapshotSerializers: [],
-  setupFiles: [],
-  haste: {
-    ...preset.haste,
-    throwOnModuleCollision: true,
-  },
 };

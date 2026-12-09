@@ -28,7 +28,7 @@ import type {
 import type { PromQLFunction } from '@elastic/esql';
 import { errors, getFunctionDefinition } from '..';
 import { isTypeConversionFunction } from '../functions';
-import { FunctionDefinitionTypes } from '../../../../..';
+import { FunctionDefinitionTypes } from '../../types';
 import { getLocationInfo } from '../../../registry/location';
 import { Location } from '../../../registry/types';
 import type { ICommandCallbacks, ICommandContext } from '../../../registry/types';
@@ -269,8 +269,8 @@ class FunctionValidator {
     const parentAggFunction = this.parentAggFunction
       ? this.parentAggFunction
       : this.definition?.type === FunctionDefinitionTypes.AGG
-      ? this.definition?.name
-      : undefined;
+        ? this.definition?.name
+        : undefined;
 
     const flatArgs = getArgumentsToValidate(this.fn.args);
     for (const { argument: rawArg, index: i } of flatArgs) {

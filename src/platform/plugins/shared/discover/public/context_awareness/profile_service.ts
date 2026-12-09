@@ -55,6 +55,11 @@ export interface BaseProfileProvider<TProfile extends PartialProfile, TContext> 
    */
   profileId: string;
   /**
+   * Labels copied into the `discoverProfiles` EBT context. `extendProfileProvider` appends an
+   * extension's labels to its base labels. The profile id is reported even when it is not listed.
+   */
+  telemetryLabels?: string[];
+  /**
    * The composable profile implementation
    */
   profile: ComposableProfile<TProfile, TContext>;
@@ -84,8 +89,11 @@ export interface BaseProfileProvider<TProfile extends PartialProfile, TContext> 
 /**
  * A synchronous profile provider interface
  */
-export interface ProfileProvider<TProfile extends PartialProfile, TParams, TContext>
-  extends BaseProfileProvider<TProfile, TContext> {
+export interface ProfileProvider<
+  TProfile extends PartialProfile,
+  TParams,
+  TContext,
+> extends BaseProfileProvider<TProfile, TContext> {
   /**
    * The method responsible for context resolution and determining if the associated profile is a match
    * @param params Parameters specific to the provider context level
@@ -97,8 +105,11 @@ export interface ProfileProvider<TProfile extends PartialProfile, TParams, TCont
 /**
  * An asynchronous profile provider interface
  */
-export interface AsyncProfileProvider<TProfile extends PartialProfile, TParams, TContext>
-  extends BaseProfileProvider<TProfile, TContext> {
+export interface AsyncProfileProvider<
+  TProfile extends PartialProfile,
+  TParams,
+  TContext,
+> extends BaseProfileProvider<TProfile, TContext> {
   /**
    * The method responsible for context resolution and determining if the associated profile is a match
    * @param params Parameters specific to the provider context level
@@ -110,24 +121,22 @@ export interface AsyncProfileProvider<TProfile extends PartialProfile, TParams, 
 }
 
 /**
- * Context object with an injected profile ID
+ * Context object with an injected profile ID and, when the provider defines them, telemetry labels
  */
 export type ContextWithProfileId<TContext> = TContext &
-  Pick<BaseProfileProvider<{}, {}>, 'profileId'>;
+  Pick<BaseProfileProvider<{}, {}>, 'profileId' | 'telemetryLabels'>;
 
 /**
  * Used to extract the profile type from a profile provider
  */
-type ExtractProfile<TProvider> = TProvider extends BaseProfileProvider<infer TProfile, {}>
-  ? TProfile
-  : never;
+type ExtractProfile<TProvider> =
+  TProvider extends BaseProfileProvider<infer TProfile, {}> ? TProfile : never;
 
 /**
  * Used to extract the context type from a profile provider
  */
-type ExtractContext<TProvider> = TProvider extends BaseProfileProvider<{}, infer TContext>
-  ? TContext
-  : never;
+type ExtractContext<TProvider> =
+  TProvider extends BaseProfileProvider<{}, infer TContext> ? TContext : never;
 
 /**
  * Extract the resolution match type from a profile provider
@@ -137,13 +146,39 @@ export type ExtractResolutionMatch<TProvider extends BaseProfileProvider<{}, {}>
 
 const EMPTY_PROFILE = {};
 
+/** Family labels first, then the profile id when it is not already one of them. */
+const getProfileTelemetryLabels = ({
+  profileId,
+  telemetryLabels = [],
+}: Pick<BaseProfileProvider<{}, {}>, 'profileId' | 'telemetryLabels'>): string[] =>
+  telemetryLabels.includes(profileId) ? telemetryLabels : [...telemetryLabels, profileId];
+
+const toContextWithProfileId = <TContext>(
+  provider: Pick<BaseProfileProvider<{}, {}>, 'profileId' | 'telemetryLabels'>,
+  context: TContext
+): ContextWithProfileId<TContext> => {
+  const resolved = {
+    ...context,
+    profileId: provider.profileId,
+  };
+
+  if (!provider.telemetryLabels?.length) {
+    return resolved;
+  }
+
+  return {
+    ...resolved,
+    telemetryLabels: getProfileTelemetryLabels(provider),
+  };
+};
+
 /**
  * The base profile service implementation
  */
 export abstract class BaseProfileService<
   TProvider extends BaseProfileProvider<TProfile, TContext>,
   TProfile extends PartialProfile = ExtractProfile<TProvider>,
-  TContext = ExtractContext<TProvider>
+  TContext = ExtractContext<TProvider>,
 > {
   protected readonly providers: TProvider[] = [];
 
@@ -193,11 +228,12 @@ export abstract class BaseProfileService<
 /**
  * Used to extract the parameters type from a profile provider
  */
-type ExtractParams<TProvider> = TProvider extends ProfileProvider<{}, infer P, {}>
-  ? P
-  : TProvider extends AsyncProfileProvider<{}, infer P, {}>
-  ? P
-  : never;
+type ExtractParams<TProvider> =
+  TProvider extends ProfileProvider<{}, infer P, {}>
+    ? P
+    : TProvider extends AsyncProfileProvider<{}, infer P, {}>
+      ? P
+      : never;
 
 /**
  * A synchronous profile service implementation
@@ -205,7 +241,7 @@ type ExtractParams<TProvider> = TProvider extends ProfileProvider<{}, infer P, {
 export class ProfileService<
   TProvider extends ProfileProvider<{}, TParams, TContext>,
   TParams = ExtractParams<TProvider>,
-  TContext = ExtractContext<TProvider>
+  TContext = ExtractContext<TProvider>,
 > extends BaseProfileService<TProvider> {
   /**
    * Performs context resolution based on the provided context level parameters,
@@ -218,10 +254,7 @@ export class ProfileService<
       const result = provider.resolve(params);
 
       if (result.isMatch) {
-        return {
-          ...result.context,
-          profileId: provider.profileId,
-        };
+        return toContextWithProfileId(provider, result.context);
       }
     }
 
@@ -235,7 +268,7 @@ export class ProfileService<
 export class AsyncProfileService<
   TProvider extends AsyncProfileProvider<{}, TParams, TContext>,
   TParams = ExtractParams<TProvider>,
-  TContext = ExtractContext<TProvider>
+  TContext = ExtractContext<TProvider>,
 > extends BaseProfileService<TProvider> {
   /**
    * Performs context resolution based on the provided context level parameters,
@@ -248,10 +281,7 @@ export class AsyncProfileService<
       const result = await provider.resolve(params);
 
       if (result.isMatch) {
-        return {
-          ...result.context,
-          profileId: provider.profileId,
-        };
+        return toContextWithProfileId(provider, result.context);
       }
     }
 

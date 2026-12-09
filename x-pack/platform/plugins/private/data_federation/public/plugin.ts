@@ -20,9 +20,12 @@ const LIST_BREADCRUMB = [
   },
 ];
 
-export class DataFederationPlugin
-  implements Plugin<void, DataFederationPluginStart, SetupDependencies, StartDependencies>
-{
+export class DataFederationPlugin implements Plugin<
+  void,
+  DataFederationPluginStart,
+  SetupDependencies,
+  StartDependencies
+> {
   private readonly enabled: boolean;
   private readonly enableGoogleCloudStorageDataSourceType: boolean;
   private readonly enableAzureDataSourceType: boolean;
@@ -62,7 +65,7 @@ export class DataFederationPlugin
 
     this.isManagementUiEnabled = core.settings.globalClient.get<boolean>(
       DATA_FEDERATION_ENABLED_SETTING_ID,
-      false
+      true
     );
 
     const enableGoogleCloudStorageDataSourceType = this.enableGoogleCloudStorageDataSourceType;

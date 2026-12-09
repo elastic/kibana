@@ -68,7 +68,7 @@ import type { SettingsStart } from '@kbn/core-ui-settings-browser';
 import type { DataViewEditorStart } from '@kbn/data-view-editor-plugin/public';
 import type { IndexPatternFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { NavigationPublicPluginStart, TopNavMenuData } from '@kbn/navigation-plugin/public';
 import type { ServerlessPluginStart } from '@kbn/serverless/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -232,7 +232,8 @@ export type SortingHint = string;
 export type ValueLabelConfig = 'hide' | 'show';
 
 export interface IndexPattern {
-  getFormatterForField( // used extensively in lens
+  getFormatterForField(
+    // used extensively in lens
     sourceField: string
   ): unknown;
   id: string;
@@ -268,7 +269,8 @@ export type FieldOnlyDataType =
   | 'geo_shape'
   | 'counter'
   | 'gauge'
-  | 'murmur3';
+  | 'murmur3'
+  | 'number_range';
 export type DataType = 'string' | 'number' | 'date' | 'boolean' | FieldOnlyDataType;
 
 // An operation represents a column in a table, not any information
@@ -1111,6 +1113,10 @@ export type VisualizationDimensionEditorProps<T = unknown> = VisualizationConfig
   removeLayer: (layerId: string) => void;
   panelRef: MutableRefObject<HTMLDivElement | null>;
   isInlineEditing?: boolean;
+  /** Dashboard ES|QL control variables, for dimension editors that run ES|QL queries. */
+  esqlVariables?: ESQLControlVariable[];
+  /** Whether the panel's ES|QL queries run in approximation mode. */
+  isApproximate?: boolean;
 };
 
 export type VisualizationDimensionGroupConfig = SharedDimensionProps & {

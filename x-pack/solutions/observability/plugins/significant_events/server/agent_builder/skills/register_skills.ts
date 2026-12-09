@@ -19,7 +19,6 @@ import { createKiIdentificationManagementSkill } from './ki_identification_manag
 import { featureIdentificationSkill } from './feature_identification';
 import { significantEventsManagementSkill } from './significant_events_management';
 import { significantEventsKIGroundingSkill } from './significant_events_ki_grounding';
-import { streamsInvestigationManagementSkill } from './investigation_management';
 
 type SignificantEventsSkill = Parameters<AgentBuilderPluginStart['skills']['register']>[0];
 
@@ -74,7 +73,7 @@ export const registerSignificantEventsSkills = async ({
   const getCoreSkills = (): SignificantEventsSkill[] => [
     knowledgeIndicatorsManagementSkill,
     nightshiftSourcesManagementSkill,
-    createKIQueryGenerationSkill({ getScopedClients, server, logger }),
+    createKIQueryGenerationSkill({ getScopedClients, server, logger, telemetry }),
     significantEventsKIGroundingSkill,
     significantEventsManagementSkill,
     featureIdentificationSkill,
@@ -82,6 +81,7 @@ export const registerSignificantEventsSkills = async ({
       ? [
           createKiIdentificationManagementSkill({
             server,
+            logger,
             telemetry,
             streamsKIsOnboardingClient,
             maintenanceService,
@@ -89,7 +89,6 @@ export const registerSignificantEventsSkills = async ({
           }),
         ]
       : []),
-    streamsInvestigationManagementSkill,
   ];
 
   // Registers only the skills not registered yet. Already-registered skills are skipped (a second

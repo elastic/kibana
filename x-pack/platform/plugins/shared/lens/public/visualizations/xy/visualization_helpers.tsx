@@ -321,7 +321,7 @@ export function getDescription(state?: XYVisualizationState, layerId?: string) {
   };
 }
 
-export const defaultIcon = IconChartBarStacked;
+const defaultIcon = IconChartBarStacked;
 
 export const supportedDataLayer = {
   type: layerTypes.DATA,
@@ -515,9 +515,9 @@ export const isTimeChart = (
 ) =>
   Boolean(
     dataLayers.length &&
-      dataLayers.every(
-        (dataLayer) =>
-          dataLayer.xAccessor &&
-          checkScaleOperation('interval', 'date', frame?.datasourceLayers || {})(dataLayer)
-      )
+    dataLayers.every(
+      (dataLayer) =>
+        dataLayer.xAccessor &&
+        checkScaleOperation('interval', 'date', frame?.datasourceLayers || {})(dataLayer)
+    )
   );

@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/usage-collection-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/field-formats-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/screenshot-mode-plugin'
@@ -55,6 +54,7 @@ dependsOn:
   - '@kbn/search-types'
   - '@kbn/safer-lodash-set'
   - '@kbn/esql-utils'
+  - '@kbn/esql-types'
   - '@kbn/data-source'
   - '@kbn/shared-ux-table-persist'
   - '@kbn/core-execution-context-common'
@@ -72,12 +72,18 @@ dependsOn:
   - '@kbn/date-range-picker-presets-common'
   - '@kbn/zod'
   - '@kbn/licensing-plugin'
+  - '@kbn/ui-callout'
+  - '@kbn/core-ui-settings-browser-mocks'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*

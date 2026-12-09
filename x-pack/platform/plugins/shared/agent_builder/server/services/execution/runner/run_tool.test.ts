@@ -14,11 +14,14 @@ import type {
 } from '@kbn/agent-builder-server';
 import type { ScopedRunnerRunInternalToolParams } from '@kbn/agent-builder-server/runner';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
+import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
+import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { ConfirmationStatus, AgentPromptType } from '@kbn/agent-builder-common/agents/prompts';
 import type { CreateScopedRunnerDepsMock, MockedTool, ToolRegistryMock } from '../../../test_utils';
 import {
   createScopedRunnerDepsMock,
   createMockedTool,
+  createMockedExecutableTool,
   createToolRegistryMock,
 } from '../../../test_utils';
 import type { AnalyticsService } from '../../../telemetry';
@@ -33,6 +36,8 @@ import {
   HookLifecycle,
   AgentExecutionMode,
   ConversationOriginType,
+  ToolOrigin,
+  ToolType,
 } from '@kbn/agent-builder-common';
 
 jest.mock('@kbn/agent-builder-server/tools/utils', () => ({
@@ -254,6 +259,65 @@ describe('runTool', () => {
         runContext: expect.objectContaining({ runId: runnerManager.context.runId }),
       })
     );
+  });
+
+  it('exposes the tools of the run to the tool handler through its tool scope', async () => {
+    const subTool = createMockedExecutableTool({
+      id: 'sub-tool',
+      execute: async () => ({ results: [] }),
+    });
+    runnerDeps.toolManager.getExecutable.mockImplementation((toolId) =>
+      toolId === subTool.id ? subTool : undefined
+    );
+    runnerDeps.toolManager.getToolMeta.mockReturnValue({
+      origin: ToolOrigin.registry,
+      type: ToolType.builtin,
+    });
+    toolHandler.mockImplementation(async (_params, { toolScope }) => {
+      const { results = [] } = await toolScope.execute({
+        toolId: 'sub-tool',
+        toolParams: { q: 'x' },
+      });
+      return { results };
+    });
+
+    await runTool({
+      toolExecutionParams: { toolId: 'test-tool', toolParams: { foo: 'bar' } },
+      parentManager: runnerManager,
+    });
+
+    expect(subTool.execute).toHaveBeenCalledWith({ toolParams: { q: 'x' }, source: 'agent' });
+  });
+
+  it('records attachment changes made by the tool handler under its tool call id', async () => {
+    const attachmentStateManager = createAttachmentStateManager([], {
+      getTypeDefinition: () =>
+        ({
+          id: 'text',
+          validate: (input: unknown) => ({ valid: true, data: input }),
+          format: () => ({ getRepresentation: () => ({ type: 'text', value: '' }) }),
+        }) as unknown as AttachmentTypeDefinition,
+    });
+    const manager = new RunnerManager({ ...runnerDeps, attachmentStateManager });
+
+    toolHandler.mockImplementation(async (_params, context) => {
+      await context.attachments.add({ type: 'text', data: 'hello', description: 'Test' });
+      return { results: [] };
+    });
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-42',
+        source: 'agent',
+      },
+      parentManager: manager,
+    });
+
+    expect(attachmentStateManager.drainChanges()).toEqual([
+      expect.objectContaining({ kind: 'added', tool_call_id: 'call-42' }),
+    ]);
   });
 
   it('passes the run context (including agent stack) to the tool handler', async () => {

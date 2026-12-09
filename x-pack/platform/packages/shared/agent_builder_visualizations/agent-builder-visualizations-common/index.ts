@@ -16,12 +16,13 @@ export type {
   ChartVisualizationAttachmentData,
   VisualizationRenderer,
 } from './visualization_types';
-export { getEffectiveRenderer, isCustomContentVisualization } from './visualization_types';
-
 export {
-  buildVegaSavedVis,
-  extractVegaSpecFromSavedVis,
-  normalizeVegaConfig,
-  VEGA_VIS_TYPE,
-  type VegaConfig,
-} from './vega_saved_vis';
+  getEffectiveRenderer,
+  isCustomContentVisualization,
+  readAttachmentQueries,
+  toQueryList,
+} from './visualization_types';
+
+export { getLensConfigLabel, getVisualizationLabel } from './visualization_label';
+
+export { buildVegaSavedVis, normalizeVegaConfig, type VegaConfig } from './vega_saved_vis';

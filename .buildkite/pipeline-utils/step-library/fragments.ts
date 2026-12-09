@@ -12,7 +12,6 @@ import path from 'path';
 import { parse } from 'yaml';
 import { renderSteps } from './render.ts';
 import { normalizeSemantics } from './semantic_normalization.ts';
-import { cpsTests } from './steps/cps_testing.ts';
 import type { Step } from './types.ts';
 import { getKibanaDir } from '#pipeline-utils/get_kibana_dir';
 
@@ -23,63 +22,20 @@ export interface Fragment {
   yamlPath: string;
   // Set once the fragment is ported to TypeScript.
   steps?: () => readonly Step[];
+  // The document's top-level `env`, for a fragment that sets one.
+  env?: Readonly<Record<string, string>>;
 }
 
-const yamlFragment = (name: string): Fragment => ({
+export const yamlFragment = (name: string): Fragment => ({
   name,
   yamlPath: `.buildkite/pipelines/${name}.yml`,
 });
 
+// The registry sync tool parses one entry per line, and needs the array's opening and closing
+// lines as they are. A fragment ported to TypeScript is registered here with its `steps`:
+//   { ...yamlFragment('pull_request/name'), steps: nameSteps },
+// prettier-ignore
 export const FRAGMENTS: readonly Fragment[] = [
-  yamlFragment('fips/verify_fips_enabled'),
-  yamlFragment('pull_request/agent_builder_smoke_tests'),
-  yamlFragment('pull_request/ai_infra_gen_ai'),
-  yamlFragment('pull_request/api_contracts'),
-  yamlFragment('pull_request/base'),
-  yamlFragment('pull_request/build_cloud_fips_image'),
-  yamlFragment('pull_request/build_cloud_image'),
-  yamlFragment('pull_request/build_project'),
-  yamlFragment('pull_request/check_next_docs'),
-  yamlFragment('pull_request/check_oas_snapshot'),
-  yamlFragment('pull_request/check_saved_objects'),
-  yamlFragment('pull_request/code_quality'),
-  { ...yamlFragment('pull_request/cps_testing'), steps: cpsTests },
-  yamlFragment('pull_request/deploy_cloud'),
-  yamlFragment('pull_request/deploy_project'),
-  yamlFragment('pull_request/fips'),
-  yamlFragment('pull_request/fleet_cypress'),
-  yamlFragment('pull_request/ftr_bench'),
-  yamlFragment('pull_request/jest_bench'),
-  yamlFragment('pull_request/kbn_handlebars'),
-  yamlFragment('pull_request/local_check'),
-  yamlFragment('pull_request/page_load_bench'),
-  yamlFragment('pull_request/post_build'),
-  yamlFragment('pull_request/prompt_changes'),
-  yamlFragment('pull_request/renovate'),
-  yamlFragment('pull_request/response_ops'),
-  yamlFragment('pull_request/response_ops_cases'),
-  yamlFragment('pull_request/scout_fleet_real_agent'),
-  yamlFragment('pull_request/security_solution/ai4dsoc'),
-  yamlFragment('pull_request/security_solution/ai_assistant'),
-  yamlFragment('pull_request/security_solution/asset_inventory'),
-  yamlFragment('pull_request/security_solution/cloud_security_posture'),
-  yamlFragment('pull_request/security_solution/cspm_agentless_scout'),
-  yamlFragment('pull_request/security_solution/cypress_burn'),
-  yamlFragment('pull_request/security_solution/defend_workflows'),
-  yamlFragment('pull_request/security_solution/detection_engine'),
-  yamlFragment('pull_request/security_solution/entity_analytics'),
-  yamlFragment('pull_request/security_solution/explore'),
-  yamlFragment('pull_request/security_solution/gen_ai_evals'),
-  yamlFragment('pull_request/security_solution/investigations'),
-  yamlFragment('pull_request/security_solution/osquery_cypress'),
-  yamlFragment('pull_request/security_solution/rule_management'),
-  yamlFragment('pull_request/security_solution/scout_edr_real_fleet'),
-  yamlFragment('pull_request/store_moon_cache'),
-  yamlFragment('pull_request/storybooks'),
-  yamlFragment('pull_request/sync_model_labels'),
-  yamlFragment('pull_request/trigger_entity_store_performance'),
-  yamlFragment('pull_request/warm_start_memory_bench'),
-  yamlFragment('pull_request/workflows_oom_testing'),
 ];
 
 // The parsed, semantically normalized document of a fragment: from its TypeScript function once it
@@ -87,6 +43,6 @@ export const FRAGMENTS: readonly Fragment[] = [
 export const loadFragmentDocument = (fragment: Fragment): unknown =>
   normalizeSemantics(
     fragment.steps
-      ? parse(renderSteps(fragment.steps(), { header: true }))
+      ? parse(renderSteps(fragment.steps(), { header: true, env: fragment.env }))
       : parse(fs.readFileSync(path.join(getKibanaDir(), fragment.yamlPath), 'utf8'))
   );

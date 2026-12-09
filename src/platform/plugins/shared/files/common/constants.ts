@@ -31,3 +31,8 @@ export const FILE_SHARE_SO_TYPE = 'fileShare';
 export const ES_FIXED_SIZE_INDEX_BLOB_STORE = 'esFixedSizeIndex' as const;
 
 export const FILES_MANAGE_PRIVILEGE = 'files:manageFiles' as const;
+
+/**
+ * Maximum number of file IDs accepted by a single bulk delete request
+ */
+export const FILES_BULK_DELETE_MAX_IDS = 100;

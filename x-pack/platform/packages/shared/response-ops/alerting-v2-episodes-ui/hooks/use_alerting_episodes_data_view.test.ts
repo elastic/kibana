@@ -29,6 +29,7 @@ const mockSpaces = createMockSpaces();
 const mockDefaultQuery = 'FROM .rule-events | WHERE type == "alert"';
 
 jest.mock('@kbn/alerting-v2-common-queries', () => ({
+  ...jest.requireActual('@kbn/alerting-v2-common-queries'),
   buildEpisodesBaseQuery: jest.fn().mockReturnValue({
     print: jest.fn().mockReturnValue('FROM .rule-events | WHERE type == "alert"'),
   }),
@@ -106,7 +107,7 @@ describe('useAlertingEpisodesDataView', () => {
         },
       },
     });
-    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(5);
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledTimes(6);
   });
 
   it('should add a runtime field for the rule tags column, which has no backing query field', async () => {
@@ -157,6 +158,22 @@ describe('useAlertingEpisodesDataView', () => {
     });
   });
 
+  it('should add a runtime field for the reason column, which has no backing query field', async () => {
+    const services = { dataViews, http, spaces: mockSpaces };
+
+    renderHook(() => useAlertingEpisodesDataView({ services }));
+
+    await waitFor(() => {
+      expect(mockDataView.addRuntimeField).toHaveBeenCalled();
+    });
+
+    expect(mockDataView.addRuntimeField).toHaveBeenCalledWith('reason', {
+      type: 'keyword',
+      script: { source: "emit('')" },
+      customLabel: 'Reason',
+    });
+  });
+
   it('should return undefined when data view is not loaded yet', () => {
     mockGetEsqlDataView.mockReturnValueOnce(new Promise(() => {}));
     const services = { dataViews, http, spaces: mockSpaces };
@@ -194,7 +211,16 @@ describe('useAlertingEpisodesDataView', () => {
 
     beforeEach(() => {
       fields.length = 0;
+      Object.assign(fallbackDataView, { timeFieldName: undefined });
       mockGetESQLAdHocDataview.mockResolvedValue(fallbackDataView);
+    });
+
+    it('declares @timestamp as the time field so the grid and histogram treat it as one', async () => {
+      const { result } = renderHook(() => useAlertingEpisodesDataView({ services }), { wrapper });
+
+      await waitFor(() => expect(result.current).toBe(fallbackDataView));
+
+      expect(fallbackDataView.timeFieldName).toBe('@timestamp');
     });
 
     it('skips field and time field fetching', async () => {

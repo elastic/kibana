@@ -68,7 +68,6 @@ import type { ActionsAuthorization } from '../authorization/actions_authorizatio
 import { connectorAuditEvent, ConnectorAuditAction } from '../lib/audit_events';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type {
-  OAuthAuthorizationCodeParams,
   OAuthClientCredentialsParams,
   OAuthJwtParams,
   OAuthParams,
@@ -76,11 +75,6 @@ import type {
 import type { GetOAuthJwtConfig, GetOAuthJwtSecrets } from '../lib/get_oauth_jwt_access_token';
 import { getOAuthJwtAccessToken } from '../lib/get_oauth_jwt_access_token';
 import { getOAuthClientCredentialsAccessToken } from '../lib/get_oauth_client_credentials_access_token';
-import {
-  getOAuthAuthorizationCodeAccessToken,
-  type GetOAuthAuthorizationCodeConfig,
-  type GetOAuthAuthorizationCodeSecrets,
-} from '../lib/get_oauth_authorization_code_access_token';
 import {
   ACTION_FILTER,
   formatExecutionKPIResult,
@@ -304,14 +298,17 @@ export class ActionsClient {
 
   public async getConnectorSpec({
     id,
+    specVersion,
     configurationUtilities,
   }: {
     id: string;
-    configurationUtilities: ActionsConfigurationUtilities;
+    specVersion?: string;
+    configurationUtilities?: ActionsConfigurationUtilities;
   }) {
     return getConnectorSpecAsJsonSchema({
       context: this.context,
       id,
+      specVersion,
       configurationUtilities,
     });
   }
@@ -379,9 +376,8 @@ export class ActionsClient {
     ];
 
     const bulkGetOpts = actionSavedObjectsIds.map((id) => ({ id, type: 'action' }));
-    const bulkGetResult = await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(
-      bulkGetOpts
-    );
+    const bulkGetResult =
+      await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(bulkGetOpts);
 
     bulkGetResult.saved_objects.forEach((so) => {
       if (!isSavedObjectErrorResult(so) && this.context.auditLogger) {
@@ -501,49 +497,6 @@ export class ActionsClient {
             }, scope ${tokenOpts.scope} and config ${JSON.stringify(tokenOpts.config)} - ${
               err.message
             }`
-        );
-        throw Boom.badRequest(`Failed to retrieve access token`);
-      }
-    } else if (type === 'authorization_code') {
-      const tokenOpts = options as OAuthAuthorizationCodeParams;
-      try {
-        let authMode: AuthMode | undefined;
-        try {
-          const rawConnector = await this.context.unsecuredSavedObjectsClient.get<RawAction>(
-            'action',
-            tokenOpts.connectorId
-          );
-          authMode = rawConnector.attributes.authMode;
-        } catch (err) {
-          this.context.logger.debug(
-            `Failed to read authMode for connector ${tokenOpts.connectorId}: ${err.message}`
-          );
-        }
-
-        const profileUid = await this.context.getCurrentUserProfileId?.(this.context.request);
-
-        accessToken = await getOAuthAuthorizationCodeAccessToken({
-          connectorId: tokenOpts.connectorId,
-          logger: this.context.logger,
-          configurationUtilities,
-          credentials: {
-            config: tokenOpts.config as GetOAuthAuthorizationCodeConfig,
-            secrets: tokenOpts.secrets as GetOAuthAuthorizationCodeSecrets,
-          },
-          connectorTokenClient: this.context.connectorTokenClient,
-          scope: tokenOpts.scope,
-          authMode,
-          profileUid,
-        });
-
-        this.context.logger.debug(
-          () =>
-            `Successfully retrieved access token using Authorization Code OAuth for connector ${tokenOpts.connectorId} with tokenUrl ${tokenOpts.tokenUrl}`
-        );
-      } catch (err) {
-        this.context.logger.debug(
-          () =>
-            `Failed to retrieve access token using Authorization Code OAuth for connector ${tokenOpts.connectorId} with tokenUrl ${tokenOpts.tokenUrl} - ${err.message}`
         );
         throw Boom.badRequest(`Failed to retrieve access token`);
       }
@@ -735,8 +688,9 @@ export class ActionsClient {
   public async listTypes({
     featureId,
     includeSystemActionTypes = false,
+    sandboxCapableOnly = false,
   }: ListTypesParams = {}): Promise<ConnectorType[]> {
-    return listTypes(this.context, { featureId, includeSystemActionTypes });
+    return listTypes(this.context, { featureId, includeSystemActionTypes, sandboxCapableOnly });
   }
 
   public isActionTypeEnabled(

@@ -61,6 +61,8 @@ export interface AppHeaderBadge {
   items?: AppHeaderBadgeItem[];
   /** Width of the popover menu panel in pixels. */
   popoverWidth?: number;
+  /** Shows a loading indicator on the badge and disables interaction while true. */
+  isLoading?: boolean;
 }
 
 export interface AppHeaderBadgeItem {
@@ -142,7 +144,7 @@ export type AppHeaderMetadataItem =
 export type AppHeaderMetadataItems = readonly [
   AppHeaderMetadataItem,
   AppHeaderMetadataItem?,
-  AppHeaderMetadataItem?
+  AppHeaderMetadataItem?,
 ];
 
 export interface AppHeaderMetadataTextItem {
@@ -225,6 +227,8 @@ export interface AppHeaderFavoriteAction {
   status: AppHeaderFavoriteStatus;
   onToggle: () => void;
   isDisabled?: boolean;
+  /** Icon and labels: `star` (Add to Starred) or `pin` (Pin). Defaults to `star`. */
+  variant?: 'star' | 'pin';
 }
 
 /**

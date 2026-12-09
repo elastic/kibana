@@ -25,6 +25,10 @@ export {
   useProposal,
   useReopenProposal,
   useSettleDeclinedProposal,
+  RETRY_WAIT_MS,
+  getSettlingPollInterval,
+  isDecisionShown,
+  isInFlux,
 } from './hooks/use_proposals_api';
 
 export { mutationKeys, queryKeys } from './query_keys';

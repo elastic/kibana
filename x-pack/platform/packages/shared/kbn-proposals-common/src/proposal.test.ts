@@ -8,11 +8,13 @@
 import { MAX_CHARTS_SUMMARY_BUCKETS } from './constants';
 import {
   isProposalSettling,
+  isAwaitingRetry,
   isTerminal,
   OPEN_PROPOSAL_STATUSES,
   proposalChartsSummaryQuerySchema,
   proposalStatusSchema,
   SETTLED_PROPOSAL_STATUSES,
+  listProposalsQuerySchema,
 } from './proposal';
 import { reviseProposalResponseSchema } from './revision';
 
@@ -53,6 +55,25 @@ describe('proposalChartsSummaryQuerySchema', () => {
     expect(proposalChartsSummaryQuerySchema.safeParse({ windowHours, bucketMinutes }).success).toBe(
       true
     );
+  });
+});
+
+describe('isAwaitingRetry', () => {
+  it('is true for an approved, failed proposal with no successor yet', () => {
+    expect(isAwaitingRetry({ decision: 'approved', status: 'failed' })).toBe(true);
+  });
+
+  it('is false once the retry has replaced it', () => {
+    expect(
+      isAwaitingRetry({ decision: 'approved', status: 'failed', supersededBy: 'retry-1' })
+    ).toBe(false);
+  });
+
+  it('is false for any other status or decision', () => {
+    expect(isAwaitingRetry({ decision: 'approved', status: 'executing' })).toBe(false);
+    expect(isAwaitingRetry({ decision: 'approved', status: 'succeeded' })).toBe(false);
+    expect(isAwaitingRetry({ decision: 'dismissed', status: 'failed' })).toBe(false);
+    expect(isAwaitingRetry({ decision: undefined, status: 'pending' })).toBe(false);
   });
 });
 
@@ -139,5 +160,20 @@ describe('reviseProposalResponseSchema', () => {
         status: 'pending',
       })
     ).toEqual({ proposalId: 'proposal-1', revision: 2, status: 'pending' });
+  });
+});
+
+describe('listProposalsQuerySchema', () => {
+  it('leaves includeActionMetadata unset when the query does not ask, so callers keep the metadata', () => {
+    expect(listProposalsQuerySchema.parse({}).includeActionMetadata).toBeUndefined();
+  });
+
+  it.each([
+    ['false', false],
+    ['true', true],
+  ])('reads includeActionMetadata=%s from the query string', (value, expected) => {
+    expect(listProposalsQuerySchema.parse({ includeActionMetadata: value })).toEqual(
+      expect.objectContaining({ includeActionMetadata: expected })
+    );
   });
 });

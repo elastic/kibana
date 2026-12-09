@@ -32,7 +32,7 @@ import type { DashboardChildren } from './layout_manager/types';
 import { initializePauseFetchManager } from './pause_fetch_manager';
 import { initializeProjectRoutingManager } from './project_routing_manager';
 import { openSaveModal } from './save_modal/open_save_modal';
-import { saveDashboard } from './save_modal/save_dashboard';
+import { generateDashboardNotSavedToast, saveDashboard } from './save_modal/save_dashboard';
 import { initializeSearchSessionManager } from './search_sessions/search_session_manager';
 import { initializeSettingsManager } from './settings_manager';
 import { reportDashboardSaved } from './telemetry/report_dashboard_saved';
@@ -41,6 +41,7 @@ import { initializeTrackContentfulRender } from './track_contentful_render';
 import { initializeTrackOverlay } from './track_overlay';
 import { initializeTrackPanel } from './track_panel';
 import type { DashboardRedirect } from '../dashboard_app/types';
+import { coreServices } from '../services/kibana_services';
 import type {
   DashboardApi,
   DashboardCreationOptions,
@@ -66,6 +67,7 @@ export function getDashboardApi({
   isAccessControlEnabled,
   changedBy,
   viewMode,
+  initiallyAwaitingFilters = false,
 }: {
   creationOptions?: DashboardCreationOptions;
   panelFlyoutType?: EuiFlyoutProps['type'];
@@ -77,6 +79,8 @@ export function getDashboardApi({
   isAccessControlEnabled?: boolean;
   changedBy?: readonly DashboardChangeSource[];
   viewMode?: ViewMode;
+  /** Whether required controls are expected to await filters, resolved before any control is mounted */
+  initiallyAwaitingFilters?: boolean;
 }) {
   const fullScreenMode$ = new BehaviorSubject(creationOptions?.fullScreenMode ?? false);
   const isManaged = readResult?.meta.managed ?? false;
@@ -112,15 +116,22 @@ export function getDashboardApi({
     viewModeManager.api.viewMode$
   );
 
+  // written by the filters manager, read by the layout manager to know which children are going to be rendered
+  const awaitingRequiredFilters$ = new BehaviorSubject<boolean>(initiallyAwaitingFilters);
+
   const layoutManager = initializeLayoutManager(
     viewModeManager,
     initialState.panels,
     initialState.pinned_panels,
-    trackPanel.api
+    trackPanel.api,
+    awaitingRequiredFilters$
   );
   childrenSubject$.next(layoutManager.api.children$);
 
-  const dataLoadingManager = initializeDataLoadingManager(layoutManager.api.children$);
+  const dataLoadingManager = initializeDataLoadingManager(
+    layoutManager.api.children$,
+    layoutManager.internalApi.renderedChildren$
+  );
   const dataViewsManager = initializeDataViewsManager(layoutManager.api.children$);
   const settingsManager = initializeSettingsManager(initialState);
 
@@ -149,7 +160,8 @@ export function getDashboardApi({
     unifiedSearchManager,
     layoutManager,
     settingsManager,
-    forcePublishOnReset$
+    forcePublishOnReset$,
+    awaitingRequiredFilters$
   );
   const projectRoutingManager = initializeProjectRoutingManager(
     initialState,
@@ -219,9 +231,15 @@ export function getDashboardApi({
     saveEvent: DashboardSaveEvent,
     latestChangeBySource: LatestChangeBySource
   ) => {
-    const savedChangedBy = changeSourceTracker.markSaved(latestChangeBySource);
-    onSave$.next(saveEvent);
-    reportDashboardSaved({ ...saveEvent, changedBy: savedChangedBy });
+    // the dashboard is already saved at this point, so do not surface failures as a save error
+    try {
+      const savedChangedBy = changeSourceTracker.markSaved(latestChangeBySource);
+      onSave$.next(saveEvent);
+      reportDashboardSaved({ ...saveEvent, changedBy: savedChangedBy });
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn('Error encountered publishing dashboard save', error);
+    }
   };
 
   const getHistoryState = (): DashboardHistoryState => ({
@@ -238,12 +256,12 @@ export function getDashboardApi({
     },
     getState: getHistoryState,
     dataLoading$: combineLatest([
-      layoutManager.internalApi.childrenStateLoading$,
-      layoutManager.internalApi.childrenLoading$,
+      layoutManager.internalApi.applyingChildState$,
+      layoutManager.internalApi.childApisPending$,
       dataLoadingManager.api.dataLoading$,
     ]).pipe(
-      map(([childStateLoading, childrenLoading, dataLoading]) =>
-        Boolean(childStateLoading || childrenLoading || dataLoading)
+      map(([isApplyingChildState, hasPendingChildApis, isDataLoading]) =>
+        Boolean(isApplyingChildState || hasPendingChildApis || isDataLoading)
       )
     ),
     initialState$,
@@ -255,17 +273,19 @@ export function getDashboardApi({
     layoutManager.api.addIncomingEmbeddables(incomingEmbeddables);
   }
 
-  const pauseFetchManager = initializePauseFetchManager(filtersManager);
+  const pauseFetchManager = initializePauseFetchManager(
+    filtersManager.internalApi.initialPublishPending$
+  );
 
   const canCancel$ = new BehaviorSubject<boolean>(false);
   const canCancelSubscription = combineLatest([
     dataLoadingManager.api.dataLoading$,
-    filtersManager.api.childFiltersLoading$,
+    filtersManager.api.childFiltersSettled$,
   ])
     .pipe(
-      map(([dataLoading, childFiltersLoading]) => {
-        // Only allow cancel when data is loading AND filters are not loading
-        return Boolean(dataLoading && !childFiltersLoading);
+      map(([dataLoading, childFiltersSettled]) => {
+        // Only allow cancel when data is loading AND the child filters have settled
+        return Boolean(dataLoading && childFiltersSettled);
       })
     )
     .subscribe((value) => canCancel$.next(value));
@@ -374,19 +394,34 @@ export function getDashboardApi({
 
       return promise;
     },
-    runQuickSave: async () => {
+    runQuickSave: async (options: { restored?: boolean } = {}) => {
       if (isManaged) return;
-      const latestChangeBySource = changeSourceTracker.getLatestChanges();
-      const dashboardState = getState();
-      const previousDashboardId = savedObjectId$.value;
-      const saveResult = await saveDashboard({
-        dashboardState,
-        saveOptions: {},
-        lastSavedId: savedObjectId$.value,
-        accessMode: accessControlManager.api.accessControl$.value?.accessMode,
-      });
+      let latestChangeBySource: LatestChangeBySource;
+      let dashboardState: DashboardState;
+      let previousDashboardId: string | undefined;
+      try {
+        latestChangeBySource = changeSourceTracker.getLatestChanges();
+        dashboardState = getState();
+        previousDashboardId = savedObjectId$.value;
+      } catch (error) {
+        coreServices.notifications.toasts.addDanger(
+          generateDashboardNotSavedToast(settingsManager.api.title$.value ?? '', error.message)
+        );
+        return;
+      }
 
-      if ('error' in saveResult) return;
+      // do not update the saved object when restoring a dashboard, since this would result in duplicate change history entries
+      const saveResult = options.restored
+        ? undefined
+        : await saveDashboard({
+            dashboardState,
+            saveOptions: {},
+            lastSavedId: savedObjectId$.value,
+            accessMode: accessControlManager.api.accessControl$.value?.accessMode,
+          });
+
+      if (saveResult && 'error' in saveResult) return;
+
       publishSave(
         {
           previousDashboardId,
@@ -395,8 +430,6 @@ export function getDashboardApi({
         },
         latestChangeBySource
       );
-
-      return;
     },
     savedObjectId$,
     setFullScreenMode: (fullScreenMode: boolean) => fullScreenMode$.next(fullScreenMode),
@@ -420,6 +453,7 @@ export function getDashboardApi({
     ...unifiedSearchManager.internalApi,
     ...unsavedChangesManager.internalApi,
     ...esqlVariablesManager.api,
+    requiredChildIds$: filtersManager.internalApi.requiredChildIds$,
     dashboardContainerRef$,
     setDashboardContainerRef: (ref: HTMLElement | null) => dashboardContainerRef$.next(ref),
   };

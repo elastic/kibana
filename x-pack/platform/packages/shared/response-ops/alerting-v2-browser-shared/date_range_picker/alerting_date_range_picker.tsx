@@ -24,9 +24,11 @@ import {
   type AutoRefreshSettings,
   type DateRangePickerOnChangeProps,
   type DateRangePickerSettings,
+  type FirstDayOfWeek,
   type TimeWindowButtonsConfig,
 } from '@kbn/date-range-picker';
 import { useDateRangePickerPresets, type PresetItem } from '@kbn/date-range-picker-presets';
+import moment from 'moment';
 import { LegacyDateRangePicker } from './legacy_date_range_picker';
 
 const DEFAULT_DATE_PICKER_SETTINGS: DateRangePickerSettings = {
@@ -123,14 +125,17 @@ export const AlertingDateRangePicker = ({
 
   const value = `${from} to ${to}`;
   const timeZone = uiSettings.get<string>('dateFormat:tz', 'Browser');
+  const dayOfWeekSetting = uiSettings.get<string>('dateFormat:dow');
   const dateFormat = uiSettings.get<string>('dateFormat');
   const inputDateFormats = useMemo(() => (dateFormat ? [dateFormat] : undefined), [dateFormat]);
   const canAccessAdvancedSettings =
     (application.capabilities.advancedSettings?.save as boolean | undefined) ?? false;
 
-  const settings = useMemo(
-    () => (onRefresh ? { ...dateRangePickerSettings, autoRefresh } : dateRangePickerSettings),
-    [dateRangePickerSettings, autoRefresh, onRefresh]
+  const calendarOptions = useMemo(
+    () => ({
+      firstDayOfWeek: moment.weekdays().indexOf(dayOfWeekSetting) as FirstDayOfWeek,
+    }),
+    [dayOfWeekSetting]
   );
 
   const handleChange = useCallback(
@@ -152,22 +157,6 @@ export const AlertingDateRangePicker = ({
   const handleManualRefresh = useCallback(() => {
     (onManualRefresh ?? onRefresh)?.();
   }, [onManualRefresh, onRefresh]);
-
-  const handleSettingsChange = useCallback(
-    (next: DateRangePickerSettings) => {
-      const { autoRefresh: nextAutoRefresh, ...rest } = next;
-      setDateRangePickerSettings(rest);
-      if (onRefresh && nextAutoRefresh) {
-        setAutoRefresh((prev) => {
-          if (!prev.isEnabled && nextAutoRefresh.isEnabled) {
-            return { ...nextAutoRefresh, isPaused: false };
-          }
-          return nextAutoRefresh;
-        });
-      }
-    },
-    [onRefresh]
-  );
 
   const canManuallyRefresh = Boolean(onManualRefresh ?? onRefresh);
 
@@ -204,14 +193,17 @@ export const AlertingDateRangePicker = ({
       recent={recentTimeRanges}
       onPresetSave={dateRangePickerPresets.onPresetSave}
       onPresetDelete={dateRangePickerPresets.onPresetDelete}
-      settings={settings}
-      onSettingsChange={handleSettingsChange}
+      settings={dateRangePickerSettings}
+      onSettingsChange={setDateRangePickerSettings}
+      autoRefresh={onRefresh ? autoRefresh : undefined}
+      onAutoRefreshChange={setAutoRefresh}
       onRefresh={onRefresh}
       width={width}
       compressed={compressed}
       collapsed={collapsed}
       inputDateFormats={inputDateFormats}
       timeZone={timeZone}
+      calendarOptions={calendarOptions}
       prependBasePath={http.basePath.prepend}
       canAccessAdvancedSettings={canAccessAdvancedSettings}
       data-test-subj={dataTestSubj}

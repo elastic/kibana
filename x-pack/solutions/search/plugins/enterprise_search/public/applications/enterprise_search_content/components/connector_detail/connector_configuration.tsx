@@ -22,7 +22,8 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { ConnectorConfigurationComponent, ConnectorStatus } from '@kbn/search-connectors';
+import { ConnectorStatus } from '@kbn/search-connectors';
+import { ConnectorConfigurationComponent } from '@kbn/search-connectors/components';
 
 import { Status } from '../../../../../common/types/api';
 import { docLinks } from '../../../shared/doc_links';
@@ -106,11 +107,11 @@ export const ConnectorConfiguration: React.FC = () => {
                 {connector.is_native
                   ? i18n.translate(
                       'xpack.enterpriseSearch.content.connector_detail.configurationConnector.badgeType.nativeConnector',
-                      { defaultMessage: 'Elastic managed connector' }
+                      { defaultMessage: 'Elastic managed content crawler' }
                     )
                   : i18n.translate(
                       'xpack.enterpriseSearch.content.connector_detail.configurationConnector.badgeType.connectorClient',
-                      { defaultMessage: 'Self-managed connector' }
+                      { defaultMessage: 'Self-managed content crawler' }
                     )}
               </EuiBadge>
             </EuiFlexItem>
