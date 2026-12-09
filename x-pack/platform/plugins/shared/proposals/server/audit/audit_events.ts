@@ -118,26 +118,12 @@ export const proposalActionEndAuditEvent = ({
   };
 };
 
-/**
- * The audit event for the move a completed write made, or undefined when there
- * is none to audit. Takes the status before and after the write, because only a
- * change counts: a settled action may be written `failed` a second time, and
- * that is not a second end.
- */
-export const proposalActionAuditEvent = ({
-  previousStatus,
-  proposal,
-  endedBy,
-}: {
-  previousStatus: ProposalStatus;
-  proposal: Proposal;
-  endedBy: ProposalActionEndedBy;
-}): AuditEvent | undefined => {
-  const { actionWorkflowId } = proposal;
-  if (!actionWorkflowId || previousStatus === proposal.status) {
-    return undefined;
-  }
-
+/** The start or end event a move to this status is, before it names who acted. */
+const eventForStatus = (
+  proposal: Proposal,
+  actionWorkflowId: string,
+  endedBy: ProposalActionEndedBy
+): AuditEvent | undefined => {
   if (proposal.status === 'executing') {
     return proposalActionStartAuditEvent({
       proposalId: proposal.id,
@@ -160,4 +146,39 @@ export const proposalActionAuditEvent = ({
   }
 
   return undefined;
+};
+
+/**
+ * The audit event for the move a completed write made, or undefined when there
+ * is none to audit. Takes the status before and after the write, because only a
+ * change counts: a settled action may be written `failed` a second time, and
+ * that is not a second end.
+ */
+export const proposalActionAuditEvent = ({
+  previousStatus,
+  proposal,
+  endedBy,
+}: {
+  previousStatus: ProposalStatus;
+  proposal: Proposal;
+  endedBy: ProposalActionEndedBy;
+}): AuditEvent | undefined => {
+  const { actionWorkflowId } = proposal;
+  if (!actionWorkflowId || previousStatus === proposal.status) {
+    return undefined;
+  }
+  const event = eventForStatus(proposal, actionWorkflowId, endedBy);
+  // A step runs under a fake request that names no user, and core keeps the
+  // event's own user only then, so the approver the run acts for is named here.
+  // A settle a read triggered is nobody's act and names no one.
+  const { decidedBy } = proposal;
+  return event && endedBy === ProposalActionEndedBy.STEP && decidedBy?.username
+    ? {
+        ...event,
+        user: {
+          name: decidedBy.username,
+          ...(decidedBy.profileUid ? { id: decidedBy.profileUid } : {}),
+        },
+      }
+    : event;
 };

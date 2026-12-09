@@ -191,6 +191,39 @@ describe('proposal action audit events', () => {
       });
     });
 
+    it.each<[string, Partial<Proposal>, ProposalStatus]>([
+      ['start', { status: 'executing' }, 'pending'],
+      ['end', { status: 'succeeded' }, 'executing'],
+    ])(
+      'names the approver as the user of a %s a step wrote, since its request names nobody',
+      (_, status, previousStatus) => {
+        const event = proposalActionAuditEvent({
+          previousStatus,
+          proposal: executing({
+            ...status,
+            decidedBy: { username: 'analyst', fullName: null, email: null, profileUid: 'uid-1' },
+          }),
+          endedBy: ProposalActionEndedBy.STEP,
+        });
+
+        expect(event?.user).toEqual({ name: 'analyst', id: 'uid-1' });
+      }
+    );
+
+    it('names no user on the end a read settled, since the reader did not end the action', () => {
+      const event = proposalActionAuditEvent({
+        previousStatus: 'executing',
+        proposal: executing({ status: 'failed' }),
+        endedBy: ProposalActionEndedBy.ORPHAN_SETTLE,
+      });
+
+      expect(event?.user).toBeUndefined();
+    });
+
+    it('names no user when the record has no decider', () => {
+      expect(transition({ status: 'executing', decidedBy: undefined })?.user).toBeUndefined();
+    });
+
     it('leaves the decider labels off the end event when the record has none', () => {
       const event = proposalActionAuditEvent({
         previousStatus: 'executing',
