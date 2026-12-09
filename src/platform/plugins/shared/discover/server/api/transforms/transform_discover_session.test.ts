@@ -407,16 +407,19 @@ describe('discover session API transforms', () => {
       ['internal', transformInternalDiscoverSessionOut],
     ])('reads a query stored as a string as Lucene in the %s response', (_, transformOut) => {
       const { attributes, references } = transformDiscoverSessionIn(apiData);
-      const { kibanaSavedObjectMeta } = attributes.tabs[0].attributes;
-      kibanaSavedObjectMeta.searchSourceJSON = JSON.stringify({
-        ...parseSearchSourceJSON(kibanaSavedObjectMeta.searchSourceJSON),
+      const [classicTab] = attributes.tabs;
+      const searchSourceJSON = JSON.stringify({
+        ...parseSearchSourceJSON(classicTab.attributes.kibanaSavedObjectMeta.searchSourceJSON),
         query: 'status:500',
       });
+      const updatedTab = {
+        ...classicTab,
+        attributes: { ...classicTab.attributes, kibanaSavedObjectMeta: { searchSourceJSON } },
+      };
 
-      expect(transformOut(attributes, references).sessionState.tabs[0]).toHaveProperty('query', {
-        language: 'lucene',
-        expression: 'status:500',
-      });
+      expect(
+        transformOut({ ...attributes, tabs: [updatedTab] }, references).sessionState.tabs[0]
+      ).toHaveProperty('query', { language: 'lucene', expression: 'status:500' });
     });
 
     it('omits the inline data view ID from self filters and preserves foreign filter IDs', () => {

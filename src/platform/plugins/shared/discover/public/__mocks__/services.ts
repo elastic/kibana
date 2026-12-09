@@ -193,6 +193,7 @@ export function createDiscoverServicesMock(): DiscoverServices {
     create: jest.fn(),
     get: jest.fn(),
     upsert: jest.fn(),
+    delete: jest.fn(),
   };
   const discoverSessionService: DiscoverSessionService = {
     get: jest.fn(async (id: string) => ({
