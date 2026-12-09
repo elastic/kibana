@@ -17,6 +17,8 @@ import {
   entryIdOf,
   feedCap,
   feedToGraph,
+  kindOfFeedNode,
+  normalizeEntityName,
   mergeFeed,
   sourcesOf,
   summarizeFeed,
@@ -258,7 +260,10 @@ describe('feedToGraph', () => {
     });
     expect(graph.byId.get('service:api')).toMatchObject({ kind: 'service', cluster: 'team:sre' });
     expect(graph.byId.get('service:db')?.cluster).toBe('unowned');
-    expect(graph.byId.get('incident:i1')).toMatchObject({ kind: 'alert', cluster: 'team:sre' });
+    expect(graph.byId.get('incident:i1')).toMatchObject({
+      kind: 'postmortem',
+      cluster: 'team:sre',
+    });
     expect(graph.edges.map(({ id }) => id).sort()).toEqual([
       'incident:i1->service:api',
       'team:sre->service:api',
@@ -272,5 +277,96 @@ describe('feedToGraph', () => {
   it('opens an incident as the wiki entry of its page', () => {
     expect(entryIdOf('incident:abc')).toBe('page:abc');
     expect(entryIdOf('wiki:xyz')).toBe('page:xyz');
+  });
+});
+
+describe('one item, however many sources found it', () => {
+  it('normalises names the way two sources may spell them', () => {
+    expect(normalizeEntityName('Cloud')).toBe('cloud');
+    expect(normalizeEntityName(' cloud ')).toBe('cloud');
+    expect(normalizeEntityName('Platform Billing')).toBe(normalizeEntityName('platform-billing'));
+    expect(normalizeEntityName('prod-checkout-api')).toBe('checkout-api');
+    expect(normalizeEntityName('checkout-api (prod)')).toBe('checkout-api');
+    expect(normalizeEntityName('stg-checkout_api')).toBe('checkout-api');
+  });
+
+  it('merges "Cloud" from PagerDuty and "cloud" from Rootly into one team with both sources', () => {
+    const state = mergeFeed(
+      emptyFeed(),
+      response([
+        node({
+          id: 'team:pd-cloud',
+          kind: 'team',
+          name: 'Cloud',
+          source: 'pagerduty',
+          sources: ['pagerduty'],
+        }),
+        node({
+          id: 'team:rootly-cloud',
+          kind: 'team',
+          name: 'cloud',
+          source: 'rootly',
+          sources: ['rootly'],
+        }),
+        node({
+          id: 'service:gw',
+          kind: 'service',
+          name: 'gateway',
+          owner_team_id: 'team:rootly-cloud',
+          source: 'rootly',
+          sources: ['rootly'],
+        }),
+        node({ id: 'service:gw-gh', kind: 'service', name: 'Gateway', sources: ['github'] }),
+      ])
+    ).state;
+    const graph = feedToGraph(state);
+    const teams = graph.nodes.filter((n) => n.kind === 'team');
+    expect(teams).toHaveLength(1);
+    expect(teams[0].sources).toEqual(['pagerduty', 'rootly']);
+    expect(graph.canonical.get('team:rootly-cloud')).toBe('team:pd-cloud');
+    // The service owned through the second spelling sits with the one team, found by both sources.
+    const services = graph.nodes.filter((n) => n.kind === 'service');
+    expect(services).toHaveLength(1);
+    expect(services[0]).toMatchObject({ cluster: 'team:pd-cloud', sources: ['rootly', 'github'] });
+  });
+
+  it('puts a service a team lists with that team, even when the service names no owner', () => {
+    const graph = feedToGraph(
+      mergeFeed(
+        emptyFeed(),
+        response([
+          node({ id: 'team:a', kind: 'team', name: 'A', service_ids: ['service:x'] }),
+          node({ id: 'service:x', kind: 'service', name: 'x' }),
+        ])
+      ).state
+    );
+    expect(graph.byId.get('service:x')?.cluster).toBe('team:a');
+  });
+});
+
+describe('wiki pages as their own type', () => {
+  it('draws a page as its type, and older feeds as a postmortem or a topic', () => {
+    expect(kindOfFeedNode({ kind: 'wiki_entry', entity_type: 'runbook' })).toBe('runbook');
+    expect(kindOfFeedNode({ kind: 'incident', entity_type: 'postmortem' })).toBe('postmortem');
+    expect(kindOfFeedNode({ kind: 'incident' })).toBe('postmortem');
+    expect(kindOfFeedNode({ kind: 'wiki_entry' })).toBe('topic');
+    expect(kindOfFeedNode({ kind: 'team' })).toBe('team');
+  });
+
+  it('folds a page about a team or a service into that record rather than drawing another node', () => {
+    const graph = feedToGraph(
+      mergeFeed(
+        emptyFeed(),
+        response([
+          node({ id: 'team:sre', kind: 'team', name: 'SRE' }),
+          node({ id: 'wiki:p1', kind: 'wiki_entry', name: 'SRE', entity_type: 'team' }),
+          node({ id: 'wiki:p2', kind: 'wiki_entry', name: 'Restart', entity_type: 'runbook' }),
+        ])
+      ).state
+    );
+    expect(graph.nodes.map((n) => [n.id, n.kind])).toEqual([
+      ['team:sre', 'team'],
+      ['wiki:p2', 'runbook'],
+    ]);
   });
 });

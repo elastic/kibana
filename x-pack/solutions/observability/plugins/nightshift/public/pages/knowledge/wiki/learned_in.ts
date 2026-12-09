@@ -113,6 +113,25 @@ export const learnedInKindsOf = (
   ]),
 ];
 
+/**
+ * Learn method: how a piece of knowledge was learned, not which run: an investigation, a chat or a
+ * scan (one method, whichever source was scanned).
+ */
+export const LEARN_METHOD_PARAM = 'method';
+
+/** The learn method of one run. */
+export const learnMethodOf = (run: Pick<LearnedIn, 'kind'>): LearnedInKind => run.kind;
+
+/** Every way the record was learned. An older page found in an investigation counts as one. */
+export const learnMethodsOf = (
+  carrier: LearnedInCarrier,
+  investigationIds: readonly string[] = []
+): LearnedInKind[] => learnedInKindsOf(carrier, investigationIds);
+
+/** "Investigation", "Chat", "Scan". */
+export const learnMethodLabel = (method: string): string =>
+  isLearnedInKind(method) ? KIND_LABELS[method].one : method;
+
 /** What a run did to the record: created it (New) or changed it (Updated). */
 export const changeOf = (
   carrier: LearnedInCarrier,

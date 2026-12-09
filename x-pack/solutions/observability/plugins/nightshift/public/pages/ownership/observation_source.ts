@@ -6,7 +6,10 @@
  */
 
 import type { IconType } from '@elastic/eui';
-import { normalizeEvidenceSource } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  NIGHTSHIFT_EVIDENCE_SOURCE,
+  normalizeEvidenceSource,
+} from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 
 /**
@@ -61,6 +64,8 @@ const KNOWN: Record<string, Known> = {
   backstage: { label: 'Backstage' },
   notion: { label: 'Notion' },
   googledrive: { label: 'Google Drive' },
+  // What Nightshift itself did, such as linking two records found by different sources.
+  [NIGHTSHIFT_EVIDENCE_SOURCE]: { label: 'Nightshift', icon: 'sparkles' },
 };
 
 /** The id of an observation that says nothing but the agent's name. */
@@ -163,7 +168,10 @@ export const resolveObservationSource = ({
     ...(viaAgent ? { viaAgent } : {}),
   });
 
-  const explicit = normalizeEvidenceSource(evidenceSource);
+  const explicit =
+    evidenceSource === NIGHTSHIFT_EVIDENCE_SOURCE
+      ? NIGHTSHIFT_EVIDENCE_SOURCE
+      : normalizeEvidenceSource(evidenceSource);
   if (explicit) {
     return found(explicit, 'explicit');
   }

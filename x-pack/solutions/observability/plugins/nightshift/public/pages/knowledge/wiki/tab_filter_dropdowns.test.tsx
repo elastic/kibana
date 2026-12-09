@@ -12,6 +12,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { WikiTab } from './tab';
+import { fakeContext } from './explore/explore_test_utils';
 
 const pages = [
   {
@@ -105,51 +106,81 @@ const LocationProbe = () => {
 
 beforeEach(() => window.localStorage.clear());
 
-describe('WikiTab: the map in full screen', () => {
-  it('has search, Team and Service and the strip in the toolbar; Group by and Colour by stay in the graph', () => {
-    renderTab('?view=map');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
-    const toolbar = screen.getByTestId('nightshiftKnowledgeMapToolbarContent');
+// The Explore canvas draws on a 2D context jsdom does not have.
+let getContextSpy: jest.SpyInstance;
+beforeEach(() => {
+  getContextSpy = jest
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockImplementation(() => fakeContext().ctx as unknown as RenderingContext);
+});
+afterEach(() => getContextSpy.mockRestore());
+
+describe('WikiTab: Explore in full screen', () => {
+  it('has search, the dropdowns and the strip in the toolbar; Group by and Colour by stay on the canvas', () => {
+    renderTab('?view=explore');
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    expect(search).toContain('fullscreen=1');
+    const layer = screen.getByTestId('nightshiftExploreFullScreenLayer');
+    const toolbar = within(layer).getByTestId('nightshiftKnowledgeMapToolbarContent');
     expect(within(toolbar).getByTestId('nightshiftKnowledgeSearch')).toBeInTheDocument();
     expect(within(toolbar).getByTestId('nightshiftWikiFilter-team')).toBeInTheDocument();
     expect(within(toolbar).getByTestId('nightshiftWikiFilter-service')).toBeInTheDocument();
     expect(within(toolbar).getByTestId('nightshiftWikiFilter-source')).toBeInTheDocument();
+    expect(within(toolbar).getByTestId('nightshiftWikiFilter-learnedIn')).toBeInTheDocument();
     // Not duplicated: Group by and Colour by are the canvas's own, top-left, as in normal mode.
     expect(within(toolbar).queryByTestId('nightshiftKnowledgeGroupBy')).not.toBeInTheDocument();
-    const layer = screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
-    const canvasControls = within(layer).getByTestId('nightshiftKnowledgeMapGroupBy');
+    const canvasControls = within(layer).getByTestId('nightshiftExploreControls');
     expect(within(canvasControls).getByTestId('nightshiftKnowledgeGroupBy')).toBeInTheDocument();
     expect(
       within(canvasControls).getByTestId('nightshiftKnowledgeMapColourBy')
     ).toBeInTheDocument();
     const strip = within(toolbar).getByTestId('nightshiftKnowledgeStats');
     expect(within(strip).getByTestId('nightshiftKnowledgeStat-entries')).toBeInTheDocument();
+    // The zoom controls, fit and the slim type rail are there too.
+    for (const id of [
+      'nightshiftExploreZoomIn',
+      'nightshiftExploreZoomOut',
+      'nightshiftExploreFit',
+      'nightshiftExploreRail',
+    ]) {
+      expect(within(layer).getByTestId(id)).toBeInTheDocument();
+    }
   });
 
-  it('stays in full screen when group by, colour by, a type chip or a dropdown changes', () => {
-    renderTab('?view=map');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+  it('stays in full screen when group by, colour by, a chip, a dropdown or the rail changes', () => {
+    renderTab('?view=explore');
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
     const inFullScreen = () =>
-      expect(screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer')).toBeInTheDocument();
+      expect(screen.getByTestId('nightshiftExploreFullScreenLayer')).toBeInTheDocument();
     inFullScreen();
-    const layer = () => screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
-    // Group by.
+    const layer = () => screen.getByTestId('nightshiftExploreFullScreenLayer');
     fireEvent.click(within(layer()).getByTestId('nightshiftKnowledgeGroupBy'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-service'));
     expect(search).toContain('group=service');
     inFullScreen();
-    // Colour by.
     fireEvent.click(within(layer()).getByTestId('nightshiftKnowledgeMapColourBy'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapColourByOption-confidence'));
     inFullScreen();
-    // A chip in the strip (confidence chips, since colouring by confidence).
     fireEvent.click(within(layer()).getAllByTestId(/nightshiftKnowledgeTypeChip-/)[0]);
     inFullScreen();
-    // A dropdown.
     fireEvent.click(within(layer()).getByTestId('nightshiftWikiFilter-team'));
     fireEvent.click(screen.getByTestId('nightshiftWikiFilter-teamOption-sre'));
     expect(search).toContain('teamFilter=sre');
     inFullScreen();
+    fireEvent.click(within(layer()).getAllByTestId(/nightshiftExploreKind-/)[0]);
+    inFullScreen();
+  });
+
+  it('leaves with Escape or the button, back to the same view', () => {
+    renderTab('?view=explore&fullscreen=1');
+    expect(screen.getByTestId('nightshiftExploreFullScreenLayer')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('nightshiftExploreFullScreenLayer')).not.toBeInTheDocument();
+    expect(new URLSearchParams(search).get('view')).toBe('explore');
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    expect(screen.getByTestId('nightshiftExploreFullScreenLayer')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    expect(screen.queryByTestId('nightshiftExploreFullScreenLayer')).not.toBeInTheDocument();
   });
 });
 

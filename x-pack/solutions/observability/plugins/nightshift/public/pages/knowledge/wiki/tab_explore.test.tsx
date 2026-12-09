@@ -119,7 +119,9 @@ describe('WikiTab: Explore view', () => {
       screen.getByTestId('nightshiftKnowledgeGroupBy')
     );
     expect(
-      within(screen.getByTestId('nightshiftExploreRail')).getByText('Runbooks')
+      within(screen.getByTestId('nightshiftExploreRail')).getByTestId(
+        'nightshiftExploreKind-runbook'
+      )
     ).toBeInTheDocument();
   });
 

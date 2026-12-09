@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from '../knowledge_graph';
+import type { KnowledgeGraph, KnowledgeNode } from '../knowledge_graph';
 
 /**
  * The Explore view's model: what the canvas draws, worked out without a canvas so it is tested on
@@ -38,7 +38,7 @@ export interface Rect {
 /** World units between two members of a bubble. */
 export const MEMBER_SPACING = 30;
 /** Members this far apart on screen (px) or more show as chips where they fit: mid zoom. */
-export const MID_SPACING_PX = 26;
+export const MID_SPACING_PX = 20;
 /** From this spacing every member gets a chip with its sources: close zoom. */
 export const CLOSE_SPACING_PX = 64;
 
@@ -98,7 +98,7 @@ const memberOrder =
   (a: KnowledgeNode, b: KnowledgeNode): number =>
     Number(b.kind === 'service') - Number(a.kind === 'service') ||
     (recency?.get(b.id) ?? -1) - (recency?.get(a.id) ?? -1) ||
-    a.label.localeCompare(b.label);
+    (a.label ?? '').localeCompare(b.label ?? '');
 
 const sourcesOfNodes = (nodes: readonly KnowledgeNode[]): string[] =>
   [...new Set(nodes.flatMap((node) => node.sources ?? []))].sort();
@@ -108,14 +108,47 @@ const sourcesOfNodes = (nodes: readonly KnowledgeNode[]): string[] =>
  * yet", and everything else (incidents, wiki entries) sits in "Knowledge". Past `max` teams, the
  * smallest share a "+N more" bubble. With a grouping, the bubbles are its groups instead.
  */
+/**
+ * The team an entry (a runbook, a postmortem...) belongs with: the team it sits with, or the owner
+ * of a service it is about, or a team it mentions. Undefined when it is tied to none.
+ */
+export const teamOfEntry = (
+  graph: Pick<KnowledgeGraph, 'byId'> & Partial<Pick<KnowledgeGraph, 'neighbours'>>,
+  node: KnowledgeNode
+): string | undefined => {
+  const isTeam = (id: string | undefined) => (id ? graph.byId.get(id)?.kind === 'team' : false);
+  if (isTeam(node.cluster)) {
+    return node.cluster;
+  }
+  const linked = [...(graph.neighbours?.get(node.id) ?? [])]
+    .map((id) => graph.byId.get(id))
+    .filter((other): other is KnowledgeNode => other !== undefined);
+  const viaService = linked
+    .filter((other) => other.kind === 'service')
+    .map((service) => service.cluster)
+    .find(isTeam);
+  return viaService ?? linked.find((other) => other.kind === 'team')?.id;
+};
+
 export const deriveBubbles = (
-  graph: Pick<KnowledgeGraph, 'nodes' | 'byId'>,
+  graph: Pick<KnowledgeGraph, 'nodes' | 'byId'> & Partial<Pick<KnowledgeGraph, 'neighbours'>>,
   {
     grouping,
     recency,
     max = MAX_BUBBLES,
-  }: { grouping?: BubbleGrouping; recency?: ReadonlyMap<string, number>; max?: number } = {}
+    show,
+  }: {
+    grouping?: BubbleGrouping;
+    recency?: ReadonlyMap<string, number>;
+    max?: number;
+    /**
+     * Only these are drawn (the kinds picked in the rail). The rest still say which team a
+     * service belongs to, so a team's services keep their bubble when teams are filtered out.
+     */
+    show?: (node: KnowledgeNode) => boolean;
+  } = {}
 ): Bubble[] => {
+  const shown = (node: KnowledgeNode) => !show || show(node);
   const order = memberOrder(recency);
   const members = new Map<string, KnowledgeNode[]>();
   const add = (bubbleId: string, node: KnowledgeNode) =>
@@ -123,6 +156,9 @@ export const deriveBubbles = (
   const hubs = new Map<string, KnowledgeNode>();
 
   for (const node of graph.nodes) {
+    if (!shown(node) && !(node.kind === 'team' && !grouping)) {
+      continue;
+    }
     if (grouping) {
       const value = grouping.assign(node);
       add(value === undefined ? KNOWLEDGE_BUBBLE : `group:${value}`, node);
@@ -133,7 +169,8 @@ export const deriveBubbles = (
       const owner = graph.byId.get(node.cluster);
       add(owner?.kind === 'team' ? owner.id : UNOWNED_BUBBLE, node);
     } else {
-      add(KNOWLEDGE_BUBBLE, node);
+      // An entry sits with the team it is about; only what is tied to no team stands apart.
+      add(teamOfEntry(graph, node) ?? KNOWLEDGE_BUBBLE, node);
     }
   }
 
@@ -143,11 +180,16 @@ export const deriveBubbles = (
     const sorted = [...list].sort(order);
     const hub = hubs.get(id);
     if (hub) {
+      const hubShown = shown(hub);
+      // A team filtered out with none of its shown things has no bubble.
+      if (!hubShown && sorted.length === 0) {
+        continue;
+      }
       bubbles.push({
         id,
         kind: 'team',
         label: hub.label,
-        hubId: hub.id,
+        ...(hubShown ? { hubId: hub.id } : {}),
         memberIds: sorted.map((node) => node.id),
         count: sorted.filter((node) => node.kind === 'service').length,
         countOf: 'services',
@@ -305,17 +347,16 @@ export const frameBox = (
   height: number,
   { margin = 24, maxK = 4, minK = 0.05 }: { margin?: number; maxK?: number; minK?: number } = {}
 ): Transform => {
-  const w = Math.max(1, box.maxX - box.minX);
-  const h = Math.max(1, box.maxY - box.minY);
-  const k = Math.min(
-    maxK,
-    Math.max(minK, Math.min((width - margin * 2) / w, (height - margin * 2) / h))
-  );
-  return {
-    k,
-    x: width / 2 - ((box.minX + box.maxX) / 2) * k,
-    y: height / 2 - ((box.minY + box.maxY) / 2) * k,
-  };
+  const finite = [box.minX, box.minY, box.maxX, box.maxY, width, height].every(Number.isFinite);
+  // No size yet, or nothing to frame: a sane view rather than NaN or a zero scale.
+  const w = finite ? Math.max(1, box.maxX - box.minX) : 200;
+  const h = finite ? Math.max(1, box.maxY - box.minY) : 200;
+  const cw = finite && width > margin * 2 ? width : 800;
+  const ch = finite && height > margin * 2 ? height : 520;
+  const k = Math.min(maxK, Math.max(minK, Math.min((cw - margin * 2) / w, (ch - margin * 2) / h)));
+  const cx = finite ? (box.minX + box.maxX) / 2 : 0;
+  const cy = finite ? (box.minY + box.maxY) / 2 : 0;
+  return { k, x: cw / 2 - cx * k, y: ch / 2 - cy * k };
 };
 
 /** The view that fills the canvas with one bubble, close enough to read its names. */
@@ -437,6 +478,8 @@ export interface ChipCandidate extends Point {
   priority: number;
   /** Space for this many source badges after the text. */
   badges?: number;
+  /** Always placed (the node pointed at), over whatever is there. */
+  force?: boolean;
 }
 
 export interface PlacedChip extends Rect {
@@ -445,7 +488,8 @@ export interface PlacedChip extends Rect {
 }
 
 /** The text cut to fit the widest chip, with an ellipsis. */
-export const fitChipText = (text: string, fontPx = CHIP_FONT_PX, badges = 0): string => {
+export const fitChipText = (raw: string, fontPx = CHIP_FONT_PX, badges = 0): string => {
+  const text = raw ?? '';
   const room = CHIP_MAX_WIDTH - CHIP_ICON - CHIP_PADDING * 2 - badges * 14;
   const chars = Math.max(3, Math.floor(room / (fontPx * CHIP_CHAR)));
   return text.length > chars ? `${text.slice(0, chars - 1)}…` : text;
@@ -454,7 +498,7 @@ export const fitChipText = (text: string, fontPx = CHIP_FONT_PX, badges = 0): st
 export const chipWidth = (text: string, fontPx = CHIP_FONT_PX, badges = 0): number =>
   Math.min(
     CHIP_MAX_WIDTH,
-    CHIP_ICON + text.length * fontPx * CHIP_CHAR + CHIP_PADDING * 2 + badges * 14
+    CHIP_ICON + (text ?? '').length * fontPx * CHIP_CHAR + CHIP_PADDING * 2 + badges * 14
   );
 
 export const rectsOverlap = (a: Rect, b: Rect, gap = 2) =>
@@ -502,6 +546,7 @@ export const packChips = (
       height: CHIP_HEIGHT,
     };
     if (
+      !candidate.force &&
       bounds &&
       (rect.left < 0 ||
         rect.top < 0 ||
@@ -511,8 +556,9 @@ export const packChips = (
       continue;
     }
     if (
-      placed.some((other) => rectsOverlap(rect, other)) ||
-      occupied.some((other) => rectsOverlap(rect, other))
+      !candidate.force &&
+      (placed.some((other) => rectsOverlap(rect, other)) ||
+        occupied.some((other) => rectsOverlap(rect, other)))
     ) {
       continue;
     }
@@ -693,40 +739,61 @@ export const prefersReducedMotion = (): boolean =>
 export const recencyOf = (arrivals: readonly Arrival[]): Map<string, number> =>
   new Map(arrivals.map(({ id }, index) => [id, index]));
 
-export interface TickerItem {
-  id: string;
-  node: KnowledgeNode;
-  at: number;
-}
+// ---------------------------------------------------------------------------------------------
+// Onboarding showcase: auto camera, ambient drift and the finish flourish
 
-/** The Just found list: newest first, only what the map still has and has started to show, capped. */
-export const tickerOf = (
-  arrivals: readonly Arrival[],
-  byId: ReadonlyMap<string, KnowledgeNode>,
+/** After someone pans or zooms, the camera waits this long before it follows the content again. */
+export const CAMERA_IDLE_MS = 6000;
+
+/** Whether the camera fits the content: nobody has moved it, or they stopped a while ago. */
+export const cameraShouldFollow = (
+  lastInteraction: number | undefined,
   now: number,
-  cap = 8
-): TickerItem[] => {
-  const items: TickerItem[] = [];
-  for (let index = arrivals.length - 1; index >= 0 && items.length < cap; index--) {
-    const { id, start } = arrivals[index];
-    const node = byId.get(id);
-    if (node && start <= now) {
-      items.push({ id, node, at: start });
-    }
-  }
-  return items;
+  idleMs = CAMERA_IDLE_MS
+): boolean => lastInteraction === undefined || now - lastInteraction >= idleMs;
+
+/** One step of easing a view toward a target; it snaps once close, so it settles. */
+export const easeView = (current: Transform, target: Transform, rate = 0.18): Transform => {
+  const step = (from: number, to: number, epsilon: number) =>
+    Math.abs(to - from) < epsilon ? to : from + (to - from) * rate;
+  return {
+    x: step(current.x, target.x, 0.05),
+    y: step(current.y, target.y, 0.05),
+    k: step(current.k, target.k, 0.0005),
+  };
 };
 
-/** The newest entries of the given kinds, for the rail's list under a selected type. */
-export const recentOfKinds = (
-  nodes: readonly KnowledgeNode[],
-  kinds: ReadonlySet<KnowledgeNodeKind>,
-  recency: ReadonlyMap<string, number> | undefined,
-  cap = 5
-): KnowledgeNode[] =>
-  nodes
-    .filter((node) => kinds.has(node.kind))
-    .map((node, index) => ({ node, rank: recency?.get(node.id) ?? index }))
-    .sort((a, b) => b.rank - a.rank)
-    .slice(0, cap)
-    .map(({ node }) => node);
+export const viewsEqual = (a: Transform, b: Transform) => a.x === b.x && a.y === b.y && a.k === b.k;
+
+/** How far (world units) a bubble drifts: a slow breathing so the scene feels alive. */
+export const AMBIENT_DRIFT = 3;
+
+/** A bubble's ambient offset at a time: each bubble on its own slow phase, never far. */
+export const driftOf = (index: number, time: number): Point => ({
+  x: Math.sin(time / 2900 + index * 1.7) * AMBIENT_DRIFT,
+  y: Math.cos(time / 3400 + index * 2.3) * AMBIENT_DRIFT,
+});
+
+/** The finish flourish: one wave of light from the centre outward, this long. */
+export const FLOURISH_MS = 1800;
+
+/**
+ * How bright the wave is on a bubble at `distance` (0 at the centre, 1 at the edge) when the wave
+ * is `progress` of the way through: a soft band that passes over each bubble once.
+ */
+export const flourishIntensity = (progress: number, distance: number): number => {
+  if (progress < 0 || progress >= 1) {
+    return 0;
+  }
+  const band = 0.22;
+  const delta = (distance - progress * 1.2 + band) / band;
+  return delta < -1 || delta > 1 ? 0 : Math.cos((delta * Math.PI) / 2) * (1 - progress * 0.4);
+};
+
+/** The flourish plays once: when every scan has just become done, never on a re-render. */
+export const shouldFlourish = (
+  wasBusy: boolean,
+  done: boolean,
+  alreadyPlayed: boolean,
+  reducedMotion: boolean
+): boolean => wasBusy && done && !alreadyPlayed && !reducedMotion;

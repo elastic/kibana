@@ -7,6 +7,7 @@
 
 import type {
   FieldMeta,
+  LinkedObservation,
   RecordMark,
   FieldSuggestion,
   SeenInData,
@@ -221,6 +222,7 @@ export const buildEvidenceRows = ({
   wiki,
   sources = [],
   aliases = [],
+  linked = [],
   now = new Date(),
 }: {
   record: MarkedRecord;
@@ -235,6 +237,8 @@ export const buildEvidenceRows = ({
   service?: string;
   investigations?: number;
   wiki?: WikiLinks['wiki_evidence'];
+  /** What records linked into this one observed, and the links themselves ("Linked by Nightshift"). */
+  linked?: readonly LinkedObservation[];
   now?: Date;
 }): EvidenceRow[] => {
   const rows: EvidenceRow[] = [];
@@ -338,6 +342,39 @@ export const buildEvidenceRows = ({
         },
       });
     }
+  }
+  for (const [index, observation] of linked.entries()) {
+    const isLink = observation.field === 'same_as';
+    const text = isLink
+      ? (observation.summary ??
+        i18n.translate('xpack.nightshift.evidence.linked', {
+          defaultMessage: 'Linked {name} into this record',
+          values: { name: observation.value },
+        }))
+      : i18n.translate('xpack.nightshift.evidence.reportedFor', {
+          defaultMessage: '{source} reported {field} {value} for {name}',
+          values: {
+            source: observation.source,
+            field: labelOf(observation.field),
+            value: observation.value,
+            name: observation.from ?? observation.value,
+          },
+        });
+    rows.push({
+      key: `linked:${index}`,
+      source: observation.source,
+      actor: observation.by,
+      text: [text, observation.evidence].filter(Boolean).join(' — '),
+      at: observation.seen_at,
+      links: linkFromText(observation.evidence),
+      observed: {
+        field: observation.field,
+        value: observation.value,
+        evidenceSource: observation.evidence_source,
+        summary: isLink ? text : observation.summary,
+        evidence: observation.evidence,
+      },
+    });
   }
   for (const suggestion of suggestions ?? []) {
     if (suggestion.evidence) {

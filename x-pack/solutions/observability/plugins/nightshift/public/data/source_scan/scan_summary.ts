@@ -111,6 +111,7 @@ const SOURCE_LABELS: Readonly<Record<ScanSource, string>> = {
   github: 'GitHub',
   rootly: 'Rootly',
   pagerduty: 'PagerDuty',
+  elasticsearch: 'Elasticsearch data',
 };
 
 /** "GitHub", "Rootly", "PagerDuty". */

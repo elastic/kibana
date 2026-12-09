@@ -15,7 +15,6 @@ import {
   serviceNodeId,
   teamNodeId,
 } from './knowledge_graph';
-import { layoutKnowledgeGraph } from './graph_layout';
 import { memoryNodeId, treeNodeId } from './knowledge_graph';
 import type { DecisionTreeSummary } from '../decision_trees/types';
 import type { MemorySummary } from '../memory/types';
@@ -123,19 +122,6 @@ describe('buildKnowledgeGraph', () => {
     const alert = graph.byId.get(pageNodeId('wiki_alert_latency'))!;
     expect(matchesQuery(alert, 'alert slows')).toBe(true);
     expect(matchesQuery(alert, 'alert checkout')).toBe(false);
-  });
-
-  it('lays out every node without clusters overlapping', () => {
-    const layout = layoutKnowledgeGraph(graph);
-    expect(layout.positions.size).toBe(graph.nodes.length);
-    for (const a of layout.clusters) {
-      for (const b of layout.clusters) {
-        if (a !== b) {
-          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r);
-        }
-      }
-    }
-    expect(layoutKnowledgeGraph(graph).positions).toEqual(layout.positions);
   });
 
   describe('memory pages and decision trees', () => {

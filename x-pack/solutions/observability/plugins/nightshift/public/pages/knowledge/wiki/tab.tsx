@@ -45,7 +45,6 @@ import {
   type KnowledgeNode,
   type KnowledgeNodeKind,
 } from './knowledge_graph';
-import { KnowledgeMap } from './knowledge_map';
 import { ExploreView, type SourceInfo } from './explore/explore_view';
 import type { BubbleGrouping } from './explore/explore_model';
 import { useAskNightshiftMessage } from './use_ask_nightshift';
@@ -62,11 +61,10 @@ import {
   type GroupBy,
 } from './grouping';
 import { entryFilter } from './entry_filter';
-import { buildMapClusters, mapLayout } from './map_grouping';
+import { buildMapClusters } from './map_grouping';
 import {
   MAX_RELATIONSHIP_LEVEL,
   parseRelationshipLevel,
-  relationshipLabel,
   relationshipLevels,
 } from './relationships';
 import { StateMark } from '../../ownership/state_badge';
@@ -113,7 +111,6 @@ import { StatsRow, type WikiStats } from './stats_row';
 import { PopoverSelect } from '../popover_select';
 import { useConfidenceColors } from './confidence_indicator';
 import { WIKI_LIST_CEILING } from './types';
-import { NodeHoverCard } from './node_hover_card';
 import { OverviewStrip, type StripTile } from './overview_strip';
 import { SearchPills } from './search_bar';
 import { WikiOnlyServiceFlyout } from './wiki_only_service';
@@ -127,8 +124,11 @@ import {
   KIND_LABELS,
   LEARNED_IN_KIND_PARAM,
   LEARNED_IN_PARAM,
+  LEARN_METHOD_PARAM,
   LEGACY_INVESTIGATION_PARAM,
   isLearnedInKind,
+  learnMethodLabel,
+  learnMethodsOf,
   labelsFrom,
   splitRunIds,
 } from './learned_in';
@@ -154,7 +154,7 @@ interface FilterOption {
  */
 const isRecordNode = (node: KnowledgeNode) => node.kind === 'service' || node.kind === 'team';
 
-type WikiView = 'map' | 'list' | 'explore';
+type WikiView = 'list' | 'explore';
 
 const MAP_HEIGHT = 640;
 
@@ -177,6 +177,7 @@ export const FILTER_URL_KEYS: Record<FilterKey, string> = {
   source: 'source',
   learned_in: LEARNED_IN_PARAM,
   learned_in_kind: LEARNED_IN_KIND_PARAM,
+  learn_method: LEARN_METHOD_PARAM,
   related: 'related',
   record: 'record',
   state: 'state',
@@ -200,20 +201,11 @@ const VIEW_OPTIONS = [
     'data-test-subj': 'nightshiftKnowledgeViewList',
   },
   {
-    id: 'map',
-    label: i18n.translate('xpack.nightshift.knowledge.view.map', { defaultMessage: 'View map' }),
-    iconType: 'graphApp',
-    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.mapTooltip', {
-      defaultMessage: 'View map',
-    }),
-    'data-test-subj': 'nightshiftKnowledgeViewMap',
-  },
-  {
     id: 'explore',
     label: i18n.translate('xpack.nightshift.knowledge.view.explore', {
       defaultMessage: 'Explore',
     }),
-    iconType: 'sparkles',
+    iconType: 'graphApp',
     toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.exploreTooltip', {
       defaultMessage: 'Explore: teams as bubbles, names as you zoom in',
     }),
@@ -291,9 +283,10 @@ export function WikiTab() {
   const modes = useMemo(() => modesFromParams(params), [params]);
   const viewParam = params.get('view');
   // Old `?view=treemap` links fall back to the list.
-  const view: WikiView = viewParam === 'map' || viewParam === 'explore' ? viewParam : 'list';
+  // The old map view became Explore: `view=map` links open Explore, with their grouping.
+  const view: WikiView = viewParam === 'map' || viewParam === 'explore' ? 'explore' : 'list';
+  const fullScreen = view === 'explore' && params.get('fullscreen') === '1';
 
-  const [focusKey, setFocusKey] = useState(0);
   const [expandSignal, setExpandSignal] = useState<{ open: boolean; at: number }>();
   const [reveal, setReveal] = useState<{ value: string; at: number }>();
   // Drill-downs made by clicking a group, a tile or a cluster, so removing the filter can put the
@@ -372,15 +365,6 @@ export function WikiTab() {
         ? undefined
         : buildMapClusters(mapResults, group, index, liveFilters[group as FilterKey] ?? []),
     [mapResults, group, index, liveFilters]
-  );
-  const layout = useMemo(
-    () =>
-      mapLayout(resultsGraph, {
-        centerId: relationshipLevelMap ? relationshipsOf : undefined,
-        levels: relationshipLevelMap,
-        clusters: mapClusters,
-      }),
-    [resultsGraph, mapClusters, relationshipLevelMap, relationshipsOf]
   );
   const investigationIds = useMemo(
     () => [...new Set(graph.nodes.flatMap((node) => node.foundIn ?? []))],
@@ -493,7 +477,8 @@ export function WikiTab() {
 
   /** The map around one entry; the flyout stays open on it. */
   const showRelationships = useCallback(
-    (node: KnowledgeNode) => navigate({ view: 'map', relationships: node.id, relLevel: undefined }),
+    (node: KnowledgeNode) =>
+      navigate({ view: 'explore', relationships: node.id, relLevel: undefined }),
     [navigate]
   );
 
@@ -501,7 +486,7 @@ export function WikiTab() {
     (node: KnowledgeNode) =>
       navigate({
         ...CLEAR_ARTICLE,
-        node: view === 'map' ? node.id : undefined,
+        node: view === 'explore' ? node.id : undefined,
         ...articleChanges(node),
       }),
     [navigate, view]
@@ -513,7 +498,6 @@ export function WikiTab() {
       const node = graph.byId.get(id);
       if (node) {
         open(node);
-        setFocusKey((key) => key + 1);
       }
     },
     [graph, open]
@@ -541,7 +525,7 @@ export function WikiTab() {
         target
           ? {
               ...CLEAR_ARTICLE,
-              node: view === 'map' ? target.id : undefined,
+              node: view === 'explore' ? target.id : undefined,
               ...articleChanges(target),
             }
           : { ...CLEAR_ARTICLE, node: undefined },
@@ -554,23 +538,12 @@ export function WikiTab() {
   const RunWrap: React.ComponentType<RunViewProviderProps> =
     foundRuns.length > 0 ? RunViewProvider : PassThrough;
   const [colorBy, setColorBy] = useState<'type' | 'confidence' | 'source'>('type');
-  // Held here, above the map's key, so filters and grouping never drop the map out of full screen.
-  const [mapFullScreen, setMapFullScreen] = useState(false);
   const confidenceColors = useConfidenceColors();
   const sourceIds = useMemo(
     () => [...new Set(graph.nodes.flatMap((node) => node.sources ?? []))],
     [graph]
   );
   const sourceColors = useSourceColors(sourceIds);
-  const nodeSources = useMemo(
-    () =>
-      new Map(
-        graph.nodes.flatMap((node) =>
-          node.sources?.length ? [[node.id, node.sources] as const] : []
-        )
-      ),
-    [graph]
-  );
   // Explore: bubbles are teams unless the list is grouped by something else.
   const describeGroupRef = useRef<(value: string) => { label: string }>();
   const exploreGrouping = useMemo<BubbleGrouping | undefined>(
@@ -579,7 +552,12 @@ export function WikiTab() {
         ? undefined
         : {
             assign: (node) => mapClusters.grouping.assign.get(node.id),
-            labelOf: (value) => describeGroupRef.current?.(value).label ?? value,
+            labelOf: (value) =>
+              value === NO_VALUE && group === 'service'
+                ? i18n.translate('xpack.nightshift.knowledge.explore.notTiedToService', {
+                    defaultMessage: 'Not tied to a service',
+                  })
+                : (describeGroupRef.current?.(value).label ?? value),
           },
     [group, mapClusters]
   );
@@ -771,7 +749,7 @@ export function WikiTab() {
           : euiTheme.colors.mediumShade;
 
   const labelOf = (key: FilterKey, value: string): string => {
-    if (value === NO_VALUE && key === 'learned_in') {
+    if (value === NO_VALUE && (key === 'learned_in' || key === 'learn_method')) {
       return ADDED_IN_NIGHTSHIFT;
     }
     if (value === NO_VALUE && DIMENSIONS.includes(key as Dimension)) {
@@ -806,6 +784,8 @@ export function WikiTab() {
         return learnedInLabels.get(value) ?? investigationTitle(value);
       case 'learned_in_kind':
         return isLearnedInKind(value) ? KIND_LABELS[value].all : value;
+      case 'learn_method':
+        return learnMethodLabel(value);
       default:
         return value;
     }
@@ -849,6 +829,8 @@ export function WikiTab() {
             ? { icon: 'comment' }
             : { icon: 'dot', color: severityColor(investigationInfos.get(value)?.severity) };
       case 'learned_in_kind':
+        return { icon: value === 'scan' ? 'radar' : value === 'chat' ? 'comment' : 'search' };
+      case 'learn_method':
         return { icon: value === 'scan' ? 'radar' : value === 'chat' ? 'comment' : 'search' };
       case 'tag':
         return { icon: 'tag' };
@@ -960,6 +942,7 @@ export function WikiTab() {
     source: sourceOptions,
     tag: tagOptions,
     learned_in: learnedInOptions,
+    learn_method: [...new Set(graph.nodes.flatMap((node) => learnMethodsOf(node, node.foundIn)))],
   };
   // Filtered to some values of the grouped field: only those make tiles, so the strip agrees with
   // the filter. Entries with no value (no team) get a tile of their own.
@@ -1030,6 +1013,9 @@ export function WikiTab() {
       }),
       learned_in: i18n.translate('xpack.nightshift.knowledge.overview.dim.learnedIn', {
         defaultMessage: 'Learned in',
+      }),
+      learn_method: i18n.translate('xpack.nightshift.knowledge.overview.dim.learnMethod', {
+        defaultMessage: 'Learn method',
       }),
     })[dimension];
   // How many values each grouping would split the matching entries into, for the Group by menu.
@@ -1443,102 +1429,24 @@ export function WikiTab() {
                   margin-block-start: 8px;
                 `}
               >
-                {view === 'map' ? (
-                  <KnowledgeMap
-                    // A new set of results is a new picture: fit it again from scratch.
-                    key={`${JSON.stringify(filters)}|${showEmpty}|${group}|${relationshipsOf ?? ''}|${relationshipLevel}`}
-                    graph={resultsGraph}
-                    layout={layout}
-                    hidden={EMPTY}
-                    selectedId={articleNode?.id ?? selected?.id}
-                    focusKey={focusKey}
-                    onSelect={(id) => (id ? openFromMap(id) : undefined)}
-                    renderHoverCard={(node) => (
-                      <NodeHoverCard
-                        graph={graph}
-                        node={node}
-                        onShowRelationships={showRelationships}
-                        entryFilter={entryFilterActions}
-                      />
-                    )}
-                    // In the map, Group by floats on the canvas (the list keeps it in its toolbar).
-                    topLeft={groupByControls}
-                    showClusters={group !== 'none'}
-                    clusterInfo={
-                      mapClusters && group !== 'none'
-                        ? {
-                            labels: new Map(
-                              mapClusters.clusters.map(({ value, count }) => [
-                                value,
-                                {
-                                  label: describeGroup(value).label,
-                                  count,
-                                  kind:
-                                    group === 'team'
-                                      ? 'team'
-                                      : group === 'type'
-                                        ? (value as KnowledgeNodeKind)
-                                        : 'service',
-                                },
-                              ])
-                            ),
-                            groupingLabel: {
-                              type: 'types',
-                              team: 'teams',
-                              service: 'services',
-                              confidence: 'confidence levels',
-                              source: 'sources',
-                              tag: 'tags',
-                              learned_in: 'runs',
-                            }[group as Dimension],
-                            onClusterClick: (value) => toggleGroupValue(group as Dimension, value),
-                          }
-                        : undefined
-                    }
-                    alsoIn={relationshipLevelMap ? undefined : mapClusters?.alsoIn}
-                    colorBy={colorBy}
-                    sourceColors={sourceColors}
-                    nodeSources={nodeSources}
-                    fullScreen={mapFullScreen}
-                    onFullScreenChange={setMapFullScreen}
-                    toolbar={mapToolbar}
-                    centerId={relationshipsOf}
-                    edgeLabels={
-                      relationshipsOf
-                        ? new Map(
-                            graph.edges
-                              .filter(
-                                (edge) =>
-                                  relationshipIds?.has(edge.source) &&
-                                  relationshipIds?.has(edge.target)
-                              )
-                              .map((edge) => [edge.id, relationshipLabel(edge)])
-                          )
-                        : undefined
-                    }
-                    foundIn={
-                      relationshipLevelMap && relationshipsOf
-                        ? (graph.byId.get(relationshipsOf)?.foundIn ?? []).map(investigationTitle)
-                        : undefined
-                    }
-                    height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
-                  />
-                ) : null}
                 {view === 'explore' ? (
                   <ExploreView
                     mode="explore"
                     graph={resultsGraph}
                     height={Math.max(320, (scrollerHeight ?? MAP_HEIGHT) - 4)}
-                    title={i18n.translate('xpack.nightshift.knowledge.explore.title', {
-                      defaultMessage: 'What Nightshift knows',
-                    })}
                     grouping={exploreGrouping}
                     colorOf={exploreColorOf}
                     stateColor={exploreStateColor}
                     sourceInfo={exploreSourceInfo}
                     controls={groupByControls}
-                    selectedId={articleNode?.id ?? selected?.id}
+                    selectedId={articleNode?.id ?? selected?.id ?? relationshipsOf}
                     onOpen={openFromMap}
+                    // Full screen lives in the URL, so filters, Group by and Colour by keep it.
+                    fullScreen={fullScreen}
+                    onFullScreenChange={(on) =>
+                      navigate({ fullscreen: on ? '1' : undefined }, { replace: true })
+                    }
+                    toolbar={mapToolbar}
                   />
                 ) : null}
                 {view === 'list' ? (
@@ -1557,7 +1465,7 @@ export function WikiTab() {
                     nodes={results}
                     onOpen={open}
                     onFilterInvestigation={(id) => toggleFilter('learned_in', id)}
-                    otherLabel={group === 'learned_in' ? ADDED_IN_NIGHTSHIFT : undefined}
+                    otherLabel={group === 'learn_method' ? ADDED_IN_NIGHTSHIFT : undefined}
                     reveal={reveal}
                     initialOpen={lastFiltered[group as Dimension]}
                     selectedValues={liveFilters[group as FilterKey] ?? []}
@@ -1600,8 +1508,6 @@ export function WikiTab() {
     </div>
   );
 }
-
-const EMPTY = new Set<string>();
 
 /** Renders its children as they are: the wiki when no scan is being looked at. */
 const PassThrough = ({ children }: { children?: React.ReactNode }) => <>{children}</>;

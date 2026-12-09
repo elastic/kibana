@@ -78,6 +78,8 @@ import { TELEMETRY_LABEL, TelemetryChips } from './telemetry_cell';
 import { SetOwnerFlyout } from './set_owner_flyout';
 import { useFilterEmptyStates } from './filter_empty_states';
 import { SeenInLogos, SourceMultiFilter, sourceOptionsFor } from './seen_in_sources';
+import { serviceSameAsRows } from './same_as';
+import { SameAsGroup } from './same_as_group';
 import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel } from './state_badge';
 import { oneLine } from './flyout_section';
 import {
@@ -181,6 +183,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     () => buildServiceRows(data?.services ?? [], toConnector),
     [data, toConnector]
   );
+  const sameAs = useMemo(() => serviceSameAsRows(data?.services ?? []), [data]);
   const known = inView(rows, 'known');
   const suggestions = inView(rows, 'suggestions');
   const inThisView = view === 'known' ? known : suggestions;
@@ -560,6 +563,12 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       />
 
       <EuiSpacer size="m" />
+      {view === 'suggestions' && sameAs.length > 0 ? (
+        <>
+          <SameAsGroup rows={sameAs} canManage={canManage} testSubject="nightshiftServicesSameAs" />
+          <EuiSpacer size="l" />
+        </>
+      ) : null}
       {ask ? (
         <NeedsOwnerNudge
           count={countGithubServicesNeedingOwner(rows)}

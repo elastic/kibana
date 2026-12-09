@@ -54,6 +54,7 @@ import { AliasBadges } from './alias_badges';
 import { FieldRow, savedTitle } from './field_row';
 import { useDecideSuggestion } from './use_decide_suggestion';
 import { SuggestionsTab } from './suggestions_tab';
+import { sameAsRowsFor, teamSameAsRows } from './same_as';
 import { suggestionsForField, teamSuggestions, type SuggestionView } from './suggestions';
 import {
   buildServiceRows,
@@ -315,6 +316,7 @@ export const TeamFlyout = ({
         wiki: team.wiki_evidence,
         sources,
         aliases: team.aliases,
+        linked: team.linked_observations,
       })
     : [];
   if (team?.previously_dismissed) {
@@ -333,6 +335,7 @@ export const TeamFlyout = ({
   const investigationTotal = investigationTeams.find((entry) => entry.team === id)?.count;
   const evidenceTab = useObjectEvidence(evidence, { team: id }, investigationTotal);
   const suggestions = team ? teamSuggestions(team, all?.teams ?? []) : [];
+  const sameAs = team ? sameAsRowsFor(teamSameAsRows(all?.teams ?? [team]), team.slug) : [];
   const serviceRows: ServiceTabRow[] = (team?.services ?? [])
     .filter(({ status }) => status !== 'dismissed')
     .map((service) => {
@@ -547,11 +550,12 @@ export const TeamFlyout = ({
         suggestionsTab={
           team
             ? {
-                count: suggestions.length,
+                count: suggestions.length + sameAs.length,
                 content: (
                   <SuggestionsTab
                     target={{ kind: 'team', id: team.slug }}
                     suggestions={suggestions}
+                    sameAs={sameAs}
                     canManage={canManage}
                     focusGroup={suggestionsFocus}
                   />

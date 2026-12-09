@@ -27,8 +27,8 @@ export const GROUP_LABELS: Record<GroupBy, string> = {
   }),
   source: i18n.translate('xpack.nightshift.knowledge.group.source', { defaultMessage: 'Source' }),
   tag: i18n.translate('xpack.nightshift.knowledge.group.tag', { defaultMessage: 'Tag' }),
-  learned_in: i18n.translate('xpack.nightshift.knowledge.group.learnedIn', {
-    defaultMessage: 'Learned in',
+  learn_method: i18n.translate('xpack.nightshift.knowledge.group.learnMethod', {
+    defaultMessage: 'Learn method',
   }),
 };
 
@@ -49,7 +49,7 @@ const groupIcon = (dimension: Dimension) =>
             ? KIND_ICONS.team
             : dimension === 'service'
               ? KIND_ICONS.service
-              : dimension === 'learned_in'
+              : dimension === 'learn_method' || dimension === 'learned_in'
                 ? 'search'
                 : dimension === 'tag'
                   ? 'tag'

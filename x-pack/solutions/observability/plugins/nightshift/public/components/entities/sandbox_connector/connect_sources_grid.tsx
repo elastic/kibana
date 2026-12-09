@@ -12,7 +12,7 @@ import { useKibana } from '../../../hooks/use_kibana';
 import { useConnectorsByType } from '../../../data/sandbox_connectors/use_connectors_by_type';
 import { SandboxConnectorsError } from './sandbox_connectors_error';
 import { ConnectTypeCard } from './connect_type_card';
-import { sourceGridStyles } from './source_grid_styles';
+import { compactSourceGridStyles, sourceGridStyles } from './source_grid_styles';
 import { withHttpPresets } from './http_presets';
 
 /** The connector types that read telemetry: the "Add data" step. */
@@ -35,10 +35,13 @@ export function ConnectSourcesGrid({
   filter,
   trailing,
   ebtElement,
+  compact = false,
 }: {
   filter: (actionTypeId: string) => boolean;
   trailing?: React.ReactNode;
   ebtElement: string;
+  /** One quiet row of small cards, for under a live map. */
+  compact?: boolean;
 }): React.ReactElement | null {
   const { triggersActionsUi } = useKibana().services;
   const { groups, isLoading, error, typesError, refetch, agent } = useConnectorsByType();
@@ -61,7 +64,7 @@ export function ConnectSourcesGrid({
 
   return (
     <div
-      css={sourceGridStyles}
+      css={compact ? compactSourceGridStyles : sourceGridStyles}
       role="list"
       aria-label={i18n.translate('xpack.nightshift.connectSources.gridLabel', {
         defaultMessage: 'Connector types the investigation agent can use',
@@ -69,7 +72,12 @@ export function ConnectSourcesGrid({
       data-test-subj="nightshiftConnectSourcesGrid"
     >
       {shown.map((typeGroup) => (
-        <ConnectTypeCard key={typeGroup.actionType.id} group={typeGroup} ebtElement={ebtElement} />
+        <ConnectTypeCard
+          key={typeGroup.actionType.id}
+          group={typeGroup}
+          ebtElement={ebtElement}
+          compact={compact}
+        />
       ))}
       {trailing}
     </div>

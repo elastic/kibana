@@ -13,3 +13,11 @@ export const sourceGridStyles = css`
   gap: 16px;
   align-items: stretch;
 `;
+
+/** One quiet row (three across on desktop) so the cards stay in view under the live map. */
+export const compactSourceGridStyles = css`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+`;

@@ -163,25 +163,34 @@ describe('ScanMapPanel', () => {
     setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed: feedOf('running') });
     renderPanel();
     expect(screen.getByTestId('nightshiftScanMapPanel')).toHaveTextContent("What we're finding");
-    expect(screen.getByTestId('nightshiftScanMapLegend-github')).toHaveTextContent(
+    // Each connected source: its logo and state on the title chip, never a filter.
+    expect(screen.getByTestId('nightshiftExploreSource-github')).toHaveAttribute(
+      'title',
       'GitHub · scanning · 2 services'
     );
-    expect(screen.getByTestId('nightshiftScanMapLegend-pagerduty')).toHaveTextContent(
-      'PagerDuty · scanning · 1 team'
+    expect(screen.getByTestId('nightshiftExploreSource-pagerduty')).toHaveAttribute(
+      'data-state',
+      'scanning'
     );
+    // One title: the panel's header, none repeated on the canvas.
+    expect(screen.getAllByText("What we're finding")).toHaveLength(1);
     expect(screen.getByTestId('nightshiftScanMapSummary')).toHaveTextContent(
       '2 sources · 1 team (1 found in more than one) · 2 services · 1 need an owner · 2 still scanning'
     );
     expect(screen.getByTestId('nightshiftExploreView')).toHaveAttribute('data-mode', 'onboarding');
     expect(screen.getByTestId('nightshiftExploreBusy')).toBeInTheDocument();
     // The rail counts are the scans' own, by type, with onboarding's names.
-    expect(screen.getByTestId('nightshiftExploreKind-team')).toHaveTextContent('Teams');
+    expect(screen.getByTestId('nightshiftExploreKind-team')).toHaveAccessibleName('Teams · 1');
     expect(screen.getByTestId('nightshiftExploreKindCount-team')).toHaveTextContent('1');
     expect(screen.getByTestId('nightshiftExploreKindCount-service')).toHaveTextContent('2');
     // The team bubble names the team and what it owns.
     expect(screen.getByTestId('nightshiftExploreCaption-team:sre')).toHaveTextContent(
       'sre1 service'
     );
+    // Found by GitHub and PagerDuty: one bubble showing both.
+    const caption = screen.getByTestId('nightshiftExploreCaption-team:sre');
+    expect(within(caption).getByTitle('GitHub')).toBeInTheDocument();
+    expect(within(caption).getByTitle('PagerDuty')).toBeInTheDocument();
     // No hand-off while the scans run.
     expect(screen.queryByTestId('nightshiftScanMapSeeAll')).not.toBeInTheDocument();
   });
@@ -189,7 +198,10 @@ describe('ScanMapPanel', () => {
   it('shows done sources and no "still scanning" once the scans end', () => {
     setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed: feedOf('done') });
     renderPanel();
-    expect(screen.getByTestId('nightshiftScanMapLegend-github')).toHaveTextContent('GitHub · done');
+    expect(screen.getByTestId('nightshiftExploreSource-github')).toHaveAttribute(
+      'data-state',
+      'done'
+    );
     expect(screen.getByTestId('nightshiftScanMapSummary')).not.toHaveTextContent('still scanning');
     expect(screen.getByTestId('nightshiftExploreDone')).toBeInTheDocument();
   });
@@ -215,28 +227,29 @@ describe('ScanMapPanel', () => {
     };
     setFeed({ scanIds: ['scan-pd'], feed: real(true) });
     const { unmount } = renderPanel();
-    expect(screen.getByTestId('nightshiftScanMapLegend-pagerduty')).toHaveTextContent(
+    expect(screen.getByTestId('nightshiftExploreSource-pagerduty')).toHaveAttribute(
+      'title',
       'PagerDuty · scanning · 519 services'
     );
     expect(screen.getByTestId('nightshiftScanMapSummary')).toHaveTextContent(
       '1 source · 141 teams · 519 services · 40 need an owner · 1 still scanning'
     );
-    expect(screen.getByTestId('nightshiftScanMapTruncated')).toHaveTextContent(
+    // A quiet note inside the canvas, only when the map is cut short.
+    expect(screen.getByTestId('nightshiftExploreNote')).toHaveTextContent(
       'Showing the first 300 of 660 on the map'
     );
     unmount();
     setFeed({ scanIds: ['scan-pd'], feed: real(false) });
     renderPanel();
-    expect(screen.queryByTestId('nightshiftScanMapTruncated')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftExploreNote')).not.toBeInTheDocument();
   });
 
   it('shows the empty canvas and title card, with no explaining, while nothing is found yet', () => {
     setFeed({ scanIds: ['scan-gh'], feed: emptyFeed() });
     renderPanel();
     expect(screen.getByTestId('nightshiftExploreCanvas')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftExploreTitleCard')).toHaveTextContent(
-      "What we're finding"
-    );
+    expect(screen.getByTestId('nightshiftExploreTitleChip')).toHaveTextContent('0 found');
+    expect(screen.queryByTestId('nightshiftExploreNote')).not.toBeInTheDocument();
     expect(screen.queryByTestId('nightshiftScanMapEmpty')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftScanMapPanel')).not.toHaveTextContent('Nothing found yet');
   });
@@ -259,9 +272,20 @@ describe('ScanMapPanel', () => {
   });
 
   it('gives one line of context per kind', () => {
+    const graph = feedToGraph(feedOf('running'));
+    expect(cardContext(graph.byId.get('team:sre')!, graph)).toBe('Owns 1 service');
+    expect(cardContext(graph.byId.get('service:api')!, graph)).toBe('Owned by sre');
+    expect(cardContext(graph.byId.get('service:db')!, graph)).toBe('No owner yet');
+  });
+
+  it('names every source that found a node on its card', () => {
     const feed = feedOf('running');
-    expect(cardContext(feed.nodes.get('team:sre')!, feed)).toBe('Owns 1 service');
-    expect(cardContext(feed.nodes.get('service:db')!, feed)).toBe('No owner yet');
+    setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed });
+    renderPanel();
+    clickNode(feed, 'team:sre');
+    expect(screen.getByTestId('nightshiftScanMapNodeCardSources')).toHaveTextContent(
+      'Found in GitHub and PagerDuty'
+    );
   });
 
   it('hands off to the wiki filtered to these scans once they are done', () => {
@@ -289,5 +313,34 @@ describe('ScanMapPanel', () => {
     renderPanel();
     const again = screen.getByTestId('nightshiftScanMapAccordion');
     expect(within(again).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows each wiki type found as its own rail icon, never a generic wiki-entry one', () => {
+    const scans = [scan('scan-gh', 'github', 'running', 1)];
+    const feed = mergeFeed(emptyFeed(), {
+      nodes: [
+        node({ id: 'service:api', kind: 'service' }),
+        node({ id: 'wiki:r1', kind: 'wiki_entry', name: 'Restart api', entity_type: 'runbook' }),
+        node({ id: 'wiki:r2', kind: 'wiki_entry', name: 'Drain db', entity_type: 'runbook' }),
+        node({ id: 'wiki:q1', kind: 'wiki_entry', name: 'Error rate', entity_type: 'query' }),
+        node({ id: 'incident:i1', kind: 'incident', name: 'Outage', entity_type: 'postmortem' }),
+      ],
+      cursor: '1',
+      has_more: false,
+      scans,
+      truncated: false,
+    }).state;
+    setFeed({ scanIds: ['scan-gh'], feed });
+    renderPanel();
+    expect(screen.getByTestId('nightshiftExploreKind-runbook')).toHaveAccessibleName(
+      'Runbooks · 2'
+    );
+    expect(screen.getByTestId('nightshiftExploreKind-query')).toHaveAccessibleName('Queries · 1');
+    expect(screen.getByTestId('nightshiftExploreKind-postmortem')).toHaveAccessibleName(
+      'Incidents · 1'
+    );
+    expect(screen.queryByTestId('nightshiftExploreKind-topic')).not.toBeInTheDocument();
+    // The title adds up what the rail shows.
+    expect(screen.getByTestId('nightshiftExploreTitleChip')).toHaveTextContent('5 found');
   });
 });

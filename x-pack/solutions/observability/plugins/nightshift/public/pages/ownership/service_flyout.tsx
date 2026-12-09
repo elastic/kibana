@@ -54,6 +54,7 @@ import {
 } from './ownership_model';
 import { seenInDataLine } from './seen_in_data';
 import { SuggestionsTab } from './suggestions_tab';
+import { sameAsRowsFor, serviceSameAsRows } from './same_as';
 import { buildEvidenceRows } from './evidence_rows';
 import { stateTooltip } from './record_line';
 import { OwnershipStateBadge, StateMark, stateMarkLabel } from './state_badge';
@@ -140,10 +141,24 @@ export const ServiceFlyout = ({
         // From the service's own route: the list leaves wiki links out, to stay fast.
         wiki: fetched?.wiki_evidence,
         sources,
+        aliases: service.aliases,
+        linked: service.linked_observations,
       })
     : [];
 
   const suggestions = service ? serviceSuggestions(service) : [];
+  const sameAs = service
+    ? sameAsRowsFor(
+        serviceSameAsRows(
+          list?.services.some(({ name }) => name === service.name)
+            ? list.services.map((listedService) =>
+                listedService.name === service.name ? service : listedService
+              )
+            : [service, ...(list?.services ?? [])]
+        ),
+        service.name
+      )
+    : [];
   /** Writes one field as a person in the UI, and says so. */
   const save = (record: ServiceRecord, label: string, body: ServiceWrite) =>
     patchService
@@ -284,11 +299,12 @@ export const ServiceFlyout = ({
       suggestionsTab={
         service
           ? {
-              count: suggestions.length,
+              count: suggestions.length + sameAs.length,
               content: (
                 <SuggestionsTab
                   target={{ kind: 'service', id }}
                   suggestions={suggestions}
+                  sameAs={sameAs}
                   canManage={canManage}
                 />
               ),

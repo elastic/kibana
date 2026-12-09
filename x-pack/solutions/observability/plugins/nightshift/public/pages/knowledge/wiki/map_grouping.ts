@@ -6,19 +6,18 @@
  */
 
 import { NO_VALUE, type Dimension, type FacetIndex } from './facets';
-import {
-  layoutAround,
-  layoutKnowledgeGraph,
-  type ClusterGrouping,
-  type GraphLayout,
-} from './graph_layout';
 import { groupNodes } from './grouping';
-import {
-  serviceNodeId,
-  teamNodeId,
-  type KnowledgeGraph,
-  type KnowledgeNode,
-} from './knowledge_graph';
+import { serviceNodeId, teamNodeId, type KnowledgeNode } from './knowledge_graph';
+
+/** How the groups are made: the group of each node, and the node at the centre of a group. */
+export interface ClusterGrouping {
+  /** Node id to the value of its group; a node with none sits in `fallback`. */
+  assign: Map<string, string>;
+  /** Group value to the node that sits at its centre (a team's own node, for example). */
+  hubs?: Map<string, string>;
+  /** The group for entries with no value. */
+  fallback: string;
+}
 
 export interface MapClusters {
   grouping: ClusterGrouping;
@@ -72,34 +71,3 @@ export const buildMapClusters = (
     alsoIn,
   };
 };
-
-/**
- * The layout the map draws. In the relationships view, the entry in the middle with its related
- * entries on rings around it, ordered by group; otherwise the usual clusters (or none, ungrouped).
- */
-export const mapLayout = (
-  graph: KnowledgeGraph,
-  {
-    centerId,
-    levels,
-    clusters,
-  }: {
-    centerId?: string;
-    levels?: Map<string, number>;
-    /** Undefined when the map is not grouped. */
-    clusters?: MapClusters;
-  }
-): GraphLayout =>
-  centerId && levels && graph.byId.has(centerId)
-    ? layoutAround(
-        graph,
-        centerId,
-        levels,
-        clusters && {
-          assign: clusters.grouping.assign,
-          order: clusters.clusters.map(({ value }) => value),
-          fallback: clusters.grouping.fallback,
-          hubs: clusters.grouping.hubs,
-        }
-      )
-    : layoutKnowledgeGraph(graph, clusters?.grouping ?? { assign: new Map(), fallback: 'all' });

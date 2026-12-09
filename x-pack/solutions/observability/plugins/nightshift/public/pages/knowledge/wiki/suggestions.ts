@@ -57,6 +57,10 @@ export const getKeyLabel = (key: FilterKey): string => {
       return i18n.translate('xpack.nightshift.knowledge.search.key.learnedIn', {
         defaultMessage: 'Learned in',
       });
+    case 'learn_method':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.learnMethod', {
+        defaultMessage: 'learn method',
+      });
     case 'learned_in_kind':
       return i18n.translate('xpack.nightshift.knowledge.search.key.learnedInKind', {
         defaultMessage: 'Learned in (kind)',

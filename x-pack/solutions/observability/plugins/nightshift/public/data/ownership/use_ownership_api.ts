@@ -98,6 +98,13 @@ export interface Decision {
   suggestion_id?: string;
 }
 
+/** An answer to a "Same as?": `otherId` is (or is not) the same record as `id`. */
+export interface SameAsDecision {
+  kind: 'teams' | 'services';
+  id: string;
+  otherId: string;
+}
+
 /** Every write, with one error toast and a refresh of everything that shows teams or services. */
 export const useOwnershipApiActions = () => {
   const client = useClient();
@@ -169,6 +176,20 @@ export const useOwnershipApiActions = () => {
           path: { id },
           body: { ...(team ? { team } : {}), ...(suggestion_id ? { suggestion_id } : {}) },
         },
+      })
+    ),
+    /** Links the two records into one; says which was kept. */
+    acceptSameAs: useWrite((c, { kind, id, otherId }: SameAsDecision) =>
+      c.fetch('POST /internal/ownership/{kind}/{id}/_same_as/{other_id}/_accept', {
+        signal: null,
+        params: { path: { kind, id, other_id: otherId } },
+      })
+    ),
+    /** "Not the same": never suggested again. */
+    dismissSameAs: useWrite((c, { kind, id, otherId }: SameAsDecision) =>
+      c.fetch('POST /internal/ownership/{kind}/{id}/_same_as/{other_id}/_dismiss', {
+        signal: null,
+        params: { path: { kind, id, other_id: otherId } },
       })
     ),
     dismissService: useWrite((c, { id, team, suggestion_id }: Decision) =>

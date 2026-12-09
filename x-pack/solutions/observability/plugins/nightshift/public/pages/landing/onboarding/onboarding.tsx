@@ -29,6 +29,8 @@ import {
 import { useIsMobile } from '../../../hooks/use_is_mobile';
 import { useSuppressScanToasts } from '../../../data/source_scan/scan_toast';
 import { useKibana } from '../../../hooks/use_kibana';
+import { useStartDataScan } from '../../../data/source_scan/use_start_data_scan';
+import { useSessionScanIds } from '../../../components/entities/sandbox_connector/use_scan_feed';
 import { OnboardingIntroBanner } from './intro_banner';
 import type { IntroBannerDismissal } from '../../../components/use_intro_banner_dismissal';
 import {
@@ -127,6 +129,8 @@ export function NightshiftOnboarding({
   // Onboarding shows what the scans find on the page; no finished-scan toasts on top.
   useSuppressScanToasts();
   const isMobile = useIsMobile();
+  const isScanning = useSessionScanIds().length > 0;
+  const { startDataScan } = useStartDataScan();
   const { agentBuilder } = useKibana().services;
   const history = useHistory();
   const { search } = useLocation();
@@ -180,7 +184,9 @@ export function NightshiftOnboarding({
           ? 'automate'
           : 'investigate';
 
-  const isIntroStep = step === 'enable' || step === 'addData' || step === 'connectSources';
+  // The intro video belongs to the first two steps only. Once an exploration run exists Add data
+  // is done, so a detour back to it (or a reload) does not bring the video back.
+  const isIntroStep = step === 'enable' || (step === 'addData' && !isConnected);
   const introBannerVisible = isIntroStep && !introBannerDismissal?.isDismissed;
 
   const selectedInvestigationId = useMemo(
@@ -259,6 +265,17 @@ export function NightshiftOnboarding({
   const linkTo = (id: 'addData' | 'connectSources' | 'investigate') =>
     isReachable[id] && step !== id ? () => setStepOverride(id) : undefined;
 
+  // Moving on from Add data starts the data scan so the Connect sources graph is already filling.
+  // Fire and forget: a failed start never blocks the step change.
+  const proceedFromAddData = () => {
+    try {
+      startDataScan();
+    } catch {
+      // The scan is a bonus here.
+    }
+    setStepOverride('connectSources');
+  };
+
   const returnToSuggestions = () => {
     if (isAssigningConnectors) return;
     startSuggestions.start(isConnected ? refetch : undefined, () => setStepOverride(undefined));
@@ -315,7 +332,7 @@ export function NightshiftOnboarding({
           size="s"
           iconType="sortRight"
           iconSide="right"
-          onClick={() => setStepOverride('connectSources')}
+          onClick={proceedFromAddData}
           data-test-subj="nightshiftOnboardingAddDataProceedButton"
         >
           {PROCEED_LABEL}
@@ -394,7 +411,10 @@ export function NightshiftOnboarding({
       : step === 'addData'
         ? ADD_DATA_TITLE
         : step === 'connectSources'
-          ? CONNECT_SOURCES_TITLE
+          ? // Under a live scan the map leads, and the step brings its own "Connect more sources".
+            isScanning
+            ? undefined
+            : CONNECT_SOURCES_TITLE
           : step === 'investigate'
             ? INVESTIGATE_SECTION_TITLE
             : step === 'automate'

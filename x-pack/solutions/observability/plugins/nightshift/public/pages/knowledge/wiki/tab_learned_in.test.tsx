@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { NIGHTSHIFT_UI_PRIVILEGES } from '@kbn/nightshift-shared';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { WikiTab } from './tab';
+import { fakeContext } from './explore/explore_test_utils';
 import { useLearnedInRuns } from './use_learned_in';
 import { resetSessionGroupChoice } from './grouping';
 
@@ -336,25 +337,28 @@ describe('WikiTab: the Learned in dropdown', () => {
   });
 });
 
-describe('WikiTab: Group by Learned in', () => {
-  it('groups by the run label, and entries nobody learned are Added in Nightshift', () => {
-    renderTab('?group=learned_in');
-    expect(screen.getByTestId('nightshiftKnowledgeGroup-scan-1')).toHaveTextContent(
-      'GitHub scan · 9 Dec'
-    );
-    expect(screen.getByTestId('nightshiftKnowledgeGroup-inv-1')).toHaveTextContent(
-      'Checkout is failing'
+describe('WikiTab: Group by Learn method', () => {
+  it('groups by the kind of work, every scan in one Scan group, the rest Added in Nightshift', () => {
+    renderTab('?group=learn_method');
+    expect(screen.getByTestId('nightshiftKnowledgeGroup-scan')).toHaveTextContent('Scan');
+    expect(screen.getByTestId('nightshiftKnowledgeGroup-investigation')).toHaveTextContent(
+      'Investigation'
     );
     expect(screen.getByTestId('nightshiftKnowledgeGroup-__other__')).toHaveTextContent(
       'Added in Nightshift'
     );
   });
 
+  it('still opens from an old group=learned_in link', () => {
+    renderTab('?group=learned_in');
+    expect(screen.getByTestId('nightshiftKnowledgeGroup-scan')).toBeInTheDocument();
+  });
+
   it('is a choice in the Group by menu', () => {
     renderTab('');
     fireEvent.click(screen.getAllByTestId('nightshiftKnowledgeGroupBy')[0]);
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-learned_in'));
-    expect(params().get('group')).toBe('learned_in');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeGroupByOption-learn_method'));
+    expect(params().get('group')).toBe('learn_method');
   });
 });
 
@@ -432,8 +436,16 @@ describe('WikiTab: what we found in a scan', () => {
 });
 
 describe('WikiTab: Colour by source', () => {
+  let getContextSpy: jest.SpyInstance;
+  beforeEach(() => {
+    getContextSpy = jest
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockImplementation(() => fakeContext().ctx as unknown as RenderingContext);
+  });
+  afterEach(() => getContextSpy.mockRestore());
+
   it('is a choice, and the chips under the search become the sources', () => {
-    renderTab('?view=map');
+    renderTab('?view=explore');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapColourBy'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapColourByOption-source'));
     expect(screen.getByTestId('nightshiftKnowledgeMapColourBy')).toHaveTextContent('Source');

@@ -8,7 +8,7 @@
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import type { LearnedInKind } from '@kbn/nightshift-investigations-plugin/common';
 import { confidenceOf, type ConfidenceLevel } from './confidence';
-import { learnedInIdsOf, learnedInKindsOf } from './learned_in';
+import { learnMethodsOf, learnedInIdsOf, learnedInKindsOf } from './learned_in';
 import {
   matchesQuery,
   nameKey,
@@ -32,6 +32,7 @@ export const FILTER_KEYS = [
   'source',
   'learned_in',
   'learned_in_kind',
+  'learn_method',
   'confidence',
   'status',
   'tag',
@@ -49,7 +50,13 @@ export type MatchMode = 'any' | 'all';
 export type MatchModes = Partial<Record<FilterKey, MatchMode>>;
 
 /** The keys where an entry can have several values, so "all of them" means something. */
-export const MULTI_VALUED_KEYS: readonly FilterKey[] = ['team', 'service', 'source', 'learned_in'];
+export const MULTI_VALUED_KEYS: readonly FilterKey[] = [
+  'team',
+  'service',
+  'source',
+  'learned_in',
+  'learn_method',
+];
 
 /**
  * The value that stands for "has none": the "No team" group, and the filter it applies. Entries
@@ -65,7 +72,8 @@ export type Dimension =
   | 'confidence'
   | 'source'
   | 'tag'
-  | 'learned_in';
+  | 'learned_in'
+  | 'learn_method';
 export const DIMENSIONS: readonly Dimension[] = [
   'type',
   'team',
@@ -74,6 +82,7 @@ export const DIMENSIONS: readonly Dimension[] = [
   'source',
   'tag',
   'learned_in',
+  'learn_method',
 ];
 
 export interface Breakdown {
@@ -178,6 +187,8 @@ export const valuesOf = (
       return node.tags ?? [];
     case 'learned_in':
       return learnedInIdsOf(node, node.foundIn);
+    case 'learn_method':
+      return learnMethodsOf(node, node.foundIn);
   }
 };
 
@@ -197,6 +208,7 @@ export const matchesValue = (
     case 'source':
     case 'tag':
     case 'learned_in':
+    case 'learn_method':
       return value === NO_VALUE
         ? valuesOf(index, node, key).length === 0
         : valuesOf(index, node, key).includes(value);
@@ -298,7 +310,11 @@ export const sortOptions = <Value extends string>(
 export const serviceKey = nameKey;
 
 /** What can be grouped by. */
-export const GROUP_DIMENSIONS: readonly Dimension[] = DIMENSIONS;
+/** What the list, the strip and Explore group by: Learn method, not each run (Learned in filters). */
+export type GroupDimension = Exclude<Dimension, 'learned_in'>;
+export const GROUP_DIMENSIONS: readonly GroupDimension[] = DIMENSIONS.filter(
+  (dimension): dimension is GroupDimension => dimension !== 'learned_in'
+);
 
 /**
  * The facets the wiki shows. While the relationships view is on, the set is the entry and its

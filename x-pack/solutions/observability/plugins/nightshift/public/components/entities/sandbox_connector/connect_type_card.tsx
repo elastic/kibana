@@ -35,9 +35,11 @@ const connectLabel = i18n.translate('xpack.nightshift.connectSources.connectButt
 export function ConnectTypeCard({
   group,
   ebtElement,
+  compact,
 }: {
   group: ConnectorTypeGroup;
   ebtElement: string;
+  compact?: boolean;
 }): React.ReactElement | null {
   const { application, triggersActionsUi } = useKibana().services;
   const { actionType, connectors, assignedCount, preset } = group;
@@ -73,6 +75,7 @@ export function ConnectTypeCard({
         icon={item.iconClass}
         title={item.name}
         description={item.description}
+        compact={compact}
         badge={
           <ConnectorCountBadge
             count={assignedCount}

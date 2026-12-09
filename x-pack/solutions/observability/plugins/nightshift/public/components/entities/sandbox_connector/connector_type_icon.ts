@@ -8,6 +8,7 @@
 import type { IconType } from '@elastic/eui';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import type { TriggersAndActionsUIPublicPluginStart } from '@kbn/triggers-actions-ui-plugin/public';
+import { SCAN_SOURCE_BY_CONNECTOR_TYPE } from '@kbn/nightshift-investigations-plugin/common';
 
 type ActionTypeRegistry = TriggersAndActionsUIPublicPluginStart['actionTypeRegistry'];
 
@@ -18,3 +19,11 @@ export const getConnectorTypeIcon = (
   ConnectorIconsMap.get(typeId) ??
   (registry?.has(typeId) ? registry.get(typeId).iconClass : undefined) ??
   'plugs';
+
+const CONNECTOR_TYPE_OF_SOURCE = new Map<string, string>(
+  Object.entries(SCAN_SOURCE_BY_CONNECTOR_TYPE).map(([type, source]) => [source, type])
+);
+
+/** A scanned source's own logo (github, pagerduty, rootly), from its connector type. */
+export const scanSourceIcon = (source: string): IconType =>
+  getConnectorTypeIcon(CONNECTOR_TYPE_OF_SOURCE.get(source) ?? source, undefined);

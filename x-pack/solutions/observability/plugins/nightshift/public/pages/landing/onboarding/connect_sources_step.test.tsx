@@ -9,21 +9,35 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useSessionScanIds } from '../../../components/entities/sandbox_connector/use_scan_feed';
-import { CONNECT_SOURCES_TITLE, OnboardingConnectSourcesStep } from './connect_sources_step';
+import {
+  CONNECT_SOURCES_TITLE,
+  getOnboardingMapHeight,
+  ONBOARDING_MAP_HEIGHT_CSS,
+  ONBOARDING_MAP_HEIGHT_NARROW_CSS,
+  OnboardingConnectSourcesStep,
+} from './connect_sources_step';
 
 jest.mock('../../../components/entities/sandbox_connector/connect_sources_grid', () => ({
   ...jest.requireActual('../../../components/entities/sandbox_connector/connect_sources_grid'),
   ConnectSourcesGrid: ({
     filter,
     trailing,
+    compact,
   }: {
     filter: (id: string) => boolean;
     trailing?: React.ReactNode;
-  }) => <div data-test-subj={`grid-${filter.name}`}>{trailing}</div>,
+    compact?: boolean;
+  }) => (
+    <div data-test-subj={`grid-${filter.name}`} data-compact={String(Boolean(compact))}>
+      {trailing}
+    </div>
+  ),
 }));
 
 jest.mock('../../../components/entities/sandbox_connector/scan_map_panel', () => ({
-  ScanMapPanel: () => <div data-test-subj="scanMapPanel" />,
+  ScanMapPanel: ({ height }: { height?: number }) => (
+    <div data-test-subj="scanMapPanel" data-height={height} />
+  ),
 }));
 
 jest.mock('../../../components/entities/sandbox_connector/use_scan_feed', () => ({
@@ -73,5 +87,57 @@ describe('OnboardingConnectSourcesStep', () => {
     expect(panel.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(heading.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panel.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the cards in the regular grid when no scan has started', () => {
+    render(
+      <I18nProvider>
+        <OnboardingConnectSourcesStep />
+      </I18nProvider>
+    );
+    expect(screen.getByTestId('grid-isAdditionalType')).toHaveAttribute('data-compact', 'false');
+  });
+
+  it('puts the cards in a compact row directly under the map once a scan runs', () => {
+    scansRunning(['scan-1']);
+    render(
+      <I18nProvider>
+        <OnboardingConnectSourcesStep />
+      </I18nProvider>
+    );
+    expect(screen.getByTestId('grid-isAdditionalType')).toHaveAttribute('data-compact', 'true');
+    const step = screen.getByTestId('nightshiftOnboardingConnectSourcesStep');
+    expect(Array.from(step.children).map((el) => el.getAttribute('data-test-subj'))).toEqual([
+      'scanMapPanel',
+      null, // spacer
+      'nightshiftOnboardingConnectMore',
+      null, // spacer
+      'grid-isAdditionalType',
+    ]);
+  });
+
+  it('passes the map a cinematic height from the viewport', () => {
+    window.innerWidth = 1440;
+    window.innerHeight = 900;
+    scansRunning(['scan-1']);
+    render(
+      <I18nProvider>
+        <OnboardingConnectSourcesStep />
+      </I18nProvider>
+    );
+    expect(ONBOARDING_MAP_HEIGHT_CSS).toBe('clamp(260px, 34vh, 400px)');
+    expect(ONBOARDING_MAP_HEIGHT_NARROW_CSS).toBe('clamp(240px, 62.5vw, 400px)');
+    expect(screen.getByTestId('scanMapPanel')).toHaveAttribute('data-height', '306');
+  });
+
+  it.each([
+    [1440, 900, 306],
+    [1440, 600, 260],
+    [1920, 1400, 400],
+    [700, 900, 400],
+    [375, 800, 240],
+    [600, 900, 375],
+  ])('computes the map height for %ix%i as %i', (width, height, expected) => {
+    expect(getOnboardingMapHeight(width, height)).toBe(expected);
   });
 });

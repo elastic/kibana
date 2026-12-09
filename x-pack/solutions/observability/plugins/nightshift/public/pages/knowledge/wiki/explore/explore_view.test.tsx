@@ -6,12 +6,12 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { KnowledgeGraph, KnowledgeNode } from '../knowledge_graph';
 import { ExploreView, type ExploreViewProps } from './explore_view';
-import { ArrivalClock, deriveBubbles, frameBox, layoutBubbles } from './explore_model';
+import { deriveBubbles, frameBox, layoutBubbles } from './explore_model';
 import { MIN_ZOOM } from '../map_zoom';
 import { fakeContext } from './explore_test_utils';
 
@@ -64,7 +64,6 @@ const renderView = (props: Partial<ExploreViewProps> = {}) =>
           mode="explore"
           graph={graph}
           height={HEIGHT}
-          title="What we're finding"
           sourceInfo={sourceInfo}
           {...props}
         />
@@ -92,61 +91,89 @@ beforeEach(() => {
     .spyOn(HTMLCanvasElement.prototype, 'getContext')
     .mockImplementation(() => fakeContext().ctx as unknown as RenderingContext);
 });
-afterEach(() => {
-  getContext.mockRestore();
-  window.innerWidth = 1024;
-});
+afterEach(() => getContext.mockRestore());
 
 describe('ExploreView', () => {
-  it('shows the title card and the rail with the real counts per type', () => {
+  it('keeps the canvas front and centre: a title chip, a slim type rail, no lists', () => {
     renderView({ kindCounts: { team: 54, service: 520 }, busy: true });
-    expect(screen.getByTestId('nightshiftExploreTitleCard')).toHaveTextContent(
-      "What we're finding"
-    );
+    expect(screen.getByTestId('nightshiftExploreTitleChip')).toHaveTextContent('575 found');
     expect(screen.getByTestId('nightshiftExploreBusy')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftExploreKindCount-team')).toHaveTextContent('54');
-    expect(screen.getByTestId('nightshiftExploreKindCount-service')).toHaveTextContent('520');
-    // Counted from the graph when no real count is given.
-    expect(screen.getByTestId('nightshiftExploreKindCount-alert')).toHaveTextContent('1');
-    expect(screen.getByTestId('nightshiftExploreRailTotal')).toHaveTextContent('575 found');
-    expect(screen.getByTestId('nightshiftExploreTitleCount')).toHaveTextContent(
-      '575 found · 3 kinds'
+    const rail = screen.getByTestId('nightshiftExploreRail');
+    expect(screen.getByTestId('nightshiftExploreCanvas')).toContainElement(rail);
+    // Icons with counts, no text rows and no lists.
+    expect(within(rail).getByTestId('nightshiftExploreKindCount-team')).toHaveTextContent('54');
+    expect(within(rail).getByTestId('nightshiftExploreKindCount-service')).toHaveTextContent('520');
+    expect(within(rail).getByTestId('nightshiftExploreKindCount-alert')).toHaveTextContent('1');
+    expect(within(rail).getByTestId('nightshiftExploreKind-service')).toHaveAccessibleName(
+      'Services · 520'
+    );
+    expect(screen.queryAllByRole('list')).toHaveLength(0);
+    expect(screen.queryByText('Just found')).not.toBeInTheDocument();
+    // The rail filters by type only, never by source.
+    expect(within(rail).queryByTestId(/nightshiftExploreSource-/)).not.toBeInTheDocument();
+  });
+
+  it('shows a check once everything is in, and each source as a logo with its state', () => {
+    renderView({
+      mode: 'onboarding',
+      done: true,
+      sources: [
+        { id: 'github', label: 'GitHub', state: 'done' },
+        { id: 'rootly', label: 'Rootly', state: 'scanning' },
+      ],
+    });
+    expect(screen.getByTestId('nightshiftExploreDone')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreSource-github')).toHaveAttribute(
+      'data-state',
+      'done'
+    );
+    expect(screen.getByTestId('nightshiftExploreSource-rootly')).toHaveAttribute(
+      'data-state',
+      'scanning'
     );
   });
 
-  it('shows a check once everything is in', () => {
-    renderView({ done: true });
-    expect(screen.getByTestId('nightshiftExploreDone')).toBeInTheDocument();
-  });
-
-  it('highlights a type, lists its newest, and clears again', () => {
+  it('shows everything at first; a picked kind filters out the rest, more add, the last dropped shows all', () => {
     renderView();
+    const caption = (id: string) => screen.queryByTestId(`nightshiftExploreCaption-${id}`);
+    // No All icon; nothing pressed; every bubble there.
+    expect(screen.queryByTestId('nightshiftExploreKind-all')).not.toBeInTheDocument();
     const services = screen.getByTestId('nightshiftExploreKind-service');
+    const incidents = screen.getByTestId('nightshiftExploreKind-alert');
+    expect(services).toHaveAttribute('aria-pressed', 'false');
+    expect(caption('team:billing')).toBeInTheDocument();
+    expect(caption('bubble:knowledge')).toBeInTheDocument();
+    // Services only: the incident's Knowledge bubble goes; the team keeps its services' bubble.
     fireEvent.click(services);
     expect(services).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('nightshiftExploreKind-all')).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    );
-    expect(screen.getByTestId('nightshiftExploreSelectionCard')).toHaveTextContent('2');
-    const recent = screen.getByTestId('nightshiftExploreRecent-service');
-    expect(within(recent).getByText('checkout-api')).toBeInTheDocument();
-    // Several at once.
-    fireEvent.click(screen.getByTestId('nightshiftExploreKind-team'));
-    expect(screen.getByTestId('nightshiftExploreKind-team')).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    fireEvent.click(screen.getByTestId('nightshiftExploreKind-all'));
+    expect(caption('bubble:knowledge')).not.toBeInTheDocument();
+    expect(caption('team:billing')).toBeInTheDocument();
+    // Incidents too: added back.
+    fireEvent.click(incidents);
+    expect(incidents).toHaveAttribute('aria-pressed', 'true');
+    expect(caption('bubble:knowledge')).toBeInTheDocument();
+    // Dropping both shows everything again.
+    fireEvent.click(services);
+    fireEvent.click(incidents);
     expect(services).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByTestId('nightshiftExploreSelectionCard')).not.toBeInTheDocument();
+    expect(incidents).toHaveAttribute('aria-pressed', 'false');
+    expect(caption('bubble:knowledge')).toBeInTheDocument();
+    expect(caption('team:billing')).toBeInTheDocument();
   });
 
-  it('labels each team bubble with its name, service count and sources', () => {
+  it('labels each team bubble with its name, service count and every source that found it', () => {
     renderView();
-    expect(screen.getByTestId('nightshiftExploreCaption-team:billing')).toHaveTextContent(
-      'Platform Billing2 services'
-    );
+    const caption = screen.getByTestId('nightshiftExploreCaption-team:billing');
+    expect(caption).toHaveTextContent('Platform Billing2 services');
+    // The team and its services were found by GitHub; one logo per source, not per record.
+    expect(within(caption).getAllByTitle('GitHub')).toHaveLength(1);
+  });
+
+  it('puts a quiet note in the corner only when given one', () => {
+    renderView();
+    expect(screen.queryByTestId('nightshiftExploreNote')).not.toBeInTheDocument();
+    renderView({ note: 'Showing the first 300 of 660 on the map' });
+    expect(screen.getByTestId('nightshiftExploreNote')).toHaveTextContent('300 of 660');
   });
 
   it('explore: a click on a node opens it', () => {
@@ -169,36 +196,51 @@ describe('ExploreView', () => {
     expect(card).toHaveTextContent('checkout-api');
     expect(within(card).queryAllByRole('button')).toHaveLength(0);
     expect(within(card).queryAllByRole('link')).toHaveLength(0);
-    // A rail row only points at its node.
-    fireEvent.click(screen.getByTestId('nightshiftExploreKind-service'));
-    fireEvent.click(screen.getByTestId('nightshiftExploreRecentRow-service:checkout'));
-    expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it('lists what was just found, newest first', () => {
-    const clock = new ArrivalClock(true);
-    clock.add(['team:billing'], performance.now() - 5000);
-    clock.add(['service:checkout'], performance.now() - 1000);
-    renderView({ mode: 'onboarding', clock, arrivalsKey: 2 });
-    const rows = within(screen.getByTestId('nightshiftExploreTicker')).getAllByRole('listitem');
-    expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringContaining('checkout-api'),
-      expect.stringContaining('Platform Billing'),
-    ]);
-    expect(rows[0]).toHaveTextContent('just now');
-  });
-
-  it('puts the rail under the map on narrow screens', () => {
-    window.innerWidth = 500;
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
+  it('onboarding is a showcase: none of the wiki controls, only a quiet fit button', () => {
+    renderView({
+      mode: 'onboarding',
+      busy: true,
+      controls: <span data-test-subj="nightshiftKnowledgeGroupBy">Group by</span>,
+      onFullScreenChange: jest.fn(),
+      toolbar: <span data-test-subj="nightshiftKnowledgeSearch">Search</span>,
+      sources: [{ id: 'github', label: 'GitHub', state: 'scanning' }],
     });
-    renderView();
-    expect(screen.getByTestId('nightshiftExploreRail')).toHaveAttribute('data-narrow', 'true');
+    for (const id of [
+      'nightshiftKnowledgeGroupBy',
+      'nightshiftKnowledgeMapColourBy',
+      'nightshiftExploreControls',
+      'nightshiftExploreFullScreen',
+      'nightshiftKnowledgeSearch',
+      'nightshiftKnowledgeStats',
+      'nightshiftExploreZoomIn',
+      'nightshiftExploreZoomOut',
+    ]) {
+      expect(screen.queryByTestId(id)).not.toBeInTheDocument();
+    }
+    expect(screen.getByTestId('nightshiftExploreFit')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreRail')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreSources')).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 
-  it('keeps it beside the map on wide screens', () => {
+  it('explore has the zoom stack with full screen', () => {
+    renderView({ onFullScreenChange: jest.fn() });
+    for (const id of [
+      'nightshiftExploreZoomIn',
+      'nightshiftExploreZoomOut',
+      'nightshiftExploreFit',
+      'nightshiftExploreFullScreen',
+    ]) {
+      expect(screen.getByTestId(id)).toBeInTheDocument();
+    }
+  });
+
+  it('names what is tied to no team as such, not "Knowledge"', () => {
     renderView();
-    expect(screen.getByTestId('nightshiftExploreRail')).toHaveAttribute('data-narrow', 'false');
+    expect(screen.getByTestId('nightshiftExploreCaption-bubble:knowledge')).toHaveTextContent(
+      'Not tied to a team'
+    );
   });
 });

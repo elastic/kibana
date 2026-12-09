@@ -49,10 +49,23 @@ export const SeenInLogos = ({
   const shown = ordered.slice(0, SEEN_IN_MAX_LOGOS);
   const more = ordered.length - shown.length;
   const detail = ordered.map((entry) => seenInDetail(entry, resolve(entry.source).name));
+  // Found by more than one source: the sources were linked into one record (see the weave).
+  const several =
+    ordered.length > 1
+      ? i18n.translate('xpack.nightshift.seenInSources.several', {
+          defaultMessage: 'Found in {count} sources',
+          values: { count: ordered.length },
+        })
+      : undefined;
   return (
     <EuiToolTip
       content={
         <>
+          {several ? (
+            <div>
+              <strong>{several}</strong>
+            </div>
+          ) : null}
           {detail.map((line) => (
             <div key={line}>{line}</div>
           ))}
@@ -62,7 +75,8 @@ export const SeenInLogos = ({
       <span
         tabIndex={0}
         role="img"
-        aria-label={detail.join('; ')}
+        aria-label={[several, ...detail].filter(Boolean).join('; ')}
+        data-source-count={ordered.length}
         css={{ display: 'inline-flex', alignItems: 'center', gap: 6, verticalAlign: 'middle' }}
         data-test-subj={testSubject}
       >

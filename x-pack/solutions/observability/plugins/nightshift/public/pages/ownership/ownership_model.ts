@@ -8,11 +8,13 @@
 import { i18n } from '@kbn/i18n';
 import {
   isAccepted,
+  NIGHTSHIFT_EVIDENCE_SOURCE,
   SEEN_IN_ELASTICSEARCH,
   teamSlug,
   type FieldMeta,
   type FieldSuggestion,
   type LastSet,
+  type LinkedObservation,
   type SeenInSource,
   type SeenSignal,
   type OwnershipStatus,
@@ -243,6 +245,23 @@ const observedSources = (meta: Record<string, FieldMeta> | undefined) =>
     field.observation ? [field.observation.source] : []
   );
 
+/**
+ * Sources a record holds for records linked into it: what they observed (the link itself is
+ * Nightshift's, not a source) and the source of each name it has elsewhere ("GitHub: checkout-api").
+ */
+const linkedSources = (record: {
+  linked_observations?: LinkedObservation[];
+  aliases?: string[];
+}) => [
+  ...(record.linked_observations ?? [])
+    .filter(({ evidence_source: from }) => from !== NIGHTSHIFT_EVIDENCE_SOURCE)
+    .map(({ source }) => source),
+  ...(record.aliases ?? []).flatMap((alias) => {
+    const source = alias.match(/^([^:/]{1,40}):/)?.[1]?.trim();
+    return source ? [source] : [];
+  }),
+];
+
 const unique = (values: Array<string | undefined>) => [
   ...new Set(values.filter((value): value is string => Boolean(value) && value !== 'person')),
 ];
@@ -252,6 +271,7 @@ export const teamSources = (team: OwnershipTeam): string[] =>
   unique([
     team.source,
     ...observedSources(team.meta),
+    ...linkedSources(team),
     ...team.services.flatMap((service) => [service.source, ...observedSources(service.meta)]),
   ]);
 
@@ -261,6 +281,7 @@ export const serviceSources = (service: ServiceRecord): string[] =>
     service.source,
     ...(service.other_owners ?? []).map(({ source }) => source),
     ...observedSources(service.meta),
+    ...linkedSources(service),
   ]);
 
 // ---------------------------------------------------------------------------------------------

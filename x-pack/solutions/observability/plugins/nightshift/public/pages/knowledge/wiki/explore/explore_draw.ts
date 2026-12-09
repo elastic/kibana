@@ -9,8 +9,11 @@ import type { KnowledgeNode, KnowledgeNodeKind } from '../knowledge_graph';
 import {
   CHIP_FONT_PX,
   CHIP_HEIGHT,
+  FLOURISH_MS,
   MAX_NAMES,
   MEMBER_RADIUS,
+  driftOf,
+  flourishIntensity,
   packChips,
   zoomLevelOf,
   type ArrivalClock,
@@ -98,6 +101,10 @@ export interface DrawScene {
   /** A thin ring around a dot, e.g. the colour of a second source that found it. */
   ringOf?: (node: KnowledgeNode) => string | undefined;
   theme: DrawTheme;
+  /** Onboarding: the time for the bubbles' slow ambient drift (none when undefined). */
+  ambientTime?: number;
+  /** Onboarding: when the finish flourish started (none when undefined). */
+  flourishStart?: number;
   /** A soft glow sprite for a colour (cached), when the browser can make one. */
   glow?: (color: string) => CanvasImageSource | undefined;
 }
@@ -116,7 +123,12 @@ export interface FrameResult {
   animating: boolean;
   chips: PlacedChip[];
   captions: Map<string, Caption>;
+  /** Nodes drawn this frame (dots, chips and arrivals): 0 with nodes means something is wrong. */
+  drawn: number;
 }
+
+/** At mid zoom a bubble names at most this many of what it holds. */
+export const MID_CHIPS_PER_BUBBLE = 12;
 
 /** The smallest dot, in screen px (6 px across). */
 export const MIN_DOT_PX = 3;
@@ -248,15 +260,18 @@ const placeCaptions = (scene: DrawScene, level: ZoomLevel): Map<string, Caption>
     const center = toScreen(bubble, t);
     const r = bubble.r * t.k;
     const place: Caption['place'] =
-      // A bubble opened by pointing at it moves its caption out of the way of its names.
-      level !== 'overview' || bubble.id === scene.hoverBubbleId
-        ? 'above'
-        : r >= CAPTION_INSIDE_PX
-          ? 'inside'
-          : 'below';
-    const captionWidth = Math.min(220, Math.max(90, (bubble.label.length || 12) * 7.5 + 24));
+      level !== 'overview' ? 'above' : r >= CAPTION_INSIDE_PX ? 'inside' : 'below';
+    const captionWidth = Math.min(
+      220,
+      Math.max(90, ((bubble.label ?? '').length || 12) * 7.5 + 24)
+    );
+    // Kept on the canvas: a big bubble's caption sits at its top edge rather than above the canvas.
     const y =
-      place === 'inside' ? center.y : place === 'below' ? center.y + r + 4 : center.y - r - 4;
+      place === 'inside'
+        ? center.y
+        : place === 'below'
+          ? Math.min(center.y + r + 4, height - CAPTION_HEIGHT - 4)
+          : Math.max(center.y - r - 4, CAPTION_HEIGHT + 4);
     const rect = {
       left: center.x - captionWidth / 2,
       top: place === 'inside' ? y - CAPTION_HEIGHT / 2 : place === 'below' ? y : y - CAPTION_HEIGHT,
@@ -289,7 +304,7 @@ export const captionRects = (captions: Map<string, Caption>, labels: Map<string,
     if (!caption.visible) {
       return [];
     }
-    const width = Math.min(220, Math.max(90, (labels.get(id)?.length || 12) * 7.5 + 24));
+    const width = Math.min(220, Math.max(90, ((labels.get(id) ?? '').length || 12) * 7.5 + 24));
     return [
       {
         left: caption.x - width / 2,
@@ -314,8 +329,12 @@ export const chooseChips = (
   const { t, width, height, layout, highlight } = scene;
   const candidates: ChipCandidate[] = [];
   for (const bubble of layout.bubbles) {
-    const expanded = level !== 'overview' || bubble.id === scene.hoverBubbleId;
+    // Names show once zoomed in, never for a whole bubble on hover: pointing at a bubble only
+    // brightens its rim. At mid zoom a bubble names its first few (biggest, newest), the rest stay
+    // dots; the hovered or selected node always gets its own chip.
+    const expanded = level !== 'overview';
     const ids = [...(bubble.hubId ? [bubble.hubId] : []), ...bubble.memberIds];
+    const cap = level === 'mid' ? MID_CHIPS_PER_BUBBLE : Infinity;
     ids.forEach((id, index) => {
       const node = scene.byId.get(id);
       const place = scene.current?.get(id) ?? layout.positions.get(id);
@@ -323,7 +342,7 @@ export const chooseChips = (
         return;
       }
       const forced = id === scene.hoverId || id === scene.selectedId;
-      if (!expanded && !forced) {
+      if ((!expanded || index >= cap) && !forced) {
         return;
       }
       if (highlight && !highlight.has(id) && !forced) {
@@ -339,6 +358,7 @@ export const chooseChips = (
         y: p.y,
         text: node.label,
         priority: forced ? 1e9 : (id === bubble.hubId ? 1e6 : 0) + bubble.r * 100 - index,
+        force: forced,
         badges: level === 'close' ? Math.min(3, node.sources?.length ?? 0) : 0,
       });
     });
@@ -347,12 +367,45 @@ export const chooseChips = (
 };
 
 /** Draws everything; returns what the view needs to place its captions and hit-test the chips. */
+/** The scene with every bubble (and what is in it) moved by its slow ambient drift. */
+export const withDrift = (scene: DrawScene, time: number): DrawScene => {
+  const offsets = new Map(
+    scene.layout.bubbles.map((bubble, index) => [bubble.id, driftOf(index, time)])
+  );
+  const shift = <P extends Point>(place: P, bubbleId: string | undefined): P => {
+    const offset = bubbleId ? offsets.get(bubbleId) : undefined;
+    return offset ? { ...place, x: place.x + offset.x, y: place.y + offset.y } : place;
+  };
+  const positions = new Map(
+    [...scene.layout.positions].map(([id, place]) => [id, shift(place, place.bubbleId)])
+  );
+  const current = scene.current
+    ? new Map(
+        [...scene.current].map(([id, place]) => [
+          id,
+          shift(place, scene.layout.positions.get(id)?.bubbleId),
+        ])
+      )
+    : undefined;
+  return {
+    ...scene,
+    current,
+    layout: {
+      ...scene.layout,
+      positions,
+      bubbles: scene.layout.bubbles.map((bubble) => shift(bubble, bubble.id)),
+    },
+  };
+};
+
 export const drawFrame = (
   ctx: Ctx,
-  scene: DrawScene,
+  sceneIn: DrawScene,
   now: number,
   captionLabels: Map<string, string> = new Map()
 ): FrameResult => {
+  const scene =
+    sceneIn.ambientTime === undefined ? sceneIn : withDrift(sceneIn, sceneIn.ambientTime);
   const { t, width, height, dpr, layout, theme, highlight } = scene;
   const level = zoomLevelOf(t.k);
   const placeOf = (id: string) => scene.current?.get(id) ?? layout.positions.get(id);
@@ -392,6 +445,44 @@ export const drawFrame = (
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+
+  // The finish flourish: one soft wave of light from the centre across the bubbles.
+  let flourishing = false;
+  if (scene.flourishStart !== undefined) {
+    const progress = (now - scene.flourishStart) / FLOURISH_MS;
+    if (progress >= 0 && progress < 1) {
+      flourishing = true;
+      const cx = (layout.bounds.minX + layout.bounds.maxX) / 2;
+      const cy = (layout.bounds.minY + layout.bounds.maxY) / 2;
+      const reach =
+        Math.hypot(
+          layout.bounds.maxX - layout.bounds.minX,
+          layout.bounds.maxY - layout.bounds.minY
+        ) / 2 || 1;
+      ctx.globalCompositeOperation = theme.dark ? 'lighter' : 'source-over';
+      for (const bubble of layout.bubbles) {
+        const intensity = flourishIntensity(
+          progress,
+          Math.hypot(bubble.x - cx, bubble.y - cy) / reach
+        );
+        if (intensity <= 0) {
+          continue;
+        }
+        const c = toScreen(bubble, t);
+        const r = bubble.r * t.k;
+        const wave = ctx.createRadialGradient(c.x, c.y, r * 0.2, c.x, c.y, r * 1.15);
+        wave.addColorStop(0, withAlpha('#ffffff', 0));
+        wave.addColorStop(0.7, withAlpha(scene.bubbleColorOf(bubble), 0.45 * intensity));
+        wave.addColorStop(1, withAlpha('#fff7c2', 0));
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = wave;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
 
   // Links only once the names are in view, and faint.
   if (level !== 'overview' && scene.edges.length > 0) {
@@ -567,6 +658,10 @@ export const drawFrame = (
         ctx.arc(p.x, p.y, r * state.scale, 0, Math.PI * 2);
         ctx.fill();
       }
+      // A node with its name chip already shows: no ring or glint on top of the name.
+      if (chipped.has(id)) {
+        continue;
+      }
       if (state.shimmer > 0) {
         ctx.globalAlpha = state.shimmer;
         ctx.strokeStyle = color;
@@ -668,7 +763,17 @@ export const drawFrame = (
     }
   }
 
-  return { level, animating, chips, captions };
+  const drawn =
+    [...groups.values()].reduce((sum, points) => sum + points.length, 0) +
+    chips.length +
+    arriving.size;
+  return {
+    level,
+    animating: animating || flourishing || scene.ambientTime !== undefined,
+    chips,
+    captions,
+    drawn,
+  };
 };
 
 /** One soft glow sprite per colour, made once. */

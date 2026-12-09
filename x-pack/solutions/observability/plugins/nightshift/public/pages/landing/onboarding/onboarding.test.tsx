@@ -14,6 +14,7 @@ import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/co
 import type { OnboardingSuggestionsExecution } from '@kbn/nightshift-investigations-plugin/common';
 import { useIsAssigningAgentConnectors } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { useConnectorsByType } from '../../../data/sandbox_connectors/use_connectors_by_type';
+import { useSessionScanIds } from '../../../components/entities/sandbox_connector/use_scan_feed';
 import { useOnboarding } from './use_onboarding';
 import { NightshiftOnboarding } from './onboarding';
 
@@ -25,6 +26,7 @@ jest.mock('@elastic/eui', () => ({
 const mockStartSuggestions = jest.fn();
 const mockRefetchOnboarding = jest.fn();
 const mockAddError = jest.fn();
+let mockIsSetUp = true;
 
 jest.mock('../../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -44,7 +46,14 @@ jest.mock('./use_onboarding', () => ({
 }));
 jest.mock('../../../data/service_accounts/use_investigator_service_account', () => ({
   useInvestigatorServiceAccount: () => ({ data: {} }),
-  isNightshiftSetUp: () => true,
+  isNightshiftSetUp: () => mockIsSetUp,
+}));
+jest.mock('../../../components/entities/sandbox_connector/use_scan_feed', () => ({
+  useSessionScanIds: jest.fn(() => []),
+}));
+const mockStartDataScan = jest.fn();
+jest.mock('../../../data/source_scan/use_start_data_scan', () => ({
+  useStartDataScan: () => ({ startDataScan: mockStartDataScan }),
 }));
 jest.mock('../../../data/sandbox_connectors/use_connectors_by_type', () => ({
   useConnectorsByType: jest.fn(),
@@ -154,6 +163,120 @@ describe('NightshiftOnboarding', () => {
     mockAddError.mockClear();
     jest.mocked(useIsAssigningAgentConnectors).mockReturnValue(false);
     mockAutomations = [];
+    mockIsSetUp = true;
+    jest.mocked(useSessionScanIds).mockReturnValue([]);
+    mockStartDataScan.mockReset();
+  });
+
+  describe('intro video card', () => {
+    const hasBanner = () => screen.queryByTestId('nightshiftOnboardingIntroBanner') != null;
+    const investigation = (inProgress: boolean) =>
+      ({ id: 'inv-1', in_progress: inProgress }) as InvestigationSummary;
+
+    // Shown on Enable and Add data only; never once Add data is done.
+    it.each([
+      [
+        'enable',
+        true,
+        () => {
+          mockIsSetUp = false;
+          mockConnectors({});
+          mockOnboarding();
+          return renderOnboarding();
+        },
+      ],
+      [
+        'addData',
+        true,
+        () => {
+          mockConnectors({ '.new_relic': 0 });
+          mockOnboarding();
+          return renderOnboarding();
+        },
+      ],
+      [
+        'connectSources',
+        false,
+        () => {
+          mockConnectors({ '.new_relic': 1 });
+          mockOnboarding();
+          renderOnboarding();
+          fireEvent.click(screen.getByTestId('nightshiftOnboardingAddDataProceedButton'));
+        },
+      ],
+      [
+        'investigate',
+        false,
+        () => {
+          mockConnectors({ '.new_relic': 1 });
+          mockOnboarding(existingExecution);
+          return renderOnboarding();
+        },
+      ],
+      [
+        'automate',
+        false,
+        () => {
+          mockConnectors({ '.new_relic': 1 });
+          mockOnboarding(existingExecution);
+          return renderOnboarding(investigation(false));
+        },
+      ],
+    ])('%s step: video shown is %s', (step, shown, setup) => {
+      setup();
+      expect(currentStep()).toBe(step);
+      expect(hasBanner()).toBe(shown);
+    });
+
+    it('does not come back on a detour to Add data after it was completed', () => {
+      mockConnectors({ '.new_relic': 1 });
+      mockOnboarding(existingExecution);
+      renderOnboarding();
+      fireEvent.click(screen.getByTestId('nightshiftOnboardingStepLink-addData'));
+      expect(currentStep()).toBe('addData');
+      expect(hasBanner()).toBe(false);
+    });
+
+    it('does not come back on a detour to Connect other sources via the checklist', () => {
+      mockConnectors({ '.new_relic': 1 });
+      mockOnboarding(existingExecution);
+      renderOnboarding();
+      fireEvent.click(screen.getByTestId('nightshiftOnboardingStepLink-connectSources'));
+      expect(currentStep()).toBe('connectSources');
+      expect(hasBanner()).toBe(false);
+    });
+  });
+
+  it('starts the data scan once when Add data moves on to Connect sources', () => {
+    mockConnectors({ '.new_relic': 1 });
+    renderOnboarding();
+    fireEvent.click(screen.getByTestId('nightshiftOnboardingAddDataProceedButton'));
+
+    expect(mockStartDataScan).toHaveBeenCalledTimes(1);
+    expect(currentStep()).toBe('connectSources');
+  });
+
+  it('still moves on to Connect sources when starting the data scan throws', () => {
+    mockConnectors({ '.new_relic': 1 });
+    mockStartDataScan.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    renderOnboarding();
+    fireEvent.click(screen.getByTestId('nightshiftOnboardingAddDataProceedButton'));
+
+    expect(mockStartDataScan).toHaveBeenCalledTimes(1);
+    expect(currentStep()).toBe('connectSources');
+  });
+
+  it('drops the Connect other sources title above the live map once a scan runs', () => {
+    mockConnectors({ '.new_relic': 1 });
+    jest.mocked(useSessionScanIds).mockReturnValue(['scan-1']);
+    renderOnboarding();
+    fireEvent.click(screen.getByTestId('nightshiftOnboardingAddDataProceedButton'));
+
+    expect(currentStep()).toBe('connectSources');
+    expect(screen.queryByTestId('nightshiftOnboardingStepTitle')).not.toBeInTheDocument();
+    expect(screen.getByTestId('connectSourcesStepStub')).toBeInTheDocument();
   });
 
   it('keeps the intro banner dismissed on reload', () => {

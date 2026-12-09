@@ -37,6 +37,7 @@ export function SourceCard({
   action,
   actionNode,
   status,
+  compact = false,
   'data-test-subj': dataTestSubj,
 }: {
   icon?: IconType;
@@ -48,6 +49,8 @@ export function SourceCard({
   actionNode?: React.ReactNode;
   /** A line under the action, e.g. how the source's scan is going. */
   status?: React.ReactNode;
+  /** Smaller icon, one-line description and tighter spacing. */
+  compact?: boolean;
   'data-test-subj'?: string;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
@@ -57,7 +60,7 @@ export function SourceCard({
     height: 100%;
     display: flex;
     flex-direction: column;
-    gap: ${euiTheme.size.m};
+    gap: ${compact ? euiTheme.size.s : euiTheme.size.m};
     border-radius: ${euiTheme.size.m};
   `;
   const plateRowStyles = css`
@@ -70,8 +73,8 @@ export function SourceCard({
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
+    width: ${compact ? '28px' : '40px'};
+    height: ${compact ? '28px' : '40px'};
     border-radius: ${euiTheme.size.s};
     background: ${euiTheme.colors.backgroundBasePlain};
     color: ${euiTheme.colors.textHeading};
@@ -91,7 +94,7 @@ export function SourceCard({
   `;
   const descriptionStyles = css`
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: ${compact ? 1 : 2};
     -webkit-box-orient: vertical;
     overflow: hidden;
   `;
@@ -130,7 +133,7 @@ export function SourceCard({
     <EuiPanel
       hasBorder
       hasShadow={false}
-      paddingSize="m"
+      paddingSize={compact ? 's' : 'm'}
       css={cardStyles}
       role="listitem"
       data-test-subj={dataTestSubj}

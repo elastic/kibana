@@ -28,6 +28,8 @@ import { useOpenSuggestion } from './object_flyout';
 import type { ObjectRef } from './object_navigation';
 import { suggestionSource } from './suggestion_flyout';
 import type { SuggestionView } from './suggestions';
+import type { SameAsRow } from './same_as';
+import { SameAsGroup } from './same_as_group';
 import { asyncAnswersFor, FIELD_LABELS } from './to_confirm';
 import { useRunDecisions } from './use_run_decisions';
 
@@ -82,10 +84,13 @@ export const SuggestionsTab = ({
   suggestions,
   canManage,
   focusGroup,
+  sameAs = [],
 }: {
   target: ObjectRef;
   suggestions: readonly SuggestionView[];
   canManage: boolean;
+  /** Other records that may be this one ("Same as?"), shown first as their own group. */
+  sameAs?: readonly SameAsRow[];
   /** A group to scroll to when the tab opens (the Services tab's "Review" sends `services`). */
   focusGroup?: string;
 }) => {
@@ -119,6 +124,18 @@ export const SuggestionsTab = ({
             })
     );
 
+  const sameAsGroup =
+    sameAs.length > 0 ? (
+      <SameAsGroup
+        rows={sameAs}
+        canManage={canManage}
+        testSubject={`nightshiftSameAs-${target.kind}`}
+      />
+    ) : null;
+
+  if (rows.length === 0 && sameAsGroup) {
+    return <div data-test-subj="nightshiftSuggestionsTab">{sameAsGroup}</div>;
+  }
   if (rows.length === 0) {
     return (
       <EuiText size="s" color="subdued" data-test-subj="nightshiftSuggestionsEmpty">
@@ -218,6 +235,12 @@ export const SuggestionsTab = ({
 
   return (
     <div data-test-subj="nightshiftSuggestionsTab">
+      {sameAsGroup ? (
+        <>
+          {sameAsGroup}
+          <EuiSpacer size="l" />
+        </>
+      ) : null}
       {/* With several groups, one Accept all over them; with one, it is on the group's row. */}
       {canManage && groups.length > 1 ? (
         <>

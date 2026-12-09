@@ -13,11 +13,12 @@ import {
   type Breakdown,
   type Dimension,
   type FacetIndex,
+  type GroupDimension,
 } from './facets';
 import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
 
 /** What the list and the overview can be grouped by. */
-export type GroupBy = 'none' | Dimension;
+export type GroupBy = 'none' | GroupDimension;
 export const GROUP_OPTIONS: readonly GroupBy[] = ['none', ...GROUP_DIMENSIONS];
 
 /** Teams come first in how people look for knowledge, so the wiki opens grouped by them. */
@@ -25,8 +26,13 @@ export const DEFAULT_GROUP: GroupBy = 'team';
 const GROUP_STORAGE_KEY = 'nightshift.wiki.groupBy';
 
 /** A grouping from the URL or storage; anything unknown is no choice. */
-export const parseGroup = (value: string | null | undefined): GroupBy | undefined =>
-  (GROUP_OPTIONS as readonly string[]).includes(value ?? '') ? (value as GroupBy) : undefined;
+export const parseGroup = (value: string | null | undefined): GroupBy | undefined => {
+  // `group=learned_in` (one group per run) became Learn method (one per way of learning).
+  const group = value === 'learned_in' ? 'learn_method' : value;
+  return (GROUP_OPTIONS as readonly string[]).includes(group ?? '')
+    ? (group as GroupBy)
+    : undefined;
+};
 
 /** The person's own choice, remembered in the browser; never required. */
 export const readSavedGroup = (): GroupBy | undefined => {

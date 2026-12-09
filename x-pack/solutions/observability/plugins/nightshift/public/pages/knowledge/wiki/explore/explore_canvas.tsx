@@ -10,6 +10,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -20,8 +21,12 @@ import { i18n } from '@kbn/i18n';
 import type { KnowledgeNode } from '../knowledge_graph';
 import { MIN_ZOOM, ZOOM_STEP, wheelZoomFactor, zoomToward } from '../map_zoom';
 import {
+  CAMERA_IDLE_MS,
   bubbleAt,
   buildHitGrid,
+  cameraShouldFollow,
+  easeView,
+  viewsEqual,
   frameBox,
   frameBubble,
   hitTest,
@@ -36,8 +41,10 @@ import {
 import {
   createGlowCache,
   drawFrame,
+  withAlpha,
   type Caption,
   type Ctx,
+  type FrameResult,
   type DrawScene,
   type SourceBadge,
 } from './explore_draw';
@@ -45,6 +52,8 @@ import {
 export interface ExploreCanvasHandle {
   fit: () => void;
   frameBubble: (bubbleId: string) => void;
+  /** One wave of light across the bubbles (the finish flourish). */
+  flourish: () => void;
 }
 
 export interface ExploreCanvasProps {
@@ -72,7 +81,32 @@ export interface ExploreCanvasProps {
   topLeft?: React.ReactNode;
   /** Floats over the canvas, e.g. a node's card. */
   overlay?: React.ReactNode;
+  /**
+   * full: zoom in, zoom out and fit at the bottom-left (and `extraControls`, e.g. full screen).
+   * fit: only a small, quiet fit button (the onboarding showcase); wheel and pinch still zoom.
+   */
+  controls?: 'full' | 'fit';
+  extraControls?: React.ReactNode;
+  /** The camera follows the content again a few seconds after someone pans or zooms. */
+  autoCamera?: boolean;
+  /** The bubbles drift and breathe slowly, so the scene feels alive between batches. */
+  ambient?: boolean;
+  /** Draws a deeper, vignetted background (the onboarding showcase). */
+  showcase?: boolean;
 }
+
+/** Before the container is measured, or when it measures 0, the canvas is this wide. */
+export const FALLBACK_WIDTH = 800;
+
+const warned = new Set<string>();
+/** Says once per page what went wrong, so an empty canvas is never silent. */
+const warnOnce = (key: string, message: string, detail: unknown) => {
+  if (!warned.has(key)) {
+    warned.add(key);
+    // eslint-disable-next-line no-console
+    console.warn(message, detail);
+  }
+};
 
 const settle = (from: number, to: number, rate: number) =>
   Math.abs(to - from) < 0.05 ? to : from + (to - from) * rate;
@@ -99,13 +133,16 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
     const containerRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const captionRefs = useRef(new Map<string, HTMLDivElement>());
-    const [width, setWidth] = useState(800);
+    const [width, setWidth] = useState(FALLBACK_WIDTH);
     const view = useRef<Transform>({ x: width / 2, y: height / 2, k: 0.5 });
     const viewTarget = useRef<Transform | undefined>();
     const current = useRef(new Map<string, Point>());
     const hover = useRef<{ id?: string; bubbleId?: string }>({});
     const drag = useRef<{ x: number; y: number; moved: boolean } | undefined>();
     const interacted = useRef(false);
+    const lastInteraction = useRef<number | undefined>();
+    const flourishStart = useRef<number | undefined>();
+    const idleTimer = useRef<ReturnType<typeof setTimeout>>();
     const frame = useRef<number | undefined>();
     const lastChips = useRef<PlacedChip[]>([]);
     const latest = useRef(props);
@@ -141,14 +178,9 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
         let moving = false;
         const target = viewTarget.current;
         if (target) {
-          const v = view.current;
-          const next = {
-            x: settle(v.x, target.x, 0.18),
-            y: settle(v.y, target.y, 0.18),
-            k: Math.abs(target.k - v.k) < 0.0005 ? target.k : v.k + (target.k - v.k) * 0.18,
-          };
+          const next = easeView(view.current, target, p.autoCamera ? 0.08 : 0.18);
           view.current = next;
-          if (next.x === target.x && next.y === target.y && next.k === target.k) {
+          if (viewsEqual(next, target)) {
             viewTarget.current = undefined;
           } else {
             moving = true;
@@ -169,7 +201,8 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           return;
         }
         const dpr = window.devicePixelRatio || 1;
-        const cssWidth = canvas.clientWidth || width;
+        // The size the canvas is laid out at; before layout (0), the last measured width.
+        const cssWidth = Math.round(canvas.getBoundingClientRect().width) || width;
         if (
           canvas.width !== Math.round(cssWidth * dpr) ||
           canvas.height !== Math.round(p.height * dpr)
@@ -197,12 +230,29 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           sourceBadge: p.sourceBadge,
           stateColor: p.stateColor,
           ringOf: p.ringOf,
+          ambientTime: p.ambient ? now : undefined,
+          flourishStart: flourishStart.current,
           theme: themeRef.current,
           glow,
         };
-        const result = drawFrame(ctx, scene, now, captionLabels);
+        let result: FrameResult;
+        try {
+          result = drawFrame(ctx, scene, now, captionLabels);
+        } catch (error) {
+          warnOnce('draw', 'Explore canvas: a frame failed to draw', error);
+          return;
+        }
         lastChips.current = result.chips;
         placeCaptions(result.captions);
+        if (p.layout.positions.size > 0 && result.drawn === 0) {
+          warnOnce('empty', 'Explore canvas: nodes but nothing drawn', {
+            nodes: p.layout.positions.size,
+            width: cssWidth,
+            height: p.height,
+            view: view.current,
+            highlighted: p.highlight?.size,
+          });
+        }
         if (moving || result.animating) {
           frame.current = raf(draw);
         }
@@ -235,30 +285,48 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
       () => () => {
         if (frame.current !== undefined) {
           cancelRaf(frame.current);
+          // Mounted again (StrictMode, a remount): the next request must schedule a frame.
+          frame.current = undefined;
         }
       },
       []
     );
 
-    useEffect(() => {
+    // The canvas is as wide as its container: measured once laid out, again on the next frame
+    // (a container that was still 0 wide, e.g. opening), and on every resize.
+    useLayoutEffect(() => {
       const element = containerRef.current;
-      if (!element || typeof ResizeObserver === 'undefined') {
+      if (!element) {
         return;
       }
-      const observer = new ResizeObserver(([entry]) =>
-        setWidth(Math.round(entry.contentRect.width) || 800)
-      );
-      observer.observe(element);
-      return () => observer.disconnect();
+      const measure = () => {
+        const measured = Math.round(element.getBoundingClientRect().width);
+        if (measured > 0) {
+          setWidth(measured);
+        }
+      };
+      measure();
+      const again = raf(measure);
+      const observer =
+        typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => measure());
+      observer?.observe(element);
+      return () => {
+        cancelRaf(again);
+        observer?.disconnect();
+      };
     }, []);
 
     const fitView = useCallback(
       () => frameBox(layout.bounds, width, height, { maxK: 1.2, minK: MIN_ZOOM / 3 }),
       [layout, width, height]
     );
-    // Until someone pans or zooms, the view keeps fitting everything as it arrives.
+    // Until someone pans or zooms, the view keeps fitting everything as it arrives; with the auto
+    // camera it starts following again a few seconds after they stop.
     useEffect(() => {
-      if (!interacted.current) {
+      if (
+        !interacted.current ||
+        (props.autoCamera && cameraShouldFollow(lastInteraction.current, performance.now()))
+      ) {
         const fitted = fitView();
         if (current.current.size === 0) {
           view.current = fitted;
@@ -267,7 +335,26 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
         }
       }
       requestDraw();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [fitView, requestDraw]);
+    const fitRef = useRef(fitView);
+    fitRef.current = fitView;
+    const requestDrawRef = useRef(requestDraw);
+    requestDrawRef.current = requestDraw;
+    /** Someone moved the view: leave it be, and with the auto camera, follow again when idle. */
+    const markInteraction = () => {
+      interacted.current = true;
+      lastInteraction.current = performance.now();
+      if (latest.current.autoCamera) {
+        clearTimeout(idleTimer.current);
+        idleTimer.current = setTimeout(() => {
+          interacted.current = false;
+          viewTarget.current = fitRef.current();
+          requestDrawRef.current();
+        }, CAMERA_IDLE_MS);
+      }
+    };
+    useEffect(() => () => clearTimeout(idleTimer.current), []);
     // Anything else that changes the picture draws a frame.
     useEffect(() => {
       requestDraw();
@@ -296,12 +383,16 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           viewTarget.current = fitView();
           requestDraw();
         },
+        flourish: () => {
+          flourishStart.current = performance.now();
+          requestDraw();
+        },
         frameBubble: (bubbleId: string) => {
           const bubble = layout.bubbles.find((candidate) => candidate.id === bubbleId);
           if (!bubble) {
             return;
           }
-          interacted.current = true;
+          markInteraction();
           viewTarget.current = frameBubble(bubble, width, height);
           requestDraw();
         },
@@ -311,7 +402,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
 
     const zoomAt = useCallback(
       (factor: number, px: number, py: number) => {
-        interacted.current = true;
+        markInteraction();
         const base = viewTarget.current ?? view.current;
         viewTarget.current = zoomToward(base, factor, px, py);
         requestDraw();
@@ -327,7 +418,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
       const onWheel = (event: WheelEvent) => {
         event.preventDefault();
         const rect = canvas.getBoundingClientRect();
-        interacted.current = true;
+        markInteraction();
         viewTarget.current = undefined;
         view.current = zoomToward(
           view.current,
@@ -361,6 +452,12 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };
     };
 
+    const refit = () => {
+      interacted.current = false;
+      lastInteraction.current = undefined;
+      viewTarget.current = fitView();
+      requestDraw();
+    };
     const zoomLabel = {
       in: i18n.translate('xpack.nightshift.knowledge.explore.zoomIn', {
         defaultMessage: 'Zoom in',
@@ -382,11 +479,11 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
           height: ${height}px;
           overflow: hidden;
           border-radius: ${euiTheme.border.radius.medium};
-          background: radial-gradient(
-            circle at 50% 45%,
-            ${euiTheme.colors.backgroundBasePlain} 0%,
-            ${euiTheme.colors.backgroundBaseSubdued} 100%
-          );
+          background: ${
+            props.showcase
+              ? `radial-gradient(ellipse at 50% 45%, ${euiTheme.colors.backgroundBasePlain} 0%, ${euiTheme.colors.backgroundBaseSubdued} 62%, ${withAlpha(euiTheme.colors.primary, 0.08)} 100%)`
+              : `radial-gradient(circle at 50% 45%, ${euiTheme.colors.backgroundBasePlain} 0%, ${euiTheme.colors.backgroundBaseSubdued} 100%)`
+          };
           user-select: none;
         `}
       >
@@ -398,7 +495,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
             values: { count: layout.bubbles.length },
           })}
           tabIndex={0}
-          style={{ width: '100%', height, display: 'block', cursor: 'grab' }}
+          style={{ width, height, display: 'block', cursor: 'grab' }}
           onKeyDown={(event) => {
             if (event.key === '+' || event.key === '=') {
               zoomAt(ZOOM_STEP, width / 2, height / 2);
@@ -422,7 +519,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
               if (!start.moved && Math.hypot(dx, dy) < 3) {
                 return;
               }
-              interacted.current = true;
+              markInteraction();
               viewTarget.current = undefined;
               drag.current = { x: event.clientX, y: event.clientY, moved: true };
               view.current = { ...view.current, x: view.current.x + dx, y: view.current.y + dy };
@@ -454,7 +551,7 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
             const onChip = lastChips.current.some((chip) => chip.id === id);
             // Far out a click on a bubble zooms into it; once names show, it picks the node.
             if (level === 'overview' && bubble && !onChip) {
-              interacted.current = true;
+              markInteraction();
               viewTarget.current = frameBubble(bubble, width, height);
               requestDraw();
               return;
@@ -514,48 +611,65 @@ export const ExploreCanvas = forwardRef<ExploreCanvasHandle, ExploreCanvasProps>
             {topLeft}
           </div>
         ) : null}
-        <EuiPanel
-          paddingSize="xs"
-          hasShadow
-          className={css`
-            position: absolute;
-            left: ${euiTheme.size.m};
-            bottom: ${euiTheme.size.m};
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            z-index: 2;
-          `}
-        >
-          <EuiToolTip content={zoomLabel.in} disableScreenReaderOutput>
-            <EuiButtonIcon
-              iconType="plus"
-              aria-label={zoomLabel.in}
-              onClick={() => zoomAt(ZOOM_STEP, width / 2, height / 2)}
-              data-test-subj="nightshiftExploreZoomIn"
-            />
-          </EuiToolTip>
-          <EuiToolTip content={zoomLabel.out} disableScreenReaderOutput>
-            <EuiButtonIcon
-              iconType="minus"
-              aria-label={zoomLabel.out}
-              onClick={() => zoomAt(1 / ZOOM_STEP, width / 2, height / 2)}
-              data-test-subj="nightshiftExploreZoomOut"
-            />
-          </EuiToolTip>
+        {props.controls === 'fit' ? (
           <EuiToolTip content={zoomLabel.fit} disableScreenReaderOutput>
             <EuiButtonIcon
               iconType="bullseye"
+              size="xs"
+              color="text"
               aria-label={zoomLabel.fit}
-              onClick={() => {
-                interacted.current = false;
-                viewTarget.current = fitView();
-                requestDraw();
-              }}
+              onClick={refit}
               data-test-subj="nightshiftExploreFit"
+              className={css`
+                position: absolute;
+                right: ${euiTheme.size.m};
+                bottom: ${euiTheme.size.m};
+                z-index: 2;
+                opacity: 0.7;
+              `}
             />
           </EuiToolTip>
-        </EuiPanel>
+        ) : (
+          <EuiPanel
+            paddingSize="xs"
+            hasShadow
+            className={css`
+              position: absolute;
+              left: ${euiTheme.size.m};
+              bottom: ${euiTheme.size.m};
+              display: flex;
+              flex-direction: column;
+              gap: 2px;
+              z-index: 2;
+            `}
+          >
+            <EuiToolTip content={zoomLabel.in} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="plus"
+                aria-label={zoomLabel.in}
+                onClick={() => zoomAt(ZOOM_STEP, width / 2, height / 2)}
+                data-test-subj="nightshiftExploreZoomIn"
+              />
+            </EuiToolTip>
+            <EuiToolTip content={zoomLabel.out} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="minus"
+                aria-label={zoomLabel.out}
+                onClick={() => zoomAt(1 / ZOOM_STEP, width / 2, height / 2)}
+                data-test-subj="nightshiftExploreZoomOut"
+              />
+            </EuiToolTip>
+            <EuiToolTip content={zoomLabel.fit} disableScreenReaderOutput>
+              <EuiButtonIcon
+                iconType="bullseye"
+                aria-label={zoomLabel.fit}
+                onClick={refit}
+                data-test-subj="nightshiftExploreFit"
+              />
+            </EuiToolTip>
+            {props.extraControls}
+          </EuiPanel>
+        )}
         {overlay}
       </div>
     );

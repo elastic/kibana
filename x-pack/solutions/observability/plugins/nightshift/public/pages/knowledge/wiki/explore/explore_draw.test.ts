@@ -6,7 +6,13 @@
  */
 
 import type { KnowledgeGraph, KnowledgeNode } from '../knowledge_graph';
-import { createGlowCache, drawFrame, withAlpha, type DrawScene } from './explore_draw';
+import {
+  MID_CHIPS_PER_BUBBLE,
+  createGlowCache,
+  drawFrame,
+  withAlpha,
+  type DrawScene,
+} from './explore_draw';
 import { fakeContext } from './explore_test_utils';
 import { ArrivalClock, deriveBubbles, frameBox, layoutBubbles, zoomFor } from './explore_model';
 
@@ -90,15 +96,35 @@ describe('drawFrame', () => {
     expect(texts).toContain('G');
   });
 
-  it('opens one bubble into chips when pointed at, at overview', () => {
+  it('does not fill a bubble with names when it is pointed at', () => {
     const graph = graphOf(5, 6);
-    const scene = sceneOf(graph, 0.7);
+    const scene = sceneOf(graph, 0.6);
     const result = drawFrame(fakeContext().ctx, { ...scene, hoverBubbleId: 'team:t0' }, 0);
     expect(result.level).toBe('overview');
-    expect(result.chips.length).toBeGreaterThan(0);
-    expect(
-      result.chips.every((chip) => chip.id === 'team:t0' || chip.id.startsWith('service:t0-'))
-    ).toBe(true);
+    expect(result.chips).toEqual([]);
+  });
+
+  it('names only the one node pointed at', () => {
+    const graph = graphOf(5, 6);
+    const scene = sceneOf(graph, 0.6);
+    const result = drawFrame(
+      fakeContext().ctx,
+      { ...scene, hoverBubbleId: 'team:t0', hoverId: 'service:t0-2' },
+      0
+    );
+    expect(result.chips.map((chip) => chip.id)).toEqual(['service:t0-2']);
+  });
+
+  it('names at most a dozen per bubble at mid zoom', () => {
+    const graph = graphOf(2, 60);
+    const result = drawFrame(fakeContext().ctx, sceneOf(graph, zoomFor('mid') * 1.4), 0);
+    expect(result.level).toBe('mid');
+    for (const team of ['t0', 't1']) {
+      const inBubble = result.chips.filter(
+        (chip) => chip.id === `team:${team}` || chip.id.startsWith(`service:${team}-`)
+      );
+      expect(inBubble.length).toBeLessThanOrEqual(MID_CHIPS_PER_BUBBLE);
+    }
   });
 
   it('names nothing outside the selected types', () => {

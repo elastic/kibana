@@ -15,6 +15,7 @@ import {
 import {
   KNOWLEDGE_CLUSTER,
   UNOWNED_CLUSTER,
+  nameKey,
   type KnowledgeEdge,
   type KnowledgeGraph,
   type KnowledgeNode,
@@ -141,8 +142,6 @@ export interface FeedSummary {
   scanning: number;
   /** Incidents the scans found (their own counts). */
   incidents: number;
-  /** Wiki entries the scans wrote or refreshed (their own counts). */
-  wikiEntries: number;
   /** Nodes the map draws. */
   mapNodes: number;
   /** What the scans found of the kinds the map draws (teams, services, incidents). */
@@ -163,13 +162,11 @@ export const summarizeFeed = (state: FeedState): FeedSummary => {
   let serviceTotal = 0;
   let needOwner = 0;
   let incidents = 0;
-  let wikiEntries = 0;
   for (const scan of state.scans.values()) {
     teamTotal += scan.counts.teams;
     serviceTotal += scan.counts.services;
     needOwner += scan.counts.services_needing_owner;
     incidents += scan.counts.incidents;
-    wikiEntries += scan.counts.wiki_pages ?? 0;
     if (scan.state === 'running') {
       scanning += 1;
     }
@@ -200,7 +197,6 @@ export const summarizeFeed = (state: FeedState): FeedSummary => {
     needOwner,
     scanning,
     incidents,
-    wikiEntries,
     mapNodes: all.length,
     mapTotal,
     mapCapped: mapTotal > all.length && (state.truncated || all.length >= feedCap(scanCount)),
@@ -215,44 +211,120 @@ export const sourcesOf = (state: FeedState): ScanSource[] => [
   ]),
 ];
 
-const KIND_OF_FEED_NODE: Record<ScanFeedNode['kind'], KnowledgeNode['kind']> = {
-  team: 'team',
-  service: 'service',
-  incident: 'alert',
-  wiki_entry: 'topic',
-};
+/**
+ * What a feed node is drawn as: a team, a service, or a wiki page as its own type (runbook,
+ * postmortem, alert...). Older feeds without the page's type: an incident is a postmortem, any
+ * other entry a topic.
+ */
+export const kindOfFeedNode = (
+  node: Pick<ScanFeedNode, 'kind' | 'entity_type'>
+): KnowledgeNode['kind'] =>
+  node.kind === 'team' || node.kind === 'service'
+    ? node.kind
+    : (node.entity_type ?? (node.kind === 'incident' ? 'postmortem' : 'topic'));
+
+/** A wiki page about a team or a service adds to that record; it is not another thing found. */
+const isRecordPage = (node: ScanFeedNode) =>
+  (node.kind === 'incident' || node.kind === 'wiki_entry') &&
+  (node.entity_type === 'team' || node.entity_type === 'service');
 
 /** The wiki's node id for an incident or entry feed id (`incident:<page id>`), so it opens the same flyout. */
 export const entryIdOf = (feedId: string): string =>
   `page:${feedId.slice(feedId.indexOf(':') + 1)}`;
 
 /**
- * The feed as the wiki map's graph: teams are hubs, a service sits in its owner's cluster (or with
- * the unowned), and incidents and entries attach to the services they concern. Capped, as the
- * state is.
+ * The name two sources' records of one team or service share: lower-case, punctuation and spaces
+ * folded, and an environment prefix or suffix (prod-, stg-, qa-, " (prod)") dropped, so "Cloud"
+ * from PagerDuty and "cloud" from Rootly are one team.
  */
-export const feedToGraph = (state: FeedState): KnowledgeGraph => {
+export const normalizeEntityName = (name: string): string =>
+  nameKey(name ?? '')
+    .replace(/^(prod|production|stg|staging|stage|qa|dev|test)-+/, '')
+    .replace(/-+(prod|production|stg|staging|stage|qa|dev|test)$/, '');
+
+/** The feed's graph, plus which feed ids were folded into which node. */
+export interface FeedGraph extends KnowledgeGraph {
+  /** Feed id to the id of the node it is drawn as (itself, or the record it was merged into). */
+  canonical: Map<string, string>;
+}
+
+/**
+ * The feed as the wiki map's graph: teams are hubs, a service sits in its owner's cluster (or with
+ * the unowned), and incidents and entries attach to the services they concern. The same team or
+ * service found by several sources, under ids or spellings that differ, is one node carrying every
+ * source that found it. Capped, as the state is.
+ */
+export const feedToGraph = (state: FeedState): FeedGraph => {
   const feed = state.nodes;
+  // One node per team or service name, whichever source found it first giving the id.
+  const canonical = new Map<string, string>();
+  const byKey = new Map<string, string>();
+  const merged = new Map<string, FeedNode>();
+  for (const node of feed.values()) {
+    if (isRecordPage(node)) {
+      continue;
+    }
+    const key =
+      node.kind === 'team' || node.kind === 'service'
+        ? `${node.kind}:${normalizeEntityName(node.name)}`
+        : undefined;
+    const first = key && normalizeEntityName(node.name) ? byKey.get(key) : undefined;
+    if (!first) {
+      if (key) {
+        byKey.set(key, node.id);
+      }
+      canonical.set(node.id, node.id);
+      merged.set(node.id, node);
+      continue;
+    }
+    canonical.set(node.id, first);
+    const into = merged.get(first)!;
+    const sources = [...new Set([...into.sources, ...node.sources])];
+    merged.set(first, {
+      ...into,
+      sources,
+      scan_ids: [...new Set([...into.scan_ids, ...node.scan_ids])],
+      owner_team_id: into.owner_team_id ?? node.owner_team_id,
+      service_ids: [...new Set([...(into.service_ids ?? []), ...(node.service_ids ?? [])])],
+      team_ids: [...new Set([...(into.team_ids ?? []), ...(node.team_ids ?? [])])],
+      multi: sources.length > 1,
+    });
+  }
+  const canon = (id: string | undefined) => (id ? canonical.get(id) : undefined);
+  // A team can name its services instead of the service naming its team.
+  const ownerOf = new Map<string, string>();
+  for (const node of merged.values()) {
+    if (node.kind === 'team') {
+      for (const service of node.service_ids ?? []) {
+        const id = canon(service);
+        if (id && !ownerOf.has(id)) {
+          ownerOf.set(id, node.id);
+        }
+      }
+    }
+  }
+  const ownerTeam = (node: FeedNode): string | undefined => {
+    const owner = canon(node.owner_team_id) ?? ownerOf.get(node.id);
+    return owner && merged.get(owner)?.kind === 'team' ? owner : undefined;
+  };
   const byId = new Map<string, KnowledgeNode>();
   const clusterOf = (node: FeedNode): string => {
     if (node.kind === 'team') {
       return node.id;
     }
     if (node.kind === 'service') {
-      return node.owner_team_id && feed.has(node.owner_team_id)
-        ? node.owner_team_id
-        : UNOWNED_CLUSTER;
+      return ownerTeam(node) ?? UNOWNED_CLUSTER;
     }
     // Incidents and entries sit with the first service they concern.
-    const service = (node.service_ids ?? []).map((id) => feed.get(id)).find(Boolean);
+    const service = (node.service_ids ?? []).map((id) => merged.get(canon(id) ?? '')).find(Boolean);
     return service ? clusterOf(service) : KNOWLEDGE_CLUSTER;
   };
-  for (const node of feed.values()) {
-    const kind = KIND_OF_FEED_NODE[node.kind];
+  for (const node of merged.values()) {
+    const kind = kindOfFeedNode(node);
     byId.set(node.id, {
       id: node.id,
       kind,
-      label: node.name,
+      label: node.name ?? node.id,
       certainty: 'unconfirmed',
       cluster: clusterOf(node),
       investigations: 0,
@@ -262,8 +334,10 @@ export const feedToGraph = (state: FeedState): KnowledgeGraph => {
     });
   }
   const edges = new Map<string, KnowledgeEdge>();
-  const link = (source: string, target: string, kind: KnowledgeEdge['kind']) => {
-    if (source === target || !byId.has(source) || !byId.has(target)) {
+  const link = (from: string | undefined, to: string | undefined, kind: KnowledgeEdge['kind']) => {
+    const source = canon(from);
+    const target = canon(to);
+    if (!source || !target || source === target || !byId.has(source) || !byId.has(target)) {
       return;
     }
     const id = `${source}->${target}`;
@@ -271,9 +345,9 @@ export const feedToGraph = (state: FeedState): KnowledgeGraph => {
       edges.set(id, { id, source, target, kind, certainty: 'unconfirmed', direct: true });
     }
   };
-  for (const node of feed.values()) {
-    if (node.kind === 'service' && node.owner_team_id) {
-      link(node.owner_team_id, node.id, 'owns');
+  for (const node of merged.values()) {
+    if (node.kind === 'service') {
+      link(ownerTeam(node), node.id, 'owns');
     }
     if (node.kind === 'team') {
       for (const service of node.service_ids ?? []) {
@@ -298,5 +372,11 @@ export const feedToGraph = (state: FeedState): KnowledgeGraph => {
       neighbours.set(from, (neighbours.get(from) ?? new Set<string>()).add(to));
     }
   }
-  return { nodes: [...byId.values()], edges: [...edges.values()], byId, neighbours };
+  return {
+    nodes: [...byId.values()],
+    edges: [...edges.values()],
+    byId,
+    neighbours,
+    canonical,
+  };
 };

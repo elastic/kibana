@@ -52,7 +52,7 @@ describe('GroupByControl', () => {
       'Confidence',
       'Source',
       'Tag',
-      'Learned in',
+      'Learn method',
     ]);
     expect(screen.getByTestId('nightshiftKnowledgeGroupByOption-type')).toHaveAttribute(
       'aria-selected',

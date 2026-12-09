@@ -12,6 +12,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { WikiTab } from './tab';
+import { fakeContext } from './explore/explore_test_utils';
 import { pageNodeId } from './knowledge_graph';
 
 const pages = [
@@ -88,53 +89,53 @@ const renderTab = (search: string) =>
 
 beforeEach(() => window.localStorage.clear());
 
+// The Explore canvas draws on a 2D context jsdom does not have.
+let getContextSpy: jest.SpyInstance;
+beforeEach(() => {
+  getContextSpy = jest
+    .spyOn(HTMLCanvasElement.prototype, 'getContext')
+    .mockImplementation(() => fakeContext().ctx as unknown as RenderingContext);
+});
+afterEach(() => getContextSpy.mockRestore());
+
 describe('WikiTab: where Group by lives', () => {
-  it('floats inside the map canvas in map view, and nowhere else', () => {
-    renderTab('?view=map');
+  it('floats inside the Explore canvas, and nowhere else', () => {
+    renderTab('?view=explore');
     const groupBy = screen.getAllByTestId('nightshiftKnowledgeGroupBy');
     expect(groupBy).toHaveLength(1);
-    expect(screen.getByTestId('nightshiftKnowledgeMap')).toContainElement(groupBy[0]);
-    expect(
-      within(screen.getByTestId('nightshiftKnowledgeContent')).queryByTestId(
-        'nightshiftKnowledgeMapSlot'
-      )
-    ).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftExploreCanvas')).toContainElement(groupBy[0]);
   });
 
-  it('is in the toolbar row above the list in list view, with no map', () => {
+  it('is in the toolbar row above the list in list view, with no canvas', () => {
     renderTab('');
     const groupBy = screen.getAllByTestId('nightshiftKnowledgeGroupBy');
     expect(groupBy).toHaveLength(1);
-    expect(screen.queryByTestId('nightshiftKnowledgeMap')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftExploreCanvas')).not.toBeInTheDocument();
     expect(screen.getByTestId('nightshiftKnowledgeContent')).toContainElement(groupBy[0]);
   });
 
-  it('keeps the relationships chip and the zoom when the map goes full screen and back', () => {
-    renderTab(`?view=map&relationships=${encodeURIComponent(pageNodeId('wiki_runbook_a'))}`);
+  it('opens old map links in Explore, keeping their grouping', () => {
+    renderTab('?view=map&group=service');
+    expect(screen.getByTestId('nightshiftExploreView')).toHaveAttribute('data-mode', 'explore');
+    expect(screen.getByTestId('nightshiftKnowledgeView')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeViewMap')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeGroupBy')).toHaveTextContent('Service');
+  });
+
+  it('shows relationships in Explore, and keeps the chip and the canvas through full screen', () => {
+    renderTab(`?view=explore&relationships=${encodeURIComponent(pageNodeId('wiki_runbook_a'))}`);
     expect(screen.getByTestId('nightshiftKnowledgeRelationshipsChip')).toHaveTextContent(
       'Relationships of: Shipping quote runbook'
     );
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapZoomIn'));
-    const transform = () =>
-      screen
-        .getByRole('img', { name: /knowledge map/i })
-        .querySelector('g')!
-        .getAttribute('transform');
-    const zoomed = transform();
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapFullScreen'));
+    const canvas = within(screen.getByTestId('nightshiftExploreCanvas')).getByRole('img');
+    fireEvent.click(screen.getByTestId('nightshiftExploreFullScreen'));
+    const layer = screen.getByTestId('nightshiftExploreFullScreenLayer');
     expect(screen.getByTestId('nightshiftKnowledgeRelationshipsChip')).toBeInTheDocument();
-    // Group by stays inside the graph canvas, top-left, in full screen as in normal mode.
-    const layer = screen.getByTestId('nightshiftKnowledgeMapFullScreenLayer');
     expect(layer).toContainElement(screen.getByTestId('nightshiftKnowledgeMapToolbarContent'));
-    expect(
-      within(screen.getByTestId('nightshiftKnowledgeMapGroupBy')).getByTestId(
-        'nightshiftKnowledgeGroupBy'
-      )
-    ).toBeInTheDocument();
-    expect(layer).toContainElement(screen.getByTestId('nightshiftKnowledgeMapGroupBy'));
-    expect(transform()).toBe(zoomed);
+    expect(layer).toContainElement(screen.getByTestId('nightshiftExploreControls'));
+    // The same canvas, moved, not re-created: zoom and highlights survive.
+    expect(within(layer).getByRole('img')).toBe(canvas);
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.getByTestId('nightshiftKnowledgeRelationshipsChip')).toBeInTheDocument();
-    expect(transform()).toBe(zoomed);
+    expect(within(screen.getByTestId('nightshiftExploreCanvas')).getByRole('img')).toBe(canvas);
   });
 });

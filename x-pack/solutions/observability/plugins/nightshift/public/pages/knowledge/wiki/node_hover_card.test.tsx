@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -18,9 +18,7 @@ import {
   serviceNodeId,
   teamNodeId,
 } from './knowledge_graph';
-import { layoutKnowledgeGraph } from './graph_layout';
-import { CARD_LEAVE_DELAY, KnowledgeMap } from './knowledge_map';
-import { HOVER_DELAY, NodeHoverCard, buildHoverCard } from './node_hover_card';
+import { NodeHoverCard, buildHoverCard } from './node_hover_card';
 import type { WikiPageSummary } from './types';
 
 jest.mock('../../../hooks/use_kibana', () => ({
@@ -122,78 +120,6 @@ describe('buildHoverCard', () => {
     expect(data.facts[0]).toBe('Owns 2 services');
     expect(data.facts[1]).toMatch(/^High \d+ · Medium \d+ · Low \d+$/);
     expect(data.facts[2]).toContain('Runbooks 1');
-  });
-});
-
-describe('the map hover card', () => {
-  beforeEach(() => jest.useFakeTimers());
-  afterEach(() => jest.useRealTimers());
-
-  const renderMap = () =>
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <EuiProvider>
-          <I18nProvider>
-            <KnowledgeMap
-              graph={graph}
-              layout={layoutKnowledgeGraph(graph)}
-              hidden={new Set()}
-              onSelect={jest.fn()}
-              height={500}
-              renderHoverCard={(node) => <NodeHoverCard graph={graph} node={node} />}
-            />
-          </I18nProvider>
-        </EuiProvider>
-      </QueryClientProvider>
-    );
-  const nodeId = `nightshiftKnowledgeMapNode-${pageNodeId('wiki_runbook_a')}`;
-
-  it('opens after a short delay, shows the title, and closes when the pointer leaves', () => {
-    renderMap();
-    fireEvent.pointerEnter(screen.getByTestId(nodeId));
-    expect(screen.queryByTestId('nightshiftKnowledgeHoverCard')).not.toBeInTheDocument();
-    act(() => {
-      jest.advanceTimersByTime(HOVER_DELAY + 10);
-    });
-    expect(screen.getByTestId('nightshiftKnowledgeHoverCardTitle')).toHaveTextContent(
-      'Shipping quote runbook'
-    );
-    expect(screen.getByTestId('nightshiftKnowledgeHoverCard')).toHaveTextContent('Click to open');
-    fireEvent.pointerLeave(screen.getByTestId(nodeId));
-    // A moment to reach the card, whose buttons can be clicked; then it closes.
-    act(() => {
-      jest.advanceTimersByTime(CARD_LEAVE_DELAY + 10);
-    });
-    expect(screen.queryByTestId('nightshiftKnowledgeHoverCard')).not.toBeInTheDocument();
-  });
-
-  it('does not open if the pointer leaves first, and opens on keyboard focus', () => {
-    renderMap();
-    fireEvent.pointerEnter(screen.getByTestId(nodeId));
-    fireEvent.pointerLeave(screen.getByTestId(nodeId));
-    act(() => {
-      jest.advanceTimersByTime(HOVER_DELAY + 10);
-    });
-    expect(screen.queryByTestId('nightshiftKnowledgeHoverCard')).not.toBeInTheDocument();
-
-    fireEvent.focus(screen.getByTestId(nodeId));
-    act(() => {
-      jest.advanceTimersByTime(HOVER_DELAY + 10);
-    });
-    expect(screen.getByTestId('nightshiftKnowledgeHoverCard')).toBeInTheDocument();
-    fireEvent.blur(screen.getByTestId(nodeId));
-    expect(screen.queryByTestId('nightshiftKnowledgeHoverCard')).not.toBeInTheDocument();
-  });
-
-  it('closes when the map is dragged', () => {
-    renderMap();
-    fireEvent.pointerEnter(screen.getByTestId(nodeId));
-    act(() => {
-      jest.advanceTimersByTime(HOVER_DELAY + 10);
-    });
-    expect(screen.getByTestId('nightshiftKnowledgeHoverCard')).toBeInTheDocument();
-    fireEvent.pointerDown(screen.getByRole('img', { name: /knowledge map/i }));
-    expect(screen.queryByTestId('nightshiftKnowledgeHoverCard')).not.toBeInTheDocument();
   });
 });
 

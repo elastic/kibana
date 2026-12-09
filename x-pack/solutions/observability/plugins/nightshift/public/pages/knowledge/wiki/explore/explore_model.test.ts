@@ -8,6 +8,14 @@
 import type { KnowledgeGraph, KnowledgeNode } from '../knowledge_graph';
 import {
   ArrivalClock,
+  CAMERA_IDLE_MS,
+  FLOURISH_MS,
+  cameraShouldFollow,
+  driftOf,
+  easeView,
+  flourishIntensity,
+  shouldFlourish,
+  viewsEqual,
   CHIP_HEIGHT,
   KNOWLEDGE_BUBBLE,
   MAX_BATCH_SPREAD_MS,
@@ -21,13 +29,11 @@ import {
   hitTest,
   layoutBubbles,
   packChips,
-  recencyOf,
-  recentOfKinds,
   rectsOverlap,
   sparkleAt,
   staggerDelays,
-  tickerOf,
   zoomFor,
+  teamOfEntry,
   zoomLevelOf,
 } from './explore_model';
 
@@ -150,6 +156,51 @@ describe('deriveBubbles', () => {
       grouping: { assign: (n) => n.kind, labelOf: (value) => value.toUpperCase() },
     });
     expect(bubbles.map((bubble) => bubble.label).sort()).toEqual(['SERVICE', 'TEAM']);
+  });
+});
+
+describe('entries under Group by Team', () => {
+  it('sit with the team owning a service they are about, else a team they mention, else apart', () => {
+    const nodes = [
+      node({ id: 'team:billing', kind: 'team', cluster: 'team:billing' }),
+      node({ id: 'team:sre', kind: 'team', cluster: 'team:sre' }),
+      node({ id: 'service:checkout', kind: 'service', cluster: 'team:billing' }),
+      node({ id: 'page:runbook', kind: 'runbook', cluster: 'knowledge' }),
+      node({ id: 'page:memo', kind: 'memory', cluster: 'knowledge' }),
+      node({ id: 'page:lonely', kind: 'query', cluster: 'knowledge' }),
+    ];
+    const graph = {
+      ...graphOf(nodes),
+      neighbours: new Map([
+        ['page:runbook', new Set(['service:checkout'])],
+        ['page:memo', new Set(['team:sre'])],
+      ]),
+    };
+    expect(teamOfEntry(graph, nodes[3])).toBe('team:billing');
+    expect(teamOfEntry(graph, nodes[4])).toBe('team:sre');
+    expect(teamOfEntry(graph, nodes[5])).toBeUndefined();
+    const bubbles = deriveBubbles(graph);
+    expect(bubbles.find((b) => b.id === 'team:billing')?.memberIds).toContain('page:runbook');
+    expect(bubbles.find((b) => b.id === 'team:sre')?.memberIds).toContain('page:memo');
+    expect(bubbles.find((b) => b.id === KNOWLEDGE_BUBBLE)?.memberIds).toEqual(['page:lonely']);
+  });
+});
+
+describe('showing only some kinds', () => {
+  it('keeps services in their team bubble when teams are filtered out, and drops what is not shown', () => {
+    const graph = sampleGraph(2, 3, 2, 2);
+    const bubbles = deriveBubbles(graph, { show: (n) => n.kind === 'service' });
+    const team = bubbles.find((bubble) => bubble.id === 'team:t0')!;
+    expect(team.hubId).toBeUndefined();
+    expect(team.memberIds.every((id) => id.startsWith('service:'))).toBe(true);
+    expect(bubbles.find((bubble) => bubble.id === KNOWLEDGE_BUBBLE)).toBeUndefined();
+    expect(bubbles.find((bubble) => bubble.id === UNOWNED_BUBBLE)).toBeDefined();
+  });
+
+  it('drops a team bubble with nothing shown in it', () => {
+    const graph = sampleGraph(1, 2, 0, 1);
+    const bubbles = deriveBubbles(graph, { show: (n) => n.kind === 'alert' });
+    expect(bubbles.map(({ id }) => id)).toEqual([KNOWLEDGE_BUBBLE]);
   });
 });
 
@@ -321,34 +372,46 @@ describe('arrivals', () => {
   });
 });
 
-describe('ticker and recent', () => {
-  it('lists the newest arrivals first, only those shown already, capped', () => {
-    const graph = sampleGraph(1, 12);
-    const clock = new ArrivalClock();
-    const ids = graph.nodes.map((n) => n.id);
-    clock.add(ids, 0);
-    const items = tickerOf(clock.arrivals(), graph.byId, 10_000, 8);
-    expect(items).toHaveLength(8);
-    expect(items[0].id).toBe(ids[ids.length - 1]);
-    expect(items.map((item) => item.at)).toEqual(
-      [...items.map((item) => item.at)].sort((a, b) => b - a)
-    );
-    // Not yet started: not listed.
-    expect(tickerOf(clock.arrivals(), graph.byId, -1)).toEqual([]);
+describe('the onboarding showcase', () => {
+  it('fits the content, eases there without jumps, and settles', () => {
+    const layout = layoutBubbles(deriveBubbles(sampleGraph(5, 10)));
+    const target = frameBubble(layout.bubbles[0], 900, 500);
+    let view = { x: 0, y: 0, k: 0.2 };
+    let steps = 0;
+    while (!viewsEqual(view, target) && steps < 500) {
+      const next = easeView(view, target, 0.08);
+      // Never overshoots: every step moves toward the target.
+      expect(Math.abs(target.k - next.k)).toBeLessThanOrEqual(Math.abs(target.k - view.k));
+      view = next;
+      steps += 1;
+    }
+    expect(viewsEqual(view, target)).toBe(true);
+    expect(steps).toBeGreaterThan(5);
   });
 
-  it('gives the newest of a kind', () => {
-    const graph = sampleGraph(2, 3);
-    const clock = new ArrivalClock();
-    clock.add(
-      graph.nodes.map((n) => n.id),
-      0
-    );
-    const recent = recentOfKinds(
-      graph.nodes,
-      new Set(['team'] as const),
-      recencyOf(clock.arrivals())
-    );
-    expect(recent.map((n) => n.id)).toEqual(['team:t1', 'team:t0']);
+  it('pauses the auto camera while someone moves the view, and resumes after a while', () => {
+    expect(cameraShouldFollow(undefined, 1000)).toBe(true);
+    expect(cameraShouldFollow(1000, 2000)).toBe(false);
+    expect(cameraShouldFollow(1000, 1000 + CAMERA_IDLE_MS)).toBe(true);
+  });
+
+  it('drifts each bubble a little, on its own phase', () => {
+    const a = driftOf(0, 1000);
+    const b = driftOf(1, 1000);
+    expect(Math.hypot(a.x, a.y)).toBeLessThanOrEqual(5);
+    expect(a).not.toEqual(b);
+    expect(driftOf(0, 1000)).toEqual(a);
+  });
+
+  it('plays the finish flourish once, when the scans become done, never with reduced motion', () => {
+    expect(shouldFlourish(true, true, false, false)).toBe(true);
+    expect(shouldFlourish(true, true, true, false)).toBe(false);
+    expect(shouldFlourish(false, true, false, false)).toBe(false);
+    expect(shouldFlourish(true, true, false, true)).toBe(false);
+    // A wave from the centre outward, over within its time.
+    expect(flourishIntensity(0.1, 0)).toBeGreaterThan(flourishIntensity(0.1, 0.9));
+    expect(flourishIntensity(0.8, 0.9)).toBeGreaterThan(flourishIntensity(0.8, 0));
+    expect(flourishIntensity(1, 0.5)).toBe(0);
+    expect(FLOURISH_MS).toBeGreaterThan(1000);
   });
 });

@@ -60,6 +60,8 @@ import {
 } from './grouping';
 import { STATE_LABELS } from './state_badge';
 import { SeenInLogos } from './seen_in_sources';
+import { teamSameAsRows } from './same_as';
+import { SameAsGroup } from './same_as_group';
 import {
   DEFAULT_SORT,
   TEAM_SORT_KEYS,
@@ -115,6 +117,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       learned_in_kind: undefined,
     });
   const rows = useMemo(() => buildTeamRows(data?.teams ?? [], toConnector), [data, toConnector]);
+  const sameAs = useMemo(() => teamSameAsRows(data?.teams ?? []), [data]);
   const known = inView(rows, 'known');
   const suggestions = inView(rows, 'suggestions');
   const inThisView = view === 'known' ? known : suggestions;
@@ -316,6 +319,12 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       />
 
       <EuiSpacer size="m" />
+      {view === 'suggestions' && sameAs.length > 0 ? (
+        <>
+          <SameAsGroup rows={sameAs} canManage={canManage} testSubject="nightshiftTeamsSameAs" />
+          <EuiSpacer size="l" />
+        </>
+      ) : null}
       {view === 'known' && known.length > 0 && suggestions.length > 0 ? (
         <>
           <SuggestionsBanner
