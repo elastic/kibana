@@ -81,6 +81,13 @@ export const SESSIONS_MAX_CONCURRENCY = 4;
 /** Events this recent are left for the next run, as they may still be arriving. */
 export const SESSIONS_SYNC_DELAY_SECONDS = 60;
 /** Sessions are built from, and kept for, this many days of events. */
+/**
+ * Searching for exactly this term also lists the sessions without a user, which the table labels
+ * "Anonymous". The label is translated; the term is not, so the search behaves the same in every
+ * locale.
+ */
+export const ANONYMOUS_SEARCH_TERM = 'anonymous';
+
 export const SESSIONS_LOOKBACK_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -458,6 +465,7 @@ export interface SessionListKpis {
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
   sessionsWithReplay: number;
+  sessionsWithoutUser: number;
   webVitals: SessionWebVitals;
 }
 
@@ -555,6 +563,23 @@ export interface SessionRequest {
   protocol: string | null;
   traceId: string | null;
   spanId: string | null;
+  /**
+   * The spans of other services in the request's trace, counted for the requests of the visits
+   * loaded: `0` when no backend service reported one, for example because it is not instrumented,
+   * did not get the trace context, or its spans were sampled out or have expired. Unset when they
+   * were not counted: the request has no trace, or the count could not be made.
+   */
+  backendSpanCount?: number;
+  /**
+   * Whether APM can open the trace: a backend service reported a transaction for it. `false` for the
+   * spans of an OpenTelemetry SDK alone, which APM has no trace for. Unset with the count.
+   */
+  openableInApm?: boolean;
+  /**
+   * The indices the spans of the trace were counted in, which APM's settings name, to read them in
+   * Discover when APM can't open the trace. `null` when it can, or when no service wrote a span.
+   */
+  traceIndices?: string | null;
   /** The index of the page visit the request belongs to, in `pageVisits`. */
   visitIndex: number;
 }

@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { summary } from './summary';
 import type { ICommandContext } from '../types';
 import { Commands } from '../../definitions/keywords';
@@ -18,7 +18,7 @@ import { Commands } from '../../definitions/keywords';
 const renameCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   columnsAfter,
-  validate,
+  validate: validateCommandArguments,
   summary,
 };
 
