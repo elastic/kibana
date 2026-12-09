@@ -100,7 +100,7 @@ const detailRoute = createDigitalExperienceServerRoute({
         context,
         request,
         logger,
-        indices: [OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
+        indices: [MOBILE_CRASH_GROUPS_INDEX_PATTERN, OTEL_LOGS_INDEX, OTEL_TRACES_INDEX],
       }),
     ]);
     return { ...detail, isPartial };

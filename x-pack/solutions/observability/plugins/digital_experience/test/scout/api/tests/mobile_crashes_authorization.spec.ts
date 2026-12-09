@@ -33,28 +33,20 @@ const {
   mobileCrashGroupsPath,
 } = testData;
 
-/** Both Kibana privileges, and the OTel logs, where crashes are, but not the traces. */
-const OTEL_LOGS_ONLY_ROLE = {
-  ...createRole({ digital_experience: ['read'], apm: ['read'] }),
-  elasticsearch: {
-    cluster: [],
-    indices: [{ names: ['logs-*.otel-*'], privileges: ['read'] }],
-  },
-};
-
-/** Both Kibana privileges, and the OTel traces, but not the logs, where crashes are. */
-const OTEL_TRACES_ONLY_ROLE = {
-  ...createRole({ digital_experience: ['read'], apm: ['read'] }),
-  elasticsearch: {
-    cluster: [],
-    indices: [{ names: ['traces-*.otel-*'], privileges: ['read'] }],
-  },
-};
-
 const readOnly = (names: string[]) => ({
   ...createRole({ digital_experience: ['read'], apm: ['read'] }),
   elasticsearch: { cluster: [], indices: [{ names, privileges: ['read'] }] },
 });
+
+/** Both Kibana privileges, both summaries and the OTel logs, where crashes are, but not the traces. */
+const NO_OTEL_TRACES_ROLE = readOnly([
+  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  'logs-*.otel-*',
+]);
+
+/** Both Kibana privileges and the OTel traces, but neither summaries nor the logs. */
+const OTEL_TRACES_ONLY_ROLE = readOnly(['traces-*.otel-*']);
 
 /** Both Kibana privileges and the session summaries, but not the crash group summaries. */
 const SESSION_SUMMARIES_ONLY_ROLE = readOnly([MOBILE_SESSIONS_INDEX_PATTERN]);
@@ -118,17 +110,21 @@ apiTest.describe(
       );
     }
 
+    const lastDay = (query: Record<string, string> = {}) =>
+      mobileCrashGroupsPath(SUMMARIES_APP, {
+        start: new Date(Date.now() - DAY_MS).toISOString(),
+        end: new Date().toISOString(),
+        ...query,
+      });
+
     const getGroups = async (
       apiClient: ApiClientFixture,
       cookieHeader: Record<string, string>
     ): Promise<MobileCrashGroupsResponse> => {
-      const response = await apiClient.get(
-        mobileCrashGroupsPath(SUMMARIES_APP, {
-          start: new Date(Date.now() - DAY_MS).toISOString(),
-          end: new Date().toISOString(),
-        }),
-        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
-      );
+      const response = await apiClient.get(lastDay(), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
       expect(response).toHaveStatusCode(200);
       return response.body as MobileCrashGroupsResponse;
     };
@@ -165,69 +161,55 @@ apiTest.describe(
       }
     );
 
-    apiTest('lists the crash groups of a user who can read both summaries', async ({
-      apiClient,
-      samlAuth,
-    }) => {
-      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+    apiTest(
+      'lists the crash groups of a user who can read both summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
-      const { crashGroups, isPartial } = await getGroups(apiClient, cookieHeader);
+        const { crashGroups, isPartial } = await getGroups(apiClient, cookieHeader);
 
-      expect(isPartial).toBe(false);
-      expect(crashGroups).toHaveLength(3);
-    });
+        expect(isPartial).toBe(false);
+        expect(crashGroups).toHaveLength(3);
+      }
+    );
 
     apiTest(
       "answers a group's detail to a user who can't read the traces, without the session's spans",
       async ({ apiClient, samlAuth }) => {
-        const { cookieHeader } = await samlAuth.asInteractiveUser(OTEL_LOGS_ONLY_ROLE);
+        const { cookieHeader } = await samlAuth.asInteractiveUser(NO_OTEL_TRACES_ROLE);
         const headers = { ...COMMON_HEADERS, ...cookieHeader };
-        const list = await apiClient.get(mobileCrashGroupsPath(CRASH_APPS.android), {
+        const fingerprint = npeFingerprint(await getGroups(apiClient, cookieHeader));
+
+        const response = await apiClient.get(lastDay({ fingerprint }), {
           headers,
           responseType: 'json',
         });
-        expect(list).toHaveStatusCode(200);
-        const fingerprint = npeFingerprint(list.body as MobileCrashGroupsResponse);
 
-        const response = await apiClient.get(
-          mobileCrashGroupsPath(CRASH_APPS.android, { fingerprint }),
-          { headers, responseType: 'json' }
-        );
-
-        // The crash and the tap are log records; the screen and the request before it are spans,
-        // which this user can't read, so they're missing and the response says so.
+        // The crash is a log record; the session's spans are missing, and the response says so.
         expect(response).toHaveStatusCode(200);
         const { latestCrash, beforeCrash, isPartial } =
           response.body as MobileCrashGroupDetailResponse;
         expect(isPartial).toBe(true);
         expect(latestCrash).toMatchObject({ type: 'java.lang.NullPointerException' });
-        expect(beforeCrash.map(({ kind, name }) => ({ kind, name }))).toStrictEqual([
-          { kind: 'tap', name: 'Start recording' },
-        ]);
+        expect(
+          beforeCrash.filter(({ kind }) => kind === 'request' || kind === 'screen')
+        ).toStrictEqual([]);
       }
     );
 
     apiTest(
-      "answers no crash to a user who can't read the logs, where crashes are",
+      "answers no crash to a user who can't read the summaries nor the logs",
       async ({ apiClient, samlAuth }) => {
         const viewer = await samlAuth.asInteractiveUser('viewer');
-        const viewerList = await apiClient.get(mobileCrashGroupsPath(CRASH_APPS.android), {
-          headers: { ...COMMON_HEADERS, ...viewer.cookieHeader },
-          responseType: 'json',
-        });
-        expect(viewerList).toHaveStatusCode(200);
-        const fingerprint = npeFingerprint(viewerList.body as MobileCrashGroupsResponse);
+        const fingerprint = npeFingerprint(await getGroups(apiClient, viewer.cookieHeader));
         const { cookieHeader } = await samlAuth.asInteractiveUser(OTEL_TRACES_ONLY_ROLE);
         const headers = { ...COMMON_HEADERS, ...cookieHeader };
 
-        const list = await apiClient.get(mobileCrashGroupsPath(CRASH_APPS.android), {
+        const list = await apiClient.get(lastDay(), { headers, responseType: 'json' });
+        const detail = await apiClient.get(lastDay({ fingerprint }), {
           headers,
           responseType: 'json',
         });
-        const detail = await apiClient.get(
-          mobileCrashGroupsPath(CRASH_APPS.android, { fingerprint }),
-          { headers, responseType: 'json' }
-        );
 
         expect(list).toHaveStatusCode(200);
         expect(list.body).toStrictEqual({

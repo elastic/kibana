@@ -14,6 +14,7 @@ import {
 import type { ApplicationsResponse } from '../../../../common/types/applications';
 import type {
   MobileAppStartsResponse,
+  MobileCrashGroupDetailResponse,
   MobileCrashGroupsResponse,
   MobileCrashRateResponse,
   MobileFreezeRatesResponse,
@@ -481,6 +482,76 @@ apiTest.describe(
       }
     );
 
+    const getCrashGroupDetail = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      fingerprint: string,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(
+        mobileCrashGroupsPath(SUMMARIES_APP, { ...query, fingerprint }),
+        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileCrashGroupDetailResponse;
+    };
+
+    apiTest(
+      "answers a crash group's breakdowns and latest crash from its summaries and its one session",
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+        const query = rangeQuery(1);
+        const { crashGroups } = await getCrashGroups(apiClient, cookieHeader, query);
+        const ios = crashGroups.find(({ type }) => type === 'SIGSEGV');
+        const android = crashGroups.find(({ type }) => type === 'java.lang.NullPointerException');
+
+        const iosDetail = await getCrashGroupDetail(
+          apiClient,
+          cookieHeader,
+          ios?.fingerprint ?? '',
+          query
+        );
+        const androidDetail = await getCrashGroupDetail(
+          apiClient,
+          cookieHeader,
+          android?.fingerprint ?? '',
+          query
+        );
+
+        // The iOS report was sent later, in uppercase, but it happened ten seconds in.
+        expect(iosDetail.latestCrash).toMatchObject({
+          time: crashedAt(SUMMARIES_CRASH_OFFSETS_MS.ios),
+          sessionId: SUMMARIES_IOS_CRASH_SESSION.toUpperCase(),
+          osVersion: '18.1',
+        });
+        expect(iosDetail.osVersions).toStrictEqual({ top: [{ key: '18.1', count: 1 }], other: 0 });
+        expect(iosDetail.releases).toStrictEqual({ top: [{ key: '1.0.0', count: 1 }], other: 0 });
+        // The iOS sessions have no device model: its crash is counted in "Other".
+        expect(iosDetail.deviceModels).toStrictEqual({ top: [], other: 1 });
+        // The session's taps are lowercase, its crash report's id uppercase; both are listed.
+        expect(iosDetail.beforeCrash.map(({ kind }) => kind)).toStrictEqual(['tap', 'tap']);
+        expect(androidDetail.latestCrash).toMatchObject({
+          time: crashedAt(SUMMARIES_CRASH_OFFSETS_MS.android),
+          type: 'java.lang.NullPointerException',
+          release: '2.0.0',
+          osVersion: '15',
+          deviceModel: SUMMARIES_ANDROID_DEVICE_MODEL,
+        });
+        expect(androidDetail.releases).toStrictEqual({
+          top: [{ key: '2.0.0', count: 1 }],
+          other: 0,
+        });
+        expect(androidDetail.osVersions).toStrictEqual({
+          top: [{ key: '15', count: 1 }],
+          other: 0,
+        });
+        expect(androidDetail.deviceModels).toStrictEqual({
+          top: [{ key: SUMMARIES_ANDROID_DEVICE_MODEL, count: 1 }],
+          other: 0,
+        });
+      }
+    );
+
     apiTest(
       'groups the ANRs and hangs by their kind, apart from the crashes',
       async ({ apiClient, samlAuth }) => {
@@ -493,12 +564,12 @@ apiTest.describe(
 
         // One ANR on Android and one hang on iOS
         expect(crashGroups).toHaveLength(2);
-        expect(crashGroups.map(({ users, sessions, events }) => ({ users, sessions, events }))).toStrictEqual(
-          [
-            { users: 1, sessions: 1, events: 1 },
-            { users: 1, sessions: 1, events: 1 },
-          ]
-        );
+        expect(
+          crashGroups.map(({ users, sessions, events }) => ({ users, sessions, events }))
+        ).toStrictEqual([
+          { users: 1, sessions: 1, events: 1 },
+          { users: 1, sessions: 1, events: 1 },
+        ]);
         expect(crashGroups.map(({ type }) => type)).toContain('Hang');
         expect(osNames.map(({ key }) => key).sort()).toStrictEqual(['Android', 'iOS']);
       }
@@ -666,6 +737,27 @@ apiTest.describe(
           expect(response.osNames).toStrictEqual([]);
           expect(response.environments).toStrictEqual([]);
         });
+      }
+    );
+
+    apiTest(
+      'answers an empty crash group detail with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const detail = await getCrashGroupDetail(
+          apiClient,
+          cookieHeader,
+          'a'.repeat(64),
+          rangeQuery(1)
+        );
+
+        expect(detail.latestCrash).toBeNull();
+        expect(detail.beforeCrash).toStrictEqual([]);
+        [detail.releases, detail.osVersions, detail.deviceModels].forEach((breakdown) =>
+          expect(breakdown).toStrictEqual({ top: [], other: 0 })
+        );
       }
     );
 

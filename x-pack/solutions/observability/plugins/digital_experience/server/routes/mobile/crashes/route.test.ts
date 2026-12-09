@@ -222,7 +222,11 @@ describe('mobile crash group route', () => {
     expect(response.isPartial).toBe(true);
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    ).resolves.toStrictEqual([
+      MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+      'logs-*.otel-*',
+      'traces-*.otel-*',
+    ]);
   });
 
   it("reads a freeze group's detail when asked, and takes crashes or freezes only", async () => {

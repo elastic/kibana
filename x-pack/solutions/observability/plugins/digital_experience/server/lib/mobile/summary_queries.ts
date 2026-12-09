@@ -9,7 +9,11 @@ import type { estypes } from '@elastic/elasticsearch';
 import { BasicPrettyPrinter, Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { MOBILE_PLATFORM } from '../../../common/application_source';
-import type { CrashGroupKind } from '../../../common/mobile/crash_groups';
+import {
+  CRASH_BREAKDOWN_TOP,
+  type CrashBreakdownName,
+  type CrashGroupKind,
+} from '../../../common/mobile/crash_groups';
 import {
   FREEZE_KINDS,
   MOBILE_FIELDS,
@@ -264,6 +268,43 @@ export const mobileCrashGroupHistoryQuery = (fingerprints: readonly string[]): C
     ].join(', ')} BY ${col('fingerprint')}`
   ).pipe(`LIMIT ${fingerprints.length}`);
 };
+
+/** The crash group summary field each breakdown of a group counts by. */
+const BREAKDOWN_FIELDS: Readonly<Record<CrashBreakdownName, string>> = {
+  releases: 'release',
+  osVersions: '`os.version`',
+  deviceModels: '`device.model`',
+};
+
+const withFingerprint = (fingerprint: string): ComposerQuery =>
+  mobileCrashGroupSummaries().pipe`WHERE ${resultColumn('fingerprint')} == ${{ fingerprint }}`;
+
+/**
+ * A group's crashes per value of a breakdown, most first, each row with the group's crashes in all,
+ * so "Other" holds every crash the top values leave out. Crashes without a value have a `null` one,
+ * which can take a row: one more than the top values leaves room for it.
+ */
+export const mobileCrashGroupBreakdownQuery = (
+  fingerprint: string,
+  name: CrashBreakdownName
+): ComposerQuery =>
+  withFingerprint(fingerprint)
+    .pipe(`INLINE STATS ${col('total')} = SUM(count)`)
+    .pipe(
+      `STATS ${col('count')} = SUM(count), ${col('total')} = MAX(${col('total')}) BY ${col(
+        'value'
+      )} = ${BREAKDOWN_FIELDS[name]}`
+    )
+    .pipe(`SORT ${col('count')} DESC, ${col('value')}`)
+    .pipe(`LIMIT ${CRASH_BREAKDOWN_TOP + 1}`);
+
+/** The session and time of a group's latest crash, from its crash group summaries. */
+export const mobileLatestCrashGroupSummaryQuery = (fingerprint: string): ComposerQuery =>
+  withFingerprint(fingerprint)
+    .pipe('SORT last_time DESC')
+    .pipe('LIMIT 1')
+    .pipe(`EVAL ${col('sessionId')} = \`session.id\`, ${col('lastSeen')} = last_time`)
+    .pipe(`KEEP ${col('sessionId')}, ${col('lastSeen')}`);
 
 /** The crashes per release that crashed, most first (then the higher release). */
 export const mobileCrashReleasesQuery = (): ComposerQuery =>
