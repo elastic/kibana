@@ -45,7 +45,7 @@ export const createAuditedSecretsResolver = ({
       // Checked before the read so that a refused list writes no event per name.
       if (distinctNames.length > SECRETS_MAX_PER_RESOLVE) {
         throw new SecretValidationError(
-          `Secrets can be read at most ${SECRETS_MAX_PER_RESOLVE} at a time, not ${distinctNames.length}.`
+          `A resolve reads at most ${SECRETS_MAX_PER_RESOLVE} secrets, not ${distinctNames.length}.`
         );
       }
       let resolved: ResolvedSecrets;

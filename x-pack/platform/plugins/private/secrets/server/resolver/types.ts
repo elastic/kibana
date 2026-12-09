@@ -35,7 +35,8 @@ export interface SecretsResolver {
    * Returns the values of the named secrets. A name that is missing, unreadable or invalid does
    * not throw: it is reported in the result, so that a caller can report every problem at once.
    * Throws `SecretsUnavailableError` when secrets cannot be used in this Kibana, and
-   * `SecretValidationError`, before any read, for more than `SECRETS_MAX_PER_RESOLVE` names.
+   * `SecretValidationError` (before any read) for more than `SECRETS_MAX_PER_RESOLVE` names. Any
+   * other failure, such as a storage error or a malformed stored secret, also throws.
    */
   resolve(params: { names: readonly string[] }): Promise<ResolvedSecrets>;
 }
