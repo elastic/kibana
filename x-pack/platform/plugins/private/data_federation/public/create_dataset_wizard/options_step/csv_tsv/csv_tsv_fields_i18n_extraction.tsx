@@ -33,12 +33,4 @@ export const trimSpacesFieldMessages = {
     'xpack.dataFederation.createDatasetForm.fields.trim_spaces.placeholder',
     { defaultMessage: 'Select trim spaces' }
   ),
-  falseOptionLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.false.label',
-    { defaultMessage: 'False' }
-  ),
-  trueOptionLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.true.label',
-    { defaultMessage: 'True' }
-  ),
 };

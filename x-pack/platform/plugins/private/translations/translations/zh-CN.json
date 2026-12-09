@@ -26871,8 +26871,6 @@
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.helpText": "默认情况下为 {defaultValue}",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.infoText": "从字符串字段值中移除首尾 ASCII 空白字符。",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.label": "去除首尾空白字符",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.false.label": "False",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.true.label": "True",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.placeholder": "选择是否去除首尾空格",
     "xpack.dataFederation.createDatasetForm.learnMore": "了解详情",
     "xpack.dataFederation.createDatasetForm.nameAlreadyExists": "已存在具有此名称的数据集。",

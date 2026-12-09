@@ -26816,8 +26816,6 @@
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.helpText": "{defaultValue} standardmäßig",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.infoText": "Entfernt umgebende ASCII-Leerzeichen aus Feldwerten vom Typ Zeichenfolge.",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.label": "Leerzeichen am Anfang und Ende entfernen",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.false.label": "Falsch",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.true.label": "Wahr",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.placeholder": "Leerzeichen entfernen auswählen",
     "xpack.dataFederation.createDatasetForm.learnMore": "Weitere Informationen",
     "xpack.dataFederation.createDatasetForm.nameAlreadyExists": "Ein Datensatz mit diesem Namen existiert bereits.",

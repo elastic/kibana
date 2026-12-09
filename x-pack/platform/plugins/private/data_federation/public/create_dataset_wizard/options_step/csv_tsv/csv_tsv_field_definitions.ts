@@ -7,7 +7,12 @@
 
 import { i18n } from '@kbn/i18n';
 
-import type { DatasetFormatFormValue } from '../../create_dataset_form_state';
+import {
+  isComboBoxValidityFlag,
+  isSettingsFormKey,
+  type ComboBoxValidityFlag,
+  type CreateDatasetSettingsFormValues,
+} from '../../create_dataset_form_state';
 import csvTsvFields from './csv_tsv_fields.json';
 
 export interface FieldOptionDefinition {
@@ -16,8 +21,17 @@ export interface FieldOptionDefinition {
   readonly description?: string;
 }
 
+const FIELD_VALUE_TYPES = ['string', 'boolean', 'number'] as const;
+
+/** Type of the value the field contributes to the dataset settings. */
+export type FieldValueType = (typeof FIELD_VALUE_TYPES)[number];
+
+const isFieldValueType = (value: string): value is FieldValueType =>
+  FIELD_VALUE_TYPES.some((valueType) => valueType === value);
+
 export interface FieldDefinition {
   readonly id: string;
+  readonly valueType: FieldValueType;
   readonly label: string;
   readonly helpText: string;
   readonly infoText: string;
@@ -26,7 +40,16 @@ export interface FieldDefinition {
   readonly options?: readonly FieldOptionDefinition[];
 }
 
-const FIELD_DEFINITIONS: readonly FieldDefinition[] = csvTsvFields;
+const FIELD_DEFINITIONS: readonly FieldDefinition[] = csvTsvFields.map(
+  ({ valueType, ...definition }) => {
+    if (!isFieldValueType(valueType)) {
+      throw new Error(
+        `CSV/TSV field definition ${definition.id} has unknown value type ${valueType}`
+      );
+    }
+    return { ...definition, valueType };
+  }
+);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
@@ -41,12 +64,33 @@ export const getCsvTsvFieldDefinition = (id: string): FieldDefinition => {
   return definition;
 };
 
-/** Default value for the format; anything other than TSV uses CSV's. */
-export const getFieldDefaultValue = (
-  { defaultValue }: FieldDefinition,
-  format: DatasetFormatFormValue
-): string =>
-  typeof defaultValue === 'string' ? defaultValue : defaultValue[format === 'tsv' ? 'tsv' : 'csv'];
+const toPascalCase = (id: string): string =>
+  id
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join('');
+
+/** Test subject for a field's input, e.g. `trim_spaces` becomes `createDatasetSettingsTrimSpaces`. */
+export const getFieldTestSubj = ({ id }: FieldDefinition): string =>
+  `createDatasetSettings${toPascalCase(id)}`;
+
+/**
+ * Form field and combo box validity flag a definition binds to, e.g. `trim_spaces` binds to
+ * `settings.trim_spaces` and `trimSpacesIsValid`.
+ */
+export const getFieldFormBinding = ({
+  id,
+}: FieldDefinition): {
+  name: `settings.${keyof CreateDatasetSettingsFormValues}`;
+  flag: ComboBoxValidityFlag;
+} => {
+  const pascalCaseId = toPascalCase(id);
+  const flag = `${pascalCaseId.charAt(0).toLowerCase()}${pascalCaseId.slice(1)}IsValid`;
+  if (!isSettingsFormKey(id) || !isComboBoxValidityFlag(flag)) {
+    throw new Error(`CSV/TSV field definition ${id} has no form field or combo box validity flag`);
+  }
+  return { name: `settings.${id}`, flag };
+};
 
 /** Message id for a piece of a field's content, e.g. `label` or `options.true.label`. */
 export const getFieldMessageId = (fieldId: string, contentKey: string): string =>

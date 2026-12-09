@@ -9,51 +9,54 @@ import React, { useMemo } from 'react';
 import { EuiCode, EuiFormRow } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import type { DatasetFormatFormValue } from '../../../create_dataset_form_state';
-import type { ComboBoxChange } from '../../../components/combo_box_selection_validity';
+import { useComboBoxSelectionValidity } from '../../../components/combo_box_selection_validity';
 import {
   EuiComboBoxNoCustomOption,
   type EuiComboBoxNoCustomOptionOption,
 } from '../../../components/eui_combo_box_no_custom_option';
 import { FormRowLabelWithInfo } from '../../../components/form_row_label_with_info';
 import {
-  getFieldDefaultValue,
+  getFieldFormBinding,
   getFieldInfoText,
   getFieldLabel,
   getFieldMessageId,
   getFieldOptionDescription,
   getFieldOptionLabel,
   getFieldPlaceholder,
+  getFieldTestSubj,
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
 
-/** Form row with a combo box restricted to the options of a `csv_tsv_fields.json` definition. */
+/**
+ * Form row with a combo box restricted to the options of a `csv_tsv_fields.json` definition,
+ * bound to the form field the definition id names.
+ */
 export function FieldDefinitionComboBoxRow<T extends string>({
   definition,
-  format,
+  defaultValue,
   isValue,
-  value,
-  onChange,
-  onBlur,
-  error,
-  'data-test-subj': dataTestSubj,
+  options: providedOptions,
 }: {
   definition: FieldDefinition;
-  format: DatasetFormatFormValue;
+  /** Shown in the help text and marked with a default badge when it matches an option. */
+  defaultValue: string;
   /** Narrows definition option values to the form field's value type. */
   isValue: (candidate: string) => candidate is T;
-  value: T | '';
-  onChange: (next: ComboBoxChange<T | ''>) => void;
-  onBlur: () => void;
-  error?: string;
-  'data-test-subj': string;
+  /** Used instead of the definition's options. */
+  options?: ReadonlyArray<EuiComboBoxNoCustomOptionOption<T>>;
 }) {
+  const { field, fieldState, onChange } = useComboBoxSelectionValidity(
+    getFieldFormBinding(definition)
+  );
+  const { value: fieldValue, onBlur } = field;
+  const value = typeof fieldValue === 'string' && isValue(fieldValue) ? fieldValue : '';
+  const error = fieldState.error?.message;
   const label = getFieldLabel(definition);
-  const defaultValue = getFieldDefaultValue(definition, format);
   const isInvalid = Boolean(error);
 
   const options = useMemo(
-    (): Array<EuiComboBoxNoCustomOptionOption<T>> =>
+    (): ReadonlyArray<EuiComboBoxNoCustomOptionOption<T>> =>
+      providedOptions ??
       (definition.options ?? []).flatMap((option) =>
         isValue(option.value)
           ? [
@@ -65,7 +68,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
             ]
           : []
       ),
-    [definition, isValue]
+    [definition, isValue, providedOptions]
   );
 
   return (
@@ -91,7 +94,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
         isInvalid={isInvalid}
         placeholder={getFieldPlaceholder(definition)}
         aria-label={label}
-        data-test-subj={dataTestSubj}
+        data-test-subj={getFieldTestSubj(definition)}
       />
     </EuiFormRow>
   );

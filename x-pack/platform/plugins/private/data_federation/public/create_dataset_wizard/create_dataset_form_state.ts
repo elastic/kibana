@@ -112,14 +112,20 @@ export interface CreateDatasetSettingsFormValues {
   max_error_ratio: string;
 }
 
+const COMBO_BOX_VALIDITY_FLAGS = [
+  'modeIsValid',
+  'headerRowIsValid',
+  'trimSpacesIsValid',
+  'partitionDetectionIsValid',
+  'errorModeIsValid',
+  'schemaResolutionIsValid',
+] as const;
+
 /** UI flags that are false while a combo box holds typed text that has not been resolved to an option. */
-export type ComboBoxValidityFlag =
-  | 'modeIsValid'
-  | 'headerRowIsValid'
-  | 'trimSpacesIsValid'
-  | 'partitionDetectionIsValid'
-  | 'errorModeIsValid'
-  | 'schemaResolutionIsValid';
+export type ComboBoxValidityFlag = (typeof COMBO_BOX_VALIDITY_FLAGS)[number];
+
+export const isComboBoxValidityFlag = (value: string): value is ComboBoxValidityFlag =>
+  COMBO_BOX_VALIDITY_FLAGS.some((flag) => flag === value);
 
 export interface CreateDatasetFormValues {
   name: string;
@@ -170,6 +176,9 @@ export const emptyCreateDatasetSettingsFormValues = (): CreateDatasetSettingsFor
   max_errors: '',
   max_error_ratio: '',
 });
+
+export const isSettingsFormKey = (value: string): value is keyof CreateDatasetSettingsFormValues =>
+  Object.keys(emptyCreateDatasetSettingsFormValues()).includes(value);
 
 const parseNonNegativeInteger = (value: string): number | undefined => {
   const trimmed = value?.trim();

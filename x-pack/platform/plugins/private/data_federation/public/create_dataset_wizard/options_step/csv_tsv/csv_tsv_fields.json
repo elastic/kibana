@@ -1,6 +1,7 @@
 [
   {
     "id": "delimiter",
+    "valueType": "string",
     "label": "Delimiter",
     "helpText": "{defaultValue} by default",
     "infoText": "The character that separates fields. If your delimiter is not available, create a custom one.",
@@ -29,6 +30,7 @@
   },
   {
     "id": "mode",
+    "valueType": "string",
     "label": "Quote mode",
     "helpText": "{defaultValue} by default",
     "infoText": "How quoting and escaping are handled while reading fields.",
@@ -56,25 +58,15 @@
   },
   {
     "id": "header_row",
+    "valueType": "boolean",
     "label": "Header row",
     "helpText": "{defaultValue} by default",
     "infoText": "Whether the first row holds column names rather than data.",
-    "defaultValue": "true",
-    "options": [
-      {
-        "value": "true",
-        "label": "True",
-        "description": "First row holds column names."
-      },
-      {
-        "value": "false",
-        "label": "False",
-        "description": "First row has data."
-      }
-    ]
+    "defaultValue": "true"
   },
   {
     "id": "skip_rows",
+    "valueType": "number",
     "label": "Skip rows",
     "helpText": "{defaultValue} by default",
     "infoText": "Number of leading rows to skip before reading data. Blank and comment lines do not count.",
@@ -82,6 +74,7 @@
   },
   {
     "id": "datetime_format",
+    "valueType": "string",
     "label": "Date and time format",
     "helpText": "{defaultValue} by default (ISO-8601)",
     "infoText": "Pattern used to parse date and time values. If your datetime format is not available, create a custom one.",
@@ -103,6 +96,7 @@
   },
   {
     "id": "null_value",
+    "valueType": "string",
     "label": "Null value",
     "helpText": "{defaultValue} by default",
     "infoText": "The string treated as null, for example NULL or NA. If your null value is not available, create a custom one.",
@@ -110,6 +104,7 @@
   },
   {
     "id": "encoding",
+    "valueType": "string",
     "label": "Encoding",
     "helpText": "{defaultValue} by default",
     "infoText": "Character encoding of the file. If your encoding is not available, create a custom one.",
@@ -139,6 +134,7 @@
   },
   {
     "id": "quote",
+    "valueType": "string",
     "label": "Quote character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character that surrounds field values. Enter 'none' to turn off quoting. Overrides Quote mode in Common settings.",
@@ -149,6 +145,7 @@
   },
   {
     "id": "escape",
+    "valueType": "string",
     "label": "Escape character",
     "helpText": "{defaultValue} by default",
     "infoText": "Character used to escape special characters. Enter 'none' to turn off escaping. Overrides Quote mode in Common settings.",
@@ -159,6 +156,7 @@
   },
   {
     "id": "column_prefix",
+    "valueType": "string",
     "label": "Column prefix",
     "helpText": "{defaultValue} by default",
     "infoText": "Prefix for generated column names when no header row is present.",
@@ -166,20 +164,11 @@
   },
   {
     "id": "trim_spaces",
+    "valueType": "boolean",
     "label": "Trim whitespace",
     "helpText": "{defaultValue} by default",
     "infoText": "Remove surrounding ASCII whitespace from string field values.",
     "placeholder": "Select trim spaces",
-    "defaultValue": "false",
-    "options": [
-      {
-        "value": "false",
-        "label": "False"
-      },
-      {
-        "value": "true",
-        "label": "True"
-      }
-    ]
+    "defaultValue": "false"
   }
 ]

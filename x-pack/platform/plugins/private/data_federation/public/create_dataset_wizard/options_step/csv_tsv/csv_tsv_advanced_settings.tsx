@@ -15,7 +15,6 @@ import { CSV_CHARACTER_NONE } from '../../../../common';
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import {
   DEFAULT_COLUMN_PREFIX,
-  isDatasetBooleanString,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateQuoteCharacter,
@@ -23,9 +22,8 @@ import {
   type DatasetFormatFormValue,
 } from '../../create_dataset_form_state';
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
-import { useComboBoxSelectionValidity } from '../../components/combo_box_selection_validity';
 import { getCsvTsvFieldDefinition, TRIM_SPACES_FIELD_ID } from './csv_tsv_field_definitions';
-import { FieldDefinitionComboBoxRow } from './fields/field_definition_combo_box_row';
+import { FieldDefinitionBooleanRow } from './fields/field_definition_boolean_row';
 
 const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
 
@@ -51,11 +49,6 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
     },
   });
   const { field: columnPrefixField } = useController({ name: 'settings.column_prefix', control });
-  const {
-    field: trimSpacesField,
-    fieldState: trimSpacesState,
-    onChange: onTrimSpacesChange,
-  } = useComboBoxSelectionValidity({ name: 'settings.trim_spaces', flag: 'trimSpacesIsValid' });
 
   return (
     <div data-test-subj="createDatasetCsvTsvAdvancedSettings">
@@ -185,16 +178,7 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
           inputRef={columnPrefixField.ref}
         />
       </EuiFormRow>
-      <FieldDefinitionComboBoxRow
-        definition={trimSpacesDefinition}
-        format={format}
-        isValue={isDatasetBooleanString}
-        value={trimSpacesField.value}
-        onChange={onTrimSpacesChange}
-        onBlur={trimSpacesField.onBlur}
-        error={trimSpacesState.error?.message}
-        data-test-subj="createDatasetSettingsTrimSpaces"
-      />
+      <FieldDefinitionBooleanRow definition={trimSpacesDefinition} />
     </div>
   );
 }

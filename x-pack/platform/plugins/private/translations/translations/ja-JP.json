@@ -26873,8 +26873,6 @@
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.helpText": "{defaultValue}はデフォルトです",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.infoText": "文字列フィールドの値から前後のASCII空白文字を取り除きます。",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.label": "空白類をトリミング",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.false.label": "False",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.true.label": "True",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.placeholder": "空白のトリミングを選択",
     "xpack.dataFederation.createDatasetForm.learnMore": "詳しくはこちら",
     "xpack.dataFederation.createDatasetForm.nameAlreadyExists": "この名前のデータセットはすでに存在します。",

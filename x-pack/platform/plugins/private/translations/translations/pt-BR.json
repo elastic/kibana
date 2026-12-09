@@ -26896,8 +26896,6 @@
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.helpText": "{defaultValue} por padrão",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.infoText": "Remova os espaços em branco ASCII no início e no fim dos valores de campos de string.",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.label": "Remova os espaços em branco",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.false.label": "Falso",
-    "xpack.dataFederation.createDatasetForm.fields.trim_spaces.options.true.label": "Verdadeiro",
     "xpack.dataFederation.createDatasetForm.fields.trim_spaces.placeholder": "Selecione espaços para remover",
     "xpack.dataFederation.createDatasetForm.learnMore": "Saiba mais",
     "xpack.dataFederation.createDatasetForm.nameAlreadyExists": "Já existe um conjunto de dados com esse nome.",
