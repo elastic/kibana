@@ -20,6 +20,7 @@ import { createRuleExceptionStepDefinition } from './create_rule_exception_step/
 import { buildExceptionEntriesFilterStepDefinition } from './build_exception_entries_filter_step/build_exception_entries_filter_step';
 import { createExceptionListItemStepDefinition } from './create_exception_list_item_step/create_exception_list_item_step';
 import { createNoteStepDefinition } from './create_note_step/create_note_step';
+import { bulkCreateAlertNotesStepDefinition } from './bulk_create_alert_notes_step/bulk_create_alert_notes_step';
 import { deleteNoteStepDefinition } from './delete_note_step/delete_note_step';
 import { getNotesStepDefinition } from './get_notes_step/get_notes_step';
 import { updateNoteStepDefinition } from './update_note_step/update_note_step';
@@ -55,4 +56,5 @@ export const registerWorkflowSteps = (
   workflowsExtensions.registerStepDefinition(patchRuleStepDefinition);
   workflowsExtensions.registerStepDefinition(getAlertEntitiesStepDefinition);
   workflowsExtensions.registerStepDefinition(matchAttackFingerprintsStepDefinition);
+  workflowsExtensions.registerStepDefinition(bulkCreateAlertNotesStepDefinition);
 };
