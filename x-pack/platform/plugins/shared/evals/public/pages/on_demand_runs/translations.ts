@@ -96,11 +96,17 @@ export const onDemandRunsStrings = {
     defaultMessage: 'Could not load on-demand runs',
   }),
   retryButton: i18n.translate('xpack.evals.onDemandRuns.retryButton', { defaultMessage: 'Retry' }),
-  emptyTitle: i18n.translate('xpack.evals.onDemandRuns.emptyTitle', {
-    defaultMessage: 'No on-demand runs found',
-  }),
+  getEmptyTitle: (pipeline: string) =>
+    i18n.translate('xpack.evals.onDemandRuns.emptyTitle', {
+      defaultMessage: 'No {pipeline} runs found',
+      values: { pipeline },
+    }),
   emptyBody: i18n.translate('xpack.evals.onDemandRuns.emptyBody', {
     defaultMessage: 'Change the filters, or start a run.',
+  }),
+  emptyBodyReadOnly: i18n.translate('xpack.evals.onDemandRuns.emptyBodyReadOnly', {
+    defaultMessage:
+      'Change the filters, or check older pages. Not every suite runs in every pipeline.',
   }),
   tableCaption: i18n.translate('xpack.evals.onDemandRuns.tableCaption', {
     defaultMessage: 'On-demand eval suite runs',
