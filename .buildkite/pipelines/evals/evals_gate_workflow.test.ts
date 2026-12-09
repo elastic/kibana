@@ -39,8 +39,6 @@ interface FakeOptions {
   pr?: Partial<GatePullRequest>;
   changedFiles: string[];
   statuses?: Record<string, { state: string; description: string }>;
-  commitShas?: string[];
-  filesBetween?: string[];
   commentId?: number;
   openPrNumbers?: number[];
 }
@@ -49,8 +47,6 @@ const createFake = ({
   pr = {},
   changedFiles,
   statuses = {},
-  commitShas = [HEAD],
-  filesBetween = [],
   commentId,
   openPrNumbers = [],
 }: FakeOptions) => {
@@ -73,9 +69,7 @@ const createFake = ({
     }),
     findOpenPullRequestNumbers: async () => openPrNumbers,
     listChangedFiles: async () => changedFiles,
-    listCommitShas: async () => commitShas,
     getStatus: async (sha, context) => statuses[`${sha}:${context}`],
-    listFilesBetween: async () => filesBetween,
     setStatus: async (status) => {
       calls.statuses.push(status);
     },
@@ -190,21 +184,15 @@ describe('runEvalsGate', () => {
     expect(accepted.statuses[0].state).toBe('success');
   });
 
-  it('reuses an earlier verdict when no decision path changed since', async () => {
+  it("waits for the head's own verdict even when an earlier commit passed", async () => {
     const calls = await run({
       pr: { labels: ['evals:gated'] },
       changedFiles: ['plugins/gated/b.ts'],
-      commitShas: [EARLIER, HEAD],
       statuses: {
         [`${EARLIER}:kibana-evals/gated`]: { state: 'success', description: 'no regression' },
       },
-      filesBetween: ['docs/readme.md'],
     });
-    expect(calls.statuses[0]).toEqual({
-      sha: HEAD,
-      state: 'success',
-      description: 'gated: no regression (from eeeeeee)',
-    });
+    expect(calls.statuses[0].state).toBe('pending');
   });
 
   it('re-evaluates every open PR with the commit when a verdict status arrives', async () => {

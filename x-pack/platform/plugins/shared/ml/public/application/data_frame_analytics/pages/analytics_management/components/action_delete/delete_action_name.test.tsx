@@ -10,7 +10,7 @@ import { fireEvent, render } from '@testing-library/react';
 import * as CheckPrivilige from '../../../../../capabilities/check_capabilities';
 import mockAnalyticsListItem from '../analytics_list/__mocks__/analytics_list_item.json';
 import { I18nProvider } from '@kbn/i18n-react';
-import { coreMock as mockCoreServices, i18nServiceMock } from '@kbn/core/public/mocks';
+import { coreMock as mockCoreServices } from '@kbn/core/public/mocks';
 
 import { DeleteActionName } from './delete_action_name';
 import { DeleteActionModal } from './delete_action_modal';
@@ -31,12 +31,6 @@ jest.mock('../../../../../contexts/kibana', () => ({
       toasts: { addSuccess: jest.fn(), addDanger: jest.fn(), addError: jest.fn() },
     };
   },
-}));
-
-export const MockI18nService = i18nServiceMock.create();
-export const I18nServiceConstructor = jest.fn().mockImplementation(() => MockI18nService);
-jest.doMock('@kbn/i18n', () => ({
-  I18nService: I18nServiceConstructor,
 }));
 
 describe('DeleteAction', () => {

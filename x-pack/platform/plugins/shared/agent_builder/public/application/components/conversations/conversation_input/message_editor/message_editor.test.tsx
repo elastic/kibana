@@ -6,7 +6,7 @@
  */
 
 import React, { useImperativeHandle } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MessageEditor } from './message_editor';
 import { createTextFragment, NON_BREAKING_SPACE } from './utils';
 import type { MessageEditorController, MessageEditorInstance } from './use_message_editor';
@@ -301,6 +301,7 @@ describe('MessageEditor', () => {
             menuComponent: KeyboardMenuComponent,
           },
           commandStartOffset: 0,
+          isAtStart: true,
           query: 'foo bar',
         },
         hasVisibleContent,
@@ -400,6 +401,7 @@ describe('MessageEditor', () => {
           menuComponent: MockMenuComponent,
         },
         commandStartOffset: 0,
+        isAtStart: true,
         query: 'test',
       },
       hasVisibleContent: true,
@@ -770,6 +772,93 @@ describe('MessageEditor', () => {
     expect(onAfterInput).toHaveBeenCalled();
   });
 
+  describe('image chip tooltip', () => {
+    const renderWithChip = (name: string, widths: { scrollWidth: number; clientWidth: number }) => {
+      jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(widths.scrollWidth);
+      jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(widths.clientWidth);
+      const { messageEditor } = createMockMessageEditor();
+      render(
+        <MessageEditor
+          messageEditor={messageEditor}
+          onSubmit={mockOnSubmit}
+          data-test-subj="messageEditor"
+        />
+      );
+      const chip = createImagePlaceholderElement(name);
+      screen.getByTestId('messageEditor').appendChild(chip);
+      return chip;
+    };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('shows the full name when hovering a chip with a truncated label', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+
+      fireEvent.mouseOver(chip);
+
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'a-very-long-screenshot-name.png'
+      );
+    });
+
+    it('hides the tooltip when the mouse leaves the editor', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.mouseLeave(screen.getByTestId('messageEditor'));
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+
+    it('hides the tooltip when the user types', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.input(screen.getByTestId('messageEditor'));
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+
+    it('hides the tooltip when the page scrolls, not only the editor', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.scroll(document.body);
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+
+    it('hides the tooltip when a key is pressed, e.g. Enter to send', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.keyDown(screen.getByTestId('messageEditor'), { key: 'Enter' });
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+  });
+
   it('calls handleCommandSelect when a menu option is clicked', () => {
     const { messageEditor } = createMockMessageEditor();
     messageEditor.commandMatch = {
@@ -783,6 +872,7 @@ describe('MessageEditor', () => {
           menuComponent: ClickableMenuComponent,
         },
         commandStartOffset: 0,
+        isAtStart: true,
         query: '',
       },
       hasVisibleContent: true,

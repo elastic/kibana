@@ -26,7 +26,7 @@ const markdownPanelContentSchema = lazySchema(() =>
   z.object({
     type: z.literal('markdown'),
     config: markdownPanelConfigSchema.describe(
-      'Markdown panel config (e.g. { content }). On an existing panel, fully replaces its config.'
+      'Markdown panel config (e.g. { content }). On an existing panel, replaces its config.'
     ),
   })
 );

@@ -8,7 +8,7 @@
 import { apiTest, type ApiClientFixture, type EsClient, type KbnClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import {
-  MOBILE_SESSIONS_INDEX,
+  MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_TASK_ID,
   type SessionsStatusResponse,
 } from '../../../../common/sessions';
@@ -243,7 +243,7 @@ const runMobileSessionsTask = (kbnClient: KbnClient) =>
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
   const { hits } = await esClient.search({
-    index: MOBILE_SESSIONS_INDEX,
+    index: MOBILE_SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId } },
   });
@@ -314,7 +314,7 @@ apiTest.describe(
             { timeout: SUMMARIZE_TIMEOUT_MS, intervals: [POLL_MS] }
           )
           .toBe(true);
-        await esClient.indices.refresh({ index: MOBILE_SESSIONS_INDEX });
+        await esClient.indices.refresh({ index: MOBILE_SESSIONS_INDEX_PATTERN });
 
         expect(await getSummary(esClient, IOS_SESSION)).toStrictEqual({
           session: { id: IOS_SESSION },

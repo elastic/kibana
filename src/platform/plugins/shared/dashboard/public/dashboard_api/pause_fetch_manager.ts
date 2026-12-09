@@ -7,30 +7,34 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { BehaviorSubject, filter, first, merge, skip, take } from 'rxjs';
-import type { initializeFiltersManager } from './filters_manager';
+import type { Observable } from 'rxjs';
+import { BehaviorSubject, distinctUntilChanged } from 'rxjs';
 
-export function initializePauseFetchManager(
-  filtersManager: ReturnType<typeof initializeFiltersManager>
-) {
+/**
+ * Pauses fetching until children have published their filters, both on load and whenever the grid re-opens
+ */
+export function initializePauseFetchManager(initialPublishPending$: Observable<boolean>) {
   const isFetchPaused$ = new BehaviorSubject<boolean>(true);
-  const setFetchPaused = (paused: boolean) => isFetchPaused$.next(paused);
 
-  // Don't unpause as soon as loading is done: the control filters show up a tick later,
-  // and we'd mistake them for a search change and start a new session.
-  const initialFiltersSubscription = merge(
-    // child filters are only pushed once loading finishes. If nothing is loading at start
-    // (e.g. an empty dashboard), they're never pushed, so unpause right away instead
-    filtersManager.api.childFiltersLoading$.pipe(
-      take(1),
-      filter((loading) => !loading)
-    ),
-    // child filters are pushed here a tick after they finish loading
-    filtersManager.api.unpublishedChildFilters$.pipe(skip(1))
-  )
-    .pipe(first())
-    .subscribe(() => {
-      setFetchPaused(false);
+  // fetch starts paused, waiting on children; it is tracked so we only resume a pause we caused
+  let isAwaitingPublish = true;
+  const setAwaitingPublish = (paused: boolean) => {
+    isAwaitingPublish = paused;
+    isFetchPaused$.next(paused);
+  };
+
+  // a manual change takes ownership of the pause, so a publish completing never overrides it
+  const setFetchPaused = (paused: boolean) => {
+    isAwaitingPublish = false;
+    isFetchPaused$.next(paused);
+  };
+
+  const initialPublishSubscription = initialPublishPending$
+    .pipe(distinctUntilChanged())
+    .subscribe((publishPending) => {
+      const canPause = !isFetchPaused$.getValue();
+      if (publishPending && canPause) setAwaitingPublish(true);
+      if (!publishPending && isAwaitingPublish) setAwaitingPublish(false);
     });
 
   return {
@@ -39,7 +43,7 @@ export function initializePauseFetchManager(
       setFetchPaused,
     },
     cleanup: () => {
-      initialFiltersSubscription.unsubscribe();
+      initialPublishSubscription.unsubscribe();
     },
   };
 }
