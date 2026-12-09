@@ -31,11 +31,9 @@ export const registerAiIndexExportRoute = ({
       access: 'internal',
       summary: 'Export an AI Index',
       description: [
-        'Returns every live Knowledge Indicator of an AI Index as one gzip file, for a client that keeps a local copy. The file holds what a query of the AI Index returns: the latest revision of each Knowledge Indicator that is active and has not expired, in the current space.',
-        'Unpacked, the file is NDJSON. The first line is `{"snapshot":{"format","ai_index","as_of"}}`. Each line after it is one Knowledge Indicator with its `id`, `type`, `title`, `description`, `tags`, `content` and `updated_at`, in `id` order; a field it lacks is left out. The last line is `{"end":{"items"}}` with the number of Knowledge Indicators written. A file without that last line is incomplete and must be discarded.',
-        'The export is not one moment in time. Every change made before `as_of` is in it; a Knowledge Indicator that changes while the export streams may be in its old or its new form. To catch up, query the AI Index for Knowledge Indicators whose `updated_at` is at or after `as_of`.',
-        'The API reads data as the current user. A caller who cannot read the backing indices gets a 403 response. When `user_id` is given, the export is limited to documents with that `user_id` or no `user_id`.',
-        'The file format is not a public contract. A reader checks `format` in the first line and does not use a file in a format it does not know.',
+        'Returns a whole AI Index as one gzip file, for a client that keeps a local copy of it.',
+        'aifs, the CLI that mounts an AI Index as a folder of files, uses it to fill a mount on its first read: one request, not a page at a time through `_query`. The file holds what `_query` returns for the current user.',
+        'The plugin README describes the file.',
       ].join('\n\n'),
     })
     .addVersion(
@@ -58,7 +56,7 @@ export const registerAiIndexExportRoute = ({
             { userId }
           );
           return response.ok({
-            body: toSnapshotStream(aiIndexId, snapshot),
+            body: toSnapshotStream(aiIndexId, snapshot, logger),
             headers: {
               'content-type': 'application/gzip',
               'content-disposition': `attachment; filename="${aiIndexId}.ndjson.gz"`,

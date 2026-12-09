@@ -7,8 +7,8 @@
 
 import { Readable, pipeline } from 'stream';
 import { createGzip } from 'zlib';
-import type { ElasticsearchClient } from '@kbn/core/server';
-import { AI_INDEX_EXPORT_FORMAT, AI_INDEX_EXPORT_PAGE_SIZE } from '../../common/constants';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { AI_INDEX_EXPORT_AS_OF_MARGIN_MS, AI_INDEX_EXPORT_PAGE_SIZE } from '../../common/constants';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { AiIndexQueryResponseTooLargeError } from './errors';
 import { executeAiIndexQuery } from './query';
@@ -37,7 +37,10 @@ export interface AiIndexExportItem {
 }
 
 export interface AiIndexExport {
-  /** Server time just before the read started: every change made before it is in `items`. */
+  /**
+   * A minute before the read started: every change made before it is in `items`. The margin covers
+   * a write that was not searchable yet and clocks that differ between Kibana nodes.
+   */
   asOf: string;
   items: AsyncGenerator<AiIndexExportItem>;
 }
@@ -97,10 +100,12 @@ const readPage = async (
   after?: string
 ): Promise<Array<Record<string, unknown>>> => {
   const where = after === undefined ? '' : ' | WHERE id > ?after';
+  // Two documents can share an `id` in a plain index: the newest comes first and is the one kept.
+  const sort = fields.includes('updated_at') ? 'id ASC, updated_at DESC NULLS LAST' : 'id ASC';
   const { columns, values } = await executeAiIndexQuery({
     esClient,
     spaceId,
-    query: `FROM ${aiIndex.dest.value}${where} | KEEP ${fields.join(', ')} | SORT id ASC`,
+    query: `FROM ${aiIndex.dest.value}${where} | KEEP ${fields.join(', ')} | SORT ${sort}`,
     params: after === undefined ? undefined : { after },
     limit: size,
     user_id: userId,
@@ -111,7 +116,10 @@ const readPage = async (
   return values.map((row) => Object.fromEntries(columns.map(({ name }, i) => [name, row[i]])));
 };
 
-/** Pages through the AI index in `id` order. A page too large to return is read again in halves. */
+/**
+ * Pages through the AI index in `id` order and yields one item per `id`. A page too large to return
+ * is read again in halves.
+ */
 async function* readItems(
   params: ExportAiIndexParams,
   fields: ExportField[]
@@ -132,7 +140,7 @@ async function* readItems(
     let last: string | undefined;
     for (const row of rows) {
       const item = toExportItem(row);
-      if (item) {
+      if (item && item.id !== last) {
         last = item.id;
         yield item;
       }
@@ -163,7 +171,7 @@ async function* noItems(): AsyncGenerator<AiIndexExportItem> {}
  * fails here and not halfway through a response.
  */
 export const exportAiIndex = async (params: ExportAiIndexParams): Promise<AiIndexExport> => {
-  const asOf = new Date().toISOString();
+  const asOf = new Date(Date.now() - AI_INDEX_EXPORT_AS_OF_MARGIN_MS).toISOString();
   const fields = await exportableFields(params.esClient, params.aiIndex.dest.value);
   // Without ids there is nothing to page by: the AI index is empty or holds something else.
   const items = fields.includes('id') ? readItems(params, fields) : noItems();
@@ -172,9 +180,7 @@ export const exportAiIndex = async (params: ExportAiIndexParams): Promise<AiInde
 };
 
 async function* toLines(aiIndexId: string, { asOf, items }: AiIndexExport): AsyncGenerator<string> {
-  yield `${JSON.stringify({
-    snapshot: { format: AI_INDEX_EXPORT_FORMAT, ai_index: aiIndexId, as_of: asOf },
-  })}\n`;
+  yield `${JSON.stringify({ snapshot: { ai_index: aiIndexId, as_of: asOf } })}\n`;
   let count = 0;
   for await (const item of items) {
     count += 1;
@@ -185,9 +191,22 @@ async function* toLines(aiIndexId: string, { asOf, items }: AiIndexExport): Asyn
 }
 
 /** An export as a gzip stream of NDJSON: a `snapshot` line, one line per item, then an `end` line. */
-export const toSnapshotStream = (aiIndexId: string, snapshot: AiIndexExport): Readable => {
+export const toSnapshotStream = (
+  aiIndexId: string,
+  snapshot: AiIndexExport,
+  logger: Logger
+): Readable => {
   const gzip = createGzip();
   // A failed read destroys the gzip stream, so the response is cut off and never ends cleanly.
-  pipeline(Readable.from(toLines(aiIndexId, snapshot)), gzip, () => {});
+  pipeline(Readable.from(toLines(aiIndexId, snapshot)), gzip, (error) => {
+    if (!error) {
+      return;
+    }
+    if (error.code === 'ERR_STREAM_PREMATURE_CLOSE') {
+      logger.debug(`Export of AI index [${aiIndexId}] was closed by its reader before the end`);
+      return;
+    }
+    logger.error(`Export of AI index [${aiIndexId}] was cut short: ${error.message}`);
+  });
   return gzip;
 };

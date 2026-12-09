@@ -207,21 +207,25 @@ is queried like any other index.
 `GET /internal/context_engine/ai_index/{id}/_export` returns every live
 knowledge indicator of one AI Index as a single gzip file. It is for a client
 that keeps a local copy and would otherwise page through `_query` to fill it.
-The route is internal: the file format is not a public contract.
+aifs, the CLI that mounts an AI Index as a folder of files, uses it for a
+mount's first read. The route is internal: the file is not a public contract,
+and a change to its lines is a new version of the route.
 
 Unpacked, the file is NDJSON:
 
 ```
-{"snapshot":{"format":1,"ai_index":"flights","as_of":"2026-12-08T09:00:00.000Z"}}
+{"snapshot":{"ai_index":"flights","as_of":"2026-12-08T09:00:00.000Z"}}
 {"id":"fact-1","type":"fact.route","title":"...","content":"...","updated_at":"..."}
 {"end":{"items":1}}
 ```
 
-- The first line names the format version, the AI Index and `as_of`, the
-  server time just before the read started.
+- The first line names the AI Index and `as_of`, a minute before the read
+  started.
 - Each line after it is one knowledge indicator with its `id`, `type`, `title`,
   `description`, `tags`, `content` and `updated_at`, in `id` order. A field it
   lacks is left out. `tags` is always a list.
+- There is one line per `id`. When two documents in a plain index share an
+  `id`, the most recently updated one is exported.
 - The last line counts the knowledge indicators written. Kibana cannot change
   the status code once it has started sending, so a file without that line, or
   with a count that does not match, was cut short and must be discarded.
@@ -229,13 +233,20 @@ Unpacked, the file is NDJSON:
 The export holds what `_query` returns: it runs as the current user through the
 same lifecycle pipeline, space filter and optional `user_id` filter. Kibana
 pages through the AI Index in `id` order to build it, so it is not one moment in
-time. Every change made before `as_of` is in it; one made while it streams may
-or may not be. To catch up, query for knowledge indicators whose `updated_at`
-is at or after `as_of`.
+time. Every change made before `as_of` is in it; one made after may or may not
+be. To catch up, query for knowledge indicators whose `updated_at` is at or
+after `as_of`. `as_of` is set a minute back so that a write that was not
+searchable yet, or one stamped by a Kibana node with a slower clock, is read
+again and not missed.
 
-A reader checks `format` and does not use a file in a format it does not know.
+A knowledge indicator is exported by its `id` field. In a plain index, a
+document without one is left out, and an AI Index where no document has one
+exports as an empty file.
+
 404 when the AI Index is not registered, 403 when the caller cannot read its
-backing index. Each export writes one `ai_index_export` audit event.
+backing index. Each export writes one `ai_index_export` audit event when its
+first page is read. A read that fails later cuts the stream, logs an error and
+writes a second audit event with a failure outcome.
 
 ## Agent Builder tools
 

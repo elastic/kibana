@@ -7,7 +7,8 @@
 
 import { gunzipSync } from 'zlib';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { AI_INDEX_EXPORT_PAGE_SIZE } from '../../common/constants';
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { AI_INDEX_EXPORT_AS_OF_MARGIN_MS, AI_INDEX_EXPORT_PAGE_SIZE } from '../../common/constants';
 import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
 import { AiIndexQueryResponseTooLargeError } from './errors';
 import { exportAiIndex, toSnapshotStream, type AiIndexExportItem } from './export';
@@ -54,8 +55,15 @@ const read = async (stream: NodeJS.ReadableStream): Promise<Buffer> => {
 };
 
 describe('exportAiIndex', () => {
+  const NOW = Date.parse('2026-12-08T09:01:00.000Z');
+
   beforeEach(() => {
     query.mockReset();
+    jest.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('reads every item with the filters a query gets, and never a partial answer', async () => {
@@ -76,7 +84,7 @@ describe('exportAiIndex', () => {
       userId: 'u-1',
     });
 
-    expect(Number.isNaN(Date.parse(asOf))).toBe(false);
+    expect(asOf).toBe(new Date(NOW - AI_INDEX_EXPORT_AS_OF_MARGIN_MS).toISOString());
     expect(await collect(items)).toEqual([
       {
         id: 'a',
@@ -100,7 +108,9 @@ describe('exportAiIndex', () => {
       expect.objectContaining({
         spaceId: 'marketing',
         user_id: 'u-1',
-        query: `FROM ai-index-idx-flights | KEEP ${ALL_FIELDS.join(', ')} | SORT id ASC`,
+        query: `FROM ai-index-idx-flights | KEEP ${ALL_FIELDS.join(
+          ', '
+        )} | SORT id ASC, updated_at DESC NULLS LAST`,
         limit: AI_INDEX_EXPORT_PAGE_SIZE,
         aiIndexDests: [aiIndex.dest],
         allowPartialResults: false,
@@ -125,6 +135,33 @@ describe('exportAiIndex', () => {
       query: 'FROM ai-index-idx-flights | WHERE id > ?after | KEEP id | SORT id ASC',
       params: { after: `k${String(AI_INDEX_EXPORT_PAGE_SIZE - 1).padStart(4, '0')}` },
     });
+  });
+
+  it('exports one item per id, the first of the rows that share it', async () => {
+    query.mockResolvedValueOnce(
+      page(
+        ['id', 'title', 'updated_at'],
+        [
+          ['a', 'A', '2026-12-01T10:00:00.000Z'],
+          ['b', 'B newest', '2026-12-03T10:00:00.000Z'],
+          ['b', 'B older', '2026-12-02T10:00:00.000Z'],
+          ['b', 'B undated', null],
+          ['c', 'C', '2026-12-01T10:00:00.000Z'],
+        ]
+      )
+    );
+
+    const { items } = await exportAiIndex({
+      esClient: esClientWith(['id', 'title', 'updated_at']),
+      spaceId: 'default',
+      aiIndex,
+    });
+
+    expect((await collect(items)).map(({ id, title }) => [id, title])).toEqual([
+      ['a', 'A'],
+      ['b', 'B newest'],
+      ['c', 'C'],
+    ]);
   });
 
   it('keeps only the fields the AI index has, and exports nothing without ids', async () => {
@@ -176,6 +213,12 @@ describe('exportAiIndex', () => {
 });
 
 describe('toSnapshotStream', () => {
+  const logger = loggingSystemMock.createLogger();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   async function* yielding(
     items: AiIndexExportItem[],
     failure?: Error
@@ -187,28 +230,56 @@ describe('toSnapshotStream', () => {
   }
 
   it('writes a snapshot line, a line per item and an end line, gzipped', async () => {
-    const stream = toSnapshotStream('flights', {
-      asOf: '2026-12-08T09:00:00.000Z',
-      items: yielding([{ id: 'a', content: 'First' }, { id: 'b' }]),
-    });
+    const stream = toSnapshotStream(
+      'flights',
+      {
+        asOf: '2026-12-08T09:00:00.000Z',
+        items: yielding([{ id: 'a', content: 'First' }, { id: 'b' }]),
+      },
+      logger
+    );
 
     const lines = gunzipSync(await read(stream))
       .toString('utf8')
       .trimEnd()
       .split('\n');
     expect(lines.map((line) => JSON.parse(line))).toEqual([
-      { snapshot: { format: 1, ai_index: 'flights', as_of: '2026-12-08T09:00:00.000Z' } },
+      { snapshot: { ai_index: 'flights', as_of: '2026-12-08T09:00:00.000Z' } },
       { id: 'a', content: 'First' },
       { id: 'b' },
       { end: { items: 2 } },
     ]);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
-  it('breaks off without an end line when a read fails halfway', async () => {
-    const stream = toSnapshotStream('flights', {
-      asOf: '2026-12-08T09:00:00.000Z',
-      items: yielding([{ id: 'a' }], new Error('shard failed')),
-    });
+  it('breaks off without an end line and logs it when a read fails halfway', async () => {
+    const stream = toSnapshotStream(
+      'flights',
+      {
+        asOf: '2026-12-08T09:00:00.000Z',
+        items: yielding([{ id: 'a' }], new Error('shard failed')),
+      },
+      logger
+    );
     await expect(read(stream)).rejects.toThrow('shard failed');
+    expect(logger.error).toHaveBeenCalledWith(
+      'Export of AI index [flights] was cut short: shard failed'
+    );
+  });
+
+  it('does not log an error when the reader goes away before the end', async () => {
+    const stream = toSnapshotStream(
+      'flights',
+      { asOf: '2026-12-08T09:00:00.000Z', items: yielding([{ id: 'a' }]) },
+      logger
+    );
+    const closed = new Promise((resolve) => stream.once('close', resolve));
+    stream.destroy();
+    await closed;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(
+      'Export of AI index [flights] was closed by its reader before the end'
+    );
   });
 });

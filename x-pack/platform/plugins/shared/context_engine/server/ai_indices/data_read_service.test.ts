@@ -249,7 +249,8 @@ describe('AiIndexDataReadService', () => {
 
       const result = await service.export('support', { userId: 'alice' });
 
-      expect(result).toBe(snapshot);
+      expect(result.asOf).toBe(snapshot.asOf);
+      expect((await result.items.next()).done).toBe(true);
       expect(aiIndexService.get).toHaveBeenCalledWith('support', 'marketing');
       expect(probeAiIndicesMock).toHaveBeenCalledWith({
         esClient,
@@ -317,6 +318,28 @@ describe('AiIndexDataReadService', () => {
         expect.objectContaining({
           event: expect.objectContaining({ action: 'ai_index_export', outcome: 'failure' }),
           error: { code: 'Error', message: 'boom' },
+        })
+      );
+    });
+
+    it('audit-logs a read that fails after the first page, after the success', async () => {
+      async function* failingLater(): AiIndexExport['items'] {
+        yield { id: 'a' };
+        throw new Error('shard failed');
+      }
+      aiIndexService.get.mockResolvedValue(aiIndex);
+      exportAiIndexMock.mockResolvedValue({ asOf: snapshot.asOf, items: failingLater() });
+
+      const { items } = await service.export('support');
+      expect((await items.next()).value).toEqual({ id: 'a' });
+      await expect(items.next()).rejects.toThrow('shard failed');
+
+      const outcomes = auditLogger.log.mock.calls.map(([event]) => event?.event?.outcome);
+      expect(outcomes).toEqual(['success', 'failure']);
+      expect(auditLogger.log).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          message: 'Failed attempt to export AI index [id=support]',
+          error: { code: 'Error', message: 'shard failed' },
         })
       );
     });

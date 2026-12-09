@@ -91,7 +91,7 @@ describe('AI index export route', () => {
     }
     const lines = gunzipSync(Buffer.concat(chunks)).toString('utf8').trimEnd().split('\n');
     expect(lines.map((line) => JSON.parse(line))).toEqual([
-      { snapshot: { format: 1, ai_index: 'flights', as_of: '2026-12-08T09:00:00.000Z' } },
+      { snapshot: { ai_index: 'flights', as_of: '2026-12-08T09:00:00.000Z' } },
       { id: 'a', content: 'First' },
       { end: { items: 1 } },
     ]);

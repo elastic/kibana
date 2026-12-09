@@ -110,9 +110,24 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       await this.assertReadable(aiIndex);
       const snapshot = await exportAiIndex({ esClient, spaceId, aiIndex, userId });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id }));
-      return snapshot;
+      return { ...snapshot, items: this.auditingLaterReads(id, snapshot.items) };
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id, error }));
+      throw error;
+    }
+  }
+
+  /** An export is audited once its first page is read. A later page that fails is audited here. */
+  private async *auditingLaterReads(
+    id: string,
+    items: AiIndexExport['items']
+  ): AiIndexExport['items'] {
+    try {
+      yield* items;
+    } catch (error) {
+      this.deps.auditLogger.log(
+        aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id, error })
+      );
       throw error;
     }
   }

@@ -92,6 +92,15 @@ const ITEM_DOCS: Array<Record<string, unknown>> = [
   { id: 'g-alice', title: 'Alice only', user_id: 'alice' },
 ];
 
+/**
+ * Older copies of `b-one-tag` under other `_id`s. A plain index can hold two documents with one
+ * `id`: an export carries the most recently updated one.
+ */
+const DUPLICATE_DOCS: Array<Record<string, unknown>> = [
+  { id: 'b-one-tag', title: 'Route B, older', updated_at: '2026-11-01T10:00:00.000Z' },
+  { id: 'b-one-tag', title: 'Route B, undated' },
+];
+
 const revision = (id: string, timestamp: string, extra: Record<string, unknown> = {}) => ({
   '@timestamp': timestamp,
   id,
@@ -145,7 +154,7 @@ interface ExportedItem {
 }
 
 interface Snapshot {
-  header: { snapshot: { format: number; ai_index: string; as_of: string } };
+  header: { snapshot: { ai_index: string; as_of: string } };
   items: ExportedItem[];
   end: { end: { items: number } };
 }
@@ -215,6 +224,10 @@ apiTest.describe('context engine AI index export API', { tag: tags.stateful.clas
           { index: { _index: ITEMS_INDEX, _id: String(doc.id) } },
           doc,
         ]),
+        ...DUPLICATE_DOCS.flatMap((doc, i) => [
+          { index: { _index: ITEMS_INDEX, _id: `${doc.id}-copy-${i}` } },
+          doc,
+        ]),
         ...REVISION_DOCS.flatMap((doc) => [{ create: { _index: DATA_STREAM } }, doc]),
       ],
     });
@@ -241,12 +254,13 @@ apiTest.describe('context engine AI index export API', { tag: tags.stateful.clas
       );
 
       const { as_of: asOf, ...snapshot } = header.snapshot;
-      expect(snapshot).toStrictEqual({ format: 1, ai_index: ITEMS_AI_INDEX_ID });
+      expect(snapshot).toStrictEqual({ ai_index: ITEMS_AI_INDEX_ID });
       expect(Object.keys(header)).toStrictEqual(['snapshot']);
       // An ISO 8601 timestamp, as Kibana writes one.
       expect(new Date(asOf).toISOString()).toBe(asOf);
 
-      // The deleted, the expired and the other space's Knowledge Indicators are left out.
+      // The deleted, the expired and the other space's Knowledge Indicators are left out, and so
+      // are the older copies of `b-one-tag`.
       expect(items).toStrictEqual([
         {
           id: 'a-full',
@@ -311,7 +325,7 @@ apiTest.describe('context engine AI index export API', { tag: tags.stateful.clas
           aiIndexExportPath(EMPTY_AI_INDEX_ID)
         );
 
-        expect(header.snapshot).toMatchObject({ format: 1, ai_index: EMPTY_AI_INDEX_ID });
+        expect(header.snapshot).toMatchObject({ ai_index: EMPTY_AI_INDEX_ID });
         expect(items).toStrictEqual([]);
         expect(end).toStrictEqual({ end: { items: 0 } });
       });
@@ -322,7 +336,7 @@ apiTest.describe('context engine AI index export API', { tag: tags.stateful.clas
           aiIndexExportPath(MISSING_AI_INDEX_ID)
         );
 
-        expect(header.snapshot).toMatchObject({ format: 1, ai_index: MISSING_AI_INDEX_ID });
+        expect(header.snapshot).toMatchObject({ ai_index: MISSING_AI_INDEX_ID });
         expect(items).toStrictEqual([]);
         expect(end).toStrictEqual({ end: { items: 0 } });
       });
