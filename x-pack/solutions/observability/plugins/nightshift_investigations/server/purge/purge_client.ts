@@ -123,10 +123,7 @@ export const createKnowledgePurgeClient = ({
           index: ALERT_OUTCOME_TRACKING_INDEX,
           query: {
             bool: {
-              filter: [
-                { term: { space_id: spaceId } },
-                { range: { created_at: { gte: since } } },
-              ],
+              filter: [{ term: { space_id: spaceId } }, { range: { created_at: { gte: since } } }],
             },
           },
           refresh: true,

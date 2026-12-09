@@ -77,10 +77,7 @@ export const trackAlertOutcomeStepDefinition = (getServices: () => AlertOutcomeS
         });
         const toolCalls =
           input.tool_calls !== undefined
-            ? withToolResults(
-                input.tool_calls as InvestigationToolCall[],
-                input.tool_results ?? []
-              )
+            ? withToolResults(input.tool_calls as InvestigationToolCall[], input.tool_results ?? [])
             : undefined;
         const output = await withTimeout(
           (signal) =>

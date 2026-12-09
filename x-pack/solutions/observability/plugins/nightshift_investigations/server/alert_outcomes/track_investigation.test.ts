@@ -220,7 +220,9 @@ describe('trackInvestigationAlertOutcome', () => {
     });
     await track();
     const { input } = inferenceClient.output.mock.calls[0][0];
-    expect(input).toContain('id=late-es type=.elasticsearch name="Late ES" host=late.es.example.com');
+    expect(input).toContain(
+      'id=late-es type=.elasticsearch name="Late ES" host=late.es.example.com'
+    );
   });
 
   it('leaves no permanent untrackable record on transient verification errors', async () => {

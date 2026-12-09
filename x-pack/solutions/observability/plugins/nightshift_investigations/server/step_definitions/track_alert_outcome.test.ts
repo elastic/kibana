@@ -15,10 +15,7 @@ import {
 import { NIGHTSHIFT_ASSISTANT_AGENT_ID, NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../common';
 import { readAutomationIdFromAttachments, type AlertOutcomeServices } from '../alert_outcomes/deps';
 import { trackInvestigationAlertOutcome } from '../alert_outcomes/track_investigation';
-import {
-  isAuthorizedTrackOrigin,
-  trackAlertOutcomeStepDefinition,
-} from './track_alert_outcome';
+import { isAuthorizedTrackOrigin, trackAlertOutcomeStepDefinition } from './track_alert_outcome';
 
 jest.mock('../alert_outcomes/track_investigation', () => ({
   trackInvestigationAlertOutcome: jest.fn(),
@@ -281,7 +278,11 @@ describe('readAutomationIdFromAttachments', () => {
     expect(readAutomationIdFromAttachments([])).toBeUndefined();
     expect(
       readAutomationIdFromAttachments([
-        { id: 'investigation_context', type: 'text', versions: [{ data: { content: 'not json' } }] },
+        {
+          id: 'investigation_context',
+          type: 'text',
+          versions: [{ data: { content: 'not json' } }],
+        },
       ])
     ).toBeUndefined();
   });

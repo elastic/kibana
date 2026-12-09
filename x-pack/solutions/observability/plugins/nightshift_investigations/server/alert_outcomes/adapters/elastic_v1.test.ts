@@ -58,9 +58,7 @@ const createContext = ({
     get: get ?? jest.fn().mockResolvedValue({ id: 'remote-es', ...connector }),
     execute:
       execute ??
-      jest
-        .fn()
-        .mockResolvedValue({ status: 'ok', data: { ...responseExtras, hits: { hits } } }),
+      jest.fn().mockResolvedValue({ status: 'ok', data: { ...responseExtras, hits: { hits } } }),
   };
   return { context: { actionsClient } as unknown as AdapterContext, actionsClient };
 };
@@ -296,7 +294,11 @@ describe('elastic v1 alerts adapter', () => {
       const { context } = createContext({
         execute: jest
           .fn()
-          .mockResolvedValue({ status: 'error', message: 'failed', serviceMessage: 'connect ECONNREFUSED' }),
+          .mockResolvedValue({
+            status: 'error',
+            message: 'failed',
+            serviceMessage: 'connect ECONNREFUSED',
+          }),
       });
       await expect(
         elasticV1AlertsAdapter.resolve(proposal(), { postReceivedAt: POST }, context)

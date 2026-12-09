@@ -31,13 +31,11 @@ export type TrackSkipReason = (typeof TRACK_SKIP_REASONS)[number];
 
 export const trackAlertOutcomeStepInputSchema = lazySchema(() =>
   z.object({
-    prompt: investigationRoundInputsSchema.prompt
-      .optional()
-      .describe(
-        i18n.translate('xpack.nightshiftInvestigations.steps.trackAlertOutcome.input.prompt', {
-          defaultMessage: 'The message that started the completed round',
-        })
-      ),
+    prompt: investigationRoundInputsSchema.prompt.optional().describe(
+      i18n.translate('xpack.nightshiftInvestigations.steps.trackAlertOutcome.input.prompt', {
+        defaultMessage: 'The message that started the completed round',
+      })
+    ),
     conversation_id: z
       .string()
       .max(1024)
