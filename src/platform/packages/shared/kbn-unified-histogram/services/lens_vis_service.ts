@@ -65,11 +65,11 @@ import {
   injectESQLQueryIntoLensLayers,
   isPreferredEsqlVisCompatibleWithCurrentQuery,
   TIMESTAMP_COLUMN,
+  ESQL_HISTOGRAM_RESULT_LIMIT,
 } from '../utils/external_vis_context';
 import { enrichLensAttributesWithTablesData } from '../utils/lens_vis_from_table';
 
 const UNIFIED_HISTOGRAM_LAYER_ID = 'unifiedHistogram';
-const ESQL_HISTOGRAM_RESULT_LIMIT = 10000;
 // The unified histogram has little vertical space, so its charts keep the legend on the right.
 const UNIFIED_HISTOGRAM_DEFAULT_LEGEND: XYConfiguration['legend'] = {
   isVisible: true,

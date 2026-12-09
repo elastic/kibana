@@ -38,5 +38,5 @@ export {
 
 export type { UnifiedHistogramState } from './services/state_service';
 
-export { canImportVisContext } from './utils/external_vis_context';
+export { canImportVisContext, ESQL_HISTOGRAM_RESULT_LIMIT } from './utils/external_vis_context';
 export { resolveBreakdownField } from './utils/resolve_breakdown_field';

@@ -113,6 +113,7 @@ export {
   constructCascadeQuery,
   appendFilteringWhereClauseForCascadeLayout,
 } from './utils/cascaded_documents_helpers';
+export { constructCategorizeBucketCountQuery } from './utils/cascaded_documents_helpers/construct_categorize_bucket_count_query';
 export {
   getStatsGroupFieldType,
   getFieldParamDefinition,

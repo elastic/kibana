@@ -10,7 +10,8 @@
 import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { UnifiedHistogramChartProps } from '@kbn/unified-histogram';
-import { sanitazeESQLInput } from '@kbn/esql-utils';
+import { ESQL_HISTOGRAM_RESULT_LIMIT } from '@kbn/unified-histogram';
+import { appendToESQLQuery } from '@kbn/esql-utils';
 import { useScopedServices } from '../../../../components/scoped_services_provider';
 import { useProfileAccessor } from '../../../../context_awareness';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
@@ -29,7 +30,7 @@ const selectedPatternLabel = i18n.translate('discover.histogramComparison.select
   defaultMessage: 'Selected pattern',
 });
 
-/** Connects the profile's table selection to the histogram as an exact count series. */
+/** Connects the profile's table selection to the histogram as a count series. */
 export const useHistogramComparison = (
   context: HistogramComparisonContext
 ): UnifiedHistogramChartProps['comparison'] => {
@@ -51,12 +52,15 @@ export const useHistogramComparison = (
       loadCounts: async ({ fetchParams, timeField, timeColumn, interval, signal }) => {
         const { dataSource, filters, timeRange, esqlVariables, isApproximate, requestAdapter } =
           fetchParams;
+        const esqlApproximation = Boolean(isApproximate);
+        const { esql } = selection.getCountQuery({
+          timeField,
+          timeColumn,
+          interval,
+          isApproximate: esqlApproximation,
+        });
         const response = await fetchEsql({
-          query: {
-            esql: `${selection.documentQuery} | STATS count = COUNT(*) BY ${sanitazeESQLInput(
-              timeColumn
-            )} = BUCKET(${sanitazeESQLInput(timeField)}, ${interval})`,
-          },
+          query: { esql: appendToESQLQuery(esql, `| LIMIT ${ESQL_HISTOGRAM_RESULT_LIMIT}`) },
           filters,
           timeRange,
           esqlSource: dataSource.kind === 'esql' ? dataSource : undefined,
@@ -66,7 +70,7 @@ export const useHistogramComparison = (
           uiSettings,
           scopedProfilesManager,
           esqlVariables,
-          esqlApproximation: Boolean(isApproximate),
+          esqlApproximation,
           inspectorConfig: { title: inspectorTitle, description: selection.label },
         });
         return response.records.map((record) => ({

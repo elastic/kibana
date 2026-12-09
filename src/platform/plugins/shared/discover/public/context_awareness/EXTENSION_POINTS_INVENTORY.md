@@ -107,6 +107,7 @@ owning profile writes registered `Ui` state, and the main view subscribes throug
 `get…` controller. The state is observable, scoped to one tab, and never persisted to the URL or
 saved session. Query or variable changes invalidate a selection. Time and filter changes keep
 the selection, and the histogram recounts it with the request that produced the loaded chart.
+The owning profile supplies the count query for the loaded histogram's bucket interval.
 Discover owns requests, cancellation, and Inspector integration; Unified Histogram applies
 render-only attributes and shows a dismissible badge that clears the selection. New effects should add a specifically named pair rather than a generic
 event bus.

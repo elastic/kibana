@@ -10,8 +10,10 @@
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import {
   constructCascadeQuery,
+  constructCategorizeBucketCountQuery,
   extractCategorizeTokens,
   getESQLStatsQueryMeta,
+  sanitazeESQLInput,
 } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
 import type { RowControlColumn } from '@kbn/discover-utils';
@@ -41,9 +43,8 @@ const stopComparingLabel = i18n.translate('discover.patternsProfile.stopComparin
   defaultMessage: 'Stop comparing with total',
 });
 
-const orderedFilterTooltip = i18n.translate('discover.patternsProfile.compareWithTotalTooltip', {
-  defaultMessage:
-    'Compare this pattern with total document volume. The comparison counts messages that match the pattern’s words in order.',
+const compareWithTotalTooltip = i18n.translate('discover.patternsProfile.compareWithTotalTooltip', {
+  defaultMessage: 'Compare this pattern with total document volume.',
 });
 
 const stopComparingTooltip = i18n.translate(
@@ -94,7 +95,26 @@ const selectionFromState = (
     label: words.length > 0 ? words : state.value,
     column: state.column,
     value: state.value,
-    documentQuery: state.documentQuery,
+    getCountQuery: ({ timeField, timeColumn, interval, isApproximate }) => {
+      if (!isApproximate) {
+        const categorizeQuery = constructCategorizeBucketCountQuery({
+          query: { esql },
+          patternValue: state.value,
+          timeField,
+          timeColumn,
+          interval,
+        });
+        if (categorizeQuery) {
+          return categorizeQuery;
+        }
+      }
+
+      return {
+        esql: `${state.documentQuery} | STATS count = COUNT(*) BY ${sanitazeESQLInput(
+          timeColumn
+        )} = BUCKET(${sanitazeESQLInput(timeField)}, ${interval})`,
+      };
+    },
   };
 };
 
@@ -251,7 +271,7 @@ const CompareWithTotalControl = ({
       iconType={selected ? 'eyeSlash' : 'eye'}
       color={selected ? 'primary' : 'text'}
       label={selected ? stopComparingLabel : compareWithTotalLabel}
-      tooltipContent={selected ? stopComparingTooltip : orderedFilterTooltip}
+      tooltipContent={selected ? stopComparingTooltip : compareWithTotalTooltip}
       onClick={() => {
         publishPatternsHistogramComparison(
           toolkit,
