@@ -59,7 +59,7 @@ import {
 import { formatDuration, toStateColor, toStateLabel } from './format';
 import { onDemandRunsStrings } from './translations';
 import { RunCode } from './run_code';
-import { ModelBadges } from './model_badges';
+import { ModelBadges, SuiteBadges } from './model_badges';
 import { PIPELINE_LABELS, readPipeline, toPipelineSearch, toRunPath } from './pipelines';
 
 const MAIN_REF = { type: 'branch', branch: 'main' } as const;
@@ -112,7 +112,12 @@ export const OnDemandRunsPage: React.FC = () => {
     [suitesData]
   );
 
-  const runs = useMemo(() => data?.runs ?? [], [data]);
+  // The previous page stays shown while the next loads, but not when it's another pipeline's.
+  const runs = useMemo(
+    () => (data?.runs ?? []).filter((run) => run.pipeline === pipeline),
+    [data, pipeline]
+  );
+  const isLoadingRuns = isLoading || isLoadingToken || (isFetching && runs.length === 0);
   // Toasts are for runs people start here, not every scheduled or PR build that finishes.
   useRunFinishedToasts(isOnDemand ? runs : NO_RUNS);
 
@@ -203,21 +208,7 @@ export const OnDemandRunsPage: React.FC = () => {
     {
       field: 'suite_ids',
       name: onDemandRunsStrings.columnSuites,
-      render: (suiteIds: string[]) =>
-        suiteIds.length ? (
-          <EuiFlexGroup gutterSize="xs" wrap responsive={false} css={{ minWidth: 0 }}>
-            {suiteIds.map((suiteId) => (
-              // Long suite ids truncate inside the column; the badge's title shows the full id.
-              <EuiFlexItem grow={false} key={suiteId} css={{ minWidth: 0, maxWidth: '100%' }}>
-                <EuiBadge color="hollow" title={suiteId} css={{ maxWidth: '100%' }}>
-                  {suiteId}
-                </EuiBadge>
-              </EuiFlexItem>
-            ))}
-          </EuiFlexGroup>
-        ) : (
-          '-'
-        ),
+      render: (suiteIds: string[]) => <SuiteBadges suiteIds={suiteIds} />,
     },
     {
       field: 'model_groups',
@@ -357,19 +348,23 @@ export const OnDemandRunsPage: React.FC = () => {
             },
             style: { cursor: 'pointer' },
           })}
-          loading={isLoading || isLoadingToken}
+          loading={isLoadingRuns}
           noItemsMessage={
-            <EuiEmptyPrompt
-              titleSize="xs"
-              title={<h3>{onDemandRunsStrings.getEmptyTitle(PIPELINE_LABELS[pipeline])}</h3>}
-              body={
-                <p>
-                  {isOnDemand
-                    ? onDemandRunsStrings.emptyBody
-                    : onDemandRunsStrings.emptyBodyReadOnly}
-                </p>
-              }
-            />
+            isLoadingRuns ? (
+              onDemandRunsStrings.loadingRuns
+            ) : (
+              <EuiEmptyPrompt
+                titleSize="xs"
+                title={<h3>{onDemandRunsStrings.getEmptyTitle(PIPELINE_LABELS[pipeline])}</h3>}
+                body={
+                  <p>
+                    {isOnDemand
+                      ? onDemandRunsStrings.emptyBody
+                      : onDemandRunsStrings.emptyBodyReadOnly}
+                  </p>
+                }
+              />
+            )
           }
           data-test-subj="evalsOnDemandRunsTable"
         />

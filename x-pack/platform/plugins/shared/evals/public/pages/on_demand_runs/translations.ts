@@ -101,6 +101,9 @@ export const onDemandRunsStrings = {
       defaultMessage: 'No {pipeline} runs found',
       values: { pipeline },
     }),
+  loadingRuns: i18n.translate('xpack.evals.onDemandRuns.loadingRuns', {
+    defaultMessage: 'Loading runs…',
+  }),
   emptyBody: i18n.translate('xpack.evals.onDemandRuns.emptyBody', {
     defaultMessage: 'Change the filters, or start a run.',
   }),
