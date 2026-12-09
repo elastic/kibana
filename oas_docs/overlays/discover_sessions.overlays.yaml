@@ -117,3 +117,7 @@ actions:
         description: Discover documentation
         url: https://www.elastic.co/docs/explore-analyze/discover
       x-displayName: Discover sessions
+  # Exemplars stay behind observability.metricsExemplarsEnabled, so the public spec does not document the setting.
+  - target: '$..properties.show_exemplars'
+    description: Hide the experimental exemplars setting
+    remove: true
