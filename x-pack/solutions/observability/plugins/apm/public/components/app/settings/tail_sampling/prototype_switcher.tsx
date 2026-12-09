@@ -23,6 +23,7 @@ import {
   EuiSpacer,
   EuiTab,
   EuiTabs,
+  EuiSwitch,
   EuiText,
   EuiToolTip,
   useEuiTheme,
@@ -34,11 +35,13 @@ import React, { useCallback, useState } from 'react';
  * Prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.09';
+export const PROTOTYPE_VERSION = '1.10';
 
 export type SamplingScenario = 'empty' | 'policies' | 'active';
 
 export type SamplingVariant = 'current' | 'editMode' | 'toggleUpfront' | 'footerOnChange';
+
+export type MonitoringLayout = 'showMore' | 'tabs';
 
 const SCENARIOS: ReadonlyArray<{
   id: SamplingScenario;
@@ -152,6 +155,12 @@ const PROTOTYPE_CHANGELOG: ReadonlyArray<{
   details?: string;
 }> = [
   {
+    date: '2026-12-09',
+    summary: 'Manage policies with the AI Agent, and add monitoring. Bump to v1.10.',
+    details:
+      'Use AI shows Manage policies with AI next to the page title. That button and the global AI Agent button can both read the policies on the page and write a new set back. Monitoring can stay under Current impact, behind Show more, or move to a Monitoring tab with counts, decisions over time, matches per policy, and sampler health. The page opens on Footer on change, Show more, and Use AI. Header actions sit together on the right.',
+  },
+  {
     date: '2026-12-08',
     summary: 'Add a Footer on change variant, and an enable switch on each policy. Bump to v1.09.',
     details:
@@ -225,8 +234,45 @@ function isSamplingScenario(id: string): id is SamplingScenario {
   return id === 'empty' || id === 'policies' || id === 'active';
 }
 
+const MONITORING_LAYOUTS: ReadonlyArray<{
+  id: MonitoringLayout;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'showMore',
+    label: i18n.translate('xpack.apm.settings.tailBasedSampling.prototype.monitoring.showMore', {
+      defaultMessage: 'Show more',
+    }),
+    description: i18n.translate(
+      'xpack.apm.settings.tailBasedSampling.prototype.monitoring.showMoreDescription',
+      {
+        defaultMessage:
+          'Current impact stays as it is. Show more opens matches per policy and sampler health.',
+      }
+    ),
+  },
+  {
+    id: 'tabs',
+    label: i18n.translate('xpack.apm.settings.tailBasedSampling.prototype.monitoring.tabs', {
+      defaultMessage: 'Tabs',
+    }),
+    description: i18n.translate(
+      'xpack.apm.settings.tailBasedSampling.prototype.monitoring.tabsDescription',
+      {
+        defaultMessage:
+          'Policies keeps a short current impact. Monitoring is the full view, with the time range, the counts, and sampler health.',
+      }
+    ),
+  },
+];
+
 function isSamplingVariant(id: string): id is SamplingVariant {
   return id === 'current' || id === 'editMode' || id === 'toggleUpfront' || id === 'footerOnChange';
+}
+
+function isMonitoringLayout(id: string): id is MonitoringLayout {
+  return id === 'showMore' || id === 'tabs';
 }
 
 const formatChangelogDate = (isoDate: string): string => {
@@ -313,12 +359,20 @@ export function PrototypeSwitcher({
   onScenarioChange,
   variant,
   onVariantChange,
+  monitoringLayout,
+  onMonitoringLayoutChange,
+  aiEnabled,
+  onAiEnabledChange,
   aboveFooter = false,
 }: {
   scenario: SamplingScenario;
   onScenarioChange: (scenario: SamplingScenario) => void;
   variant: SamplingVariant;
   onVariantChange: (variant: SamplingVariant) => void;
+  monitoringLayout: MonitoringLayout;
+  onMonitoringLayoutChange: (layout: MonitoringLayout) => void;
+  aiEnabled: boolean;
+  onAiEnabledChange: (enabled: boolean) => void;
   aboveFooter?: boolean;
 }) {
   const { euiTheme } = useEuiTheme();
@@ -326,7 +380,12 @@ export function PrototypeSwitcher({
   const [selectedTab, setSelectedTab] = useState<PopoverTabId>('settings');
   const activeScenario = SCENARIOS.find((item) => item.id === scenario);
   const activeVariant = VARIANTS.find((item) => item.id === variant);
-  const hasNonDefault = scenario !== 'empty' || variant !== 'footerOnChange';
+  const activeMonitoring = MONITORING_LAYOUTS.find((item) => item.id === monitoringLayout);
+  const hasNonDefault =
+    scenario !== 'empty' ||
+    variant !== 'footerOnChange' ||
+    monitoringLayout !== 'showMore' ||
+    !aiEnabled;
 
   const toggle = useCallback(() => setIsOpen((prev) => !prev), []);
   const close = useCallback(() => setIsOpen(false), []);
@@ -473,6 +532,48 @@ export function PrototypeSwitcher({
                 <EuiFlexItem grow={false}>
                   <EuiFormRow
                     label={i18n.translate(
+                      'xpack.apm.settings.tailBasedSampling.prototype.monitoringLabel',
+                      { defaultMessage: 'Monitoring' }
+                    )}
+                    fullWidth
+                  >
+                    <>
+                      <EuiButtonGroup
+                        legend={i18n.translate(
+                          'xpack.apm.settings.tailBasedSampling.prototype.monitoringLabel',
+                          { defaultMessage: 'Monitoring' }
+                        )}
+                        options={MONITORING_LAYOUTS.map((item) => ({
+                          id: item.id,
+                          label: item.label,
+                        }))}
+                        idSelected={monitoringLayout}
+                        onChange={(id) => {
+                          if (isMonitoringLayout(id)) {
+                            onMonitoringLayoutChange(id);
+                          }
+                        }}
+                        buttonSize="compressed"
+                        isFullWidth
+                        data-test-subj="apmTailSamplingPrototypeMonitoring"
+                      />
+                      {activeMonitoring ? (
+                        <EuiText
+                          size="xs"
+                          color="subdued"
+                          css={css`
+                            margin-top: 4px;
+                          `}
+                        >
+                          <p>{activeMonitoring.description}</p>
+                        </EuiText>
+                      ) : null}
+                    </>
+                  </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiFormRow
+                    label={i18n.translate(
                       'xpack.apm.settings.tailBasedSampling.prototype.scenarioLabel',
                       { defaultMessage: 'Scenario' }
                     )}
@@ -508,6 +609,34 @@ export function PrototypeSwitcher({
                       ) : null}
                     </>
                   </EuiFormRow>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiSwitch
+                    label={i18n.translate(
+                      'xpack.apm.settings.tailBasedSampling.prototype.enableAi',
+                      { defaultMessage: 'Use AI' }
+                    )}
+                    checked={aiEnabled}
+                    onChange={(event) => onAiEnabledChange(event.target.checked)}
+                    data-test-subj="apmTailSamplingPrototypeAiToggle"
+                  />
+                  <EuiText
+                    size="xs"
+                    color="subdued"
+                    css={css`
+                      margin-top: 4px;
+                    `}
+                  >
+                    <p>
+                      {i18n.translate(
+                        'xpack.apm.settings.tailBasedSampling.prototype.enableAiHelp',
+                        {
+                          defaultMessage:
+                            'Shows Manage policies with AI next to the page title. The page button and the global AI Agent button can both change these policies.',
+                        }
+                      )}
+                    </p>
+                  </EuiText>
                 </EuiFlexItem>
                 <EuiFlexItem grow={false}>
                   <EuiHorizontalRule margin="s" />
