@@ -81,6 +81,9 @@ consts:
   enable_action: system-alertzero-action-enable-rule
   install_action: system-alertzero-action-install-prebuilt-rule
   author_name: "Rule Coverage worker"
+  # How long each page of pending proposals is the one checked. Matches the hourly
+  # schedule, so consecutive sweeps walk through every page.
+  proposal_page_seconds: 3600
 steps:
   # Pre-checks: the sweep checks its dependencies before anything else, so a missing one
   # starts no review, opens no investigation and calls no model.
@@ -153,6 +156,32 @@ steps:
   # nobody is asked to approve a change that can't be applied as proposed. The actions
   # run the same checks at approval, because an analyst can approve between sweeps.
   # A failure here expires nothing and never stops the sweep.
+  - name: count_pending_proposals
+    type: kibana.request
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/proposals"
+      headers:
+        elastic-api-version: "1"
+      query:
+        status: pending
+        origin: alertzero
+        category: configure
+        includeActionMetadata: "false"
+        size: 1
+    on-failure:
+      continue: true
+
+  # The list returns at most 100 and cannot filter by action, so a fixed first page
+  # would hide every proposal behind it. Each sweep reads the page for the current
+  # period instead, and every pending proposal is checked within one pass of pages.
+  - name: resolve_proposal_page
+    type: data.set
+    with:
+      from: >-
+        {%- assign pages = steps.count_pending_proposals.output.total | default: 0 | plus: 99 | divided_by: 100 | floor | at_least: 1 -%}
+        {{- 'now' | date: '%s' | divided_by: consts.proposal_page_seconds | floor | modulo: pages | times: 100 -}}
+
   - name: list_pending_coverage_proposals
     type: kibana.request
     with:
@@ -164,7 +193,9 @@ steps:
         status: pending
         origin: alertzero
         category: configure
+        includeActionMetadata: "false"
         size: 100
+        from: "{{ steps.resolve_proposal_page.output.from | default: 0 }}"
     on-failure:
       continue: true
 

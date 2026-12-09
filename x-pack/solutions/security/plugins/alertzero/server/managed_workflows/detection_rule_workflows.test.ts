@@ -2653,7 +2653,7 @@ describe('detection rule workflows', () => {
           'report_worker_blocked',
           'fail_context_engine_unavailable',
           'fail_alertzero_unavailable',
-          'list_pending_coverage_proposals',
+          'count_pending_proposals',
         ]);
       });
 
@@ -2719,8 +2719,44 @@ describe('detection rule workflows', () => {
           }
         });
 
+        describe('page of pending proposals', () => {
+          afterEach(() => jest.useRealTimers());
+
+          const pageAt = async (total: unknown, hours: number) => {
+            jest.useFakeTimers({ now: hours * 3_600_000 + 1_234 });
+            const rendered = await createWorkflowLiquidEngine().parseAndRender(
+              String(withOf('resolve_proposal_page').from),
+              { consts, steps: { count_pending_proposals: total } }
+            );
+            return rendered.trim();
+          };
+
+          // Each hourly sweep reads the next page, so a page full of proposals that still
+          // apply cannot hide the stale ones behind it.
+          it.each([
+            ['no pending proposals', { output: { total: 0 } }, 7, '0'],
+            ['one page', { output: { total: 100 } }, 7, '0'],
+            ['three pages, hour 4', { output: { total: 250 } }, 4, '100'],
+            ['three pages, hour 5', { output: { total: 250 } }, 5, '200'],
+            ['three pages, hour 6', { output: { total: 250 } }, 6, '0'],
+            ['a failed count', { error: { message: 'HTTP 500' } }, 5, '0'],
+          ])('reads the right page for %s', async (_, total, hours, expected) => {
+            expect(await pageAt(total, hours)).toBe(expected);
+          });
+
+          it('lists the page it resolved, as many as one lookup can match', () => {
+            const query = withOf('list_pending_coverage_proposals').query as Record<string, unknown>;
+
+            expect(consts.proposal_page_seconds).toBe(3600);
+            expect(query.from).toBe('{{ steps.resolve_proposal_page.output.from | default: 0 }}');
+            expect(query.size).toBe(100);
+            expect(String(withOf('resolve_proposal_page').from)).toContain('divided_by: 100');
+          });
+        });
+
         it('never stops the sweep', () => {
           const names = [
+            'count_pending_proposals',
             'list_pending_coverage_proposals',
             'find_enable_rules',
             'find_installed_rules',
