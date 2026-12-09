@@ -263,15 +263,29 @@ describe('destination list actions', () => {
   });
 
   it('createDestinationList returns the existing list with the same name', async () => {
-    mockClient.get.mockResolvedValueOnce(page([{ id: 5, name: 'SOAR-test-1' }], 1));
+    mockClient.get.mockResolvedValueOnce(
+      page([{ id: 5, name: 'SOAR-test-1', access: 'block' }], 1)
+    );
     const result = await run('createDestinationList', { name: 'soar-test-1', access: 'block' });
     expect(mockClient.post).not.toHaveBeenCalled();
     // Same keys as the create branch, so a caller reads one shape.
     expect(result).toEqual({
       alreadyExists: true,
       status: null,
-      data: { id: 5, name: 'SOAR-test-1' },
+      data: { id: 5, name: 'SOAR-test-1', access: 'block' },
     });
+  });
+
+  it('createDestinationList fails and creates nothing when the list with that name has another access type', async () => {
+    mockClient.get.mockResolvedValueOnce(
+      page([{ id: 5, name: 'SOAR-test-1', access: 'allow' }], 1)
+    );
+    await expect(
+      run('createDestinationList', { name: 'soar-test-1', access: 'block' })
+    ).rejects.toThrow(
+      'createDestinationList: a destination list named "SOAR-test-1" already exists with access "allow", not "block"; use another name'
+    );
+    expect(mockClient.post).not.toHaveBeenCalled();
   });
 
   it('createDestinationList fails with the lookup error and creates nothing when the name lookup fails', async () => {

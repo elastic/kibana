@@ -176,7 +176,13 @@ export const policyActions: ConnectorSpec['actions'] = {
     handler: async (ctx, input: CreateDestinationListInput) => {
       const { matches } = await findListsByName(ctx, input.name, true);
       if (matches.length > 0) {
-        return { alreadyExists: true, status: null, data: matches[0] };
+        const existing = matches[0];
+        if (typeof existing.access === 'string' && existing.access !== input.access) {
+          throw new Error(
+            `createDestinationList: a destination list named "${existing.name}" already exists with access "${existing.access}", not "${input.access}"; use another name`
+          );
+        }
+        return { alreadyExists: true, status: null, data: existing };
       }
       const { data } = await ctx.client.post(apiUrl(ctx, DESTINATION_LISTS_PATH), {
         name: input.name,

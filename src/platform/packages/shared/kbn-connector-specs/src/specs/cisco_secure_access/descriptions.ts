@@ -20,7 +20,7 @@ export const ACTION_DESCRIPTIONS = {
   removeDestination:
     'Remove destinations from a destination list. Give destinations (the values; the connector finds their entry ids by reading the list) or destinationIds (from listDestinations). Returns removedIds and, for values not on the list, notFound; fails when none of the values is on the list. On a list with more than 10,000 entries, pass destinationIds instead. Undo with addDestination.',
   createDestinationList:
-    'Create an empty destination list with a name and an access type. When a list with that name exists, returns it with alreadyExists true instead of creating a second one. When there are more than 10,000 destination lists, a list with the same name beyond the first 10,000 is not detected as already existing. A new list has no effect until an access rule references it. Returns the list id for addDestination.',
+    'Create an empty destination list with a name and an access type. When a list with that name and access type exists, returns it with alreadyExists true instead of creating a second one; a list with that name and another access type fails the action. When there are more than 10,000 destination lists, a list with the same name beyond the first 10,000 is not detected as already existing. A new list has no effect until an access rule references it. Returns the list id for addDestination.',
   deleteDestinationList:
     'Delete a destination list and all its entries. It cannot be undone. Returns destinationListId and the Secure Access status.',
   disconnectVpnUser:
