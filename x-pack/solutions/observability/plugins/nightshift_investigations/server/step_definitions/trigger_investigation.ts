@@ -120,12 +120,18 @@ const resolveAlertWithContext = async ({
   getAlertsClient: GetAlertsClient;
   getEpisodeLookup: GetEpisodeLookup;
   logger: Pick<Logger, 'warn'>;
-}): Promise<InvestigationAlertSnapshot | undefined> => {
+}): Promise<{ index: number; alert: InvestigationAlertSnapshot } | undefined> => {
   if (!alertContextProviders || !Array.isArray(suppliedAlerts)) return undefined;
-  const supplied = alertSnapshotSchema.safeParse(suppliedAlerts[0]);
-  if (!supplied.success || !alertContextProviders.has(supplied.data.rule_type_id)) {
-    return undefined;
-  }
+  // The subject alert may sit at any position of the supplied alerts.
+  const index = suppliedAlerts.findIndex((alert) => {
+    const supplied = alertSnapshotSchema.safeParse(alert);
+    return (
+      supplied.success &&
+      supplied.data.id === subjectId &&
+      alertContextProviders.has(supplied.data.rule_type_id)
+    );
+  });
+  if (index === -1) return undefined;
   try {
     const [resolved] = await resolveAlerts({
       subjectId,
@@ -135,7 +141,9 @@ const resolveAlertWithContext = async ({
       getEpisodeLookup,
       enrich: (snapshot, alert) => alertContextProviders.enrich({ snapshot, alert, spaceId }),
     });
-    return resolved?.alert_version !== 'v2' && resolved?.rule_type_context ? resolved : undefined;
+    return resolved?.alert_version !== 'v2' && resolved?.rule_type_context
+      ? { index, alert: resolved }
+      : undefined;
   } catch (error) {
     logger.warn(
       `Could not add the rule type context to alert ${subjectId}: ${
@@ -264,7 +272,8 @@ export const triggerInvestigationStepDefinition = (
               logger: context.logger,
             })
           : undefined;
-      const alerts = fetchedAlerts ?? (enrichedSuppliedAlert ? [enrichedSuppliedAlert] : undefined);
+      const alerts =
+        fetchedAlerts ?? (enrichedSuppliedAlert ? [enrichedSuppliedAlert.alert] : undefined);
       const significantEventData = alerts?.flatMap((snapshot) =>
         snapshot.alert_version === 'v2' &&
         snapshot.source === SIGNIFICANT_EVENTS_ALERT_SOURCE &&
@@ -295,14 +304,13 @@ export const triggerInvestigationStepDefinition = (
           logger: context.logger,
         });
       const buildStartContext = () => {
-        if (enrichedSuppliedAlert) {
-          // Only the first supplied alert is enriched; the rest of the supplied context is kept.
+        if (enrichedSuppliedAlert && Array.isArray(inputAlerts)) {
+          // Only the subject alert is enriched; the rest of the supplied context is kept.
           return {
             ...input.context,
-            alerts: [
-              enrichedSuppliedAlert,
-              ...(Array.isArray(inputAlerts) ? inputAlerts.slice(1) : []),
-            ],
+            alerts: inputAlerts.map((alert, index) =>
+              index === enrichedSuppliedAlert.index ? enrichedSuppliedAlert.alert : alert
+            ),
           };
         }
         if (!alerts) return input.context;
