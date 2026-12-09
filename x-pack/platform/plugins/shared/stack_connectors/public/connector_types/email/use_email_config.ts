@@ -10,8 +10,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { HttpSetup, IToasts } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { AdditionalEmailServices } from '../../../common';
-import type { EmailConfig } from '../types';
 import { getServiceConfig } from './api';
+import type { EmailServiceConfig } from './api';
 
 interface Props {
   http: HttpSetup;
@@ -22,13 +22,13 @@ interface UseEmailConfigReturnValue {
   isLoading: boolean;
   getEmailServiceConfig: (
     service: string
-  ) => Promise<Partial<Pick<EmailConfig, 'host' | 'port' | 'secure'>> | undefined>;
+  ) => Promise<EmailServiceConfig | undefined>;
 }
 
 const getConfig = (
   service: string,
-  config: Partial<Pick<EmailConfig, 'host' | 'port' | 'secure'>>
-): Pick<EmailConfig, 'host' | 'port' | 'secure'> | undefined => {
+  config: EmailServiceConfig
+): EmailServiceConfig | undefined => {
   if (service) {
     if (service === AdditionalEmailServices.EXCHANGE) {
       return;
@@ -38,6 +38,7 @@ const getConfig = (
       host: config?.host ? config.host : '',
       port: config?.port ? config.port : 0,
       secure: null != config?.secure ? config.secure : false,
+      ...(config?.isAwsSesOverride ? { isAwsSesOverride: true } : {}),
     };
   }
 };

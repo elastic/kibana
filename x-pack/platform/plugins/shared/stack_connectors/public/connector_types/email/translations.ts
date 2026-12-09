@@ -77,6 +77,14 @@ export const SECURE_LABEL = i18n.translate(
   }
 );
 
+export const SES_OVERRIDE_HELP = i18n.translate(
+  'xpack.stackConnectors.components.email.sesOverrideHelpText',
+  {
+    defaultMessage:
+      'The Amazon SES endpoint is set in the Kibana configuration, so the host, port, and secure settings cannot be changed here.',
+  }
+);
+
 export const HAS_AUTH_LABEL = i18n.translate(
   'xpack.stackConnectors.components.email.hasAuthSwitchLabel',
   {
