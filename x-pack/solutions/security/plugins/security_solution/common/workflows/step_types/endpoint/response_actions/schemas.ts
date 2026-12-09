@@ -7,14 +7,14 @@
 
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 import { DurationSchema, isValidDuration, parseDuration } from '@kbn/workflows';
-import { MAX_COMMENT_LENGTH } from '../../../constants';
+import { MAX_COMMENT_LENGTH } from '../../../../constants';
 import {
   RESPONSE_ACTION_AGENT_TYPE,
   RESPONSE_ACTION_ALERT_IDS_MAX_SIZE,
   RESPONSE_ACTION_CASE_IDS_MAX_SIZE,
   RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
   RESPONSE_ACTION_ID_MAX_LENGTH,
-} from '../../../endpoint/service/response_actions/constants';
+} from '../../../../endpoint/service/response_actions/constants';
 import type { ResponseActionStepKind } from './constants';
 import {
   RESPONSE_ACTION_STEP_ENDPOINT_STATUSES,

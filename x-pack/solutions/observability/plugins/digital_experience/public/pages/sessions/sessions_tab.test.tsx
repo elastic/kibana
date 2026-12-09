@@ -126,6 +126,7 @@ const listResponse = (overrides: Partial<SessionListResponse> = {}): SessionList
     sessionsWithFailedRequests: 2,
     sessionsWithFrustration: 3,
     sessionsWithReplay: 5,
+    sessionsWithoutUser: 6,
     webVitals: emptyWebVitals(),
   },
   ...overrides,
@@ -670,6 +671,26 @@ describe('SessionsTab', () => {
 
     fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
     expect(searchParams(history)).toEqual({ rangeFrom: 'now-15m', rangeTo: 'now', source: 'otel' });
+  });
+
+  it('filters to the sessions without a user and clears it with the other filters', async () => {
+    respondWith();
+    const history = renderTab({ search: '&page=3' });
+
+    fireEvent.click(await screen.findByTestId('digitalExperienceSessionsWithoutUserFilter'));
+    expect(searchParams(history).withoutUser).toBe('true');
+    expect(screen.getByTestId('digitalExperienceSessionsWithoutUserFilter')).toHaveTextContent(
+      'Anonymous6'
+    );
+    expect(searchParams(history).page).toBeUndefined();
+    await waitFor(() =>
+      expect(listRequests()[listRequests().length - 1].params.query).toEqual(
+        expect.objectContaining({ withoutUser: 'true' })
+      )
+    );
+
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsClearFilters'));
+    expect(searchParams(history).withoutUser).toBeUndefined();
   });
 
   it('shows the element and page a link filters by, and removes each from the URL', async () => {

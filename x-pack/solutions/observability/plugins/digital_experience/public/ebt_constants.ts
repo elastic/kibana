@@ -236,6 +236,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   REPLAY_FILTER: 'sessionsReplayFilter',
   PLAY_REPLAY_BUTTON: 'sessionsPlayReplayButton',
   RAIL_PLAY_REPLAY_BUTTON: 'sessionsRailPlayReplayButton',
+  WITHOUT_USER_FILTER: 'sessionsWithoutUserFilter',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',

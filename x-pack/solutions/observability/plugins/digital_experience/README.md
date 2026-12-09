@@ -1455,7 +1455,7 @@ logged and answer 500 without Elasticsearch details:
   setting them up (`setUpBlocker`), and whether the user manages them in all spaces (`canManage`),
   with the same for the mobile task under `mobile`.
 - `GET /internal/digital_experience/applications/{serviceName}/sessions`: search, facets (browser,
-  OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests` and
+  OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests`, `withoutUser` (sessions with no user) and
   `minDurationMs` / `maxDurationMs` filters, sorting, pagination, KPIs, and how many days sessions
   are kept (`retentionDays`). Facets count their values without their own selection; the other
   filters narrow every count.

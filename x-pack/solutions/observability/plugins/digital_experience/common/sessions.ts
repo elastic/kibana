@@ -81,6 +81,13 @@ export const SESSIONS_MAX_CONCURRENCY = 4;
 /** Events this recent are left for the next run, as they may still be arriving. */
 export const SESSIONS_SYNC_DELAY_SECONDS = 60;
 /** Sessions are built from, and kept for, this many days of events. */
+/**
+ * Searching for exactly this term also lists the sessions without a user, which the table labels
+ * "Anonymous". The label is translated; the term is not, so the search behaves the same in every
+ * locale.
+ */
+export const ANONYMOUS_SEARCH_TERM = 'anonymous';
+
 export const SESSIONS_LOOKBACK_DAYS = 30;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -465,6 +472,7 @@ export interface SessionListKpis {
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
   sessionsWithReplay: number;
+  sessionsWithoutUser: number;
   webVitals: SessionWebVitals;
 }
 
