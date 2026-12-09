@@ -134,9 +134,15 @@ export class RoundingScheduleStore {
     if (roundingSchedule !== undefined) {
       const target = toDatedSliIndexRounding(requested, automaticRounding ?? 'M');
       const converged = convergeRoundingSchedule(roundingSchedule, target, now);
-      return converged === roundingSchedule
-        ? undefined
-        : { ...internal, roundingSchedule: [...converged] };
+      if (converged === roundingSchedule) {
+        if (roundingSchedule[roundingSchedule.length - 1].rounding !== target) {
+          this.logger.warn(
+            `Cannot apply the SLI index rounding [${target}]: the rounding schedule is full`
+          );
+        }
+        return undefined;
+      }
+      return { ...internal, roundingSchedule: [...converged] };
     }
 
     const { hasDatedIndices, docsPerDay } = await measure();

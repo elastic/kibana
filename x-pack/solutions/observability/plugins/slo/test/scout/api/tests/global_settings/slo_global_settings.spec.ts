@@ -5,9 +5,18 @@
  * 2.0.
  */
 
+import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import { GLOBAL_SETTINGS_PATH, apiTest, mergeSloApiHeaders, pollUntilTrue } from '../../fixtures';
+
+interface RoundingSegment {
+  from: string | null;
+  rounding: string;
+}
+
+// The schedule is converged by a background task: waiting for it can take a few polls, twice per test.
+const SCHEDULE_TEST_TIMEOUT_MS = 240_000;
 
 // Settings are read from another space to show that they apply to the whole deployment.
 const OTHER_SPACE_ID = 'slo-global-settings-other-space';
@@ -33,6 +42,34 @@ apiTest.describe(
       original = { enabled, periodDays };
       originalRounding = { rounding: response.body.sliIndexRounding.rounding };
     });
+
+    // The resources reconcile task creates and converges the schedule in the background.
+    const waitForSchedule = async (
+      apiClient: ApiClientFixture,
+      onPending?: () => Promise<unknown>
+    ): Promise<RoundingSegment[]> => {
+      let segments: RoundingSegment[] = [];
+      await pollUntilTrue(
+        async () => {
+          const response = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+            headers,
+            responseType: 'json',
+          });
+          const { rounding, source, schedule } = response.body.sliIndexRounding;
+          const converged =
+            schedule !== null &&
+            (source === 'default' || schedule[schedule.length - 1].rounding === rounding);
+          if (converged) {
+            segments = schedule;
+          } else {
+            await onPending?.();
+          }
+          return converged;
+        },
+        { timeoutMs: 90_000, intervalMs: 2_000, label: 'Wait for the SLI index rounding schedule' }
+      );
+      return segments;
+    };
 
     // The API cannot delete the settings: restore the values found, saved even if they were the defaults.
     apiTest.afterAll(async ({ apiClient, kbnClient }) => {
@@ -102,11 +139,9 @@ apiTest.describe(
     );
 
     apiTest('GET returns the SLI index rounding schedule', async ({ apiClient }) => {
-      const response = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
+      apiTest.setTimeout(SCHEDULE_TEST_TIMEOUT_MS);
+      const schedule = await waitForSchedule(apiClient);
 
-      expect(response).toHaveStatusCode(200);
-      const { schedule } = response.body.sliIndexRounding;
-      expect(Array.isArray(schedule)).toBe(true);
       expect(schedule[0].from).toBeNull();
       for (const { rounding } of schedule) {
         expect(['legacy', 'monthly', 'weekly', 'daily']).toContain(rounding);
@@ -116,36 +151,28 @@ apiTest.describe(
     apiTest(
       'PUT of another SLI index rounding schedules it from a later UTC day',
       async ({ apiClient }) => {
-        apiTest.setTimeout(120_000);
-        const before = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
-        const segments: Array<{ from: string | null; rounding: string }> =
-          before.body.sliIndexRounding.schedule;
+        apiTest.setTimeout(SCHEDULE_TEST_TIMEOUT_MS);
+        const segments = await waitForSchedule(apiClient);
         // Neither the last segment nor, when it is pending, the segment in effect before it
         const excluded = segments.slice(-2).map(({ rounding }) => rounding);
         const target = ['monthly', 'weekly', 'daily'].find(
           (rounding) => !excluded.includes(rounding)
         );
+        const put = () =>
+          apiClient.put(GLOBAL_SETTINGS_PATH, {
+            headers,
+            body: { sliIndexRounding: { rounding: target } },
+            responseType: 'json',
+          });
 
-        const updateResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
-          headers,
-          body: { sliIndexRounding: { rounding: target } },
-          responseType: 'json',
-        });
+        const updateResponse = await put();
         expect(updateResponse).toHaveStatusCode(200);
 
-        await pollUntilTrue(
-          async () => {
-            const response = await apiClient.get(GLOBAL_SETTINGS_PATH, {
-              headers,
-              responseType: 'json',
-            });
-            const schedule: Array<{ from: string | null; rounding: string }> =
-              response.body.sliIndexRounding.schedule;
-            const { from, rounding } = schedule[schedule.length - 1];
-            return rounding === target && from !== null && Date.parse(from) > Date.now();
-          },
-          { timeoutMs: 90_000, intervalMs: 2_000, label: 'Wait for the scheduled rounding' }
-        );
+        // A run already in progress ignores the request to run soon: ask again until the schedule follows.
+        const schedule = await waitForSchedule(apiClient, put);
+        const { from, rounding } = schedule[schedule.length - 1];
+        expect(rounding).toBe(target);
+        expect(from !== null && Date.parse(from) > Date.now()).toBe(true);
       }
     );
 

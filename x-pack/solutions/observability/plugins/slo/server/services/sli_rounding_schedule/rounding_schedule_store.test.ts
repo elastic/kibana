@@ -129,6 +129,23 @@ describe('RoundingScheduleStore', () => {
       expect(soClient.create).not.toHaveBeenCalled();
     });
 
+    it('warns and does not write when the schedule is full', async () => {
+      const roundingSchedule = Array.from({ length: 100 }, (_, index) => ({
+        from: index === 0 ? null : new Date(Date.UTC(2026, 0, index)).toISOString(),
+        rounding: index % 2 === 0 ? 'M' : 'w',
+      }));
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject(
+          { sliIndexRounding: { rounding: 'daily' }, internal: { roundingSchedule } },
+          'v1'
+        )
+      );
+
+      await expect(ensure()).resolves.toEqual(roundingSchedule);
+      expect(soClient.update).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('schedule is full'));
+    });
+
     it('converges the schedule toward a changed rounding from the next UTC day', async () => {
       soClient.get.mockResolvedValueOnce(
         aSavedObject(

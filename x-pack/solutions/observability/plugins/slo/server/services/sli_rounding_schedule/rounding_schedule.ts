@@ -6,6 +6,7 @@
  */
 
 import type { DatedSliIndexRounding } from '../../../common/constants';
+import { MAX_ROUNDING_SCHEDULE_SEGMENTS } from '../../../common/constants';
 import type { SliIndexRounding } from '../../domain/models';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -73,7 +74,8 @@ export const createRoundingSchedule = ({
 
 /**
  * Returns the schedule applying the target rounding from the next UTC day. A segment not in effect yet is
- * changed in place, keeping its start, or dropped when the target is the rounding in effect.
+ * changed in place, keeping its start, or dropped when the target is the rounding in effect. A full
+ * schedule is returned unchanged: the saved object cannot hold another segment.
  */
 export const convergeRoundingSchedule = (
   schedule: RoundingSchedule,
@@ -92,7 +94,9 @@ export const convergeRoundingSchedule = (
       : [...inEffect, { from: last.from, rounding: target }];
   }
 
-  return [...schedule, { from: startOfNextUtcDay(now), rounding: target }];
+  return schedule.length >= MAX_ROUNDING_SCHEDULE_SEGMENTS
+    ? schedule
+    : [...schedule, { from: startOfNextUtcDay(now), rounding: target }];
 };
 
 /** Tells whether only the first segment has a null start and may be `legacy`, and the starts increase. */
