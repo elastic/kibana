@@ -171,9 +171,10 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
         .map((call) => String(call[1]))
         .filter((script) => script.includes('base64 -d >'))
         .map((script) =>
-          Buffer.from(script.match(/printf '%s' '([A-Za-z0-9+/=]+)'/)?.[1] ?? '', 'base64').toString(
-            'utf8'
-          )
+          Buffer.from(
+            script.match(/printf '%s' '([A-Za-z0-9+/=]+)'/)?.[1] ?? '',
+            'base64'
+          ).toString('utf8')
         )
         .join('\n');
       expect(staged).toContain(rawCommand);

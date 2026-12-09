@@ -109,7 +109,11 @@ jest.mock('ssh2', () => {
         });
         return stream;
       },
-      ext_openssh_rename(source: string, destination: string, callback: (err: Error | null) => void) {
+      ext_openssh_rename(
+        source: string,
+        destination: string,
+        callback: (err: Error | null) => void
+      ) {
         sftp.calls.push(`posix-rename ${source} ${destination}`);
         const body = sftp.files.get(source);
         if (!body) {
@@ -299,8 +303,7 @@ const MockClient = Client as unknown as {
 
 describe('SshHostConnector', () => {
   const privateKey = '-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----';
-  const pinnedHostKey =
-    'AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ';
+  const pinnedHostKey = 'AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ';
 
   const createConnector = (
     overrides: {
