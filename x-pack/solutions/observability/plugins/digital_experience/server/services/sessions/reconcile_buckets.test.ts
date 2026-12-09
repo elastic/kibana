@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { Readable } from 'stream';
+import { finished } from 'stream/promises';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import {
@@ -36,9 +38,17 @@ const esqlResponse = (columns: string[], values: unknown[][]) => ({
 
 const createEsClient = (handler: (query: string) => unknown) => {
   const esqlQuery = jest.fn(async ({ query }: { query: string }) => handler(query));
-  const bulk = jest.fn(async () => ({ errors: false, items: [] }));
+  // Summaries are written as a streamed bulk body, which the request has to read to the end.
+  const bulk = jest.fn(async ({ bulkBody }: { bulkBody: Readable }) => {
+    bulkBody.resume();
+    await finished(bulkBody);
+    return { errors: false, items: [] };
+  });
   return {
-    esClient: { esql: { query: esqlQuery }, bulk } as unknown as ElasticsearchClient,
+    esClient: {
+      esql: { query: esqlQuery },
+      transport: { request: bulk },
+    } as unknown as ElasticsearchClient,
     esqlQuery,
     bulk,
   };
@@ -150,8 +160,11 @@ describe('reconcile_buckets helpers', () => {
     expect(bucketQ.query).toContain('BUCKET(@timestamp, 5 minutes)');
     expect(bucketQ.query).toContain('elastic.replay.event');
 
-    const existingQ = existingSessionCountsQuery(BROWSER_SESSIONS_PLATFORM.index, ['s1', 's2']);
-    expect(existingQ.query).toContain(`FROM ${BROWSER_SESSIONS_PLATFORM.index}`);
+    const existingQ = existingSessionCountsQuery(`${BROWSER_SESSIONS_PLATFORM.indexBase}-*`, [
+      's1',
+      's2',
+    ]);
+    expect(existingQ.query).toContain(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`);
     expect(existingQ.query).toContain('KEEP service.name, session.id, event_count, has_replay');
 
     const rawQ = rawSessionCountsQuery(
@@ -250,7 +263,7 @@ describe('reconcileDirtyBuckets', () => {
           [[['s-unchanged', 's-late', 's-new'], '000']]
         );
       }
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.index}`)) {
+      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
         return esqlResponse(
           ['service.name', 'session.id', 'event_count', 'has_replay'],
           [
@@ -343,7 +356,7 @@ describe('reconcileDirtyBuckets', () => {
       if (query.includes('VALUES(session_id)')) {
         return esqlResponse(['session_ids', 'bucket'], [[['s1'], '000']]);
       }
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.index}`)) {
+      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
         return esqlResponse(
           ['service.name', 'session.id', 'event_count', 'has_replay'],
           [['storefront-web', 's1', 21, false]]
@@ -383,7 +396,7 @@ describe('reconcileDirtyBuckets', () => {
   it('splits diff batches in half when ES|QL hits maxRows to avoid silent truncation', async () => {
     const rawCalls: string[] = [];
     const { esClient } = createEsClient((query) => {
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.index}`)) {
+      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
         // First combined batch of 2 IDs hits maxRows=2; halved batches of 1 return 1 row each.
         if (query.includes('"s1"') && query.includes('"s2"')) {
           return esqlResponse(
@@ -476,7 +489,7 @@ describe('reconcileDirtyBuckets', () => {
 
   it('merges same-tick recentlyWritten summaries into diff so pre-refresh writes are not duplicated while newer late events still trigger', async () => {
     const { esClient } = createEsClient((query) => {
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.index}`)) {
+      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
         // Stale pre-refresh counts in ES (both still look like 10)
         return esqlResponse(
           ['service.name', 'session.id', 'event_count', 'has_replay'],
@@ -536,7 +549,7 @@ describe('reconcileDirtyBuckets', () => {
       if (query.includes('VALUES(session_id)')) {
         return esqlResponse(['session_ids', 'bucket'], [[['s-long'], '000']]);
       }
-      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.index}`)) {
+      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
         return esqlResponse(['service.name', 'session.id', 'event_count', 'has_replay'], []);
       }
       if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {

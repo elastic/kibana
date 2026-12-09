@@ -11,6 +11,7 @@ import type {
   ConversationAccessControlEntryInput,
   ConversationAccessControlMode,
   ConversationAddEventInput,
+  Conversation,
   ConversationEvent,
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
@@ -93,3 +94,17 @@ export interface CreateThreadRequest {
 }
 
 export type CreateThreadResponse = ConversationWithPermissions;
+
+/** What a parent shows of one of its threads. */
+export type ThreadSummary = Pick<Conversation, 'id' | 'title' | 'created_at' | 'updated_at'> & {
+  /** The thread's first user message after `thread_started`, absent until someone writes in it. */
+  user_message?: UserMessageEvent;
+  /** User messages and agent responses after `thread_started`. */
+  message_count: number;
+  /** Distinct users who wrote a message after `thread_started`. */
+  participant_count: number;
+};
+
+export interface ListThreadsResponse {
+  results: ThreadSummary[];
+}

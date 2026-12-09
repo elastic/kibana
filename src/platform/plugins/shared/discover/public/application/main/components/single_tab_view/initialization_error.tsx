@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import useMount from 'react-use/lib/useMount';
-import { redirectWhenMissing } from '@kbn/kibana-utils-plugin/public';
+import { redirectWhenMissing } from '@kbn/kibana-utils-browser';
 import React, { useMemo } from 'react';
 import type { SerializedError } from '@reduxjs/toolkit';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';

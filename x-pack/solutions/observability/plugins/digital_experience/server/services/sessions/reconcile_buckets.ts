@@ -68,6 +68,11 @@ export interface ExistingSessionCount {
 
 const iso = (timeMs: number): string => new Date(timeMs).toISOString();
 
+/** Session ids that are already known, as the one range `summarizeSessionIds` takes. */
+async function* singleRange(ids: string[]): AsyncGenerator<string[]> {
+  yield ids;
+}
+
 const sessionPairKey = (service: string, session: string): string => `${service}\0${session}`;
 
 /** Aligns a timestamp down to its bucket start, matching ES|QL `BUCKET(@timestamp, ...)`. */
@@ -308,7 +313,11 @@ const diffBatch = async (
 ): Promise<DiffBatchResult> => {
   const [rawResp, existingResp] = await Promise.all([
     queryEsql(esClient, rawSessionCountsQuery(window, batch, platform.events, maxRows), signal),
-    queryEsql(esClient, existingSessionCountsQuery(platform.index, batch, maxRows), signal),
+    queryEsql(
+      esClient,
+      existingSessionCountsQuery(`${platform.indexBase}-*`, batch, maxRows),
+      signal
+    ),
   ]);
   if (
     (rawResp.values.length >= maxRows || existingResp.values.length >= maxRows) &&
@@ -529,14 +538,17 @@ export const reconcileDirtyBuckets = async ({
       completedBuckets += 1;
       continue;
     }
-    const allIds = await changedSessionIds(
+    const allIds: string[] = [];
+    for await (const range of changedSessionIds(
       esClient,
       bucketWindow,
       platform.events,
       changed,
       signal,
       maxRows
-    );
+    )) {
+      allIds.push(...range);
+    }
     const ids = rebuiltIds.size > 0 ? allIds.filter((id) => !rebuiltIds.has(id)) : allIds;
     if (ids.length === 0) {
       counts[String(bucket.startMs)] = bucket.actualCount;
@@ -566,7 +578,7 @@ export const reconcileDirtyBuckets = async ({
         platform,
         esClient,
         rebuildWindow,
-        diff.staleIds,
+        singleRange(diff.staleIds),
         signal,
         concurrency,
         logger,
