@@ -9,6 +9,7 @@ import {
   createTracedEsClientMock,
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../../common/sessions';
 import { mobileSummariesScopeQuery } from '../../../lib/mobile/summary_queries';
 import { getMobileApplications } from './get_mobile_applications';
 import {
@@ -20,7 +21,7 @@ import {
 import { toApplication } from './to_application';
 import type { MobileApplicationRow } from './to_application';
 
-const SUMMARIES = 'FROM digital-experience-sessions-mobile-*';
+const SUMMARIES = `FROM ${MOBILE_SESSIONS_READ_PATTERN}`;
 
 describe('applicationsQuery', () => {
   const { query } = applicationsQuery().toRequest();

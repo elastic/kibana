@@ -14,6 +14,7 @@ import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
   SESSIONS_INDEX_PATTERN,
@@ -873,7 +874,8 @@ const summariesSpans = (startMs: number) => [
   },
 ];
 
-const SUMMARIES_SERVICES = [SUMMARIES_APP, SUMMARIES_BUSY_APP, SUMMARIES_FINGERPRINTS_APP];
+/** Every application of `indexMobileSummariesFixture`. */
+export const SUMMARIES_SERVICES = [SUMMARIES_APP, SUMMARIES_BUSY_APP, SUMMARIES_FINGERPRINTS_APP];
 
 /** Removes the raw events `indexMobileSummariesFixture` writes. */
 export const deleteMobileSummariesEvents = async (esClient: EsClient): Promise<void> => {
@@ -907,10 +909,24 @@ export const getMobileSummariesSetup = async (
   return { createdBrowser: !data.installed, createdMobile: !data.mobile.installed };
 };
 
+/** Whether every application of `indexMobileSummariesFixture` has a session summary yet. */
+const hasFixtureSummaries = async (esClient: EsClient): Promise<boolean> => {
+  const response = await esClient.search({
+    index: MOBILE_SESSIONS_READ_PATTERN,
+    size: 0,
+    query: { terms: { 'service.name': SUMMARIES_SERVICES } },
+    aggs: { services: { terms: { field: 'service.name', size: SUMMARIES_SERVICES.length } } },
+    ignore_unavailable: true,
+    allow_no_indices: true,
+  });
+  const services = response.aggregations?.services as { buckets: unknown[] } | undefined;
+  return services?.buckets.length === SUMMARIES_SERVICES.length;
+};
+
 /**
  * Writes the raw events a few hours back, sets the sessions up and runs the mobile summaries task
- * until they are all summarized, resolving to when the first session starts. Its task must not
- * have run past them yet, so the mobile sessions must not be set up before it.
+ * until it has summarized them, resolving to when the first session starts. A mobile task already
+ * set up has run past the events, so it is scheduled again, without a checkpoint, to backfill them.
  */
 export const indexMobileSummariesFixture = async (
   esClient: EsClient,
@@ -933,6 +949,10 @@ export const indexMobileSummariesFixture = async (
   });
   if (errors) {
     throw new Error(`Could not ingest the mobile summaries events: ${JSON.stringify(items)}`);
+  }
+  const { createdMobile } = await getMobileSummariesSetup(kbnClient);
+  if (!createdMobile) {
+    await removeSessionsTask(kbnClient, [MOBILE_SESSIONS_TASK_ID]);
   }
   await kbnClient.request({
     ...internalRequest,
@@ -959,7 +979,9 @@ export const indexMobileSummariesFixture = async (
       await esClient.indices.refresh({
         index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
       });
-      return startMs;
+      if (await hasFixtureSummaries(esClient)) {
+        return startMs;
+      }
     }
     await sleep(SUMMARIZE_POLL_MS);
   }

@@ -197,10 +197,11 @@ describe('getCrashGroup', () => {
         { session_id_lower: 'df831c22-a367' },
         { session_id_upper: 'DF831C22-A367' },
         { fingerprint: FINGERPRINT },
-        { lastCrashTime: new Date(lastMs).toISOString() },
+        // Past the summary's millisecond, so a freeze's nanoseconds don't leave it out
+        { crashTimeEnd: new Date(lastMs + 1).toISOString() },
       ])
     );
-    expect(latestRequest.query).toContain('WHERE crash_time <= TO_DATETIME(?lastCrashTime)');
+    expect(latestRequest.query).toContain('WHERE crash_time < TO_DATETIME(?crashTimeEnd)');
   });
 
   it("reads the session's events before the crash as before, from the crash's own session id", async () => {

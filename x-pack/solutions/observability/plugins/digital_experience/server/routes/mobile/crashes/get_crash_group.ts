@@ -69,10 +69,10 @@ const latestCrashQuery = (
   const group = canBeComputedFingerprint(fingerprint)
     ? withCrashGroup(withCrashFingerprint(crashes), fingerprint)
     : withStoredCrashGroup(crashes, fingerprint);
-  // Not a newer crash of the session that no summary has yet
+  // Not a newer crash of the session that no summary has yet; the summary keeps milliseconds only
   return withLatestCrash(
-    group.pipe`WHERE ${resultColumn('crashTime')} <= TO_DATETIME(${{
-      lastCrashTime: new Date(lastTime).toISOString(),
+    group.pipe`WHERE ${resultColumn('crashTime')} < TO_DATETIME(${{
+      crashTimeEnd: new Date(lastTime + 1).toISOString(),
     }})`
   );
 };

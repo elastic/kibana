@@ -36,6 +36,7 @@ import {
   SUMMARIES_EXPECTED,
   SUMMARIES_FINGERPRINTS_APP,
   SUMMARIES_IOS_CRASH_SESSION,
+  SUMMARIES_SERVICES,
 } from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { findMobileApplication, testData } from '../fixtures';
@@ -660,16 +661,17 @@ apiTest.describe(
     );
 
     apiTest(
-      'lists no mobile application with status 200 when the summaries are not set up',
+      'lists none of its mobile applications with status 200 once its summaries are removed',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
         await deleteMobileSummariesFixture(esClient, kbnClient, summariesSetup);
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
         const { applications } = await getApplications(apiClient, cookieHeader, rangeQuery(1));
 
+        // A deployment that had mobile sessions set up keeps its other applications' summaries
         expect(
-          applications.filter(({ applicationType }) => applicationType === 'mobile')
-        ).toStrictEqual([]);
+          SUMMARIES_SERVICES.map((serviceName) => findMobileApplication(applications, serviceName))
+        ).toStrictEqual(SUMMARIES_SERVICES.map(() => undefined));
       }
     );
 
