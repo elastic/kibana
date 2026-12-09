@@ -662,9 +662,8 @@ is added to its existing source labels instead.
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * Creates one independent note on each listed alert. Each `notes` entry adds its note to its own alerts, so different alerts can get different notes.
-An alert may appear in only one `notes` entry, and all entries together may list at most 2000 alerts.
-Alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
+    * Creates one independent note on each alert. Send either `alert_ids` or `query`, not both.
+A `query` that matches more alerts than the selection limit is rejected and creates no notes.
 A failure on one alert does not fail the request.
 
 Requires the **Timeline and Notes** write privilege (`notes_write`).

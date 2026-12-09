@@ -219,6 +219,75 @@ describe('bulkCreateAlertNotesRoute', () => {
     expect(response.status).toEqual(500);
   });
 
+  describe('query option', () => {
+    const query = { bool: { filter: [{ term: { 'host.name': 'h1' } }] } };
+    const mockSearchHits = (count: number) =>
+      context.core.elasticsearch.client.asCurrentUser.search.mockResponse({
+        took: 1,
+        timed_out: false,
+        _shards: { total: 1, successful: 1, failed: 0, skipped: 0 },
+        hits: { hits: Array.from({ length: count }, (_, i) => ({ _index: 'a', _id: `q-${i}` })) },
+      });
+
+    beforeEach(() => {
+      bulkCreateAlertNotesMock.mockResolvedValue({ created: [], errors: [] });
+    });
+
+    it('creates notes on the alerts the query matches', async () => {
+      mockSearchHits(2);
+
+      const response = await post({ query, note: 'text' });
+
+      expect(response.status).toEqual(200);
+      expect(context.core.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
+        expect.objectContaining({ query, size: BULK_CREATE_ALERT_NOTES_LIMIT + 1 })
+      );
+      expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
+        expect.objectContaining({ alertIds: ['q-0', 'q-1'] })
+      );
+    });
+
+    it('passes runtime fields to the search', async () => {
+      mockSearchHits(1);
+
+      await post({
+        query,
+        note: 'text',
+        runtime_fields: { 'custom.field': 'keyword' },
+        runtime_mappings: { 'dv.field': { type: 'keyword', script: { source: 'emit("x")' } } },
+      });
+
+      const { runtime_mappings: runtimeMappings } =
+        context.core.elasticsearch.client.asCurrentUser.search.mock.calls[0][0] ?? {};
+      expect(Object.keys(runtimeMappings ?? {}).sort()).toEqual(['custom.field', 'dv.field']);
+    });
+
+    it('rejects a query over the limit without creating notes', async () => {
+      mockSearchHits(BULK_CREATE_ALERT_NOTES_LIMIT + 1);
+
+      const response = await post({ query, note: 'text' });
+
+      expect(response.status).toEqual(400);
+      expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects a request with both alert_ids and query, or with neither', async () => {
+      expect((await post({ alert_ids: ['a'], query, note: 'text' })).status).toEqual(400);
+      expect((await post({ note: 'text' })).status).toEqual(400);
+      expect(bulkCreateAlertNotesMock).not.toHaveBeenCalled();
+    });
+
+    it('rejects more than the allowed number of runtime fields', async () => {
+      const runtimeFields = Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [`field-${i}`, 'keyword'])
+      );
+
+      const response = await post({ query, note: 'text', runtime_fields: runtimeFields });
+
+      expect(response.status).toEqual(400);
+    });
+  });
+
   describe('request validation', () => {
     const validate = (body: object) =>
       server.validate(

@@ -17,28 +17,10 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
-export const BulkCreateAlertNotesEntry = lazySchema(() =>
-  z.object({
-    /**
-     * Elasticsearch `_id`s of the alerts to add the note to.
-     */
-    alert_ids: z
-      .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
-      .min(1)
-      .max(2000)
-      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
-    /**
-     * The text of the note.
-     */
-    note: z
-      .string()
-      .min(1)
-      .max(60000)
-      .superRefine(isNonEmptyString)
-      .describe('The text of the note.'),
-  })
-);
-export type BulkCreateAlertNotesEntry = z.infer<typeof BulkCreateAlertNotesEntry>;
+import {
+  RuntimeFieldType,
+  RuntimeFieldMapping,
+} from '../../detection_engine/signals/set_signal_status/set_signals_status_route.gen';
 
 /**
  * A created note. The note text is not repeated per alert.
@@ -71,13 +53,51 @@ export type BulkCreateAlertNotesResult = z.infer<typeof BulkCreateAlertNotesResu
 export const BulkCreateAlertNotesRequestBody = lazySchema(() =>
   z.object({
     /**
-     * The notes to create, each with the alerts it goes on.
+     * Elasticsearch `_id`s of the alerts to add the note to.
      */
-    notes: z
-      .array(BulkCreateAlertNotesEntry)
+    alert_ids: z
+      .array(z.string().min(1).max(256).superRefine(isNonEmptyString))
       .min(1)
       .max(2000)
-      .describe('The notes to create, each with the alerts it goes on.'),
+      .optional()
+      .describe('Elasticsearch `_id`s of the alerts to add the note to.'),
+    /**
+     * Elasticsearch query that selects the alerts to add the note to.
+     */
+    query: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe('Elasticsearch query that selects the alerts to add the note to.'),
+    /**
+     * Map of field name to runtime field type, read from `_source`, for fields that `query` references.
+     */
+    runtime_fields: z
+      .object({})
+      .catchall(RuntimeFieldType)
+      .optional()
+      .describe(
+        'Map of field name to runtime field type, read from `_source`, for fields that `query` references.'
+      ),
+    /**
+     * Runtime field mappings with scripts, for data view runtime fields that `query` references.
+     */
+    runtime_mappings: z
+      .object({})
+      .catchall(RuntimeFieldMapping)
+      .optional()
+      .describe(
+        'Runtime field mappings with scripts, for data view runtime fields that `query` references.'
+      ),
+    /**
+     * The text of the note.
+     */
+    note: z
+      .string()
+      .min(1)
+      .max(60000)
+      .superRefine(isNonEmptyString)
+      .describe('The text of the note.'),
   })
 );
 export type BulkCreateAlertNotesRequestBody = z.infer<typeof BulkCreateAlertNotesRequestBody>;
