@@ -78,8 +78,6 @@ export default ({ getService }: FtrProviderContext) => {
   const customSettings = {
     schedule: { interval: '10m' },
     gap_fill_range: 'now-7d',
-    max_backfills: 25,
-    num_retries: 5,
     excluded_reasons: [],
   };
 
@@ -151,25 +149,24 @@ export default ({ getService }: FtrProviderContext) => {
     });
 
     it('applies caller-provided optional fields', async () => {
-      const { body } = await upsertScheduler({
-        enabled: true,
-        schedule: { interval: '10m' },
-        gap_fill_range: 'now-7d',
-        max_backfills: 25,
-        num_retries: 5,
-        excluded_reasons: [],
-      }).expect(200);
+      const { body } = await upsertScheduler({ enabled: true, ...customSettings }).expect(200);
 
-      expect(body).toEqual(
-        expect.objectContaining({
-          enabled: true,
-          schedule: { interval: '10m' },
-          gap_fill_range: 'now-7d',
-          max_backfills: 25,
-          num_retries: 5,
-          excluded_reasons: [],
-        })
+      expect(body).toEqual(expect.objectContaining({ enabled: true, ...customSettings }));
+    });
+
+    it('ignores the backfill limits and writes the Security values, since they are not part of the API', async () => {
+      const { body: created } = await upsertScheduler({
+        enabled: true,
+        max_backfills: 1,
+        num_retries: 10,
+      }).expect(200);
+      expect(created).toEqual(expect.objectContaining({ max_backfills: 100, num_retries: 3 }));
+
+      // A PATCH that sends only those fields sets no parameter
+      const { body: error } = await patchScheduler({ max_backfills: 1, num_retries: 10 }).expect(
+        400
       );
+      expect(error.message).toEqual('The request body must set at least one parameter');
     });
 
     it('PUT replaces a customized scheduler, resetting every omitted setting to its default', async () => {
@@ -243,17 +240,19 @@ export default ({ getService }: FtrProviderContext) => {
       expect(interval.message).toEqual('schedule.interval must be at least 1 minute');
       const { body: range } = await patchScheduler({ gap_fill_range: 'now' }).expect(400);
       expect(range.message).toEqual('gap_fill_range must be in the past');
-      await patchScheduler({ max_backfills: 0 }).expect(400);
       await patchScheduler({ excluded_reasons: ['unknown'] }).expect(400);
 
       const { body: fetched } = await getScheduler().expect(200);
       expect(fetched).toEqual(expect.objectContaining({ enabled: true, ...customSettings }));
     });
 
-    it('answers a request overtaken by a concurrent write with 409 and leaves the task matching the stored state', async () => {
+    it('applies concurrent writes one after another: every response reflects its own write and the task matches the stored state', async () => {
+      // Writes to a space's scheduler are serialized within a Kibana node, so on the single
+      // node of this suite every request succeeds in turn and none is overtaken. The 409 for a
+      // write overtaken from another node cannot be produced here and is covered by the route
+      // unit tests. The interleaving is still timing dependent, so drive it several rounds.
       await upsertScheduler({ enabled: false }).expect(200);
 
-      // The race is timing dependent, so drive it several times; every round must hold
       for (let round = 0; round < 5; round++) {
         const sent = [
           { enabled: true, schedule: { interval: '1m' } },
@@ -269,19 +268,18 @@ export default ({ getService }: FtrProviderContext) => {
         );
 
         responses.forEach((response, index) => {
-          if (response.status === 200) {
-            // A 200 always reflects the caller's own write
-            expect(response.body.enabled).toEqual(sent[index].enabled);
-          } else {
-            expect(response.status).toEqual(409);
-            expect(response.body.message).toContain('concurrent request');
-          }
+          expect(response.status).toEqual(200);
+          expect(response.body.enabled).toEqual(sent[index].enabled);
         });
-        expect(responses.some((response) => response.status === 200)).toBe(true);
 
-        // Whatever won, the stored scheduler and its task agree: no task for a disabled
-        // scheduler, and the task of an enabled one runs on the stored interval
+        // The last write to be applied is the stored state, and the task agrees with it: no
+        // task for a disabled scheduler, and the task of an enabled one on the stored interval
         const { body: fetched } = await getScheduler().expect(200);
+        const lastApplied = responses.reduce((latest, response) =>
+          response.body.updated_at > latest.body.updated_at ? response : latest
+        );
+        expect(fetched.enabled).toEqual(lastApplied.body.enabled);
+        expect(fetched.schedule).toEqual(lastApplied.body.schedule);
         const task = await getSchedulerTask();
         if (fetched.enabled) {
           expect(task?.schedule?.interval).toEqual(fetched.schedule.interval);
@@ -332,7 +330,6 @@ export default ({ getService }: FtrProviderContext) => {
 
     it('rejects an invalid body', async () => {
       await upsertScheduler({}).expect(400);
-      await upsertScheduler({ enabled: true, max_backfills: 0 }).expect(400);
       await upsertScheduler({ enabled: true, excluded_reasons: ['unknown'] }).expect(400);
       await upsertScheduler({ enabled: true, schedule: { interval: 'm'.repeat(101) } }).expect(400);
     });

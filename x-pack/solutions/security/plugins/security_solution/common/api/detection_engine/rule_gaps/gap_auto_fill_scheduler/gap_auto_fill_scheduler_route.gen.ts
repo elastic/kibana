@@ -17,7 +17,7 @@
 import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 
 /**
- * Why an execution gap was detected.
+ * Why an execution gap was detected. `rule_disabled` means the rule was disabled and enabled again. `rule_did_not_run` means the cause is unknown, or the rule failed to run for another reason.
  */
 export const GapReason = lazySchema(() => z.enum(['rule_disabled', 'rule_did_not_run']));
 export type GapReason = z.infer<typeof GapReason>;
@@ -30,26 +30,96 @@ export const GapAutoFillScheduler = lazySchema(() =>
      * Scheduler id, derived from the Kibana space.
      */
     id: z.string().describe('Scheduler id, derived from the Kibana space.'),
-    name: z.string(),
-    enabled: z.boolean(),
-    schedule: z.object({
-      interval: z.string(),
-    }),
-    gap_fill_range: z.string(),
-    max_backfills: z.number().int(),
-    num_retries: z.number().int(),
-    rule_types: z.array(
-      z.object({
-        type: z.string(),
-        consumer: z.string(),
+    /**
+     * Scheduler name, set by the Security Solution.
+     */
+    name: z.string().describe('Scheduler name, set by the Security Solution.'),
+    /**
+     * Whether the scheduler automatically fills execution gaps.
+     */
+    enabled: z.boolean().describe('Whether the scheduler automatically fills execution gaps.'),
+    /**
+     * How often the scheduler looks for gaps to fill.
+     */
+    schedule: z
+      .object({
+        /**
+         * Interval between scheduler runs, for example `2m` or `1h`.
+         */
+        interval: z.string().describe('Interval between scheduler runs, for example `2m` or `1h`.'),
       })
-    ),
-    scope: z.array(z.string()),
-    excluded_reasons: z.array(GapReason),
-    created_by: z.string().nullable(),
-    updated_by: z.string().nullable(),
-    created_at: isoDateTime(),
-    updated_at: isoDateTime(),
+      .describe('How often the scheduler looks for gaps to fill.'),
+    /**
+     * Date math expression for how far back gaps are filled, relative to now.
+     */
+    gap_fill_range: z
+      .string()
+      .describe('Date math expression for how far back gaps are filled, relative to now.'),
+    /**
+     * Maximum number of backfills the scheduler can have outstanding at a time, set by the Security Solution. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
+     */
+    max_backfills: z
+      .number()
+      .int()
+      .describe(
+        'Maximum number of backfills the scheduler can have outstanding at a time, set by the Security Solution. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.'
+      ),
+    /**
+     * How many times a gap is retried before it is skipped, set by the Security Solution.
+     */
+    num_retries: z
+      .number()
+      .int()
+      .describe(
+        'How many times a gap is retried before it is skipped, set by the Security Solution.'
+      ),
+    /**
+     * Rule types whose gaps the scheduler fills, set by the Security Solution.
+     */
+    rule_types: z
+      .array(
+        z.object({
+          /**
+           * Rule type id, for example `siem.queryRule`.
+           */
+          type: z.string().describe('Rule type id, for example `siem.queryRule`.'),
+          /**
+           * Consumer of the rule type, for example `siem`.
+           */
+          consumer: z.string().describe('Consumer of the rule type, for example `siem`.'),
+        })
+      )
+      .describe('Rule types whose gaps the scheduler fills, set by the Security Solution.'),
+    /**
+     * Scope of the scheduler, set by the Security Solution, for example `security_solution`.
+     */
+    scope: z
+      .array(z.string())
+      .describe(
+        'Scope of the scheduler, set by the Security Solution, for example `security_solution`.'
+      ),
+    /**
+     * Gaps detected for these reasons are not filled automatically.
+     */
+    excluded_reasons: z
+      .array(GapReason)
+      .describe('Gaps detected for these reasons are not filled automatically.'),
+    /**
+     * User who created the scheduler.
+     */
+    created_by: z.string().nullable().describe('User who created the scheduler.'),
+    /**
+     * User who last updated the scheduler.
+     */
+    updated_by: z.string().nullable().describe('User who last updated the scheduler.'),
+    /**
+     * When the scheduler was created.
+     */
+    created_at: isoDateTime().describe('When the scheduler was created.'),
+    /**
+     * When the scheduler was last updated.
+     */
+    updated_at: isoDateTime().describe('When the scheduler was last updated.'),
   })
 );
 export type GapAutoFillScheduler = z.infer<typeof GapAutoFillScheduler>;
@@ -97,28 +167,6 @@ export const PatchGapAutoFillSchedulerRequestBody = lazySchema(() =>
       .describe(
         'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.'
       ),
-    /**
-     * Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.
-     */
-    max_backfills: z
-      .number()
-      .int()
-      .min(1)
-      .max(5000)
-      .optional()
-      .describe(
-        'Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete.'
-      ),
-    /**
-     * How many times a gap is retried before it is skipped.
-     */
-    num_retries: z
-      .number()
-      .int()
-      .min(1)
-      .max(10)
-      .optional()
-      .describe('How many times a gap is retried before it is skipped.'),
     /**
      * Gaps detected for these reasons are not filled automatically. Duplicates are removed.
      */
@@ -175,28 +223,6 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
       .describe(
         'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.'
       ),
-    /**
-     * Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete. `100` when omitted.
-     */
-    max_backfills: z
-      .number()
-      .int()
-      .min(1)
-      .max(5000)
-      .optional()
-      .describe(
-        'Maximum number of backfills the scheduler can have outstanding at a time. Unfinished backfills from earlier runs count against this limit, so a run may schedule fewer backfills or skip scheduling entirely until they complete. `100` when omitted.'
-      ),
-    /**
-     * How many times a gap is retried before it is skipped. `3` when omitted.
-     */
-    num_retries: z
-      .number()
-      .int()
-      .min(1)
-      .max(10)
-      .optional()
-      .describe('How many times a gap is retried before it is skipped. `3` when omitted.'),
     /**
      * Gaps detected for these reasons are not filled automatically. Duplicates are removed. `[rule_disabled]` when omitted.
      */

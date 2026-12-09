@@ -652,9 +652,15 @@ customized scheduler without resetting it, and a request that sets one parameter
 only that parameter. At least one parameter must be sent. The scheduler must already
 exist: create it with `PUT`.
 
-The scheduler's id, name, scope and rule types are managed by the Security Solution: they
-cannot be set and are written back to their Security Solution values on every request. A
-request that sends only those fields sets no parameter and is rejected with `400`.
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range, so enabling it runs those rules again over the time
+they missed. This requires the `Manage rule settings` privilege of the Security Rules
+feature; the `Trigger manual rule runs` privilege is not required.
+
+The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and
+number of retries are managed by the Security Solution: they cannot be set and are written
+back to their Security Solution values on every request. A request that sends only those
+fields sets no parameter and is rejected with `400`.
 
 A request whose write is overtaken by a concurrent request returns `409` instead of the other
 request's state; retrieve the scheduler and retry.
@@ -1436,9 +1442,14 @@ Security Solution default, whether the scheduler is being created or already exi
 To change some settings of an existing scheduler and keep the rest, use `PATCH`. Only
 `enabled` is required.
 
-The scheduler's id, name, scope and rule types are managed by the Security Solution: they
-cannot be set, are ignored when sent, and are written back to their Security Solution values on
-every request.
+An enabled scheduler schedules backfills for every Security Solution detection rule with
+execution gaps in the gap fill range, so enabling it runs those rules again over the time
+they missed. This requires the `Manage rule settings` privilege of the Security Rules
+feature; the `Trigger manual rule runs` privilege is not required.
+
+The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and
+number of retries are managed by the Security Solution: they cannot be set, are ignored when
+sent, and are written back to their Security Solution values on every request.
 
 A request whose write is overtaken by a concurrent request returns `409` instead of the other
 request's state; retrieve the scheduler and retry.

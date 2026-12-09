@@ -93,12 +93,14 @@ export interface SecurityGapAutoFillSchedulerAttributes {
 
 type StoredGapAutoFillScheduler = Pick<
   GapAutoFillSchedulerResponse,
-  'enabled' | 'schedule' | 'gapFillRange' | 'maxBackfills' | 'numRetries' | 'excludedReasons'
+  'enabled' | 'schedule' | 'gapFillRange' | 'excludedReasons'
 >;
 
 /**
  * Every field the request omits takes its stored value when `existing` is given (`PATCH`) and
- * its Security default otherwise (`PUT`, which creates or replaces the scheduler).
+ * its Security default otherwise (`PUT`, which creates or replaces the scheduler). The backfill
+ * limits are not part of the public API: they are always the Security defaults, like the name,
+ * scope and rule types.
  */
 export const buildGapAutoFillSchedulerAttributes = (
   body: PatchGapAutoFillSchedulerRequestBody,
@@ -114,10 +116,8 @@ export const buildGapAutoFillSchedulerAttributes = (
   },
   gapFillRange:
     body.gap_fill_range ?? existing?.gapFillRange ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-  maxBackfills:
-    body.max_backfills ?? existing?.maxBackfills ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-  numRetries:
-    body.num_retries ?? existing?.numRetries ?? DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
+  maxBackfills: DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
+  numRetries: DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
   scope: DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
   ruleTypes: getGapAutoFillSchedulerRuleTypes(),
   // Neither schema enforces uniqueness, so `["rule_disabled", "rule_disabled"]` is deduplicated
@@ -350,8 +350,6 @@ const setsAnyGapAutoFillSchedulerField = (body: PatchGapAutoFillSchedulerRequest
   body.enabled !== undefined ||
   body.schedule?.interval !== undefined ||
   body.gap_fill_range !== undefined ||
-  body.max_backfills !== undefined ||
-  body.num_retries !== undefined ||
   body.excluded_reasons !== undefined;
 
 const updateExistingGapAutoFillScheduler = async ({

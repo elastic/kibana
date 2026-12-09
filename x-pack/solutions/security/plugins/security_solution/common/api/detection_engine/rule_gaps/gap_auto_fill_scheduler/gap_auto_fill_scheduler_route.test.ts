@@ -6,10 +6,9 @@
  */
 
 import {
-  GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS,
-  GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS,
-} from '../../../../detection_engine/rule_gaps/constants';
-import { UpsertGapAutoFillSchedulerRequestBody } from './gap_auto_fill_scheduler_route.gen';
+  PatchGapAutoFillSchedulerRequestBody,
+  UpsertGapAutoFillSchedulerRequestBody,
+} from './gap_auto_fill_scheduler_route.gen';
 
 describe('UpsertGapAutoFillSchedulerRequestBody', () => {
   it('leaves omitted fields undefined so the server can keep stored values', () => {
@@ -26,22 +25,11 @@ describe('UpsertGapAutoFillSchedulerRequestBody', () => {
     expect(UpsertGapAutoFillSchedulerRequestBody.safeParse({}).success).toBe(false);
   });
 
-  it('bounds max_backfills and num_retries to the alerting limits', () => {
-    const parse = (body: Record<string, unknown>) =>
-      UpsertGapAutoFillSchedulerRequestBody.safeParse({ enabled: true, ...body }).success;
+  it('strips the backfill limits, which are managed by the Security Solution and not part of the request', () => {
+    const body = { enabled: true, max_backfills: 1, num_retries: 10 };
 
-    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.min })).toBe(true);
-    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.max })).toBe(true);
-    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.min - 1 })).toBe(
-      false
-    );
-    expect(parse({ max_backfills: GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS.max + 1 })).toBe(
-      false
-    );
-    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.min })).toBe(true);
-    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.max })).toBe(true);
-    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.min - 1 })).toBe(false);
-    expect(parse({ num_retries: GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS.max + 1 })).toBe(false);
+    expect(UpsertGapAutoFillSchedulerRequestBody.parse(body)).toEqual({ enabled: true });
+    expect(PatchGapAutoFillSchedulerRequestBody.parse(body)).toEqual({ enabled: true });
   });
 
   it('bounds the schedule interval and gap fill range length', () => {

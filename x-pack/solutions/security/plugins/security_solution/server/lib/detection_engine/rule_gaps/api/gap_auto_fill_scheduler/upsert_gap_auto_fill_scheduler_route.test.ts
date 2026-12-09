@@ -136,8 +136,6 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
         enabled: false,
         schedule: { interval: '5m' },
         gap_fill_range: 'now-7d',
-        max_backfills: 10,
-        num_retries: 5,
         excluded_reasons: [],
       }),
       requestContextMock.convertContext(context)
@@ -149,11 +147,20 @@ describe('upsertGapAutoFillSchedulerRoute', () => {
       enabled: false,
       schedule: { interval: '5m' },
       gapFillRange: 'now-7d',
-      maxBackfills: 10,
-      numRetries: 5,
       excludedReasons: [],
       request: expect.anything(),
     });
+  });
+
+  it('writes the Security backfill limits whatever the body sends, since they are not part of the API', async () => {
+    await server.inject(
+      getRequest({ enabled: true, max_backfills: 1, num_retries: 10 }),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(clients.rulesClient.createGapAutoFillScheduler).toHaveBeenCalledWith(
+      expect.objectContaining({ maxBackfills: 100, numRetries: 3 })
+    );
   });
 
   it('replaces a customized scheduler with the Security defaults for every omitted field', async () => {

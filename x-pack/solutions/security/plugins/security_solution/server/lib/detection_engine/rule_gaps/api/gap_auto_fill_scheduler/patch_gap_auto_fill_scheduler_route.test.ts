@@ -43,16 +43,18 @@ describe('patchGapAutoFillSchedulerRoute', () => {
   const customized = {
     schedule: { interval: '10m' },
     gapFillRange: 'now-7d',
-    maxBackfills: 25,
-    numRetries: 5,
     excludedReasons: [],
   };
+  // The backfill limits are not part of the public API: the Security values are written back
+  // even when the stored scheduler carries others (set through the internal alerting API)
+  const securityLimits = { maxBackfills: 100, numRetries: 3 };
+  const internalLimits = { maxBackfills: 25, numRetries: 5 };
 
   beforeEach(() => {
     server = serverMock.create();
     ({ clients, context } = requestContextMock.createTools());
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
-      getGapAutoFillSchedulerMock({ enabled: true, ...customized })
+      getGapAutoFillSchedulerMock({ enabled: true, ...customized, ...internalLimits })
     );
     // Alerting returns the scheduler as stored after the write; echo the written attributes
     clients.rulesClient.updateGapAutoFillScheduler.mockImplementation(async (params) =>
@@ -82,6 +84,7 @@ describe('patchGapAutoFillSchedulerRoute', () => {
     expect(clients.rulesClient.createGapAutoFillScheduler).not.toHaveBeenCalled();
     expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith({
       ...securityManaged,
+      ...securityLimits,
       ...customized,
       enabled: false,
       request: expect.anything(),
@@ -91,8 +94,8 @@ describe('patchGapAutoFillSchedulerRoute', () => {
         enabled: false,
         schedule: { interval: '10m' },
         gap_fill_range: 'now-7d',
-        max_backfills: 25,
-        num_retries: 5,
+        max_backfills: 100,
+        num_retries: 3,
         excluded_reasons: [],
       })
     );
@@ -106,6 +109,7 @@ describe('patchGapAutoFillSchedulerRoute', () => {
 
     expect(clients.rulesClient.updateGapAutoFillScheduler).toHaveBeenCalledWith({
       ...securityManaged,
+      ...securityLimits,
       ...customized,
       enabled: true,
       schedule: { interval: '30m' },
@@ -277,7 +281,7 @@ describe('patchGapAutoFillSchedulerRoute', () => {
       .mockResolvedValueOnce(stored);
 
     const response = await server.inject(
-      getRequest({ num_retries: 2 }),
+      getRequest({ gap_fill_range: 'now-3d' }),
       requestContextMock.convertContext(context)
     );
 

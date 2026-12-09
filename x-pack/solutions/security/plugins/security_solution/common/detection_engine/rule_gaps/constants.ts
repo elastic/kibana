@@ -31,14 +31,11 @@ export const DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX =
 /**
  * Limits taken from alerting so they cannot drift from the internal scheduler API: the
  * scheduler cannot run more often than once a minute and cannot look back further than the
- * backfill lookback window (90 days). The `max_backfills` and `num_retries` bounds come from
- * the same source.
+ * backfill lookback window (90 days).
  */
 export const MIN_GAP_AUTO_FILL_SCHEDULER_INTERVAL_MS =
   gapAutoFillSchedulerLimits.minScheduleIntervalInMs;
 export const MAX_GAP_AUTO_FILL_SCHEDULER_LOOKBACK_DAYS = MAX_SCHEDULE_BACKFILL_LOOKBACK_WINDOW_DAYS;
-export const GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS_LIMITS = gapAutoFillSchedulerLimits.maxBackfills;
-export const GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES_LIMITS = gapAutoFillSchedulerLimits.numRetries;
 /**
  * A scheduler that runs less often than it looks back would miss gaps, so the interval is
  * capped at the lookback window. This also keeps the interval within what task manager can

@@ -521,6 +521,7 @@ paths:
       tags:
         - Security Detections API
         - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
     get:
       description: >
         Retrieve the gap auto fill scheduler of the current Kibana space.
@@ -593,6 +594,7 @@ paths:
       tags:
         - Security Detections API
         - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
     patch:
       description: >
         Update the settings sent in the request body and keep every other
@@ -610,14 +612,28 @@ paths:
         exist: create it with `PUT`.
 
 
-        The scheduler's id, name, scope and rule types are managed by the
-        Security Solution: they
+        An enabled scheduler schedules backfills for every Security Solution
+        detection rule with
 
-        cannot be set and are written back to their Security Solution values on
-        every request. A
+        execution gaps in the gap fill range, so enabling it runs those rules
+        again over the time
 
-        request that sends only those fields sets no parameter and is rejected
-        with `400`.
+        they missed. This requires the `Manage rule settings` privilege of the
+        Security Rules
+
+        feature; the `Trigger manual rule runs` privilege is not required.
+
+
+        The scheduler's id, name, scope, rule types, maximum number of
+        outstanding backfills and
+
+        number of retries are managed by the Security Solution: they cannot be
+        set and are written
+
+        back to their Security Solution values on every request. A request that
+        sends only those
+
+        fields sets no parameter and is rejected with `400`.
 
 
         A request whose write is overtaken by a concurrent request returns `409`
@@ -668,19 +684,6 @@ paths:
                     days.
                   maxLength: 100
                   type: string
-                max_backfills:
-                  description: Maximum number of backfills the scheduler can have outstanding at a
-                    time. Unfinished backfills from earlier runs count against
-                    this limit, so a run may schedule fewer backfills or skip
-                    scheduling entirely until they complete.
-                  maximum: 5000
-                  minimum: 1
-                  type: integer
-                num_retries:
-                  description: How many times a gap is retried before it is skipped.
-                  maximum: 10
-                  minimum: 1
-                  type: integer
                 schedule:
                   description: How often the scheduler looks for gaps to fill.
                   type: object
@@ -758,10 +761,11 @@ paths:
 
             - A concurrent request modified the scheduler. Retrieve it and
             retry.
-      summary: Update some settings of the gap auto fill scheduler
+      summary: Patch the gap auto fill scheduler
       tags:
         - Security Detections API
         - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
     put:
       description: >
         Create the gap auto fill scheduler of the current Kibana space, or
@@ -783,13 +787,26 @@ paths:
         `enabled` is required.
 
 
-        The scheduler's id, name, scope and rule types are managed by the
-        Security Solution: they
+        An enabled scheduler schedules backfills for every Security Solution
+        detection rule with
 
-        cannot be set, are ignored when sent, and are written back to their
-        Security Solution values on
+        execution gaps in the gap fill range, so enabling it runs those rules
+        again over the time
 
-        every request.
+        they missed. This requires the `Manage rule settings` privilege of the
+        Security Rules
+
+        feature; the `Trigger manual rule runs` privilege is not required.
+
+
+        The scheduler's id, name, scope, rule types, maximum number of
+        outstanding backfills and
+
+        number of retries are managed by the Security Solution: they cannot be
+        set, are ignored when
+
+        sent, and are written back to their Security Solution values on every
+        request.
 
 
         A request whose write is overtaken by a concurrent request returns `409`
@@ -816,14 +833,12 @@ paths:
                   enabled: true
                   excluded_reasons: []
                   gap_fill_range: now-7d
-                  max_backfills: 25
-                  num_retries: 5
                   schedule:
                     interval: 10m
               disable_and_reset:
                 description: Every omitted parameter takes its default, so a customized
-                  schedule, gap fill range, limits and excluded reasons are
-                  reset. To disable and keep them, use `PATCH`.
+                  schedule, gap fill range and excluded reasons are reset. To
+                  disable and keep them, use `PATCH`.
                 summary: Disable and reset to the Security defaults
                 value:
                   enabled: false
@@ -850,20 +865,6 @@ paths:
                     days. `now-90d` when omitted.
                   maxLength: 100
                   type: string
-                max_backfills:
-                  description: Maximum number of backfills the scheduler can have outstanding at a
-                    time. Unfinished backfills from earlier runs count against
-                    this limit, so a run may schedule fewer backfills or skip
-                    scheduling entirely until they complete. `100` when omitted.
-                  maximum: 5000
-                  minimum: 1
-                  type: integer
-                num_retries:
-                  description: How many times a gap is retried before it is skipped. `3` when
-                    omitted.
-                  maximum: 10
-                  minimum: 1
-                  type: integer
                 schedule:
                   description: How often the scheduler looks for gaps to fill. `2m` when omitted.
                   type: object
@@ -954,6 +955,7 @@ paths:
       tags:
         - Security Detections API
         - Gap Auto Fill Scheduler API
+      x-state: Technical Preview; added in 9.7.0
   /api/detection_engine/privileges:
     get:
       description: >
@@ -6789,55 +6791,78 @@ components:
       type: object
       properties:
         created_at:
+          description: When the scheduler was created.
           format: date-time
           type: string
         created_by:
+          description: User who created the scheduler.
           nullable: true
           type: string
         enabled:
+          description: Whether the scheduler automatically fills execution gaps.
           type: boolean
         excluded_reasons:
+          description: Gaps detected for these reasons are not filled automatically.
           items:
             $ref: '#/components/schemas/GapReason'
           type: array
         gap_fill_range:
+          description: Date math expression for how far back gaps are filled, relative to
+            now.
           type: string
         id:
           description: Scheduler id, derived from the Kibana space.
           type: string
         max_backfills:
+          description: Maximum number of backfills the scheduler can have outstanding at a
+            time, set by the Security Solution. Unfinished backfills from
+            earlier runs count against this limit, so a run may schedule fewer
+            backfills or skip scheduling entirely until they complete.
           type: integer
         name:
+          description: Scheduler name, set by the Security Solution.
           type: string
         num_retries:
+          description: How many times a gap is retried before it is skipped, set by the
+            Security Solution.
           type: integer
         rule_types:
+          description: Rule types whose gaps the scheduler fills, set by the Security
+            Solution.
           items:
             type: object
             properties:
               consumer:
+                description: Consumer of the rule type, for example `siem`.
                 type: string
               type:
+                description: Rule type id, for example `siem.queryRule`.
                 type: string
             required:
               - type
               - consumer
           type: array
         schedule:
+          description: How often the scheduler looks for gaps to fill.
           type: object
           properties:
             interval:
+              description: Interval between scheduler runs, for example `2m` or `1h`.
               type: string
           required:
             - interval
         scope:
+          description: Scope of the scheduler, set by the Security Solution, for example
+            `security_solution`.
           items:
             type: string
           type: array
         updated_at:
+          description: When the scheduler was last updated.
           format: date-time
           type: string
         updated_by:
+          description: User who last updated the scheduler.
           nullable: true
           type: string
       required:
@@ -6863,7 +6888,9 @@ components:
         - error
       type: string
     GapReason:
-      description: Why an execution gap was detected.
+      description: Why an execution gap was detected. `rule_disabled` means the rule
+        was disabled and enabled again. `rule_did_not_run` means the cause is
+        unknown, or the rule failed to run for another reason.
       enum:
         - rule_disabled
         - rule_did_not_run
