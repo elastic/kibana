@@ -102,7 +102,7 @@ export const initTransform =
     const { latestVersion } = getVersionsMeta(migrationDefinition);
     const getVersion = (v: Version | 'latest'): Version => (v === 'latest' ? latestVersion : v);
 
-    const validateFn = (value: unknown, version: number = requestVersion) => {
+    const validateFn = (value: unknown, version: number = requestVersion): Error | null => {
       const def = migrationDefinition[version];
 
       if (!def) {
@@ -149,10 +149,13 @@ export const initTransform =
 
           const fns = getTransformFns<I, O>(requestVersion, targetVersion, migrationDefinition);
 
-          const value = fns.reduce((acc, fn) => {
-            const res = fn(acc as unknown as I);
-            return res;
-          }, obj as unknown as O);
+          const value = fns.reduce(
+            (acc, fn) => {
+              const res = fn(acc as unknown as I);
+              return res;
+            },
+            obj as unknown as O
+          );
 
           return { value, error: null };
         } catch (e) {
@@ -193,10 +196,13 @@ export const initTransform =
 
           const fns = getTransformFns<I, O>(fromVersion, requestVersion, migrationDefinition);
 
-          const value = fns.reduce((acc, fn) => {
-            const res = fn(acc as unknown as I);
-            return res;
-          }, obj as unknown as O);
+          const value = fns.reduce(
+            (acc, fn) => {
+              const res = fn(acc as unknown as I);
+              return res;
+            },
+            obj as unknown as O
+          );
 
           return { value: value as any, error: null };
         } catch (e) {

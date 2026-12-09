@@ -31,9 +31,10 @@ import type {
   IndexPattern,
   LensEditEvent,
   LensEditContextMapping,
+  LensDatasourceId,
 } from '@kbn/lens-common';
 import { getInitialDatasourceId, getResolvedDateRange, getRemoveOperation } from '../utils';
-import { isComingFromContainerView } from '../app_plugin/app_helpers';
+import { isSaveAndReturn } from '../app_plugin/app_helpers';
 import { generateId } from '../id_generator';
 import { getVisualizeFieldSuggestions } from '../editor_frame_service/editor_frame/suggestion_helpers';
 import { selectDataViews, selectFramePublicAPI } from './selectors';
@@ -134,13 +135,13 @@ export const getPreloadedState = ({
     filters: !initialContext
       ? data.query.filterManager.getGlobalFilters()
       : 'searchFilters' in initialContext && initialContext.searchFilters
-      ? initialContext.searchFilters
-      : data.query.filterManager.getFilters(),
+        ? initialContext.searchFilters
+        : data.query.filterManager.getFilters(),
     searchSessionId: data.search.session.getSessionId() ?? '',
     resolvedDateRange: getResolvedDateRange(data.query.timefilter.timefilter),
     isLinkedToOriginatingApp: Boolean(
-      isComingFromContainerView(embeddableEditorIncomingState) ||
-        (initialContext && 'isEmbeddable' in initialContext && initialContext.isEmbeddable)
+      isSaveAndReturn(embeddableEditorIncomingState) ||
+      (initialContext && 'isEmbeddable' in initialContext && initialContext.isEmbeddable)
     ),
     activeDatasourceId: initialDatasourceId,
     datasourceStates,
@@ -169,37 +170,35 @@ export interface InitialAppState {
   hideTextBasedEditor?: boolean;
 }
 
-export const setState = createAction<Partial<LensAppState>>('lens/setState');
-export const setExecutionContext = createAction<SetExecutionContextPayload>(
-  'lens/setExecutionContext'
-);
-export const initExisting = createAction<Partial<LensAppState>>('lens/initExisting');
+const setState = createAction<Partial<LensAppState>>('lens/setState');
+const setExecutionContext = createAction<SetExecutionContextPayload>('lens/setExecutionContext');
+const initExisting = createAction<Partial<LensAppState>>('lens/initExisting');
 export const onActiveDataChange = createAction<{
   activeData: TableInspectorAdapter;
 }>('lens/onActiveDataChange');
-export const setSaveable = createAction<boolean>('lens/setSaveable');
+const setSaveable = createAction<boolean>('lens/setSaveable');
 export const enableAutoApply = createAction<void>('lens/enableAutoApply');
 export const disableAutoApply = createAction<void>('lens/disableAutoApply');
 export const applyChanges = createAction<void>('lens/applyChanges');
 export const setChangesApplied = createAction<boolean>('lens/setChangesApplied');
-export const updateDatasourceState = createAction<{
+const updateDatasourceState = createAction<{
   newDatasourceState: unknown;
   datasourceId: string;
   clearStagedPreview?: boolean;
   dontSyncLinkedDimensions?: boolean;
 }>('lens/updateDatasourceState');
-export const updateVisualizationState = createAction<{
+const updateVisualizationState = createAction<{
   visualizationId: string;
   newState: unknown;
   dontSyncLinkedDimensions?: boolean;
 }>('lens/updateVisualizationState');
 
-export const insertLayer = createAction<{
+const insertLayer = createAction<{
   layerId: string;
   datasourceId: string;
 }>('lens/insertLayer');
 
-export const switchVisualization = createAction<{
+const switchVisualization = createAction<{
   suggestion: {
     newVisualizationId: string;
     visualizationState: unknown;
@@ -208,21 +207,20 @@ export const switchVisualization = createAction<{
   };
   clearStagedPreview?: boolean;
 }>('lens/switchVisualization');
-export const rollbackSuggestion = createAction<void>('lens/rollbackSuggestion');
+const rollbackSuggestion = createAction<void>('lens/rollbackSuggestion');
 export const setToggleFullscreen = createAction<void>('lens/setToggleFullscreen');
-export const setIsLoadLibraryVisible = createAction<boolean>('lens/setIsLoadLibraryVisible');
-export const submitSuggestion = createAction<void>('lens/submitSuggestion');
-export const switchDatasource = createAction<{
+const submitSuggestion = createAction<void>('lens/submitSuggestion');
+const switchDatasource = createAction<{
   newDatasourceId: string;
 }>('lens/switchDatasource');
-export const switchAndCleanDatasource = createAction<{
+const switchAndCleanDatasource = createAction<{
   newDatasourceId: string;
   visualizationId: string | null;
   currentIndexPatternId?: string;
 }>('lens/switchAndCleanDatasource');
-export const navigateAway = createAction<void>('lens/navigateAway');
+const navigateAway = createAction<void>('lens/navigateAway');
 export const loadInitial = createAction<InitialAppState>('lens/loadInitial');
-export const initEmpty = createAction(
+const initEmpty = createAction(
   'initEmpty',
   function prepare({
     newState,
@@ -234,36 +232,34 @@ export const initEmpty = createAction(
     return { payload: { layerId: generateId(), newState, initialContext } };
   }
 );
-export const editVisualizationAction = createAction<{
+const editVisualizationAction = createAction<{
   visualizationId: string;
   event: LensEditEvent<keyof LensEditContextMapping>;
 }>('lens/editVisualizationAction');
-export const removeLayers = createAction<{
+const removeLayers = createAction<{
   visualizationId: VisualizationState['activeId'];
   layerIds: string[];
 }>('lens/removeLayers');
-export const removeOrClearLayer = createAction<{
+const removeOrClearLayer = createAction<{
   visualizationId: string;
   layerId: string;
   layerIds: string[];
 }>('lens/removeOrClearLayer');
-export const setSelectedLayerId = createAction<{
+const setSelectedLayerId = createAction<{
   layerId: string | null;
 }>('lens/setSelectedLayerId');
 
-export const cloneLayer = createAction(
-  'cloneLayer',
-  function prepare({ layerId }: { layerId: string }) {
-    return { payload: { newLayerId: generateId(), layerId } };
-  }
-);
+const cloneLayer = createAction('cloneLayer', function prepare({ layerId }: { layerId: string }) {
+  return { payload: { newLayerId: generateId(), layerId } };
+});
 
-export const addLayer = createAction<{
+const addLayer = createAction<{
   layerId: string;
   layerType: LayerType;
   extraArg: unknown;
   ignoreInitialValues?: boolean;
   seriesType?: SeriesType;
+  datasourceId?: LensDatasourceId;
 }>('lens/addLayer');
 export const onDropToDimension = createAction<{
   source: DragDropIdentifier;
@@ -271,12 +267,12 @@ export const onDropToDimension = createAction<{
   dropType: DropType;
 }>('lens/onDropToDimension');
 
-export const setLayerDefaultDimension = createAction<{
+const setLayerDefaultDimension = createAction<{
   layerId: string;
   columnId: string;
   groupId: string;
 }>('lens/setLayerDefaultDimension');
-export const setDimensionAndUpdateDatasource = createAction<{
+const setDimensionAndUpdateDatasource = createAction<{
   visualizationId: string;
   datasourceId: string;
   newDatasourceState: unknown;
@@ -285,9 +281,7 @@ export const setDimensionAndUpdateDatasource = createAction<{
   columnId: string;
 }>('lens/setDimensionAndUpdateDatasource');
 
-export const updateIndexPatterns = createAction<Partial<DataViewsState>>(
-  'lens/updateIndexPatterns'
-);
+const updateIndexPatterns = createAction<Partial<DataViewsState>>('lens/updateIndexPatterns');
 export const replaceIndexpattern = createAction<{ newIndexPattern: IndexPattern; oldId: string }>(
   'lens/replaceIndexPattern'
 );
@@ -303,7 +297,7 @@ export const removeDimension = createAction<{
   columnId: string;
   datasourceId?: string;
 }>('lens/removeDimension');
-export const registerLibraryAnnotationGroup = createAction<{
+const registerLibraryAnnotationGroup = createAction<{
   group: EventAnnotationGroupConfig;
   id: string;
 }>('lens/registerLibraryAnnotationGroup');
@@ -324,7 +318,6 @@ export const lensActions = {
   switchVisualization,
   rollbackSuggestion,
   setToggleFullscreen,
-  setIsLoadLibraryVisible,
   submitSuggestion,
   switchDatasource,
   switchAndCleanDatasource,
@@ -456,6 +449,10 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
           state.datasourceStates,
           (datasourceState, datasourceId) => {
             const datasource = datasourceMap[datasourceId!];
+            // mixed panels (e.g. ES|QL data layers plus a form-based reference line)
+            // spread layers across datasources, so the removed layer may live in a
+            // non-active datasource whose state must be committed too
+            const ownsLayer = datasource.getLayers(datasourceState.state).includes(layerId);
 
             const { newState, removedLayerIds: removedLayerIdsForThisDatasource } = isOnlyLayer
               ? datasource.clearLayer(datasourceState.state, layerId)
@@ -465,7 +462,7 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
 
             return {
               ...datasourceState,
-              ...(datasourceId === state.activeDatasourceId && {
+              ...((datasourceId === state.activeDatasourceId || ownsLayer) && {
                 state: newState,
               }),
             };
@@ -827,14 +824,14 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
         const activeVisualization =
           payload.visualizationId && visualizationMap[payload.visualizationId];
         const visualization = state.visualization;
-        let newVizState = visualization.state;
+        let newVisState = visualization.state;
         const ids: string[] = [];
         if (activeVisualization && activeVisualization.getLayerIds) {
           const layerIds = activeVisualization.getLayerIds(visualization.state);
           ids.push(...Object.values(layerIds));
-          newVizState = activeVisualization.initialize(() => ids[0]);
+          newVisState = activeVisualization.initialize(() => ids[0]);
         }
-        const currentVizId = ids[0];
+        const currentVisId = ids[0];
 
         const datasourceState = current(state).datasourceStates[payload.newDatasourceId]
           ? current(state).datasourceStates[payload.newDatasourceId]?.state
@@ -843,7 +840,7 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
             );
         const updatedState = datasourceMap[payload.newDatasourceId].insertLayer(
           datasourceState,
-          currentVizId
+          currentVisId
         );
 
         return {
@@ -857,7 +854,7 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
           activeDatasourceId: payload.newDatasourceId,
           visualization: {
             ...visualization,
-            state: newVizState,
+            state: newVisState,
           },
         };
       })
@@ -1018,16 +1015,32 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
 
       .addCase(
         addLayer,
-        (state, { payload: { layerId, layerType, extraArg, seriesType, ignoreInitialValues } }) => {
+        (
+          state,
+          {
+            payload: {
+              layerId,
+              layerType,
+              extraArg,
+              seriesType,
+              ignoreInitialValues,
+              datasourceId,
+            },
+          }
+        ) => {
           if (!state.activeDatasourceId || !state.visualization.activeId) {
             return state;
           }
 
           const activeVisualization = visualizationMap[state.visualization.activeId];
-          const activeDatasource = datasourceMap[state.activeDatasourceId];
-          // reuse the active datasource dataView id for the new layer
-          const currentDataViewsId = activeDatasource.getUsedDataView(
-            state.datasourceStates[state.activeDatasourceId!].state
+          const currentDatasource = datasourceMap[state.activeDatasourceId];
+          const targetDatasourceId = datasourceId ?? state.activeDatasourceId;
+          const targetDatasource = datasourceMap[targetDatasourceId];
+          // Intentionally read from the *active* datasource even when the layer is
+          // inserted into a different target datasource: e.g. a form-based reference
+          // line layer added to an ES|QL chart reuses the chart's (ad hoc) data view.
+          const currentDataViewsId = currentDatasource.getUsedDataView(
+            state.datasourceStates[state.activeDatasourceId].state
           );
           const visualizationState = activeVisualization.appendLayer!(
             state.visualization.state,
@@ -1048,14 +1061,13 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
           const layersToLinkTo =
             activeVisualization.getLayersToLinkTo?.(visualizationState, layerId) ?? [];
 
+          const currentTargetDatasourceState = state.datasourceStates[targetDatasourceId]?.state;
+          const targetDatasourceState =
+            currentTargetDatasourceState ?? targetDatasource.createEmptyLayer(currentDataViewsId);
           const datasourceState =
-            !noDatasource && activeDatasource
-              ? activeDatasource.insertLayer(
-                  state.datasourceStates[state.activeDatasourceId].state,
-                  layerId,
-                  layersToLinkTo
-                )
-              : state.datasourceStates[state.activeDatasourceId].state;
+            !noDatasource && targetDatasource
+              ? targetDatasource.insertLayer(targetDatasourceState, layerId, layersToLinkTo)
+              : targetDatasourceState;
 
           const { activeDatasourceState, activeVisualizationState } = ignoreInitialValues
             ? {
@@ -1067,21 +1079,29 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
                 visualizationState,
                 framePublicAPI,
                 activeVisualization,
-                activeDatasource,
+                activeDatasource: targetDatasource,
                 layerId,
                 layerType,
               });
 
           state.visualization.state = activeVisualizationState;
-          state.datasourceStates[state.activeDatasourceId].state = activeDatasourceState;
+          state.datasourceStates[targetDatasourceId] = {
+            state: activeDatasourceState,
+            isLoading: false,
+          };
           state.stagedPreview = undefined;
 
           const {
             datasourceState: syncedDatasourceState,
             visualizationState: syncedVisualizationState,
-          } = syncLinkedDimensions(current(state), visualizationMap, datasourceMap);
+          } = syncLinkedDimensions(
+            current(state),
+            visualizationMap,
+            datasourceMap,
+            targetDatasourceId
+          );
 
-          state.datasourceStates[state.activeDatasourceId].state = syncedDatasourceState;
+          state.datasourceStates[targetDatasourceId].state = syncedDatasourceState;
           state.visualization.state = syncedVisualizationState;
         }
       )
@@ -1123,6 +1143,10 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
             targetLayerDimensionGroups: groups,
             dropType,
             indexPatterns: framePublicAPI.dataViews.indexPatterns,
+            activeVisualizationTypeId: activeVisualization.getVisualizationTypeId?.(
+              state.visualization.state,
+              target.layerId
+            ),
           });
           if (!newDatasourceState) {
             return;
@@ -1160,7 +1184,16 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
           const {
             datasourceState: syncedDatasourceState,
             visualizationState: syncedVisualizationState,
-          } = syncLinkedDimensions(current(state), visualizationMap, datasourceMap);
+          } = syncLinkedDimensions(
+            current(state),
+            visualizationMap,
+            datasourceMap,
+            // sync the datasource that owns the target layer: defaulting to the
+            // active datasource would return its state and overwrite the layer
+            // datasource's state with it (e.g. textBased state written into
+            // formBased on mixed panels)
+            layerDatasourceId
+          );
 
           state.datasourceStates[layerDatasourceId].state = syncedDatasourceState;
           state.visualization.state = syncedVisualizationState;
@@ -1172,16 +1205,22 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
           return state;
         }
 
-        const activeDatasource = datasourceMap[state.activeDatasourceId];
+        const framePublicAPI = selectFramePublicAPI({ lens: current(state) }, datasourceMap);
+        // Route the new dimension to the datasource that owns the layer: on mixed
+        // panels (e.g. ES|QL data layers plus a form-based reference line layer) the
+        // layer's datasource can differ from the globally active one.
+        const layerDatasourceId =
+          framePublicAPI.datasourceLayers[layerId]?.datasourceId ?? state.activeDatasourceId;
+        const layerDatasource = datasourceMap[layerDatasourceId];
         const activeVisualization = visualizationMap[state.visualization.activeId];
         const layerType =
           activeVisualization.getLayerType(layerId, state.visualization.state) || LayerTypes.DATA;
         const { activeDatasourceState, activeVisualizationState } = addInitialValueIfAvailable({
-          datasourceState: state.datasourceStates[state.activeDatasourceId].state,
+          datasourceState: state.datasourceStates[layerDatasourceId].state,
           visualizationState: state.visualization.state,
-          framePublicAPI: selectFramePublicAPI({ lens: current(state) }, datasourceMap),
+          framePublicAPI,
           activeVisualization,
-          activeDatasource,
+          activeDatasource: layerDatasource,
           layerId,
           layerType,
           columnId,
@@ -1189,7 +1228,7 @@ export const makeLensReducer = (storeDeps: LensStoreDeps) => {
         });
 
         state.visualization.state = activeVisualizationState;
-        state.datasourceStates[state.activeDatasourceId].state = activeDatasourceState;
+        state.datasourceStates[layerDatasourceId].state = activeDatasourceState;
       })
       .addCase(removeDimension, (state, { payload: { layerId, columnId, datasourceId } }) => {
         if (!state.visualization.activeId) {
@@ -1294,22 +1333,30 @@ function addInitialValueIfAvailable({
       });
 
       if (!noDatasource && activeDatasource?.initializeDimension) {
+        const initializedDatasourceState = activeDatasource.initializeDimension(
+          datasourceState,
+          layerId,
+          framePublicAPI.dataViews.indexPatterns,
+          {
+            ...info,
+            columnId: columnId || info.columnId,
+            visualizationGroups: activeVisualization.getConfiguration({
+              layerId,
+              frame: framePublicAPI,
+              state: activeVisualizationState,
+            }).groups,
+            activeVisualizationTypeId: activeVisualization.getVisualizationTypeId?.(
+              activeVisualizationState,
+              layerId
+            ),
+          }
+        );
         return {
-          activeDatasourceState: activeDatasource.initializeDimension(
-            datasourceState,
-            layerId,
-            framePublicAPI.dataViews.indexPatterns,
-            {
-              ...info,
-              columnId: columnId || info.columnId,
-              visualizationGroups: activeVisualization.getConfiguration({
-                layerId,
-                frame: framePublicAPI,
-                state: activeVisualizationState,
-              }).groups,
-            }
-          ),
-          activeVisualizationState,
+          activeDatasourceState: initializedDatasourceState,
+          activeVisualizationState:
+            initializedDatasourceState === datasourceState
+              ? visualizationState
+              : activeVisualizationState,
         };
       } else {
         return {

@@ -145,7 +145,7 @@ describe('getCaseMetrics', () => {
       );
     } catch (error) {
       expect(error.message).toMatchInlineSnapshot(
-        `"Failed to retrieve metrics within client for case id: 1: Error: Invalid value \\"bananas\\" supplied to \\"features\\""`
+        `"Failed to retrieve metrics within client for case id: 1: Error: features.0: Invalid input: expected \\"alerts.count\\", features.0: Invalid input: expected \\"alerts.users\\", features.0: Invalid input: expected \\"alerts.hosts\\", features.0: Invalid input: expected \\"connectors\\", features.0: Invalid input: expected \\"lifespan\\""`
       );
     }
   });
@@ -159,7 +159,7 @@ describe('getCaseMetrics', () => {
       clientArgs
     );
 
-    expect(mockServices.services.alertsService.executeAggregations).toBeCalledTimes(1);
+    expect(mockServices.services.alertsService.executeAggregations).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -221,6 +221,7 @@ function createMockClientArgs() {
       alertsService,
       userActionService,
     },
+    config: { attachments: { enabled: false } },
   };
 
   return { mockServices: clientArgs, clientArgs: clientArgs as unknown as CasesClientArgs };

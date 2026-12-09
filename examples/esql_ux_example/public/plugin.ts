@@ -26,9 +26,12 @@ export interface StartDependencies {
   esql: EsqlPluginStart;
 }
 
-export class ESQLUxExamplePlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class ESQLUxExamplePlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   public setup(core: CoreSetup<StartDependencies>, { developerExamples }: SetupDependencies) {
     core.application.register({
       id: 'esql_ux_example',
@@ -47,7 +50,6 @@ export class ESQLUxExamplePlugin
           label: 'ES|QL Editor',
           href: 'https://github.com/elastic/kibana/tree/main/src/platform/packages/private/kbn-esql-editor',
           iconType: 'logoGithub',
-          size: 's',
           target: '_blank',
         },
       ],

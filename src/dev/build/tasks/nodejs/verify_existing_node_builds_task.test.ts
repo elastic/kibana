@@ -34,7 +34,7 @@ log.setWriters([testWriter]);
 expect.addSnapshotSerializer(createAnyInstanceSerializer(Config));
 expect.addSnapshotSerializer(createAnyInstanceSerializer(ToolingLog));
 
-const nodeVersion = Fs.readFileSync(Path.resolve(REPO_ROOT, '.node-version'), 'utf8').trim();
+const nodeVersion = Fs.readFileSync(Path.resolve(REPO_ROOT, '.nvmrc'), 'utf8').trim();
 expect.addSnapshotSerializer(
   createRecursiveSerializer(
     (s) => typeof s === 'string' && s.includes(nodeVersion),
@@ -47,6 +47,7 @@ async function setup(actualShaSums?: Record<string, string>) {
     isRelease: true,
     targetAllPlatforms: true,
     targetServerlessPlatforms: false,
+    targetCloudPlatforms: false,
     skipServerless: false,
     dockerContextUseLocalArtifact: false,
     dockerCrossCompile: false,
@@ -159,36 +160,6 @@ it('checks shasums for each downloaded node build', async () => {
           "<node version>",
           undefined,
         ],
-        Array [
-          <ToolingLog>,
-          "<node version>",
-          undefined,
-        ],
-        Array [
-          <ToolingLog>,
-          "<node version>",
-          undefined,
-        ],
-        Array [
-          <ToolingLog>,
-          "<node version>",
-          undefined,
-        ],
-        Array [
-          <ToolingLog>,
-          "<node version>",
-          undefined,
-        ],
-        Array [
-          <ToolingLog>,
-          "<node version>",
-          undefined,
-        ],
-        Array [
-          <ToolingLog>,
-          "<node version>",
-          undefined,
-        ],
       ],
       "results": Array [
         Object {
@@ -196,6 +167,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -209,6 +182,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -222,6 +197,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -235,6 +212,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -248,6 +227,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -261,6 +242,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -274,6 +257,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -287,6 +272,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -300,6 +287,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -313,84 +302,8 @@ it('checks shasums for each downloaded node build', async () => {
           "value": Object {
             "darwin:default:darwin-arm64:downloadName": "valid shasum",
             "darwin:default:darwin-x64:downloadName": "valid shasum",
-            "linux:default:linux-arm64:downloadName": "valid shasum",
-            "linux:default:linux-x64:downloadName": "valid shasum",
-            "linux:serverless:linux-arm64:downloadName": "valid shasum",
-            "linux:serverless:linux-x64:downloadName": "valid shasum",
-            "win32:default:win32-arm64:downloadName": "valid shasum",
-            "win32:default:win32-x64:downloadName": "valid shasum",
-          },
-        },
-        Object {
-          "type": "return",
-          "value": Object {
-            "darwin:default:darwin-arm64:downloadName": "valid shasum",
-            "darwin:default:darwin-x64:downloadName": "valid shasum",
-            "linux:default:linux-arm64:downloadName": "valid shasum",
-            "linux:default:linux-x64:downloadName": "valid shasum",
-            "linux:serverless:linux-arm64:downloadName": "valid shasum",
-            "linux:serverless:linux-x64:downloadName": "valid shasum",
-            "win32:default:win32-arm64:downloadName": "valid shasum",
-            "win32:default:win32-x64:downloadName": "valid shasum",
-          },
-        },
-        Object {
-          "type": "return",
-          "value": Object {
-            "darwin:default:darwin-arm64:downloadName": "valid shasum",
-            "darwin:default:darwin-x64:downloadName": "valid shasum",
-            "linux:default:linux-arm64:downloadName": "valid shasum",
-            "linux:default:linux-x64:downloadName": "valid shasum",
-            "linux:serverless:linux-arm64:downloadName": "valid shasum",
-            "linux:serverless:linux-x64:downloadName": "valid shasum",
-            "win32:default:win32-arm64:downloadName": "valid shasum",
-            "win32:default:win32-x64:downloadName": "valid shasum",
-          },
-        },
-        Object {
-          "type": "return",
-          "value": Object {
-            "darwin:default:darwin-arm64:downloadName": "valid shasum",
-            "darwin:default:darwin-x64:downloadName": "valid shasum",
-            "linux:default:linux-arm64:downloadName": "valid shasum",
-            "linux:default:linux-x64:downloadName": "valid shasum",
-            "linux:serverless:linux-arm64:downloadName": "valid shasum",
-            "linux:serverless:linux-x64:downloadName": "valid shasum",
-            "win32:default:win32-arm64:downloadName": "valid shasum",
-            "win32:default:win32-x64:downloadName": "valid shasum",
-          },
-        },
-        Object {
-          "type": "return",
-          "value": Object {
-            "darwin:default:darwin-arm64:downloadName": "valid shasum",
-            "darwin:default:darwin-x64:downloadName": "valid shasum",
-            "linux:default:linux-arm64:downloadName": "valid shasum",
-            "linux:default:linux-x64:downloadName": "valid shasum",
-            "linux:serverless:linux-arm64:downloadName": "valid shasum",
-            "linux:serverless:linux-x64:downloadName": "valid shasum",
-            "win32:default:win32-arm64:downloadName": "valid shasum",
-            "win32:default:win32-x64:downloadName": "valid shasum",
-          },
-        },
-        Object {
-          "type": "return",
-          "value": Object {
-            "darwin:default:darwin-arm64:downloadName": "valid shasum",
-            "darwin:default:darwin-x64:downloadName": "valid shasum",
-            "linux:default:linux-arm64:downloadName": "valid shasum",
-            "linux:default:linux-x64:downloadName": "valid shasum",
-            "linux:serverless:linux-arm64:downloadName": "valid shasum",
-            "linux:serverless:linux-x64:downloadName": "valid shasum",
-            "win32:default:win32-arm64:downloadName": "valid shasum",
-            "win32:default:win32-x64:downloadName": "valid shasum",
-          },
-        },
-        Object {
-          "type": "return",
-          "value": Object {
-            "darwin:default:darwin-arm64:downloadName": "valid shasum",
-            "darwin:default:darwin-x64:downloadName": "valid shasum",
+            "linux:cloud:linux-arm64:downloadName": "valid shasum",
+            "linux:cloud:linux-x64:downloadName": "valid shasum",
             "linux:default:linux-arm64:downloadName": "valid shasum",
             "linux:default:linux-x64:downloadName": "valid shasum",
             "linux:serverless:linux-arm64:downloadName": "valid shasum",
@@ -411,7 +324,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "x64",
             "buildName": "linux-x86_64",
             "name": "linux",
-            "solution": undefined,
             "variant": undefined,
           },
         ],
@@ -421,7 +333,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "arm64",
             "buildName": "linux-aarch64",
             "name": "linux",
-            "solution": undefined,
             "variant": undefined,
           },
         ],
@@ -431,7 +342,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "x64",
             "buildName": "darwin-x86_64",
             "name": "darwin",
-            "solution": undefined,
             "variant": undefined,
           },
         ],
@@ -441,7 +351,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "arm64",
             "buildName": "darwin-aarch64",
             "name": "darwin",
-            "solution": undefined,
             "variant": undefined,
           },
         ],
@@ -451,7 +360,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "x64",
             "buildName": "windows-x86_64",
             "name": "win32",
-            "solution": undefined,
             "variant": undefined,
           },
         ],
@@ -461,7 +369,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "arm64",
             "buildName": "windows-arm64",
             "name": "win32",
-            "solution": undefined,
             "variant": undefined,
           },
         ],
@@ -471,8 +378,7 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "x64",
             "buildName": "linux-x86_64",
             "name": "linux",
-            "solution": undefined,
-            "variant": "serverless",
+            "variant": "cloud",
           },
         ],
         Array [
@@ -481,8 +387,7 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "arm64",
             "buildName": "linux-aarch64",
             "name": "linux",
-            "solution": undefined,
-            "variant": "serverless",
+            "variant": "cloud",
           },
         ],
         Array [
@@ -491,10 +396,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "x64",
             "buildName": "linux-x86_64",
             "name": "linux",
-            "solution": Object {
-              "artifact": "workplaceai",
-              "id": "workplaceai",
-            },
             "variant": "serverless",
           },
         ],
@@ -504,88 +405,6 @@ it('checks shasums for each downloaded node build', async () => {
             "architecture": "arm64",
             "buildName": "linux-aarch64",
             "name": "linux",
-            "solution": Object {
-              "artifact": "workplaceai",
-              "id": "workplaceai",
-            },
-            "variant": "serverless",
-          },
-        ],
-        Array [
-          <Config>,
-          Platform {
-            "architecture": "x64",
-            "buildName": "linux-x86_64",
-            "name": "linux",
-            "solution": Object {
-              "artifact": "observability",
-              "id": "observability",
-            },
-            "variant": "serverless",
-          },
-        ],
-        Array [
-          <Config>,
-          Platform {
-            "architecture": "arm64",
-            "buildName": "linux-aarch64",
-            "name": "linux",
-            "solution": Object {
-              "artifact": "observability",
-              "id": "observability",
-            },
-            "variant": "serverless",
-          },
-        ],
-        Array [
-          <Config>,
-          Platform {
-            "architecture": "x64",
-            "buildName": "linux-x86_64",
-            "name": "linux",
-            "solution": Object {
-              "artifact": "elasticsearch",
-              "id": "search",
-            },
-            "variant": "serverless",
-          },
-        ],
-        Array [
-          <Config>,
-          Platform {
-            "architecture": "arm64",
-            "buildName": "linux-aarch64",
-            "name": "linux",
-            "solution": Object {
-              "artifact": "elasticsearch",
-              "id": "search",
-            },
-            "variant": "serverless",
-          },
-        ],
-        Array [
-          <Config>,
-          Platform {
-            "architecture": "x64",
-            "buildName": "linux-x86_64",
-            "name": "linux",
-            "solution": Object {
-              "artifact": "security",
-              "id": "security",
-            },
-            "variant": "serverless",
-          },
-        ],
-        Array [
-          <Config>,
-          Platform {
-            "architecture": "arm64",
-            "buildName": "linux-aarch64",
-            "name": "linux",
-            "solution": Object {
-              "artifact": "security",
-              "id": "security",
-            },
             "variant": "serverless",
           },
         ],
@@ -649,8 +468,8 @@ it('checks shasums for each downloaded node build', async () => {
           "type": "return",
           "value": Array [
             Object {
-              "downloadName": "linux:serverless:linux-x64:downloadName",
-              "downloadPath": "linux:serverless:linux-x64:downloadPath",
+              "downloadName": "linux:cloud:linux-x64:downloadName",
+              "downloadPath": "linux:cloud:linux-x64:downloadPath",
             },
           ],
         },
@@ -658,62 +477,8 @@ it('checks shasums for each downloaded node build', async () => {
           "type": "return",
           "value": Array [
             Object {
-              "downloadName": "linux:serverless:linux-arm64:downloadName",
-              "downloadPath": "linux:serverless:linux-arm64:downloadPath",
-            },
-          ],
-        },
-        Object {
-          "type": "return",
-          "value": Array [
-            Object {
-              "downloadName": "linux:serverless:linux-x64:downloadName",
-              "downloadPath": "linux:serverless:linux-x64:downloadPath",
-            },
-          ],
-        },
-        Object {
-          "type": "return",
-          "value": Array [
-            Object {
-              "downloadName": "linux:serverless:linux-arm64:downloadName",
-              "downloadPath": "linux:serverless:linux-arm64:downloadPath",
-            },
-          ],
-        },
-        Object {
-          "type": "return",
-          "value": Array [
-            Object {
-              "downloadName": "linux:serverless:linux-x64:downloadName",
-              "downloadPath": "linux:serverless:linux-x64:downloadPath",
-            },
-          ],
-        },
-        Object {
-          "type": "return",
-          "value": Array [
-            Object {
-              "downloadName": "linux:serverless:linux-arm64:downloadName",
-              "downloadPath": "linux:serverless:linux-arm64:downloadPath",
-            },
-          ],
-        },
-        Object {
-          "type": "return",
-          "value": Array [
-            Object {
-              "downloadName": "linux:serverless:linux-x64:downloadName",
-              "downloadPath": "linux:serverless:linux-x64:downloadPath",
-            },
-          ],
-        },
-        Object {
-          "type": "return",
-          "value": Array [
-            Object {
-              "downloadName": "linux:serverless:linux-arm64:downloadName",
-              "downloadPath": "linux:serverless:linux-arm64:downloadPath",
+              "downloadName": "linux:cloud:linux-arm64:downloadName",
+              "downloadPath": "linux:cloud:linux-arm64:downloadPath",
             },
           ],
         },
@@ -766,35 +531,11 @@ it('checks shasums for each downloaded node build', async () => {
           "sha256",
         ],
         Array [
-          "linux:serverless:linux-x64:downloadPath",
+          "linux:cloud:linux-x64:downloadPath",
           "sha256",
         ],
         Array [
-          "linux:serverless:linux-arm64:downloadPath",
-          "sha256",
-        ],
-        Array [
-          "linux:serverless:linux-x64:downloadPath",
-          "sha256",
-        ],
-        Array [
-          "linux:serverless:linux-arm64:downloadPath",
-          "sha256",
-        ],
-        Array [
-          "linux:serverless:linux-x64:downloadPath",
-          "sha256",
-        ],
-        Array [
-          "linux:serverless:linux-arm64:downloadPath",
-          "sha256",
-        ],
-        Array [
-          "linux:serverless:linux-x64:downloadPath",
-          "sha256",
-        ],
-        Array [
-          "linux:serverless:linux-arm64:downloadPath",
+          "linux:cloud:linux-arm64:downloadPath",
           "sha256",
         ],
         Array [
@@ -807,30 +548,6 @@ it('checks shasums for each downloaded node build', async () => {
         ],
       ],
       "results": Array [
-        Object {
-          "type": "return",
-          "value": "valid shasum",
-        },
-        Object {
-          "type": "return",
-          "value": "valid shasum",
-        },
-        Object {
-          "type": "return",
-          "value": "valid shasum",
-        },
-        Object {
-          "type": "return",
-          "value": "valid shasum",
-        },
-        Object {
-          "type": "return",
-          "value": "valid shasum",
-        },
-        Object {
-          "type": "return",
-          "value": "valid shasum",
-        },
         Object {
           "type": "return",
           "value": "valid shasum",

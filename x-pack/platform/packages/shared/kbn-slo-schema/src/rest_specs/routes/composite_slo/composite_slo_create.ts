@@ -4,43 +4,40 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import * as t from 'io-ts';
+import { z, displayName, description, lazySchema } from '@kbn/zod';
 import {
-  occurrencesBudgetingMethodSchema,
-  rollingTimeWindowSchema,
-  targetSchema,
-} from '../../../schema';
-import { sloIdSchema, tagsSchema } from '../../../schema/slo';
-import {
-  compositeSloMemberSchema,
+  compositeTagsSchema,
+  compositeRollingTimeWindowSchema,
+  compositeSloDefinitionResponseSchema,
+  compositeSloMembersSchema,
   compositeMethodSchema,
-  compositeSloDefinitionSchema,
 } from '../../../schema/composite_slo';
+import { occurrencesBudgetingMethodSchema, sloIdSchema, targetSchema } from '../../../schema/slo';
 
-const createCompositeSLOParamsSchema = t.type({
-  body: t.intersection([
-    t.type({
-      name: t.string,
-      description: t.string,
-      members: t.array(compositeSloMemberSchema),
-      compositeMethod: compositeMethodSchema,
-      timeWindow: rollingTimeWindowSchema,
-      budgetingMethod: occurrencesBudgetingMethodSchema,
-      objective: targetSchema,
-    }),
-    t.partial({
-      id: sloIdSchema,
-      tags: tagsSchema,
-      enabled: t.boolean,
-    }),
-  ]),
+const createCompositeSLOBodySchema = lazySchema(() =>
+  z.object({
+    name: displayName(),
+    description: description(),
+    members: compositeSloMembersSchema,
+    compositeMethod: compositeMethodSchema,
+    timeWindow: compositeRollingTimeWindowSchema,
+    budgetingMethod: occurrencesBudgetingMethodSchema,
+    objective: targetSchema,
+    id: sloIdSchema.optional(),
+    tags: compositeTagsSchema.optional(),
+    enabled: z.boolean().optional(),
+  })
+);
+
+const createCompositeSLOParamsSchema = z.object({
+  body: createCompositeSLOBodySchema,
 });
 
-const createCompositeSLOResponseSchema = compositeSloDefinitionSchema;
+const createCompositeSLOResponseSchema = compositeSloDefinitionResponseSchema;
 
-type CreateCompositeSLOInput = t.OutputOf<typeof createCompositeSLOParamsSchema.props.body>;
-type CreateCompositeSLOParams = t.TypeOf<typeof createCompositeSLOParamsSchema.props.body>;
-type CreateCompositeSLOResponse = t.OutputOf<typeof createCompositeSLOResponseSchema>;
+type CreateCompositeSLOInput = z.input<typeof createCompositeSLOBodySchema>;
+type CreateCompositeSLOParams = z.output<typeof createCompositeSLOBodySchema>;
+type CreateCompositeSLOResponse = z.input<typeof createCompositeSLOResponseSchema>;
 
 export { createCompositeSLOParamsSchema, createCompositeSLOResponseSchema };
 export type { CreateCompositeSLOInput, CreateCompositeSLOParams, CreateCompositeSLOResponse };

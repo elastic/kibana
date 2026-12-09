@@ -22,13 +22,11 @@ import type {
   ContentManagementPublicSetup,
   ContentManagementPublicStart,
 } from '@kbn/content-management-plugin/public';
-import type { PresentationUtilPluginStart } from '@kbn/presentation-util-plugin/public';
 import { setupApp } from './app/setup_app';
 import { ADD_DATA_TABLE_ACTION_ID, DATA_TABLE_ID } from './react_embeddables/data_table/constants';
 import { FIELD_LIST_ID } from './react_embeddables/field_list/constants';
 import { ADD_SAVED_BOOK_ACTION_ID } from './react_embeddables/saved_book/constants';
 import { ADD_FIELD_LIST_ACTION_ID } from './react_embeddables/field_list/constants';
-import { registerFieldListPanelPlacementSetting } from './react_embeddables/field_list/register_field_list_embeddable';
 import { registerSearchEmbeddable } from './react_embeddables/search/register_search_embeddable';
 import { setKibanaServices } from './kibana_services';
 import { setupBookEmbeddable } from './react_embeddables/saved_book/setup_book_embeddable';
@@ -51,7 +49,6 @@ export interface StartDeps {
   charts: ChartsPluginStart;
   fieldFormats: FieldFormatsStart;
   dashboard: DashboardStart;
-  presentationUtil: PresentationUtilPluginStart;
 }
 
 export class EmbeddableExamplesPlugin implements Plugin<void, void, SetupDeps, StartDeps> {
@@ -63,18 +60,16 @@ export class EmbeddableExamplesPlugin implements Plugin<void, void, SetupDeps, S
 
     const startServicesPromise = core.getStartServices();
 
-    embeddable.registerReactEmbeddableFactory(FIELD_LIST_ID, async () => {
-      const { getFieldListFactory } = await import(
-        './react_embeddables/field_list/field_list_embeddable'
-      );
+    embeddable.registerEmbeddablePublicDefinition(FIELD_LIST_ID, async () => {
+      const { getFieldListFactory } =
+        await import('./react_embeddables/field_list/field_list_embeddable');
       const [coreStart, deps] = await startServicesPromise;
       return getFieldListFactory(coreStart, deps);
     });
 
-    embeddable.registerReactEmbeddableFactory(DATA_TABLE_ID, async () => {
-      const { getDataTableFactory } = await import(
-        './react_embeddables/data_table/data_table_react_embeddable'
-      );
+    embeddable.registerEmbeddablePublicDefinition(DATA_TABLE_ID, async () => {
+      const { getDataTableFactory } =
+        await import('./react_embeddables/data_table/data_table_react_embeddable');
       const [coreStart, deps] = await startServicesPromise;
       return getDataTableFactory(coreStart, deps);
     });
@@ -91,25 +86,21 @@ export class EmbeddableExamplesPlugin implements Plugin<void, void, SetupDeps, S
     setKibanaServices(core, deps);
 
     deps.uiActions.addTriggerActionAsync(ADD_PANEL_TRIGGER, ADD_FIELD_LIST_ACTION_ID, async () => {
-      const { createFieldListAction } = await import(
-        './react_embeddables/field_list/create_field_list_action'
-      );
+      const { createFieldListAction } =
+        await import('./react_embeddables/field_list/create_field_list_action');
       return createFieldListAction;
     });
 
-    registerFieldListPanelPlacementSetting(deps.presentationUtil);
     registerSearchPanelAction(deps.uiActions);
     deps.uiActions.addTriggerActionAsync(ADD_PANEL_TRIGGER, ADD_DATA_TABLE_ACTION_ID, async () => {
-      const { createDataTableAction } = await import(
-        './react_embeddables/data_table/create_data_table_action'
-      );
+      const { createDataTableAction } =
+        await import('./react_embeddables/data_table/create_data_table_action');
       return createDataTableAction;
     });
 
     deps.uiActions.addTriggerActionAsync(ADD_PANEL_TRIGGER, ADD_SAVED_BOOK_ACTION_ID, async () => {
-      const { createSavedBookAction } = await import(
-        './react_embeddables/saved_book/create_saved_book_action'
-      );
+      const { createSavedBookAction } =
+        await import('./react_embeddables/saved_book/create_saved_book_action');
       return createSavedBookAction(core);
     });
   }

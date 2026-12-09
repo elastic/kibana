@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/* eslint-disable import/no-extraneous-dependencies */
+/* eslint-disable @kbn/compat/import-no-extraneous-dependencies */
 
 import React, { memo, useEffect } from 'react';
 import { EuiCode } from '@elastic/eui';
@@ -38,18 +38,19 @@ interface ConsoleSelectorsAndActionsMock {
       inputOnly: boolean;
       /**
        * if true, then the keyboard keys will be used to send the command.
-       * Use this if wanting ot press keyboard keys other than letter/punctuation
+       * Use this if wanting to press keyboard keys other than letter/punctuation
        */
       useKeyboard: boolean;
+      /** Paste the command into the console input. `useKeyboard` must be false */
+      paste: boolean;
     }>
   ): Promise<void>;
 }
 
-export interface ConsoleTestSetup
-  extends Pick<
-    AppContextTestRender,
-    'startServices' | 'coreStart' | 'depsStart' | 'queryClient' | 'history' | 'setExperimentalFlag'
-  > {
+export interface ConsoleTestSetup extends Pick<
+  AppContextTestRender,
+  'startServices' | 'coreStart' | 'depsStart' | 'queryClient' | 'history' | 'setExperimentalFlag'
+> {
   renderConsole(props?: Partial<ConsoleProps>): ReturnType<AppContextTestRender['render']>;
 
   commands: CommandDefinition[];
@@ -181,10 +182,12 @@ export const enterConsoleCommand = async (
   {
     inputOnly = false,
     useKeyboard = false,
+    paste = false,
     dataTestSubj = 'test',
   }: Partial<{
     inputOnly: boolean;
     useKeyboard: boolean;
+    paste: boolean;
     dataTestSubj: string;
   }> = {}
 ): Promise<void> => {
@@ -198,7 +201,12 @@ export const enterConsoleCommand = async (
   if (useKeyboard) {
     await user.keyboard(cmd);
   } else {
-    await user.type(keyCaptureInput, cmd);
+    if (paste) {
+      await user.click(keyCaptureInput);
+      await user.paste(cmd);
+    } else {
+      await user.type(keyCaptureInput, cmd);
+    }
   }
 
   if (!inputOnly) {
@@ -471,13 +479,13 @@ export const getCommandListMock = (): CommandDefinition[] => {
         foo: {
           about: 'foo stuff',
           required: false,
-          exclusiveOr: true,
+          exclusiveOrGroupId: 'foo1',
           allowMultiples: false,
         },
         bar: {
           about: 'bar stuff',
           required: false,
-          exclusiveOr: true,
+          exclusiveOrGroupId: 'foo1',
           allowMultiples: false,
         },
       },

@@ -38,12 +38,15 @@ import { SSLCertFields } from './ssl_cert_fields';
 import { BasicAuthFields } from './basic_auth_fields';
 import { HeaderFields } from './header_fields';
 import { OAuth2Fields } from './oauth2_fields';
+import { OAuth2PasswordFields } from './oauth2_password_fields';
 import * as i18n from './translations';
 
 interface Props {
   readOnly: boolean;
   isEdit?: boolean;
   isOAuth2Enabled?: boolean;
+  isOAuth2PasswordEnabled?: boolean;
+  isOAuthTokenTypeEnabled?: boolean;
   isPfxEnabled?: boolean;
 }
 
@@ -62,6 +65,8 @@ export const AuthConfig: FunctionComponent<Props> = ({
   isEdit = false,
   isPfxEnabled = true,
   isOAuth2Enabled = false,
+  isOAuth2PasswordEnabled = false,
+  isOAuthTokenTypeEnabled = false,
 }) => {
   const isModified = useFormIsModified();
   const { setFieldValue, getFieldDefaultValue, getFormData, updateFieldValues } = useFormContext();
@@ -94,7 +99,7 @@ export const AuthConfig: FunctionComponent<Props> = ({
   const authTypeDefaultValue =
     getFieldDefaultValue('config.hasAuth') === false
       ? null
-      : getFieldDefaultValue('config.authType') ?? AuthType.Basic;
+      : (getFieldDefaultValue('config.authType') ?? AuthType.Basic);
   const certTypeDefaultValue: SSLCertType =
     getFieldDefaultValue('config.certType') ?? SSLCertType.CRT;
   const hasCADefaultValue =
@@ -181,9 +186,17 @@ export const AuthConfig: FunctionComponent<Props> = ({
       value: AuthType.OAuth2ClientCredentials,
       label: i18n.AUTHENTICATION_OAUTH2,
       children: authType === AuthType.OAuth2ClientCredentials && (
-        <OAuth2Fields readOnly={readOnly} />
+        <OAuth2Fields readOnly={readOnly} isTokenTypeEnabled={isOAuthTokenTypeEnabled} />
       ),
       'data-test-subj': 'authOAuth2',
+    },
+    (isOAuth2PasswordEnabled || authType === AuthType.OAuth2Password) && {
+      value: AuthType.OAuth2Password,
+      label: i18n.AUTHENTICATION_OAUTH2_PASSWORD,
+      children: authType === AuthType.OAuth2Password && (
+        <OAuth2PasswordFields readOnly={readOnly} isTokenTypeEnabled={isOAuthTokenTypeEnabled} />
+      ),
+      'data-test-subj': 'authOAuth2Password',
     },
   ].filter(Boolean);
 

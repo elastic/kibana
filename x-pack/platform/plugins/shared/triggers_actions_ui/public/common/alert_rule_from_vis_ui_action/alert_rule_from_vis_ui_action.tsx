@@ -50,8 +50,7 @@ export class AlertRuleFromVisAction implements Action<Context> {
     const { apiIsOfType, hasBlockingError } = await import('@kbn/presentation-publishing');
     const isLensApi = apiIsOfType(embeddable, LENS_EMBEDDABLE_TYPE);
     if (!isLensApi || hasBlockingError(embeddable)) return false;
-    const query = embeddable.query$.getValue();
-    return Boolean(query && 'esql' in query);
+    return embeddable.esql$.getValue().length > 0;
   }
 
   public getDisplayName = () =>
@@ -79,6 +78,7 @@ export class AlertRuleFromVisAction implements Action<Context> {
         css: css({ containerType: 'inline-size' }),
         'data-test-subj': 'lensAlertRule',
         'aria-labelledby': 'flyoutTitle',
+        focusedPanelId: embeddable.uuid,
       },
       loadContent: async ({ closeFlyout }) => {
         const { loadAlertRuleFlyoutContent } = await import('./load_alert_rule_flyout_content');

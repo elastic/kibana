@@ -7,11 +7,13 @@
 
 import type { PluginInitializerContext } from '@kbn/core/server';
 import { coreMock } from '@kbn/core/server/mocks';
+import type { CloudSetup } from '@kbn/cloud-plugin/server';
+import { cloudMock } from '@kbn/cloud-plugin/server/mocks';
 import { StackConnectorsPlugin } from './plugin';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { experimentalFeaturesMock } from '../public/mocks';
 import { parseExperimentalConfigValue } from '../common/experimental_features';
-import { connectorsSpecs } from '@kbn/connector-specs';
+import { connectorsSpecs, isInboundOnlyConnectorSpec } from '@kbn/connector-specs';
 
 jest.mock('../common/experimental_features');
 
@@ -36,13 +38,20 @@ describe('Stack Connectors Plugin', () => {
     it('should register built in connector types', () => {
       const actionsSetup = actionsMock.createSetup();
       const actionsConfigurationUtilities = actionsSetup.getActionsConfigurationUtilities();
+      actionsSetup.getActionsConfigurationUtilities.mockReturnValue(actionsConfigurationUtilities);
       (actionsConfigurationUtilities.getWebhookSettings as jest.Mock).mockReturnValue({
         ssl: { pfx: { enabled: true } },
       });
 
       plugin.setup(coreSetup, { actions: actionsSetup });
 
-      const specConnectorTypes = Object.values(connectorsSpecs);
+      const specConnectorTypes = Object.values(connectorsSpecs).filter(
+        (spec) =>
+          (!isInboundOnlyConnectorSpec(spec) ||
+            Boolean(actionsConfigurationUtilities.isInboundEventsEnabled())) &&
+          (!spec.signingKey ||
+            Boolean(actionsConfigurationUtilities.isConnectorSigningKeysEnabled()))
+      );
       const builtInConnectorTypesCount = 18;
 
       expect(actionsSetup.registerType).toHaveBeenCalledTimes(
@@ -272,6 +281,61 @@ describe('Stack Connectors Plugin', () => {
           name: 'CrowdStrike',
         })
       );
+    });
+  });
+
+  describe('Elastic Cloud trial detection (isElasticCloudTrial)', () => {
+    const setupPlugin = (cloud?: CloudSetup) => {
+      const context = coreMock.createPluginInitializerContext();
+      mockParseExperimentalConfigValue.mockReturnValue({ ...experimentalFeaturesMock });
+      const plugin = new StackConnectorsPlugin(context);
+
+      const actionsSetup = actionsMock.createSetup();
+      (
+        actionsSetup.getActionsConfigurationUtilities().getWebhookSettings as jest.Mock
+      ).mockReturnValue({ ssl: { pfx: { enabled: true } } });
+
+      plugin.setup(coreMock.createSetup(), { actions: actionsSetup, cloud });
+      return plugin;
+    };
+
+    // Access the private detection method for focused unit coverage.
+    const isElasticCloudTrial = (plugin: StackConnectorsPlugin) =>
+      (plugin as unknown as { isElasticCloudTrial: () => Promise<boolean> }).isElasticCloudTrial();
+
+    const createCloud = (inTrial: boolean): jest.Mocked<CloudSetup> => {
+      const cloud = cloudMock.createSetup();
+      cloud.isInTrial.mockReturnValue(inTrial);
+      return cloud;
+    };
+
+    it('returns true when the Cloud plugin reports the deployment is in trial', async () => {
+      const plugin = setupPlugin(createCloud(true));
+
+      await expect(isElasticCloudTrial(plugin)).resolves.toBe(true);
+    });
+
+    it('returns false when the Cloud plugin reports the deployment is not in trial', async () => {
+      const plugin = setupPlugin(createCloud(false));
+
+      await expect(isElasticCloudTrial(plugin)).resolves.toBe(false);
+    });
+
+    it('reads the trial status on every call, so the end of a trial is picked up without a restart', async () => {
+      const cloud = createCloud(true);
+      const plugin = setupPlugin(cloud);
+
+      await expect(isElasticCloudTrial(plugin)).resolves.toBe(true);
+
+      cloud.isInTrial.mockReturnValue(false);
+
+      await expect(isElasticCloudTrial(plugin)).resolves.toBe(false);
+    });
+
+    it('returns false on a self-managed deployment (no cloud plugin)', async () => {
+      const plugin = setupPlugin(undefined);
+
+      await expect(isElasticCloudTrial(plugin)).resolves.toBe(false);
     });
   });
 });

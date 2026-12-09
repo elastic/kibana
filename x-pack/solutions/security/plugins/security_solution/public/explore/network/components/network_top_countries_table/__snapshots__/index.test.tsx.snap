@@ -34,14 +34,14 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
   opacity: 1;
 }
 
+.c1 {
+  position: relative;
+}
+
 .c2 .siemSubtitle__item {
   color: #98A8C3;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.c1 {
-  position: relative;
 }
 
 .c3 tbody th,
@@ -97,7 +97,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
     data-test-subj="table-topCountriesSource-loading-false"
   >
     <header
-      class="toggle-expand siemHeaderSection css-125xqyz-header"
+      class="toggle-expand siemHeaderSection css-qibzrl-header"
       data-test-subj="header-section"
     >
       <div
@@ -126,20 +126,25 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                     <div
                       class="euiFlexItem emotion-euiFlexItem-growZero"
                     >
-                      <button
-                        aria-label="Open"
-                        class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
-                        data-test-subj="query-toggle-header"
-                        title="Open"
-                        type="button"
+                      <span
+                        class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                        id="generated-id_euiToolTipAnchor"
                       >
-                        <span
-                          aria-hidden="true"
-                          class="euiButtonIcon__icon"
-                          color="inherit"
-                          data-euiicon-type="chevronSingleDown"
-                        />
-                      </button>
+                        <button
+                          aria-expanded="true"
+                          aria-label="Open"
+                          class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
+                          data-test-subj="query-toggle-header"
+                          type="button"
+                        >
+                          <span
+                            aria-hidden="true"
+                            class="euiButtonIcon__icon"
+                            color="inherit"
+                            data-euiicon-type="chevronSingleDown"
+                          />
+                        </button>
+                      </span>
                     </div>
                     <div
                       class="euiFlexItem emotion-euiFlexItem-grow-1"
@@ -160,21 +165,25 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                 <div
                   class="euiFlexItem emotion-euiFlexItem-growZero"
                 >
-                  <button
-                    aria-label="Inspect"
-                    class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
-                    data-test-subj="inspect-icon-button"
-                    disabled=""
-                    title="Inspect"
-                    type="button"
+                  <span
+                    class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                    id="generated-id_euiToolTipAnchor"
                   >
-                    <span
-                      aria-hidden="true"
-                      class="euiButtonIcon__icon"
-                      color="inherit"
-                      data-euiicon-type="inspect"
-                    />
-                  </button>
+                    <button
+                      aria-label="Inspect"
+                      class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
+                      data-test-subj="inspect-icon-button"
+                      disabled=""
+                      type="button"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="euiButtonIcon__icon"
+                        color="inherit"
+                        data-euiicon-type="inspect"
+                      />
+                    </button>
+                  </span>
                 </div>
               </div>
             </div>
@@ -202,7 +211,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
       data-test-subj="paginated-basic-table"
     >
       <div
-        class="emotion-euiContainerCSS"
+        class="euiTable__wrapper emotion-euiContainerCSS"
       >
         <table
           class="euiTable emotion-euiTable-fixed-uncompressed-hasBackground-desktop"
@@ -258,6 +267,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                         Bytes in
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -292,6 +302,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                         Bytes out
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon"
                         data-euiicon-type="sortDown"
                       />
@@ -325,6 +336,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                         Flows
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -359,6 +371,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                         Source IPs
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -383,7 +396,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                   class="euiTableCellContent emotion-euiTableCellContent-wrapText"
                 >
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇩🇪
@@ -439,7 +452,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                   class="euiTableCellContent emotion-euiTableCellContent-wrapText"
                 >
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇺🇸
@@ -512,6 +525,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
                 Rows per page: 10
               </span>
               <span
+                aria-hidden="true"
                 color="inherit"
                 data-euiicon-type="chevronSingleDown"
               />
@@ -655,20 +669,24 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
               </button>
             </li>
           </ul>
-          <button
-            aria-label="Next page"
-            class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
-            data-test-subj="pagination-button-next"
-            title="Next page"
-            type="button"
+          <span
+            class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+            id="generated-id_euiToolTipAnchor"
           >
-            <span
-              aria-hidden="true"
-              class="euiButtonIcon__icon"
-              color="inherit"
-              data-euiicon-type="chevronSingleRight"
-            />
-          </button>
+            <button
+              aria-label="Next page"
+              class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
+              data-test-subj="pagination-button-next"
+              type="button"
+            >
+              <span
+                aria-hidden="true"
+                class="euiButtonIcon__icon"
+                color="inherit"
+                data-euiicon-type="chevronSingleRight"
+              />
+            </button>
+          </span>
         </nav>
       </div>
     </div>
@@ -710,14 +728,14 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
   opacity: 1;
 }
 
+.c1 {
+  position: relative;
+}
+
 .c2 .siemSubtitle__item {
   color: #98A8C3;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.c1 {
-  position: relative;
 }
 
 .c3 tbody th,
@@ -773,7 +791,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
     data-test-subj="table-topCountriesSource-loading-false"
   >
     <header
-      class="toggle-expand siemHeaderSection css-125xqyz-header"
+      class="toggle-expand siemHeaderSection css-qibzrl-header"
       data-test-subj="header-section"
     >
       <div
@@ -802,20 +820,25 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                     <div
                       class="euiFlexItem emotion-euiFlexItem-growZero"
                     >
-                      <button
-                        aria-label="Open"
-                        class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
-                        data-test-subj="query-toggle-header"
-                        title="Open"
-                        type="button"
+                      <span
+                        class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                        id="generated-id_euiToolTipAnchor"
                       >
-                        <span
-                          aria-hidden="true"
-                          class="euiButtonIcon__icon"
-                          color="inherit"
-                          data-euiicon-type="chevronSingleDown"
-                        />
-                      </button>
+                        <button
+                          aria-expanded="true"
+                          aria-label="Open"
+                          class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
+                          data-test-subj="query-toggle-header"
+                          type="button"
+                        >
+                          <span
+                            aria-hidden="true"
+                            class="euiButtonIcon__icon"
+                            color="inherit"
+                            data-euiicon-type="chevronSingleDown"
+                          />
+                        </button>
+                      </span>
                     </div>
                     <div
                       class="euiFlexItem emotion-euiFlexItem-grow-1"
@@ -836,21 +859,25 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                 <div
                   class="euiFlexItem emotion-euiFlexItem-growZero"
                 >
-                  <button
-                    aria-label="Inspect"
-                    class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
-                    data-test-subj="inspect-icon-button"
-                    disabled=""
-                    title="Inspect"
-                    type="button"
+                  <span
+                    class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                    id="generated-id_euiToolTipAnchor"
                   >
-                    <span
-                      aria-hidden="true"
-                      class="euiButtonIcon__icon"
-                      color="inherit"
-                      data-euiicon-type="inspect"
-                    />
-                  </button>
+                    <button
+                      aria-label="Inspect"
+                      class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
+                      data-test-subj="inspect-icon-button"
+                      disabled=""
+                      type="button"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="euiButtonIcon__icon"
+                        color="inherit"
+                        data-euiicon-type="inspect"
+                      />
+                    </button>
+                  </span>
                 </div>
               </div>
             </div>
@@ -878,7 +905,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
       data-test-subj="paginated-basic-table"
     >
       <div
-        class="emotion-euiContainerCSS"
+        class="euiTable__wrapper emotion-euiContainerCSS"
       >
         <table
           class="euiTable emotion-euiTable-fixed-uncompressed-hasBackground-desktop"
@@ -934,6 +961,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                         Bytes in
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -968,6 +996,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                         Bytes out
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon"
                         data-euiicon-type="sortDown"
                       />
@@ -1001,6 +1030,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                         Flows
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1035,6 +1065,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                         Source IPs
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1069,6 +1100,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                         Destination IPs
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1093,7 +1125,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                   class="euiTableCellContent emotion-euiTableCellContent-wrapText"
                 >
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇩🇪
@@ -1158,7 +1190,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                   class="euiTableCellContent emotion-euiTableCellContent-wrapText"
                 >
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇺🇸
@@ -1240,6 +1272,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
                 Rows per page: 10
               </span>
               <span
+                aria-hidden="true"
                 color="inherit"
                 data-euiicon-type="chevronSingleDown"
               />
@@ -1383,20 +1416,24 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
               </button>
             </li>
           </ul>
-          <button
-            aria-label="Next page"
-            class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
-            data-test-subj="pagination-button-next"
-            title="Next page"
-            type="button"
+          <span
+            class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+            id="generated-id_euiToolTipAnchor"
           >
-            <span
-              aria-hidden="true"
-              class="euiButtonIcon__icon"
-              color="inherit"
-              data-euiicon-type="chevronSingleRight"
-            />
-          </button>
+            <button
+              aria-label="Next page"
+              class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
+              data-test-subj="pagination-button-next"
+              type="button"
+            >
+              <span
+                aria-hidden="true"
+                class="euiButtonIcon__icon"
+                color="inherit"
+                data-euiicon-type="chevronSingleRight"
+              />
+            </button>
+          </span>
         </nav>
       </div>
     </div>

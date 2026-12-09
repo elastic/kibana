@@ -5,24 +5,16 @@
  * 2.0.
  */
 
-import { mount, shallow } from 'enzyme';
+import { render } from '@testing-library/react';
 import { cloneDeep } from 'lodash';
 import React from 'react';
-import { ThemeProvider } from 'styled-components';
 
 import type { TimelineNonEcsData } from '../../../../../../common/search_strategy/timeline';
 import { defaultHeaders, mockTimelineData } from '../../../../../common/mock';
 import { getEmptyValue } from '../../../../../common/components/empty_value';
 import { unknownColumnRenderer } from './unknown_column_renderer';
 import { getValues } from './helpers';
-import { getMockTheme } from '../../../../../common/lib/kibana/kibana_react.mock';
 import { TimelineId } from '../../../../../../common/types/timeline';
-
-const mockTheme = getMockTheme({
-  eui: {
-    euiColorMediumShade: '#ece',
-  },
-});
 
 describe('unknown_column_renderer', () => {
   let mockDatum: TimelineNonEcsData[];
@@ -31,7 +23,7 @@ describe('unknown_column_renderer', () => {
     mockDatum = cloneDeep(mockTimelineData[0].data);
   });
 
-  test('renders correctly against snapshot', () => {
+  test('renders an empty value for a known column', () => {
     const emptyColumn = unknownColumnRenderer.renderColumn({
       columnName: '@timestamp',
       eventId: _id,
@@ -39,8 +31,8 @@ describe('unknown_column_renderer', () => {
       field: defaultHeaders.find((h) => h.id === '@timestamp')!,
       scopeId: TimelineId.test,
     });
-    const wrapper = shallow(<span>{emptyColumn}</span>);
-    expect(wrapper).toMatchSnapshot();
+    const { container } = render(<span>{emptyColumn}</span>);
+    expect(container.textContent).toEqual(getEmptyValue());
   });
 
   test('should return isInstance true with a made up column name', () => {
@@ -55,12 +47,8 @@ describe('unknown_column_renderer', () => {
       field: defaultHeaders.find((h) => h.id === 'a made up column name')!,
       scopeId: TimelineId.test,
     });
-    const wrapper = mount(
-      <ThemeProvider theme={mockTheme}>
-        <span>{emptyColumn}</span>
-      </ThemeProvider>
-    );
-    expect(wrapper.text()).toEqual(getEmptyValue());
+    const { container } = render(<span>{emptyColumn}</span>);
+    expect(container.textContent).toEqual(getEmptyValue());
   });
 
   test('should return an empty value with a column name that has valid id value', () => {
@@ -71,11 +59,7 @@ describe('unknown_column_renderer', () => {
       field: defaultHeaders.find((h) => h.id === '@timestamp')!,
       scopeId: TimelineId.test,
     });
-    const wrapper = mount(
-      <ThemeProvider theme={mockTheme}>
-        <span>{emptyColumn}</span>
-      </ThemeProvider>
-    );
-    expect(wrapper.text()).toEqual(getEmptyValue());
+    const { container } = render(<span>{emptyColumn}</span>);
+    expect(container.textContent).toEqual(getEmptyValue());
   });
 });

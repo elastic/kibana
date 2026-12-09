@@ -6,11 +6,17 @@
  */
 
 import React, { memo } from 'react';
-import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/react';
+import { BaseEdge, getBezierPath, Position, type EdgeProps } from '@xyflow/react';
+import { useServiceMapHighlight } from '../../shared/service_map/service_map_search_context';
+import { useIsServiceMapCallHovered } from '../../shared/service_map/service_map_hover_context';
+import { useAdjustedEndpoint } from './get_highlight_offset';
+import { FAINT_EDGE_OPACITY } from './constants';
 
 export const ServiceMapEdge = memo(
   ({
     id,
+    source,
+    target,
     sourceX,
     sourceY,
     targetX,
@@ -20,13 +26,34 @@ export const ServiceMapEdge = memo(
     style,
     markerEnd,
     markerStart,
+    data,
   }: EdgeProps) => {
+    const { activeMatchNodeId } = useServiceMapHighlight();
+    const adjustEndpoint = useAdjustedEndpoint();
+    const isIntraGroup = Boolean(data?.isIntraGroup);
+    const isHovered = useIsServiceMapCallHovered(source, target, isIntraGroup);
+
+    // The calls between the services of an open group are faint, until the pointer is on one of the
+    // two services, or the call is highlighted (it is of the selected service, or it is selected).
+    const isFaint = isIntraGroup && !data?.isHighlighted && !isHovered;
+
+    const sourceHighlighted = Boolean(data?.sourceContextHighlight) || activeMatchNodeId === source;
+    const targetHighlighted = Boolean(data?.targetContextHighlight) || activeMatchNodeId === target;
+
+    const { x: sX, y: sY } = sourceHighlighted
+      ? adjustEndpoint(source, sourceX, sourceY, targetX, targetY, sourcePosition ?? Position.Right)
+      : { x: sourceX, y: sourceY };
+
+    const { x: tX, y: tY } = targetHighlighted
+      ? adjustEndpoint(target, targetX, targetY, sourceX, sourceY, targetPosition ?? Position.Left)
+      : { x: targetX, y: targetY };
+
     const [edgePath] = getBezierPath({
-      sourceX,
-      sourceY,
+      sourceX: sX,
+      sourceY: sY,
       sourcePosition,
-      targetX,
-      targetY,
+      targetX: tX,
+      targetY: tY,
       targetPosition,
     });
 
@@ -34,7 +61,7 @@ export const ServiceMapEdge = memo(
       <BaseEdge
         id={id}
         path={edgePath}
-        style={style}
+        style={isFaint ? { ...style, opacity: FAINT_EDGE_OPACITY } : style}
         markerEnd={markerEnd}
         markerStart={markerStart}
         data-test-subj={`serviceMapEdge-${id}`}

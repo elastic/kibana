@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import type { CreateEndpointListItemResponse } from '@kbn/securitysolution-endpoint-exceptions-common/api';
+import type {
+  CreateEndpointListItemResponse,
+  FindEndpointListItemsResponse,
+} from '@kbn/securitysolution-endpoint-exceptions-common/api';
 import type {
   ExceptionListSchema,
   ExceptionListItemSchema,
@@ -27,6 +30,12 @@ export const createEndpointExceptionListItem = (item: CreateEndpointListItemSche
     method: 'POST',
     url: ENDPOINT_LIST_ITEM_URL,
     body: item,
+  });
+
+export const getEndpointExceptionListItems = () =>
+  rootRequest<FindEndpointListItemsResponse>({
+    method: 'GET',
+    url: `${ENDPOINT_LIST_ITEM_URL}/_find`,
   });
 
 export const createExceptionList = (
@@ -83,20 +92,6 @@ export const createRuleExceptionItem = (ruleId: string, exceptionListItems: Rule
     url: `/api/detection_engine/rules/${ruleId}/exceptions`,
     body: {
       items: exceptionListItems,
-    },
-    failOnStatusCode: false,
-  });
-
-export const updateExceptionListItem = (
-  exceptionListItemId: string,
-  exceptionListItemUpdate?: Partial<ExceptionListItem>
-) =>
-  rootRequest({
-    method: 'PUT',
-    url: '/api/exception_lists/items',
-    body: {
-      item_id: exceptionListItemId,
-      ...exceptionListItemUpdate,
     },
     failOnStatusCode: false,
   });

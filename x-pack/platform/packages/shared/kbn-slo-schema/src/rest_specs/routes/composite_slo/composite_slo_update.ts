@@ -4,41 +4,44 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import * as t from 'io-ts';
+import { z, displayName, description, lazySchema } from '@kbn/zod';
 import {
-  occurrencesBudgetingMethodSchema,
-  rollingTimeWindowSchema,
-  targetSchema,
-} from '../../../schema';
-import { sloIdSchema, tagsSchema } from '../../../schema/slo';
-import {
-  compositeSloMemberSchema,
+  compositeTagsSchema,
+  compositeRollingTimeWindowSchema,
+  compositeSloDefinitionResponseSchema,
+  compositeSloMembersSchema,
   compositeMethodSchema,
-  compositeSloDefinitionSchema,
 } from '../../../schema/composite_slo';
+import { occurrencesBudgetingMethodSchema, sloIdSchema, targetSchema } from '../../../schema/slo';
 
-const updateCompositeSLOParamsSchema = t.type({
-  path: t.type({
-    id: sloIdSchema,
-  }),
-  body: t.partial({
-    name: t.string,
-    description: t.string,
-    members: t.array(compositeSloMemberSchema),
-    compositeMethod: compositeMethodSchema,
-    timeWindow: rollingTimeWindowSchema,
-    budgetingMethod: occurrencesBudgetingMethodSchema,
-    objective: targetSchema,
-    tags: tagsSchema,
-    enabled: t.boolean,
-  }),
-});
+const updateCompositeSLOBodySchema = lazySchema(() =>
+  z.object({
+    name: displayName().optional(),
+    description: description().optional(),
+    members: compositeSloMembersSchema.optional(),
+    compositeMethod: compositeMethodSchema.optional(),
+    timeWindow: compositeRollingTimeWindowSchema.optional(),
+    budgetingMethod: occurrencesBudgetingMethodSchema.optional(),
+    objective: targetSchema.optional(),
+    tags: compositeTagsSchema.optional(),
+    enabled: z.boolean().optional(),
+  })
+);
 
-const updateCompositeSLOResponseSchema = compositeSloDefinitionSchema;
+const updateCompositeSLOParamsSchema = lazySchema(() =>
+  z.object({
+    path: z.object({
+      id: sloIdSchema,
+    }),
+    body: updateCompositeSLOBodySchema,
+  })
+);
 
-type UpdateCompositeSLOInput = t.OutputOf<typeof updateCompositeSLOParamsSchema.props.body>;
-type UpdateCompositeSLOParams = t.TypeOf<typeof updateCompositeSLOParamsSchema.props.body>;
-type UpdateCompositeSLOResponse = t.OutputOf<typeof updateCompositeSLOResponseSchema>;
+const updateCompositeSLOResponseSchema = compositeSloDefinitionResponseSchema;
 
-export { updateCompositeSLOParamsSchema, updateCompositeSLOResponseSchema };
+type UpdateCompositeSLOInput = z.input<typeof updateCompositeSLOBodySchema>;
+type UpdateCompositeSLOParams = z.output<typeof updateCompositeSLOBodySchema>;
+type UpdateCompositeSLOResponse = z.input<typeof updateCompositeSLOResponseSchema>;
+
 export type { UpdateCompositeSLOInput, UpdateCompositeSLOParams, UpdateCompositeSLOResponse };
+export { updateCompositeSLOParamsSchema, updateCompositeSLOResponseSchema };

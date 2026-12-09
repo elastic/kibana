@@ -67,7 +67,13 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
             {i18n.translate('searchConnectors.syncJobs.lastSync.columnTitle', {
               defaultMessage: 'Last sync',
             })}
-            <EuiIcon size="s" type="question" color="subdued" className="eui-alignTop" />
+            <EuiIcon
+              size="s"
+              type="question"
+              color="subdued"
+              className="eui-alignTop"
+              aria-hidden={true}
+            />
           </>
         </EuiToolTip>
       ),
@@ -94,7 +100,13 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
             {i18n.translate('searchConnectors.syncJobs.syncDuration.columnTitle', {
               defaultMessage: 'Sync duration',
             })}
-            <EuiIcon size="s" type="question" color="subdued" className="eui-alignTop" />
+            <EuiIcon
+              size="s"
+              type="question"
+              color="subdued"
+              className="eui-alignTop"
+              aria-hidden={true}
+            />
           </>
         </EuiToolTip>
       ),
@@ -110,7 +122,7 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
                 content={
                   <FormattedMessage
                     id="searchConnectors.index.syncJobs.documents.upserted.tooltip"
-                    defaultMessage="Number of {index} operations the connector sent to the Elasticsearch _bulk API, including updates to existing documents. Note that the number of documents upserted and the number of documents in the index may differ."
+                    defaultMessage="Number of {index} operations the content crawler sent to the Elasticsearch _bulk API, including updates to existing documents. Note that the number of documents upserted and the number of documents in the index may differ."
                     values={{ index: <EuiCode>index</EuiCode> }}
                   />
                 }
@@ -119,7 +131,13 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
                   {i18n.translate('searchConnectors.searchIndices.addedDocs.columnTitle', {
                     defaultMessage: 'Docs upserted',
                   })}
-                  <EuiIcon size="s" type="question" color="subdued" className="eui-alignTop" />
+                  <EuiIcon
+                    size="s"
+                    type="question"
+                    color="subdued"
+                    className="eui-alignTop"
+                    aria-hidden={true}
+                  />
                 </>
               </EuiToolTip>
             ),
@@ -133,7 +151,7 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
                 content={
                   <FormattedMessage
                     id="searchConnectors.index.syncJobs.documents.deleted.tooltip"
-                    defaultMessage="Number of {delete} operations the connector sent to the Elasticsearch _bulk API. May include documents dropped by Sync Rules. Does not include documents dropped by ingest processors. Documents are deleted when the connector determines they are no longer present in the third-party source."
+                    defaultMessage="Number of {delete} operations the content crawler sent to the Elasticsearch _bulk API. May include documents dropped by Sync Rules. Does not include documents dropped by ingest processors. Documents are deleted when the content crawler determines they are no longer present in the third-party source."
                     values={{ delete: <EuiCode>delete</EuiCode> }}
                   />
                 }
@@ -142,7 +160,13 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
                   {i18n.translate('searchConnectors.searchIndices.deletedDocs.columnTitle', {
                     defaultMessage: 'Docs deleted',
                   })}
-                  <EuiIcon size="s" type="question" color="subdued" className="eui-alignTop" />
+                  <EuiIcon
+                    size="s"
+                    type="question"
+                    color="subdued"
+                    className="eui-alignTop"
+                    aria-hidden={true}
+                  />
                 </>
               </EuiToolTip>
             ),
@@ -205,21 +229,34 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
               {
                 render: (job: ConnectorSyncJob) => {
                   return isSyncCancellable(job.status) ? (
-                    <EuiButtonIcon
-                      iconType="cross"
-                      color="danger"
-                      onClick={() => cancelConfirmModalProps.setSyncJobIdToCancel(job.id)}
-                      aria-label={i18n.translate(
+                    <EuiToolTip
+                      content={i18n.translate(
                         'searchConnectors.index.syncJobs.actions.cancelSyncJob.caption',
                         {
                           defaultMessage: 'Cancel this sync job',
                         }
                       )}
+                      disableScreenReaderOutput
                     >
-                      {i18n.translate('searchConnectors.index.syncJobs.actions.deleteJob.caption', {
-                        defaultMessage: 'Delete',
-                      })}
-                    </EuiButtonIcon>
+                      <EuiButtonIcon
+                        iconType="cross"
+                        color="danger"
+                        onClick={() => cancelConfirmModalProps.setSyncJobIdToCancel(job.id)}
+                        aria-label={i18n.translate(
+                          'searchConnectors.index.syncJobs.actions.cancelSyncJob.caption',
+                          {
+                            defaultMessage: 'Cancel this sync job',
+                          }
+                        )}
+                      >
+                        {i18n.translate(
+                          'searchConnectors.index.syncJobs.actions.deleteJob.caption',
+                          {
+                            defaultMessage: 'Delete',
+                          }
+                        )}
+                      </EuiButtonIcon>
+                    </EuiToolTip>
                   ) : (
                     <></>
                   );
@@ -234,10 +271,10 @@ export const SyncJobsTable: React.FC<SyncJobHistoryTableProps> = ({
   const tableCaption =
     type === 'content'
       ? i18n.translate('searchConnectors.syncJobsTable.contentTableCaption', {
-          defaultMessage: 'Content connector sync jobs',
+          defaultMessage: 'Content crawler sync jobs',
         })
       : i18n.translate('searchConnectors.syncJobsTable.accessControlTableCaption', {
-          defaultMessage: 'Access control connector sync jobs',
+          defaultMessage: 'Access control sync jobs',
         });
 
   return (

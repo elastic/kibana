@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { combineReducers } from '@reduxjs/toolkit';
+import { combineReducers } from 'redux-toolkit-v1';
 
 import { PageScope } from '../constants';
 import {
@@ -31,10 +31,13 @@ const REGISTERED_SCOPES = [
  * Helper function to create objects with Registered Scope names as keys
  */
 const createScopeMap = <T>(valueCreator: (scopeName: PageScope) => T): Record<PageScope, T> => {
-  return REGISTERED_SCOPES.reduce((acc, scopeName) => {
-    acc[scopeName] = valueCreator(scopeName);
-    return acc;
-  }, {} as Record<PageScope, T>);
+  return REGISTERED_SCOPES.reduce(
+    (acc, scopeName) => {
+      acc[scopeName] = valueCreator(scopeName);
+      return acc;
+    },
+    {} as Record<PageScope, T>
+  );
 };
 
 /*

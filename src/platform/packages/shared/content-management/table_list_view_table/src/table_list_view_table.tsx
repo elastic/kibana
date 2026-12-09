@@ -17,9 +17,10 @@ import type {
   EuiTableActionsColumnType,
   CriteriaWithPagination,
 } from '@elastic/eui';
-import { EuiButton, EuiCallOut, EuiEmptyPrompt, EuiSpacer, Query, Ast } from '@elastic/eui';
+import { EuiButton, EuiEmptyPrompt, EuiSpacer, Query, Ast } from '@elastic/eui';
 import { keyBy, uniq, get } from 'lodash';
 import { i18n } from '@kbn/i18n';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { KibanaPageTemplate } from '@kbn/shared-ux-page-kibana-template';
@@ -29,10 +30,7 @@ import {
   ManagedAvatarTip,
   NoCreatorTip,
 } from '@kbn/content-management-user-profiles';
-import type {
-  OpenContentEditorParams,
-  SavedObjectsReference,
-} from '@kbn/content-management-content-editor';
+import type { OpenContentEditorParams } from '@kbn/content-management-content-editor';
 import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
 import type { RecentlyAccessed } from '@kbn/recently-accessed';
 import {
@@ -66,13 +64,15 @@ const disabledEditAction = {
   }),
 };
 
-interface ContentEditorConfig
-  extends Pick<OpenContentEditorParams, 'isReadonly' | 'onSave' | 'customValidators'> {
+interface ContentEditorConfig extends Pick<
+  OpenContentEditorParams,
+  'isReadonly' | 'onSave' | 'customValidators'
+> {
   enabled?: boolean;
 }
 
 export interface TableListViewTableProps<
-  T extends UserContentCommonSchema = UserContentCommonSchema
+  T extends UserContentCommonSchema = UserContentCommonSchema,
 > {
   entityName: string;
   entityNamePlural: string;
@@ -231,8 +231,8 @@ const urlStateDeserializer = (params: URLQueryParams): URLState => {
       sanitizedParams.sort === 'title'
         ? 'attributes.title'
         : sanitizedParams.sort === 'accessedAt'
-        ? 'accessedAt'
-        : 'updatedAt';
+          ? 'accessedAt'
+          : 'updatedAt';
 
     stateFromURL.sort = { field, direction: field === 'attributes.title' ? 'asc' : 'desc' };
 
@@ -542,9 +542,7 @@ function TableListViewTableComp<T extends UserContentCommonSchema>({
 
   const inspectItem = useCallback(
     (item: T) => {
-      const tags = getTagIdsFromReferences(item.references).map((_id) => {
-        return item.references.find(({ id: refId }) => refId === _id) as SavedObjectsReference;
-      });
+      const tags = getTagIdsFromReferences(item.references);
 
       const close = openContentEditor({
         item: {
@@ -646,8 +644,7 @@ function TableListViewTableComp<T extends UserContentCommonSchema>({
           ) : (
             <NoCreatorTip iconType={'minus'} includeVersionTip={isKibanaVersioningEnabled} />
           ),
-        sortable:
-          false /* createdBy column is not sortable because it doesn't make sense to sort by id*/,
+        sortable: false /* createdBy column is not sortable because it doesn't make sense to sort by id*/,
         width: '4.5em',
         minWidth: '4.5em',
         align: 'center',
@@ -976,7 +973,13 @@ function TableListViewTableComp<T extends UserContentCommonSchema>({
   const renderCreateButton = useCallback(() => {
     if (createItem) {
       return (
-        <EuiButton onClick={createItem} data-test-subj="newItemButton" iconType="plusCircle" fill>
+        <EuiButton
+          onClick={createItem}
+          data-test-subj="newItemButton"
+          iconType="plusCircle"
+          size="s"
+          fill
+        >
           <FormattedMessage
             id="contentManagement.tableList.listing.createNewItemButtonLabel"
             defaultMessage="Create {entityName}"
@@ -1013,17 +1016,14 @@ function TableListViewTableComp<T extends UserContentCommonSchema>({
   const renderFetchError = useCallback(() => {
     return (
       <React.Fragment>
-        <EuiCallOut
+        <KbnDangerCallout
           title={
             <FormattedMessage
               id="contentManagement.tableList.listing.fetchErrorTitle"
               defaultMessage="Fetching listing failed"
             />
           }
-          color="danger"
-          iconType="warning"
-        >
-          <p>
+          text={
             <FormattedMessage
               id="contentManagement.tableList.listing.fetchErrorDescription"
               defaultMessage="The {entityName} listing could not be fetched: {message}."
@@ -1032,8 +1032,8 @@ function TableListViewTableComp<T extends UserContentCommonSchema>({
                 message: fetchError!.body?.message || fetchError!.message,
               }}
             />
-          </p>
-        </EuiCallOut>
+          }
+        />
         <EuiSpacer size="m" />
       </React.Fragment>
     );
@@ -1164,8 +1164,8 @@ function TableListViewTableComp<T extends UserContentCommonSchema>({
   const testSubjectState = isDeletingItems
     ? 'table-is-deleting'
     : hasInitialFetchReturned && !isFetchingItems
-    ? 'table-is-ready'
-    : 'table-is-loading';
+      ? 'table-is-ready'
+      : 'table-is-loading';
 
   return (
     <>

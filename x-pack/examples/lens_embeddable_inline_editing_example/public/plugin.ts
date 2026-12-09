@@ -23,9 +23,12 @@ export interface StartDependencies {
   uiActions: UiActionsStart;
 }
 
-export class LensInlineEditingPlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class LensInlineEditingPlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   public setup(core: CoreSetup<StartDependencies>, { developerExamples }: SetupDependencies) {
     core.application.register({
       id: 'lens_embeddable_inline_editing_example',
@@ -43,7 +46,6 @@ export class LensInlineEditingPlugin
           label: 'README',
           href: 'https://github.com/elastic/kibana/tree/main/x-pack/examples/lens_embeddable_inline_editing_example',
           iconType: 'logoGithub',
-          size: 's',
           target: '_blank',
         },
       ],

@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-/* eslint-disable require-atomic-updates */
+/* eslint-disable @kbn/compat/eslint-require-atomic-updates */
 
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { UpdateExceptionListItemOptions } from '@kbn/lists-plugin/server';
 import pMap from 'p-map';
 import { type Logger } from '@kbn/core/server';
@@ -131,15 +131,18 @@ const migrateArtifactsToSpaceAware = async (
     itemsNeedingUpdates: 0,
     successUpdates: 0,
     failedUpdates: 0,
-    artifacts: listIds.reduce((acc, listId) => {
-      acc[listId] = {
-        success: 0,
-        failed: 0,
-        errors: [],
-      };
+    artifacts: listIds.reduce(
+      (acc, listId) => {
+        acc[listId] = {
+          success: 0,
+          failed: 0,
+          errors: [],
+        };
 
-      return acc;
-    }, {} as Record<string, { success: number; failed: number; errors: string[] }>),
+        return acc;
+      },
+      {} as Record<string, { success: number; failed: number; errors: string[] }>
+    ),
     priorRuns: [] as Array<typeof migrationState.metadata>,
   };
 
@@ -620,8 +623,8 @@ class AgentPolicyInfoBuilder {
     if (!agentPolicyIdPromise) {
       const fleetServices = this.endpointService.getInternalFleetServices(undefined, true);
 
-      agentPolicyIdPromise = fleetServices.agent
-        .getAgent(agentId)
+      agentPolicyIdPromise = fleetServices
+        .fetchAgent(agentId)
         .then((agent) => {
           if (!agent.policy_id) {
             throw new EndpointError(

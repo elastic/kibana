@@ -10,7 +10,7 @@
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { isFilterPinned } from '@kbn/es-query';
-import { getStatesFromKbnUrl, setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { getStatesFromKbnUrl, setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { LocatorDefinition } from '@kbn/share-plugin/common';
 
 export const STATE_STORAGE_KEY = '_a';
@@ -33,12 +33,20 @@ export interface GlobalUrlState extends SerializableRecord {
 
 export type SearchSessionsExamplesAppLocatorParams = AppUrlState & GlobalUrlState;
 
-export class SearchSessionsExamplesAppLocatorDefinition
-  implements LocatorDefinition<SearchSessionsExamplesAppLocatorParams>
-{
+export class SearchSessionsExamplesAppLocatorDefinition implements LocatorDefinition<SearchSessionsExamplesAppLocatorParams> {
   public readonly id = SEARCH_SESSIONS_EXAMPLES_APP_LOCATOR;
 
   constructor(protected readonly getAppBasePath: () => Promise<string>) {}
+
+  public readonly getTimeRange = (params: SearchSessionsExamplesAppLocatorParams) => params.time;
+
+  public readonly setTimeRange = (
+    params: SearchSessionsExamplesAppLocatorParams,
+    timeRange?: TimeRange
+  ) => ({
+    ...params,
+    time: timeRange,
+  });
 
   public readonly getLocation = async (params: SearchSessionsExamplesAppLocatorParams) => {
     const appBasePath = await this.getAppBasePath();

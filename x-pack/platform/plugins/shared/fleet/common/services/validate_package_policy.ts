@@ -13,6 +13,7 @@ import type {
   NewPackagePolicy,
   PackagePolicyInput,
   PackagePolicyInputStream,
+  PackagePolicyConfigRecord,
   PackagePolicyConfigRecordEntry,
   PackageInfo,
   RegistryStream,
@@ -22,7 +23,13 @@ import type {
   RegistryVarGroup,
 } from '../types';
 
-import { DATASET_VAR_NAME } from '../constants';
+import {
+  DATASET_VAR_NAME,
+  DATA_STREAM_TYPE_VAR_NAME,
+  PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
+  PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH,
+  VALIDATE_DATASTREAMS_PERMISSION_REGEX,
+} from '../constants';
 
 import {
   isValidNamespace,
@@ -33,9 +40,22 @@ import {
   buildInputKey,
 } from '.';
 import { packageHasNoPolicyTemplates } from './policy_template';
-import { isValidDataset } from './is_valid_namespace';
+import { isValidDataset, isValidDataStreamType } from './is_valid_namespace';
+import {
+  getFirstVisibleVarGroupOption,
+  inferVarGroupSelections,
+  sanitizeVarGroupSelections,
+} from './var_group_helpers';
+import type { VarGroupDeploymentMode } from './var_group_helpers';
 
 type Errors = string[] | null;
+
+const AGENT_VARIABLE_REGEX = /\$\{[^}]+\}/;
+
+export interface ValidatePackagePolicyDeps {
+  safeLoadYaml: (yaml: string) => any;
+  conditionValidator?: (expr?: string) => Array<{ line: number; column: number; message: string }>;
+}
 
 interface DurationParseResult {
   isValid: boolean;
@@ -133,6 +153,7 @@ type ValidationRequiredVars = Record<string, ValidationRequiredVarsEntry[]>;
 export interface PackagePolicyConfigValidationResults {
   required_vars?: ValidationRequiredVars | null;
   vars?: ValidationEntry;
+  condition?: Errors;
 }
 
 export type PackagePolicyInputValidationResults = PackagePolicyConfigValidationResults & {
@@ -144,8 +165,33 @@ export type PackagePolicyValidationResults = {
   description: Errors;
   namespace: Errors;
   additional_datastreams_permissions: Errors;
+  condition: Errors;
   inputs: Record<PackagePolicyInput['type'], PackagePolicyInputValidationResults> | null;
 } & PackagePolicyConfigValidationResults;
+
+const validateCondition = (
+  expr: string | boolean | null | undefined,
+  conditionValidator: ValidatePackagePolicyDeps['conditionValidator']
+): Errors => {
+  if (!conditionValidator) return null;
+  // Handlebars can parse text values like 'true'/'false' as booleans; coerce to string.
+  const normalized =
+    typeof expr === 'string' ? expr : typeof expr === 'boolean' ? String(expr) : undefined;
+  const errors = conditionValidator(normalized);
+  if (!errors.length) return null;
+  return formatAgentConditionErrors(errors);
+};
+
+/** Error messages for the syntax errors of an agent condition, as the condition fields show them. */
+export const formatAgentConditionErrors = (
+  errors: ReturnType<NonNullable<ValidatePackagePolicyDeps['conditionValidator']>>
+): string[] =>
+  errors.map(({ line, column, message }) =>
+    i18n.translate('xpack.fleet.packagePolicyValidation.conditionSyntaxErrorMessage', {
+      defaultMessage: 'Line {line}, column {col}: {message}',
+      values: { line, col: column + 1, message },
+    })
+  );
 
 const validatePackageRequiredVars = (
   streamOrInput: Pick<NewPackagePolicyInputStream | PackagePolicyInput, 'vars' | 'enabled'>,
@@ -268,8 +314,47 @@ const isVarRequiredByVarGroup = (
   return false;
 };
 
-const VALIDATE_DATASTREAMS_PERMISSION_REGEX =
-  /^(logs)|(metrics)|(traces)|(synthetics)|(profiling)-(.*)$/;
+/**
+ * Effective var_group selections for validation. Stored selections naming a removed option are dropped.
+ * Groups without a valid selection fall back to the option inferred from populated vars, then (only when
+ * `allowFirstVisibleFallback`, i.e. stream-level groups) to the first option visible in `deploymentMode`.
+ * Package-level groups get no invented default: validation runs before upgrade persists selections,
+ * so a default could 400 policies that upgraded fine before.
+ */
+const getEffectiveVarGroupSelections = (
+  varGroups: RegistryVarGroup[] | undefined,
+  varGroupSelections: Record<string, string> | undefined,
+  vars?: PackagePolicyConfigRecord,
+  deploymentMode?: VarGroupDeploymentMode,
+  allowFirstVisibleFallback = false
+): Record<string, string> | undefined => {
+  if (!varGroups || varGroups.length === 0) {
+    return varGroupSelections;
+  }
+
+  // Drop stored selections that name no existing option in their group.
+  const validSelections = sanitizeVarGroupSelections(varGroups, varGroupSelections);
+
+  const inferredSelections = vars
+    ? inferVarGroupSelections(varGroups, vars, deploymentMode)
+    : undefined;
+
+  let effective: Record<string, string> | undefined;
+  for (const group of varGroups) {
+    if (validSelections?.[group.name]) continue;
+    const fallbackName =
+      inferredSelections?.[group.name] ??
+      (allowFirstVisibleFallback
+        ? getFirstVisibleVarGroupOption(group, deploymentMode)?.name
+        : undefined);
+    if (!fallbackName) continue;
+    if (!effective) {
+      effective = { ...(validSelections ?? {}) };
+    }
+    effective[group.name] = fallbackName;
+  }
+  return effective ?? validSelections;
+};
 
 /*
  * Returns validation information for a given package policy and package info
@@ -278,15 +363,23 @@ const VALIDATE_DATASTREAMS_PERMISSION_REGEX =
 export const validatePackagePolicy = (
   packagePolicy: NewPackagePolicy,
   packageInfo: PackageInfo,
-  safeLoadYaml: (yaml: string) => any,
+  deps: ValidatePackagePolicyDeps,
   spaceSettings?: { allowedNamespacePrefixes?: string[] }
 ): PackagePolicyValidationResults => {
+  const { safeLoadYaml, conditionValidator } = deps;
   const hasIntegrations = doesPackageHaveIntegrations(packageInfo);
+  // The form hides var_group options per deployment mode, so validation must
+  // fall back to the first option visible in the same mode. The mode follows
+  // the policy itself, exactly like the form's agentless toggle does.
+  const deploymentMode: VarGroupDeploymentMode = packagePolicy.supports_agentless
+    ? 'agentless'
+    : 'default';
   const validationResults: PackagePolicyValidationResults = {
     name: null,
     description: null,
     namespace: null,
     additional_datastreams_permissions: null,
+    condition: null,
     inputs: {},
     vars: {},
   };
@@ -327,16 +420,24 @@ export const validatePackagePolicy = (
       );
   }
 
+  validationResults.condition = validateCondition(packagePolicy.condition, conditionValidator);
+
   // Validate package-level vars
   const packageVarsByName = keyBy(packageInfo.vars || [], 'name');
   const packageVars = Object.entries(packagePolicy.vars || {});
   const packageVarGroups = packageInfo.var_groups;
   const packageVarGroupSelections = packagePolicy.var_group_selections;
+  const effectivePackageVarGroupSelections = getEffectiveVarGroupSelections(
+    packageVarGroups,
+    packageVarGroupSelections,
+    packagePolicy.vars,
+    deploymentMode
+  );
 
   if (packageVars.length) {
     validationResults.vars = packageVars.reduce((results, [name, varEntry]) => {
       // Skip validation for vars that are controlled by var_groups but not currently visible
-      if (!shouldValidateVar(name, packageVarGroups, packageVarGroupSelections)) {
+      if (!shouldValidateVar(name, packageVarGroups, effectivePackageVarGroupSelections)) {
         results[name] = null;
         return results;
       }
@@ -345,7 +446,7 @@ export const validatePackagePolicy = (
       const requiredByVarGroup = isVarRequiredByVarGroup(
         name,
         packageVarGroups,
-        packageVarGroupSelections
+        effectivePackageVarGroupSelections
       );
 
       results[name] = validatePackagePolicyConfig(
@@ -434,7 +535,7 @@ export const validatePackagePolicy = (
   }, {});
 
   // Validate each package policy input with either its own var fields and stream vars
-  packagePolicy.inputs.forEach((input) => {
+  (packagePolicy.inputs ?? []).forEach((input) => {
     if (!input.vars && !input.streams) {
       return;
     }
@@ -477,22 +578,37 @@ export const validatePackagePolicy = (
       delete inputValidationResults.required_vars;
     }
 
+    const inputConditionErrors = validateCondition(input.condition, conditionValidator);
+    if (inputConditionErrors !== null) {
+      inputValidationResults.condition = inputConditionErrors;
+    }
+
     // Validate each input stream with var definitions
     if (input.streams.length) {
       input.streams.forEach((stream) => {
         const streamValidationResults: PackagePolicyConfigValidationResults = {};
-        const streamKey = `${stream.data_stream.dataset}-${input.type}`;
+        const streamKey = `${stream.data_stream.dataset}-${getInputEffectiveName(input)}`;
 
         const streamVarDefs = streamVarDefsByDatasetAndInput[streamKey];
         const streamVarGroups = streamVarGroupsByDatasetAndInput[streamKey];
         const streamVarGroupSelections = stream.var_group_selections;
+        const effectiveStreamVarGroupSelections = getEffectiveVarGroupSelections(
+          streamVarGroups,
+          streamVarGroupSelections,
+          stream.vars,
+          deploymentMode,
+          // Stream-level var_groups are new (package-spec >= 3.6.0): the
+          // first-visible fallback matches the form default here. Package-level
+          // groups deliberately get no invented default (see above).
+          true
+        );
 
         if (streamVarDefs && Object.keys(streamVarDefs).length) {
           streamValidationResults.vars = Object.keys(streamVarDefs).reduce((results, name) => {
             const configEntry = stream?.vars?.[name];
 
             // Skip validation for vars not visible due to var_group selections
-            if (!shouldValidateVar(name, streamVarGroups, streamVarGroupSelections)) {
+            if (!shouldValidateVar(name, streamVarGroups, effectiveStreamVarGroupSelections)) {
               results[name] = null;
               return results;
             }
@@ -501,7 +617,7 @@ export const validatePackagePolicy = (
             const requiredByVarGroup = isVarRequiredByVarGroup(
               name,
               streamVarGroups,
-              streamVarGroupSelections
+              effectiveStreamVarGroupSelections
             );
 
             results[name] =
@@ -530,13 +646,22 @@ export const validatePackagePolicy = (
           }
         }
 
+        const streamConditionErrors = validateCondition(stream.condition, conditionValidator);
+        if (streamConditionErrors !== null) {
+          streamValidationResults.condition = streamConditionErrors;
+        }
+
         inputValidationResults.streams![stream.data_stream.dataset] = streamValidationResults;
       });
     } else {
       delete inputValidationResults.streams;
     }
 
-    if (inputValidationResults.vars || inputValidationResults.streams) {
+    if (
+      inputValidationResults.vars ||
+      inputValidationResults.streams ||
+      inputValidationResults.condition
+    ) {
       validationResults.inputs![inputKey] = inputValidationResults;
     }
   });
@@ -547,6 +672,131 @@ export const validatePackagePolicy = (
 
   return validationResults;
 };
+
+const EXACT_COMPILED_SECRET_REF_RE = /^\$co\.elastic\.secret\{([^}]+)\}$/;
+const COMPILED_SECRET_REF_RE = /\$co\.elastic\.secret\{([^}]+)\}/g;
+
+export type StructuredSecretYamlError =
+  | 'unlisted-id'
+  | 'literal-string'
+  | 'unused-id'
+  | 'non-object-root'
+  | 'circular-reference'
+  | 'unsupported-object';
+
+export function isPlainObject(node: object): boolean {
+  const proto = Object.getPrototypeOf(node);
+  return proto === Object.prototype || proto === null;
+}
+
+export function validateStructuredSecretYaml(
+  root: unknown,
+  allowedIds: ReadonlySet<string>
+): StructuredSecretYamlError | null {
+  if (!root || typeof root !== 'object') {
+    return 'non-object-root';
+  }
+  if (!Array.isArray(root) && !isPlainObject(root)) {
+    return 'unsupported-object';
+  }
+
+  const referencedIds = new Set<string>();
+  const ancestors = new Set<object>();
+
+  const walk = (node: unknown): StructuredSecretYamlError | null => {
+    if (typeof node === 'string') {
+      if (node.length === 0) {
+        return null;
+      }
+      const exactMatch = EXACT_COMPILED_SECRET_REF_RE.exec(node);
+      if (exactMatch) {
+        if (!allowedIds.has(exactMatch[1])) {
+          return 'unlisted-id';
+        }
+        referencedIds.add(exactMatch[1]);
+        return null;
+      }
+      for (const [, refId] of node.matchAll(COMPILED_SECRET_REF_RE)) {
+        if (!allowedIds.has(refId)) {
+          return 'unlisted-id';
+        }
+      }
+      return 'literal-string';
+    }
+    if (!node || typeof node !== 'object') {
+      return null;
+    }
+    if (!Array.isArray(node) && !isPlainObject(node)) {
+      return 'unsupported-object';
+    }
+    if (ancestors.has(node)) {
+      return 'circular-reference';
+    }
+    ancestors.add(node);
+    try {
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const err = walk(item);
+          if (err) return err;
+        }
+        return null;
+      }
+      for (const [key, val] of Object.entries(node)) {
+        for (const [, refId] of key.matchAll(COMPILED_SECRET_REF_RE)) {
+          if (!allowedIds.has(refId)) {
+            return 'unlisted-id';
+          }
+          referencedIds.add(refId);
+        }
+        const err = walk(val);
+        if (err) return err;
+      }
+      return null;
+    } finally {
+      ancestors.delete(node);
+    }
+  };
+
+  const err = walk(root);
+  if (err) {
+    return err;
+  }
+
+  for (const id of allowedIds) {
+    if (!referencedIds.has(id)) {
+      return 'unused-id';
+    }
+  }
+
+  return null;
+}
+
+function countYamlStringLeaves(
+  node: unknown,
+  limit: number,
+  ancestors = new Set<object>()
+): number {
+  if (typeof node === 'string') {
+    return node.length > 0 ? 1 : 0;
+  }
+  if (!node || typeof node !== 'object' || ancestors.has(node)) {
+    return 0;
+  }
+  ancestors.add(node);
+  let count = 0;
+  try {
+    const children = Array.isArray(node) ? node : Object.values(node);
+    for (const child of children) {
+      count += countYamlStringLeaves(child, limit - count, ancestors);
+      if (count > limit) {
+        return count;
+      }
+    }
+    return count;
+  } finally {
+    ancestors.delete(node);
+  }
+}
 
 export const validatePackagePolicyConfig = (
   configEntry: PackagePolicyConfigRecordEntry | undefined,
@@ -590,6 +840,36 @@ export const validatePackagePolicyConfig = (
     }
   }
 
+  if (
+    parsedValue &&
+    typeof parsedValue === 'object' &&
+    parsedValue.isSecretRef !== undefined &&
+    typeof parsedValue.isSecretRef !== 'boolean'
+  ) {
+    errors.push(
+      i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceFlag', {
+        defaultMessage: 'Secret reference is invalid, isSecretRef must be a boolean',
+      })
+    );
+    return errors;
+  }
+
+  if (
+    parsedValue &&
+    typeof parsedValue === 'object' &&
+    parsedValue.isSecretRef === true &&
+    parsedValue.yaml !== undefined &&
+    (varDef.secret !== true || varDef.type !== 'yaml')
+  ) {
+    errors.push(
+      i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlNotAllowed', {
+        defaultMessage:
+          'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      })
+    );
+    return errors;
+  }
+
   if (varDef.secret === true && parsedValue && parsedValue.isSecretRef === true) {
     if (!parsedValue.id && (!parsedValue.ids || parsedValue.ids.length === 0)) {
       errors.push(
@@ -627,6 +907,113 @@ export const validatePackagePolicyConfig = (
       return errors;
     }
 
+    if (
+      varDef.type === 'yaml' &&
+      parsedValue.ids &&
+      parsedValue.ids.length > PACKAGE_POLICY_SECRET_IDS_MAX_SIZE
+    ) {
+      errors.push(
+        i18n.translate('xpack.fleet.packagePolicyValidation.tooManySecretReferenceIds', {
+          defaultMessage: 'Secret reference is invalid, ids exceeds maximum of {max} entries',
+          values: { max: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE },
+        })
+      );
+      return errors;
+    }
+
+    if (parsedValue.yaml !== undefined) {
+      if (typeof parsedValue.yaml !== 'string') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYaml', {
+            defaultMessage: 'Secret reference is invalid, yaml must be a string',
+          })
+        );
+        return errors;
+      }
+
+      if (parsedValue.yaml.length > PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.secretReferenceYamlTooLong', {
+            defaultMessage:
+              'Secret reference is invalid, yaml exceeds maximum length of {max} characters',
+            values: { max: PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH },
+          })
+        );
+        return errors;
+      }
+
+      let parsedSecretYaml: unknown;
+      try {
+        parsedSecretYaml = safeLoadYaml(parsedValue.yaml);
+      } catch (e) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidYamlFormatErrorMessage', {
+            defaultMessage: 'Invalid YAML format',
+          })
+        );
+        return errors;
+      }
+
+      // Inspect the parsed YAML tree (not raw source text) so YAML escapes cannot smuggle
+      // unlisted secret IDs past reuse checks and plaintext string leaves cannot slip through.
+      const allowedIds = new Set<string>(
+        parsedValue.ids ?? (parsedValue.id ? [parsedValue.id] : [])
+      );
+      const yamlSecretError = validateStructuredSecretYaml(parsedSecretYaml, allowedIds);
+      if (yamlSecretError === 'unlisted-id') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlId', {
+            defaultMessage:
+              'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'literal-string') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlValue', {
+            defaultMessage:
+              'Secret reference is invalid, yaml must not contain plaintext string values',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'unused-id') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.unusedSecretReferenceYamlId', {
+            defaultMessage:
+              'Secret reference is invalid, every secret id in id or ids must be referenced in yaml',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'non-object-root') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlRoot', {
+            defaultMessage: 'Secret reference is invalid, yaml must be a YAML object or array',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'circular-reference') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.circularSecretReferenceYaml', {
+            defaultMessage:
+              'Secret reference is invalid, circular YAML references are not supported',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'unsupported-object') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.unsupportedSecretReferenceYamlType', {
+            defaultMessage: 'Secret reference is invalid, unsupported YAML value type',
+          })
+        );
+        return errors;
+      }
+    }
+
     return null;
   }
 
@@ -635,6 +1022,20 @@ export const validatePackagePolicyConfig = (
       // Coerce to string before parsing to match the behavior of js-yaml.load,
       // which internally calls String(input). The yaml package requires a string.
       parsedValue = safeLoadYaml(String(value));
+      if (
+        varDef.secret === true &&
+        parsedValue &&
+        typeof parsedValue === 'object' &&
+        countYamlStringLeaves(parsedValue, PACKAGE_POLICY_SECRET_IDS_MAX_SIZE) >
+          PACKAGE_POLICY_SECRET_IDS_MAX_SIZE
+      ) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.tooManySecretYamlValues', {
+            defaultMessage: 'Exceeds maximum of {max} secret values',
+            values: { max: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE },
+          })
+        );
+      }
     } catch (e) {
       errors.push(
         i18n.translate('xpack.fleet.packagePolicyValidation.invalidYamlFormatErrorMessage', {
@@ -823,11 +1224,26 @@ export const validatePackagePolicyConfig = (
     }
   }
 
-  if (varName === DATASET_VAR_NAME && packageType === 'input' && parsedValue !== undefined) {
-    const { valid, error } = isValidDataset(
-      parsedValue.dataset ? parsedValue.dataset : parsedValue,
-      false
-    );
+  if (varName === DATASET_VAR_NAME && parsedValue !== undefined) {
+    const dataset = parsedValue.dataset ? parsedValue.dataset : parsedValue;
+    // Integration packages may use agent variables (e.g. ${env.NAME}) that Kibana can't resolve.
+    // Input packages stay strict because Kibana installs templates named after the dataset.
+    const isAgentResolved =
+      packageType !== 'input' && typeof dataset === 'string' && AGENT_VARIABLE_REGEX.test(dataset);
+    if (!isAgentResolved) {
+      const { valid, error } = isValidDataset(dataset, false);
+      if (!valid && error) {
+        errors.push(error);
+      }
+    }
+  }
+
+  if (
+    varName === DATA_STREAM_TYPE_VAR_NAME &&
+    packageType === 'input' &&
+    parsedValue !== undefined
+  ) {
+    const { valid, error } = isValidDataStreamType(parsedValue, false);
     if (!valid && error) {
       errors.push(error);
     }

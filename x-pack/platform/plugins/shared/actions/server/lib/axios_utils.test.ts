@@ -21,7 +21,6 @@ import {
 } from './axios_utils';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { actionsConfigMock } from '../actions_config.mock';
-import { getCustomAgents } from './get_custom_agents';
 import { ConnectorUsageCollector } from '../usage/connector_usage_collector';
 import { httpResponseUserErrorCodes } from './create_and_throw_user_error';
 import { HttpProxyAgent } from 'http-proxy-agent';
@@ -198,7 +197,6 @@ describe('request', () => {
       proxyBypassHosts: undefined,
       proxyOnlyHosts: undefined,
     });
-    const { httpAgent, httpsAgent } = getCustomAgents(configurationUtilities, logger, TestUrl);
 
     const res = await request({
       axios,
@@ -206,6 +204,9 @@ describe('request', () => {
       logger,
       configurationUtilities,
     });
+
+    // @ts-expect-error Auto-mocked axios has unknown request config type
+    const { httpAgent, httpsAgent } = axiosMock.mock.calls[0][1];
 
     expect(axiosMock).toHaveBeenCalledWith(TestUrl, {
       method: 'get',
@@ -347,7 +348,8 @@ describe('request', () => {
     // @ts-expect-error Auto-mocked axios has unknown request config type
     const { httpsAgent } = axiosMock.mock.calls[0][1];
     expect(httpsAgent instanceof HttpsProxyAgent).toBe(true);
-    expect(httpsAgent.proxy.auth).toBe('proxyuser:proxypass');
+    expect(httpsAgent.proxy.username).toBe('proxyuser');
+    expect(httpsAgent.proxy.password).toBe('proxypass');
   });
 
   test('it does not set proxy auth on HttpsProxyAgent when proxySettings has no credentials', async () => {
@@ -591,6 +593,86 @@ describe('request', () => {
     }).catch((e) => e);
     const errorSource = getErrorSource(error);
     expect(errorSource).toBe(TaskErrorSource.USER);
+  });
+
+  describe('network-level errors', () => {
+    test.each([
+      ['ENOTFOUND', 'getaddrinfo ENOTFOUND example.invalid', 'The hostname could not be resolved'],
+      ['EAI_AGAIN', 'getaddrinfo EAI_AGAIN example.invalid', 'The hostname could not be resolved'],
+      [
+        'ECONNREFUSED',
+        'connect ECONNREFUSED 127.0.0.1:55555',
+        'The connection could not be established',
+      ],
+      ['ETIMEDOUT', 'connect ETIMEDOUT 10.0.0.1:443', 'The connection could not be established'],
+      [
+        'EHOSTUNREACH',
+        'connect EHOSTUNREACH 10.0.0.1:443',
+        'The connection could not be established',
+      ],
+      [
+        'ENETUNREACH',
+        'connect ENETUNREACH 10.0.0.1:443',
+        'The connection could not be established',
+      ],
+      [
+        'ECONNRESET',
+        'read ECONNRESET',
+        'The connection was interrupted before a response was received',
+      ],
+      ['EPIPE', 'write EPIPE', 'The connection was interrupted before a response was received'],
+      [
+        'ECONNABORTED',
+        'timeout of 1000ms exceeded',
+        'The request timed out waiting for a response',
+      ],
+    ])('describes %s errors and keeps the original details', async (code, message, description) => {
+      const cause = Object.assign(new Error(message), { code });
+      const axiosError = Object.assign(new AxiosError(message, code), { cause });
+      axiosMock.mockRejectedValue(axiosError);
+
+      const error = await request({
+        axios,
+        url: '/test',
+        logger,
+        configurationUtilities,
+      }).catch((e) => e);
+
+      expect(error).toBe(axiosError);
+      expect(error.message).toBe(`${description} (${message})`);
+      expect(error.code).toBe(code);
+      expect(error.cause).toBe(cause);
+    });
+
+    test('does not mark network errors as user errors', async () => {
+      axiosMock.mockRejectedValue(new AxiosError('read ECONNRESET', 'ECONNRESET'));
+
+      const error = await request({
+        axios,
+        url: '/test',
+        logger,
+        configurationUtilities,
+      }).catch((e) => e);
+
+      expect(getErrorSource(error)).toBeUndefined();
+    });
+
+    test('does not alter the message of errors that have a response', async () => {
+      axiosMock.mockRejectedValue(
+        new AxiosError('failed', 'ECONNRESET', undefined, undefined, {
+          status: 500,
+        } as AxiosResponse)
+      );
+
+      const error = await request({
+        axios,
+        url: '/test',
+        logger,
+        configurationUtilities,
+      }).catch((e) => e);
+
+      expect(error.message).toBe('failed');
+    });
   });
 });
 

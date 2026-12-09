@@ -6,13 +6,16 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import { expectPrettyError } from '@kbn/zod-helpers/v4';
 import { AS_CODE_DATA_VIEW_REFERENCE_TYPE } from '@kbn/as-code-data-views-schema';
 import { LENS_EMPTY_AS_NULL_DEFAULT_VALUE } from '../../transforms/columns/utils';
-import type { DatatableState } from './datatable';
-import { datatableStateSchema } from './datatable';
+import type { ColorByValueType, ColorMappingType } from '../color';
+import { AUTO_COLOR } from '../color';
+import type { DatatableConfig, DatatableConfigInput } from './datatable';
+import { datatableConfigSchema } from './datatable';
 
-type DefaultDatatableConfig = Pick<DatatableState, 'sampling' | 'ignore_global_filters'>;
-type DatatableWithoutDefaultsConfig = Omit<DatatableState, 'sampling' | 'ignore_global_filters'>;
+type DefaultDatatableConfig = Pick<DatatableConfig, 'sampling' | 'ignore_global_filters'>;
+type DatatableWithoutDefaultsConfig = Omit<DatatableConfig, 'sampling' | 'ignore_global_filters'>;
 
 describe('Datatable Schema', () => {
   const baseDatatableConfig: Omit<DatatableWithoutDefaultsConfig, 'metrics'> = {
@@ -28,6 +31,10 @@ describe('Datatable Schema', () => {
     ignore_global_filters: false,
   };
 
+  type InvalidMetricsConfig<Metric> = Omit<DatatableWithoutDefaultsConfig, 'metrics'> & {
+    metrics: Metric[];
+  };
+
   describe('basic configuration', () => {
     it('validates metrics with count metric operation', () => {
       const input: DatatableWithoutDefaultsConfig = {
@@ -40,8 +47,8 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
 
     it('validates metrics, rows and split_metrics_by operations', () => {
@@ -80,8 +87,8 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
 
     it('validates metric sorting configuration', () => {
@@ -127,8 +134,8 @@ describe('Datatable Schema', () => {
         },
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
 
     it('validates row sorting configuration', () => {
@@ -174,8 +181,8 @@ describe('Datatable Schema', () => {
         },
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
 
     it('validates pivoted metric sorting configuration', () => {
@@ -222,8 +229,8 @@ describe('Datatable Schema', () => {
         },
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
 
     it('validates pivoted metric sorting configuration with multiple split dimensions', () => {
@@ -275,8 +282,147 @@ describe('Datatable Schema', () => {
         },
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
+    });
+
+    it('validates progress bars with each fill mode', () => {
+      const input: DatatableWithoutDefaultsConfig = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            empty_as_null: LENS_EMPTY_AS_NULL_DEFAULT_VALUE,
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            color: { type: 'static', color: '#abcdef' },
+            value_range: { type: 'custom', min: -20, max: 100 },
+            alignment: 'left',
+          },
+          {
+            operation: 'median',
+            field: 'bytes',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'solid',
+            color: { type: 'distributed_palette', palette: 'status' },
+            value_range: { type: 'auto' },
+            alignment: 'right',
+          },
+          {
+            operation: 'average',
+            field: 'bytes',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'gradient',
+            color: {
+              type: 'dynamic',
+              range: 'absolute',
+              steps: [
+                { lt: 30, color: '#54B399' },
+                { gte: 30, color: '#E7664C' },
+              ],
+            },
+            value_range: { type: 'auto' },
+            alignment: 'right',
+          },
+        ],
+      };
+
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
+    });
+
+    it('validates progress bars on esql metrics and rows', () => {
+      const input: DatatableWithoutDefaultsConfig = {
+        type: 'data_table',
+        data_source: {
+          type: 'esql',
+          query: 'FROM my-index | LIMIT 100',
+        },
+        metrics: [
+          {
+            column: 'bytes',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            color: AUTO_COLOR,
+            value_range: { type: 'auto' },
+            alignment: 'right',
+          },
+        ],
+        rows: [
+          {
+            column: 'memory',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'gradient',
+            color: { type: 'distributed_palette', palette: 'status' },
+            value_range: { type: 'custom', min: 0, max: 100 },
+            alignment: 'left',
+          },
+        ],
+      };
+
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
+    });
+
+    it('validates a custom value range with zero bounds', () => {
+      const input: DatatableWithoutDefaultsConfig = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            empty_as_null: LENS_EMPTY_AS_NULL_DEFAULT_VALUE,
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            color: AUTO_COLOR,
+            value_range: { type: 'custom', min: 0, max: 0 },
+            alignment: 'right',
+          },
+        ],
+      };
+
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
+    });
+
+    it('applies the progress bar defaults on metrics and rows', () => {
+      const input: DatatableConfigInput = {
+        type: 'data_table',
+        data_source: {
+          type: 'esql',
+          query: 'FROM my-index | LIMIT 100',
+        },
+        metrics: [{ column: 'bytes', apply_color_to: 'progress_bar', fill_mode: 'single' }],
+        rows: [{ column: 'memory', apply_color_to: 'progress_bar', fill_mode: 'gradient' }],
+      };
+
+      const validated = datatableConfigSchema.parse(input);
+      const progressBarDefaults = {
+        color: AUTO_COLOR,
+        value_range: { type: 'auto' },
+        alignment: 'right',
+      };
+      expect(validated.metrics?.[0]).toMatchObject(progressBarDefaults);
+      expect(validated.rows?.[0]).toMatchObject(progressBarDefaults);
+    });
+
+    it('defaults the progress bar fill mode to gradient', () => {
+      const input: DatatableConfigInput = {
+        type: 'data_table',
+        data_source: {
+          type: 'esql',
+          query: 'FROM my-index | LIMIT 100',
+        },
+        metrics: [{ column: 'bytes', apply_color_to: 'progress_bar' }],
+      };
+
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated.metrics?.[0]).toMatchObject({
+        apply_color_to: 'progress_bar',
+        fill_mode: 'gradient',
+        color: AUTO_COLOR,
+        value_range: { type: 'auto' },
+        alignment: 'right',
+      });
     });
   });
 
@@ -300,7 +446,8 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
     });
 
     it('throws on empty metrics for non-esql', () => {
@@ -318,7 +465,11 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`
+        "✖ Too small: expected array to have >=1 items
+          → at metrics"
+      `);
     });
 
     it('throws on empty rows', () => {
@@ -344,7 +495,11 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`
+        "✖ Too small: expected array to have >=1 items
+          → at rows"
+      `);
     });
 
     it('throws on empty split_metrics_by', () => {
@@ -363,7 +518,11 @@ describe('Datatable Schema', () => {
         split_metrics_by: [],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`
+        "✖ Too small: expected array to have >=1 items
+          → at split_metrics_by"
+      `);
     });
 
     it('throws when using invalid density height type', () => {
@@ -390,7 +549,8 @@ describe('Datatable Schema', () => {
         },
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
     });
 
     it('throws when using invalid density mode', () => {
@@ -415,7 +575,8 @@ describe('Datatable Schema', () => {
         },
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
     });
 
     it('throws when using invalid height type', () => {
@@ -436,7 +597,8 @@ describe('Datatable Schema', () => {
         styling: { density: { height: { header: { type: 'invalid' } } } },
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
     });
 
     it('throws when missing summary type', () => {
@@ -457,7 +619,8 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
     });
 
     it('throws when using term buckets operation in an esql configuration', () => {
@@ -480,7 +643,8 @@ describe('Datatable Schema', () => {
         rows: [{ operation: 'terms', fields: ['geo.dest'], limit: 10 }],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
     });
 
     it('throws when esql datatable has no metrics and no rows', () => {
@@ -492,8 +656,9 @@ describe('Datatable Schema', () => {
         },
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow(
-        'Datatable must have at least one column'
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(
+        `"✖ Datatable must have at least one column"`
       );
     });
 
@@ -512,7 +677,11 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`
+        "✖ Too small: expected array to have >=1 items
+          → at metrics"
+      `);
     });
 
     it('throws on empty rows array for esql', () => {
@@ -530,7 +699,11 @@ describe('Datatable Schema', () => {
         rows: [],
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`
+        "✖ Too small: expected array to have >=1 items
+          → at rows"
+      `);
     });
 
     it('throws when using invalid sorting index', () => {
@@ -576,7 +749,10 @@ describe('Datatable Schema', () => {
         },
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(
+        `"✖ The 'sort_by.index' (2) is out of bounds. The 'metrics' array has 2 item(s)."`
+      );
     });
 
     it('throws when using invalid sorting index for pivoted_metric', () => {
@@ -623,7 +799,10 @@ describe('Datatable Schema', () => {
         },
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(
+        `"✖ The 'sort_by.index' (2) is out of bounds. The 'metrics' array has 2 item(s)."`
+      );
     });
 
     it('throws when using invalid values length for pivoted_metric', () => {
@@ -675,7 +854,234 @@ describe('Datatable Schema', () => {
         },
       };
 
-      expect(() => datatableStateSchema.validate(input)).toThrow();
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(
+        `"✖ The 'sort_by.index' (2) is out of bounds. The 'metrics' array has 2 item(s)."`
+      );
+    });
+
+    it('throws when the fill_mode is unknown', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'unknown';
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [{ operation: 'count', apply_color_to: 'progress_bar', fill_mode: 'unknown' }],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when a solid fill has a static color', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'solid';
+        color: { type: 'static'; color: string };
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'solid',
+            color: { type: 'static', color: '#abcdef' },
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when a gradient fill has a static color', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'gradient';
+        color: { type: 'static'; color: string };
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'gradient',
+            color: { type: 'static', color: '#abcdef' },
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when a single fill has a distributed palette', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'single';
+        color: { type: 'distributed_palette'; palette: string };
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            color: { type: 'distributed_palette', palette: 'status' },
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when a single fill has a dynamic color', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'single';
+        color: ColorByValueType;
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            color: {
+              type: 'dynamic',
+              range: 'absolute',
+              steps: [{ lt: 30, color: '#54B399' }],
+            },
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when a progress bar has a color mapping', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'gradient';
+        color: ColorMappingType;
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'gradient',
+            color: { mode: 'categorical', palette: 'default', mapping: [] },
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when a progress bar is center aligned', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'single';
+        alignment: 'center';
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            alignment: 'center',
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when a custom value range is missing a bound', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'single';
+        value_range: { type: 'custom'; min: number };
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            value_range: { type: 'custom', min: 0 },
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
+    });
+
+    it('throws when an auto value range has bounds', () => {
+      const input: InvalidMetricsConfig<{
+        operation: 'count';
+        apply_color_to: 'progress_bar';
+        fill_mode: 'single';
+        value_range: { type: 'auto'; min: number; max: number };
+      }> = {
+        ...baseDatatableConfig,
+        metrics: [
+          {
+            operation: 'count',
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+            value_range: { type: 'auto', min: 0, max: 100 },
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`
+        "✖ Unrecognized keys: \\"min\\", \\"max\\"
+          → at metrics[0].value_range"
+      `);
+    });
+
+    it('throws when a progress bar is applied to a dsl row', () => {
+      const input: Omit<DatatableWithoutDefaultsConfig, 'rows'> & {
+        rows: Array<{
+          operation: 'terms';
+          fields: string[];
+          limit: number;
+          apply_color_to: 'progress_bar';
+          fill_mode: 'single';
+        }>;
+      } = {
+        ...baseDatatableConfig,
+        metrics: [{ operation: 'count', empty_as_null: LENS_EMPTY_AS_NULL_DEFAULT_VALUE }],
+        rows: [
+          {
+            operation: 'terms',
+            fields: ['geo.dest'],
+            limit: 10,
+            apply_color_to: 'progress_bar',
+            fill_mode: 'single',
+          },
+        ],
+      };
+
+      const result = datatableConfigSchema.safeParse(input);
+      expectPrettyError(result).toMatchInlineSnapshot(`"✖ Invalid input"`);
     });
   });
 
@@ -764,8 +1170,8 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
 
     it('validates esql configuration', () => {
@@ -852,8 +1258,8 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
 
     it('allows no metrics when using esql', () => {
@@ -890,8 +1296,8 @@ describe('Datatable Schema', () => {
         ],
       };
 
-      const validated = datatableStateSchema.validate(input);
-      expect(validated).toEqual({ ...defaultValues, ...input });
+      const validated = datatableConfigSchema.parse(input);
+      expect(validated).toMatchObject({ ...defaultValues, ...input });
     });
   });
 });

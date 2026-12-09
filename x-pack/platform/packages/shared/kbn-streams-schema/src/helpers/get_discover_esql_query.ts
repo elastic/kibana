@@ -59,13 +59,6 @@ export interface GetDiscoverEsqlQueryOptions {
 export function getDiscoverEsqlQuery(options: GetDiscoverEsqlQueryOptions): string | undefined {
   const { definition, indexMode, includeMetadata = false, useViews = false } = options;
 
-  if (Streams.QueryStream.Definition.is(definition)) {
-    // Query streams use their $.prefixed ES|QL view name directly (e.g. FROM $.cars.electric)
-    // rather than data stream index patterns. This is how users access query stream data —
-    // parent ingest stream patterns (e.g. FROM cars, cars.*) intentionally exclude them.
-    return `FROM ${definition.query.view} | SORT @timestamp DESC`;
-  }
-
   if (useViews && Streams.WiredStream.Definition.is(definition)) {
     const metadataSuffix = includeMetadata ? ' METADATA _source' : '';
     return `FROM ${getEsqlViewName(definition.name)}${metadataSuffix} | SORT @timestamp DESC`;

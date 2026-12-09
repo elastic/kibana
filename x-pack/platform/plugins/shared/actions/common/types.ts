@@ -8,6 +8,7 @@
 import type { SUB_FEATURE, ACTION_TYPE_SOURCES } from '@kbn/actions-types';
 import type { LicenseType } from '@kbn/licensing-types';
 import type { TaskErrorSource } from '@kbn/task-manager-plugin/common';
+import type { ConnectorSpecSummary } from './connector_spec';
 
 export type SubFeature = keyof typeof SUB_FEATURE;
 export type ActionTypeSource = keyof typeof ACTION_TYPE_SOURCES;
@@ -33,6 +34,11 @@ export interface ActionType {
   validate?: {
     params: PublicValidatorType;
   };
+  description?: string;
+  isExperimental?: boolean;
+  isTestable?: boolean;
+  /** Only on spec-backed types. */
+  specSummary?: ConnectorSpecSummary;
 }
 
 export enum InvalidEmailReason {
@@ -58,6 +64,8 @@ export interface ActionTypeExecutorResult<Data> {
   data?: Data;
   retry?: null | boolean | Date;
   errorSource?: TaskErrorSource;
+  errorName?: string;
+  errorMeta?: Record<string, unknown>;
 }
 
 export type ActionTypeExecutorRawResult<Data> = ActionTypeExecutorResult<Data> & {

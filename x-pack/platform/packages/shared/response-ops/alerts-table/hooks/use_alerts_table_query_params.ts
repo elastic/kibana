@@ -12,22 +12,22 @@ import type { SetRequired } from 'type-fest';
 import type { AlertsTableProps, BulkActionsReducerAction } from '../types';
 import { BulkActionsVerbs } from '../types';
 
-export interface UseAlertsTableQueryParamsOptions
-  extends SetRequired<
-    Pick<
-      AlertsTableProps,
-      | 'ruleTypeIds'
-      | 'consumers'
-      | 'query'
-      | 'sort'
-      | 'runtimeMappings'
-      | 'pageIndex'
-      | 'pageSize'
-      | 'minScore'
-      | 'trackScores'
-    >,
-    'sort'
-  > {
+export interface UseAlertsTableQueryParamsOptions extends SetRequired<
+  Pick<
+    AlertsTableProps,
+    | 'ruleTypeIds'
+    | 'consumers'
+    | 'projectRouting'
+    | 'query'
+    | 'sort'
+    | 'runtimeMappings'
+    | 'pageIndex'
+    | 'pageSize'
+    | 'minScore'
+    | 'trackScores'
+  >,
+  'sort'
+> {
   fields: Array<{
     field: string;
     include_unmapped: boolean;
@@ -43,6 +43,7 @@ export interface UseAlertsTableQueryParamsOptions
 export const useAlertsTableQueryParams = ({
   ruleTypeIds,
   consumers,
+  projectRouting,
   fields,
   query,
   sort,
@@ -57,6 +58,7 @@ export const useAlertsTableQueryParams = ({
   const [queryParams, setQueryParams] = useState({
     ruleTypeIds,
     consumers,
+    projectRouting,
     fields,
     query,
     sort,
@@ -76,6 +78,7 @@ export const useAlertsTableQueryParams = ({
         {
           ruleTypeIds: prevQueryParams.ruleTypeIds,
           consumers: prevQueryParams.consumers,
+          projectRouting: prevQueryParams.projectRouting,
           fields: prevQueryParams.fields,
           query: prevQueryParams.query,
           sort: prevQueryParams.sort,
@@ -86,6 +89,7 @@ export const useAlertsTableQueryParams = ({
         {
           ruleTypeIds,
           consumers,
+          projectRouting,
           fields,
           query,
           sort,
@@ -105,6 +109,7 @@ export const useAlertsTableQueryParams = ({
       return {
         ruleTypeIds,
         consumers,
+        projectRouting,
         fields,
         query,
         sort,
@@ -123,6 +128,7 @@ export const useAlertsTableQueryParams = ({
     runtimeMappings,
     sort,
     consumers,
+    projectRouting,
     minScore,
     trackScores,
     pageSize,

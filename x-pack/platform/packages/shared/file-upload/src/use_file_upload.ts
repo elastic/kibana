@@ -16,6 +16,7 @@ import { isAbortError, type FileUploadResults } from '@kbn/file-upload-common';
 import useMountedState from 'react-use/lib/useMountedState';
 import useUpdateEffect from 'react-use/lib/useUpdateEffect';
 import { CLASH_ERROR_TYPE, STATUS, type FileUploadManager } from '../file_upload_manager';
+import { getImportDisabledReason } from './get_import_disabled_reason';
 
 export enum UPLOAD_TYPE {
   NEW = 'new',
@@ -34,7 +35,7 @@ export function useFileUpload(
 ) {
   const isMounted = useMountedState();
   const { dataViews } = data;
-  const { navigateToApp } = application;
+  const { navigateToApp, capabilities } = application;
 
   const [importResults, setImportResults] = useState<FileUploadResults | null>(null);
   const [indexCreateMode, setIndexCreateMode] = useState<UPLOAD_TYPE>(UPLOAD_TYPE.NEW);
@@ -42,7 +43,9 @@ export function useFileUpload(
 
   const [indexName, setIndexName] = useState<string>('');
   const [dataViewName, setDataViewName] = useState<string | null>(
-    fileUploadManager.getAutoCreateDataView() ? '' : null
+    capabilities.indexPatterns.save === true && fileUploadManager.getAutoCreateDataView()
+      ? ''
+      : null
   );
 
   const [existingDataViewNames, setExistingDataViewNames] = useState<string[]>([]);
@@ -50,6 +53,10 @@ export function useFileUpload(
   const [dataViewNameError, setDataViewNameError] = useState<string>('');
 
   const [indexValidationStatus, setIndexValidationStatus] = useState<STATUS>(STATUS.NOT_STARTED);
+
+  const canCreateDataView = useMemo(() => {
+    return capabilities.indexPatterns.save === true;
+  }, [capabilities.indexPatterns.save]);
 
   const deleteFile = useCallback(
     (i: number) => fileUploadManager.removeFile(i),
@@ -212,6 +219,13 @@ export function useFileUpload(
     dataViewNameError,
   ]);
 
+  const { mappingsJsonValid, settingsJsonValid, invalidPipelineFileNames } = uploadStatus;
+  const importDisabledReason = useMemo(
+    () =>
+      getImportDisabledReason({ mappingsJsonValid, settingsJsonValid, invalidPipelineFileNames }),
+    [mappingsJsonValid, settingsJsonValid, invalidPipelineFileNames]
+  );
+
   const mappings = useObservable(fileUploadManager.mappings$, fileUploadManager.getMappings());
   const settings = useObservable(fileUploadManager.settings$, fileUploadManager.getSettings());
 
@@ -262,6 +276,7 @@ export function useFileUpload(
     uploadStarted,
     onImportClick,
     canImport,
+    importDisabledReason,
     mappings,
     settings,
     pipelines,
@@ -278,6 +293,7 @@ export function useFileUpload(
     abortImport,
     getFieldsStatsGrid,
     reset,
+    canCreateDataView,
   };
 }
 

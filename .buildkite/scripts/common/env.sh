@@ -10,6 +10,9 @@ export XPACK_DIR="$KIBANA_DIR/x-pack"
 
 export CACHE_DIR="$HOME/.kibana"
 export ES_CACHE_DIR="$HOME/.es-snapshot-cache"
+export NODE_CACHE_DIR="${NODE_CACHE_DIR:-$HOME/.cache/node}"
+# Keep the pnpm store in the workspace; the agent image cache and bootstrap.sh expect it there
+export pnpm_config_store_dir="$KIBANA_DIR/.pnpm-store"
 PARENT_DIR="$(cd "$KIBANA_DIR/.."; pwd)"
 export PARENT_DIR
 export WORKSPACE="${WORKSPACE:-$PARENT_DIR}"
@@ -21,6 +24,10 @@ export DOCS_REPO_CACHE_DIR="$HOME/.docs-repos"
 if [[ -d /opt/local-ssd/buildkite ]]; then
   export TMPDIR="/opt/local-ssd/buildkite/tmp"
   mkdir -p "$TMPDIR"
+  # @swc/core unpacks its native addon into a cache dir and rejects group- or
+  # world-writable ones without the sticky bit. $HOME/.cache (775) and this
+  # TMPDIR (775, under a 777 /opt/local-ssd) both fail, so use /tmp instead.
+  export SWC_NATIVE_BINDING_CACHE="/tmp"
 fi
 
 if command -v jq >/dev/null 2>&1; then
@@ -49,6 +56,10 @@ export MERGE_QUEUE_TARGET_BRANCH
 BUILDKITE_BRANCH_MERGE_QUEUE="${MERGE_QUEUE_TARGET_BRANCH:-${BUILDKITE_BRANCH:-}}"
 export BUILDKITE_BRANCH_MERGE_QUEUE
 
+if [[ "$MERGE_QUEUE_TARGET_BRANCH" ]]; then
+  set_merge_queue_git_info
+fi
+
 BUILDKITE_AGENT_GCP_REGION=""
 if [[ "$(curl -is metadata.google.internal || true)" ]]; then
   # projects/1003139005402/zones/us-central1-a -> us-central1-a -> us-central1
@@ -62,8 +73,14 @@ if [[ "$BUILDKITE_AGENT_GCP_REGION" ]]; then
 fi
 
 export GECKODRIVER_CDNURL="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX"
-export CHROMEDRIVER_CDNURL="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX"
+export TEST_CHROMEDRIVER_MIRROR_URL="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX/chrome-for-testing"
 export CYPRESS_DOWNLOAD_MIRROR="https://us-central1-elastic-kibana-184716.cloudfunctions.net/kibana-ci-proxy-cache$CI_PROXY_CACHE_SUFFIX/cypress"
+
+# Selenium Manager resolves chromedriver at FTR session creation. Its mirror setting applies to
+# whichever driver it resolves, so webdriver.ts passes the mirror above only for chrome sessions
+# and leaves geckodriver and msedgedriver on their defaults. Stop Selenium Manager pulling its own
+# browser so a missing Chrome on the agent fails loudly instead of silently changing what we test.
+export SE_AVOID_BROWSER_DOWNLOAD=true
 
 export NODE_OPTIONS="--max-old-space-size=4096"
 
@@ -71,7 +88,7 @@ export FORCE_COLOR=1
 export TEST_BROWSER_HEADLESS=1
 
 export ELASTIC_APM_ENVIRONMENT=ci
-export ELASTIC_APM_TRANSACTION_SAMPLE_RATE=0.1
+export ELASTIC_APM_TRANSACTION_SAMPLE_RATE=0.01
 export ELASTIC_APM_KIBANA_FRONTEND_ACTIVE=false
 
 if is_pr; then
@@ -92,6 +109,10 @@ if is_pr; then
   if is_pr_with_label "ci:security-genai-run-evals-local-prompts"; then
     export IS_SECURITY_AI_PROMPT_TEST=true
   fi
+
+  if is_pr_with_label "ci:ingest-test-logs"; then
+    export CI_STATS_INGEST_TEST_LOGS=true
+  fi
   
   export BUILD_URL="$BUILDKITE_BUILD_URL"
 
@@ -111,15 +132,6 @@ export GIT_BRANCH="${BUILDKITE_BRANCH:-}"
 
 export FLEET_PACKAGE_REGISTRY_PORT=6104
 export TEST_CORS_SERVER_PORT=6105
-
-# Mac agents currently don't have Chrome
-if [[ "$(which google-chrome-stable)" || "$(which google-chrome)" ]]; then
-  echo "Chrome detected, setting DETECT_CHROMEDRIVER_VERSION=true"
-  export DETECT_CHROMEDRIVER_VERSION=true
-  export CHROMEDRIVER_FORCE_DOWNLOAD=true
-else
-  echo "Chrome not detected, installing default chromedriver binary for the package version"
-fi
 
 export GCS_UPLOAD_PREFIX=FAKE_UPLOAD_PREFIX # TODO remove the need for this
 
@@ -143,6 +155,9 @@ if should_enable_fips; then
   export ES_SECURITY_ENABLED
   # used by FIPS agents to link FIPS OpenSSL modules
   export OPENSSL_MODULES=$HOME/openssl/lib/ossl-modules
+  # Declares the FIPS test target attribute to Scout, so it can honor
+  # '@limit/only-fips' / '@limit/except-fips' tags when distributing and running tests
+  export SCOUT_TARGET_ATTRIBUTES=fips
 
   if [[ -f "$KIBANA_DIR/config/node.options" ]]; then
     echo -e '\n--enable-fips' >>"$KIBANA_DIR/config/node.options"

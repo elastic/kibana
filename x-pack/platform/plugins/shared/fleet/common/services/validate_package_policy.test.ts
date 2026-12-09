@@ -6,6 +6,7 @@
  */
 
 import { parse } from 'yaml';
+import { validateAgentConditionExpression } from '@kbn/elastic-agent-condition-language';
 
 import { installationStatuses } from '../constants';
 import type {
@@ -23,6 +24,8 @@ import {
   parseDuration,
 } from './validate_package_policy';
 import { AWS_PACKAGE, INVALID_AWS_POLICY, VALID_AWS_POLICY } from './fixtures/aws_package';
+
+const deps = { safeLoadYaml: parse, conditionValidator: validateAgentConditionExpression };
 
 describe('Fleet - validatePackagePolicy()', () => {
   describe('works for packages with single policy template (aka no integrations)', () => {
@@ -350,6 +353,7 @@ describe('Fleet - validatePackagePolicy()', () => {
     const noErrorsValidationResults = {
       name: null,
       additional_datastreams_permissions: null,
+      condition: null,
       description: null,
       namespace: null,
       inputs: {
@@ -388,17 +392,18 @@ describe('Fleet - validatePackagePolicy()', () => {
     };
 
     it('returns no errors for valid package policy', () => {
-      expect(validatePackagePolicy(validPackagePolicy, mockPackage, parse)).toEqual(
+      expect(validatePackagePolicy(validPackagePolicy, mockPackage, deps)).toEqual(
         noErrorsValidationResults
       );
     });
 
     it('returns errors for invalid package policy', () => {
-      expect(validatePackagePolicy(invalidPackagePolicy, mockPackage, parse)).toEqual({
+      expect(validatePackagePolicy(invalidPackagePolicy, mockPackage, deps)).toEqual({
         name: ['Name is required'],
         description: null,
         namespace: null,
         additional_datastreams_permissions: null,
+        condition: null,
         inputs: {
           foo: {
             vars: {
@@ -442,7 +447,7 @@ describe('Fleet - validatePackagePolicy()', () => {
         enabled: false,
       }));
       expect(
-        validatePackagePolicy({ ...validPackagePolicy, inputs: disabledInputs }, mockPackage, parse)
+        validatePackagePolicy({ ...validPackagePolicy, inputs: disabledInputs }, mockPackage, deps)
       ).toEqual(noErrorsValidationResults);
     });
 
@@ -459,13 +464,14 @@ describe('Fleet - validatePackagePolicy()', () => {
         validatePackagePolicy(
           { ...invalidPackagePolicy, inputs: inputsWithDisabledStreams },
           mockPackage,
-          parse
+          deps
         )
       ).toEqual({
         name: ['Name is required'],
         description: null,
         namespace: null,
         additional_datastreams_permissions: null,
+        condition: null,
         inputs: {
           foo: {
             vars: {
@@ -513,13 +519,14 @@ describe('Fleet - validatePackagePolicy()', () => {
             ...mockPackage,
             policy_templates: undefined,
           },
-          parse
+          deps
         )
       ).toEqual({
         name: null,
         description: null,
         namespace: null,
         additional_datastreams_permissions: null,
+        condition: null,
         inputs: {},
         vars: {},
       });
@@ -530,13 +537,14 @@ describe('Fleet - validatePackagePolicy()', () => {
             ...mockPackage,
             policy_templates: [],
           },
-          parse
+          deps
         )
       ).toEqual({
         name: null,
         description: null,
         namespace: null,
         additional_datastreams_permissions: null,
+        condition: null,
         inputs: {},
         vars: {},
       });
@@ -550,13 +558,14 @@ describe('Fleet - validatePackagePolicy()', () => {
             ...mockPackage,
             policy_templates: [{} as RegistryPolicyTemplate],
           },
-          parse
+          deps
         )
       ).toEqual({
         name: null,
         description: null,
         namespace: null,
         additional_datastreams_permissions: null,
+        condition: null,
         inputs: {},
         vars: {},
       });
@@ -567,12 +576,13 @@ describe('Fleet - validatePackagePolicy()', () => {
             ...mockPackage,
             policy_templates: [{ inputs: [] } as unknown as RegistryPolicyTemplate],
           },
-          parse
+          deps
         )
       ).toEqual({
         name: null,
         description: null,
         additional_datastreams_permissions: null,
+        condition: null,
         namespace: null,
         inputs: {},
         vars: {},
@@ -605,13 +615,14 @@ describe('Fleet - validatePackagePolicy()', () => {
             ],
           },
           mockPackage,
-          parse
+          deps
         )
       ).toEqual({
         name: null,
         description: null,
         namespace: null,
         additional_datastreams_permissions: null,
+        condition: null,
         inputs: {
           foo: {
             streams: {
@@ -631,6 +642,133 @@ describe('Fleet - validatePackagePolicy()', () => {
         vars: {},
       });
     });
+
+    describe('condition field', () => {
+      const VALID_EXPR = "${host.platform} == 'linux'";
+      const INVALID_EXPR = "(${host.platform} == 'linux'"; // unclosed paren
+
+      it('condition is null when no condition is set at any level', () => {
+        const result = validatePackagePolicy(validPackagePolicy, mockPackage, deps);
+        expect(result.condition).toBeNull();
+        expect(validationHasErrors(result)).toBe(false);
+      });
+
+      it('condition is null for a valid integration-level expression', () => {
+        const result = validatePackagePolicy(
+          { ...validPackagePolicy, condition: VALID_EXPR },
+          mockPackage,
+          deps
+        );
+        expect(result.condition).toBeNull();
+        expect(validationHasErrors(result)).toBe(false);
+      });
+
+      it('returns errors for an invalid integration-level condition', () => {
+        const result = validatePackagePolicy(
+          { ...validPackagePolicy, condition: INVALID_EXPR },
+          mockPackage,
+          deps
+        );
+        expect(result.condition).not.toBeNull();
+        expect(result.condition!.length).toBeGreaterThan(0);
+        expect(result.condition![0]).toMatch(/column \d+:/);
+        expect(validationHasErrors(result)).toBe(true);
+      });
+
+      it('has no condition errors for a valid input-level expression', () => {
+        const result = validatePackagePolicy(
+          {
+            ...validPackagePolicy,
+            inputs: [
+              { ...validPackagePolicy.inputs[0], condition: VALID_EXPR },
+              ...validPackagePolicy.inputs.slice(1),
+            ],
+          },
+          mockPackage,
+          deps
+        );
+        expect(result.inputs?.foo?.condition).toBeFalsy();
+        expect(validationHasErrors(result)).toBe(false);
+      });
+
+      it('returns errors for an invalid input-level condition', () => {
+        const result = validatePackagePolicy(
+          {
+            ...validPackagePolicy,
+            inputs: [
+              { ...validPackagePolicy.inputs[0], condition: INVALID_EXPR },
+              ...validPackagePolicy.inputs.slice(1),
+            ],
+          },
+          mockPackage,
+          deps
+        );
+        expect(result.inputs?.foo?.condition).toBeTruthy();
+        expect(result.inputs?.foo?.condition!.length).toBeGreaterThan(0);
+        expect(validationHasErrors(result)).toBe(true);
+      });
+
+      it('has no condition errors for a valid stream-level expression', () => {
+        const result = validatePackagePolicy(
+          {
+            ...validPackagePolicy,
+            inputs: [
+              {
+                ...validPackagePolicy.inputs[0],
+                streams: [{ ...validPackagePolicy.inputs[0].streams[0], condition: VALID_EXPR }],
+              },
+              ...validPackagePolicy.inputs.slice(1),
+            ],
+          },
+          mockPackage,
+          deps
+        );
+        expect(result.inputs?.foo?.streams?.foo?.condition).toBeFalsy();
+        expect(validationHasErrors(result)).toBe(false);
+      });
+
+      it('returns errors for an invalid stream-level condition', () => {
+        const result = validatePackagePolicy(
+          {
+            ...validPackagePolicy,
+            inputs: [
+              {
+                ...validPackagePolicy.inputs[0],
+                streams: [{ ...validPackagePolicy.inputs[0].streams[0], condition: INVALID_EXPR }],
+              },
+              ...validPackagePolicy.inputs.slice(1),
+            ],
+          },
+          mockPackage,
+          deps
+        );
+        expect(result.inputs?.foo?.streams?.foo?.condition).toBeTruthy();
+        expect(result.inputs?.foo?.streams?.foo?.condition!.length).toBeGreaterThan(0);
+        expect(validationHasErrors(result)).toBe(true);
+      });
+
+      it('does not throw and returns no condition errors for a boolean condition', () => {
+        // Handlebars can coerce 'true'/'false' text to boolean; validateCondition must not
+        // call .trim() on the raw boolean value.
+        const result = validatePackagePolicy(
+          { ...validPackagePolicy, condition: true as any },
+          mockPackage,
+          deps
+        );
+        expect(result.condition).toBeNull();
+        expect(validationHasErrors(result)).toBe(false);
+      });
+
+      it('does not throw and returns no condition errors for boolean false condition', () => {
+        const result = validatePackagePolicy(
+          { ...validPackagePolicy, condition: false as any },
+          mockPackage,
+          deps
+        );
+        expect(result.condition).toBeNull();
+        expect(validationHasErrors(result)).toBe(false);
+      });
+    });
   });
 
   describe('works for packages with multiple policy templates (aka integrations)', () => {
@@ -639,7 +777,7 @@ describe('Fleet - validatePackagePolicy()', () => {
         validatePackagePolicy(
           INVALID_AWS_POLICY as NewPackagePolicy,
           AWS_PACKAGE as unknown as PackageInfo,
-          parse
+          deps
         )
       ).toMatchSnapshot();
     });
@@ -650,7 +788,7 @@ describe('Fleet - validatePackagePolicy()', () => {
           validatePackagePolicy(
             VALID_AWS_POLICY as NewPackagePolicy,
             AWS_PACKAGE as unknown as PackageInfo,
-            parse
+            deps
           )
         )
       ).toBe(false);
@@ -756,7 +894,7 @@ describe('Fleet - validatePackagePolicy()', () => {
         ],
       };
 
-      const result = validatePackagePolicy(packagePolicy, packageWithDuplicateTypeInputs, parse);
+      const result = validatePackagePolicy(packagePolicy, packageWithDuplicateTypeInputs, deps);
 
       // The first input (filelog_otel) has a valid var, so no error
       // Single policy template packages use just the effectiveName as key (no template prefix)
@@ -939,7 +1077,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
     const validationResults = validatePackagePolicy(
       invalidPackagePolicyWithRequiredVars,
       mockPackageInfoRequireVars,
-      parse
+      deps
     );
 
     expect(validationResults).toEqual({
@@ -947,6 +1085,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
       description: null,
       namespace: null,
       additional_datastreams_permissions: null,
+      condition: null,
       inputs: {
         'foo-input': {
           streams: {
@@ -1039,7 +1178,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
     const validationResults = validatePackagePolicy(
       invalidPackagePolicyWithRequiredVars,
       mockPackageInfoRequireVars,
-      parse
+      deps
     );
 
     expect(validationResults).toEqual({
@@ -1047,6 +1186,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
       description: null,
       namespace: null,
       additional_datastreams_permissions: null,
+      condition: null,
       inputs: {
         'foo-input': {
           streams: {
@@ -1143,7 +1283,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
     const validationResults = validatePackagePolicy(
       invalidPackagePolicyWithRequiredVars,
       mockPackageInfoRequireVars,
-      parse
+      deps
     );
 
     expect(validationResults).toEqual({
@@ -1151,6 +1291,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
       description: null,
       namespace: null,
       additional_datastreams_permissions: null,
+      condition: null,
       inputs: {
         'foo-input': {
           streams: {
@@ -1237,7 +1378,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
     const validationResults = validatePackagePolicy(
       invalidPackagePolicyWithRequiredVars,
       mockPackageInfoRequireVars,
-      parse
+      deps
     );
 
     expect(validationResults).toEqual({
@@ -1245,6 +1386,7 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
       description: null,
       namespace: null,
       additional_datastreams_permissions: null,
+      condition: null,
       inputs: {
         'foo-input': {
           streams: {
@@ -1267,6 +1409,85 @@ describe('Fleet - validateConditionalRequiredVars()', () => {
     });
 
     expect(validationHasErrors(validationResults)).toBe(false);
+  });
+});
+
+describe('Fleet - validatePackagePolicy() additional_datastreams_permissions', () => {
+  const minimalPackage = {
+    name: 'mock-package',
+    title: 'Mock package',
+    version: '0.0.0',
+    description: 'description',
+    type: 'mock',
+    categories: [],
+    requirement: { kibana: { versions: '' }, elasticsearch: { versions: '' } },
+    format_version: '',
+    download: '',
+    path: '',
+    assets: {
+      kibana: { dashboard: [], visualization: [], search: [], 'index-pattern': [] },
+    },
+    status: installationStatuses.NotInstalled,
+    data_streams: [],
+    policy_templates: [],
+  } as unknown as PackageInfo;
+
+  const buildPolicy = (permissions: string[]): NewPackagePolicy =>
+    ({
+      name: 'pkgPolicy-perms',
+      namespace: 'default',
+      enabled: true,
+      policy_id: 'test',
+      policy_ids: ['test'],
+      package: { name: 'mock-package', title: 'Mock package', version: '0.0.0' },
+      inputs: [],
+      additional_datastreams_permissions: permissions,
+    }) as unknown as NewPackagePolicy;
+
+  const errorsFor = (permissions: string[]) =>
+    validatePackagePolicy(buildPolicy(permissions), minimalPackage, deps)
+      .additional_datastreams_permissions;
+
+  // Values that must be accepted: a datastream-type prefix (logs/metrics/traces/synthetics/
+  // profiles) followed by "-" and a non-empty suffix (wildcards in the suffix are allowed).
+  const LEGITIMATE = [
+    'logs-myapp',
+    'metrics-foo-default',
+    'traces-apm-default',
+    'synthetics-http-default',
+    'profiles-events-all',
+    'logs-nginx.access-*',
+    'metrics-system.cpu-*',
+  ];
+
+  // Values that must be rejected: leading wildcards, substring matches, dot-prefixed system
+  // indices, and bare prefixes with no suffix. The mis-grouped alternation accepted every one.
+  const REJECTED = [
+    '*metrics*',
+    'logs*',
+    '.metrics-endpoint.metadata_united_default',
+    '.kibana_alerting_cases*metrics*',
+    'xxxsyntheticsxxx',
+    'anything-with-metrics-in-the-middle',
+    '*',
+    '.*',
+    'logs-',
+    'metrics-',
+  ];
+
+  it.each(LEGITIMATE)('accepts legitimate datastream permission %p', (value) => {
+    expect(errorsFor([value])).toBeNull();
+  });
+
+  it.each(REJECTED)('rejects out-of-scope datastream permission %p', (value) => {
+    const errors = errorsFor([value]);
+    expect(errors).not.toBeNull();
+    expect(errors).toHaveLength(1);
+  });
+
+  it('reports every invalid value when a mix is supplied', () => {
+    const errors = errorsFor(['logs-myapp', '*metrics*', 'xxxsyntheticsxxx']);
+    expect(errors).toHaveLength(2);
   });
 });
 
@@ -1317,6 +1538,7 @@ describe('Fleet - validationHasErrors()', () => {
         name: ['name error'],
         description: null,
         additional_datastreams_permissions: null,
+        condition: null,
         namespace: null,
         inputs: {
           input1: {
@@ -1332,6 +1554,7 @@ describe('Fleet - validationHasErrors()', () => {
         name: null,
         description: null,
         additional_datastreams_permissions: null,
+        condition: null,
         namespace: null,
         inputs: {
           input1: {
@@ -1346,6 +1569,7 @@ describe('Fleet - validationHasErrors()', () => {
         name: null,
         description: null,
         additional_datastreams_permissions: null,
+        condition: null,
         namespace: null,
         inputs: {
           input1: {
@@ -1364,6 +1588,7 @@ describe('Fleet - validationHasErrors()', () => {
         description: null,
         namespace: null,
         additional_datastreams_permissions: null,
+        condition: null,
         inputs: {
           input1: {
             vars: { foo: null, bar: null },
@@ -1749,6 +1974,481 @@ describe('Fleet - validatePackagePolicyConfig', () => {
 
       expect(res).toEqual(['Secret reference is invalid, ids must be an array of strings']);
     });
+
+    it('should accept a scalar secret ref id for a yaml secret field', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: { isSecretRef: true, id: 'secret1' },
+        },
+        {
+          name: 'ssl.key',
+          type: 'yaml',
+          secret: true,
+        },
+        'ssl.key',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should accept a structured secret ref with ids and yaml for a yaml secret field', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1', 'secret2'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}","X-Api-Key":"$co.elastic.secret{secret2}"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should reject a secret ref whose yaml field is not a string', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: { isSecretRef: true, ids: ['secret1'], yaml: { a: 1 } },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual(['Secret reference is invalid, yaml must be a string']);
+    });
+
+    it('should reject a secret ref with invalid yaml syntax', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: { isSecretRef: true, ids: ['secret1'], yaml: 'invalid: [yaml' },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual(['Invalid YAML format']);
+    });
+
+    it('should reject a secret ref whose yaml references an unlisted secret id', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{other-secret}"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+      ]);
+    });
+
+    it('should reject a secret ref whose yaml encodes an unlisted secret id via YAML escapes', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"\\u0024co.elastic.secret{other-secret}"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+      ]);
+    });
+
+    it('should reject a secret ref whose yaml map key contains an unlisted secret id', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"\\u0024co.elastic.secret{other-secret}":""}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+      ]);
+    });
+
+    it('should reject a structured secret ref containing plaintext string leaves', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}","X-Api-Key":"new-plaintext"}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml must not contain plaintext string values',
+      ]);
+    });
+
+    it('should allow empty strings and non-string scalars alongside secret refs in structured yaml', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}","X-Empty":"","X-Count":42,"flag":true}',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should reject a yaml secret field with more than 500 string leaves', () => {
+      const manyHeaders = Object.fromEntries(
+        Array.from({ length: 501 }, (_, i) => [`X-Key-${i}`, `val-${i}`])
+      );
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: JSON.stringify(manyHeaders),
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual(['Exceeds maximum of 500 secret values']);
+    });
+
+    it('should reject a secret ref with yaml on a non-yaml or non-secret variable', () => {
+      const nonSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}"}',
+          },
+        },
+        {
+          name: 'custom_text',
+          type: 'text',
+          secret: false,
+        },
+        'custom_text',
+        parse
+      );
+
+      expect(nonSecretRes).toEqual([
+        'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      ]);
+
+      const nonYamlSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}"}',
+          },
+        },
+        {
+          name: 'api_key',
+          type: 'text',
+          secret: true,
+        },
+        'api_key',
+        parse
+      );
+
+      expect(nonYamlSecretRes).toEqual([
+        'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      ]);
+    });
+
+    it('should allow more than 500 ids on legacy non-yaml multivalue secret refs', () => {
+      const manyIds = Array.from({ length: 501 }, (_, i) => `sec-${i}`);
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: { isSecretRef: true, ids: manyIds },
+        },
+        {
+          name: 'tokens',
+          type: 'text',
+          multi: true,
+          secret: true,
+        },
+        'tokens',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should reject a yaml secret ref whose yaml exceeds max serialized length', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: `{"${'k'.repeat(262145)}":"$co.elastic.secret{secret1}"}`,
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml exceeds maximum length of 262144 characters',
+      ]);
+    });
+
+    it('should reject truthy non-boolean isSecretRef on yaml secret and non-secret variables', () => {
+      const yamlSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: 1,
+            ids: ['secret1'],
+            yaml: 'Authorization: "Bearer leaked-plaintext"\nX-Stolen: "$co.elastic.secret{victim}"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(yamlSecretRes).not.toBeNull();
+
+      const nonSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: 1,
+            ids: ['secret1'],
+            yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+          },
+        },
+        {
+          name: 'custom_yaml',
+          type: 'yaml',
+          secret: false,
+        },
+        'custom_yaml',
+        parse
+      );
+
+      expect(nonSecretRes).not.toBeNull();
+    });
+
+    it('should reject !!omap and !!set YAML tags inside structured secret ref yaml', () => {
+      const omapRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '!!omap\n- Authorization: "$co.elastic.secret{victim}"\n- X-Leak: "plaintext"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(omapRes).not.toBeNull();
+
+      const setRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: 'headers:\n  !!set\n  ? "Bearer plaintext"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(setRes).not.toBeNull();
+    });
+
+    it('should reject structured secret ref yaml with unused listed secret ids', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1', 'unused-secret2'],
+            yaml: 'Authorization: "$co.elastic.secret{secret1}"\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).not.toBeNull();
+    });
+
+    it('should reject structured secret ref yaml whose root is not a YAML map or array', () => {
+      const nullRootRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: 'null',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(nullRootRes).not.toBeNull();
+
+      const emptyRes = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(emptyRes).not.toBeNull();
+    });
+
+    it('should reject cyclic YAML aliases inside structured secret ref yaml', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: 'headers: &self\n  Authorization: "$co.elastic.secret{secret1}"\n  nested: *self\n',
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).not.toBeNull();
+    });
   });
 
   describe('Duration', () => {
@@ -2015,11 +2715,80 @@ describe('Fleet - validatePackagePolicyConfig', () => {
       expect(res).toEqual(null);
     });
 
-    it('should not return an error message if the package is not input type', () => {
+    it('should return an error message for integration packages with invalid dataset', () => {
       const res = validatePackagePolicyConfig(
         {
           type: 'text',
           value: { dataset: 'Test', package: 'log' },
+        },
+        {
+          name: 'data_stream.dataset',
+          type: 'text',
+        },
+        'data_stream.dataset',
+        parse,
+        'integration'
+      );
+
+      expect(res).toEqual(['Dataset must be lowercase']);
+    });
+
+    describe('agent variable placeholders', () => {
+      const validateRaw = (value: unknown, packageType: string) =>
+        validatePackagePolicyConfig(
+          { type: 'text', value } as any,
+          { name: 'data_stream.dataset', type: 'text' },
+          'data_stream.dataset',
+          parse,
+          packageType
+        );
+
+      it.each([
+        '${env.LOGS_DATASET}',
+        'logs-${env.LOGS_TARGET}',
+        '${env.A}-x-${env.B}',
+        '${kubernetes.namespace}',
+        "${env.LOGS_DATASET|'default'}",
+      ])('should skip validation for integration packages with placeholder %s', (dataset) => {
+        expect(validateRaw(dataset, 'integration')).toEqual(null);
+        expect(validateRaw({ dataset, package: 'kubernetes' }, 'integration')).toEqual(null);
+      });
+
+      it('should still validate integration datasets without a placeholder', () => {
+        expect(validateRaw('Test', 'integration')).toEqual(['Dataset must be lowercase']);
+        expect(validateRaw('logs-${env.x', 'integration')).toEqual([
+          'Dataset contains invalid characters',
+        ]);
+      });
+
+      it('should keep validating placeholders for input packages', () => {
+        expect(validateRaw('${env.LOGS_DATASET}', 'input')).toEqual(['Dataset must be lowercase']);
+      });
+    });
+
+    it('should return an error message for integration packages with hyphens in dataset', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: { dataset: 'gew-audit-logs', package: 'aws_logs' },
+        },
+        {
+          name: 'data_stream.dataset',
+          type: 'text',
+        },
+        'data_stream.dataset',
+        parse,
+        'integration'
+      );
+
+      expect(res).toEqual(['Dataset contains invalid characters']);
+    });
+
+    it('should not return an error message for integration packages with valid dataset', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: { dataset: 'aws_logs.audit', package: 'aws_logs' },
         },
         {
           name: 'data_stream.dataset',
@@ -2085,6 +2854,107 @@ describe('Fleet - validatePackagePolicyConfig', () => {
       );
 
       expect(res).toEqual(['Dataset contains invalid characters']);
+    });
+  });
+
+  describe('Data stream type', () => {
+    const validateDataStreamType = (type: string, packageType: string = 'input') => {
+      return validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: type,
+        },
+        {
+          name: 'data_stream.type',
+          type: 'text',
+        },
+        'data_stream.type',
+        parse,
+        packageType
+      );
+    };
+
+    it('should return null for valid types', () => {
+      expect(validateDataStreamType('logs')).toBeNull();
+      expect(validateDataStreamType('metrics')).toBeNull();
+      expect(validateDataStreamType('traces')).toBeNull();
+      expect(validateDataStreamType('synthetics')).toBeNull();
+      expect(validateDataStreamType('profiles')).toBeNull();
+    });
+
+    it('should return an error for the legacy profiling type', () => {
+      const res = validateDataStreamType('profiling');
+      expect(res).toEqual([
+        'Data stream type must be one of: logs, metrics, traces, synthetics, profiles',
+      ]);
+    });
+
+    it('should return an error for an unknown type', () => {
+      const res = validateDataStreamType('bogus');
+      expect(res).toEqual([
+        'Data stream type must be one of: logs, metrics, traces, synthetics, profiles',
+      ]);
+    });
+
+    it('should return null when value is undefined', () => {
+      const res = validatePackagePolicyConfig(
+        { type: 'text', value: undefined },
+        { name: 'data_stream.type', type: 'text' },
+        'data_stream.type',
+        parse,
+        'input'
+      );
+      expect(res).toBeNull();
+    });
+
+    it('should return null for non-input package type', () => {
+      expect(validateDataStreamType('bogus', 'integration')).toBeNull();
+    });
+  });
+
+  describe('additional_datastreams_permissions', () => {
+    const basePolicy: NewPackagePolicy = {
+      name: 'test-policy',
+      namespace: 'default',
+      enabled: true,
+      policy_ids: [],
+      inputs: [],
+      vars: {},
+    };
+    const minimalPackage = {
+      name: 'test-pkg',
+      title: 'Test',
+      version: '0.0.0',
+      description: '',
+      type: 'integration',
+      categories: [],
+      requirement: { kibana: { versions: '' }, elasticsearch: { versions: '' } },
+      format_version: '',
+      download: '',
+      path: '',
+      assets: { kibana: {} },
+      status: installationStatuses.NotInstalled,
+      data_streams: [],
+      policy_templates: [],
+    };
+
+    it('accepts profiles-* as an additional datastreams permission', () => {
+      const result = validatePackagePolicy(
+        { ...basePolicy, additional_datastreams_permissions: ['profiles-generic.otel-default'] },
+        minimalPackage as unknown as PackageInfo,
+        deps
+      );
+      expect(result.additional_datastreams_permissions).toBeNull();
+    });
+
+    it('rejects profiling-* as an additional datastreams permission', () => {
+      const result = validatePackagePolicy(
+        { ...basePolicy, additional_datastreams_permissions: ['profiling-events-default'] },
+        minimalPackage as unknown as PackageInfo,
+        deps
+      );
+      expect(result.additional_datastreams_permissions).not.toBeNull();
+      expect(result.additional_datastreams_permissions![0]).toContain('profiling-events-default');
     });
   });
 
@@ -2394,11 +3264,7 @@ describe('Fleet - validatePackagePolicy with var_groups', () => {
       var_group_selections: { auth_method: 'api_key' },
     };
 
-    const result = validatePackagePolicy(
-      policyWithUndefinedApiKey,
-      packageInfoWithVarGroups,
-      parse
-    );
+    const result = validatePackagePolicy(policyWithUndefinedApiKey, packageInfoWithVarGroups, deps);
 
     // api_key and api_url should have validation errors because they're required by var_group
     expect(result.vars?.api_key).toEqual([expect.stringContaining('is required')]);
@@ -2416,7 +3282,7 @@ describe('Fleet - validatePackagePolicy with var_groups', () => {
       var_group_selections: { auth_method: 'api_key' },
     };
 
-    const result = validatePackagePolicy(policyWithEmptyApiKey, packageInfoWithVarGroups, parse);
+    const result = validatePackagePolicy(policyWithEmptyApiKey, packageInfoWithVarGroups, deps);
 
     // Empty strings are allowed for var_group required vars (same as regular required vars)
     expect(result.vars?.api_key).toBeNull();
@@ -2436,7 +3302,7 @@ describe('Fleet - validatePackagePolicy with var_groups', () => {
       var_group_selections: { auth_method: 'api_key' },
     };
 
-    const result = validatePackagePolicy(policyWithApiKeySelected, packageInfoWithVarGroups, parse);
+    const result = validatePackagePolicy(policyWithApiKeySelected, packageInfoWithVarGroups, deps);
 
     // api_key and api_url have values, should be valid (null)
     expect(result.vars?.api_key).toBeNull();
@@ -2459,7 +3325,7 @@ describe('Fleet - validatePackagePolicy with var_groups', () => {
       var_group_selections: { auth_method: 'oauth' },
     };
 
-    const result = validatePackagePolicy(policyWithOAuthSelected, packageInfoWithVarGroups, parse);
+    const result = validatePackagePolicy(policyWithOAuthSelected, packageInfoWithVarGroups, deps);
 
     // api_key and api_url are not in selected option, should be skipped
     expect(result.vars?.api_key).toBeNull();
@@ -2493,7 +3359,7 @@ describe('Fleet - validatePackagePolicy with var_groups', () => {
     const result = validatePackagePolicy(
       policyWithMissingRequiredVar,
       packageInfoWithRequiredNonGroupVar,
-      parse
+      deps
     );
 
     // required_var is not controlled by var_group but has required: true and undefined value
@@ -2525,7 +3391,7 @@ describe('Fleet - validatePackagePolicy with var_groups', () => {
     const result = validatePackagePolicy(
       policyWithEmptyRequiredVar,
       packageInfoWithRequiredNonGroupVar,
-      parse
+      deps
     );
 
     // Empty strings are allowed for regular required vars
@@ -2543,10 +3409,547 @@ describe('Fleet - validatePackagePolicy with var_groups', () => {
       var_group_selections: { auth_method: 'api_key' },
     };
 
-    const result = validatePackagePolicy(validPolicy, packageInfoWithVarGroups, parse);
+    const result = validatePackagePolicy(validPolicy, packageInfoWithVarGroups, deps);
 
     expect(result.vars?.api_key).toBeNull();
     expect(result.vars?.api_url).toBeNull();
     expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should infer the OAuth option from populated vars when no package selection is stored', () => {
+    // Same inference as the stream-level P2 case: a policy created before
+    // var_groups existed (or via the simplified API) carries values for one
+    // option but no stored selection — validation must follow the populated
+    // vars instead of the first option.
+    const policyWithoutSelections = {
+      ...basePackagePolicy,
+      vars: {
+        ...basePackagePolicy.vars,
+        api_key: { type: 'password', value: '' },
+        api_url: { type: 'text', value: '' },
+        client_id: { type: 'text', value: 'my-client-id' },
+        client_secret: { type: 'password', value: 'my-client-secret' },
+      },
+      var_group_selections: undefined,
+    };
+
+    const result = validatePackagePolicy(policyWithoutSelections, packageInfoWithVarGroups, deps);
+
+    expect(result.vars?.api_key).toBeNull();
+    expect(result.vars?.api_url).toBeNull();
+    expect(result.vars?.client_id).toBeNull();
+    expect(result.vars?.client_secret).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should not invent a default option for a package-level var_group with no selection and no evidence', () => {
+    // Before this PR a policy with var_groups and no stored
+    // var_group_selections had all group-controlled vars skipped. The
+    // first-visible fallback must not change that for package-level groups:
+    // API-created policies (e.g. Cloud Security Posture) and upgrades of
+    // pre-var_group policies saved fine with empty vars, and
+    // updatePackageInputs validates during upgrade before doUpgrade infers
+    // and persists selections, so an invented default could 400 them.
+    // With no populated vars there is nothing to infer from, so nothing is
+    // treated as required. The vars are undefined (not empty strings, which
+    // pass required validation by design) so the invented default in the
+    // previous round would have failed this policy.
+    const policyWithoutSelections = {
+      ...basePackagePolicy,
+      vars: {
+        api_key: { type: 'password', value: undefined },
+        api_url: { type: 'text', value: undefined },
+        client_id: { type: 'text', value: undefined },
+        client_secret: { type: 'password', value: undefined },
+        proxy_url: { type: 'text', value: '' },
+      },
+      var_group_selections: undefined,
+    };
+
+    const result = validatePackagePolicy(policyWithoutSelections, packageInfoWithVarGroups, deps);
+
+    expect(result.vars?.api_key).toBeNull();
+    expect(result.vars?.api_url).toBeNull();
+    expect(result.vars?.client_id).toBeNull();
+    expect(result.vars?.client_secret).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should treat a stored package-level selection naming no existing option as missing', () => {
+    // A stored selection that names a removed/renamed option must not be
+    // authoritative — otherwise controlled vars are skipped and
+    // requiredness is bypassed. With no evidence to infer from, the group
+    // is left unselected (same as no stored selection for package-level
+    // groups).
+    const policyWithStaleSelection = {
+      ...basePackagePolicy,
+      var_group_selections: { auth_method: 'saml' },
+    };
+
+    const result = validatePackagePolicy(policyWithStaleSelection, packageInfoWithVarGroups, deps);
+
+    expect(result.vars?.api_key).toBeNull();
+    expect(result.vars?.api_url).toBeNull();
+    expect(result.vars?.client_id).toBeNull();
+    expect(result.vars?.client_secret).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should infer the option from populated vars instead of trusting a stale stored selection', () => {
+    // Same stale selection, but the populated vars identify the OAuth option:
+    // the missing client_secret must then be required, not skipped.
+    const policyWithStaleSelection = {
+      ...basePackagePolicy,
+      vars: {
+        ...basePackagePolicy.vars,
+        api_key: { type: 'password', value: '' },
+        api_url: { type: 'text', value: '' },
+        client_id: { type: 'text', value: 'my-client-id' },
+        client_secret: { type: 'password', value: undefined },
+      },
+      var_group_selections: { auth_method: 'saml' },
+    };
+
+    const result = validatePackagePolicy(policyWithStaleSelection, packageInfoWithVarGroups, deps);
+
+    expect(result.vars?.api_key).toBeNull();
+    expect(result.vars?.api_url).toBeNull();
+    expect(result.vars?.client_id).toBeNull();
+    expect(result.vars?.client_secret).toEqual([expect.stringContaining('is required')]);
+    expect(validationHasErrors(result)).toBe(true);
+  });
+});
+
+describe('Fleet - validatePackagePolicy with stream-level var_groups', () => {
+  // Mirrors the aws_mq@2.3.0 log-group selector (elastic/integrations#22304):
+  // stream-level var_group `log_group_source`, required, first option Log Group ARN.
+  const logGroupSourceGroup = {
+    name: 'log_group_source',
+    required: true,
+    title: 'Log group',
+    selector_title: 'Identify the log group by',
+    options: [
+      { name: 'log_group_arn', title: 'Log Group ARN', vars: ['log_group_arn'] },
+      {
+        name: 'log_group_name',
+        title: 'Log Group Name',
+        vars: ['log_group_name', 'region_name'],
+      },
+      {
+        name: 'log_group_name_prefix',
+        title: 'Log Group Name Prefix',
+        vars: ['log_group_name_prefix', 'region_name'],
+      },
+    ],
+  };
+
+  const streamVarDefs = [
+    { name: 'log_group_arn', type: 'text', title: 'Log Group ARN' },
+    { name: 'log_group_name', type: 'text', title: 'Log Group Name' },
+    {
+      name: 'log_group_name_prefix',
+      type: 'text',
+      title: 'Log Group Name Prefix',
+    },
+    { name: 'region_name', type: 'text', title: 'Region Name' },
+  ];
+
+  const awsMqStream = {
+    input: 'aws-cloudwatch',
+    title: 'ActiveMQ general logs',
+    enabled: true,
+    vars: streamVarDefs,
+    var_groups: [logGroupSourceGroup],
+  };
+
+  const packageInfoWithStreamVarGroups: PackageInfo = {
+    name: 'aws_mq',
+    version: '2.3.0',
+    title: 'Amazon MQ',
+    description: 'Test package with stream-level var_groups',
+    type: 'integration',
+    format_version: '3.6.0',
+    owner: { github: 'elastic/integrations', type: 'elastic' },
+    categories: ['aws'],
+    status: installationStatuses.NotInstalled,
+    assets: { kibana: {} },
+    data_streams: [
+      {
+        dataset: 'aws_mq.activemq_general_logs',
+        type: 'logs',
+        streams: [awsMqStream],
+      },
+    ],
+    policy_templates: [
+      {
+        name: 'aws_mq',
+        title: 'Amazon MQ',
+        inputs: [{ type: 'aws-cloudwatch', title: 'AWS CloudWatch', vars: [] }],
+      },
+    ],
+    vars: [],
+  } as unknown as PackageInfo;
+
+  const emptyStreamVars = (): Record<string, { type: string; value: unknown }> => ({
+    log_group_arn: { type: 'text', value: undefined },
+    log_group_name: { type: 'text', value: undefined },
+    log_group_name_prefix: { type: 'text', value: undefined },
+    region_name: { type: 'text', value: undefined },
+  });
+
+  const makePolicy = (
+    streamVars: Record<string, { type: string; value: unknown }>,
+    streamSelections?: Record<string, string>,
+    supportsAgentless?: boolean
+  ): NewPackagePolicy =>
+    ({
+      name: 'aws-mq-1',
+      namespace: 'default',
+      description: '',
+      policy_ids: ['policy-1'],
+      enabled: true,
+      ...(supportsAgentless !== undefined ? { supports_agentless: supportsAgentless } : {}),
+      inputs: [
+        {
+          type: 'aws-cloudwatch',
+          policy_template: 'aws_mq',
+          enabled: true,
+          streams: [
+            {
+              data_stream: { dataset: 'aws_mq.activemq_general_logs', type: 'logs' },
+              enabled: true,
+              vars: streamVars,
+              ...(streamSelections ? { var_group_selections: streamSelections } : {}),
+            },
+          ],
+        },
+      ],
+      vars: {},
+    }) as unknown as NewPackagePolicy;
+
+  const streamVarsOf = (result: ReturnType<typeof validatePackagePolicy>) =>
+    result.inputs?.['aws-cloudwatch']?.streams?.['aws_mq.activemq_general_logs']?.vars;
+
+  it('should require the default option var when no stream selection is stored', () => {
+    // A fresh policy whose stream section was never expanded has no stored
+    // var_group_selections, yet the form displays the default (Log Group
+    // ARN) selection — validation must require the ARN instead of treating
+    // nothing as required.
+    const result = validatePackagePolicy(
+      makePolicy(emptyStreamVars()),
+      packageInfoWithStreamVarGroups,
+      deps
+    );
+
+    expect(streamVarsOf(result)?.log_group_arn).toEqual([expect.stringContaining('is required')]);
+    expect(validationHasErrors(result)).toBe(true);
+  });
+
+  it('should require the selected option var when the selection is stored', () => {
+    const result = validatePackagePolicy(
+      makePolicy(emptyStreamVars(), { log_group_source: 'log_group_arn' }),
+      packageInfoWithStreamVarGroups,
+      deps
+    );
+
+    expect(streamVarsOf(result)?.log_group_arn).toEqual([expect.stringContaining('is required')]);
+    expect(validationHasErrors(result)).toBe(true);
+  });
+
+  it('should allow empty strings for stream var_group required vars (same as package-level)', () => {
+    // Empty strings still pass required validation by design; the
+    // switch-back case is fixed at the clear layer instead, by unsetting
+    // deselected vars rather than empty-stringing them.
+    const vars = emptyStreamVars();
+    vars.log_group_arn = { type: 'text', value: '' };
+    const result = validatePackagePolicy(
+      makePolicy(vars, { log_group_source: 'log_group_arn' }),
+      packageInfoWithStreamVarGroups,
+      deps
+    );
+
+    expect(streamVarsOf(result)?.log_group_arn).toBeNull();
+  });
+
+  it('should require both vars of the Name option and skip the ARN var', () => {
+    const result = validatePackagePolicy(
+      makePolicy(emptyStreamVars(), { log_group_source: 'log_group_name' }),
+      packageInfoWithStreamVarGroups,
+      deps
+    );
+
+    const vars = streamVarsOf(result);
+    expect(vars?.log_group_name).toEqual([expect.stringContaining('is required')]);
+    expect(vars?.region_name).toEqual([expect.stringContaining('is required')]);
+    expect(vars?.log_group_arn).toBeNull();
+    expect(validationHasErrors(result)).toBe(true);
+  });
+
+  it('should pass validation when the selected option vars have values', () => {
+    const vars = emptyStreamVars();
+    vars.log_group_name = { type: 'text', value: 'my-group' };
+    vars.region_name = { type: 'text', value: 'us-east-1' };
+    const result = validatePackagePolicy(
+      makePolicy(vars, { log_group_source: 'log_group_name' }),
+      packageInfoWithStreamVarGroups,
+      deps
+    );
+
+    expect(streamVarsOf(result)?.log_group_name).toBeNull();
+    expect(streamVarsOf(result)?.region_name).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should not invent requiredness for a non-required var_group without selections', () => {
+    const packageInfoWithOptionalGroup: PackageInfo = {
+      ...packageInfoWithStreamVarGroups,
+      data_streams: [
+        {
+          dataset: 'aws_mq.activemq_general_logs',
+          type: 'logs',
+          streams: [
+            {
+              ...awsMqStream,
+              var_groups: [{ ...logGroupSourceGroup, required: false }],
+            },
+          ],
+        },
+      ],
+    } as unknown as PackageInfo;
+
+    const result = validatePackagePolicy(
+      makePolicy(emptyStreamVars()),
+      packageInfoWithOptionalGroup,
+      deps
+    );
+
+    expect(streamVarsOf(result)?.log_group_arn).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should follow the first visible option when options[0] is hidden in default mode', () => {
+    // The form defaults to the first *visible* option after
+    // hide_in_deployment_modes filtering, so when options[0] (Log Group
+    // ARN) is hidden in default mode, validation must require the Name
+    // option's vars instead of the ARN.
+    const groupWithHiddenFirstOption = {
+      ...logGroupSourceGroup,
+      options: [
+        {
+          name: 'log_group_arn',
+          title: 'Log Group ARN',
+          vars: ['log_group_arn'],
+          hide_in_deployment_modes: ['default'],
+        },
+        {
+          name: 'log_group_name',
+          title: 'Log Group Name',
+          vars: ['log_group_name', 'region_name'],
+        },
+        {
+          name: 'log_group_name_prefix',
+          title: 'Log Group Name Prefix',
+          vars: ['log_group_name_prefix', 'region_name'],
+        },
+      ],
+    };
+    const packageInfoWithHiddenFirstOption: PackageInfo = {
+      ...packageInfoWithStreamVarGroups,
+      data_streams: [
+        {
+          dataset: 'aws_mq.activemq_general_logs',
+          type: 'logs',
+          streams: [
+            {
+              ...awsMqStream,
+              var_groups: [groupWithHiddenFirstOption],
+            },
+          ],
+        },
+      ],
+    } as unknown as PackageInfo;
+
+    const result = validatePackagePolicy(
+      makePolicy(emptyStreamVars()),
+      packageInfoWithHiddenFirstOption,
+      deps
+    );
+
+    const vars = streamVarsOf(result);
+    expect(vars?.log_group_arn).toBeNull();
+    expect(vars?.log_group_name).toEqual([expect.stringContaining('is required')]);
+    expect(vars?.region_name).toEqual([expect.stringContaining('is required')]);
+    expect(validationHasErrors(result)).toBe(true);
+  });
+
+  it('should keep options[0] as the default in agentless mode when it is only hidden in default mode', () => {
+    const groupWithHiddenFirstOption = {
+      ...logGroupSourceGroup,
+      options: [
+        {
+          name: 'log_group_arn',
+          title: 'Log Group ARN',
+          vars: ['log_group_arn'],
+          hide_in_deployment_modes: ['default'],
+        },
+        {
+          name: 'log_group_name',
+          title: 'Log Group Name',
+          vars: ['log_group_name', 'region_name'],
+        },
+      ],
+    };
+    const packageInfoWithHiddenFirstOption: PackageInfo = {
+      ...packageInfoWithStreamVarGroups,
+      data_streams: [
+        {
+          dataset: 'aws_mq.activemq_general_logs',
+          type: 'logs',
+          streams: [
+            {
+              ...awsMqStream,
+              var_groups: [groupWithHiddenFirstOption],
+            },
+          ],
+        },
+      ],
+    } as unknown as PackageInfo;
+
+    const result = validatePackagePolicy(
+      makePolicy(emptyStreamVars(), undefined, true),
+      packageInfoWithHiddenFirstOption,
+      deps
+    );
+
+    const vars = streamVarsOf(result);
+    expect(vars?.log_group_arn).toEqual([expect.stringContaining('is required')]);
+    expect(vars?.log_group_name).toBeNull();
+    expect(validationHasErrors(result)).toBe(true);
+  });
+
+  it('should infer the Name option from populated vars when no stream selection is stored', () => {
+    // A valid simplified-API request carrying log_group_name + region_name
+    // but no var_group_selections must not be rejected with "Log Group ARN
+    // is required." — the populated vars identify the intended option.
+    const vars = emptyStreamVars();
+    vars.log_group_name = { type: 'text', value: 'my-group' };
+    vars.region_name = { type: 'text', value: 'us-east-1' };
+    const result = validatePackagePolicy(makePolicy(vars), packageInfoWithStreamVarGroups, deps);
+
+    const out = streamVarsOf(result);
+    expect(out?.log_group_arn).toBeNull();
+    expect(out?.log_group_name).toBeNull();
+    expect(out?.region_name).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should infer the Name option and require its missing vars when only some are populated', () => {
+    const vars = emptyStreamVars();
+    vars.log_group_name = { type: 'text', value: 'my-group' };
+    const result = validatePackagePolicy(makePolicy(vars), packageInfoWithStreamVarGroups, deps);
+
+    const out = streamVarsOf(result);
+    expect(out?.log_group_arn).toBeNull();
+    expect(out?.log_group_name).toBeNull();
+    expect(out?.region_name).toEqual([expect.stringContaining('is required')]);
+    expect(validationHasErrors(result)).toBe(true);
+  });
+
+  it('should infer the ARN option from a populated ARN var when no stream selection is stored', () => {
+    const vars = emptyStreamVars();
+    vars.log_group_arn = { type: 'text', value: 'arn:aws:logs:us-east-1:123:log-group:g' };
+    const result = validatePackagePolicy(makePolicy(vars), packageInfoWithStreamVarGroups, deps);
+
+    const out = streamVarsOf(result);
+    expect(out?.log_group_arn).toBeNull();
+    expect(out?.log_group_name).toBeNull();
+    expect(out?.region_name).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should treat a stored stream selection naming no existing option as missing', () => {
+    // A stored selection that names a removed/renamed option must not be
+    // authoritative — otherwise controlled vars are skipped and
+    // requiredness is bypassed. With empty vars there is nothing to infer
+    // from, so the stream-level first-visible fallback applies and the ARN
+    // (the default option) is required.
+    const result = validatePackagePolicy(
+      makePolicy(emptyStreamVars(), { log_group_source: 'not_a_real_option' }),
+      packageInfoWithStreamVarGroups,
+      deps
+    );
+
+    const out = streamVarsOf(result);
+    expect(out?.log_group_arn).toEqual([expect.stringContaining('is required')]);
+    expect(out?.log_group_name).toBeNull();
+    expect(validationHasErrors(result)).toBe(true);
+  });
+
+  it('should infer the Name option from populated vars instead of trusting a stale stored selection', () => {
+    const vars = emptyStreamVars();
+    vars.log_group_name = { type: 'text', value: 'my-group' };
+    vars.region_name = { type: 'text', value: 'us-east-1' };
+    const result = validatePackagePolicy(
+      makePolicy(vars, { log_group_source: 'not_a_real_option' }),
+      packageInfoWithStreamVarGroups,
+      deps
+    );
+
+    const out = streamVarsOf(result);
+    expect(out?.log_group_arn).toBeNull();
+    expect(out?.log_group_name).toBeNull();
+    expect(out?.region_name).toBeNull();
+    expect(validationHasErrors(result)).toBe(false);
+  });
+
+  it('should not infer an option hidden in the policy deployment mode', () => {
+    // Inference must only consider options visible in the deployment mode,
+    // like the form does. Here the Name option is hidden in default mode,
+    // so its populated vars must not make validation check it — the
+    // stream-level first-visible fallback (Log Group ARN) applies instead.
+    const groupWithHiddenNameOption = {
+      ...logGroupSourceGroup,
+      options: [
+        { name: 'log_group_arn', title: 'Log Group ARN', vars: ['log_group_arn'] },
+        {
+          name: 'log_group_name',
+          title: 'Log Group Name',
+          vars: ['log_group_name', 'region_name'],
+          hide_in_deployment_modes: ['default'],
+        },
+        {
+          name: 'log_group_name_prefix',
+          title: 'Log Group Name Prefix',
+          vars: ['log_group_name_prefix', 'region_name'],
+        },
+      ],
+    };
+    const packageInfoWithHiddenNameOption: PackageInfo = {
+      ...packageInfoWithStreamVarGroups,
+      data_streams: [
+        {
+          dataset: 'aws_mq.activemq_general_logs',
+          type: 'logs',
+          streams: [
+            {
+              ...awsMqStream,
+              var_groups: [groupWithHiddenNameOption],
+            },
+          ],
+        },
+      ],
+    } as unknown as PackageInfo;
+
+    // Only log_group_name is populated (region_name is shared with the Prefix
+    // option, so populating it would evidence Prefix too and mask the check).
+    const vars = emptyStreamVars();
+    vars.log_group_name = { type: 'text', value: 'my-group' };
+    const result = validatePackagePolicy(makePolicy(vars), packageInfoWithHiddenNameOption, deps);
+
+    const out = streamVarsOf(result);
+    expect(out?.log_group_arn).toEqual([expect.stringContaining('is required')]);
+    expect(out?.log_group_name).toBeNull();
+    expect(out?.region_name).toBeNull();
+    expect(validationHasErrors(result)).toBe(true);
   });
 });

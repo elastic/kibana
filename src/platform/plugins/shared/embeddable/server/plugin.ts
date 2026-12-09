@@ -7,16 +7,28 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/server';
+import type {
+  CoreSetup,
+  CoreStart,
+  Plugin,
+  PluginInitializerContext,
+  RequestHandlerContext,
+} from '@kbn/core/server';
 import { identity } from 'lodash';
+import { distinctUntilChanged, skip } from 'rxjs';
+
 import type {
   PersistableStateService,
   PersistableStateMigrateFn,
   MigrateFunctionsObject,
   PersistableState,
-} from '@kbn/kibana-utils-plugin/common';
-import type { ObjectType, Type } from '@kbn/config-schema';
-import type { EmbeddableFactoryRegistry, EmbeddableRegistryDefinition } from './types';
+} from '@kbn/kibana-utils-common';
+import type { ZodObjectType } from '@kbn/zod';
+import type { StateComparators } from '@kbn/presentation-publishing';
+import type {
+  EmbeddableFactoryRegistry,
+  LegacyEmbeddablePersistableStateDefinition,
+} from './types';
 import type { EmbeddableStateWithType } from './persistable_state/types';
 import {
   getExtractFunction,
@@ -28,43 +40,63 @@ import { getAllMigrations } from './persistable_state/get_all_migrations';
 import type { EmbeddableTransforms } from '../common';
 import type { DrilldownSetup, DrilldownState } from './drilldowns/types';
 import { getDrilldownRegistry } from './drilldowns/registry';
-import type { EmbeddableTransformsSetup } from './embeddable_transforms/types';
-import { getTransformsRegistry } from './embeddable_transforms/registry';
+import type { EmbeddableServerDefinition } from './embeddable_transforms/types';
+import { getEmbeddableServerRegistry } from './embeddable_transforms/registry';
+import { registerSearchRoute } from './search_route';
 
 export interface EmbeddableSetup extends PersistableStateService<EmbeddableStateWithType> {
-  registerEmbeddableFactory: (factory: EmbeddableRegistryDefinition) => void;
+  /**
+   * Registers legacy persistable state handlers (migrations, inject, extract, telemetry)
+   * for an embeddable type.
+   * Persistable state migrations and inject/extract functions are still run when saved objects
+   * are migrated or imported from older versions.
+   * @deprecated New saved object migrations are no longer allowed (since 8.10.0), so do not
+   * register new handlers. Use registerEmbeddableServerDefinition instead. Its transforms
+   * (transformIn/transformOut) replace inject and extract and are the new location for migrations.
+   */
+  registerLegacyPersistableState: (factory: LegacyEmbeddablePersistableStateDefinition) => void;
   /*
    * Use registerDrilldown to register transforms and schema for a drilldown type.
    */
   registerDrilldown: <
     StoredState extends DrilldownState = DrilldownState,
-    State extends DrilldownState = DrilldownState
+    State extends DrilldownState = DrilldownState,
   >(
     type: string,
     drilldown: DrilldownSetup<StoredState, State>
   ) => void;
-  /*
-   * Use registerTransforms to register transforms and schema for an embeddable type.
-   * Transforms decouple REST API state from stored state,
-   * allowing embeddables to have one shape for REST APIs and another for storage.
-   * Embeddable containers, such as dashboard, use transforms to convert EmbeddableState into StoreEmbeddableState and vice versa.
-   * On read, transformOut is used to convert StoredEmbeddableState and inject references into EmbeddableState.
-   * On write, transformIn is used to extract references and convert EmbeddableState into StoredEmbeddableState.
+  /**
+   * Registers an embeddable server defintion.
+   * Be sure to register an embeddable public definition for this type.
    */
-  registerTransforms: (type: string, transforms: EmbeddableTransformsSetup<any, any>) => void;
+  registerEmbeddableServerDefinition: (
+    type: string,
+    transforms: EmbeddableServerDefinition<any, any>
+  ) => void;
   getAllMigrations: () => MigrateFunctionsObject;
 }
 
 export type EmbeddableStart = PersistableStateService<EmbeddableStateWithType> & {
   /**
-   * Returns all embeddable schemas registered with registerTransforms.
+   * Returns all embeddable schemas registered with registerEmbeddableServerDefinition.
    */
-  getAllEmbeddableSchemas: () => { [key: string]: ObjectType };
+  getAllEmbeddableSchemas: () => { [key: string]: { schema: ZodObjectType; title: string } };
+
+  /**
+   * Returns comparators registered with registerEmbeddableServerDefinition for the embeddable type.
+   * Resolves to undefined when the type is not registered or does not provide comparators.
+   */
+  getComparators: (
+    type: string,
+    embeddableState: object
+  ) => Promise<StateComparators<object> | undefined>;
 
   getTransforms: (type: string) =>
     | (EmbeddableTransforms & {
-        schema?: Type<object>;
-        throwOnUnmappedPanel?: EmbeddableTransformsSetup['throwOnUnmappedPanel'];
+        schema?: ZodObjectType;
+        pinnedSchema?: ZodObjectType;
+        throwOnUnmappedPanel?: EmbeddableServerDefinition['throwOnUnmappedPanel'];
+        getReplacementPanel?: EmbeddableServerDefinition['getReplacementPanel'];
       })
     | undefined;
 };
@@ -73,15 +105,22 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
   private readonly embeddableFactories: EmbeddableFactoryRegistry = new Map();
   private migrateFn: PersistableStateMigrateFn | undefined;
   private drilldownRegistry = getDrilldownRegistry();
-  private transformsRegistry = getTransformsRegistry(this.drilldownRegistry);
+  private transformsRegistry = getEmbeddableServerRegistry(this.drilldownRegistry);
+
+  constructor(private readonly initializerContext: PluginInitializerContext) {}
 
   public setup(core: CoreSetup): EmbeddableSetup {
     this.migrateFn = getMigrateFunction(this.getEmbeddableFactory);
+
+    const unversionedRouter = core.http.createRouter<RequestHandlerContext>();
+    registerSearchRoute(unversionedRouter);
+
     return {
-      registerEmbeddableFactory: this.registerEmbeddableFactory,
+      registerLegacyPersistableState: this.registerLegacyPersistableState,
       registerDrilldown: this.drilldownRegistry
         .registerDrilldown as EmbeddableSetup['registerDrilldown'],
-      registerTransforms: this.transformsRegistry.registerTransforms,
+      registerEmbeddableServerDefinition:
+        this.transformsRegistry.registerEmbeddableServerDefinition,
       telemetry: getTelemetryFunction(this.getEmbeddableFactory),
       extract: getExtractFunction(this.getEmbeddableFactory),
       inject: getInjectFunction(this.getEmbeddableFactory),
@@ -91,9 +130,22 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
   }
 
   public start(core: CoreStart): EmbeddableStart {
+    // Changing lens.apiFormat feature flag changes output of lens getSchema, so
+    // we cannot use the cached value.
+    // The fallback must match Lens' own (`false`, or `true` in dev mode) so an explicit override
+    // of the dev default is seen as a change and resets the cache.
+    // TODO: remove when lens.apiFormat feature flag is removed.
+    core.featureFlags
+      .getBooleanValue$('lens.apiFormat', this.initializerContext.env.mode.dev)
+      .pipe(skip(1), distinctUntilChanged())
+      .subscribe((lensApiFormatFlag) => {
+        this.transformsRegistry.resetCache();
+      });
+
     return {
       getAllEmbeddableSchemas: this.transformsRegistry.getAllEmbeddableSchemas,
       getTransforms: this.transformsRegistry.getEmbeddableTransforms,
+      getComparators: this.transformsRegistry.getComparators,
       telemetry: getTelemetryFunction(this.getEmbeddableFactory),
       extract: getExtractFunction(this.getEmbeddableFactory),
       inject: getInjectFunction(this.getEmbeddableFactory),
@@ -104,7 +156,9 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
 
   public stop() {}
 
-  private registerEmbeddableFactory = (factory: EmbeddableRegistryDefinition) => {
+  private registerLegacyPersistableState = (
+    factory: LegacyEmbeddablePersistableStateDefinition
+  ) => {
     if (this.embeddableFactories.has(factory.id)) {
       throw new Error(
         `Embeddable factory [embeddableFactoryId = ${factory.id}] already registered in Embeddables API.`

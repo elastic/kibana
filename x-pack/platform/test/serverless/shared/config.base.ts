@@ -15,6 +15,7 @@ import {
   kbnTestConfig,
   kibanaTestSuperuserServerless,
   getDockerFileMountPath,
+  PRODUCT_DOC_STUB_REPOSITORY_URL,
 } from '@kbn/test';
 import { CA_CERT_PATH, KBN_CERT_PATH, KBN_KEY_PATH, kibanaDevServiceAccount } from '@kbn/dev-utils';
 import {
@@ -34,7 +35,15 @@ const isRunOnCI = process.env.CI;
 
 export default async () => {
   const packageRegistryConfig = path.join(__dirname, './common/package_registry_config.yml');
-  const dockerArgs: string[] = ['-v', `${packageRegistryConfig}:/package-registry/config.yml`];
+  // EPR_REQUIRE_PACKAGE_SIGNATURES=false: the `:lite` distribution ships some
+  // packages without `.sig` files, so opt out of upstream signature enforcement
+  // (added in elastic/package-registry#1646).
+  const dockerArgs: string[] = [
+    '-v',
+    `${packageRegistryConfig}:/package-registry/config.yml`,
+    '-e',
+    'EPR_REQUIRE_PACKAGE_SIGNATURES=false',
+  ];
 
   /**
    * This is used by CI to set the docker registry port
@@ -60,9 +69,12 @@ export default async () => {
   // "Fake" SAML provider
   const idpPath = resolve(
     __dirname,
-    '../../security_api_integration/plugins/saml_provider/metadata.xml'
+    '../../../test_plugins/security_api_integration/plugins/saml_provider/metadata.xml'
   );
-  const samlIdPPlugin = resolve(__dirname, '../../security_api_integration/plugins/saml_provider');
+  const samlIdPPlugin = resolve(
+    __dirname,
+    '../../../test_plugins/security_api_integration/plugins/saml_provider'
+  );
 
   const jwksPath = require.resolve('@kbn/security-api-integration-helpers/oidc/jwks.json');
 
@@ -130,6 +142,8 @@ export default async () => {
         `--elasticsearch.serviceAccountToken=${kibanaDevServiceAccount.token}`,
         `--elasticsearch.ssl.certificateAuthorities=${CA_CERT_PATH}`,
         '--telemetry.sendUsageTo=staging',
+        // Keeps test servers from downloading the real product documentation artifacts
+        `--xpack.productDocBase.artifactRepositoryUrl=${PRODUCT_DOC_STUB_REPOSITORY_URL}`,
         `--logging.appenders.deprecation=${JSON.stringify({
           type: 'console',
           layout: {
@@ -193,10 +207,14 @@ export default async () => {
         `--xpack.security.uiam.ssl.certificate=${KBN_CERT_PATH}`,
         `--xpack.security.uiam.ssl.key=${KBN_KEY_PATH}`,
         '--xpack.security.uiam.ssl.verificationMode=none',
+        '--xpack.fleet.experimentalFeatures.installIntegrationsKnowledge=false',
       ],
     },
 
-    security: { disableTestUser: true },
+    security: {
+      disableTestUser: true,
+      cookieLogin: false, // serverless uses SAML-based auth, not basic-auth cookie login
+    },
 
     // Used by FTR to recognize serverless project and change its behavior accordingly
     serverless: true,

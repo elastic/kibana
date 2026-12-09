@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { stringify } from 'query-string';
+import queryString from 'query-string';
 
 export type StaticPage =
   | 'base'
@@ -52,10 +52,12 @@ export type DynamicPage =
   | 'agent_details_logs'
   | 'agent_details_settings'
   | 'agent_details_diagnostics'
+  | 'agent_details_collector_config'
   | 'settings_edit_outputs'
   | 'settings_edit_download_sources'
   | 'settings_edit_fleet_server_hosts'
-  | 'settings_edit_fleet_proxy';
+  | 'settings_edit_fleet_proxy'
+  | 'integration_collection';
 
 export type Page = StaticPage | DynamicPage;
 
@@ -75,6 +77,7 @@ export const FLEET_ROUTING_PATHS = {
   agent_details_logs: '/agents/:agentId/logs',
   agent_details_diagnostics: '/agents/:agentId/diagnostics',
   agent_details_settings: '/agents/:agentId/settings',
+  agent_details_collector_config: '/agents/:agentId/collector-config',
   policies: '/policies',
   policies_list: '/policies',
   policy_details: '/policies/:policyId/:tabId?',
@@ -95,13 +98,9 @@ export const FLEET_ROUTING_PATHS = {
   settings_edit_fleet_proxy: '/settings/fleet-proxies/:itemId',
   settings_edit_download_sources: '/settings/downloadSources/:downloadSourceId',
   debug: '/_debug',
-
-  // TODO: Move this to the integrations app
-  add_integration_to_policy: '/integrations/:pkgkey/add-integration/:integration?',
 };
 
 export const INTEGRATIONS_SEARCH_QUERYPARAM = 'q';
-export const INTEGRATIONS_ONLY_AGENTLESS_QUERYPARAM = 'onlyAgentless';
 export const INTEGRATIONS_SHOW_DEPRECATED_QUERYPARAM = 'showDeprecated';
 export const INTEGRATIONS_ROUTING_PATHS = {
   integrations: '/:tabId',
@@ -123,6 +122,8 @@ export const INTEGRATIONS_ROUTING_PATHS = {
   integration_policy_edit: '/edit-integration/:packagePolicyId',
   integration_policy_copy: '/copy-integration/:packagePolicyId',
   integration_policy_upgrade: '/edit-integration/:packagePolicyId',
+  add_integration_to_policy: '/detail/:pkgkey/add-integration/:integration?',
+  integration_collection: '/collection/:groupId',
 };
 
 export const pagePathGetters: {
@@ -137,40 +138,45 @@ export const pagePathGetters: {
     searchTerm,
     category,
     subCategory,
-    onlyAgentless,
     showDeprecated,
   }: {
     searchTerm?: string;
     category?: string;
     subCategory?: string;
-    onlyAgentless?: boolean;
     showDeprecated?: boolean;
   }) => {
     const categoryPath =
       category && subCategory
         ? `/${category}/${subCategory}`
         : category && !subCategory
-        ? `/${category}`
-        : ``;
+          ? `/${category}`
+          : ``;
     const queryParams = new URLSearchParams();
     if (searchTerm) {
       queryParams.set(INTEGRATIONS_SEARCH_QUERYPARAM, searchTerm);
     }
-    if (onlyAgentless) {
-      queryParams.set(INTEGRATIONS_ONLY_AGENTLESS_QUERYPARAM, 'true');
-    }
     if (showDeprecated === true) {
       queryParams.set(INTEGRATIONS_SHOW_DEPRECATED_QUERYPARAM, 'true');
     }
-    const queryString = queryParams.toString();
-    return [
-      INTEGRATIONS_BASE_PATH,
-      `/browse${categoryPath}${queryString ? `?${queryString}` : ''}`,
-    ];
+    const search = queryParams.toString();
+    return [INTEGRATIONS_BASE_PATH, `/browse${categoryPath}${search ? `?${search}` : ''}`];
   },
-  integrations_installed: ({ query, category }: { query?: string; category?: string }) => {
+  integrations_installed: ({
+    query,
+    category,
+    viewInstances,
+  }: {
+    query?: string;
+    category?: string;
+    /** Package name whose onboarding instances panel to open. */
+    viewInstances?: string;
+  }) => {
     const categoryPath = category ? `/${category}` : ``;
-    const queryParams = query ? `?${INTEGRATIONS_SEARCH_QUERYPARAM}=${query}` : ``;
+    const params = [
+      ...(query ? [`${INTEGRATIONS_SEARCH_QUERYPARAM}=${query}`] : []),
+      ...(viewInstances ? [`viewInstances=${encodeURIComponent(viewInstances)}`] : []),
+    ];
+    const queryParams = params.length ? `?${params.join('&')}` : ``;
     return [INTEGRATIONS_BASE_PATH, `/installed${categoryPath}${queryParams}`];
   },
   integrations_installed_updates_available: ({
@@ -186,7 +192,7 @@ export const pagePathGetters: {
   },
   integration_create: () => [INTEGRATIONS_BASE_PATH, `/create`],
   integration_details_overview: ({ pkgkey, integration, returnAppId, returnPath }) => {
-    const qs = stringify({ integration, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/overview${qs ? `?${qs}` : ''}`];
   },
   integration_details_policies: ({
@@ -196,31 +202,31 @@ export const pagePathGetters: {
     returnAppId,
     returnPath,
   }) => {
-    const qs = stringify({ integration, addAgentToPolicyId, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, addAgentToPolicyId, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/policies${qs ? `?${qs}` : ''}`];
   },
   integration_details_assets: ({ pkgkey, integration, returnAppId, returnPath }) => {
-    const qs = stringify({ integration, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/assets${qs ? `?${qs}` : ''}`];
   },
   integration_details_alerting: ({ pkgkey, integration, returnAppId, returnPath }) => {
-    const qs = stringify({ integration, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/alerting${qs ? `?${qs}` : ''}`];
   },
   integration_details_settings: ({ pkgkey, integration, returnAppId, returnPath }) => {
-    const qs = stringify({ integration, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/settings${qs ? `?${qs}` : ''}`];
   },
   integration_details_configs: ({ pkgkey, integration, returnAppId, returnPath }) => {
-    const qs = stringify({ integration, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/configs${qs ? `?${qs}` : ''}`];
   },
   integration_details_custom: ({ pkgkey, integration, returnAppId, returnPath }) => {
-    const qs = stringify({ integration, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/custom${qs ? `?${qs}` : ''}`];
   },
   integration_details_api_reference: ({ pkgkey, integration, returnAppId, returnPath }) => {
-    const qs = stringify({ integration, returnAppId, returnPath });
+    const qs = queryString.stringify({ integration, returnAppId, returnPath });
     return [INTEGRATIONS_BASE_PATH, `/detail/${pkgkey}/api-reference${qs ? `?${qs}` : ''}`];
   },
   integration_policy_edit: ({ packagePolicyId }) => [
@@ -258,22 +264,15 @@ export const pagePathGetters: {
     FLEET_BASE_PATH,
     `/policies/${policyId}${tabId ? `/${tabId}` : ''}`,
   ],
-  add_integration_to_policy: ({
-    pkgkey,
-    integration,
-    agentPolicyId,
-    useMultiPageLayout,
-    prerelease,
-  }) => {
-    const qs = stringify({
+  add_integration_to_policy: ({ pkgkey, integration, agentPolicyId, prerelease }) => {
+    const qs = queryString.stringify({
       ...(agentPolicyId ? { policyId: agentPolicyId } : {}),
-      ...(useMultiPageLayout ? { useMultiPageLayout: null } : {}),
       ...(prerelease ? { prerelease } : {}),
     });
     return [
-      FLEET_BASE_PATH,
+      INTEGRATIONS_BASE_PATH,
       // prettier-ignore
-      `/integrations/${pkgkey}/add-integration${integration ? `/${integration}` : ''}${qs ? `?${qs}` : ''}`,
+      `/detail/${pkgkey}/add-integration${integration ? `/${integration}` : ''}${qs ? `?${qs}` : ''}`,
     ];
   },
   edit_integration: ({ policyId, packagePolicyId }) => [
@@ -294,10 +293,10 @@ export const pagePathGetters: {
       kuery && showInactive
         ? `?kuery=${kuery}&showInactive=true`
         : showInactive
-        ? '?showInactive=true'
-        : kuery
-        ? `?kuery=${kuery}`
-        : ''
+          ? '?showInactive=true'
+          : kuery
+            ? `?kuery=${kuery}`
+            : ''
     }`,
   ],
   agent_details: ({ agentId, tabId, logQuery }) => [
@@ -307,6 +306,10 @@ export const pagePathGetters: {
   agent_details_logs: ({ agentId }) => [FLEET_BASE_PATH, `/agents/${agentId}/logs`],
   agent_details_diagnostics: ({ agentId }) => [FLEET_BASE_PATH, `/agents/${agentId}/diagnostics`],
   agent_details_settings: ({ agentId }) => [FLEET_BASE_PATH, `/agents/${agentId}/settings`],
+  agent_details_collector_config: ({ agentId }) => [
+    FLEET_BASE_PATH,
+    `/agents/${agentId}/collector-config`,
+  ],
   enrollment_tokens: () => [FLEET_BASE_PATH, '/enrollment-tokens'],
   uninstall_tokens: () => [FLEET_BASE_PATH, FLEET_ROUTING_PATHS.uninstall_tokens],
   data_streams: () => [FLEET_BASE_PATH, '/data-streams'],
@@ -344,4 +347,5 @@ export const pagePathGetters: {
     FLEET_ROUTING_PATHS.settings_create_download_sources,
   ],
   debug: () => [FLEET_BASE_PATH, FLEET_ROUTING_PATHS.debug],
+  integration_collection: ({ groupId }) => [INTEGRATIONS_BASE_PATH, `/collection/${groupId}`],
 };

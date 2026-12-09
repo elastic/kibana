@@ -10,7 +10,6 @@ import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
 
 import type { ExperimentalFeatures } from '../../../common';
-import { ENABLE_ALERTS_AND_ATTACKS_ALIGNMENT_SETTING } from '../../../common/constants';
 import { aiValueLinks } from '../../reports/links';
 import { configurationsLinks, getConfigurationsLinks } from '../../configurations/links';
 import { links as attackDiscoveryLinks } from '../../attack_discovery/links';
@@ -65,19 +64,30 @@ export const getFilteredLinks = async (
 
   const chatExperience$ = core.uiSettings.get$<AIChatExperience>(
     AI_CHAT_EXPERIENCE_TYPE,
-    AIChatExperience.Classic
+    AIChatExperience.Agent
   );
   const chatExperience: AIChatExperience = await firstValueFrom(chatExperience$);
   const filteredConfigurationsLinks = getConfigurationsLinks(chatExperience);
+  const { enableAlertsAndAttacksAlignment } = experimentalFeatures;
 
-  const isClassicNavUpdateEnabled = experimentalFeatures?.securityClassicNavUpdate ?? false;
   return Object.freeze([
     dashboardsLinks,
-    core.uiSettings.get(ENABLE_ALERTS_AND_ATTACKS_ALIGNMENT_SETTING, false)
-      ? alertDetectionsLinks
-      : alertsLink,
+    enableAlertsAndAttacksAlignment ? alertDetectionsLinks : alertsLink,
     alertSummaryLink,
-    attackDiscoveryLinks,
+    // When the new Attacks page is enabled, we hide the legacy Attack Discovery link from the
+    // side navigation, the global navigation, and global search. However, we keep it in the
+    // appLinks array so that SecurityRoutePageWrapper still considers the route
+    // authorized/available, allowing the redirect logic in attack_discovery/routes.tsx to run.
+    ...(enableAlertsAndAttacksAlignment
+      ? [
+          {
+            ...attackDiscoveryLinks,
+            sideNavDisabled: true,
+            globalNavPosition: undefined,
+            globalSearchDisabled: true,
+          },
+        ]
+      : [attackDiscoveryLinks]),
     findingsLinks,
     casesLinks,
     filteredConfigurationsLinks,
@@ -88,10 +98,7 @@ export const getFilteredLinks = async (
     assetInventoryLinks,
     rulesLinks,
     siemMigrationsLinks,
-    onboardingLinks,
+    launchPadLinks,
     managementFilteredLinks,
-    siemReadinessLinks,
-    aiValueLinks,
-    ...(isClassicNavUpdateEnabled ? [launchPadLinks] : []),
   ]);
 };

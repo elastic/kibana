@@ -48,40 +48,122 @@ const renderRowHeightSettings = ({
 describe('RowHeightSettings', () => {
   it('should set rowHight to Custom by default', async () => {
     renderRowHeightSettings();
-    expect(screen.getByRole('button', { name: 'Auto', pressed: false })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Custom', pressed: true })).toBeInTheDocument();
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_auto')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_custom')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
   });
 
   it('should set rowHeight when the selected button changes', async () => {
     renderRowHeightSettings();
-    expect(screen.getByRole('button', { name: 'Auto', pressed: false })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Custom', pressed: true })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Auto' }));
-    expect(screen.getByRole('button', { name: 'Auto', pressed: true })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Custom', pressed: false })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Custom' }));
-    expect(screen.getByRole('button', { name: 'Auto', pressed: false })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Custom', pressed: true })).toBeInTheDocument();
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_auto')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_custom')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await userEvent.click(screen.getByTestId('rowHeightSettings_rowHeight_auto'));
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_auto')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_custom')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    await userEvent.click(screen.getByTestId('rowHeightSettings_rowHeight_custom'));
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_auto')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.getByTestId('rowHeightSettings_rowHeight_custom')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
   });
 
   it('should disable FieldNumber when Auto is selected', async () => {
     renderRowHeightSettings();
-    await userEvent.click(screen.getByRole('button', { name: 'Auto' }));
-    expect(screen.getByRole('spinbutton')).toBeDisabled();
+    await userEvent.click(screen.getByTestId('rowHeightSettings_rowHeight_auto'));
+    expect(screen.getByTestId('rowHeightSettings_lineCountNumber')).toBeDisabled();
   });
 
   it('field number should persevere previously selected Custom number after changing rowHight to Auto', async () => {
     renderRowHeightSettings();
 
-    const fieldNumber = screen.getByRole('spinbutton');
+    const fieldNumber = screen.getByTestId('rowHeightSettings_lineCountNumber');
     expect(fieldNumber).toHaveValue(3);
     fireEvent.change(fieldNumber, {
       target: { value: 10 },
     });
     expect(fieldNumber).toHaveValue(10);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Auto' }));
+    await userEvent.click(screen.getByTestId('rowHeightSettings_rowHeight_auto'));
 
     expect(fieldNumber).toHaveValue(10);
+  });
+
+  describe('validation', () => {
+    const getLineCountInput = () => screen.getByTestId('rowHeightSettings_lineCountNumber');
+
+    it('should name the line count field after the setting label', () => {
+      renderRowHeightSettings();
+
+      expect(getLineCountInput()).toHaveAccessibleName('Row height');
+    });
+
+    it('should not show an error for a valid line count', () => {
+      renderRowHeightSettings();
+
+      expect(getLineCountInput()).not.toBeInvalid();
+      expect(screen.queryByText(/Enter a whole number/)).not.toBeInTheDocument();
+    });
+
+    it('should explain the allowed range when the line count is above the maximum', () => {
+      renderRowHeightSettings({ maxRowHeight: 20 });
+
+      fireEvent.change(getLineCountInput(), { target: { value: 25 } });
+
+      expect(screen.getByText('Enter a whole number between 1 and 20.')).toBeVisible();
+      expect(getLineCountInput()).toBeInvalid();
+      expect(getLineCountInput()).toHaveAccessibleDescription(
+        'Enter a whole number between 1 and 20.'
+      );
+    });
+
+    it('should show the error when the line count is cleared', () => {
+      renderRowHeightSettings({ maxRowHeight: 5 });
+
+      fireEvent.change(getLineCountInput(), { target: { value: '' } });
+
+      expect(screen.getByText('Enter a whole number between 1 and 5.')).toBeVisible();
+    });
+
+    it('should clear the error once the line count is valid again', () => {
+      renderRowHeightSettings();
+
+      fireEvent.change(getLineCountInput(), { target: { value: 25 } });
+      expect(screen.getByText(/Enter a whole number/)).toBeVisible();
+
+      fireEvent.change(getLineCountInput(), { target: { value: 4 } });
+
+      expect(screen.queryByText(/Enter a whole number/)).not.toBeInTheDocument();
+      expect(getLineCountInput()).not.toBeInvalid();
+    });
+
+    it('should not show an error when the input is disabled in auto mode', async () => {
+      renderRowHeightSettings();
+
+      fireEvent.change(getLineCountInput(), { target: { value: 25 } });
+      await userEvent.click(screen.getByTestId('rowHeightSettings_rowHeight_auto'));
+
+      expect(screen.queryByText(/Enter a whole number/)).not.toBeInTheDocument();
+    });
   });
 });

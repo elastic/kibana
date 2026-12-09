@@ -6,12 +6,26 @@
  */
 
 export {
+  UPLOAD_SAMPLES_MAX_LINE_LENGTH,
   UPLOAD_SAMPLES_MAX_LINES,
+  UPLOAD_SAMPLES_MAX_REQUEST_BYTES,
   normalizeLogSamplesFromFileContent,
   normalizeLogLinesForUpload,
 } from './upload_samples_limits';
 
 export type { NormalizeLogSamplesResult } from './upload_samples_limits';
+
+export {
+  LOG_SAMPLE_SIGNATURE_BYTES,
+  validateLogSampleContent,
+  validateLogSampleFileName,
+  validateLogSampleFileSignature,
+} from './log_sample_validation';
+
+export type {
+  LogSampleContentValidationResult,
+  LogSampleValidationResult,
+} from './log_sample_validation';
 
 export type {
   ApproveIntegrationRequest,
@@ -43,6 +57,13 @@ export {
   UpdateDataStreamPipelineRequestBody,
 } from './model/api/data_streams/data_stream.gen';
 
+export {
+  isUnsafeProperty,
+  mergeObjectElements,
+  mergeSamples,
+  mergeValueTypes,
+} from './merge_samples';
+
 export type {
   Integration,
   DataStream,
@@ -60,6 +81,7 @@ export type {
 export {
   AutomaticImportTelemetryEventType,
   type CreateIntegrationPageLoadedPayload,
+  type EditIntegrationPageLoadedPayload,
   type DataStreamFlyoutOpenedPayload,
   type EditDataStreamFlyoutOpenedPayload,
   type AnalyzeLogsTriggeredPayload,
@@ -69,11 +91,25 @@ export {
   type IntegrationInstalledPayload,
   type ManageIntegrationsTableViewedPayload,
   type UploadIntegrationClickedPayload,
+  type CancelButtonClickedPayload,
+  type DoneButtonClickedPayload,
   type ReviewApproveMenuClickedPayload,
+  type IntegrationDownloadZipClickedPayload,
   type ApproveModalCancelClickedPayload,
   type ApproveModalApproveClickedPayload,
+  type ApproveModalApproveWithAutoInstallClickedPayload,
   type DataStreamDeleteConfirmedPayload,
   type DataStreamRefreshConfirmedPayload,
   type PipelineEditedPayload,
   type AutomaticImportTelemetryEventPayload,
 } from './telemetry/types';
+
+export { MAX_STRING_LENGTH, MAX_USER_CONTEXT_DESCRIPTION_LENGTH } from './constants';
+
+export {
+  DATA_STREAM_PHASES,
+  DATA_STREAM_PHASE_ORDER,
+  getDataStreamPhaseIndex,
+  getDataStreamPhaseProgress,
+} from './phases';
+export type { DataStreamPhase } from './phases';

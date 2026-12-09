@@ -10,7 +10,7 @@
 import type { ControlGroupRendererApi } from '@kbn/control-group-renderer';
 import type { OptionsListDSLControlState } from '@kbn/controls-schemas';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 
 export type FilterUrlFormat = Record<
   string,
@@ -25,7 +25,7 @@ export interface FilterContextType {
   addControl: (controls: FilterControlConfig) => void;
 }
 
-export type FilterControlConfig = Pick<OptionsListDSLControlState, 'field_name'> &
+export type FilterControlConfig = Required<Pick<OptionsListDSLControlState, 'field_name'>> &
   Partial<Omit<OptionsListDSLControlState, 'data_view_id'>> & {
     /*
      * Determines the presence and order of a control

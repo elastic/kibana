@@ -11,4 +11,6 @@ export {
   type CloudConnectorTab,
   type CloudConnectorTabsProps,
 } from './cloud_connector_tabs';
-export type { UpdatePolicy, CloudConnectorCredentials } from './types';
+export type { UpdatePolicy, CloudConnectorCredentials, CloudSetupForCloudConnector } from './types';
+export type { AwsStaticKeyCredentials } from './aws_connect_setup/aws_static_keys_form';
+export type { AwsTemporaryKeyCredentials } from './aws_connect_setup/aws_temporary_keys_form';

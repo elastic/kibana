@@ -5,100 +5,70 @@
  * 2.0.
  */
 
-import type { IlmPolicy } from '@elastic/elasticsearch/lib/api/types';
-import type { MappingsDefinition } from '@kbn/es-mappings';
-import { z } from '@kbn/zod/v4';
+import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
+import { ALERT_EVENTS_MAPPINGS } from '@kbn/alerting-v2-schemas';
+import type { AlertEventDocument } from '@kbn/alerting-v2-schemas';
+import { getIngestTimestampPipeline } from './ingest_timestamp_pipeline';
 import type { ResourceDefinition } from './types';
 
-export const ALERT_EVENTS_DATA_STREAM = '.rule-events';
-export const ALERT_EVENTS_DATA_STREAM_VERSION = 2;
+// v12 adds the `reason.text` sub-field and `ignore_above` to `reason`. v11 adds `routing.tags`. v10
+// adds `reason`. Increment whenever `ALERT_EVENTS_MAPPINGS` changes so the update is applied to the
+// current write index.
+export const ALERT_EVENTS_DATA_STREAM_VERSION = 12;
 export const ALERT_EVENTS_BACKING_INDEX = '.ds-.rule-events-*';
-export const ALERT_EVENTS_ILM_POLICY_NAME = '.rule-events-ilm-policy';
+export const ALERT_EVENTS_RESOURCE_KEY = `data_stream:${ALERT_EVENTS_DATA_STREAM}`;
 
-export const ALERT_EVENTS_ILM_POLICY: IlmPolicy = {
-  _meta: { managed: true },
-  phases: {
-    hot: {
-      actions: {
-        rollover: {
-          max_age: '30d',
-          max_primary_shard_size: '50gb',
-        },
-      },
-    },
-  },
+// Re-exported so existing alerting_v2 imports keep working; the definitions live in the schemas package.
+export {
+  alertEventSchema,
+  alertEventStatus,
+  alertEventType,
+  alertEpisodeStatus,
+} from '@kbn/alerting-v2-schemas';
+export type {
+  AlertEvent,
+  AlertEventDocument,
+  AlertEventStatus,
+  AlertEventType,
+  AlertEpisodeStatus,
+} from '@kbn/alerting-v2-schemas';
+
+export const buildRuleEventDocument = (params: AlertEventDocument): AlertEventDocument => {
+  const { scheduled_timestamp, alert, severity, reason, ...required } = params;
+
+  const doc: AlertEventDocument = { ...required };
+
+  if (scheduled_timestamp !== undefined) {
+    doc.scheduled_timestamp = scheduled_timestamp;
+  }
+
+  if (alert !== undefined) {
+    doc.alert = {
+      id: alert.id,
+      status: alert.status,
+      ...(alert.status_count != null ? { status_count: alert.status_count } : {}),
+    };
+  }
+
+  if (severity !== undefined) {
+    doc.severity = severity;
+  }
+
+  if (reason !== undefined) {
+    doc.reason = reason;
+  }
+
+  return doc;
 };
 
-const mappings: MappingsDefinition = {
-  dynamic: false,
-  properties: {
-    // Document '_id' is used as the unique alert event identifier
-    '@timestamp': { type: 'date' },
-    scheduled_timestamp: { type: 'date' },
-    rule: {
-      type: 'object',
-      properties: {
-        id: { type: 'keyword' },
-        version: { type: 'long' },
-      },
-    },
-    group_hash: { type: 'keyword' },
-    data: { type: 'flattened' },
-    status: { type: 'keyword' }, // breached | recovered | no_data
-    source: { type: 'keyword' },
-    type: { type: 'keyword' }, // signal | alert
-    episode: {
-      type: 'object',
-      properties: {
-        id: { type: 'keyword' },
-        status: { type: 'keyword' }, // inactive | pending | active | recovering
-        status_count: { type: 'long' }, // only set for pending and recovering
-      },
-    },
-    space_id: { type: 'keyword' },
-  },
-};
-
-const alertEventStatusSchema = z.enum(['breached', 'recovered', 'no_data']);
-const alertEventTypeSchema = z.enum(['signal', 'alert']);
-const alertEpisodeStatusSchema = z.enum(['inactive', 'pending', 'active', 'recovering']);
-const alertEpisodeStatusCountSchema = z.number().int().optional();
-
-export const alertEventStatus = alertEventStatusSchema.enum;
-export const alertEventType = alertEventTypeSchema.enum;
-export const alertEpisodeStatus = alertEpisodeStatusSchema.enum;
-
-export const alertEventSchema = z.object({
-  '@timestamp': z.string(),
-  scheduled_timestamp: z.string().optional(),
-  rule: z.object({
-    id: z.string(),
-    version: z.number(),
-  }),
-  group_hash: z.string(),
-  data: z.record(z.string(), z.any()),
-  status: alertEventStatusSchema,
-  source: z.string(),
-  type: alertEventTypeSchema,
-  episode: z
-    .object({
-      id: z.string(),
-      status: alertEpisodeStatusSchema,
-      status_count: alertEpisodeStatusCountSchema,
-    })
-    .optional(),
-  space_id: z.string(),
-});
-
-export type AlertEvent = z.infer<typeof alertEventSchema>;
-export type AlertEventStatus = z.infer<typeof alertEventStatusSchema>;
-export type AlertEventType = z.infer<typeof alertEventTypeSchema>;
-export type AlertEpisodeStatus = z.infer<typeof alertEpisodeStatusSchema>;
-
-export const getAlertEventsResourceDefinition = (): ResourceDefinition => ({
-  key: `data_stream:${ALERT_EVENTS_DATA_STREAM}`,
+export const getAlertEventsResourceDefinition = ({
+  dataRetention,
+}: { dataRetention?: string } = {}): ResourceDefinition => ({
+  key: ALERT_EVENTS_RESOURCE_KEY,
   dataStreamName: ALERT_EVENTS_DATA_STREAM,
   version: ALERT_EVENTS_DATA_STREAM_VERSION,
-  mappings,
-  ilmPolicy: { name: ALERT_EVENTS_ILM_POLICY_NAME, policy: ALERT_EVENTS_ILM_POLICY },
+  mappings: ALERT_EVENTS_MAPPINGS,
+  lifecycle: dataRetention ? { data_retention: dataRetention } : {},
+  manageLifecycle: true,
+  finalPipeline: getIngestTimestampPipeline(ALERT_EVENTS_DATA_STREAM),
 });

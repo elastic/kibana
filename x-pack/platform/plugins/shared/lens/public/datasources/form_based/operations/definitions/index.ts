@@ -6,7 +6,7 @@
  */
 
 import type { IUiSettingsClient, HttpSetup, CoreStart } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type {
   ExpressionAstExpressionBuilder,
   ExpressionAstFunction,
@@ -17,6 +17,8 @@ import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { EuiThemeComputed } from '@elastic/eui';
 import type {
   BaseIndexPatternColumn,
+  ColumnBuildHints,
+  ESQLExpressionWithParams,
   DateRange,
   FormBasedLayer,
   GenericIndexPatternColumn,
@@ -71,16 +73,6 @@ import { rangeOperation } from './ranges';
 import type { FormBasedDimensionEditorProps, OperationSupportMatrix } from '../../dimension_panel';
 import type { OriginalColumn } from '../../to_expression';
 import type { ReferenceEditorProps } from '../../dimension_panel/reference_editor';
-
-/**
- * Represents an ES|QL expression with parameterized values.
- * Use ??paramName for field/column identifiers (esql-composer will escape properly)
- * Use ?paramName for literal values (strings, numbers)
- */
-export interface ESQLExpressionWithParams {
-  template: string;
-  params?: Record<string, string | number>;
-}
 
 // List of all operation definitions registered to this data source.
 // If you want to implement a new operation, add the definition to this array and
@@ -152,7 +144,7 @@ export { staticValueOperation } from './static_value';
  */
 export interface ParamEditorProps<
   C,
-  U = FormBasedLayer | ((prevLayer: FormBasedLayer) => FormBasedLayer)
+  U = FormBasedLayer | ((prevLayer: FormBasedLayer) => FormBasedLayer),
 > {
   currentColumn: C;
   layer: FormBasedLayer;
@@ -192,30 +184,24 @@ export interface FieldInputProps<C> {
   dimensionGroups: FormBasedDimensionEditorProps['dimensionGroups'];
   groupId: FormBasedDimensionEditorProps['groupId'];
   operationSupportMatrix: OperationSupportMatrix;
-  helpMessage?: React.ReactNode;
   operationDefinitionMap: Record<string, GenericOperationDefinition>;
+  /** Active visualization type id, used to derive new-column defaults. */
+  activeVisualizationTypeId?: string;
 }
 
-export interface HelpProps<C> {
-  currentColumn: C;
-  uiSettings: IUiSettingsClient;
-  data: DataPublicPluginStart;
-}
-
-export type TimeScalingMode = 'disabled' | 'mandatory' | 'optional';
+type TimeScalingMode = 'disabled' | 'mandatory' | 'optional';
 
 export type LayerSettingsFeatures = Record<'sampling', boolean>;
 
 export interface AdvancedOption {
   dataTestSubj: string;
   inlineElement: React.ReactElement | null;
-  helpPopup?: string | null;
 }
 
 interface BaseOperationDefinitionProps<
   C extends BaseIndexPatternColumn,
   AR extends boolean,
-  P = {}
+  P = {},
 > {
   type: C['operationType'];
   /**
@@ -240,13 +226,6 @@ interface BaseOperationDefinitionProps<
     uiSettings?: IUiSettingsClient,
     dateRange?: DateRange
   ) => string;
-  getSerializedFormat?: (
-    column: C,
-    targetColumn: C,
-    indexPattern?: IndexPattern,
-    uiSettings?: IUiSettingsClient,
-    dateRange?: DateRange
-  ) => Record<string, unknown>;
   /**
    * This function is called if another column in the same layer changed or got added/removed.
    * Can be used to update references to other columns (e.g. for sorting).
@@ -323,8 +302,6 @@ interface BaseOperationDefinitionProps<
    */
   canReduceTimeRange?: boolean | { helpMessage: string };
   shiftable?: boolean;
-
-  getHelpMessage?: (props: HelpProps<C>) => React.ReactNode;
   /*
    * Operations can be used as middleware for other operations, hence not shown in the panel UI
    */
@@ -439,7 +416,7 @@ interface BaseBuildColumnArgs {
   indexPattern: IndexPattern;
 }
 
-export interface OperationParam {
+interface OperationParam {
   name: string;
   type: string;
   required?: boolean;
@@ -478,7 +455,7 @@ interface FieldlessOperationDefinition<C extends BaseIndexPatternColumn, P = {}>
    */
   buildColumn: (
     arg: BaseBuildColumnArgs & {
-      previousColumn?: GenericIndexPatternColumn;
+      previousColumn?: ColumnBuildHints;
     },
     columnParams?: P
   ) => C;
@@ -519,7 +496,7 @@ interface FieldBasedOperationDefinition<C extends BaseIndexPatternColumn, P = {}
   buildColumn: (
     arg: BaseBuildColumnArgs & {
       field: IndexPatternField;
-      previousColumn?: GenericIndexPatternColumn;
+      previousColumn?: ColumnBuildHints;
     },
     columnParams?: P & {
       shift?: string;
@@ -617,7 +594,7 @@ interface FullReferenceOperationDefinition<C extends BaseIndexPatternColumn> {
   buildColumn: (
     arg: BaseBuildColumnArgs & {
       referenceIds: string[];
-      previousColumn?: GenericIndexPatternColumn;
+      previousColumn?: ColumnBuildHints;
     },
     columnParams?: (ReferenceBasedIndexPatternColumn & C)['params'] & {
       shift?: string;
@@ -645,7 +622,7 @@ interface ManagedReferenceOperationDefinition<C extends BaseIndexPatternColumn> 
    */
   buildColumn: (
     arg: BaseBuildColumnArgs & {
-      previousColumn?: GenericIndexPatternColumn;
+      previousColumn?: ColumnBuildHints;
     },
     columnParams?: (ReferenceBasedIndexPatternColumn & C)['params'] &
       FilterParams & { reducedTimeRange?: string },
@@ -705,7 +682,7 @@ export type OperationDefinition<
   C extends BaseIndexPatternColumn,
   Input extends keyof OperationDefinitionMap<C>,
   P = {},
-  AR extends boolean = false
+  AR extends boolean = false,
 > = BaseOperationDefinitionProps<C, AR> & OperationDefinitionMap<C, P>[Input];
 
 /**
@@ -719,7 +696,7 @@ export type OperationType = string;
  * column types.
  */
 export type GenericOperationDefinition<
-  ColumnType extends BaseIndexPatternColumn = BaseIndexPatternColumn
+  ColumnType extends BaseIndexPatternColumn = BaseIndexPatternColumn,
 > =
   | OperationDefinition<ColumnType, 'field'>
   | OperationDefinition<ColumnType, 'none'>
@@ -747,11 +724,3 @@ export const operationDefinitionMap: Record<string, GenericOperationDefinition> 
     (definitionMap, definition) => ({ ...definitionMap, [definition.type]: definition }),
     {}
   );
-
-/**
- * Cannot map the prev names, but can guarantee the new names are matching up using the type system
- */
-export const renameOperationsMapping: Record<string, GenericOperationDefinition['type']> = {
-  avg: 'average',
-  cardinality: 'unique_count',
-};

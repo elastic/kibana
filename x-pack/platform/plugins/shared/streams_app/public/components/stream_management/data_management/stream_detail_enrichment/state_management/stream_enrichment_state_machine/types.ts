@@ -8,7 +8,7 @@
 import type { CoreStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { GrokCollection } from '@kbn/grok-ui';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type {
   FieldType,
   StreamlangConditionBlock,
@@ -94,6 +94,7 @@ export type StreamEnrichmentEvent =
   | { type: 'stream.reset' }
   | { type: 'stream.update' }
   | { type: 'simulation.refresh' }
+  | { type: 'simulation.fetchMore' }
   | { type: 'simulation.viewDataPreview' }
   | { type: 'simulation.viewDetectedFields' }
   | { type: 'dataSources.add'; dataSource: EnrichmentDataSource }

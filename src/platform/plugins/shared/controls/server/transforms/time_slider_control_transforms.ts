@@ -17,13 +17,14 @@ import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
 import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 
 export const registerTimeSliderControlTransforms = (embeddable: EmbeddableSetup) => {
-  embeddable.registerTransforms(TIME_SLIDER_CONTROL, {
+  embeddable.registerEmbeddableServerDefinition(TIME_SLIDER_CONTROL, {
+    title: 'Time slider control',
     getSchema: () => timeSliderControlSchema,
     getTransforms: () => ({
       transformOut: <
         StoredStateType extends Partial<
           LegacyStoredTimeSliderExplicitInput & TimeSliderControlState
-        >
+        >,
       >(
         state: StoredStateType
       ): Partial<TimeSliderControlState> => {

@@ -6,7 +6,6 @@
  */
 
 import type { CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
-import { getSpaceIdFromPath } from '@kbn/spaces-plugin/common';
 import type { AssistantScope } from '@kbn/ai-assistant-common';
 import { once } from 'lodash';
 import pRetry from 'p-retry';
@@ -19,32 +18,7 @@ import type { RegistrationCallback, RespondFunctionResources } from './types';
 import type { ObservabilityAIAssistantConfig } from '../config';
 import { createOrUpdateConversationIndexAssets } from './index_assets/create_or_update_conversation_index_assets';
 
-export function getResourceName(resource: string) {
-  return `.kibana-observability-ai-assistant-${resource}`;
-}
-
-export const resourceNames = {
-  componentTemplate: {
-    conversations: getResourceName('component-template-conversations'),
-    kb: getResourceName('component-template-kb'),
-  },
-  writeIndexAlias: {
-    conversations: getResourceName('conversations'),
-    kb: getResourceName('kb'),
-  },
-  indexPatterns: {
-    conversations: getResourceName('conversations*'),
-    kb: getResourceName('kb*'),
-  },
-  indexTemplate: {
-    conversations: getResourceName('index-template-conversations'),
-    kb: getResourceName('index-template-kb'),
-  },
-  concreteWriteIndexName: {
-    conversations: getResourceName('conversations-000001'),
-    kb: getResourceName('kb-000001'),
-  },
-};
+export { getResourceName, resourceNames } from './resource_names';
 
 const createConversationIndexAssetsOnce = once(
   (logger: Logger, core: CoreSetup<ObservabilityAIAssistantPluginStartDependencies>) =>
@@ -95,9 +69,7 @@ export class ObservabilityAIAssistantService {
     const soClient = coreStart.savedObjects.getScopedClient(request);
     const uiSettingsClient = coreStart.uiSettings.asScopedToClient(soClient);
 
-    const basePath = coreStart.http.basePath.get(request);
-
-    const { spaceId } = getSpaceIdFromPath(basePath, coreStart.http.basePath.serverBasePath);
+    const { spaceId } = request;
     const inferenceClient = plugins.inference.getClient({ request });
 
     const { asInternalUser } = coreStart.elasticsearch.client;
@@ -114,16 +86,20 @@ export class ObservabilityAIAssistantService {
       productDoc: plugins.productDocBase.management,
     });
 
+    const actionsClient = await plugins.actions.getActionsClientWithRequest(request);
+
     return new ObservabilityAIAssistantClient({
       core: this.core,
       config: this.config,
-      actionsClient: await plugins.actions.getActionsClientWithRequest(request),
+      actionsClient,
       uiSettingsClient,
       namespace: spaceId,
       esClient: {
         asInternalUser,
         asCurrentUser,
       },
+      getConnectorById: (id: string) =>
+        plugins.inference.getConnectorByIdWithoutClientRequest(id, actionsClient, asInternalUser),
       inferenceClient,
       logger: this.logger,
       user: user

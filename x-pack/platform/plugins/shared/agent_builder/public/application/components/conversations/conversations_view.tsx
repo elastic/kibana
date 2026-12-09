@@ -7,28 +7,12 @@
 
 import { useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import React, { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import React from 'react';
 import { Conversation } from './conversation';
-import { ConversationHeader } from './conversation_header/conversation_header';
+import { ConversationAppHeader } from './conversation_header/conversation_app_header';
 import { RoutedConversationsProvider } from '../../context/conversation/routed_conversations_provider';
-import {
-  SendMessageProvider,
-  useSendMessage,
-} from '../../context/send_message/send_message_context';
-import { conversationBackgroundStyles, headerHeight } from './conversation.styles';
-
-// Clears error state on every navigation. Rendered inside SendMessageProvider (for context access)
-// and inside the Router (for useLocation access), so it's intentionally placed in the routed view
-// only — the embeddable/sidebar context has no navigation and doesn't need this behavior.
-const LocationErrorClearer: React.FC<{}> = () => {
-  const { key: locationKey } = useLocation();
-  const { removeError } = useSendMessage();
-  useEffect(() => {
-    removeError();
-  }, [locationKey, removeError]);
-  return null;
-};
+import { conversationBackgroundStyles } from './conversation.styles';
+import { fileDropScopeProps } from './conversation_input/file_drop/use_file_drop';
 
 export const AgentBuilderConversationsView: React.FC<{}> = () => {
   const { euiTheme } = useEuiTheme();
@@ -40,18 +24,10 @@ export const AgentBuilderConversationsView: React.FC<{}> = () => {
     ${conversationBackgroundStyles(euiTheme)}
   `;
 
-  const headerStyles = css`
-    flex-shrink: 0;
-    height: ${headerHeight}px;
-    display: flex;
-    align-items: center;
-    padding: ${euiTheme.size.m};
-  `;
-
   const contentStyles = css`
     width: 100%;
     flex: 1;
-    max-block-size: calc(var(--kbn-application--content-height) - ${headerHeight}px);
+    min-block-size: 0;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -60,17 +36,12 @@ export const AgentBuilderConversationsView: React.FC<{}> = () => {
 
   return (
     <RoutedConversationsProvider>
-      <SendMessageProvider>
-        <LocationErrorClearer />
-        <div css={containerStyles} data-test-subj="agentBuilderPageConversations">
-          <div css={headerStyles}>
-            <ConversationHeader />
-          </div>
-          <div css={contentStyles}>
-            <Conversation />
-          </div>
+      <div css={containerStyles} data-test-subj="agentBuilderPageConversations">
+        <ConversationAppHeader />
+        <div css={contentStyles} {...fileDropScopeProps}>
+          <Conversation />
         </div>
-      </SendMessageProvider>
+      </div>
     </RoutedConversationsProvider>
   );
 };

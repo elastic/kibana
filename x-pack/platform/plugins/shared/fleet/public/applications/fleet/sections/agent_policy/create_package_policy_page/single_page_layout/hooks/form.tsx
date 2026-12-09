@@ -6,20 +6,21 @@
  */
 
 import React from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import { isEqual, omit, pick } from 'lodash';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
+import { isEqual, pick } from 'lodash';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiLink } from '@elastic/eui';
 
-import { inputsFormat } from '../../../../../../../../common/constants';
-import {
-  formatInputs,
-  formatVars,
-} from '../../../../../../../../common/services/simplified_package_policy_helper';
+import { validateAgentConditionExpression } from '@kbn/elastic-agent-condition-language';
+
+import { toNewAgentlessPolicy } from '../../../../../../../../common/services';
 
 import { sendCreateAgentlessPolicy } from '../../../../../../../hooks/use_request/agentless_policy';
+import type { CloudConnectorIacPersistOptions } from '../../../../../../../hooks/use_request/pending_cloud_connector_iac';
+import { IAC_TEMPLATE_WRITE_FAILED_TOAST } from '../../../../../../../components/cloud_connector/constants';
 
 import {
   AgentlessAgentCreateFleetUnreachableError,
@@ -32,7 +33,6 @@ import {
   type NewPackagePolicy,
   type NewAgentPolicy,
   type CreatePackagePolicyRequest,
-  type PackagePolicy,
   type PackageInfo,
   SetupTechnology,
 } from '../../../../../types';
@@ -46,17 +46,17 @@ import {
   sendCreatePackagePolicyForRq,
 } from '../../../../../hooks';
 import {
+  getAgentVersionBlockFromError,
   isVerificationError,
   packageToPackagePolicy,
-  ExperimentalFeaturesService,
 } from '../../../../../services';
-import type { CreatePackagePolicyResponse } from '../../../../../../../../common';
 import {
   FLEET_ELASTIC_AGENT_PACKAGE,
   FLEET_SYSTEM_PACKAGE,
   PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   SO_SEARCH_LIMIT,
 } from '../../../../../../../../common';
+import type { AgentVersionBlock } from '../../../../../../../../common/types';
 import { getMaxPackageName } from '../../../../../../../../common/services';
 import { isInputAllowedForDeploymentMode } from '../../../../../../../../common/services/agentless_policy_helper';
 import { useConfirmForceInstall } from '../../../../../../integrations/hooks';
@@ -67,7 +67,9 @@ import {
   isInputVisibleForVarGroupSelections,
 } from '../../services';
 import type { PackagePolicyValidationResults } from '../../services';
-import type { PackagePolicyFormState } from '../../types';
+import { getHiddenVarGroupOptionsForPolicyTemplate } from '../../services/var_group_helpers';
+import { usePackagePolicyVarGroups } from '../../components/steps/components/hooks';
+import type { PackagePolicyFormState, SavedPolicyResult } from '../../types';
 import type { RegistryVarGroup } from '../../../../../types';
 import { SelectedPolicyTab } from '../../components';
 import { useOnSaveNavigate } from '../../hooks';
@@ -81,8 +83,10 @@ import { ensurePackageKibanaAssetsInstalled } from '../../../../../services/ensu
 import { useYaml } from '../../../../../../../services';
 
 import { useAgentless, useSetupTechnology } from './setup_technology';
+import { useAwsOnboardingTelemetry } from './aws_onboarding_telemetry';
+import { useIdentityFederationSaveGate } from './use_identity_federation_save_gate';
 
-const DEFAULT_AGENTLESS_LIMIT = 5;
+const DEFAULT_AGENTLESS_LIMIT = 50;
 
 export async function createAgentPolicy({
   packagePolicy,
@@ -121,6 +125,14 @@ export const createAgentPolicyIfNeeded = async ({
   packageInfo?: PackageInfo;
 }): Promise<AgentPolicy | undefined> => {
   if (selectedPolicyTab === SelectedPolicyTab.NEW) {
+    // Skip policy creation for agentless as it's done through the managed integrations API, which
+    // also installs the integration. An agentless policy has no monitoring, so nothing needs
+    // pre-installing either; doing it anyway made the save wait for the system and elastic_agent
+    // installs.
+    if (newAgentPolicy.supports_agentless) {
+      return;
+    }
+
     if ((withSysMonitoring || newAgentPolicy.monitoring_enabled?.length) ?? 0 > 0) {
       const packagesToPreinstall: Array<string | { name: string; version: string }> = [];
       // skip preinstall of input package, to be able to rollback when package policy creation fails
@@ -139,11 +151,6 @@ export const createAgentPolicyIfNeeded = async ({
       }
     }
 
-    // Skip policy creation for agentless as it's done through agentless_policies API
-    if (newAgentPolicy.supports_agentless) {
-      return;
-    }
-
     return await createAgentPolicy({
       newAgentPolicy,
       packagePolicy,
@@ -154,76 +161,43 @@ export const createAgentPolicyIfNeeded = async ({
 
 async function savePackagePolicy(
   pkgPolicy: CreatePackagePolicyRequest['body'],
-  varGroups?: RegistryVarGroup[]
-) {
+  varGroups?: RegistryVarGroup[],
+  packageInfo?: PackageInfo,
+  // Optional: surfaces a failed template-details write after the save; see CloudConnectorIacPersistOptions.
+  iacPersistOptions?: CloudConnectorIacPersistOptions
+): Promise<SavedPolicyResult> {
   const { policy, forceCreateNeeded } = await prepareInputPackagePolicyDataset(pkgPolicy);
 
-  // If agentless use agentless policies API
+  // If agentless, use the managed integrations API
   if (policy.supports_agentless) {
-    function formatPackage(pkg: NewPackagePolicy['package']) {
-      return omit(pkg, 'title');
-    }
-
-    // Detect target cloud provider from var_groups or inputs
-    const targetCsp = detectTargetCsp(pkgPolicy as NewPackagePolicy, varGroups);
-
-    const agentlessRequestBody = {
-      package: formatPackage(pkgPolicy.package),
-      ...omit(
-        pkgPolicy,
-        'policy_ids',
-        'package',
-        'enabled',
-        'inputs',
-        'vars',
-        'id',
-        'supports_agentless',
-        'supports_cloud_connector',
-        'cloud_connector_id',
-        'cloud_connector_name'
-      ),
-      id: pkgPolicy.id ? String(pkgPolicy.id) : undefined,
-      inputs: formatInputs(pkgPolicy.inputs),
-      vars: formatVars(pkgPolicy.vars),
-      // Build cloud_connector object if cloud connectors are supported
-      ...(pkgPolicy.supports_cloud_connector && {
-        cloud_connector: {
-          enabled: true,
-          // Include target_csp if detected (required for var_groups packages)
-          ...(targetCsp && { target_csp: targetCsp }),
-          ...(pkgPolicy.cloud_connector_id && {
-            cloud_connector_id: pkgPolicy.cloud_connector_id,
-          }),
-          // Only pass the name if creating a new connector (no cloud_connector_id)
-          ...(!pkgPolicy.cloud_connector_id &&
-            pkgPolicy.cloud_connector_name && {
-              name: pkgPolicy.cloud_connector_name,
-            }),
-        },
-      }),
-    };
-
-    const result = await sendCreateAgentlessPolicy(agentlessRequestBody, {
-      format: inputsFormat.Legacy,
-    });
-
-    return result as CreatePackagePolicyResponse;
+    // Pass `packageInfo` so the create write applies the same template-aware input allow-check as the
+    // edit read path (`agentlessPolicyToPackagePolicy`), keeping create → GET → form → PUT idempotent.
+    const agentlessRequestBody = toNewAgentlessPolicy(
+      pkgPolicy as NewPackagePolicy,
+      varGroups,
+      packageInfo
+    );
+    const { item } = await sendCreateAgentlessPolicy(agentlessRequestBody, iacPersistOptions);
+    return { type: 'agentless', policy: item };
   }
 
-  const result = await sendCreatePackagePolicyForRq({
-    ...policy,
-    ...(forceCreateNeeded && { force: true }),
-  });
+  const { item } = await sendCreatePackagePolicyForRq(
+    {
+      ...policy,
+      ...(forceCreateNeeded && { force: true }),
+    },
+    iacPersistOptions
+  );
 
-  return result;
+  return { type: 'packagePolicy', policy: item };
 }
 
 // Update the agentless policy with cloud connector info in the new agent policy when the package policy input `aws.support_cloud_connectors is updated
 export const updateAgentlessCloudConnectorConfig = (
   packagePolicy: NewPackagePolicy,
   newAgentPolicy: NewAgentPolicy,
-  setNewAgentPolicy: (policy: NewAgentPolicy) => void,
-  setPackagePolicy: (policy: NewPackagePolicy) => void,
+  setNewAgentPolicy: Dispatch<SetStateAction<NewAgentPolicy>>,
+  setPackagePolicy: Dispatch<SetStateAction<NewPackagePolicy>>,
   varGroups?: RegistryVarGroup[]
 ) => {
   const targetCsp = detectTargetCsp(packagePolicy, varGroups);
@@ -233,18 +207,19 @@ export const updateAgentlessCloudConnectorConfig = (
     !targetCsp &&
     (newAgentPolicy.agentless?.cloud_connectors || packagePolicy.supports_cloud_connector)
   ) {
-    setNewAgentPolicy({
-      ...newAgentPolicy,
+    // Functional updates, so that they apply on top of the changes queued earlier in the same render
+    setNewAgentPolicy((prev) => ({
+      ...prev,
       agentless: {
-        ...newAgentPolicy.agentless,
+        ...prev.agentless,
         cloud_connectors: undefined,
       },
-    });
+    }));
 
-    setPackagePolicy({
-      ...packagePolicy,
+    setPackagePolicy((prev) => ({
+      ...prev,
       supports_cloud_connector: false,
-    });
+    }));
     return;
   }
 
@@ -258,21 +233,21 @@ export const updateAgentlessCloudConnectorConfig = (
     (cloudConnectorPolicyMismatch ||
       newAgentPolicy.agentless?.cloud_connectors?.target_csp !== targetCsp)
   ) {
-    setNewAgentPolicy({
-      ...newAgentPolicy,
+    setNewAgentPolicy((prev) => ({
+      ...prev,
       agentless: {
-        ...newAgentPolicy.agentless,
+        ...prev.agentless,
         cloud_connectors: {
           enabled: cloudConnectorPolicyEnabled,
           target_csp: targetCsp as CloudProvider,
         },
       },
-    });
+    }));
 
-    setPackagePolicy({
-      ...packagePolicy,
+    setPackagePolicy((prev) => ({
+      ...prev,
       supports_cloud_connector: cloudConnectorPolicyEnabled,
-    });
+    }));
   }
 };
 
@@ -285,6 +260,8 @@ const DEFAULT_PACKAGE_POLICY = {
   enabled: true,
   inputs: [],
 };
+
+const ignoreSelectionsChange = () => {};
 
 export function useOnSubmit({
   agentCount,
@@ -299,6 +276,7 @@ export function useOnSubmit({
   setSelectedPolicyTab,
   isAddIntegrationFlyout,
   defaultPolicyData,
+  isDefineStepReplaced = false,
 }: {
   packageInfo?: PackageInfo;
   newAgentPolicy: NewAgentPolicy;
@@ -308,25 +286,37 @@ export function useOnSubmit({
   queryParamsPolicyId: string | undefined;
   integrationToEnable?: string;
   hasFleetAddAgentsPrivileges: boolean;
-  setNewAgentPolicy: (policy: NewAgentPolicy) => void;
+  setNewAgentPolicy: Dispatch<SetStateAction<NewAgentPolicy>>;
   setSelectedPolicyTab: (tab: SelectedPolicyTab) => void;
   isAddIntegrationFlyout?: boolean;
   defaultPolicyData?: Partial<NewPackagePolicy>;
+  /** A `package-policy-replace-define-step` extension renders the define step instead. */
+  isDefineStepReplaced?: boolean;
 }) {
   const { notifications, docLinks } = useStartServices();
+  const { reportCredentialsAdded, reportDeployClicked, reportEnrollmentSucceeded } =
+    useAwsOnboardingTelemetry({ pkgName: packageInfo?.name });
   const { spaceId } = useFleetStatus();
   const yaml = useYaml();
   const confirmForceInstall = useConfirmForceInstall();
   const spaceSettings = useSpaceSettingsContext();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
-  const { enableVarGroups } = ExperimentalFeaturesService.get();
-  const varGroups =
-    enableVarGroups && packageInfo?.var_groups ? packageInfo?.var_groups : undefined;
+  const varGroups = packageInfo?.var_groups;
 
-  // only used to store the resulting package policy once saved
-  const [savedPackagePolicy, setSavedPackagePolicy] = useState<PackagePolicy>();
+  // only used to store the resulting policy (package or agentless) once saved
+  const [savedPackagePolicy, setSavedPackagePolicy] = useState<SavedPolicyResult>();
+  // Create dataset templates toggle (checked/recommended by default)
+  const [createDatasetTemplates, setCreateDatasetTemplates] = useState<boolean>(true);
+  // Set from the incompatible agent version callout, to create the package policy even though some
+  // agents don't satisfy the package's agent version condition
+  const [acknowledgeAgentVersionIncompatibility, setAcknowledgeAgentVersionIncompatibility] =
+    useState<boolean>(false);
+  // Set when Fleet rejected the package policy because some agents don't satisfy the package's
+  // agent version condition, so that it can be acknowledged even if the agent counts don't show it
+  const [serverAgentVersionBlock, setServerAgentVersionBlock] = useState<AgentVersionBlock>();
   // Form state
   const [formState, setFormState] = useState<PackagePolicyFormState>('VALID');
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   // Used to render extension components only when package policy is initialized
   const [isInitialized, setIsInitialized] = useState<boolean>(false);
@@ -338,6 +328,15 @@ export function useOnSubmit({
     ...DEFAULT_PACKAGE_POLICY,
   });
   const [integration, setIntegration] = useState<string | undefined>(integrationToEnable);
+
+  // An acknowledgement only applies to the agent policies and package version it was given for
+  const agentVersionGuardKey = `${packagePolicy.package?.version}|${packagePolicy.policy_ids.join(
+    ','
+  )}`;
+  useEffect(() => {
+    setAcknowledgeAgentVersionIncompatibility(false);
+    setServerAgentVersionBlock(undefined);
+  }, [agentVersionGuardKey]);
 
   // Validation state
   const [validationResults, setValidationResults] = useState<PackagePolicyValidationResults>();
@@ -368,7 +367,7 @@ export function useOnSubmit({
         const newValidationResult = validatePackagePolicy(
           newPackagePolicy || packagePolicy,
           packageInfo,
-          yaml.parse,
+          { safeLoadYaml: yaml.parse, conditionValidator: validateAgentConditionExpression },
           spaceSettings
         );
         setValidationResults(newValidationResult);
@@ -446,6 +445,7 @@ export function useOnSubmit({
               defaultPolicyData,
               'name',
               'description',
+              'condition',
               'namespace',
               'policy_ids',
               'output_id',
@@ -453,11 +453,14 @@ export function useOnSubmit({
               'cloud_connector_name',
               'inputs',
               'vars',
-              'elasticsearch',
+              // `elasticsearch` is intentionally not carried over: it is server-owned (derived
+              // from the package on create) and the create API rejects it.
               'overrides',
               'supports_agentless',
               'supports_cloud_connector',
-              'additional_datastreams_permissions'
+              'additional_datastreams_permissions',
+              'global_data_tags',
+              'var_group_selections'
             )
           );
         }
@@ -468,6 +471,7 @@ export function useOnSubmit({
         isFetchingBasePackage.current = false;
       }
     }
+
     if (!isInitialized || isAddIntegrationFlyout) {
       // Fetch agent policies
       init();
@@ -526,36 +530,90 @@ export function useOnSubmit({
     getAgentlessStatusForPackage(packageInfo).isAgentless &&
     selectedSetupTechnology === SetupTechnology.AGENTLESS;
 
+  const hiddenVarGroupOptions = useMemo(
+    () =>
+      getHiddenVarGroupOptionsForPolicyTemplate(
+        packageInfo,
+        integrationToEnable,
+        isAgentlessSelected
+      ),
+    [packageInfo, integrationToEnable, isAgentlessSelected]
+  );
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: isInitialized ? varGroups : undefined,
+    isAgentlessEnabled: isAgentlessSelected,
+    // A replaced define step owns its own state: derive the selections but do not write them.
+    onSelectionsChange: isDefineStepReplaced ? ignoreSelectionsChange : updatePackagePolicy,
+    packagePolicy,
+    hideInVarGroupOptions: hiddenVarGroupOptions,
+  });
+  const {
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    isIdentityFederationSaveBlocked,
+    persistRecordedIacTemplateAfterSave,
+    onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
+  } = useIdentityFederationSaveGate({
+    packageInfo,
+    packagePolicy,
+    varGroups,
+    varGroupSelections: packageVarGroups.selections,
+    isAgentless: isAgentlessSelected,
+    isDefineStepReplaced,
+    disabledIdentityFederationProviders: packageVarGroups.disabledIdentityFederationProviders,
+  });
+
   const newInputs = useMemo(() => {
     const varGroupSelections = packagePolicy.var_group_selections ?? {};
-    return packagePolicy.inputs.map((input) => {
+
+    // For single-input agentless integrations the simplified UX shows no enable/disable
+    // toggle, so if the input is disabled by default the user has no way to enable it or
+    // see any configuration fields.  Auto-enable it when switching to agentless.
+    const inputs = packagePolicy.inputs ?? [];
+    const agentlessAllowedInputCount = isAgentlessSelected
+      ? inputs.filter((i) => isInputAllowedForDeploymentMode(i, 'agentless', packageInfo)).length
+      : 0;
+    const isSingleAgentlessInput = agentlessAllowedInputCount === 1;
+
+    return inputs.map((input) => {
       const allowedForDeploymentMode = isInputAllowedForDeploymentMode(
         input,
         isAgentlessSelected ? 'agentless' : 'default',
         packageInfo
       );
-      const visibleForVarGroup =
-        !enableVarGroups ||
-        isInputVisibleForVarGroupSelections(input, packageInfo, varGroupSelections);
+      const visibleForVarGroup = isInputVisibleForVarGroupSelections(
+        input,
+        packageInfo,
+        varGroupSelections
+      );
       if (allowedForDeploymentMode && visibleForVarGroup) {
+        if (isAgentlessSelected && !input.enabled && isSingleAgentlessInput) {
+          return {
+            ...input,
+            enabled: true,
+            streams: input.streams.map((stream) => ({ ...stream, enabled: true })),
+          };
+        }
         return input;
       }
       return { ...input, enabled: false };
     });
-  }, [
-    packagePolicy.inputs,
-    packagePolicy.var_group_selections,
-    isAgentlessSelected,
-    packageInfo,
-    enableVarGroups,
-  ]);
+  }, [packagePolicy.inputs, packagePolicy.var_group_selections, isAgentlessSelected, packageInfo]);
 
   // Compare current vs desired input enabled states so the effect below only fires
   // when a var_group selection actually hides or reveals an input, preventing
   // infinite update loops from new array references.
   const inputsEnablingDiffer = useMemo(() => {
-    if (packagePolicy.inputs.length !== newInputs.length) return true;
-    return packagePolicy.inputs.some((input, i) => input.enabled !== newInputs[i]?.enabled);
+    const inputs = packagePolicy.inputs ?? [];
+    if (inputs.length !== newInputs.length) return true;
+    return inputs.some((input, i) => input.enabled !== newInputs[i]?.enabled);
   }, [packagePolicy.inputs, newInputs]);
 
   useEffect(() => {
@@ -589,10 +647,10 @@ export function useOnSubmit({
     queryParamsPolicyId,
   });
 
-  const navigateAddAgent = (policy: PackagePolicy) =>
+  const navigateAddAgent = (policy: SavedPolicyResult) =>
     onSaveNavigate(policy, ['openEnrollmentFlyout']);
 
-  const navigateAddAgentHelp = (policy: PackagePolicy) =>
+  const navigateAddAgentHelp = (policy: SavedPolicyResult) =>
     onSaveNavigate(policy, ['showAddAgentHelp']);
 
   const onSubmit = useCallback(
@@ -605,6 +663,9 @@ export function useOnSubmit({
       force?: boolean;
       skipConfirmModal?: boolean;
     } = {}) => {
+      if (isIdentityFederationSaveBlocked) return;
+
+      setSubmitAttempted(true);
       if (formState === 'VALID' && hasErrors) {
         setFormState('INVALID');
         return;
@@ -620,6 +681,18 @@ export function useOnSubmit({
       ) {
         setFormState('CONFIRM');
         return;
+      }
+
+      // AWS onboarding funnel telemetry — fire only when coming from the AWS quickstart.
+      // Credentials are guaranteed valid at this point (validation gate above already returned if not).
+      // Both events are emitted together here because "credentials added" is a prerequisite for
+      // reaching Save and doesn't have its own discrete UI commit action.
+      if (isAgentlessSelected) {
+        const enabledInputTypes = (packagePolicy.inputs ?? [])
+          .filter((input) => input.enabled)
+          .map((input) => input.type);
+        reportCredentialsAdded();
+        reportDeployClicked('agentless', enabledInputTypes);
       }
 
       let createdPolicy = overrideCreatedAgentPolicy;
@@ -654,7 +727,7 @@ export function useOnSubmit({
                 <>
                   <FormattedMessage
                     id="xpack.fleet.createAgentlessPolicy.overProvisionErrorMessage"
-                    defaultMessage="You've reached the maximum number of {limit} agentless deployments. To add more, either remove or change some to Elastic Agent-based integrations. {docLink}"
+                    defaultMessage="You've reached the maximum number of {limit} managed integrations. To add more, either remove or change some to Elastic Agent-based integrations. {docLink}"
                     values={{
                       limit: <b>{e?.attributes?.limit ?? DEFAULT_AGENTLESS_LIMIT}</b>,
                       docLink: (
@@ -681,7 +754,7 @@ export function useOnSubmit({
                 <>
                   <FormattedMessage
                     id="xpack.fleet.createAgentlessPolicy.FleetUnreachableErrorMessage"
-                    defaultMessage="Fleet is not reachable and required to create agentless policy. Error: {errorMessage}. {docLink}"
+                    defaultMessage="Fleet is not reachable and required to create a managed integration. Error: {errorMessage}. {docLink}"
                     values={{
                       errorMessage: e?.message ?? '',
                       docLink: (
@@ -725,41 +798,60 @@ export function useOnSubmit({
       setFormState('LOADING');
       try {
         // passing pkgPolicy with policy_id here as setPackagePolicy doesn't propagate immediately
-        const data = await savePackagePolicy(
+        const savedPolicyResult = await savePackagePolicy(
           {
             ...packagePolicy,
             policy_ids: agentPolicyIdToSave,
             force: forceInstall,
+            create_dataset_templates: createDatasetTemplates,
+            ...(acknowledgeAgentVersionIncompatibility && {
+              acknowledge_agent_version_incompatibility: true,
+            }),
           },
-          varGroups
+          varGroups,
+          packageInfo,
+          {
+            // The policy is saved either way; only the identity's template details is missing.
+            onIacPersistError: () =>
+              notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST),
+          }
         );
 
-        if (data?.item.package) {
+        // The policy is saved either way; only the identity's template details are missing.
+        await persistRecordedIacTemplateAfterSave(() =>
+          notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST)
+        );
+
+        if (savedPolicyResult.policy.package) {
           await ensurePackageKibanaAssetsInstalled({
             currentSpaceId: spaceId ?? DEFAULT_SPACE_ID,
-            pkgName: data.item.package.name,
-            pkgVersion: data.item.package.version,
+            pkgName: savedPolicyResult.policy.package.name,
+            pkgVersion: savedPolicyResult.policy.package.version,
             toasts: notifications.toasts,
           });
         }
-        const hasAzureArmTemplate = data?.item
-          ? getAzureArmPropsFromPackagePolicy(data.item).templateUrl
-          : false;
-
-        const hasCloudFormation = data?.item
-          ? getCloudFormationPropsFromPackagePolicy(data.item).templateUrl
-          : false;
-
-        const hasGoogleCloudShell = data?.item
-          ? getCloudShellUrlFromPackagePolicy(data.item)
-          : false;
-
-        // Check if agentless is configured in ESS and Serverless until Agentless API migrates to Serverless
         const isAgentlessConfigured = createdPolicy
           ? isAgentlessAgentPolicy(createdPolicy)
-          : data?.item?.supports_agentless;
+          : savedPolicyResult.type === 'agentless';
 
-        // Removing this code will disabled the Save and Continue button. We need code below update form state and trigger correct modal depending on agent count
+        // Cloud template helpers expect a PackagePolicy with array-based inputs;
+        // agentless policies use simplified inputs and never carry these templates.
+        let hasAzureArmTemplate = false;
+        let hasCloudFormation = false;
+        let hasGoogleCloudShell = false;
+
+        if (!isAgentlessConfigured && savedPolicyResult.type === 'packagePolicy') {
+          hasAzureArmTemplate = Boolean(
+            getAzureArmPropsFromPackagePolicy(savedPolicyResult.policy).templateUrl
+          );
+          hasCloudFormation = Boolean(
+            getCloudFormationPropsFromPackagePolicy(savedPolicyResult.policy).templateUrl
+          );
+          hasGoogleCloudShell = Boolean(
+            getCloudShellUrlFromPackagePolicy(savedPolicyResult.policy)
+          );
+        }
+
         if (hasFleetAddAgentsPrivileges && !isAgentlessConfigured && !skipConfirmModal) {
           if (agentCount) {
             setFormState('SUBMITTED');
@@ -773,7 +865,7 @@ export function useOnSubmit({
             setFormState('SUBMITTED_NO_AGENTS');
           }
         }
-        setSavedPackagePolicy(data!.item);
+        setSavedPackagePolicy(savedPolicyResult);
 
         const promptForAgentEnrollment =
           (createdPolicy || (agentPolicies.length > 0 && !agentCount)) &&
@@ -799,9 +891,10 @@ export function useOnSubmit({
           }
 
           if (isAgentlessConfigured) {
-            onSaveNavigate(data!.item, ['openEnrollmentFlyout']);
+            reportEnrollmentSucceeded();
+            onSaveNavigate(savedPolicyResult, ['openEnrollmentFlyout']);
           } else {
-            onSaveNavigate(data!.item);
+            onSaveNavigate(savedPolicyResult);
           }
         }
 
@@ -835,6 +928,11 @@ export function useOnSubmit({
           }
           return;
         }
+        const agentVersionBlock = getAgentVersionBlockFromError(error);
+        if (agentVersionBlock) {
+          setServerAgentVersionBlock(agentVersionBlock);
+          setAcknowledgeAgentVersionIncompatibility(false);
+        }
         notifications.toasts.addError(error, {
           title: 'Error',
         });
@@ -842,6 +940,8 @@ export function useOnSubmit({
       }
     },
     [
+      isIdentityFederationSaveBlocked,
+      persistRecordedIacTemplateAfterSave,
       formState,
       hasErrors,
       agentCount,
@@ -850,6 +950,7 @@ export function useOnSubmit({
       getAgentlessStatusForPackage,
       packageInfo,
       isAgentlessAgentPolicy,
+      isAgentlessSelected,
       packagePolicy,
       newAgentPolicy,
       withSysMonitoring,
@@ -861,6 +962,11 @@ export function useOnSubmit({
       spaceId,
       onSaveNavigate,
       confirmForceInstall,
+      createDatasetTemplates,
+      acknowledgeAgentVersionIncompatibility,
+      reportCredentialsAdded,
+      reportDeployClicked,
+      reportEnrollmentSucceeded,
     ]
   );
 
@@ -887,5 +993,23 @@ export function useOnSubmit({
     selectedSetupTechnology,
     defaultSetupTechnology,
     isAgentlessSelected,
+    packageVarGroups,
+    identityFederationProvider,
+    onIdentityFederationReadyChange,
+    onIacTemplateRecorded,
+    onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
+    isIdentityFederationSaveBlocked,
+    submitAttempted,
+    createDatasetTemplates,
+    setCreateDatasetTemplates,
+    acknowledgeAgentVersionIncompatibility,
+    setAcknowledgeAgentVersionIncompatibility,
+    serverAgentVersionBlock,
   };
 }

@@ -26,9 +26,18 @@ export const dashboardCopyToDashboardActionStrings = {
     i18n.translate('dashboard.panel.copyToDashboard.newDashboardOptionLabel', {
       defaultMessage: 'New dashboard',
     }),
+  getNewDashboardDisabledTooltip: () =>
+    i18n.translate('dashboard.panel.copyToDashboard.newDashboardDisabledTooltip', {
+      defaultMessage: 'You can copy to a new dashboard only from a saved dashboard.',
+    }),
   getExistingDashboardOption: () =>
     i18n.translate('dashboard.panel.copyToDashboard.existingDashboardOptionLabel', {
       defaultMessage: 'Existing dashboard',
+    }),
+  getPanelNotFoundError: (id: string) =>
+    i18n.translate('dashboard.panel.copyToDashboard.panelNotFoundError', {
+      defaultMessage: 'Unable to copy panel, no panel with id {id} found',
+      values: { id },
     }),
 };
 
@@ -100,22 +109,6 @@ export const dashboardUnlinkFromLibraryActionStrings = {
     i18n.translate('dashboard.panel.unlinkFromLibrary.failureMessage', {
       defaultMessage: `An error occured while unlinking {panelTitle} from the library.`,
       values: { panelTitle },
-    }),
-};
-
-export const dashboardLibraryNotificationStrings = {
-  getDisplayName: () =>
-    i18n.translate('dashboard.panel.LibraryNotification', {
-      defaultMessage: 'Library Notification',
-    }),
-  getTooltip: () =>
-    i18n.translate('dashboard.panel.libraryNotification.toolTip', {
-      defaultMessage:
-        'Editing this panel might affect other dashboards. To change this panel only, unlink it from the library.',
-    }),
-  getPopoverAriaLabel: () =>
-    i18n.translate('dashboard.panel.libraryNotification.ariaLabel', {
-      defaultMessage: 'View library information and unlink this panel',
     }),
 };
 

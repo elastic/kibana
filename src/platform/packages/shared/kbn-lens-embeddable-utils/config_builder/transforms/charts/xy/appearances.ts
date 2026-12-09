@@ -7,13 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { XYVisualizationState as XYVisualizationState } from '@kbn/lens-common';
+import type { SeriesType, XYVisualizationState as XYVisualizationState } from '@kbn/lens-common';
 import type { XYCurveType, FittingFunction, EndValue } from '@kbn/expression-xy-plugin/common';
 import type { $Values } from 'utility-types';
-import type { XYStyling } from '../../../schema/charts/xy';
+import type { XYConfig } from '../../../schema/charts/xy';
 import type { XYApiLineInterpolation } from '../../../schema/charts/xy';
 import { getReversibleMappings, stripUndefined } from '../utils';
 import {
+  DEFAULT_AREAS_FILL,
   DEFAULT_AREAS_FILL_OPACITY,
   DEFAULT_BARS_MINIMUM_HEIGHT,
   DEFAULT_CURRENT_TIME_MARKER_VISIBLE,
@@ -23,11 +24,13 @@ import {
   DEFAULT_POINTS_VISIBILITY,
 } from './defaults';
 
-type XYLensAppearanceState = Pick<
+type XYStyling = NonNullable<XYConfig['styling']>;
+export type XYLensAppearanceState = Pick<
   XYVisualizationState,
   | 'valueLabels'
   | 'curveType'
   | 'fillOpacity'
+  | 'areaFill'
   | 'minBarHeight'
   | 'hideEndzones'
   | 'showCurrentTimeMarker'
@@ -71,17 +74,29 @@ const extendCompat = getReversibleMappings<
   ['nearest', 'Nearest'],
 ]);
 
-export interface LayerPresence {
-  hasBars: boolean;
-  hasLines: boolean;
-  hasAreas: boolean;
+function getLayerPresence(seriesTypes: SeriesType[]) {
+  return seriesTypes.reduce(
+    (acc, type) => {
+      if (type.startsWith('bar')) {
+        acc.hasBars = true;
+      } else if (type.startsWith('area')) {
+        acc.hasAreas = true;
+      } else if (type === 'line') {
+        acc.hasLines = true;
+      }
+      return acc;
+    },
+    { hasBars: false, hasLines: false, hasAreas: false }
+  );
 }
 
 export function convertStylingToAPIFormat(
   config: XYLensAppearanceState,
-  layerPresence: LayerPresence
+  seriesTypes: SeriesType[]
 ): XYStyling {
+  const layerPresence = getLayerPresence(seriesTypes);
   const hasLinesOrAreas = layerPresence.hasLines || layerPresence.hasAreas;
+
   return stripUndefined<XYStyling>({
     // Chart-level (always present)
     overlays: {
@@ -96,7 +111,7 @@ export function convertStylingToAPIFormat(
     // Lines + areas shared (alphabetical)
     fitting: hasLinesOrAreas ? convertFittingToAPIFormat(config) : undefined,
     interpolation: hasLinesOrAreas
-      ? curveTypeCompat.toAPI(config.curveType) ?? DEFAULT_LINES_INTERPOLATION
+      ? (curveTypeCompat.toAPI(config.curveType) ?? DEFAULT_LINES_INTERPOLATION)
       : undefined,
     points: hasLinesOrAreas
       ? {
@@ -107,6 +122,7 @@ export function convertStylingToAPIFormat(
     // Series-type specific (alphabetical)
     areas: layerPresence.hasAreas
       ? {
+          fill: config.areaFill ?? DEFAULT_AREAS_FILL,
           fill_opacity: config.fillOpacity ?? DEFAULT_AREAS_FILL_OPACITY,
         }
       : undefined,
@@ -116,7 +132,7 @@ export function convertStylingToAPIFormat(
           data_labels: {
             visible:
               config.valueLabels != null
-                ? config.valueLabels === 'show'
+                ? config.valueLabels !== 'hide'
                 : DEFAULT_DATA_LABELS_VISIBLE,
           },
         }
@@ -140,7 +156,15 @@ function convertFittingToAPIFormat(
   };
 }
 
-export function convertStylingToStateFormat(config: XYStyling): XYLensAppearanceState {
+export function convertStylingToStateFormat(
+  config: XYStyling,
+  seriesTypes: SeriesType[]
+): XYLensAppearanceState {
+  const layerPresence = getLayerPresence(seriesTypes);
+  const hasLinesOrAreas = layerPresence.hasLines || layerPresence.hasAreas;
+
+  // The runtime applies fitting only to line and area series, and the bar settings (minimum
+  // height, value labels) only to bar series, so they are not stored without such a layer.
   return stripUndefined<XYLensAppearanceState>({
     hideEndzones:
       config.overlays?.partial_buckets?.visible != null
@@ -148,17 +172,30 @@ export function convertStylingToStateFormat(config: XYStyling): XYLensAppearance
         : undefined,
     showCurrentTimeMarker: config.overlays?.current_time_marker?.visible,
     valueLabels:
-      config.bars?.data_labels != null
+      layerPresence.hasBars && config.bars?.data_labels != null
         ? config.bars.data_labels.visible
           ? 'show'
           : 'hide'
         : undefined,
-    pointVisibility: pointVisibilityCompat.toState(config.points?.visibility),
-    curveType: curveTypeCompat.toState(config.interpolation),
-    minBarHeight: config.bars?.minimum_height,
-    fillOpacity: config.areas?.fill_opacity,
-    fittingFunction: fittingFunctionCompat.toState(config.fitting?.type),
-    emphasizeFitting: config.fitting?.emphasize,
-    endValue: extendCompat.toState(config.fitting?.extend),
+    pointVisibility: hasLinesOrAreas
+      ? pointVisibilityCompat.toState(config.points?.visibility ?? DEFAULT_POINTS_VISIBILITY)
+      : undefined,
+    curveType: hasLinesOrAreas
+      ? curveTypeCompat.toState(config.interpolation ?? DEFAULT_LINES_INTERPOLATION)
+      : undefined,
+    minBarHeight: layerPresence.hasBars ? config.bars?.minimum_height : undefined,
+    ...(layerPresence.hasAreas
+      ? {
+          fillOpacity: config.areas?.fill_opacity ?? DEFAULT_AREAS_FILL_OPACITY,
+          areaFill: config.areas?.fill ?? DEFAULT_AREAS_FILL,
+        }
+      : {}),
+    ...(hasLinesOrAreas
+      ? {
+          fittingFunction: fittingFunctionCompat.toState(config.fitting?.type),
+          emphasizeFitting: config.fitting?.emphasize,
+          endValue: extendCompat.toState(config.fitting?.extend),
+        }
+      : {}),
   });
 }

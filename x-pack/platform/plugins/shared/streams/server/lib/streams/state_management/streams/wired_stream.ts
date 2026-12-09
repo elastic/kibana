@@ -67,12 +67,7 @@ import type {
 } from '../stream_active_record/stream_active_record';
 import { StreamActiveRecord } from '../stream_active_record/stream_active_record';
 import { hasSupportedStreamsRoot } from '../../root_stream_definition';
-import {
-  computeChange,
-  formatSettings,
-  settingsUpdateRequiresRollover,
-  validateQueryStreams,
-} from './helpers';
+import { computeChange, formatSettings, settingsUpdateRequiresRollover } from './helpers';
 import { validateSettings, validateSettingsWithDryRun } from './validate_settings';
 
 interface WiredStreamChanges extends StreamChanges {
@@ -82,7 +77,6 @@ interface WiredStreamChanges extends StreamChanges {
   failure_store: boolean;
   lifecycle: boolean;
   settings: boolean;
-  query_streams: boolean;
 }
 
 export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definition> {
@@ -93,7 +87,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
     lifecycle: false,
     failure_store: false,
     settings: false,
-    query_streams: false,
   };
 
   constructor(definition: Streams.WiredStream.Definition, dependencies: StateDependencies) {
@@ -173,7 +166,7 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
 
     this._changes.processing = computeChange({
       isExistingStream,
-      hasMeaningfulValue: (this._definition.ingest.processing.steps || []).length > 0,
+      hasMeaningfulValue: this._definition.ingest.processing.steps.length > 0,
       hasChanged: () =>
         !_.isEqual(
           _.omit(this._definition.ingest.processing, ['updated_at']),
@@ -200,13 +193,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
           startingStateStreamDefinition!.ingest.settings
         ),
     });
-
-    this._changes.query_streams =
-      !startingStateStreamDefinition ||
-      !_.isEqual(
-        this._definition.query_streams ?? [],
-        startingStateStreamDefinition.query_streams ?? []
-      );
 
     // The newly upserted definition will always have a new updated_at timestamp. But, if processing didn't change,
     // we should keep the existing updated_at as processing wasn't touched.
@@ -248,17 +234,13 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
     }
 
     if (this._changes.routing) {
-      const routeTargets = this._definition.ingest.wired.routing.map(
-        (routing) => routing.destination
-      );
-
-      for (const routeTarget of routeTargets) {
-        if (!desiredState.has(routeTarget)) {
+      for (const route of this._definition.ingest.wired.routing) {
+        if (!desiredState.has(route.destination)) {
           cascadingChanges.push({
             type: 'upsert',
             definition: {
               type: 'wired',
-              name: routeTarget,
+              name: route.destination,
               description: '',
               updated_at: now,
               ingest: {
@@ -294,7 +276,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
               name: parentId,
               description: '',
               updated_at: now,
-              query_streams: parentStream.definition.query_streams,
               ingest: {
                 ...parentStream.definition.ingest,
                 wired: {
@@ -346,7 +327,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
               name: parentId,
               description: '',
               updated_at: new Date().toISOString(),
-              query_streams: parentStream.definition.query_streams,
               ingest: {
                 ...parentStream.definition.ingest,
                 wired: {
@@ -368,15 +348,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
         type: 'delete' as const,
       }))
     );
-
-    // Cascade delete to all child query streams
-    const childQueryStreams = this._definition.query_streams ?? [];
-    for (const childRef of childQueryStreams) {
-      cascadingChanges.push({
-        type: 'delete',
-        name: childRef.name,
-      });
-    }
 
     return { cascadingChanges, changeStatus: 'deleted' };
   }
@@ -417,7 +388,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
     const existsInStartingState = startingState.has(this._definition.name);
 
     if (!existsInStartingState) {
-      // Check for conflicts
       const { existsAsIndex, existsAsManagedDataStream, existsAsDataStream } =
         await this.getMatchingDataStream();
       if (existsAsIndex) {
@@ -431,7 +401,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
         };
       }
       if (existsAsDataStream && !existsAsManagedDataStream) {
-        // if the data stream exists, but is not managed by streams, we cannot create a wired stream with the same name
         return {
           isValid: false,
           errors: [
@@ -511,16 +480,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
           ],
         };
       }
-    }
-
-    const queryStreamsValidation = validateQueryStreams({
-      desiredState,
-      name: this._definition.name,
-      queryStreams: this._definition.query_streams ?? [],
-    });
-
-    if (queryStreamsValidation) {
-      return queryStreamsValidation;
     }
 
     if (!existsInStartingState) {
@@ -612,8 +571,8 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
       }
     }
 
-    const ancestorsAndSelf = getAncestorsAndSelf(this._definition.name).map(
-      (id) => desiredState.get(id)!
+    const ancestorsAndSelf = getAncestorsAndSelf(this._definition.name).map((id) =>
+      desiredState.get(id)!
     ) as WiredStream[];
 
     const inheritedSettings = getInheritedSettings(
@@ -761,9 +720,7 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
       {
         type: 'upsert_ingest_pipeline',
         stream: this._definition.name,
-        request: generateReroutePipeline({
-          definition: this._definition,
-        }),
+        request: generateReroutePipeline({ definition: this._definition }),
       },
       {
         type: 'upsert_index_template',
@@ -812,15 +769,16 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
         type: 'upsert_esql_view',
         request: {
           name: getEsqlViewName(this._definition.name),
-          query: getWiredStreamViewQuery(
-            this._definition.name,
-            this._definition.ingest.wired.routing.map((r) => r.destination)
-          ),
+          query: getWiredStreamViewQuery(this._definition.name, this.getChildDestinations()),
         },
       });
     }
 
     return actions;
+  }
+
+  private getChildDestinations(): string[] {
+    return this._definition.ingest.wired.routing.map((r) => r.destination);
   }
 
   public hasChangedFields(): boolean {
@@ -900,19 +858,14 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
       actions.push({
         type: 'upsert_ingest_pipeline',
         stream: this._definition.name,
-        request: generateReroutePipeline({
-          definition: this._definition,
-        }),
+        request: generateReroutePipeline({ definition: this._definition }),
       });
       if (this.dependencies.isWiredStreamViewsEnabled) {
         actions.push({
           type: 'upsert_esql_view',
           request: {
             name: getEsqlViewName(this._definition.name),
-            query: getWiredStreamViewQuery(
-              this._definition.name,
-              this._definition.ingest.wired.routing.map((r) => r.destination)
-            ),
+            query: getWiredStreamViewQuery(this._definition.name, this.getChildDestinations()),
           },
         });
       }
@@ -989,8 +942,8 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
       }),
     });
 
-    const ancestors = getAncestorsAndSelf(this._definition.name).map(
-      (id) => desiredState.get(id)!
+    const ancestors = getAncestorsAndSelf(this._definition.name).map((id) =>
+      desiredState.get(id)!
     ) as WiredStream[];
     if (ancestors.some((ancestor) => ancestor.hasChangedSettings())) {
       const settings = getInheritedSettings(
@@ -1068,12 +1021,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
         },
       },
       {
-        type: 'delete_queries',
-        request: {
-          definition: this._definition,
-        },
-      },
-      {
         type: 'unlink_assets',
         request: {
           name: this._definition.name,
@@ -1081,12 +1028,6 @@ export class WiredStream extends StreamActiveRecord<Streams.WiredStream.Definiti
       },
       {
         type: 'unlink_systems',
-        request: {
-          name: this._definition.name,
-        },
-      },
-      {
-        type: 'unlink_features',
         request: {
           name: this._definition.name,
         },

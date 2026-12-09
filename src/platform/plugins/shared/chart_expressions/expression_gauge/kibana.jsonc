@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/expression-gauge-plugin",
   "owner": [
-    "@elastic/kibana-visualizations"
+    "@elastic/kibana-dashboards"
   ],
   "group": "platform",
   "visibility": "shared",
@@ -16,15 +16,12 @@
       "fieldFormats",
       "charts",
       "visualizations",
-      "presentationUtil",
       "data"
     ],
     "optionalPlugins": [
       "usageCollection"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ],
+    "requiredBundles": [],
     "extraPublicDirs": [
       "common"
     ]

@@ -19,8 +19,16 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   const browser = getService('browser');
   const retry = getService('retry');
 
-  // Failing: See https://github.com/elastic/kibana/issues/261894
-  describe.skip('dashboard time', () => {
+  const getBackedUpTimeRangeFrom = async (dashboardId: string): Promise<string | undefined> => {
+    const backup = await browser.getSessionStorageItem('dashboardStateManagerPanels');
+    const backupBySpace: Record<
+      string,
+      Record<string, { time_range?: { from?: string } }>
+    > = JSON.parse(backup ?? '{}');
+    return backupBySpace.default?.[dashboardId]?.time_range?.from;
+  };
+
+  describe('dashboard time', () => {
     before(async function () {
       await dashboard.initTests();
       await dashboard.preserveCrossAppState();
@@ -55,25 +63,30 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       it('is saved with time', async function () {
         await dashboard.switchToEditMode();
         await timePicker.setDefaultAbsoluteRange();
-        await dashboard.saveDashboard(dashboardName, {
+        await dashboard.modifySettings({
           storeTimeWithDashboard: true,
+        });
+        await dashboard.saveDashboard(dashboardName, {
           saveAsNew: false,
         });
+        await dashboard.expectUnsavedChangesListingDoesNotExist(dashboardName);
+        const time = await timePicker.getTimeConfig();
+        expect(time.start).to.equal(timePicker.defaultStartTime);
+        expect(time.end).to.equal(timePicker.defaultEndTime);
       });
 
-      it('sets time on open', async function () {
+      it('restores saved time on open when no unsaved session state is present', async function () {
         await timePicker.setAbsoluteRange(
           'Jan 1, 2019 @ 00:00:00.000',
           'Jan 2, 2019 @ 00:00:00.000'
         );
-
+        await dashboard.ensureHasUnsavedChangesNotification({ retry: true });
+        // reset the dashboard to its last saved state by clearing session storage
+        await browser.clearSessionStorage();
         await dashboard.loadSavedDashboard(dashboardName);
-
-        await retry.try(async () => {
-          const time = await timePicker.getTimeConfig();
-          expect(time.start).to.equal(timePicker.defaultStartTime);
-          expect(time.end).to.equal(timePicker.defaultEndTime);
-        });
+        const time = await timePicker.getTimeConfig();
+        expect(time.start).to.equal(timePicker.defaultStartTime);
+        expect(time.end).to.equal(timePicker.defaultEndTime);
       });
 
       // If time is stored with a dashboard, it's supposed to override the current time settings when opened.
@@ -107,6 +120,11 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         const currentUrl = await browser.getCurrentUrl();
         const kibanaBaseUrl = currentUrl.substring(0, currentUrl.indexOf('#'));
         const id = await dashboard.getDashboardIdFromCurrentUrl();
+
+        // Unmounting the dashboard cancels the debounced backup write, so it has to land first.
+        await retry.waitFor('unsaved time range to be backed up to session storage', async () => {
+          return (await getBackedUpTimeRangeFrom(id)) === 'now-1h';
+        });
 
         await dashboard.gotoDashboardLandingPage();
 

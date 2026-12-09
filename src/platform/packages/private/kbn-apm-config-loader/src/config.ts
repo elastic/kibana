@@ -12,6 +12,7 @@ import { merge, isEmpty } from 'lodash';
 import { execSync } from 'child_process';
 import { getDataPath } from '@kbn/utils';
 import { readFileSync } from 'fs';
+import { hostname } from 'os';
 import type { AgentConfigOptions } from 'elastic-apm-node';
 import type { AgentConfigOptions as RUMAgentConfigOptions } from '@elastic/apm-rum';
 import { getFlattenedObject } from '@kbn/std';
@@ -64,11 +65,16 @@ interface KibanaRawConfig {
   };
   server?: {
     uuid?: string;
+    name?: string;
   };
 }
 
+type ApmBaseConfiguration = AgentConfigOptions & {
+  servicesOverrides?: Record<string, AgentConfigOptions>;
+};
+
 export class ApmConfiguration {
-  private baseConfig?: AgentConfigOptions;
+  private baseConfig?: ApmBaseConfiguration;
   private kibanaVersion: string;
   private pkgBuild: Record<string, any>;
 
@@ -77,7 +83,7 @@ export class ApmConfiguration {
     private readonly rawKibanaConfig: KibanaRawConfig,
     private readonly isDistributable: boolean
   ) {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
     const { version, build } = require(join(this.rootDir, 'package.json'));
     this.kibanaVersion = version;
     this.pkgBuild = build;
@@ -92,12 +98,17 @@ export class ApmConfiguration {
       serviceName,
     };
 
-    const serviceOverride = servicesOverrides[serviceName];
+    const serviceOverride = merge(
+      {},
+      baseConfig.servicesOverrides?.[serviceName],
+      servicesOverrides[serviceName]
+    );
     if (serviceOverride) {
       baseConfig = merge({}, baseConfig, serviceOverride);
     }
 
-    return baseConfig;
+    const { servicesOverrides: _servicesOverrides, ...resolvedConfig } = baseConfig;
+    return resolvedConfig;
   }
 
   public getTelemetryConfig(): TelemetryConfig {
@@ -107,6 +118,14 @@ export class ApmConfiguration {
 
   public getMonitoringCollectionConfig(): MonitoringCollectionConfig {
     return monitoringCollectionSchema.validate(this.rawKibanaConfig.monitoring_collection);
+  }
+
+  /**
+   * Returns the Kibana instance name (`server.name`), defaulting to the host name like the HTTP service does.
+   */
+  public getKibanaName(): string {
+    // must match the `server.name` default in `@kbn/core-http-server-internal`
+    return this.rawKibanaConfig.server?.name ?? hostname().replace(/[^\x00-\x7F]/g, '');
   }
 
   public isUsersRedactionEnabled(): boolean {
@@ -123,6 +142,7 @@ export class ApmConfiguration {
           serviceVersion: this.kibanaVersion,
         },
         DEFAULT_CONFIG,
+        this.getElasticAPMConfigDerivedFromOTelConfig(),
         this.getUuidConfig(),
         this.getGitConfig(),
         this.getCiConfig(),
@@ -156,6 +176,32 @@ export class ApmConfiguration {
     }
 
     return this.baseConfig;
+  }
+
+  /**
+   * Retrieve the default Elastic APM config derived from the OTel config.
+   * Only applies when `telemetry.tracing.enabled` is true; otherwise returns an empty object.
+   *
+   * @returns The default Elastic APM config derived from the OTel config.
+   */
+  private getElasticAPMConfigDerivedFromOTelConfig(): ApmBaseConfiguration {
+    const telemetryConfig = this.getTelemetryConfig();
+    if (telemetryConfig.tracing.enabled) {
+      // We want to disable Elastic APM if OTel tracing is enabled.
+      // Note that this is only used for calculating our default config. The user can still override these.
+      return {
+        active: false,
+        contextPropagationOnly: false,
+        servicesOverrides: {
+          // Keep RUM active by default
+          'kibana-frontend': {
+            active: true,
+          },
+        },
+      };
+    }
+
+    return {};
   }
 
   /**
@@ -334,8 +380,14 @@ export class ApmConfiguration {
       this.getConfigFromKibanaConfig();
     const configFromEnv = this.getConfigFromEnv(configFromKibanaConfig);
     const config = merge({}, configFromKibanaConfig, configFromEnv);
+    const telemetryConfig = this.getTelemetryConfig();
 
-    if (config.active === false && config.contextPropagationOnly !== false) {
+    if (
+      config.active === false &&
+      config.contextPropagationOnly !== false &&
+      // If OTel tracing is enabled, we don't want to throw an error because we're using the context propagation provided by OTel.
+      telemetryConfig.tracing.enabled !== true
+    ) {
       throw new Error(
         'APM is disabled, but context propagation is enabled. Please disable context propagation with contextPropagationOnly:false'
       );

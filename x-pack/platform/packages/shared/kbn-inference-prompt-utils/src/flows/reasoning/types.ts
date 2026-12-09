@@ -18,6 +18,12 @@ import type {
 
 export type ReasoningPower = 'low' | 'medium' | 'high';
 
+/** Additive reasoning-loop diagnostics surfaced to consumers of the shared agent. */
+export interface ReasoningPromptDiagnostics {
+  /** Turns where external text and pending task tools were correctly continued. */
+  externalContentToolContinuations: number;
+}
+
 export interface ReasoningPromptOptions {
   inferenceClient: BoundInferenceClient;
   /**
@@ -44,9 +50,8 @@ export interface ReasoningPromptOptions {
 export type ReasoningPromptResponseOf<
   TPrompt extends Prompt = Prompt,
   TPromptOptions extends PromptOptions<TPrompt> = PromptOptions<TPrompt>,
-  TToolCallbacks extends ToolCallbacksOfToolOptions<
-    ToolOptionsOfPrompt<TPrompt>
-  > = ToolCallbacksOfToolOptions<ToolOptionsOfPrompt<TPrompt>>
+  TToolCallbacks extends ToolCallbacksOfToolOptions<ToolOptionsOfPrompt<TPrompt>> =
+    ToolCallbacksOfToolOptions<ToolOptionsOfPrompt<TPrompt>>,
 > = PromptResponse<TPromptOptions> & {
   input: Array<
     MessageOf<
@@ -56,6 +61,10 @@ export type ReasoningPromptResponseOf<
       }
     >
   >;
+  diagnostics: ReasoningPromptDiagnostics;
 };
 
-export type ReasoningPromptResponse = PromptResponse & { input: Message[] };
+export type ReasoningPromptResponse = PromptResponse & {
+  input: Message[];
+  diagnostics: ReasoningPromptDiagnostics;
+};

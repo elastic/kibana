@@ -11,6 +11,8 @@ import { OverviewTab } from './overview_tab';
 import { MetadataTab } from './metadata_tab';
 import { MetricsTab } from './metrics_tab';
 import { LogsTab } from './logs_tab';
+import { ProcessesTab } from './processes_tab';
+import { DashboardsTab } from './dashboards_tab';
 
 export class AssetDetailsPage {
   public readonly hostOverviewTab: OverviewTab;
@@ -23,10 +25,17 @@ export class AssetDetailsPage {
 
   public readonly logsTag: LogsTab;
 
+  public readonly processesTab: ProcessesTab;
+
+  public readonly dashboardsTab: DashboardsTab;
+
   public readonly openAsPageButton: Locator;
   public readonly returnButton: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.hostOverviewTab = createLazyPageObject(OverviewTab, this.page, this.kbnUrl, 'Host');
     this.dockerOverviewTab = createLazyPageObject(OverviewTab, this.page, this.kbnUrl, 'Docker');
 
@@ -37,7 +46,13 @@ export class AssetDetailsPage {
 
     this.logsTag = createLazyPageObject(LogsTab, this.page, this.kbnUrl);
 
+    this.processesTab = createLazyPageObject(ProcessesTab, this.page, this.kbnUrl);
+
+    this.dashboardsTab = createLazyPageObject(DashboardsTab, this.page, this.kbnUrl);
+
     this.openAsPageButton = this.page.getByTestId('infraAssetDetailsOpenAsPageButton');
-    this.returnButton = this.page.getByTestId('infraAssetDetailsReturnButton');
+    this.returnButton = this.page
+      .getByTestId('appHeaderBack')
+      .or(this.page.getByTestId('infraAssetDetailsReturnButton'));
   }
 }

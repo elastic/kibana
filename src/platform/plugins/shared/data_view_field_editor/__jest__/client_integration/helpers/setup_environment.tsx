@@ -9,8 +9,12 @@
 
 // eslint-disable-next-line max-classes-per-file
 import './jest.mocks';
+// Load EUI and Monaco, through the mocks in jest.mocks, with the test file rather than inside the
+// first test that renders the editor, where loading counts against the test's timeout.
+import '@elastic/eui';
+import '@kbn/code-editor';
 
-import type { FunctionComponent } from 'react';
+import type { FunctionComponent, ReactNode } from 'react';
 import React from 'react';
 import { merge } from 'lodash';
 
@@ -86,10 +90,9 @@ class MockCustomFieldFormat extends FieldFormat {
   static id = 'upper';
   static title = 'UpperCaseString';
 
-  // we need to catch possible null values and block them before running the transformation
-  // like in the real formatter.
-  htmlConvert = (value: unknown) =>
-    `<span>${value == null ? NULL_LABEL : String(value).toUpperCase()}</span>`;
+  reactConvert = (value: unknown): ReactNode => {
+    return <span>{value == null ? NULL_LABEL : String(value).toUpperCase()}</span>;
+  };
 }
 
 // The format options available in the dropdown select for our tests.

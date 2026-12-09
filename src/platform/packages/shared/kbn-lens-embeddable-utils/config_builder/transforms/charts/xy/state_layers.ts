@@ -9,22 +9,23 @@
 
 import type {
   SeriesType,
-  XYAnnotationLayerConfig,
   XYDataLayerConfig,
   XYPersistedByReferenceAnnotationLayerConfig,
+  XYPersistedByValueAnnotationLayerConfig,
   XYPersistedLayerConfig,
   XYReferenceLineLayerConfig,
   YConfig,
 } from '@kbn/lens-common';
 import type { SavedObjectReference } from '@kbn/core/server';
 import { EVENT_ANNOTATION_GROUP_TYPE } from '@kbn/event-annotation-common';
+import type { EsqlEventAnnotationConfig, PointStyleProps } from '@kbn/event-annotation-common';
 import { getValueColumn } from '../../columns/esql_column';
 import { toLensStateFilterLanguage } from '../../columns/filter';
 import type {
   DataLayerType,
   ReferenceLineLayerType,
   AnnotationLayerByValueType,
-  XYState,
+  XYConfig,
 } from '../../../schema/charts/xy';
 import { addLayerColumn, generateLayer } from '../../utils';
 import {
@@ -35,12 +36,14 @@ import {
   getIdForLayer,
   getAccessorNameForXY,
   isAPIDataLayer,
-  xyIconCompat,
+  annotationIconCompat,
 } from './helpers';
 import { fromMetricAPItoLensState } from '../../columns/metric';
 import { fromBucketLensApiToLensState } from '../../columns/buckets';
 import { fromColorMappingAPIToLensState, isAutoColor } from '../../coloring';
 import { processMetricColumnsWithReferences } from '../utils';
+import { getDefaultBreakdownColorMapping } from './defaults';
+import { DEFAULT_API_ANNOTATION_LABEL } from './constants';
 
 const X_ACCESSOR = 'x';
 const BREAKDOWN_ACCESSOR = 'breakdown';
@@ -60,37 +63,47 @@ export function getValueColumns(
   }
   if (isAPIReferenceLineLayer(layer)) {
     return [
-      ...layer.thresholds.map((t, index) => getValueColumn(`referenceLine${index}`, t, 'number')),
+      ...layer.thresholds.map((threshold, index) => {
+        const columnId = getAccessorNameForXY(layer, i, REFERENCE_LINE_ACCESSOR_PREFIX, index);
+        return getValueColumn(columnId, threshold, 'number');
+      }),
     ];
   }
   const xColumnType =
     xAxisScale === 'temporal' ? 'date' : xAxisScale === 'linear' ? 'number' : undefined;
   return [
     ...(layer.x
-      ? [getValueColumn(getAccessorNameForXY(layer, X_ACCESSOR), layer.x, xColumnType)]
+      ? [getValueColumn(getAccessorNameForXY(layer, i, X_ACCESSOR), layer.x, xColumnType)]
       : []),
     ...layer.y.map((y, index) =>
-      getValueColumn(getAccessorNameForXY(layer, METRIC_ACCESSOR_PREFIX, index), y, 'number')
+      getValueColumn(getAccessorNameForXY(layer, i, METRIC_ACCESSOR_PREFIX, index), y, 'number')
     ),
     ...(layer.breakdown_by
-      ? [getValueColumn(getAccessorNameForXY(layer, BREAKDOWN_ACCESSOR), layer.breakdown_by)]
+      ? [getValueColumn(getAccessorNameForXY(layer, i, BREAKDOWN_ACCESSOR), layer.breakdown_by)]
       : []),
   ];
 }
 
-function buildDataLayer(config: XYState, layer: DataLayerType, i: number): XYDataLayerConfig {
+function buildDataLayer(config: XYConfig, layer: DataLayerType, i: number): XYDataLayerConfig {
   const seriesTypeLabel = (
     layer.type.includes('percentage') ? `${layer.type}_stacked` : layer.type
   ) as SeriesType;
 
+  // The runtime ignores the static Y color while the breakdown is active (not collapsed), and the
+  // breakdown color mapping while it is collapsed, so each is stored only when it is used.
+  const hasActiveBreakdown =
+    layer.breakdown_by != null &&
+    !('collapse_by' in layer.breakdown_by && layer.breakdown_by.collapse_by);
+
   const yConfig = layer.y.map<YConfig>((yMetric, index) => {
-    const axisId = yMetric?.axis_id ?? 'y';
-    const anchor = config.axis?.[axisId]?.anchor ?? (axisId === 'secondary_y' ? 'end' : 'start');
-    const axisMode = anchor === 'end' ? 'right' : 'left';
+    const onAxis = yMetric?.axis ?? 'y';
+    const axisMode = onAxis === 'y2' ? 'right' : 'left';
     return {
-      ...(yMetric.color && !isAutoColor(yMetric.color) ? { color: yMetric.color?.color } : {}),
+      ...(!hasActiveBreakdown && yMetric.color && !isAutoColor(yMetric.color)
+        ? { color: yMetric.color.color }
+        : {}),
       axisMode,
-      forAccessor: getAccessorNameForXY(layer, METRIC_ACCESSOR_PREFIX, index),
+      forAccessor: getAccessorNameForXY(layer, i, METRIC_ACCESSOR_PREFIX, index),
     };
   });
   const meaningFulYConfig = yConfig.filter((y) => Object.values(y).length > 1);
@@ -100,29 +113,35 @@ function buildDataLayer(config: XYState, layer: DataLayerType, i: number): XYDat
     accessors: yConfig.map(({ forAccessor }) => forAccessor),
     layerType: 'data',
     seriesType: seriesTypeLabel,
-    ...(layer.x ? { xAccessor: getAccessorNameForXY(layer, X_ACCESSOR) } : {}),
+    ...(layer.x ? { xAccessor: getAccessorNameForXY(layer, i, X_ACCESSOR) } : {}),
     ...(meaningFulYConfig.length ? { yConfig: meaningFulYConfig } : {}),
     ...(layer.breakdown_by
-      ? { splitAccessors: [getAccessorNameForXY(layer, BREAKDOWN_ACCESSOR)] }
+      ? { splitAccessors: [getAccessorNameForXY(layer, i, BREAKDOWN_ACCESSOR)] }
       : {}),
     ...(layer.breakdown_by && 'collapse_by' in layer.breakdown_by
       ? { collapseFn: layer.breakdown_by.collapse_by }
       : {}),
-    ...(layer.breakdown_by && 'color' in layer.breakdown_by
-      ? { ...fromColorMappingAPIToLensState(layer.breakdown_by.color) }
+    ...(layer.breakdown_by && hasActiveBreakdown
+      ? fromColorMappingAPIToLensState(
+          layer.breakdown_by.color ?? getDefaultBreakdownColorMapping(seriesTypeLabel)
+        )
       : {}),
   };
 }
 
 function buildByValueAnnotationLayer(
   layer: AnnotationLayerByValueType,
-  i: number,
-  dataViewId: string
-): XYAnnotationLayerConfig {
+  i: number
+): XYPersistedByValueAnnotationLayerConfig {
+  // Emit a persisted by-value annotation layer (no `indexPatternId` by design). The Lens
+  // XY runtime injects the data view at load time from the
+  // `xy-visualization-layer-<layerId>` reference, falling back to the first
+  // index-pattern reference when the layer has no dedicated data view.
+  // See x-pack/.../lens/public/visualizations/xy/persistence.ts.
   return {
     layerType: 'annotations',
+    persistanceType: 'byValue',
     layerId: getIdForLayer(layer, i),
-    indexPatternId: dataViewId,
     ignoreGlobalFilters: layer.ignore_global_filters,
     annotations: layer.events.map((annotation, index) => {
       if (annotation.type === 'range') {
@@ -135,11 +154,7 @@ function buildByValueAnnotationLayer(
             endTimestamp: String(annotation.interval.to),
           },
           outside: annotation.fill === 'outside',
-          ...(annotation.color && !isAutoColor(annotation.color)
-            ? { color: annotation.color.color }
-            : {}),
-          label: annotation.label ?? 'Event',
-          ...(annotation.visible != null ? { isHidden: !annotation.visible } : {}),
+          ...toStateAnnotationAppearance(annotation),
         };
       }
       if (annotation.type === 'point') {
@@ -150,18 +165,12 @@ function buildByValueAnnotationLayer(
             type: 'point_in_time',
             timestamp: String(annotation.timestamp),
           },
-          ...(annotation.color && !isAutoColor(annotation.color)
-            ? { color: annotation.color.color }
-            : {}),
-          label: annotation.label ?? 'Event',
-          ...(annotation.visible != null ? { isHidden: !annotation.visible } : {}),
-          ...(annotation.text?.visible != null ? { textVisibility: annotation.text.visible } : {}),
-          ...(annotation.icon ? { icon: xyIconCompat.toState(annotation.icon) } : {}),
-          ...(annotation.line?.stroke_width != null
-            ? { lineWidth: annotation.line.stroke_width }
-            : {}),
-          ...(annotation.line?.stroke_dash ? { lineStyle: annotation.line.stroke_dash } : {}),
+          ...toStateAnnotationAppearance(annotation),
+          ...toStatePointStyle(annotation),
         };
+      }
+      if (annotation.type === 'esql') {
+        return buildStateEsqlAnnotation(annotation, `${layer.type}_event_${index}`);
       }
       return {
         type: 'query',
@@ -171,20 +180,11 @@ function buildByValueAnnotationLayer(
           query: annotation.query.expression,
           language: toLensStateFilterLanguage(annotation.query.language),
         },
-        label: annotation.label ?? 'Event',
-        ...(annotation.color && !isAutoColor(annotation.color)
-          ? { color: annotation.color.color }
-          : {}),
-        ...(annotation.visible != null ? { isHidden: !annotation.visible } : {}),
+        ...toStateAnnotationAppearance(annotation),
         timeField: annotation.time_field,
         ...(annotation.extra_fields ? { extraFields: annotation.extra_fields } : {}),
-        ...(annotation.text?.visible != null ? { textVisibility: annotation.text.visible } : {}),
+        ...toStatePointStyle(annotation),
         ...(annotation.text?.field ? { textField: annotation.text.field } : {}),
-        ...(annotation.icon ? { icon: xyIconCompat.toState(annotation.icon) } : {}),
-        ...(annotation.line?.stroke_width != null
-          ? { lineWidth: annotation.line.stroke_width }
-          : {}),
-        ...(annotation.line?.stroke_dash ? { lineStyle: annotation.line.stroke_dash } : {}),
         key: {
           type: 'point_in_time',
         },
@@ -193,15 +193,64 @@ function buildByValueAnnotationLayer(
   };
 }
 
+type APIEsqlAnnotation = Extract<AnnotationLayerByValueType['events'][number], { type: 'esql' }>;
+type APIPointAnnotation = Extract<AnnotationLayerByValueType['events'][number], { type: 'point' }>;
+
+const toStateAnnotationAppearance = (
+  annotation: Pick<APIPointAnnotation, 'label' | 'color' | 'visible'>
+): Pick<PointStyleProps, 'label' | 'color' | 'isHidden'> => ({
+  label: annotation.label ?? DEFAULT_API_ANNOTATION_LABEL,
+  ...(annotation.color && !isAutoColor(annotation.color) ? { color: annotation.color.color } : {}),
+  ...(annotation.visible != null ? { isHidden: !annotation.visible } : {}),
+});
+
+// Text column and field bindings differ per annotation kind, so only the shared part lives here.
+const toStatePointStyle = (
+  annotation: Pick<APIPointAnnotation, 'icon' | 'line'> & { text?: { visible?: boolean } }
+): Pick<PointStyleProps, 'textVisibility' | 'icon' | 'lineWidth' | 'lineStyle'> => ({
+  ...(annotation.text?.visible != null ? { textVisibility: annotation.text.visible } : {}),
+  ...(annotation.icon ? { icon: annotationIconCompat.toState(annotation.icon) } : {}),
+  ...(annotation.line?.stroke_width != null ? { lineWidth: annotation.line.stroke_width } : {}),
+  ...(annotation.line?.stroke_dash ? { lineStyle: annotation.line.stroke_dash } : {}),
+});
+
+function buildStateEsqlAnnotation(
+  annotation: APIEsqlAnnotation,
+  id: string
+): EsqlEventAnnotationConfig {
+  const common = {
+    type: 'esql' as const,
+    id,
+    query: { esql: annotation.data_source.query },
+    timeColumn: annotation.time_column,
+    ...(annotation.time_field ? { timeField: annotation.time_field } : {}),
+    ...(annotation.extra_columns ? { extraColumns: annotation.extra_columns } : {}),
+    ...(annotation.text?.column ? { textColumn: annotation.text.column } : {}),
+    ...toStateAnnotationAppearance(annotation),
+  };
+  if ('end_time_column' in annotation) {
+    return {
+      ...common,
+      key: { type: 'range' },
+      endTimeColumn: annotation.end_time_column,
+      outside: annotation.fill === 'outside',
+    };
+  }
+  return {
+    ...common,
+    key: { type: 'point_in_time' },
+    ...toStatePointStyle(annotation),
+  };
+}
+
 function buildReferenceLineLayer(
   layer: ReferenceLineLayerType,
   i: number
 ): XYReferenceLineLayerConfig {
   const yConfig = layer.thresholds.map<YConfig>((threshold, index) => {
-    const axisMode =
-      threshold.axis_id === 'secondary_y' ? 'right' : threshold.axis_id === 'x' ? 'bottom' : 'left';
+    const axisMode = threshold.axis === 'y2' ? 'right' : threshold.axis === 'x' ? 'bottom' : 'left';
     return {
-      icon: xyIconCompat.toState(threshold.icon),
+      icon: annotationIconCompat.toState(threshold.icon),
       iconPosition: threshold.position,
       lineWidth: threshold.stroke_width,
       lineStyle: threshold.stroke_dash,
@@ -209,7 +258,7 @@ function buildReferenceLineLayer(
       fill: threshold.fill,
       ...(threshold.color && !isAutoColor(threshold.color) ? { color: threshold.color.color } : {}),
       axisMode,
-      forAccessor: getAccessorNameForXY(layer, REFERENCE_LINE_ACCESSOR_PREFIX, index),
+      forAccessor: getAccessorNameForXY(layer, i, REFERENCE_LINE_ACCESSOR_PREFIX, index),
     };
   });
   return {
@@ -221,10 +270,9 @@ function buildReferenceLineLayer(
 }
 
 export function buildXYLayer(
-  config: XYState,
+  config: XYConfig,
   layer: unknown,
   i: number,
-  dataViewId: string,
   annotationGroupReferences: SavedObjectReference[]
 ): XYPersistedLayerConfig | undefined {
   if (!isAPIXYLayer(layer)) {
@@ -253,7 +301,7 @@ export function buildXYLayer(
     }
 
     // by-value annotation layer
-    return buildByValueAnnotationLayer(layer, i, dataViewId);
+    return buildByValueAnnotationLayer(layer, i);
   }
   if (isAPIReferenceLineLayer(layer)) {
     return buildReferenceLineLayer(layer, i);
@@ -276,7 +324,7 @@ export function buildFormBasedXYLayer(layer: unknown, i: number) {
       const columns = fromMetricAPItoLensState(column);
       addLayerColumn(
         newLayer,
-        getAccessorNameForXY(layer, REFERENCE_LINE_ACCESSOR_PREFIX, Number(index)),
+        getAccessorNameForXY(layer, i, REFERENCE_LINE_ACCESSOR_PREFIX, Number(index)),
         columns
       );
     }
@@ -285,23 +333,24 @@ export function buildFormBasedXYLayer(layer: unknown, i: number) {
   if (isAPIDataLayer(layer)) {
     // convert metrics in buckets, do not flat yet
     const yColumnsConverted = layer.y.map((col) => fromMetricAPItoLensState(col));
-    const yColumnsWithIds = processMetricColumnsWithReferences(
+    const { metricColumns, referencesColumns } = processMetricColumnsWithReferences(
       yColumnsConverted,
-      (index) => getAccessorNameForXY(layer, METRIC_ACCESSOR_PREFIX, index),
-      (index) => getAccessorNameForXY(layer, `${METRIC_ACCESSOR_PREFIX}_ref`, index)
+      (index) => getAccessorNameForXY(layer, i, METRIC_ACCESSOR_PREFIX, index),
+      (index) => getAccessorNameForXY(layer, i, `${METRIC_ACCESSOR_PREFIX}_ref`, index)
     );
-    const xColumns = layer.x ? fromBucketLensApiToLensState(layer.x, yColumnsWithIds) : undefined;
+    // fromBucketLensApiToLensState resolves rank_by.metric_index against visible metrics only.
+    const xColumns = layer.x ? fromBucketLensApiToLensState(layer.x, metricColumns) : undefined;
     const breakdownColumns = layer.breakdown_by
-      ? fromBucketLensApiToLensState(layer.breakdown_by, yColumnsWithIds)
+      ? fromBucketLensApiToLensState(layer.breakdown_by, metricColumns)
       : undefined;
 
     // Add bucketed coluns first
     if (xColumns) {
-      addLayerColumn(newLayer, getAccessorNameForXY(layer, X_ACCESSOR), xColumns);
+      addLayerColumn(newLayer, getAccessorNameForXY(layer, i, X_ACCESSOR), xColumns);
     }
 
     if (breakdownColumns) {
-      const breakdownById = getAccessorNameForXY(layer, BREAKDOWN_ACCESSOR);
+      const breakdownById = getAccessorNameForXY(layer, i, BREAKDOWN_ACCESSOR);
       addLayerColumn(
         newLayer,
         breakdownById,
@@ -311,7 +360,10 @@ export function buildFormBasedXYLayer(layer: unknown, i: number) {
     }
 
     // then metric ones
-    for (const { id, column } of yColumnsWithIds) {
+    for (const { id, column } of metricColumns) {
+      addLayerColumn(newLayer, id, column);
+    }
+    for (const { id, column } of referencesColumns) {
       addLayerColumn(newLayer, id, column);
     }
   }

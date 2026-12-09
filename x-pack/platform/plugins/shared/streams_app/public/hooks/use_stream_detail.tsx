@@ -6,10 +6,14 @@
  */
 
 import React from 'react';
+import { get } from 'lodash';
 import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import { EuiFlexGroup, EuiLoadingSpinner } from '@elastic/eui';
 import { getSegments, Streams } from '@kbn/streams-schema';
-import { STREAMS_UI_PRIVILEGES } from '@kbn/streams-plugin/public';
+import {
+  REMOVED_STREAM_TYPE_NOT_FOUND_REASON,
+  STREAMS_UI_PRIVILEGES,
+} from '@kbn/streams-plugin/public';
 import { getAncestorsAndSelf } from '@kbn/streams-schema';
 import { isHttpFetchError } from '@kbn/server-route-repository-client';
 import { useStreamsAppFetch } from './use_streams_app_fetch';
@@ -17,6 +21,10 @@ import { useStreamsAppBreadcrumbs } from './use_streams_app_breadcrumbs';
 import { useStreamsAppParams } from './use_streams_app_params';
 import { useKibana } from './use_kibana';
 import { StreamNotFoundPrompt } from '../components/stream_not_found_prompt';
+import { RedirectTo } from '../components/redirect_to';
+
+const isRemovedStreamTypeNotFound = (body: unknown): boolean =>
+  get(body, 'attributes.data.reason') === REMOVED_STREAM_TYPE_NOT_FOUND_REASON;
 
 export interface StreamDetailContextProviderProps {
   name: string;
@@ -29,7 +37,44 @@ export interface StreamDetailContextValue {
   refresh: () => void;
 }
 
-const StreamDetailContext = React.createContext<StreamDetailContextValue | undefined>(undefined);
+export const StreamDetailContext = React.createContext<StreamDetailContextValue | undefined>(
+  undefined
+);
+
+/**
+ * Handles a strict (DeepStrict) Zod schema validation failure for a stream
+ * API response in a production-resilient way.
+ *
+ * - In development, throws immediately so schema drift surfaces in tests / local dev.
+ * - In production, runs a non-strict `safeParse` to build a descriptive message,
+ *   then schedules a deferred throw so APM and the global error handler capture it
+ *   while execution continues normally (page stays usable).
+ *
+ * The deferred-throw pattern is required because:
+ *   • A direct `throw` aborts execution and leaves the page blank.
+ *   • `console.error` is not captured by our APM instrumentation.
+ *   • `setTimeout(() => { throw … }, 0)` lets execution continue normally while
+ *     still triggering the global `error` listener that APM hooks into.
+ */
+const handleStrictSchemaFailure = (
+  value: unknown,
+  nonStrictSchema: { safeParse: (v: unknown) => { success: boolean; error?: unknown } },
+  errorMessage: string
+): void => {
+  if (process.env.NODE_ENV !== 'production') {
+    throw new Error(errorMessage);
+  }
+
+  const nonStrictResult = nonStrictSchema.safeParse(value);
+
+  const reason = nonStrictResult.success
+    ? 'The response passed non-strict validation but failed strict (DeepStrict) validation — the API response contains extra or unknown fields.'
+    : String(nonStrictResult.error);
+
+  setTimeout(() => {
+    throw new Error(`${errorMessage} ${reason}`);
+  }, 0);
+};
 
 export function StreamDetailContextProvider({
   name,
@@ -65,7 +110,7 @@ export function StreamDetailContextProvider({
         .then((response): Streams.all.GetResponse => {
           if (Streams.ingest.all.GetResponse.is(response)) {
             // Replicated streams (via CCR) can still have Kibana-side metadata edited
-            // (description, dashboards, queries, rules) but not ingest-level settings.
+            // (description, dashboards, rules) but not ingest-level settings.
             const isReplicated = response.replicated === true;
             return {
               ...response,
@@ -80,14 +125,20 @@ export function StreamDetailContextProvider({
             };
           }
 
-          if (Streams.QueryStream.GetResponse.is(response)) {
-            return response;
-          }
-
-          throw new Error('Stream detail only supports Ingest and Query streams.');
+          // Both strict (DeepStrict) type guards failed — delegate to shared handler.
+          handleStrictSchemaFailure(
+            response,
+            Streams.all.GetResponse.right,
+            `[Streams] Stream detail schema validation failed for stream "${name}".`
+          );
+          return response as Streams.all.GetResponse;
         });
     },
-    [streamsRepositoryClient, name, canManageInUi]
+    [streamsRepositoryClient, name, canManageInUi],
+    {
+      shouldSuppressFetchErrorToast: (err: Error) =>
+        isHttpFetchError(err) && err.body?.statusCode === 404,
+    }
   );
 
   const {
@@ -116,7 +167,7 @@ export function StreamDetailContextProvider({
 
   const context = React.useMemo(
     // useMemo cannot be used conditionally after the definition narrowing, the assertion is to narrow correctly the context value
-    () => ({ definition, loading, refresh } as StreamDetailContextValue),
+    () => ({ definition, loading, refresh }) as StreamDetailContextValue,
     [definition, loading, refresh]
   );
 
@@ -130,6 +181,9 @@ export function StreamDetailContextProvider({
   }
 
   if (!definition && error && isHttpFetchError(error) && error.body?.statusCode === 404) {
+    if (isRemovedStreamTypeNotFound(error.body)) {
+      return <RedirectTo path="/" />;
+    }
     return <StreamNotFoundPrompt streamName={name} />;
   }
 
@@ -150,11 +204,17 @@ export function useStreamDetail() {
 
 export function useStreamDetailAsIngestStream() {
   const ctx = useStreamDetail();
+  const streamName = ctx.definition.stream.name;
   if (
     !Streams.WiredStream.GetResponse.is(ctx.definition) &&
     !Streams.ClassicStream.GetResponse.is(ctx.definition)
   ) {
-    throw new Error('useStreamDetailAsIngestStream can only be used with IngestStreams');
+    // Both strict (DeepStrict) type guards failed — delegate to shared handler.
+    handleStrictSchemaFailure(
+      ctx.definition,
+      Streams.ingest.all.GetResponse.right,
+      `[Streams] useStreamDetailAsIngestStream: definition for stream "${streamName}" failed strict schema validation.`
+    );
   }
   return ctx as {
     definition: Streams.ingest.all.GetResponse;

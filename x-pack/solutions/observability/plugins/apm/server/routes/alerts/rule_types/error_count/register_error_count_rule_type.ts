@@ -34,7 +34,7 @@ import {
 } from '@kbn/rule-data-utils';
 import type { ObservabilityApmAlert } from '@kbn/alerts-as-data-utils';
 import { getParsedFilterQuery, termQuery } from '@kbn/observability-plugin/server';
-import { addSpaceIdToPath } from '@kbn/spaces-plugin/common';
+import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { asyncForEach } from '@kbn/std';
 import { errorCountParamsSchema } from '@kbn/response-ops-rule-params/error_count';
 import { unflattenObject } from '@kbn/object-utils';
@@ -201,10 +201,13 @@ export function registerErrorCountRuleType({
 
       const errorCountResults =
         response.aggregations?.error_counts.buckets.map((bucket) => {
-          const groupByFields = bucket.key.reduce((obj, bucketKey, bucketIndex) => {
-            obj[allGroupByFields[bucketIndex]] = bucketKey;
-            return obj;
-          }, {} as Record<string, string>);
+          const groupByFields = bucket.key.reduce(
+            (obj, bucketKey, bucketIndex) => {
+              obj[allGroupByFields[bucketIndex]] = bucketKey;
+              return obj;
+            },
+            {} as Record<string, string>
+          );
 
           const bucketKey = bucket.key;
 

@@ -12,9 +12,10 @@ import type { Ast } from '@kbn/interpreter';
 import { Position, ScaleType } from '@elastic/charts';
 import { IconChartHeatmap } from '@kbn/chart-icons';
 import type { PaletteRegistry, CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
-import { CUSTOM_PALETTE, getOverridePaletteStops } from '@kbn/coloring';
+import { CUSTOM_PALETTE, getOverridePaletteColors } from '@kbn/coloring';
 import type { ThemeServiceStart } from '@kbn/core/public';
 import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
+import { LENS_DEFAULT_LEGEND_SIZE } from '@kbn/chart-expressions-common';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type {
   HeatmapExpressionFunctionDefinition,
@@ -40,6 +41,7 @@ import {
   HEATMAP_GRID_FUNCTION,
   LEGEND_FUNCTION,
   LENS_HEATMAP_ID,
+  NUMERIC_DATA_TYPES,
 } from './constants';
 import { HeatmapDimensionEditor } from './dimension_editor';
 import { getSafePaletteParams } from './utils';
@@ -81,7 +83,7 @@ function isTimeBasedXAxisSortingDisabled(
   return isTimeSeriesOperation(operation);
 }
 
-export const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
+const isBucketed = (op: OperationMetadata) => op.isBucketed && op.scale === 'ordinal';
 const isNumericMetric = (op: OperationMetadata) => op.dataType === 'number' && !op.isStaticValue;
 
 export const filterOperationsAxis = (op: OperationMetadata) =>
@@ -127,13 +129,14 @@ function computePaletteParams(
   paletteService: PaletteRegistry,
   palette: PaletteOutput<CustomPaletteParams>
 ) {
-  const stops = getOverridePaletteStops(paletteService, palette);
+  const colors = getOverridePaletteColors(paletteService, palette);
+  const stops = palette.params?.stops?.map(({ stop }) => stop) ?? [];
 
   return {
     ...palette.params,
-    // rewrite colors and stops as two distinct arguments
-    colors: stops?.map(({ color }) => color),
-    stops: palette.params?.name === 'custom' ? stops?.map(({ stop }) => stop) : [],
+    colors,
+    // Positions are a custom-palette concept only; named palettes distribute uniformly at render.
+    stops: palette.params?.name === CUSTOM_PALETTE ? stops : [],
     reverse: false, // managed at UI level
   };
 }
@@ -189,7 +192,6 @@ export const getHeatmapVisualization = ({
       state || {
         layerId: addNewLayer(),
         layerType: LayerTypes.DATA,
-        title: 'Empty Heatmap chart',
         ...getInitialState(),
       }
     );
@@ -275,13 +277,25 @@ export const getHeatmapVisualization = ({
     };
   },
 
-  setDimension({ prevState, layerId, columnId, groupId, previousColumn }) {
+  setDimension({ prevState, layerId, columnId, groupId, previousColumn, frame }) {
     const update: Partial<HeatmapVisualizationState> = {};
     if (groupId === GROUP_ID.X) {
       update.xAccessor = columnId;
     }
     if (groupId === GROUP_ID.Y) {
       update.yAccessor = columnId;
+      const datasource = frame.datasourceLayers[layerId];
+      const operation = datasource?.getOperationForColumnId(columnId);
+      if (
+        operation &&
+        NUMERIC_DATA_TYPES.includes(operation.dataType) &&
+        !prevState.gridConfig.ySortPredicate
+      ) {
+        update.gridConfig = {
+          ...prevState.gridConfig,
+          ySortPredicate: 'desc',
+        };
+      }
     }
     if (groupId === GROUP_ID.CELL) {
       update.valueAccessor = columnId;
@@ -371,7 +385,7 @@ export const getHeatmapVisualization = ({
       {
         isVisible: state.legend.isVisible,
         position: state.legend.position,
-        legendSize: state.legend.legendSize,
+        legendSize: state.legend.legendSize ?? LENS_DEFAULT_LEGEND_SIZE,
         shouldTruncate: state.legend.shouldTruncate,
         maxLines: state.legend.maxLines,
       }

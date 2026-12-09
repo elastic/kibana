@@ -22,7 +22,7 @@ import userEvent from '@testing-library/user-event';
 import { getReportingHealth } from '../apis/get_reporting_health';
 import { useGetUserProfileQuery } from '../hooks/use_get_user_profile_query';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { updateScheduleReport } from '../apis/update_schedule_report';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { transformScheduledReport } from '../utils';
@@ -61,9 +61,16 @@ describe('EditScheduledReportFlyout', () => {
     onClose,
   };
 
+  const mockUiSettings = (settings: Record<string, string>) => {
+    mockedUseUiSetting.mockImplementation((key) => settings[key as string]);
+  };
+
   beforeAll(() => {
     moment.tz.setDefault('UTC');
-    mockedUseUiSetting.mockReturnValue('UTC');
+    mockUiSettings({
+      'dateFormat:tz': 'UTC',
+      dateFormat: 'MMM D, YYYY @ HH:mm:ss.SSS',
+    });
   });
 
   beforeEach(() => {

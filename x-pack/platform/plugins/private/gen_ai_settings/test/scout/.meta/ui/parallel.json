@@ -1,5 +1,8 @@
 {
-  "sha1": "03e069fcc73bffc266d059c218288270fe463d38",
+  "sha1": "d2e5b318d83f76e628516e1d8b128bdc4cbe84aa",
+  "testChannels": [
+    "ci-on-commit"
+  ],
   "tests": [
     {
       "id": "30ebe9a34bf659d-a632a3af2fa3cab",
@@ -14,8 +17,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/agent_mode_complete_flow.spec.ts",
-        "line": 33,
-        "column": 14
+        "line": 29,
+        "column": 33
       }
     },
     {
@@ -31,8 +34,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/agent_mode_complete_flow.spec.ts",
-        "line": 54,
-        "column": 14
+        "line": 46,
+        "column": 15
       }
     },
     {
@@ -50,8 +53,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/agent_nav_button.no_ab_privilege.spec.ts",
-        "line": 35,
-        "column": 14
+        "line": 34,
+        "column": 45
       }
     },
     {
@@ -67,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/ai_assistant_visibility.no_assistant_privilege.spec.ts",
-        "line": 41,
-        "column": 14
+        "line": 36,
+        "column": 33
       }
     },
     {
@@ -81,25 +84,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/ai_assistant_visibility.spec.ts",
-        "line": 27,
-        "column": 14
-      }
-    },
-    {
-      "id": "4efc85dbb40716c-9961aec1448fe75",
-      "title": "GenAI Settings - Confirmation Modal should cancel Agent selection without saving changes",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic",
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
-      ],
-      "location": {
-        "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/confirmation_modal.spec.ts",
-        "line": 35,
-        "column": 14
+        "line": 21,
+        "column": 7
       }
     },
     {
@@ -115,8 +101,24 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/documentation_section.spec.ts",
-        "line": 33,
-        "column": 14
+        "line": 29,
+        "column": 33
+      }
+    },
+    {
+      "id": "dd1570e686e88d3-0505d0e6fff5269",
+      "title": "GenAI Settings - Page Display on projects without the classic AI Assistant should display correct UI elements",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-vectordb",
+        "@cloud-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/page_display.agent_only.spec.ts",
+        "line": 19,
+        "column": 25
       }
     },
     {
@@ -134,8 +136,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/page_display.no_ab_privilege.spec.ts",
-        "line": 28,
-        "column": 14
+        "line": 26,
+        "column": 7
       }
     },
     {
@@ -153,27 +155,25 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/page_display.no_assistant_privilege.spec.ts",
-        "line": 35,
-        "column": 14
+        "line": 34,
+        "column": 45
       }
     },
     {
       "id": "4c939ca2b72e878-ee032ba495e2030",
       "title": "GenAI Settings - Page Display should display correct UI elements",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-security_complete",
         "@cloud-serverless-security_complete",
         "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete",
-        "@local-serverless-search",
-        "@cloud-serverless-search"
+        "@cloud-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/page_display.spec.ts",
-        "line": 29,
-        "column": 14
+        "line": 24,
+        "column": 25
       }
     },
     {
@@ -185,8 +185,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/selection_modal.no_ab_privilege.spec.ts",
-        "line": 28,
-        "column": 14
+        "line": 21,
+        "column": 25
       }
     },
     {
@@ -198,8 +198,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/selection_modal.no_assistant_privilege.spec.ts",
-        "line": 27,
-        "column": 14
+        "line": 20,
+        "column": 25
       }
     },
     {
@@ -212,8 +212,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/selection_modal.spec.ts",
-        "line": 29,
-        "column": 14
+        "line": 22,
+        "column": 25
       }
     },
     {
@@ -226,8 +226,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/solution_space.observability.spec.ts",
-        "line": 32,
-        "column": 14
+        "line": 24,
+        "column": 25
       }
     },
     {
@@ -240,8 +240,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/solution_space.observability.spec.ts",
-        "line": 58,
-        "column": 14
+        "line": 45,
+        "column": 9
       }
     },
     {
@@ -254,8 +254,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/solution_space.search.spec.ts",
-        "line": 32,
-        "column": 14
+        "line": 24,
+        "column": 25
       }
     },
     {
@@ -268,8 +268,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/solution_space.security.spec.ts",
-        "line": 32,
-        "column": 14
+        "line": 24,
+        "column": 25
       }
     },
     {
@@ -282,8 +282,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/gen_ai_settings/test/scout/ui/parallel_tests/solution_space.security.spec.ts",
-        "line": 58,
-        "column": 14
+        "line": 45,
+        "column": 9
       }
     }
   ]

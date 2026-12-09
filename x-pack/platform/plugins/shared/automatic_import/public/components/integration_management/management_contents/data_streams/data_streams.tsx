@@ -11,21 +11,22 @@ import {
   EuiHorizontalRule,
   EuiSpacer,
   EuiText,
-  EuiToolTip,
 } from '@elastic/eui';
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { useUIState } from '../../contexts';
 import { CreateDataStreamFlyout } from './create_data_stream_flyout';
 import * as i18n from './translations';
-import { useGetIntegrationById, isValidNameFormat, startsWithLetter } from '../../../../common';
-import { meetsMinLength } from '../../../../common/lib/helper_functions';
+import { useGetIntegrationById } from '../../../../common';
 import { DataStreamsTable } from './data_streams_table/data_steams_table';
 import { EditPipelineFlyout } from './edit_pipeline_flyout';
 import { useTelemetry } from '../../../telemetry_context';
 import { useIntegrationForm } from '../../forms/integration_form';
+import { INTEGRATION_DETAILS_REQUIRED_FIELDS } from '../../forms/constants';
 
-export const DataStreams = React.memo<{ integrationId?: string }>(() => {
+export const DataStreams = React.memo<{
+  onDataStreamReanalyzeSuccess?: () => void;
+}>(({ onDataStreamReanalyzeSuccess }) => {
   const {
     isCreateDataStreamFlyoutOpen,
     openCreateDataStreamFlyout,
@@ -37,32 +38,20 @@ export const DataStreams = React.memo<{ integrationId?: string }>(() => {
   const { integrationId } = useParams<{ integrationId?: string }>();
   const { integration } = useGetIntegrationById(integrationId);
   const { reportDataStreamFlyoutOpened } = useTelemetry();
-  const { formData } = useIntegrationForm();
+  const { form } = useIntegrationForm();
 
   const hasDataStreams = (integration?.dataStreams?.length ?? 0) > 0;
 
-  const isCreateIntegrationPage = !integrationId;
-
-  const canAddDataStream = useMemo(() => {
-    if (!isCreateIntegrationPage) {
-      return true;
+  const handleOpenCreateDataStreamFlyout = useCallback(async () => {
+    const { areFieldsValid } = await form.validateFields(INTEGRATION_DETAILS_REQUIRED_FIELDS);
+    if (!areFieldsValid) {
+      return;
     }
-    const title = formData?.title?.trim() ?? '';
-    return (
-      Boolean(title) &&
-      meetsMinLength(title) &&
-      Boolean(formData?.description?.trim()) &&
-      isValidNameFormat(title) &&
-      startsWithLetter(title)
-    );
-  }, [formData?.description, formData?.title, isCreateIntegrationPage]);
-
-  const handleOpenCreateDataStreamFlyout = useCallback(() => {
     openCreateDataStreamFlyout();
     reportDataStreamFlyoutOpened({
-      isFirstDataStream: !hasDataStreams,
+      integrationId,
     });
-  }, [hasDataStreams, reportDataStreamFlyoutOpened, openCreateDataStreamFlyout]);
+  }, [form, integrationId, reportDataStreamFlyoutOpened, openCreateDataStreamFlyout]);
 
   const renderAddDataStreamButton = useCallback(
     (layout: 'header' | 'zeroState') => {
@@ -71,25 +60,14 @@ export const DataStreams = React.memo<{ integrationId?: string }>(() => {
           iconType="plusCircle"
           onClick={handleOpenCreateDataStreamFlyout}
           data-test-subj="addDataStreamButton"
-          isDisabled={!canAddDataStream}
         >
           {i18n.ADD_DATA_STREAM_BUTTON}
         </EuiButton>
       );
 
-      if (canAddDataStream) {
-        return layout === 'zeroState' ? <EuiFlexItem grow={false}>{button}</EuiFlexItem> : button;
-      }
-
-      const wrapped = (
-        <EuiToolTip content={i18n.ADD_DATA_STREAM_DISABLED_TOOLTIP} position="top">
-          <span tabIndex={0}>{button}</span>
-        </EuiToolTip>
-      );
-
-      return layout === 'zeroState' ? <EuiFlexItem grow={false}>{wrapped}</EuiFlexItem> : wrapped;
+      return layout === 'zeroState' ? <EuiFlexItem grow={false}>{button}</EuiFlexItem> : button;
     },
-    [canAddDataStream, handleOpenCreateDataStreamFlyout]
+    [handleOpenCreateDataStreamFlyout]
   );
 
   return (
@@ -126,7 +104,11 @@ export const DataStreams = React.memo<{ integrationId?: string }>(() => {
       )}
 
       {hasDataStreams && integration?.dataStreams && integrationId && (
-        <DataStreamsTable integrationId={integrationId} items={integration.dataStreams} />
+        <DataStreamsTable
+          integrationId={integrationId}
+          items={integration.dataStreams}
+          onReanalyzeSuccess={onDataStreamReanalyzeSuccess}
+        />
       )}
 
       {isCreateDataStreamFlyoutOpen && (

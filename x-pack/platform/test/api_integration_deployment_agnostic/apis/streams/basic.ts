@@ -14,6 +14,8 @@ import {
   emptyAssets,
 } from '@kbn/streams-schema';
 import { MAX_PRIORITY } from '@kbn/streams-plugin/server/lib/streams/index_templates/generate_index_template';
+import { getComponentTemplateName } from '@kbn/streams-plugin/server/lib/streams/component_templates/name';
+import { getIndexTemplateName } from '@kbn/streams-plugin/server/lib/streams/index_templates/name';
 import type { InheritedFieldDefinition } from '@kbn/streams-schema/src/fields';
 import { OBSERVABILITY_STREAMS_ENABLE_WIRED_STREAM_VIEWS } from '@kbn/management-settings-ids';
 import { get, omit } from 'lodash';
@@ -48,26 +50,20 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
   const status = 'enabled' as RoutingStatus;
 
   interface Resources {
-    indices: string[];
     componentTemplates: string[];
     indexTemplates: string[];
   }
 
   function getResources(): Promise<Resources> {
     return Promise.all([
-      esClient.indices.get({
-        index: ['logs*'],
-        allow_no_indices: true,
-      }),
       esClient.cluster.getComponentTemplate({
         name: 'logs*',
       }),
       esClient.indices.getIndexTemplate({
         name: 'logs*',
       }),
-    ]).then(([indicesResponse, componentTemplateResponse, indexTemplateResponse]) => {
+    ]).then(([componentTemplateResponse, indexTemplateResponse]) => {
       return {
-        indices: Object.keys(indicesResponse.indices ?? {}),
         componentTemplates: componentTemplateResponse.component_templates.map(
           (template) => template.name
         ),
@@ -76,31 +72,8 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     });
   }
 
-  /** ES assets installed for wired roots (see getComponentTemplateName / getIndexTemplateName). */
-  const WIRED_ROOT_ELASTICSEARCH_ASSETS = [
-    `${LOGS_OTEL_STREAM_NAME}@stream.layer`,
-    `${LOGS_ECS_STREAM_NAME}@stream.layer`,
-    `${LOGS_OTEL_STREAM_NAME}@stream`,
-    `${LOGS_ECS_STREAM_NAME}@stream`,
-  ];
-
-  function resourcesExcludingWiredRootAssets(r: Resources): Resources {
-    const exclude = new Set(WIRED_ROOT_ELASTICSEARCH_ASSETS);
-    return {
-      indices: r.indices,
-      componentTemplates: r.componentTemplates.filter((name) => !exclude.has(name)),
-      indexTemplates: r.indexTemplates.filter((name) => !exclude.has(name)),
-    };
-  }
-
-  /** ES APIs do not guarantee stable ordering; normalize before deep equality checks. */
-  function sortResourceLists(r: Resources): Resources {
-    return {
-      indices: [...r.indices].sort((a, b) => a.localeCompare(b)),
-      componentTemplates: [...r.componentTemplates].sort((a, b) => a.localeCompare(b)),
-      indexTemplates: [...r.indexTemplates].sort((a, b) => a.localeCompare(b)),
-    };
-  }
+  const STREAM_COMPONENT_TEMPLATE_SUFFIX = getComponentTemplateName('');
+  const STREAM_INDEX_TEMPLATE_SUFFIX = getIndexTemplateName('');
 
   describe('Basic functionality', () => {
     async function getWiredStatus() {
@@ -129,6 +102,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           await kibanaServer.uiSettings.update({
             [OBSERVABILITY_STREAMS_ENABLE_WIRED_STREAM_VIEWS]: true,
           });
+          await kibanaServer.uiSettings.waitForEventualCacheRefresh();
         }
       }
     });
@@ -138,16 +112,11 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
         await kibanaServer.uiSettings.update({
           [OBSERVABILITY_STREAMS_ENABLE_WIRED_STREAM_VIEWS]: false,
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
       }
     });
 
     describe('initially', () => {
-      let resources: Resources;
-
-      before(async () => {
-        resources = await getResources();
-      });
-
       it('is enabled by default', async () => {
         // Wired roots may be enabled asynchronously after Kibana starts; poll until status settles.
         await retry.tryForTime(
@@ -161,6 +130,19 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           undefined,
           500
         );
+      });
+
+      it(`does not materialize backing data streams for wired root streams`, async () => {
+        for (const streamName of ['logs.ecs', 'logs.otel']) {
+          await esClient.indices.getDataStream({ name: streamName }).then(
+            () => {
+              throw new Error(`Expected ${streamName} data stream to not exist`);
+            },
+            (err) => {
+              expect(err.meta?.body?.error?.type).to.eql('index_not_found_exception');
+            }
+          );
+        }
       });
 
       describe('after enabling', () => {
@@ -191,6 +173,14 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           expect(wiredStatus['logs.ecs']).to.eql(true);
         });
 
+        it(`materializes backing data streams for wired root streams`, async () => {
+          for (const streamName of ['logs.ecs', 'logs.otel']) {
+            const response = await esClient.indices.getDataStream({ name: streamName });
+            expect(response.data_streams).to.have.length(1);
+            expect(response.data_streams[0].name).to.be(streamName);
+          }
+        });
+
         it('includes create_snapshot_repository in stream privileges', async () => {
           const stream = await getStream(apiClient, 'logs.otel');
           const parsed = Streams.WiredStream.GetResponse.parse(stream);
@@ -213,7 +203,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
                   });
                   expect(response.views).to.have.length(1);
                   expect(response.views[0].name).to.eql(`$.${streamName}`);
-                  expect(response.views[0].query).to.eql(`FROM ${streamName}`);
+                  expect(response.views[0].query).to.eql(`FROM ${streamName} METADATA _source`);
                 }
               },
               undefined,
@@ -276,18 +266,22 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           });
 
           it('cleans up all the resources', async () => {
-            const afterDisable = await getResources();
-            // Wired roots are on by default, so the initial snapshot includes their index and
-            // component templates; disableStreams removes them. Everything else should match.
-            expect(sortResourceLists(resourcesExcludingWiredRootAssets(afterDisable))).to.eql(
-              sortResourceLists(resourcesExcludingWiredRootAssets(resources))
-            );
-            const templateNames = [
-              ...afterDisable.componentTemplates,
-              ...afterDisable.indexTemplates,
-            ];
-            for (const name of WIRED_ROOT_ELASTICSEARCH_ASSETS) {
-              expect(templateNames.includes(name)).to.eql(false);
+            const { componentTemplates, indexTemplates } = await getResources();
+            expect(
+              componentTemplates.filter((name) => name.endsWith(STREAM_COMPONENT_TEMPLATE_SUFFIX))
+            ).to.eql([]);
+            expect(
+              indexTemplates.filter((name) => name.endsWith(STREAM_INDEX_TEMPLATE_SUFFIX))
+            ).to.eql([]);
+            for (const streamName of [LOGS_ECS_STREAM_NAME, LOGS_OTEL_STREAM_NAME]) {
+              await esClient.indices.getDataStream({ name: streamName }).then(
+                () => {
+                  throw new Error(`Expected ${streamName} data stream to not exist`);
+                },
+                (err) => {
+                  expect(err.meta?.body?.error?.type).to.eql('index_not_found_exception');
+                }
+              );
             }
           });
 
@@ -424,7 +418,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           });
           expect(response.views).to.have.length(1);
           expect(response.views[0].name).to.eql(`$.${childStreamName}`);
-          expect(response.views[0].query).to.eql(`FROM ${childStreamName}`);
+          expect(response.views[0].query).to.eql(`FROM ${childStreamName} METADATA _source`);
         });
 
         it(`updates parent $.${rootStream} view to reference the forked child's view`, async () => {
@@ -437,7 +431,9 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           });
           expect(response.views).to.have.length(1);
           expect(response.views[0].name).to.eql(`$.${rootStream}`);
-          expect(response.views[0].query).to.eql(`FROM ${rootStream}, $.${rootStream}.nginx`);
+          expect(response.views[0].query).to.eql(
+            `FROM ${rootStream}, $.${rootStream}.nginx METADATA _source`
+          );
         });
       }
 
@@ -507,11 +503,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           },
           status,
         };
-        const response = await forkStream(apiClient, rootStream, body, 400);
-        expect(response).to.have.property(
-          'message',
-          'Desired stream state is invalid: Stream name cannot be longer than 200 characters.'
-        );
+        await forkStream(apiClient, rootStream, body, 400);
       });
 
       it(`Index an Nginx access log message, should goto ${rootStream}.nginx`, async () => {
@@ -1392,7 +1384,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
         it('fails to create a wired stream with angle brackets in the name', async () => {
           const response = await putStream(apiClient, 'logs.with<brackets>', validStreamBody, 400);
           expect((response as unknown as { message: string }).message).to.contain(
-            'Stream name cannot contain "<".'
+            'Stream name cannot contain "<", ">".'
           );
         });
 

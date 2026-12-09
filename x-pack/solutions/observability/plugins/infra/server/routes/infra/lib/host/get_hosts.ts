@@ -7,6 +7,7 @@
 
 import type { TimeRangeMetadata } from '@kbn/apm-data-access-plugin/common';
 import type { GetInfraMetricsResponsePayload } from '../../../../../common/http_api/infra';
+import { DEFAULT_SCHEMA } from '../../../../../common/constants';
 import { getFilteredHostNames } from './get_filtered_hosts';
 import type { GetHostParameters } from '../types';
 import { getAllHosts } from './get_all_hosts';
@@ -80,10 +81,13 @@ export const getHosts = async ({
     })
   );
 
-  const alertsByHostName = alertsCountResponse.reduce((acc, { name, alertsCount }) => {
-    acc[name] = { alertsCount };
-    return acc;
-  }, {} as Record<string, { alertsCount: number }>);
+  const alertsByHostName = alertsCountResponse.reduce(
+    (acc, { name, alertsCount }) => {
+      acc[name] = { alertsCount };
+      return acc;
+    },
+    {} as Record<string, { alertsCount: number }>
+  );
 
   const hosts = filteredHostMetrics.map((host) => {
     const { alertsCount } = alertsByHostName[host.name] ?? {};
@@ -107,7 +111,7 @@ const getHostNames = async ({
   to,
   limit,
   query,
-  schema = 'ecs',
+  schema = DEFAULT_SCHEMA,
 }: Pick<
   GetHostParameters,
   'apmDataAccessServices' | 'infraMetricsClient' | 'from' | 'to' | 'limit' | 'query' | 'schema'

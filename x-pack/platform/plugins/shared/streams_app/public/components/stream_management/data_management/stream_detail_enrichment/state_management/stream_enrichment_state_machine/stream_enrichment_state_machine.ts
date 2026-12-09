@@ -13,8 +13,12 @@ import {
   addDeterministicCustomIdentifiers,
   addDeterministicCustomIdentifiersFromIngestProcessing,
   checkAdditiveChanges,
+  conditionToESQL,
+  convertUIStepsToDSL,
+  isConditionBlock,
   validateStreamlang,
   validateStreamlangModeCompatibility,
+  type StreamlangDSLWithUpdatedAt,
 } from '@kbn/streamlang';
 import { sanitiseForEditing } from '@kbn/streamlang-yaml-editor/src/utils/sanitise_for_editing';
 import {
@@ -22,6 +26,7 @@ import {
   streamlangDSLSchemaStrict,
   type StreamlangDSL,
 } from '@kbn/streamlang/types/streamlang';
+import { isEqual } from 'lodash';
 import type {
   EnrichmentDataSource,
   EnrichmentUrlState,
@@ -43,6 +48,7 @@ import {
   createDataSourceMachineImplementations,
   dataSourceMachine,
 } from '../data_source_state_machine';
+import { findConditionById } from '../data_source_state_machine/fetch_more_actor';
 import { interactiveModeMachine } from '../interactive_mode_machine';
 import { createInteractiveModeMachineImplementations } from '../interactive_mode_machine/interactive_mode_machine';
 import {
@@ -143,7 +149,7 @@ export const streamEnrichmentMachine = setup({
     // When the definition is refreshed (outside of the machine), this resets state back to match it.
     resetStateFromDefinition: assign(({ context }) => {
       const dslWithIdentifiers = addDeterministicCustomIdentifiersFromIngestProcessing(
-        context.definition.stream.ingest.processing
+        getStreamlangProcessing(context.definition.stream.ingest.processing)
       );
       return {
         previousStreamlangDSL: dslWithIdentifiers,
@@ -280,6 +286,8 @@ export const streamEnrichmentMachine = setup({
     sendResetToSimulator: sendTo('simulator', { type: 'simulation.reset' }),
     sendResetEventToSimulator: sendTo('simulator', { type: 'simulation.reset' }),
 
+    fetchMoreSamples: getPlaceholderFor(createFetchMoreSamplesAction),
+
     filterByCondition: ({ context }, params: { conditionId: string }) => {
       context.interactiveModeRef?.send({
         type: 'step.filterByCondition',
@@ -334,10 +342,10 @@ export const streamEnrichmentMachine = setup({
     return {
       definition: input.definition,
       previousStreamlangDSL: addDeterministicCustomIdentifiersFromIngestProcessing(
-        input.definition.stream.ingest.processing
+        getStreamlangProcessing(input.definition.stream.ingest.processing)
       ),
       nextStreamlangDSL: addDeterministicCustomIdentifiersFromIngestProcessing(
-        input.definition.stream.ingest.processing
+        getStreamlangProcessing(input.definition.stream.ingest.processing)
       ),
       hasChanges: false,
       schemaErrors: [], // Schema errors from Zod parsing
@@ -355,7 +363,7 @@ export const streamEnrichmentMachine = setup({
         input: {
           steps: [],
           streamName: input.definition.stream.name,
-          streamType: streamType === 'query' ? 'unknown' : streamType,
+          streamType,
         },
       }),
     };
@@ -478,6 +486,9 @@ export const streamEnrichmentMachine = setup({
               on: {
                 'simulation.refresh': {
                   actions: [{ type: 'refreshDataSources' }],
+                },
+                'simulation.fetchMore': {
+                  actions: [{ type: 'fetchMoreSamples' }],
                 },
               },
               states: {
@@ -681,6 +692,7 @@ export const createStreamEnrichmentMachineImplementations = ({
         toasts: core.notifications.toasts,
         telemetryClient,
         streamsRepositoryClient,
+        uiSettings: core.uiSettings,
       })
     ),
     simulationMachine: simulationMachine.provide(
@@ -694,6 +706,7 @@ export const createStreamEnrichmentMachineImplementations = ({
   actions: {
     refreshDefinition,
     syncUrlState: createUrlSyncAction({ urlStateStorageContainer }),
+    fetchMoreSamples: createFetchMoreSamplesAction(),
     notifyUpsertStreamSuccess: createUpsertStreamSuccessNofitier({
       toasts: core.notifications.toasts,
     }),
@@ -703,6 +716,39 @@ export const createStreamEnrichmentMachineImplementations = ({
   },
 });
 
+function createFetchMoreSamplesAction() {
+  return ({ context }: { context: StreamEnrichmentContextType }) => {
+    const selectedConditionId = context.simulatorRef.getSnapshot().context.selectedConditionId;
+    if (!selectedConditionId) return;
+
+    const steps = context.simulatorRef.getSnapshot().context.steps;
+    const condition = findConditionById(steps, selectedConditionId);
+    if (!condition) return;
+
+    const activeDataSourceRef = getActiveDataSourceRef(context.dataSourcesRefs);
+    if (!activeDataSourceRef) return;
+
+    const conditionIndex = steps.findIndex(
+      (s) => isConditionBlock(s) && s.customIdentifier === selectedConditionId
+    );
+    const stepsBeforeCondition = conditionIndex > 0 ? steps.slice(0, conditionIndex) : [];
+    const processingSteps = convertUIStepsToDSL(stepsBeforeCondition);
+    const conditionEsql = conditionToESQL(condition);
+
+    activeDataSourceRef.send({
+      type: 'dataSource.fetchMore',
+      conditionEsql,
+      processingSteps,
+    });
+  };
+}
+
+const getStreamlangProcessing = (
+  processing: StreamEnrichmentContextType['definition']['stream']['ingest']['processing']
+): StreamlangDSLWithUpdatedAt => {
+  return 'steps' in processing ? processing : { steps: [], updated_at: processing.updated_at };
+};
+
 const hasChanges = (nextStreamlangDSL: StreamlangDSL, previousStreamlangDSL: StreamlangDSL) => {
   const isValidSchema = isStreamlangDSLSchema(nextStreamlangDSL);
 
@@ -711,9 +757,9 @@ const hasChanges = (nextStreamlangDSL: StreamlangDSL, previousStreamlangDSL: Str
   if (!isValidSchema) {
     return true;
   } else {
-    return (
-      JSON.stringify(sanitiseForEditing(nextStreamlangDSL)) !==
-      JSON.stringify(sanitiseForEditing(previousStreamlangDSL))
+    return !isEqual(
+      sanitiseForEditing(nextStreamlangDSL),
+      sanitiseForEditing(previousStreamlangDSL)
     );
   }
 };

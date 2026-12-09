@@ -8,15 +8,26 @@
 export * from './models';
 export * from './rest_spec';
 
+import type { CloudProvider } from './models/cloud_connector';
 import type {
   PreconfiguredAgentPolicy,
   PreconfiguredPackage,
   PreconfiguredOutput,
+  PreconfiguredDownloadSource,
 } from './models/preconfiguration';
+
+/**
+ * How the post-install ES asset verification behaves:
+ * - enforce: fail the install when assets go missing during it
+ * - warn: only log missing assets
+ * - off: skip the verification
+ */
+export type AssetVerificationMode = 'enforce' | 'warn' | 'off';
 
 export interface FleetConfigType {
   enabled: boolean;
   isAirGapped?: boolean;
+  productVersionsApiTimeoutMs?: number;
   registryUrl?: string;
   registryProxyUrl?: string;
   agents: {
@@ -35,6 +46,7 @@ export interface FleetConfigType {
     isDefault?: boolean;
     api?: {
       url?: string;
+      rumUrl?: string;
       tls?: {
         certificate?: string;
         key?: string;
@@ -48,6 +60,19 @@ export interface FleetConfigType {
     customIntegrations?: {
       enabled?: boolean;
     };
+    managedBulk?: {
+      enabled: boolean;
+    };
+  };
+  iacProvisioner?: {
+    api?: {
+      url?: string;
+      tls?: {
+        certificate?: string;
+        key?: string;
+        ca?: string;
+      };
+    };
   };
   spaceSettings?: Array<{
     space_id: string;
@@ -56,6 +81,7 @@ export interface FleetConfigType {
   agentPolicies?: PreconfiguredAgentPolicy[];
   packages?: PreconfiguredPackage[];
   outputs?: PreconfiguredOutput[];
+  binaryDownloadSource?: PreconfiguredDownloadSource[];
   agentIdVerificationEnabled?: boolean;
   eventIngestedEnabled?: boolean;
   enableExperimental?: string[];
@@ -73,12 +99,15 @@ export interface FleetConfigType {
     maxConcurrentPackageOperations?: number;
     packageUpgradeBatchSize?: number;
   };
+  packageInstallation?: {
+    maxConcurrentDatastreamOperations?: number;
+  };
   developer?: {
-    maxAgentPoliciesWithInactivityTimeout?: number;
     disableRegistryVersionCheck?: boolean;
     bundledPackageLocation?: string;
     testSecretsIndex?: string;
     disableBundledPackagesCache?: boolean;
+    provisioningCallbackVerifierUrls?: Partial<Record<CloudProvider, string>>;
   };
   internal?: {
     useMeteringApi?: boolean;
@@ -87,6 +116,8 @@ export interface FleetConfigType {
     onlyAllowAgentUpgradeToKnownVersions: boolean;
     activeAgentsSoftLimit?: number;
     retrySetupOnBoot: boolean;
+    skipUploadPackageValidation?: boolean;
+    assetVerification?: AssetVerificationMode;
     registry: {
       kibanaVersionCheckEnabled: boolean;
       capabilities: string[];
@@ -125,9 +156,11 @@ export interface FleetConfigType {
   };
   versionSpecificPolicyAssignment?: {
     taskInterval?: string;
+    orphanSweepIntervalMs?: number;
   };
   unenrollInactiveAgents?: {
     taskInterval?: string;
+    gracePeriodMs?: number;
   };
 }
 

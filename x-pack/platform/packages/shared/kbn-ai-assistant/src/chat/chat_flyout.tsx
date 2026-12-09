@@ -109,21 +109,23 @@ export function ChatFlyout({
   `;
 
   const sidebarClass = css`
-    max-width: ${conversationsExpanded
-      ? CONVERSATIONS_SIDEBAR_WIDTH
-      : CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED}px;
-    min-width: ${conversationsExpanded
-      ? CONVERSATIONS_SIDEBAR_WIDTH
-      : CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED}px;
+    max-width: ${
+      conversationsExpanded ? CONVERSATIONS_SIDEBAR_WIDTH : CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED
+    }px;
+    min-width: ${
+      conversationsExpanded ? CONVERSATIONS_SIDEBAR_WIDTH : CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED
+    }px;
     border-right: solid 1px ${euiTheme.border.color};
   `;
 
   const expandButtonContainerClassName = css`
     position: absolute;
     margin-top: 16px;
-    margin-left: ${conversationsExpanded
-      ? CONVERSATIONS_SIDEBAR_WIDTH - CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED
-      : 5}px;
+    margin-left: ${
+      conversationsExpanded
+        ? CONVERSATIONS_SIDEBAR_WIDTH - CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED
+        : 5
+    }px;
     z-index: 1;
   `;
 
@@ -147,9 +149,11 @@ export function ChatFlyout({
   const newChatButtonClassName = css`
     position: absolute;
     bottom: 30px;
-    margin-left: ${conversationsExpanded
-      ? CONVERSATIONS_SIDEBAR_WIDTH - CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED
-      : 5}px;
+    margin-left: ${
+      conversationsExpanded
+        ? CONVERSATIONS_SIDEBAR_WIDTH - CONVERSATIONS_SIDEBAR_WIDTH_COLLAPSED
+        : 5
+    }px;
     z-index: 1;
   `;
 
@@ -208,6 +212,10 @@ export function ChatFlyout({
           {!hideConversationList ? (
             <EuiFlexItem className={breakpoint === 'xs' ? hideClassName : sidebarClass}>
               <EuiPopover
+                aria-label={i18n.translate(
+                  'xpack.aiAssistant.chatFlyout.conversationListPopoverAriaLabel',
+                  { defaultMessage: 'Conversation list' }
+                )}
                 anchorPosition="downLeft"
                 className={expandButtonContainerClassName}
                 button={
@@ -255,6 +263,10 @@ export function ChatFlyout({
                 />
               ) : (
                 <EuiPopover
+                  aria-label={i18n.translate(
+                    'xpack.aiAssistant.chatFlyout.newConversationPopoverAriaLabel',
+                    { defaultMessage: 'New conversation' }
+                  )}
                   anchorPosition="downLeft"
                   button={
                     <EuiToolTip

@@ -12,7 +12,7 @@ import type { CoreSetup, Plugin } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { DocViewsRegistry, registerDocViewerAnalyticsEvents } from '@kbn/unified-doc-viewer';
 import { EuiDelayRender, EuiSkeletonText } from '@elastic/eui';
-import { createGetterSetter, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter, Storage } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
@@ -20,6 +20,7 @@ import { dynamic } from '@kbn/shared-ux-utility';
 import type { FieldsMetadataPublicStart } from '@kbn/fields-metadata-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { DiscoverSharedPublicStart } from '@kbn/discover-shared-plugin/public';
+import type { ApmSharedPluginStart } from '@kbn/apm-shared/public';
 import type { UnifiedDocViewerServices } from './types';
 
 export const [getUnifiedDocViewerServices, setUnifiedDocViewerServices] =
@@ -48,11 +49,15 @@ export interface UnifiedDocViewerStartDeps {
   fieldsMetadata: FieldsMetadataPublicStart;
   share: SharePluginStart;
   discoverShared: DiscoverSharedPublicStart;
+  apmShared: ApmSharedPluginStart;
 }
 
-export class UnifiedDocViewerPublicPlugin
-  implements Plugin<UnifiedDocViewerSetup, UnifiedDocViewerStart, {}, UnifiedDocViewerStartDeps>
-{
+export class UnifiedDocViewerPublicPlugin implements Plugin<
+  UnifiedDocViewerSetup,
+  UnifiedDocViewerStart,
+  {},
+  UnifiedDocViewerStartDeps
+> {
   private docViewsRegistry = new DocViewsRegistry();
 
   public setup(core: CoreSetup<UnifiedDocViewerStartDeps, UnifiedDocViewerStart>) {
@@ -112,11 +117,12 @@ export class UnifiedDocViewerPublicPlugin
       uiSettings,
       notifications: { toasts },
     } = core;
-    const { data, fieldFormats, fieldsMetadata, share, discoverShared } = deps;
+    const { data, fieldFormats, fieldsMetadata, share, discoverShared, apmShared } = deps;
     const storage = new Storage(localStorage);
     const unifiedDocViewer = {
       registry: this.docViewsRegistry,
     };
+
     const services = {
       analytics,
       data,
@@ -129,6 +135,7 @@ export class UnifiedDocViewerPublicPlugin
       share,
       core,
       discoverShared,
+      apmShared,
     };
     setUnifiedDocViewerServices(services);
     return unifiedDocViewer;

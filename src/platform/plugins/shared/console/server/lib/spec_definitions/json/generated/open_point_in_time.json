@@ -12,6 +12,7 @@
       "ignore_unavailable": "__flag__",
       "preference": "",
       "routing": [],
+      "_slice": [],
       "expand_wildcards": [
         "all",
         "open",
@@ -23,6 +24,11 @@
       "max_concurrent_shard_requests": [
         "5"
       ]
+    },
+    "data_autocomplete_rules": {
+      "index_filter": {
+        "__scope_link": "GLOBAL.query"
+      }
     },
     "methods": [
       "POST"

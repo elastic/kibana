@@ -1,0 +1,309 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { EventTypeOpts, RootSchema } from '@kbn/core/server';
+
+const TELEMETRY_PREFIX = 'context_engine';
+
+export const CONTEXT_ENGINE_EVENT_TYPES = {
+  KiCreate: `${TELEMETRY_PREFIX}_ki_create`,
+  KiUpdate: `${TELEMETRY_PREFIX}_ki_update`,
+  KiDelete: `${TELEMETRY_PREFIX}_ki_delete`,
+  KiRestore: `${TELEMETRY_PREFIX}_ki_restore`,
+  KiVerification: `${TELEMETRY_PREFIX}_ki_verification`,
+  Remember: `${TELEMETRY_PREFIX}_remember`,
+  SaveEvent: `${TELEMETRY_PREFIX}_save_event`,
+  Forget: `${TELEMETRY_PREFIX}_forget`,
+} as const;
+
+export type ContextEngineOutcome = 'success' | 'failure' | 'aborted';
+
+export interface ReportKiWriteEventParams {
+  ai_index_id: string;
+  managed?: boolean;
+  outcome: ContextEngineOutcome;
+  error_type?: string;
+}
+
+const kiWriteEventSchema: RootSchema<ReportKiWriteEventParams> = {
+  ai_index_id: {
+    type: 'keyword',
+    _meta: {
+      description: 'The id of the AI index the KI write targets.',
+      optional: false,
+    },
+  },
+  managed: {
+    type: 'boolean',
+    _meta: {
+      description:
+        'Whether the AI index is managed (registered from code). Absent when unknown, e.g. on most failures.',
+      optional: true,
+    },
+  },
+  outcome: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'The write outcome: "success", "failure", or "aborted" when the run was cancelled.',
+      optional: false,
+    },
+  },
+  error_type: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Error type on failure: the error class name or workflow ExecutionError type; "unknown" otherwise.',
+      optional: true,
+    },
+  },
+};
+
+const KI_CREATE_EVENT: EventTypeOpts<ReportKiWriteEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.KiCreate,
+  schema: kiWriteEventSchema,
+};
+
+const KI_UPDATE_EVENT: EventTypeOpts<ReportKiWriteEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.KiUpdate,
+  schema: kiWriteEventSchema,
+};
+
+const KI_DELETE_EVENT: EventTypeOpts<ReportKiWriteEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.KiDelete,
+  schema: kiWriteEventSchema,
+};
+
+const KI_RESTORE_EVENT: EventTypeOpts<ReportKiWriteEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.KiRestore,
+  schema: kiWriteEventSchema,
+};
+
+export interface ReportKiVerificationEventParams {
+  outcome: ContextEngineOutcome;
+  passed?: boolean;
+  verifiers_run?: number;
+  failed_verifier_ids?: string[];
+  failed_workflow_verifier_count?: number;
+  workflow_id?: string;
+  ai_index_id?: string;
+  error_type?: string;
+}
+
+const kiVerificationEventSchema: RootSchema<ReportKiVerificationEventParams> = {
+  outcome: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'The run outcome: "success", "failure", or "aborted" when the run was cancelled.',
+      optional: false,
+    },
+  },
+  passed: {
+    type: 'boolean',
+    _meta: {
+      description: 'Whether every applicable verifier passed. Present when the run completed.',
+      optional: true,
+    },
+  },
+  verifiers_run: {
+    type: 'long',
+    _meta: {
+      description:
+        'Number of verifiers that ran; 0 means the KI had nothing to verify. Present when the run completed.',
+      optional: true,
+    },
+  },
+  error_type: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Error type on failure: the error class name or workflow ExecutionError type; "unknown" otherwise.',
+      optional: true,
+    },
+  },
+  failed_verifier_ids: {
+    type: 'array',
+    items: {
+      type: 'keyword',
+      _meta: {
+        description: 'Verifier id: built-in ids verbatim; custom verifiers as "workflow:<id>".',
+      },
+    },
+    _meta: {
+      description:
+        'Distinct failing verifier ids. Present only when a completed run failed verification.',
+      optional: true,
+    },
+  },
+  failed_workflow_verifier_count: {
+    type: 'long',
+    _meta: {
+      description:
+        'Number of custom verifier workflows that failed. Present when at least one failed.',
+      optional: true,
+    },
+  },
+  workflow_id: {
+    type: 'keyword',
+    _meta: {
+      description: 'The id of the workflow that ran this verification.',
+      optional: true,
+    },
+  },
+  ai_index_id: {
+    type: 'keyword',
+    _meta: {
+      description: 'The AI index the KI belongs to, when provided by the caller.',
+      optional: true,
+    },
+  },
+};
+
+const KI_VERIFICATION_EVENT: EventTypeOpts<ReportKiVerificationEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.KiVerification,
+  schema: kiVerificationEventSchema,
+};
+
+export type MemoryCallOutcome = Exclude<ContextEngineOutcome, 'aborted'>;
+
+interface MemoryCallEventParams {
+  outcome: MemoryCallOutcome;
+  total_ms: number;
+  error_type?: string;
+}
+
+const memoryCallEventSchema: RootSchema<MemoryCallEventParams> = {
+  outcome: {
+    type: 'keyword',
+    _meta: {
+      description: 'The call outcome: "success" or "failure".',
+      optional: false,
+    },
+  },
+  total_ms: {
+    type: 'long',
+    _meta: {
+      description: 'Milliseconds from the start of the call until its outcome was known.',
+      optional: false,
+    },
+  },
+  error_type: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Error type on failure: the error name, e.g. "Forbidden" or "ResponseError"; "unknown" otherwise.',
+      optional: true,
+    },
+  },
+};
+
+export type RememberOperation = 'create' | 'revise';
+
+export interface ReportRememberEventParams extends MemoryCallEventParams {
+  operation: RememberOperation;
+}
+
+const rememberEventSchema: RootSchema<ReportRememberEventParams> = {
+  ...memoryCallEventSchema,
+  operation: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'What the call attempted: "create" for a new memory, "revise" for an existing one.',
+      optional: false,
+    },
+  },
+};
+
+const REMEMBER_EVENT: EventTypeOpts<ReportRememberEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.Remember,
+  schema: rememberEventSchema,
+};
+
+export interface ReportSaveEventParams extends MemoryCallEventParams {
+  events_saved?: number;
+  events_failed?: number;
+}
+
+const saveEventSchema: RootSchema<ReportSaveEventParams> = {
+  ...memoryCallEventSchema,
+  events_saved: {
+    type: 'long',
+    _meta: {
+      description: 'Number of session events stored. Present on success.',
+      optional: true,
+    },
+  },
+  events_failed: {
+    type: 'long',
+    _meta: {
+      description: 'Number of session events Elasticsearch rejected. Present on success.',
+      optional: true,
+    },
+  },
+};
+
+const SAVE_EVENT_EVENT: EventTypeOpts<ReportSaveEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.SaveEvent,
+  schema: saveEventSchema,
+};
+
+export interface ReportForgetEventParams extends MemoryCallEventParams {
+  memories_forgotten?: number;
+  memories_already_forgotten?: number;
+  memories_not_found?: number;
+  memories_failed?: number;
+}
+
+const forgetEventSchema: RootSchema<ReportForgetEventParams> = {
+  ...memoryCallEventSchema,
+  memories_forgotten: {
+    type: 'long',
+    _meta: {
+      description: 'Number of memories a tombstone was written for. Present on success.',
+      optional: true,
+    },
+  },
+  memories_already_forgotten: {
+    type: 'long',
+    _meta: {
+      description: 'Number of requested memories that were already forgotten. Present on success.',
+      optional: true,
+    },
+  },
+  memories_not_found: {
+    type: 'long',
+    _meta: {
+      description: 'Number of requested memories that were not found. Present on success.',
+      optional: true,
+    },
+  },
+  memories_failed: {
+    type: 'long',
+    _meta: {
+      description: 'Number of memories whose tombstone Elasticsearch rejected. Present on success.',
+      optional: true,
+    },
+  },
+};
+
+const FORGET_EVENT: EventTypeOpts<ReportForgetEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.Forget,
+  schema: forgetEventSchema,
+};
+
+export const contextEngineServerEbtEvents: Array<EventTypeOpts<Record<string, unknown>>> = [
+  KI_CREATE_EVENT,
+  KI_UPDATE_EVENT,
+  KI_DELETE_EVENT,
+  KI_RESTORE_EVENT,
+  KI_VERIFICATION_EVENT,
+  REMEMBER_EVENT,
+  SAVE_EVENT_EVENT,
+  FORGET_EVENT,
+];

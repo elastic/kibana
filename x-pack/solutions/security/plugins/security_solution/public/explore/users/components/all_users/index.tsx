@@ -6,7 +6,8 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { useDispatch } from 'react-redux';
+import type { SyntheticEvent } from 'react';
+import { useDispatch } from 'react-redux-v7';
 
 import { EuiLink, EuiText } from '@elastic/eui';
 import { SECURITY_CELL_ACTIONS_DEFAULT } from '@kbn/ui-actions-plugin/common/trigger_ids';
@@ -42,6 +43,8 @@ import { VIEW_USERS_BY_SEVERITY } from '../../../../entity_analytics/components/
 import { SecurityPageName } from '../../../../app/types';
 import { UsersTableType } from '../../store/model';
 import { useNavigateTo } from '../../../../common/lib/kibana';
+import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 
 const tableType = usersModel.UsersTableType.allUsers;
 
@@ -63,7 +66,7 @@ export type UsersTableColumns = [
   Columns<User['lastSeen']>,
   Columns<User['domain']>,
   Columns<RiskSeverity>?,
-  Columns<CriticalityLevelWithUnassigned>?
+  Columns<CriticalityLevelWithUnassigned>?,
 ];
 
 const rowItems: ItemsPerRow[] = [
@@ -79,7 +82,8 @@ const rowItems: ItemsPerRow[] = [
 
 const getUsersColumns = (
   showRiskColumn: boolean,
-  dispatchSeverityUpdate: (s: RiskSeverity) => void
+  dispatchSeverityUpdate: (s: RiskSeverity) => void,
+  openUserFlyout: (userName: string, entityId: string) => void
 ): UsersTableColumns => {
   const columns: UsersTableColumns = [
     {
@@ -88,8 +92,16 @@ const getUsersColumns = (
       truncateText: false,
       sortable: true,
       mobileOptions: { show: true },
-      render: (name, user: User) =>
-        name != null && name.length > 0 ? (
+      render: (name, user: User) => {
+        if (name == null || name.length === 0) return getOrEmptyTagFromValue(name);
+        const { entityId } = user;
+        const onClick = entityId
+          ? (e: SyntheticEvent) => {
+              e.preventDefault();
+              openUserFlyout(name, entityId);
+            }
+          : undefined;
+        return (
           <SecurityCellActions
             mode={CellActionsMode.HOVER_DOWN}
             visibleCellActions={5}
@@ -104,11 +116,11 @@ const getUsersColumns = (
               userName={name}
               entityId={user.entityId}
               identityFields={user.identityFields}
+              onClick={onClick}
             />
           </SecurityCellActions>
-        ) : (
-          getOrEmptyTagFromValue(name)
-        ),
+        );
+      },
     },
     {
       field: 'lastSeen',
@@ -197,6 +209,20 @@ const UsersTableComponent: React.FC<UsersTableProps> = ({
   const { activePage, limit } = useDeepEqualSelector((state) => getUsersSelector(state));
   const isPlatinumOrTrialLicense = useMlCapabilities().isPlatinumOrTrialLicense;
   const { navigateTo } = useNavigateTo();
+  const { openUserFlyout } = useFlyoutApi();
+
+  const openUserDetails = useCallback(
+    (userName: string, entityId: string) => {
+      openUserFlyout({
+        userName,
+        entityId,
+        contextID: tableType,
+        scopeId: tableType,
+        origin: FLYOUT_ORIGIN.USERS_TABLE,
+      });
+    },
+    [openUserFlyout]
+  );
 
   const updateLimitPagination = useCallback<SiemTables['updateLimitPagination']>(
     (newLimit) => {
@@ -257,8 +283,8 @@ const UsersTableComponent: React.FC<UsersTableProps> = ({
   );
 
   const columns = useMemo(
-    () => getUsersColumns(isPlatinumOrTrialLicense, dispatchSeverityUpdate),
-    [isPlatinumOrTrialLicense, dispatchSeverityUpdate]
+    () => getUsersColumns(isPlatinumOrTrialLicense, dispatchSeverityUpdate, openUserDetails),
+    [isPlatinumOrTrialLicense, dispatchSeverityUpdate, openUserDetails]
   );
 
   return (

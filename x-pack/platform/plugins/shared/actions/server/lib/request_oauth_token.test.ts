@@ -31,14 +31,78 @@ describe('requestOAuthToken', () => {
     createAxiosInstanceMock.mockReturnValue(axiosInstanceMock);
   });
 
+  test.each(['bearer', 'BEARER', 'Bearer'])(
+    'preserves token type %s when no override is supplied',
+    async (tokenType) => {
+      axiosInstanceMock.mockResolvedValueOnce({
+        status: 200,
+        data: { access_token: 'token', token_type: tokenType },
+      });
+      await expect(
+        requestOAuthToken(
+          'https://test',
+          'client_credentials',
+          actionsConfigMock.create(),
+          mockLogger,
+          {}
+        )
+      ).resolves.toMatchObject({ tokenType, accessToken: 'token' });
+    }
+  );
+
+  test.each(['client_credentials', 'authorization_code', 'refresh_token'])(
+    'does not follow a redirect from the token endpoint for the %s grant',
+    async (grantType) => {
+      axiosInstanceMock.mockResolvedValueOnce({
+        status: 307,
+        headers: { location: 'https://other.example.com/token' },
+        data: '',
+      });
+
+      await expect(
+        requestOAuthToken('https://test/token', grantType, actionsConfigMock.create(), mockLogger, {
+          clientId: 'id',
+          clientSecret: 'secret',
+        })
+      ).rejects.toThrow(
+        'OAuth token endpoint returned a redirect (HTTP 307). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.'
+      );
+      expect(axiosInstanceMock).toHaveBeenCalledWith(
+        'https://test/token',
+        expect.objectContaining({ maxRedirects: 0 })
+      );
+    }
+  );
+
+  test('keeps credentials in the token URL out of the redirect error and log', async () => {
+    axiosInstanceMock.mockResolvedValueOnce({ status: 302, headers: {}, data: '' });
+    const tokenUrl = 'https://user:pass@test/token?client_secret=confidential';
+
+    const result = requestOAuthToken(
+      tokenUrl,
+      'client_credentials',
+      actionsConfigMock.create(),
+      mockLogger,
+      { clientId: 'id', clientSecret: 'secret' }
+    );
+
+    await expect(result).rejects.toThrow(
+      'OAuth token endpoint returned a redirect (HTTP 302). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.'
+    );
+    const [logged] = mockLogger.warn.mock.calls[mockLogger.warn.mock.calls.length - 1];
+    expect(logged).toContain('Token URL: https://test/token');
+    expect(logged).not.toContain('pass');
+    expect(logged).not.toContain('confidential');
+  });
+
   test('making a token request with the required options', async () => {
     const configurationUtilities = actionsConfigMock.create();
     axiosInstanceMock.mockReturnValueOnce({
       status: 200,
       data: {
-        tokenType: 'Bearer',
-        accessToken: 'dfjsdfgdjhfgsjdf',
-        expiresIn: 123,
+        token_type: 'Bearer',
+        access_token: 'dfjsdfgdjhfgsjdf',
+        expires_in: 123,
       },
     });
 
@@ -61,6 +125,7 @@ describe('requestOAuthToken', () => {
           "beforeRedirect": [Function],
           "data": "client_id=123456&client_secret=secrert123&grant_type=test&some_additional_param=test",
           "headers": Object {
+            "Accept": "application/json",
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
           },
           "httpAgent": undefined,
@@ -100,6 +165,7 @@ describe('requestOAuthToken', () => {
             Symbol(kCapture): false,
           },
           "maxContentLength": 1000000,
+          "maxRedirects": 0,
           "method": "post",
           "proxy": false,
           "timeout": 360000,
@@ -184,6 +250,7 @@ describe('requestOAuthToken', () => {
       expect.objectContaining({
         Authorization: expectedHeader,
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        Accept: 'application/json',
       })
     );
   });
@@ -255,6 +322,330 @@ describe('requestOAuthToken', () => {
       expiresIn: 3600,
       refreshToken: 'refresh-token-456',
       refreshTokenExpiresIn: 86400,
+    });
+  });
+
+  test('accepts a 201 response as success, matching providers like CrowdStrike', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 201,
+      data: {
+        token_type: 'bearer',
+        access_token: 'crowdstrike-token-123',
+        expires_in: 1799,
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://test',
+      'client_credentials',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'id', client_secret: 'secret' }
+    );
+
+    expect(result).toEqual({
+      tokenType: 'bearer',
+      accessToken: 'crowdstrike-token-123',
+      expiresIn: 1799,
+      refreshToken: undefined,
+      refreshTokenExpiresIn: undefined,
+    });
+  });
+
+  test('throws when the token endpoint returns a non-JSON (string) response body', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: 'access_token=gho_abc123&token_type=bearer&scope=repo',
+    });
+
+    await expect(
+      requestOAuthToken<TestOAuthRequestParams>(
+        'https://test',
+        'authorization_code',
+        configurationUtilities,
+        mockLogger,
+        { client_id: 'id', client_secret: 'secret' }
+      )
+    ).rejects.toThrow('non-JSON response body');
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('non-JSON response'));
+  });
+
+  test('throws when access_token is missing from the response', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: { token_type: 'Bearer' },
+    });
+
+    await expect(
+      requestOAuthToken<TestOAuthRequestParams>(
+        'https://test',
+        'authorization_code',
+        configurationUtilities,
+        mockLogger,
+        { client_id: 'id', client_secret: 'secret' }
+      )
+    ).rejects.toThrow('missing required field (access_token)');
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('missing access_token (path: access_token)')
+    );
+  });
+
+  test('throws when token_type is missing from the response', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: { access_token: 'abc123' },
+    });
+
+    await expect(
+      requestOAuthToken<TestOAuthRequestParams>(
+        'https://test',
+        'authorization_code',
+        configurationUtilities,
+        mockLogger,
+        { client_id: 'id', client_secret: 'secret' }
+      )
+    ).rejects.toThrow('missing required field (token_type)');
+
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('missing token_type (path: token_type)')
+    );
+  });
+
+  test('extracts tokens from nested paths when tokenResponseOptions are provided', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: {
+        ok: true,
+        authed_user: {
+          access_token: 'xoxp-slack-user-token',
+          token_type: 'bearer',
+          expires_in: 7200,
+          refresh_token: 'nested-refresh',
+        },
+        access_token: 'xoxb-bot-token',
+        token_type: 'bot',
+        expires_in: 3600,
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://slack.com/api/oauth.v2.access',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'slack-client', client_secret: 'slack-secret' },
+      false,
+      {
+        accessTokenPath: 'authed_user.access_token',
+        tokenTypePath: 'authed_user.token_type',
+      }
+    );
+
+    expect(result).toEqual({
+      tokenType: 'bearer',
+      accessToken: 'xoxp-slack-user-token',
+      expiresIn: 7200,
+      refreshToken: 'nested-refresh',
+      refreshTokenExpiresIn: undefined,
+    });
+  });
+
+  test('falls back to default paths when tokenResponseOptions are not provided', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: {
+        token_type: 'Bearer',
+        access_token: 'standard-token',
+        expires_in: 3600,
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://test',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'id', client_secret: 'secret' },
+      false,
+      undefined
+    );
+
+    expect(result).toEqual({
+      tokenType: 'Bearer',
+      accessToken: 'standard-token',
+      expiresIn: 3600,
+      refreshToken: undefined,
+      refreshTokenExpiresIn: undefined,
+    });
+  });
+
+  test('siblingOrRoot falls back to top-level when nested sibling fields are absent', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: {
+        ok: true,
+        authed_user: {
+          access_token: 'xoxp-user-token',
+          token_type: 'bearer',
+        },
+        expires_in: 43200,
+        refresh_token: 'top-level-refresh',
+        refresh_token_expires_in: 604800,
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://slack.com/api/oauth.v2.access',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'slack-client', client_secret: 'slack-secret' },
+      false,
+      { accessTokenPath: 'authed_user.access_token', tokenTypePath: 'authed_user.token_type' }
+    );
+
+    expect(result).toEqual({
+      tokenType: 'bearer',
+      accessToken: 'xoxp-user-token',
+      expiresIn: 43200,
+      refreshToken: 'top-level-refresh',
+      refreshTokenExpiresIn: 604800,
+    });
+  });
+
+  test('siblingOrRoot prefers nested sibling over top-level when both exist', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: {
+        authed_user: {
+          access_token: 'nested-token',
+          token_type: 'bearer',
+          expires_in: 100,
+          refresh_token: 'nested-refresh',
+        },
+        expires_in: 999,
+        refresh_token: 'top-refresh',
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://test',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'id', client_secret: 'secret' },
+      false,
+      { accessTokenPath: 'authed_user.access_token', tokenTypePath: 'authed_user.token_type' }
+    );
+
+    expect(result).toEqual({
+      tokenType: 'bearer',
+      accessToken: 'nested-token',
+      expiresIn: 100,
+      refreshToken: 'nested-refresh',
+      refreshTokenExpiresIn: undefined,
+    });
+  });
+
+  test('siblingOrRoot reads from top-level when accessTokenPath is not nested', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: {
+        access_token: 'flat-token',
+        token_type: 'Bearer',
+        expires_in: 3600,
+        refresh_token: 'flat-refresh',
+        refresh_expires_in: 86400,
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://test',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'id', client_secret: 'secret' },
+      false,
+      { accessTokenPath: 'access_token' }
+    );
+
+    expect(result).toEqual({
+      tokenType: 'Bearer',
+      accessToken: 'flat-token',
+      expiresIn: 3600,
+      refreshToken: 'flat-refresh',
+      refreshTokenExpiresIn: 86400,
+    });
+  });
+
+  test('siblingOrRoot resolves refresh_expires_in falling back to refresh_token_expires_in', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: {
+        access_token: 'token',
+        token_type: 'Bearer',
+        refresh_token: 'refresh',
+        refresh_token_expires_in: 604800,
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://test',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'id', client_secret: 'secret' }
+    );
+
+    expect(result.refreshTokenExpiresIn).toBe(604800);
+  });
+
+  test('uses tokenType literal override instead of extracting from response', async () => {
+    const configurationUtilities = actionsConfigMock.create();
+    axiosInstanceMock.mockReturnValueOnce({
+      status: 200,
+      data: {
+        ok: true,
+        authed_user: {
+          access_token: 'xoxp-slack-user-token',
+          token_type: 'user',
+        },
+        access_token: 'xoxb-bot-token',
+        token_type: 'bot',
+      },
+    });
+
+    const result = await requestOAuthToken<TestOAuthRequestParams>(
+      'https://slack.com/api/oauth.v2.access',
+      'authorization_code',
+      configurationUtilities,
+      mockLogger,
+      { client_id: 'slack-client', client_secret: 'slack-secret' },
+      false,
+      {
+        accessTokenPath: 'authed_user.access_token',
+        tokenType: 'bearer',
+      }
+    );
+
+    expect(result).toEqual({
+      tokenType: 'bearer',
+      accessToken: 'xoxp-slack-user-token',
+      expiresIn: undefined,
+      refreshToken: undefined,
+      refreshTokenExpiresIn: undefined,
     });
   });
 });

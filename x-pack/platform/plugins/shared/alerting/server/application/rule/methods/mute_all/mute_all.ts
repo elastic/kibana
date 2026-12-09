@@ -48,10 +48,6 @@ async function muteAllWithOCC(context: RulesClientContext, params: MuteAllRulePa
       operation: WriteOperations.MuteAll,
       entity: AlertingAuthorizationEntity.Rule,
     });
-
-    if (attributes.actions.length) {
-      await context.actionsAuthorization.ensureAuthorized({ operation: 'execute' });
-    }
   } catch (error) {
     context.auditLogger?.log(
       ruleAuditEvent({
@@ -74,12 +70,15 @@ async function muteAllWithOCC(context: RulesClientContext, params: MuteAllRulePa
   context.ruleTypeRegistry.ensureRuleTypeEnabled(attributes.alertTypeId);
 
   const indices = context.getAlertIndicesAlias([attributes.alertTypeId], context.spaceId);
+  const username = await context.getUserName();
+  const profileUid = await context.getProfileUid();
 
   const updateAttributes = updateMetaAttributes(context, {
     muteAll: true,
     mutedInstanceIds: [],
     snoozeSchedule: clearUnscheduledSnoozeAttributes(attributes),
-    updatedBy: await context.getUserName(),
+    updatedBy: username,
+    updatedByProfileUid: profileUid,
     updatedAt: new Date().toISOString(),
   });
   const updateOptions = { version };
@@ -95,6 +94,7 @@ async function muteAllWithOCC(context: RulesClientContext, params: MuteAllRulePa
     await context.alertsService?.muteAllAlerts({
       ruleId: id,
       indices,
+      spaceId: context.spaceId,
       logger: context.logger,
     });
   }

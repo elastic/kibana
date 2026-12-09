@@ -25,7 +25,9 @@ export const putConnectorNameAndDescription = async ({
   description = null,
   name = '',
 }: PutConnectorNameAndDescriptionArgs) => {
-  const route = `/internal/enterprise_search/connectors/${connectorId}/name_and_description`;
+  const route = `/internal/enterprise_search/connectors/${encodeURIComponent(
+    connectorId
+  )}/name_and_description`;
 
   await HttpLogic.values.http.put(route, {
     body: JSON.stringify({ description, name }),
@@ -40,7 +42,7 @@ export const ConnectorNameAndDescriptionApiLogic = createApiLogic(
     showSuccessFlashFn: () =>
       i18n.translate(
         'xpack.enterpriseSearch.content.indices.configurationConnector.nameAndDescription.successToast.title',
-        { defaultMessage: 'Connector name and description updated' }
+        { defaultMessage: 'Content crawler name and description updated' }
       ),
   }
 );

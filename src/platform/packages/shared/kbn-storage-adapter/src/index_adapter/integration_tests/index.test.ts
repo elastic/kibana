@@ -8,6 +8,7 @@
  */
 
 import { createTestServers, type TestElasticsearchUtils } from '@kbn/core-test-helpers-kbn-server';
+import { esql } from '@elastic/esql';
 import type {
   SimpleIStorageClient,
   StorageClientBulkResponse,
@@ -254,6 +255,36 @@ describe('StorageIndexAdapter', () => {
       });
     });
 
+    it('bulk create fails when the document id already exists', async () => {
+      await client.index({
+        id: 'existing-doc',
+        document: { foo: 'first' },
+      });
+
+      const conflictResponse = await client.bulk({
+        refresh: 'wait_for',
+        operations: [
+          {
+            create: {
+              _id: 'existing-doc',
+              document: { foo: 'second' },
+            },
+          },
+        ],
+      });
+
+      expect(conflictResponse.errors).toBe(true);
+      expect(conflictResponse.items).toHaveLength(1);
+      expect(conflictResponse.items[0].create?.status).toBe(409);
+      expect(conflictResponse.items[0].create?.error).toEqual(
+        expect.objectContaining({
+          type: expect.stringMatching(
+            /version_conflict_engine_exception|document_already_exists_exception/
+          ),
+        })
+      );
+    });
+
     describe('migrates a document with a legacy property', () => {
       let migratingClient: SimpleIStorageClient<typeof storageSettings>;
       beforeAll(async () => {
@@ -479,6 +510,69 @@ describe('StorageIndexAdapter', () => {
       });
     });
 
+    it('retries a template simulation response without mappings and then updates the mappings', async () => {
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('current_version');
+      await client.clean();
+      await client.index({ id: 'doc1', document: { foo: 'bar' } });
+
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('retried_update');
+
+      const simulateIndexTemplate = esClient.indices.simulateIndexTemplate.bind(esClient.indices);
+      const simulateSpy = jest
+        .spyOn(esClient.indices, 'simulateIndexTemplate')
+        .mockResolvedValueOnce({} as Awaited<ReturnType<typeof simulateIndexTemplate>>)
+        .mockImplementation(simulateIndexTemplate);
+
+      try {
+        const updatedClient = createStorageIndexAdapter(updatedStorageSettings).getClient();
+
+        await updatedClient.search({ track_total_hits: true, size: 1, query: { match_all: {} } });
+
+        expect(simulateSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        simulateSpy.mockRestore();
+      }
+
+      const getIndicesResponse = await esClient.indices.get({ index: TEST_INDEX_NAME });
+      const writeIndex = getIndicesResponse[`${TEST_INDEX_NAME}-000001`];
+
+      expect(writeIndex.mappings?._meta?.version).toEqual('retried_update');
+      expect(writeIndex.mappings?.properties).toMatchObject({
+        foo: { type: 'keyword' },
+        bar: { type: 'keyword' },
+      });
+    });
+
+    it('fails without changing the mappings when the template simulation never includes them', async () => {
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('current_version');
+      await client.clean();
+      await client.index({ id: 'doc1', document: { foo: 'bar' } });
+
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('never_updated');
+
+      const simulateSpy = jest
+        .spyOn(esClient.indices, 'simulateIndexTemplate')
+        .mockResolvedValue(
+          {} as Awaited<ReturnType<typeof esClient.indices.simulateIndexTemplate>>
+        );
+
+      try {
+        const updatedClient = createStorageIndexAdapter(updatedStorageSettings).getClient();
+
+        await expect(
+          updatedClient.search({ track_total_hits: true, size: 1, query: { match_all: {} } })
+        ).rejects.toThrow(/index template simulation returned an incomplete response/);
+      } finally {
+        simulateSpy.mockRestore();
+      }
+
+      const getIndicesResponse = await esClient.indices.get({ index: TEST_INDEX_NAME });
+      const writeIndex = getIndicesResponse[`${TEST_INDEX_NAME}-000001`];
+
+      expect(writeIndex.mappings?._meta?.version).toEqual('current_version');
+      expect(writeIndex.mappings?.properties).not.toHaveProperty('bar');
+    });
+
     it('does not create resources when searching on a clean instance', async () => {
       await client.clean();
 
@@ -528,6 +622,148 @@ describe('StorageIndexAdapter', () => {
 
     it('deletes the documents', async () => {
       await verifyClean();
+    });
+  });
+
+  describe('esql method', () => {
+    afterAll(async () => {
+      await client?.clean();
+    });
+
+    describe('round-trips a basic pipeline against the storage index', () => {
+      beforeAll(async () => {
+        await client.bulk({
+          operations: [
+            { index: { _id: 'd1', document: { foo: 'bar' } } },
+            { index: { _id: 'd2', document: { foo: 'baz' } } },
+          ],
+        });
+      });
+
+      afterAll(async () => {
+        await client.clean();
+      });
+
+      it('returns both documents via _source', async () => {
+        const response = await client.esql({
+          metadata: ['_id', '_source'],
+          pipeline: esql`SORT _id ASC | LIMIT 10`,
+        });
+
+        const sourceIdx = response.columns.findIndex((c) => c.name === '_source');
+        const idIdx = response.columns.findIndex((c) => c.name === '_id');
+        expect(sourceIdx).toBeGreaterThanOrEqual(0);
+        expect(idIdx).toBeGreaterThanOrEqual(0);
+
+        expect(response.values.map((row) => row[idIdx])).toEqual(['d1', 'd2']);
+        expect(response.values.map((row) => row[sourceIdx])).toEqual([
+          { foo: 'bar' },
+          { foo: 'baz' },
+        ]);
+      });
+
+      it('omits METADATA when metadata is not provided', async () => {
+        const response = await client.esql({
+          pipeline: esql`STATS count = COUNT(*)`,
+        });
+        const countIdx = response.columns.findIndex((c) => c.name === 'count');
+        expect(countIdx).toBeGreaterThanOrEqual(0);
+        expect(response.values[0]?.[countIdx]).toBe(2);
+      });
+    });
+
+    describe('forwards the body filter alongside the ES|QL pipeline', () => {
+      beforeAll(async () => {
+        await client.bulk({
+          operations: [
+            { index: { _id: 'd1', document: { foo: 'bar' } } },
+            { index: { _id: 'd2', document: { foo: 'baz' } } },
+          ],
+        });
+      });
+
+      afterAll(async () => {
+        await client.clean();
+      });
+
+      it('narrows the result set to docs matching the body filter', async () => {
+        const response = await client.esql({
+          metadata: ['_id'],
+          pipeline: esql`SORT _id ASC | LIMIT 10`,
+          filter: { bool: { filter: [{ term: { foo: 'bar' } }] } },
+        });
+
+        const idIdx = response.columns.findIndex((c) => c.name === '_id');
+        expect(response.values.map((row) => row[idIdx])).toEqual(['d1']);
+      });
+    });
+
+    describe('returns an empty response when the storage index does not exist', () => {
+      beforeAll(async () => {
+        await client.clean();
+      });
+
+      it('produces { columns: [], values: [] } instead of throwing', async () => {
+        const freshAdapter = createStorageIndexAdapter(storageSettings);
+        const freshClient = freshAdapter.getClient();
+
+        const response = await freshClient.esql({
+          metadata: ['_id', '_source'],
+          pipeline: esql`LIMIT 10`,
+        });
+
+        expect(response).toEqual({ columns: [], values: [] });
+      });
+    });
+
+    describe('migrateSource handling on _source columns', () => {
+      let migratingClient: SimpleIStorageClient<typeof storageSettings>;
+
+      beforeAll(async () => {
+        const migratingAdapter = createStorageIndexAdapter(storageSettings, {
+          migrateSource: (source) =>
+            ({
+              ...source,
+              migratedProp: String(source.foo).toUpperCase(),
+            }) as StorageDocumentOf<typeof storageSettings>,
+        });
+        migratingClient = migratingAdapter.getClient();
+        await migratingClient.bulk({
+          operations: [
+            {
+              index: {
+                _id: 'm1',
+                document: { foo: 'xyz' } as StorageDocumentOf<typeof storageSettings>,
+              },
+            },
+          ],
+        });
+      });
+
+      afterAll(async () => {
+        await migratingClient.clean();
+      });
+
+      it('applies migrateSource by default when _source is in metadata', async () => {
+        const response = await migratingClient.esql({
+          metadata: ['_source'],
+          pipeline: esql`LIMIT 1`,
+        });
+
+        const sourceIdx = response.columns.findIndex((c) => c.name === '_source');
+        expect(response.values[0]?.[sourceIdx]).toEqual({ foo: 'xyz', migratedProp: 'XYZ' });
+      });
+
+      it('returns the raw _source when migrateSource: false is passed', async () => {
+        const response = await migratingClient.esql({
+          metadata: ['_source'],
+          pipeline: esql`LIMIT 1`,
+          migrateSource: false,
+        });
+
+        const sourceIdx = response.columns.findIndex((c) => c.name === '_source');
+        expect(response.values[0]?.[sourceIdx]).toEqual({ foo: 'xyz' });
+      });
     });
   });
 
@@ -626,6 +862,10 @@ describe('StorageIndexAdapter', () => {
         is_write_index: true,
       },
     });
+
+    expect(getIndexResponse[writeIndexName].settings?.index?.auto_expand_replicas).toEqual('0-1');
+
+    expect(getIndexResponse[writeIndexName].settings?.index?.number_of_shards).toEqual('1');
   }
 
   async function verifyClean() {

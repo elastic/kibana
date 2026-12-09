@@ -7,12 +7,14 @@
 
 import { i18n } from '@kbn/i18n';
 import type { SampleDocument } from '@kbn/streams-schema';
+import { isRecord } from '@kbn/streams-schema';
 import type { ErrorActorEvent } from 'xstate';
 import { fromObservable } from 'xstate';
 import type { errors as esErrors } from '@elastic/elasticsearch';
-import type { Filter, Query, TimeRange } from '@kbn/es-query';
+import type { EsQueryConfig, Filter, Query, TimeRange } from '@kbn/es-query';
 import { buildEsQuery } from '@kbn/es-query';
-import { Observable, filter, from, map, of, tap } from 'rxjs';
+import { getEsQueryConfig } from '@kbn/data-plugin/public';
+import { Observable, catchError, filter, from, map, of, tap, throwError } from 'rxjs';
 import { isRunningResponse } from '@kbn/data-plugin/common';
 import type { IEsSearchResponse } from '@kbn/search-types';
 import { pick } from 'lodash';
@@ -42,6 +44,7 @@ interface CollectKqlDataParams extends SearchParamsOptions {
   telemetryClient: StreamsTelemetryClient;
   dataSourceType: EnrichmentDataSource['type'];
   streamType: 'wired' | 'classic' | 'unknown';
+  uiSettings: DataSourceMachineDeps['uiSettings'];
 }
 
 type CollectorParams = Pick<
@@ -51,7 +54,7 @@ type CollectorParams = Pick<
 
 interface FailureStoreCollectorParams {
   streamsRepositoryClient: StreamsRepositoryClient;
-  index: string;
+  streamName: string;
   telemetryClient: StreamsTelemetryClient;
   streamType: 'wired' | 'classic' | 'unknown';
   timeRange?: { from: string; to: string };
@@ -66,36 +69,41 @@ export function createDataCollectorActor({
   data,
   telemetryClient,
   streamsRepositoryClient,
-}: Pick<DataSourceMachineDeps, 'data' | 'telemetryClient' | 'streamsRepositoryClient'>) {
+  uiSettings,
+}: Pick<
+  DataSourceMachineDeps,
+  'data' | 'telemetryClient' | 'streamsRepositoryClient' | 'uiSettings'
+>) {
   return fromObservable<SampleDocument[], SamplesFetchInput>(({ input }) => {
     const { dataSource, streamName, streamType } = input;
+
     return getDataCollectorForDataSource(dataSource)({
       data,
       index: streamName,
+      streamName,
       telemetryClient,
       streamType,
       streamsRepositoryClient,
+      uiSettings,
     });
   });
 }
 
 type AllCollectorParams = CollectorParams & {
   streamsRepositoryClient: StreamsRepositoryClient;
+  uiSettings: DataSourceMachineDeps['uiSettings'];
+  streamName: string;
 };
 
 /**
  * Returns the appropriate data collector function based on the data source type
  */
 function getDataCollectorForDataSource(dataSource: EnrichmentDataSourceWithUIAttributes) {
-  if (dataSource.type === 'latest-samples') {
-    return (args: AllCollectorParams) =>
-      collectKqlData({ ...args, dataSourceType: dataSource.type });
-  }
   if (dataSource.type === 'failure-store') {
     return (args: AllCollectorParams) =>
       collectFailureStoreData({
         streamsRepositoryClient: args.streamsRepositoryClient,
-        index: args.index,
+        streamName: args.streamName,
         telemetryClient: args.telemetryClient,
         streamType: args.streamType,
         timeRange: dataSource.timeRange,
@@ -108,6 +116,10 @@ function getDataCollectorForDataSource(dataSource: EnrichmentDataSourceWithUIAtt
         ...pick(dataSource, ['filters', 'query', 'timeRange']),
         dataSourceType: dataSource.type,
       });
+  }
+  if (dataSource.type === 'latest-samples') {
+    return (args: AllCollectorParams) =>
+      collectKqlData({ ...args, dataSourceType: dataSource.type });
   }
   if (dataSource.type === 'custom-samples') {
     return () => of(dataSource.documents);
@@ -122,7 +134,7 @@ function collectFailureStoreData({
   streamsRepositoryClient,
   telemetryClient,
   streamType,
-  index,
+  streamName,
   timeRange,
 }: FailureStoreCollectorParams): Observable<SampleDocument[]> {
   const abortController = new AbortController();
@@ -136,7 +148,7 @@ function collectFailureStoreData({
         {
           signal: abortController.signal,
           params: {
-            path: { name: index },
+            path: { name: streamName },
             query: {
               size: 100,
               ...(timeRange?.from && { start: timeRange.from }),
@@ -150,7 +162,7 @@ function collectFailureStoreData({
         tap({
           subscribe: () => {
             registerFetchLatency = telemetryClient.startTrackingSimulationSamplesFetchLatency({
-              stream_name: index,
+              stream_name: streamName,
               stream_type: streamType,
               data_source_type: 'failure-store',
             });
@@ -170,24 +182,70 @@ function collectFailureStoreData({
   });
 }
 
+const MIN_SAMPLE_SIZE = 1;
+
 /**
- * Core function to collect data using KQL
+ * Returns true when the Kibana search response carries the ES
+ * "async search response too large" error inside its attributes.
+ * The error arrives as a resolved (non-thrown) response with
+ * attributes.error.reason containing "max_async_search_response_size".
  */
+function isAsyncSearchResponseTooLargeError(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  const attributes = (error as { attributes?: unknown }).attributes;
+  if (!isRecord(attributes)) return false;
+  const esError = (attributes as { error?: unknown }).error;
+  if (isRecord(esError)) {
+    const reason: unknown = (esError as { reason?: unknown }).reason;
+    if (typeof reason === 'string' && reason.includes('max_async_search_response_size')) {
+      return true;
+    }
+  }
+  // Also check meta.body path for direct ES client errors
+  const meta = (error as { meta?: unknown }).meta;
+  if (isRecord(meta)) {
+    const bodyError = (meta as { body?: { error?: { reason?: unknown } } }).body?.error?.reason;
+    if (typeof bodyError === 'string' && bodyError.includes('max_async_search_response_size')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function collectKqlData({
   data,
   telemetryClient,
   dataSourceType,
   streamType,
+  uiSettings,
   ...searchParams
 }: CollectKqlDataParams): Observable<SampleDocument[]> {
   const abortController = new AbortController();
-  const params = buildSamplesSearchParams(searchParams, dataSourceType);
+  const esQueryConfig = getEsQueryConfig(uiSettings);
+
+  const fetchWithSize = (size: number): Observable<SampleDocument[]> => {
+    const params = buildSamplesSearchParams(
+      { ...searchParams, size },
+      dataSourceType,
+      esQueryConfig
+    );
+
+    return data.search.search({ params }, { abortSignal: abortController.signal }).pipe(
+      filter(isValidSearchResult),
+      map(extractDocumentsFromResult),
+      catchError((error: unknown) => {
+        if (isAsyncSearchResponseTooLargeError(error) && size > MIN_SAMPLE_SIZE) {
+          return fetchWithSize(Math.max(MIN_SAMPLE_SIZE, Math.floor(size / 2)));
+        }
+        return throwError(() => error);
+      })
+    );
+  };
 
   return new Observable((observer) => {
     let registerFetchLatency: () => void = () => {};
 
-    const subscription = data.search
-      .search({ params }, { abortSignal: abortController.signal })
+    const subscription = fetchWithSize(searchParams.size ?? 100)
       .pipe(
         tap({
           subscribe: () => {
@@ -200,9 +258,7 @@ function collectKqlData({
           finalize: () => {
             registerFetchLatency();
           },
-        }),
-        filter(isValidSearchResult),
-        map(extractDocumentsFromResult)
+        })
       )
       .subscribe(observer);
 
@@ -224,7 +280,10 @@ function isValidSearchResult(result: IEsSearchResponse): boolean {
  * Extracts documents from search result
  */
 function extractDocumentsFromResult(result: IEsSearchResponse): SampleDocument[] {
-  return result.rawResponse.hits.hits.map((doc) => doc._source);
+  return result.rawResponse.hits.hits.map((doc) => ({
+    ...(doc._source as SampleDocument),
+    _id: doc._id,
+  }));
 }
 
 /**
@@ -232,10 +291,16 @@ function extractDocumentsFromResult(result: IEsSearchResponse): SampleDocument[]
  */
 function buildSamplesSearchParams(
   searchParams: SearchParamsOptions,
-  dataSourceType: EnrichmentDataSource['type']
+  dataSourceType: EnrichmentDataSource['type'],
+  esQueryConfig: EsQueryConfig
 ) {
   const { filters, index, query, size = 100, timeRange } = searchParams;
-  const queryDefinition = buildEsQuery({ title: index, fields: [] }, query ?? [], filters ?? []);
+  const queryDefinition = buildEsQuery(
+    { title: index, fields: [] },
+    query ?? [],
+    filters ?? [],
+    esQueryConfig
+  );
   addTimeRangeToQuery(queryDefinition, timeRange);
 
   return {
@@ -291,5 +356,26 @@ export function createDataCollectionFailureNotifier({
       }),
       toastMessage: error.message,
     });
+  };
+}
+
+export function notifyFetchMoreError(toasts: DataSourceMachineDeps['toasts'], error: unknown) {
+  const formattedError = getFormattedError(error);
+  toasts.addError(formattedError, {
+    title: i18n.translate('xpack.streams.enrichment.fetchMore.error', {
+      defaultMessage: 'Failed to load more matching samples.',
+    }),
+    toastMessage: formattedError.message,
+  });
+}
+
+export function createFetchMoreFailureNotifier({
+  toasts,
+}: {
+  toasts: DataSourceMachineDeps['toasts'];
+}) {
+  return (params: { event: unknown }) => {
+    const event = params.event as ErrorActorEvent<esErrors.ResponseError, string>;
+    notifyFetchMoreError(toasts, event.error);
   };
 }

@@ -7,7 +7,6 @@
 
 import React, { useMemo } from 'react';
 import {
-  EuiCallOut,
   EuiHorizontalRule,
   EuiFlexGroup,
   EuiFlexItem,
@@ -15,12 +14,14 @@ import {
   EuiSpacer,
   EuiText,
 } from '@elastic/eui';
+import { KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 
 import {
   getNormalizedInputs,
-  isIntegrationPolicyTemplate,
+  isInputOnlyPolicyTemplate,
+  getPolicyTemplateDataStreamPaths,
   getRegistryStreamWithDataStreamForInputType,
   getInputEffectiveName,
   buildInputKey,
@@ -34,7 +35,7 @@ import type {
   RegistryInput,
 } from '../../../../../types';
 import { Loading } from '../../../../../components';
-import { doesPackageHaveIntegrations, ExperimentalFeaturesService } from '../../../../../services';
+import { doesPackageHaveIntegrations } from '../../../../../services';
 
 import type { PackagePolicyValidationResults, VarGroupSelection } from '../../services';
 import { isInputCompatibleWithVarGroupSelections } from '../../services';
@@ -53,6 +54,9 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
   isUpgrade?: boolean;
   isAgentlessSelected?: boolean;
   varGroupSelections?: VarGroupSelection;
+  bottomExtension?: React.ReactNode;
+  /** True while a launched CloudFormation stack is being created for the enabled inputs. */
+  isInputToggleLocked?: boolean;
 }> = ({
   packageInfo,
   showOnlyIntegration,
@@ -65,6 +69,8 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
   isUpgrade = false,
   isAgentlessSelected = false,
   varGroupSelections = {},
+  bottomExtension,
+  isInputToggleLocked = false,
 }) => {
   const hasIntegrations = useMemo(() => doesPackageHaveIntegrations(packageInfo), [packageInfo]);
   const deploymentMode =
@@ -88,6 +94,26 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
     packagePolicyTemplates.length ? (
       <>
         {!noTopRule && <EuiHorizontalRule margin="m" />}
+        {isInputToggleLocked && (
+          <>
+            <KbnInfoCallout
+              data-test-subj="inputToggleLockedCallout"
+              size="s"
+              title={i18n.translate(
+                'xpack.fleet.createPackagePolicy.stepConfigure.inputToggleLockedTitle',
+                { defaultMessage: 'Inputs are locked while the CloudFormation stack is created' }
+              )}
+              text={i18n.translate(
+                'xpack.fleet.createPackagePolicy.stepConfigure.inputToggleLockedText',
+                {
+                  defaultMessage:
+                    'The stack grants permissions for the inputs enabled when you launched it. To change inputs, wait for the stack to finish or cancel the wait on the New Identity tab.',
+                }
+              )}
+            />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <EuiFlexGroup direction="column" gutterSize="none">
           {packagePolicyTemplates.map((policyTemplate) => {
             const inputs = getNormalizedInputs(policyTemplate);
@@ -103,12 +129,19 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
                     (hasIntegrations ? input.policy_template === policyTemplate.name : true)
                 );
 
+                // Scope stream resolution to this policy template's own data stream(s) so that
+                // input packages with multiple templates sharing an input type don't duplicate
+                // each template's streams (and stream vars like data_stream.dataset). Single-template
+                // integration packages keep searching all data streams, preserving previous behavior.
+                const dataStreamPaths =
+                  isInputOnlyPolicyTemplate(policyTemplate) || hasIntegrations
+                    ? getPolicyTemplateDataStreamPaths(packageInfo, policyTemplate)
+                    : [];
+
                 const packageInputStreams = getRegistryStreamWithDataStreamForInputType(
                   registryEffectiveName,
                   packageInfo,
-                  hasIntegrations && isIntegrationPolicyTemplate(policyTemplate)
-                    ? policyTemplate.data_streams
-                    : []
+                  dataStreamPaths
                 );
 
                 if (
@@ -138,17 +171,15 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
               );
 
             const isSingleInput = isSinglePolicyTemplate && inputsToRender.length === 1;
-            //  Enable simplified agentless UX for single input/datastreams integrations
+            //  Simplified agentless UX for single input/datastreams integrations
             const isSingleInputAndStreams =
-              ExperimentalFeaturesService.get().enableSimplifiedAgentlessUX &&
-              isSingleInput &&
-              inputsToRender[0].packagePolicyInput.streams.length <= 1;
+              isSingleInput && inputsToRender[0].packagePolicyInput.streams.length <= 1;
 
             return (
               <React.Fragment key={policyTemplate.name}>
                 {isPolicyTemplateDeprecated && (
                   <>
-                    <EuiCallOut
+                    <KbnWarningCallout
                       announceOnMount
                       data-test-subj="deprecatedPolicyTemplateCallout"
                       title={i18n.translate(
@@ -158,12 +189,9 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
                           values: { title: policyTemplate.title },
                         }
                       )}
-                      color="warning"
-                      iconType="warning"
                       size="s"
-                    >
-                      <p>{policyTemplate.deprecated?.description}</p>
-                    </EuiCallOut>
+                      text={policyTemplate.deprecated?.description}
+                    />
                     <EuiSpacer size="m" />
                   </>
                 )}
@@ -208,7 +236,9 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
                         forceShowErrors={submitAttempted}
                         isEditPage={isEditPage}
                         isUpgrade={isUpgrade}
+                        isAgentless={deploymentMode === 'agentless'}
                         varGroupSelections={varGroupSelections}
+                        isToggleLocked={isInputToggleLocked}
                       />
                       <EuiHorizontalRule margin="m" />
                     </EuiFlexItem>
@@ -217,6 +247,7 @@ export const StepConfigurePackagePolicy: React.FunctionComponent<{
               </React.Fragment>
             );
           })}
+          {bottomExtension && <EuiFlexItem>{bottomExtension}</EuiFlexItem>}
         </EuiFlexGroup>
       </>
     ) : (

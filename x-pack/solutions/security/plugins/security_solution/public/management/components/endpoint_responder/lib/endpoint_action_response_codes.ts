@@ -58,10 +58,10 @@ const CODES = Object.freeze({
     { defaultMessage: 'File retrieval was interrupted' }
   ),
 
-  /** The fleet upload API was unreachable (not just busy) */
+  /** The upload target (Fleet Server, or the export storage with --export) was unreachable (not just busy) */
   'ra_get-file_error_upload-api-unreachable': i18n.translate(
-    'xpack.securitySolution.endpointActionResponseCodes.getFile.uploadApiUnreachable',
-    { defaultMessage: 'File upload api (fleet-server) is unreachable' }
+    'xpack.securitySolution.endpointActionResponseCodes.getFile.uploadServiceUnreachable',
+    { defaultMessage: 'File upload service is unreachable' }
   ),
 
   /** Perhaps internet connection was too slow or unstable to upload all chunks before unique upload-id expired. Endpoint will re-try a bit (3 times?). */
@@ -82,9 +82,52 @@ const CODES = Object.freeze({
     { defaultMessage: 'Not enough free disk space to process the action' }
   ),
 
+  /** file is locked by the OS and could not be read in full. On Windows, `--force` reads it from a volume snapshot */
+  'ra_get-file_error_file-locked': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.getFile.fileLocked',
+    {
+      defaultMessage:
+        'The file is locked by the operating system and could not be read in full. On Windows, the --force parameter reads a locked file from a volume snapshot',
+    }
+  ),
+
+  /** `data.credentials` missing, malformed or still an unresolved secret reference */
+  'ra_get-file_error_credential': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.getFile.credentialError',
+    { defaultMessage: 'The storage credential for the export was missing or invalid' }
+  ),
+
+  /** `parameters.export` is not the id of a provider in the policy */
+  'ra_get-file_error_export-provider-not-found': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.getFile.exportProviderNotFound',
+    { defaultMessage: "The export provider was not found in the host's Elastic Defend policy" }
+  ),
+
+  /** the storage service returned 403: wrong key, expired SAS or network rules */
+  'ra_get-file_error_export-denied': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.getFile.exportDenied',
+    {
+      defaultMessage:
+        "The storage service rejected the upload. Check the export provider's account key and the storage account's network rules",
+    }
+  ),
+
   // -----------------------------------------------------------------
   // SUSPEND-PROCESS CODES
   // -----------------------------------------------------------------
+  'ra_suspend-process_success_no-action': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.suspendProcess.successNoAction',
+    {
+      defaultMessage:
+        'Action completed. The provided process was not found or was already suspended',
+    }
+  ),
+
+  'ra_suspend-process_success_done': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.suspendProcess.successDone',
+    { defaultMessage: 'Action completed. The provided process was suspended' }
+  ),
+
   /**
    * Code will be used whenever you provide an entity_id or pid that isn't found.
    * suspend_process will always be an error because the process was not found to be suspended
@@ -103,9 +146,34 @@ const CODES = Object.freeze({
     { defaultMessage: 'The provided process cannot be suspended' }
   ),
 
+  'ra_suspend-process_error_not-supported': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.suspendProcess.notSupported',
+    { defaultMessage: 'Suspend process is not supported for the provided process' }
+  ),
+
+  'ra_suspend-process_error_failure': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.suspendProcess.failure',
+    { defaultMessage: 'Failed to suspend the process' }
+  ),
+
+  'ra_suspend-process_error_invalid-input': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.suspendProcess.invalidInput',
+    { defaultMessage: 'Invalid input provided' }
+  ),
+
   // -----------------------------------------------------------------
   // KILL-PROCESS CODES
   // -----------------------------------------------------------------
+  'ra_kill-process_success_done': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.successDone',
+    { defaultMessage: 'Killed' }
+  ),
+
+  'ra_kill-process_success_partial-descendants': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.successPartialDescendants',
+    { defaultMessage: 'Action completed successfully, but some descendants were not killed' }
+  ),
+
   /**
    * Code will be used whenever you provide an entity_id that isn't found. Since entity_id is
    * unique, we can guarantee that it was legitimately not found and not just that the process
@@ -133,6 +201,68 @@ const CODES = Object.freeze({
   'ra_kill-process_error_not-permitted': i18n.translate(
     'xpack.securitySolution.endpointActionResponseCodes.killProcess.notPermittedSuccess',
     { defaultMessage: 'The provided process cannot be killed' }
+  ),
+
+  'ra_kill-process_error_not-supported': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.notSupported',
+    { defaultMessage: 'Kill process is not supported for the provided process' }
+  ),
+
+  'ra_kill-process_error_invalid-input': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.invalidInput',
+    { defaultMessage: 'Invalid input provided' }
+  ),
+
+  'ra_kill-process_error_failure': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.failure',
+    { defaultMessage: 'Failed to kill the process' }
+  ),
+
+  'ra_kill-process_error_partial-descendants': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.failurePartialDescendants',
+    {
+      defaultMessage:
+        'Failed to kill the provided process, but some descendant processes were killed',
+    }
+  ),
+
+  // ---------------[ Codes for kill-process descendant processes ]------------ \\
+
+  'ra_kill-process_descendant_success_done': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantSuccessDone',
+    { defaultMessage: 'Killed' }
+  ),
+
+  /**
+   * Used with descendant processes. The Process was identified as a descendant of the provided root
+   * process but was not found when Endpoint attempted to terminate it. We should not show this one
+   * as an error in the UI - just regular text.
+   */
+  'ra_kill-process_descendant_error_not-found': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantNotFound',
+    { defaultMessage: 'Process was not found (may have terminated prior to action being taken)' }
+  ),
+
+  'ra_kill-process_descendant_error_failure': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantFailureGeneric',
+    { defaultMessage: 'Failed to kill process' }
+  ),
+
+  'ra_kill-process_descendant_error_not-permitted': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorNotPermitted',
+    { defaultMessage: 'Process cannot be killed' }
+  ),
+
+  'ra_kill-process_descendant_error_not-supported': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorNotSupported',
+    { defaultMessage: 'Process is not supported by kill-process' }
+  ),
+
+  'ra_kill-process_descendant_error_invalid-input': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.killProcess.descendantErrorInvalidInput',
+    {
+      defaultMessage: 'Invalid input',
+    }
   ),
 
   // -----------------------------------------------------------------
@@ -423,6 +553,45 @@ const CODES = Object.freeze({
     { defaultMessage: 'Host does not have sufficient disk space to capture a memory dump' }
   ),
 
+  // DEV: `data.credentials` missing, malformed or still an unresolved secret reference
+  'ra_memory-dump_error_credential': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.memoryDump.credentialError',
+    { defaultMessage: 'The storage credential for the export was missing or invalid' }
+  ),
+
+  // DEV: `parameters.export` is not the id of a provider in the policy
+  'ra_memory-dump_error_export-provider-not-found': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.memoryDump.exportProviderNotFound',
+    { defaultMessage: "The export provider was not found in the host's Elastic Defend policy" }
+  ),
+
+  // DEV: the storage service returned 403: wrong key, expired SAS or network rules
+  'ra_memory-dump_error_export-denied': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.memoryDump.exportDenied',
+    {
+      defaultMessage:
+        "The storage service rejected the upload. Check the export provider's account key and the storage account's network rules",
+    }
+  ),
+
+  // DEV: same meaning as ra_get-file_error_too-big
+  'ra_memory-dump_error_too-big': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.memoryDump.tooBig',
+    { defaultMessage: 'The memory dump is too large to upload' }
+  ),
+
+  // DEV: same meaning as ra_get-file_error_upload-timeout
+  'ra_memory-dump_error_upload-timeout': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.memoryDump.uploadTimeout',
+    { defaultMessage: 'Memory dump upload timed out' }
+  ),
+
+  // DEV: the upload target (Fleet Server, or the export storage with --export) was unreachable
+  'ra_memory-dump_error_upload-api-unreachable': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.memoryDump.uploadApiUnreachable',
+    { defaultMessage: 'The upload service is unreachable' }
+  ),
+
   // -----------------------------------------------------------------
   // RUNSCRIPT CODES
   // -----------------------------------------------------------------
@@ -495,6 +664,29 @@ const CODES = Object.freeze({
   'ra_runscript_error_disk-quota': i18n.translate(
     'xpack.securitySolution.endpointActionResponseCodes.runscript.diskQuota',
     { defaultMessage: 'Too many actions' }
+  ),
+
+  // -----------------------------------------------------------------
+  // CANCEL CODES
+  // -----------------------------------------------------------------
+  ra_cancel_success_done: i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.cancel.success',
+    { defaultMessage: 'Action was successfully canceled' }
+  ),
+  ra_cancel_success_forced: i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.cancel.forcedSuccess',
+    { defaultMessage: 'Action was successfully canceled' }
+  ),
+  'ra_cancel_error_not-found': i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.cancel.notFound',
+    { defaultMessage: 'Action to be canceled was not found (it may no longer be pending)' }
+  ),
+  ra_cancel_success_canceling: i18n.translate(
+    'xpack.securitySolution.endpointActionResponseCodes.cancel.canceling',
+    {
+      defaultMessage:
+        "The action is being cancelled - the remaining processing will terminate at the next safe point. Use '--force' to terminate it abruptly.",
+    }
   ),
 });
 

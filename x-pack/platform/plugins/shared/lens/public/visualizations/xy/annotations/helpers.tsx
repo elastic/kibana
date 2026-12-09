@@ -41,13 +41,6 @@ export const defaultAnnotationLabel = i18n.translate('xpack.lens.xyChart.default
   defaultMessage: 'Event',
 });
 
-export const defaultRangeAnnotationLabel = i18n.translate(
-  'xpack.lens.xyChart.defaultRangeAnnotationLabel',
-  {
-    defaultMessage: 'Event range',
-  }
-);
-
 export function getStaticDate(dataLayers: XYDataLayerConfig[], frame: FramePublicAPI) {
   const dataLayersId = dataLayers.map(({ layerId }) => layerId);
   const { activeData, absDateRange } = frame;
@@ -142,17 +135,16 @@ export const onAnnotationDrop: Visualization<XYVisualizationState>['onDrop'] = (
         }
         return {
           ...prevState,
-          layers: prevState.layers.map(
-            (l): XYLayerConfig =>
-              l.layerId === target.layerId
-                ? {
-                    ...targetLayer,
-                    annotations: [
-                      ...targetLayer.annotations,
-                      getDefaultQueryAnnotation(target.columnId, source.field.name, timeField),
-                    ],
-                  }
-                : l
+          layers: prevState.layers.map((l): XYLayerConfig =>
+            l.layerId === target.layerId
+              ? {
+                  ...targetLayer,
+                  annotations: [
+                    ...targetLayer.annotations,
+                    getDefaultQueryAnnotation(target.columnId, source.field.name, timeField),
+                  ],
+                }
+              : l
           ),
         };
       case 'field_replace':
@@ -162,27 +154,26 @@ export const onAnnotationDrop: Visualization<XYVisualizationState>['onDrop'] = (
 
         return {
           ...prevState,
-          layers: prevState.layers.map(
-            (l): XYLayerConfig =>
-              l.layerId === target.layerId
-                ? {
-                    ...targetLayer,
-                    annotations: [
-                      ...targetLayer.annotations.map((a) =>
-                        a === targetAnnotation
-                          ? {
-                              ...targetAnnotation,
-                              ...getDefaultQueryAnnotation(
-                                target.columnId,
-                                source.field.name,
-                                timeField
-                              ),
-                            }
-                          : a
-                      ),
-                    ],
-                  }
-                : l
+          layers: prevState.layers.map((l): XYLayerConfig =>
+            l.layerId === target.layerId
+              ? {
+                  ...targetLayer,
+                  annotations: [
+                    ...targetLayer.annotations.map((a) =>
+                      a === targetAnnotation
+                        ? {
+                            ...targetAnnotation,
+                            ...getDefaultQueryAnnotation(
+                              target.columnId,
+                              source.field.name,
+                              timeField
+                            ),
+                          }
+                        : a
+                    ),
+                  ],
+                }
+              : l
           ),
         };
     }
@@ -233,8 +224,8 @@ export const onAnnotationDrop: Visualization<XYVisualizationState>['onDrop'] = (
             return {
               ...targetLayer,
               annotations: [
-                ...targetLayer.annotations.map(
-                  (a): EventAnnotationConfig => (a === targetAnnotation ? sourceAnnotation : a)
+                ...targetLayer.annotations.map((a): EventAnnotationConfig =>
+                  a === targetAnnotation ? sourceAnnotation : a
                 ),
               ],
             };
@@ -243,8 +234,8 @@ export const onAnnotationDrop: Visualization<XYVisualizationState>['onDrop'] = (
             return {
               ...sourceLayer,
               annotations: [
-                ...sourceLayer.annotations.map(
-                  (a): EventAnnotationConfig => (a === sourceAnnotation ? targetAnnotation : a)
+                ...sourceLayer.annotations.map((a): EventAnnotationConfig =>
+                  a === sourceAnnotation ? targetAnnotation : a
                 ),
               ],
             };
@@ -285,21 +276,20 @@ export const onAnnotationDrop: Visualization<XYVisualizationState>['onDrop'] = (
       }
       return {
         ...prevState,
-        layers: prevState.layers.map(
-          (l): XYLayerConfig =>
-            l.layerId === target.layerId
-              ? {
-                  ...targetLayer,
-                  annotations: [
-                    ...targetLayer.annotations,
-                    createCopiedAnnotation(
-                      target.columnId,
-                      getStaticDate(getDataLayers(prevState.layers), frame),
-                      sourceAnnotation
-                    ),
-                  ],
-                }
-              : l
+        layers: prevState.layers.map((l): XYLayerConfig =>
+          l.layerId === target.layerId
+            ? {
+                ...targetLayer,
+                annotations: [
+                  ...targetLayer.annotations,
+                  createCopiedAnnotation(
+                    target.columnId,
+                    getStaticDate(getDataLayers(prevState.layers), frame),
+                    sourceAnnotation
+                  ),
+                ],
+              }
+            : l
         ),
       };
     case 'replace_duplicate_compatible':
@@ -391,17 +381,21 @@ export const setAnnotationsDimension: Visualization<XYVisualizationState>['setDi
   };
 };
 
-export const getAnnotationsAccessorColorConfig = (layer: XYAnnotationLayerConfig) =>
-  layer.annotations.map((annotation) => getAnnotationAccessor(annotation));
+export const getAnnotationsAccessorColorConfig = (
+  layer: XYAnnotationLayerConfig,
+  isDarkMode = false
+) => layer.annotations.map((annotation) => getAnnotationAccessor(annotation, isDarkMode));
 
 export const getAnnotationsConfiguration = ({
   state,
   frame,
   layer,
+  isDarkMode = false,
 }: {
   state: XYVisualizationState;
   frame: Pick<FramePublicAPI, 'datasourceLayers'>;
   layer: XYAnnotationLayerConfig;
+  isDarkMode?: boolean;
 }) => {
   const groupLabel = getAxisName('x', { isHorizontal: isHorizontalChart(state.layers) });
 
@@ -417,10 +411,13 @@ export const getAnnotationsConfiguration = ({
             values: { groupLabel },
           }
         ),
-        accessors: getAnnotationsAccessorColorConfig(layer),
+        accessors: getAnnotationsAccessorColorConfig(layer, isDarkMode),
         dataTestSubj: 'lnsXY_xAnnotationsPanel',
         requiredMinDimensionCount: 0,
-        supportsMoreColumns: true,
+        // Adding another annotation opens an empty editor when any data layer lacks a time
+        // dimension. Existing annotations stay visible so users can diagnose or remove them,
+        // but no new annotations can be configured until the chart is time-based again.
+        supportsMoreColumns: isTimeChart(getDataLayers(state.layers), frame),
         supportFieldFormat: false,
         enableDimensionEditor: true,
         filterOperations: () => false,

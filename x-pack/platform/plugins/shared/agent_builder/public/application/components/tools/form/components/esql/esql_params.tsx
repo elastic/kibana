@@ -23,7 +23,8 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { getESQLQueryVariables } from '@kbn/esql-utils';
-import { EsqlToolFieldType } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_UI_EBT, EsqlToolFieldType } from '@kbn/agent-builder-common';
+import { getEbtProps } from '@kbn/ebt-click';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { defer } from 'lodash';
 import React, { useCallback, useMemo } from 'react';
@@ -50,12 +51,15 @@ const EsqlParamActions: React.FC<EsqlParamActionsProps> = ({ onAppend, onReplace
   const inferParamsFromEsql = useCallback(() => {
     const inferredParamNamesFromEsql = getESQLQueryVariables(getValues('esql'));
 
-    const existingParamsNameMap = getValues('params').reduce((paramNamesMap, param) => {
-      if (!paramNamesMap[param.name]) {
-        paramNamesMap[param.name] = param;
-      }
-      return paramNamesMap;
-    }, {} as Record<string, EsqlParamFormData>);
+    const existingParamsNameMap = getValues('params').reduce(
+      (paramNamesMap, param) => {
+        if (!paramNamesMap[param.name]) {
+          paramNamesMap[param.name] = param;
+        }
+        return paramNamesMap;
+      },
+      {} as Record<string, EsqlParamFormData>
+    );
 
     const updatedParams: EsqlParamFormData[] = [...new Set(inferredParamNamesFromEsql)].map(
       (inferredParamName) => {
@@ -92,6 +96,10 @@ const EsqlParamActions: React.FC<EsqlParamActionsProps> = ({ onAppend, onReplace
             trigger('esql');
             triggerEsqlParamFieldsValidation(['name']);
           }}
+          {...getEbtProps({
+            element: AGENT_BUILDER_UI_EBT.element.pageContent,
+            action: AGENT_BUILDER_UI_EBT.action.globalManagement.INFER_PARAMS,
+          })}
         >
           {i18nMessages.inferParamsButtonLabel}
         </AiButton>
@@ -106,6 +114,10 @@ const EsqlParamActions: React.FC<EsqlParamActionsProps> = ({ onAppend, onReplace
             triggerEsqlParamFieldsValidation(['name', 'description', 'type']);
             onAppend();
           }}
+          {...getEbtProps({
+            element: AGENT_BUILDER_UI_EBT.element.pageContent,
+            action: AGENT_BUILDER_UI_EBT.action.globalManagement.ADD_PARAM,
+          })}
         >
           {i18nMessages.addParamButtonLabel}
         </EuiButtonEmpty>
@@ -230,6 +242,11 @@ export const EsqlParams = () => {
                               target="_blank"
                               data-test-subj="mvContainsLink"
                               aria-label="MV_CONTAINS"
+                              {...getEbtProps({
+                                element: AGENT_BUILDER_UI_EBT.element.pageContent,
+                                action:
+                                  AGENT_BUILDER_UI_EBT.action.globalManagement.MV_CONTAINS_DOCS,
+                              })}
                             >
                               MV_CONTAINS
                             </EuiLink>

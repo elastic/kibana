@@ -19,7 +19,7 @@ import rison from '@kbn/rison';
 import { useMonitorQueryId } from '../hooks/use_monitor_query_id';
 import { toggleStatusAlert } from '../../../../../../common/runtime_types/monitor_management/alert_config';
 import { useMonitorAlertEnable } from '../../../hooks/use_monitor_alert_enable';
-import { ConfigKey } from '../../../../../../common/runtime_types';
+import { ConfigKey, isExternalSyntheticsMonitor } from '../../../../../../common/runtime_types';
 import { useSelectedMonitor } from '../hooks/use_selected_monitor';
 import {
   DISABLE_STATUS_ALERT,
@@ -46,6 +46,12 @@ export const AlertActions = ({ from, to }: { from: string; to: string }) => {
 
   if (!monitor) {
     return <EuiSkeletonText lines={1} />;
+  }
+
+  // Alert config lives on the local saved object; read-only (remote / heartbeat)
+  // monitors have none, so hide the actions menu here entirely.
+  if (isExternalSyntheticsMonitor(monitor)) {
+    return null;
   }
 
   const onToggleAlertClick = () => {
@@ -95,33 +101,54 @@ export const AlertActions = ({ from, to }: { from: string; to: string }) => {
       closePopover={() => setPopover(false)}
       panelPaddingSize="none"
       anchorPosition="downLeft"
+      aria-label={i18n.translate('xpack.synthetics.alertActions.popoverAriaLabel', {
+        defaultMessage: 'Alert actions menu',
+      })}
     >
-      <EuiContextMenuPanel size="s" items={items} />
+      <EuiContextMenuPanel items={items} />
     </EuiPopover>
   );
 };
 
-export const useAlertsUrl = ({
-  rangeFrom,
-  rangeTo,
-  monitorId,
-}: {
+interface AlertsUrlParams {
   monitorId?: string;
   rangeFrom: string;
   rangeTo: string;
-}) => {
-  const { basePath } = useSyntheticsSettingsContext();
+  includeTls?: boolean;
+  extraKuery?: string;
+  // Observability Alerts defaults the status control to `active`. Overview
+  // passes `all` so recovered alerts remain visible, then restricts untracked
+  // via `kibana.alert.status` in extraKuery.
+  status?: 'all' | 'active' | 'recovered' | 'untracked';
+}
 
-  let kuery = 'kibana.alert.rule.category : "Synthetics monitor status" ';
+export const useAlertsUrl = (params: AlertsUrlParams): string => {
+  const { basePath } = useSyntheticsSettingsContext();
+  return getAlertsUrl(basePath, params);
+};
+
+/** Observability Alerts app URL scoped to Synthetics alerts, for building links outside render. */
+export const getAlertsUrl = (
+  basePath: string,
+  { rangeFrom, rangeTo, monitorId, includeTls, extraKuery, status }: AlertsUrlParams
+): string => {
+  let kuery = includeTls
+    ? 'kibana.alert.rule.category : ("Synthetics monitor status" or "Synthetics TLS certificate") '
+    : 'kibana.alert.rule.category : "Synthetics monitor status" ';
 
   if (monitorId) {
     kuery += `AND monitor.id : "${monitorId}"`;
+  }
+
+  if (extraKuery) {
+    kuery += `AND (${extraKuery})`;
   }
 
   return `${basePath}/app/observability/alerts?_a=${rison.encode({
     kuery,
     rangeFrom,
     rangeTo,
+    ...(status ? { status } : {}),
   })}`;
 };
 

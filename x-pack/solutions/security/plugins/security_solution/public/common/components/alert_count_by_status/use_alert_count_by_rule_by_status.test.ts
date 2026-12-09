@@ -13,6 +13,7 @@ import {
   buildRuleAlertsByEntityQuery,
   useAlertCountByRuleByStatus,
 } from './use_alert_count_by_rule_by_status';
+import { buildEntityIdentifierTermFilters } from '../../../overview/components/detection_response/alerts_by_status/use_alerts_by_status';
 
 const dateNow = new Date('2022-04-15T12:00:00.000Z').valueOf();
 const mockDateNow = jest.fn().mockReturnValue(dateNow);
@@ -34,7 +35,7 @@ jest.mock('../../../detections/containers/detection_engine/alerts/use_query', ()
   };
 });
 
-jest.mock('../../../flyout/entity_details/shared/hooks/use_entity_from_store', () => ({
+jest.mock('../../../flyout_v2/shared/hooks/use_entity_from_store', () => ({
   useEntityFromStore: jest.fn(() => ({
     entity: null,
     entityRecord: null,
@@ -48,6 +49,11 @@ jest.mock('../../../flyout/entity_details/shared/hooks/use_entity_from_store', (
 
 jest.mock('../../lib/kibana', () => ({
   useUiSetting: jest.fn(() => false),
+}));
+
+jest.mock('@kbn/entity-store/public', () => ({
+  FF_ENABLE_ENTITY_STORE_V2: 'securitySolution:entityStoreEnableV2',
+  useEntityStoreEuidApi: jest.fn(() => undefined),
 }));
 
 const from = '2020-07-07T08:20:18.966Z';
@@ -72,8 +78,6 @@ const renderUseAlertCountByRuleByStatus = (
   renderHook(() =>
     useAlertCountByRuleByStatus({
       skip: false,
-      field: 'test_field',
-      value: 'test_value',
       statuses: ['open'],
       queryId: 'queryId',
       signalIndexName: 'signalIndexName',
@@ -97,7 +101,7 @@ describe('useAlertCountByRuleByStatus', () => {
       updatedAt: dateNow,
     });
 
-    expect(mockUseQueryAlerts).toBeCalledWith(mockQuery());
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith(mockQuery());
   });
 
   it('should return parsed items', () => {
@@ -136,7 +140,7 @@ describe('useAlertCountByRuleByStatus', () => {
   it('should skip the query', () => {
     const { result } = renderUseAlertCountByRuleByStatus({ skip: true });
 
-    expect(mockUseQueryAlerts).toBeCalledWith({ ...mockQuery(), skip: true });
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith({ ...mockQuery(), skip: true });
 
     expect(result.current).toEqual({
       items: [],
@@ -150,15 +154,15 @@ describe('useAlertCountByRuleByStatus', () => {
       identityFields: { 'host.id': 'host-uuid', 'host.name': 'hostname' },
     });
 
-    expect(mockUseQueryAlerts).toBeCalledWith(
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith(
       expect.objectContaining({
         query: buildRuleAlertsByEntityQuery({
           from,
           to,
           statuses: ['open'],
-          field: 'test_field',
-          value: 'test_value',
-          identityFields: { 'host.id': 'host-uuid', 'host.name': 'hostname' },
+          entityFilters: [
+            buildEntityIdentifierTermFilters({ 'host.id': 'host-uuid', 'host.name': 'hostname' }),
+          ],
         }),
       })
     );

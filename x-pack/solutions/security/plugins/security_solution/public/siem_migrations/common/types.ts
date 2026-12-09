@@ -61,6 +61,7 @@ export type OnMissingResourcesFetched = (missingResources: SiemMigrationResource
 export enum MigrationSource {
   SPLUNK = 'splunk',
   QRADAR = 'qradar',
+  SENTINEL = 'microsoft-sentinel',
 }
 export interface MigrationStepProps {
   dataInputStep: number;
@@ -74,7 +75,7 @@ export interface MigrationStepProps {
 
 export interface Step<
   Props = MigrationStepProps,
-  C extends React.ComponentType<Props> = React.ComponentType<Props>
+  C extends React.ComponentType<Props> = React.ComponentType<Props>,
 > {
   id: string;
   Component: C;

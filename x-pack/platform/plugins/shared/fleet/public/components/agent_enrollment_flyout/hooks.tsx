@@ -249,7 +249,12 @@ export function useFetchFullPolicy(agentPolicy: AgentPolicy | undefined, isK8s?:
   const core = useStartServices();
   const [yaml, setYaml] = useState<any | undefined>('');
   const [fullAgentPolicy, setFullAgentPolicy] = useState<FullAgentPolicy | undefined>();
-  const { apiKey, isLoading: isCreatingApiKey, onCreateApiKey } = useGetCreateApiKey();
+  const {
+    apiKey,
+    apiKeyEncoded,
+    isLoading: isCreatingApiKey,
+    onCreateApiKey,
+  } = useGetCreateApiKey();
 
   useEffect(() => {
     async function fetchFullPolicy() {
@@ -299,15 +304,15 @@ export function useFetchFullPolicy(agentPolicy: AgentPolicy | undefined, isK8s?:
         return;
       }
       getYamlFormatters().then((formatters) => {
-        setYaml(formatters.fullAgentPolicyToYaml(fullAgentPolicy, apiKey));
+        setYaml(formatters.fullAgentPolicyToYaml(fullAgentPolicy, apiKey, apiKeyEncoded));
       });
     }
-  }, [apiKey, fullAgentPolicy, isK8s]);
+  }, [apiKey, apiKeyEncoded, fullAgentPolicy, isK8s]);
 
   const downloadYaml = useMemo(
     () => () => {
       const link = document.createElement('a');
-      link.href = `data:text/x-yaml;charset=utf-8,${yaml}`;
+      link.href = `data:text/x-yaml;charset=utf-8,${encodeURIComponent(yaml)}`;
       link.download = `elastic-agent.yml`;
       link.click();
     },

@@ -28,7 +28,7 @@ export const ConnectorType: React.FC<ConnectorTypeProps> = ({ serviceType }) => 
     <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center">
       {connector && connector.iconPath && (
         <EuiFlexItem grow={false}>
-          <EuiIcon type={connector.iconPath} size="m" />
+          <EuiIcon type={connector.iconPath} size="m" aria-hidden={true} />
         </EuiFlexItem>
       )}
       <EuiFlexItem>
@@ -38,7 +38,7 @@ export const ConnectorType: React.FC<ConnectorTypeProps> = ({ serviceType }) => 
               ? i18n.translate('xpack.contentConnectors.content.connectors.connectorType.crawler', {
                   defaultMessage: 'Web crawler',
                 })
-              : connector?.name ?? '-'}
+              : (connector?.name ?? '-')}
           </p>
         </EuiText>
       </EuiFlexItem>

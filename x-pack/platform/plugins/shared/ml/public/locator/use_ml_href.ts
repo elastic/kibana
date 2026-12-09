@@ -6,8 +6,8 @@
  */
 
 import type { DependencyList } from 'react';
+import type { MlLocatorParams } from '@kbn/ml-common-types/locator';
 import type { MlPluginSetup } from '..';
-import type { MlLocatorParams } from '../../common/types/locator';
 
 /**
  * Provides a URL to ML plugin page
@@ -22,6 +22,6 @@ export const useMlHref = (
   return ml && ml.locator
     ? ml.locator.useUrl(params, undefined, dependencies)
     : basePath !== undefined
-    ? `${basePath}/app/ml/${params.page}`
-    : '';
+      ? `${basePath}/app/ml/${params.page}`
+      : '';
 };

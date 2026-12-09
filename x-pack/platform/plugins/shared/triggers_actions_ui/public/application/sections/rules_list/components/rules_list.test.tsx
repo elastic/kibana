@@ -11,7 +11,7 @@ import { fetchActiveMaintenanceWindows } from '@kbn/alerts-ui-shared/src/mainten
 import { RUNNING_MAINTENANCE_WINDOW_1 } from '@kbn/alerts-ui-shared/src/maintenance_window_callout/mock';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import type { IToasts } from '@kbn/core/public';
-import { usePerformanceContext } from '@kbn/ebt-tools';
+import { usePerformanceContext } from '@kbn/ebt-tools/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import {
   cleanup,
@@ -101,14 +101,18 @@ jest.mock('@kbn/response-ops-rule-form/src/common/apis/fetch_ui_config', () => (
     .fn()
     .mockResolvedValue({ minimumScheduleInterval: { value: '1m', enforce: false } }),
 }));
-jest.mock('react-router-dom', () => ({
-  useHistory: () => ({
+jest.mock('react-router-dom', () => {
+  const history = {
     push: jest.fn(),
-  }),
-  useLocation: () => ({
-    pathname: '/triggersActions/rules/',
-  }),
-}));
+    createHref: jest.fn(({ pathname }: { pathname: string }) => pathname),
+  };
+  return {
+    useHistory: () => history,
+    useLocation: () => ({
+      pathname: '/triggersActions/rules/',
+    }),
+  };
+});
 
 jest.mock('@kbn/alerts-ui-shared/src/maintenance_window_callout/api', () => ({
   fetchActiveMaintenanceWindows: jest.fn(() => Promise.resolve([])),
@@ -125,8 +129,8 @@ jest.mock('../../../../common/get_experimental_features', () => ({
   getIsExperimentalFeatureEnabled: jest.fn(),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const originalModule = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const originalModule = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...originalModule,
     createKbnUrlStateStorage: jest.fn(() => ({
@@ -137,7 +141,7 @@ jest.mock('@kbn/kibana-utils-plugin/public', () => {
 });
 
 jest.mock('react-use/lib/useLocalStorage', () => jest.fn(() => [null, () => null]));
-jest.mock('@kbn/ebt-tools');
+jest.mock('@kbn/ebt-tools/react');
 jest.mock('@kbn/cps-utils', () => ({
   ...jest.requireActual('@kbn/cps-utils'),
   useRouteBasedCpsPickerAccess: jest.fn(),
@@ -185,6 +189,11 @@ const AllTheProviders = ({ children }: { children: any }) => (
 const renderWithProviders = (ui: any) => {
   return render(ui, { wrapper: AllTheProviders });
 };
+
+// Each test re-mounts the full RulesList and awaits multiple findBy* queries; the global
+// RTL asyncUtilTimeout (4500 ms) alone can exceed Jest's default 5000 ms budget under worker
+// contention. Raise the file-wide budget so every render-heavy test has headroom.
+jest.setTimeout(15_000);
 
 describe('Update Api Key', () => {
   const addSuccess = jest.fn();
@@ -240,7 +249,10 @@ describe('Update Api Key', () => {
     expect(screen.getByTestId('collapsedActionPanel')).toBeInTheDocument();
 
     expect(screen.queryByText('Update API key')).toBeInTheDocument();
-  });
+    // Mounting the full RulesList and awaiting two findBy* queries can exceed the
+    // default 5000 ms Jest budget under worker contention (the global RTL
+    // asyncUtilTimeout alone is 4500 ms), so give this render-heavy test more headroom.
+  }, 15000);
 });
 
 describe('rules_list component empty', () => {
@@ -308,6 +320,74 @@ describe('rules_list component empty', () => {
     fireEvent.click(createRuleEl);
 
     expect(await screen.findByTestId('ruleTypeModal')).toBeInTheDocument();
+  });
+
+  describe('empty-state create from template', () => {
+    const templateId = 'empty-state-template';
+    const mockTemplatesResponse = {
+      page: 1,
+      per_page: 10,
+      total: 1,
+      data: [
+        {
+          id: templateId,
+          name: 'Empty state template',
+          tags: [],
+          rule_type_id: '.es-query',
+        },
+      ],
+    };
+
+    const selectEmptyStateTemplate = async () => {
+      fireEvent.click(await screen.findByTestId('createFirstRuleButton'));
+      expect(await screen.findByTestId('ruleTypeModal')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /^Template$/ }));
+      fireEvent.click(await screen.findByTestId(`${templateId}-SelectOption`));
+    };
+
+    beforeEach(() => {
+      window.IntersectionObserver = jest.fn().mockReturnValue({
+        observe: jest.fn(),
+        unobserve: jest.fn(),
+        disconnect: jest.fn(),
+      });
+      (useKibanaMock().services.http.get as jest.Mock).mockImplementation(async (path: string) => {
+        if (path.includes('rule_template/_find')) {
+          return mockTemplatesResponse;
+        }
+        return {};
+      });
+    });
+
+    it('uses navigateToCreateRuleFromTemplateForm instead of the management app', async () => {
+      const navigateToCreateRuleFromTemplateForm = jest.fn();
+      const { navigateToApp } = useKibanaMock().services.application;
+
+      renderWithProviders(
+        <RulesList
+          showCreateRuleButtonInPrompt
+          navigateToCreateRuleFromTemplateForm={navigateToCreateRuleFromTemplateForm}
+        />
+      );
+
+      await selectEmptyStateTemplate();
+
+      expect(navigateToCreateRuleFromTemplateForm).toHaveBeenCalledWith(templateId);
+      expect(navigateToApp).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the management app when navigateToCreateRuleFromTemplateForm is omitted', async () => {
+      const { navigateToApp } = useKibanaMock().services.application;
+
+      renderWithProviders(<RulesList showCreateRuleButtonInPrompt />);
+
+      await selectEmptyStateTemplate();
+
+      expect(navigateToApp).toHaveBeenCalledWith('management', {
+        path: `insightsAndAlerting/triggersActions/create/template/${templateId}`,
+      });
+    });
   });
 });
 
@@ -540,7 +620,7 @@ describe('rules_list ', () => {
       fireEvent.mouseOver(await within(durationColumnHeader).findByText('Info'));
 
       await waitFor(() =>
-        expect(screen.getByRole('tooltip')).toHaveTextContent(
+        expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(
           'The length of time it took for the rule to run (mm:ss).'
         )
       );
@@ -668,7 +748,7 @@ describe('rules_list ', () => {
 
     it('Select P95', async () => {
       renderWithProviders(<RulesList />);
-      const percentilePopoverButton = await screen.findByTitle('select percentile');
+      const percentilePopoverButton = await screen.findByLabelText('select percentile');
       fireEvent.click(percentilePopoverButton);
 
       await screen.findAllByTestId('percentileSelectablePopover-selectable');
@@ -698,7 +778,7 @@ describe('rules_list ', () => {
 
     it('Click column to sort by P95', async () => {
       renderWithProviders(<RulesList />);
-      const percentilePopoverButton = await screen.findByTitle('select percentile');
+      const percentilePopoverButton = await screen.findByLabelText('select percentile');
       fireEvent.click(percentilePopoverButton);
       await screen.findAllByTestId('percentileSelectablePopover-selectable');
       const options = screen.getAllByRole('option');
@@ -982,7 +1062,7 @@ describe('internally managed rule', () => {
     expect(screen.queryByTestId('deleteActionHoverButton')).toBeNull();
     expect(screen.queryByTestId('rulesListNotifyBadge-unsnoozed')).toBeNull();
 
-    userEvent.click(await screen.findByTestId('selectActionButton'));
+    await userEvent.click(await screen.findByTestId('selectActionButton'));
     expect(await screen.findByTestId('updateApiKeyInternallyManaged')).toBeInTheDocument();
     expect(screen.queryByTestId('snoozeButton')).toBeNull();
     expect(screen.queryByTestId('disableButton')).toBeNull();

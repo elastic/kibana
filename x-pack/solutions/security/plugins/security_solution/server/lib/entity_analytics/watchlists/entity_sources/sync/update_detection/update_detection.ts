@@ -12,9 +12,8 @@ import type { EntityType } from '@kbn/entity-store/common';
 import type { WatchlistDataSources } from '../../../../../../../common/api/entity_analytics';
 import type { EntityStoreEntityIdsByType, WatchlistsByEuid } from '../../../entities/service';
 import type { WatchlistBulkEntity } from '../../types';
-import { createWatchlistSyncMarkersService } from '../sync_markers';
-import type { WatchlistEntitySourceClient } from '../../infra';
-import { isTimestampGreaterThan, getExistingEntitiesMap } from '../utils';
+import type { WatchlistSyncMarkersService } from '../sync_markers';
+import { isTimestampGreaterThan } from '../utils';
 import { buildEntitiesSearchBody, buildIndexSourceSearchBody } from './queries';
 import { applyBulkUpsert } from '../../bulk/upsert';
 import { getEntityNameFromDoc } from './entity_utils';
@@ -23,16 +22,27 @@ import type { CorrelationMap } from '../../../entities/types';
 
 export type UpdateDetectionService = ReturnType<typeof createUpdateDetectionService>;
 
+/**
+ * A full-sync decision resolved once per source for the whole sync cycle
+ */
+export interface FullSyncState {
+  hasNewFullSync: boolean;
+  syncMarker?: string;
+}
+
 type UpdateDetection = (
   source: WatchlistDataSources.MonitoringEntitySource,
   entityStoreEntityIdsByType: EntityStoreEntityIdsByType,
   correlationMap: CorrelationMap | undefined,
-  watchlistsByEuid: WatchlistsByEuid
-) => Promise<WatchlistBulkEntity[]>;
+  watchlistsByEuid: WatchlistsByEuid,
+  fullSyncState?: FullSyncState
+) => Promise<{
+  entities: WatchlistBulkEntity[];
+}>;
 
 interface MappedBucket {
   euid: string;
-  entity: WatchlistBulkEntity;
+  entity?: WatchlistBulkEntity;
   timestamp?: string;
 }
 
@@ -43,7 +53,7 @@ interface PageResult<B> {
 
 type SearchPage<B> = (afterKey: AfterKey, pageSize: number) => Promise<PageResult<B>>;
 
-type MapBucket<B> = (bucket: B) => MappedBucket | null;
+type MapBucket<B> = (bucket: B) => MappedBucket[];
 
 const pickLaterTimestamp = (
   current: string | undefined,
@@ -55,8 +65,6 @@ const pickLaterTimestamp = (
 };
 
 const paginatedDetection = async <B>(
-  esClient: ElasticsearchClient,
-  watchlist: { name: string; id: string; index: string },
   search: SearchPage<B>,
   mapBucket: MapBucket<B>
 ): Promise<{ entities: WatchlistBulkEntity[]; maxTimestamp?: string }> => {
@@ -71,19 +79,13 @@ const paginatedDetection = async <B>(
     const buckets = page.buckets;
 
     if (buckets.length > 0) {
-      const mapped = buckets.reduce<MappedBucket[]>((acc, bucket) => {
-        const result = mapBucket(bucket);
-        if (result) acc.push(result);
-        return acc;
-      }, []);
+      const mapped = buckets.flatMap(mapBucket);
 
-      const batchEuids = mapped.map((m) => m.euid);
-      const existingMap = await getExistingEntitiesMap(esClient, watchlist, batchEuids);
-
-      for (const { euid, entity, timestamp } of mapped) {
-        entity.existingEntityId = existingMap.get(euid);
+      for (const { entity, timestamp } of mapped) {
         maxTimestamp = pickLaterTimestamp(maxTimestamp, timestamp);
-        allEntities.push(entity);
+        if (entity) {
+          allEntities.push(entity);
+        }
       }
     }
 
@@ -100,22 +102,20 @@ const getAllowedEntityIds = (
 ): string[] => entityStoreEntityIdsByType[entityType] ?? [];
 
 export const createUpdateDetectionService = ({
-  esClient,
+  internalEsClient,
+  dataEsClient,
   crudClient,
   logger,
-  descriptorClient,
+  syncMarkersService,
   watchlist,
 }: {
-  esClient: ElasticsearchClient;
+  internalEsClient: ElasticsearchClient; // for writes to watchlist indices
+  dataEsClient: ElasticsearchClient; // for reads against the source data index
   crudClient: CRUDClient;
   logger: Logger;
-  descriptorClient?: WatchlistEntitySourceClient;
+  syncMarkersService?: WatchlistSyncMarkersService;
   watchlist: { name: string; id: string; index: string };
 }) => {
-  const syncMarkersService = descriptorClient
-    ? createWatchlistSyncMarkersService(descriptorClient, esClient)
-    : undefined;
-
   const detectForIntegrationEntityType = async (
     source: WatchlistDataSources.MonitoringEntitySource,
     entityType: EntityType,
@@ -132,9 +132,11 @@ export const createUpdateDetectionService = ({
         afterKey,
         pageSize,
         syncMarker,
-        allowedEntityIds
+        allowedEntityIds,
+        source.queryRule,
+        source.range
       );
-      const response = await esClient.search<never, EntitiesAggregation>({
+      const response = await dataEsClient.search<never, EntitiesAggregation>({
         index: source.indexPattern,
         ...query,
       });
@@ -144,21 +146,31 @@ export const createUpdateDetectionService = ({
 
     const mapBucket: MapBucket<EntityBucket> = (bucket) => {
       const euid = bucket.key.euid;
-      const entity: WatchlistBulkEntity = { euid, type: entityType, sourceId: source.id };
+      const latestHit = bucket.latest_doc?.hits?.hits?.[0];
+      const latestHitTimestamp = latestHit?._source?.['@timestamp'];
+      const timestamp = typeof latestHitTimestamp === 'string' ? latestHitTimestamp : undefined;
 
-      if (syncMarker && bucket.latest_doc?.hits?.hits?.[0]) {
-        const topHit = bucket.latest_doc.hits.hits[0];
+      // When queryRule is set, the entity only currently matches if its true latest document
+      // is the same document as its latest queryRule-matching one
+      if (source.queryRule) {
+        const latestMatchingHitId = bucket.latest_matching_doc?.doc?.hits?.hits?.[0]?._id;
+        if (!latestMatchingHitId || latestMatchingHitId !== latestHit?._id) {
+          return [{ euid, timestamp }];
+        }
+      }
+
+      const entity: WatchlistBulkEntity = { euid, type: entityType, sourceId: source.id };
+      if (latestHit) {
         entity.name = getEntityNameFromDoc(
           entityType,
-          (topHit._source ?? {}) as Parameters<typeof getEntityNameFromDoc>[1]
+          (latestHit._source ?? {}) as Parameters<typeof getEntityNameFromDoc>[1]
         );
       }
 
-      const ts = bucket.latest_doc?.hits?.hits?.[0]?._source?.['@timestamp'];
-      return { euid, entity, timestamp: typeof ts === 'string' ? ts : undefined };
+      return [{ euid, entity, timestamp }];
     };
 
-    return paginatedDetection(esClient, watchlist, search, mapBucket);
+    return paginatedDetection(search, mapBucket);
   };
 
   const detectForIndexSource = async (
@@ -185,9 +197,10 @@ export const createUpdateDetectionService = ({
         correlationValues,
         afterKey,
         pageSize,
-        source.queryRule
+        source.queryRule,
+        source.range
       );
-      const response = await esClient.search<never, IndexSourceAggregation>({
+      const response = await dataEsClient.search<never, IndexSourceAggregation>({
         index: source.indexPattern,
         ...query,
       });
@@ -197,14 +210,14 @@ export const createUpdateDetectionService = ({
 
     const mapBucket: MapBucket<{ key: { identifier: string }; doc_count: number }> = (bucket) => {
       const entry = correlationMap.get(bucket.key.identifier);
-      if (!entry) return null;
-      return {
-        euid: entry.euid,
-        entity: { euid: entry.euid, type: entry.entityType, sourceId: source.id },
-      };
+      if (!entry) return [];
+      return entry.euids.map((euid) => ({
+        euid,
+        entity: { euid, type: entry.entityType, sourceId: source.id },
+      }));
     };
 
-    return paginatedDetection(esClient, watchlist, search, mapBucket);
+    return paginatedDetection(search, mapBucket);
   };
 
   const detectForStoreSource = async (
@@ -219,21 +232,6 @@ export const createUpdateDetectionService = ({
       }
     }
 
-    if (allEntities.length === 0) {
-      return { entities: [] as WatchlistBulkEntity[] };
-    }
-
-    // Check which entities already exist in the target index
-    const pageSize = 100;
-    for (let start = 0; start < allEntities.length; start += pageSize) {
-      const batch = allEntities.slice(start, start + pageSize);
-      const batchEuids = batch.map((e) => e.euid);
-      const existingMap = await getExistingEntitiesMap(esClient, watchlist, batchEuids);
-      for (const entity of batch) {
-        entity.existingEntityId = existingMap.get(entity.euid);
-      }
-    }
-
     return { entities: allEntities };
   };
 
@@ -241,7 +239,8 @@ export const createUpdateDetectionService = ({
     source: WatchlistDataSources.MonitoringEntitySource,
     entityStoreEntityIdsByType: EntityStoreEntityIdsByType,
     correlationMap: CorrelationMap | undefined,
-    watchlistsByEuid: WatchlistsByEuid
+    watchlistsByEuid: WatchlistsByEuid,
+    fullSyncState?: FullSyncState
   ) => {
     const allEntities: WatchlistBulkEntity[] = [];
     let maxProcessedTimestamp: string | undefined;
@@ -249,12 +248,15 @@ export const createUpdateDetectionService = ({
     if (source.type === 'entity_analytics_integration') {
       if (!syncMarkersService) {
         logger.warn(
-          `[WatchlistSync] Skipping integration source ${source.id}: descriptorClient not available`
+          `[WatchlistSync] Skipping integration source ${source.id}: syncMarkersService not available`
         );
-        return allEntities;
+        return { entities: allEntities };
       }
 
-      const syncMarker = await syncMarkersService.getLastProcessedMarker(source);
+      const syncMarker =
+        fullSyncState?.hasNewFullSync && fullSyncState.syncMarker
+          ? fullSyncState.syncMarker
+          : await syncMarkersService.getLastProcessedMarker(source);
 
       for (const entityType of ALL_ENTITY_TYPES) {
         const allowedEntityIds = getAllowedEntityIds(entityStoreEntityIdsByType, entityType);
@@ -279,7 +281,7 @@ export const createUpdateDetectionService = ({
         logger.warn(
           `[WatchlistSync] Skipping index source ${source.id}: correlationMap not provided`
         );
-        return allEntities;
+        return { entities: allEntities };
       }
 
       const { entities } = await detectForIndexSource(source, correlationMap);
@@ -291,7 +293,7 @@ export const createUpdateDetectionService = ({
     }
 
     await applyBulkUpsert({
-      esClient,
+      esClient: internalEsClient,
       crudClient,
       logger,
       entities: allEntities,
@@ -302,7 +304,7 @@ export const createUpdateDetectionService = ({
     logger.info(
       `[WatchlistSync] Update detection: found ${allEntities.length} entities from source ${source.id}`
     );
-    return allEntities;
+    return { entities: allEntities };
   };
 
   return { updateDetection };

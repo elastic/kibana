@@ -5,12 +5,12 @@
  * 2.0.
  */
 
+import { getEntitiesAlias, ENTITY_LATEST } from '@kbn/entity-store/common';
 import { UNIQUE_COUNT } from '../../translations';
 import type { LensAttributes, GetLensAttributes } from '../../types';
 
 import {
   ENTITY_STORE_V2_USERS_KPI_LENS_AD_HOC_ID,
-  getEntityStoreV2LatestUsersIndexTitle,
   getEntityStoreV2UserOnlyFilter,
 } from './entity_store_v2_users_kpi_lens_shared';
 
@@ -71,6 +71,7 @@ const getLegacyKpiTotalUsersAreaLensAttributes = (): LensAttributes => {
         ],
         legend: { isVisible: true, position: 'right' },
         preferredSeriesType: 'area',
+        areaFill: 'solid',
         tickLabelsVisibilitySettings: { x: true, yLeft: true, yRight: true },
         valueLabels: 'hide',
         yLeftExtent: { mode: 'full' },
@@ -95,7 +96,7 @@ const getLegacyKpiTotalUsersAreaLensAttributes = (): LensAttributes => {
 };
 
 const getEntityStoreV2KpiTotalUsersAreaLensAttributes = (spaceId?: string): LensAttributes => {
-  const indexTitle = getEntityStoreV2LatestUsersIndexTitle(spaceId);
+  const indexTitle = getEntitiesAlias(ENTITY_LATEST, spaceId ?? 'default');
 
   return {
     description: '',
@@ -174,6 +175,7 @@ const getEntityStoreV2KpiTotalUsersAreaLensAttributes = (spaceId?: string): Lens
         ],
         legend: { isVisible: true, position: 'right' },
         preferredSeriesType: 'area',
+        areaFill: 'solid',
         tickLabelsVisibilitySettings: { x: true, yLeft: true, yRight: true },
         valueLabels: 'hide',
         yLeftExtent: { mode: 'full' },

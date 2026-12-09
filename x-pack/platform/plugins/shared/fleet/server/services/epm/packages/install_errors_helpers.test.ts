@@ -17,6 +17,7 @@ import {
   clearLatestFailedAttempts,
   addErrorToLatestFailedAttempts,
   createOrUpdateFailedInstallStatus,
+  getAssetVerificationBackoffUntil,
 } from './install_errors_helpers';
 
 const generateFailedAttempt = (version: string) => ({
@@ -83,6 +84,117 @@ describe('Install error helpers', () => {
         '0.2.3',
         '0.2.2',
       ]);
+    });
+
+    it('should attach missing_assets when provided', () => {
+      const missingAssets = [
+        { id: 'my-pipeline', type: 'ingest_pipeline' },
+        { id: 'my-template', type: 'index_template' },
+      ];
+      const attempts = addErrorToLatestFailedAttempts({
+        targetVersion: '1.0.0',
+        createdAt: new Date().toISOString(),
+        error: new Error('verification failed'),
+        missingAssets,
+      });
+
+      expect(attempts[0].missing_assets).toEqual(missingAssets);
+    });
+
+    it('should not set missing_assets when the list is empty', () => {
+      const attempts = addErrorToLatestFailedAttempts({
+        targetVersion: '1.0.0',
+        createdAt: new Date().toISOString(),
+        error: new Error('some error'),
+        missingAssets: [],
+      });
+
+      expect(attempts[0].missing_assets).toBeUndefined();
+    });
+
+    it('should not set missing_assets when not provided', () => {
+      const attempts = addErrorToLatestFailedAttempts({
+        targetVersion: '1.0.0',
+        createdAt: new Date().toISOString(),
+        error: new Error('some error'),
+      });
+
+      expect(attempts[0].missing_assets).toBeUndefined();
+    });
+  });
+
+  describe('getAssetVerificationBackoffUntil', () => {
+    const HOUR = 60 * 60 * 1000;
+    const attempt = (
+      targetVersion: string,
+      createdAt: string,
+      errorName = 'PackageAssetsMissingDuringInstallError'
+    ): InstallFailedAttempt => ({
+      created_at: createdAt,
+      target_version: targetVersion,
+      error: { name: errorName, message: 'test' },
+    });
+
+    it('should return undefined without failed attempts', () => {
+      expect(getAssetVerificationBackoffUntil('2.0.0', [])).toBeUndefined();
+      expect(getAssetVerificationBackoffUntil('2.0.0', undefined)).toBeUndefined();
+    });
+
+    it('should return undefined when the latest failure is not an asset verification failure', () => {
+      expect(
+        getAssetVerificationBackoffUntil('2.0.0', [
+          attempt('2.0.0', '2026-01-01T00:00:00.000Z', 'FleetError'),
+          attempt('2.0.0', '2025-12-31T00:00:00.000Z'),
+        ])
+      ).toBeUndefined();
+    });
+
+    it('should not back off on verification failures recorded by 9.6.0 (PackageAssetsVerificationError)', () => {
+      expect(
+        getAssetVerificationBackoffUntil('2.0.0', [
+          attempt('2.0.0', new Date().toISOString(), 'PackageAssetsVerificationError'),
+        ])
+      ).toBeUndefined();
+    });
+
+    it('should return undefined when the latest failure is for another version', () => {
+      expect(
+        getAssetVerificationBackoffUntil('3.0.0', [attempt('2.0.0', '2026-01-01T00:00:00.000Z')])
+      ).toBeUndefined();
+    });
+
+    it('should back off 1h after one failure, doubling with each consecutive failure', () => {
+      const latest = '2026-01-01T00:00:00.000Z';
+      const latestMs = Date.parse(latest);
+      expect(getAssetVerificationBackoffUntil('2.0.0', [attempt('2.0.0', latest)])?.getTime()).toBe(
+        latestMs + HOUR
+      );
+      expect(
+        getAssetVerificationBackoffUntil('2.0.0', [
+          attempt('2.0.0', latest),
+          attempt('2.0.0', '2025-12-31T23:00:00.000Z'),
+          attempt('2.0.0', '2025-12-31T22:00:00.000Z'),
+        ])?.getTime()
+      ).toBe(latestMs + 4 * HOUR);
+    });
+
+    it('should top out at 16h, as only 5 failed attempts are kept', () => {
+      const latest = '2026-01-01T00:00:00.000Z';
+      const error = new Error('missing assets');
+      error.name = 'PackageAssetsMissingDuringInstallError';
+      let attempts: InstallFailedAttempt[] = [];
+      for (let i = 0; i < 10; i++) {
+        attempts = addErrorToLatestFailedAttempts({
+          error,
+          createdAt: latest,
+          targetVersion: '2.0.0',
+          latestAttempts: attempts,
+        });
+      }
+      expect(attempts).toHaveLength(5);
+      expect(getAssetVerificationBackoffUntil('2.0.0', attempts)?.getTime()).toBe(
+        Date.parse(latest) + 16 * HOUR
+      );
     });
   });
 

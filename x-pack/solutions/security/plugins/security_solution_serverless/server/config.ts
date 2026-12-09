@@ -21,7 +21,7 @@ import { METERING_TASK as AI4SOC_METERING_TASK } from './ai4soc/constants/meteri
 const tlsConfig = schema.object({
   certificate: schema.string(),
   key: schema.string(),
-  ca: schema.string(),
+  ca: schema.maybe(schema.string()),
 });
 export type TlsConfigSchema = TypeOf<typeof tlsConfig>;
 
@@ -43,6 +43,28 @@ export const serverConfigSchema = schema.object({
    * Usage Reporting: the interval between runs of the cloud security task
    */
   cloudSecurityUsageReportingTaskInterval: schema.string({ defaultValue: '30m' }),
+
+  /**
+   * Cloud security usage reporting. Metering is disabled by default for CSPM, KSPM
+   * and CNVM, so no cloud security billing records are reported. Set the
+   * `enabled` flag of a solution to `true` to report its usage again.
+   *
+   * @example
+   * xpack.securitySolutionServerless.cloudSecurityMetering.cspm.enabled: true
+   * xpack.securitySolutionServerless.cloudSecurityMetering.kspm.enabled: true
+   * xpack.securitySolutionServerless.cloudSecurityMetering.cnvm.enabled: true
+   */
+  cloudSecurityMetering: schema.object({
+    cspm: schema.object({
+      enabled: schema.boolean({ defaultValue: false }),
+    }),
+    kspm: schema.object({
+      enabled: schema.boolean({ defaultValue: false }),
+    }),
+    cnvm: schema.object({
+      enabled: schema.boolean({ defaultValue: false }),
+    }),
+  }),
 
   /**
    * Usage Reporting: the interval between runs of the ai4soc metering task

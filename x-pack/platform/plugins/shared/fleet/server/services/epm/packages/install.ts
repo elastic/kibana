@@ -19,7 +19,7 @@ import type {
   KibanaRequest,
 } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common/constants';
+import { brandSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import pRetry from 'p-retry';
 import type { LicenseType } from '@kbn/licensing-types';
 import { addSpanLabels } from '@kbn/apm-utils';
@@ -60,6 +60,8 @@ import {
   FleetUnauthorizedError,
   FleetTooManyRequestsError,
   PackageInvalidDeploymentMode,
+  PackageFipsIncompatibleError,
+  PackageAssetsVerificationError,
 } from '../../../errors';
 import {
   PACKAGES_SAVED_OBJECT_TYPE,
@@ -68,14 +70,10 @@ import {
 } from '../../../constants';
 import { licenseService } from '../..';
 import { appContextService } from '../../app_context';
+import { AUTO_INSTALL_CONTENT_PACKAGES_TASK_ID } from '../../../tasks/auto_install_content_packages_task';
 import * as Registry from '../registry';
-import {
-  setPackageInfo,
-  generatePackageInfoFromArchiveBuffer,
-  deleteVerificationResult,
-  unpackBufferToAssetsMap,
-} from '../archive';
-import { createArchiveIteratorFromMap } from '../archive/archive_iterator';
+import { setPackageInfo, deleteVerificationResult, unpackBufferToAssetsMap } from '../archive';
+import { createArchiveIterator, createArchiveIteratorFromMap } from '../archive/archive_iterator';
 import { toAssetReference } from '../kibana/assets/install';
 import type { ArchiveAsset } from '../kibana/assets/install';
 import type { PackageUpdateEvent } from '../../upgrade_sender';
@@ -90,8 +88,11 @@ import { isAgentlessEnabled, isOnlyAgentlessIntegration } from '../../utils/agen
 import { _stateMachineInstallPackage } from './install_state_machine/_state_machine_package_install';
 
 import { formatVerificationResultForSO } from './package_verification';
+import { brandInstallationSpaceId } from './brand_installation_space_id';
 import { getInstallation, getInstallationObject } from './get';
 import { getPackageSavedObjects } from './get';
+import { validatePackageUpload } from './validate_package_upload';
+import { isPackageFipsIncompatible } from './filter_fips_packages';
 import { removeOldAssets } from './cleanup';
 import { getBundledPackageByPkgKey } from './bundled_packages';
 import { convertStringToTitle, generateDescription } from './custom_integrations/utils';
@@ -101,8 +102,15 @@ import { generateDatastreamEntries } from './custom_integrations/assets/dataset/
 import { checkForNamingCollision } from './custom_integrations/validation/check_naming_collision';
 import { checkDatasetsNameFormat } from './custom_integrations/validation/check_dataset_name_format';
 import { addErrorToLatestFailedAttempts } from './install_errors_helpers';
+import { assertBreakingChangesAcknowledged } from './breaking_changes';
 import { setLastUploadInstallCache, getLastUploadInstallCache } from './utils';
 import { removeInstallation } from './remove';
+import {
+  checkUploadPackageAssetPrivileges,
+  parsePackageAndCollectSignals,
+} from './upload_preflight_authz';
+export { PACKAGES_TO_INSTALL_WITH_STREAMING } from './streaming_packages';
+import { PACKAGES_TO_INSTALL_WITH_STREAMING } from './streaming_packages';
 import { shouldIncludePackageWithDatastreamTypes } from './exclude_datastreams_helper';
 import { mergeIsDependencyOf } from './dependencies';
 
@@ -110,12 +118,6 @@ export const UPLOAD_RETRY_AFTER_MS = 10000; // 10s
 const MAX_ENSURE_INSTALL_TIME = 60 * 1000;
 const MAX_INSTALL_RETRIES = 5;
 const BASE_RETRY_DELAY_MS = 1000; // 1s
-
-export const PACKAGES_TO_INSTALL_WITH_STREAMING = [
-  // The security_detection_engine package contains a large number of assets and
-  // is not suitable for regular installation as it might cause OOM errors.
-  'security_detection_engine',
-];
 
 export async function isPackageInstalled(options: {
   savedObjectsClient: SavedObjectsClientContract;
@@ -282,6 +284,8 @@ export async function handleInstallPackageFailure({
   spaceId,
   request,
   keepFailedInstallation,
+  skipAssetVerification,
+  installSource,
 }: {
   savedObjectsClient: SavedObjectsClientContract;
   error: FleetError | Boom.Boom | Error;
@@ -292,6 +296,8 @@ export async function handleInstallPackageFailure({
   spaceId: string;
   request?: KibanaRequest;
   keepFailedInstallation?: boolean;
+  skipAssetVerification?: boolean;
+  installSource?: InstallSource;
 }) {
   if (error instanceof ConcurrentInstallOperationError) {
     return;
@@ -302,11 +308,13 @@ export async function handleInstallPackageFailure({
     version: pkgVersion,
   });
 
+  const isAssetsVerificationError = error instanceof PackageAssetsVerificationError;
   const latestInstallFailedAttempts = addErrorToLatestFailedAttempts({
     error,
     targetVersion: pkgVersion,
     createdAt: new Date().toISOString(),
     latestAttempts: installedPkg?.attributes.latest_install_failed_attempts,
+    missingAssets: error instanceof PackageAssetsVerificationError ? error.meta : undefined,
   });
   // if there is an unknown server error, check the installType and do the following actions
   try {
@@ -324,19 +332,34 @@ export async function handleInstallPackageFailure({
     });
     // in case of install, uninstall any package assets
     if (installType === 'install') {
+      // Keep a fresh install that failed asset verification as install_failed, so the missing assets
+      // stay visible and Fleet setup can back off from retrying it (see bulkInstallPackages).
+      // Only for registry and bundled packages: their package info can still be read while the
+      // installation is not `installed`, unlike uploaded and custom packages.
+      const keepFailedVerification =
+        isAssetsVerificationError && (installSource === 'registry' || installSource === 'bundled');
+      if (keepFailedInstallation || keepFailedVerification) {
+        logger.error(
+          `Error installing ${pkgkey}: [${error.toString()}] with install type: ${installType}, keeping the failed installation`
+        );
+        return;
+      }
       logger.error(
         `Uninstalling ${pkgkey} after error installing: [${error.toString()}] with install type: ${installType}`
       );
-      if (keepFailedInstallation) {
-        return;
-      }
       await removeInstallation({ savedObjectsClient, pkgName, pkgVersion, esClient });
       return;
     }
 
     // in case of reinstall, restart install where it left off
     // retry MAX_REINSTALL_RETRIES times before exiting, in case the error persists
-    if (installType === 'reinstall' && attemptNumber <= MAX_REINSTALL_RETRIES) {
+    // a retry would resume at verify_assets without a pre-install baseline and only warn, so an
+    // asset verification failure is not retried
+    if (
+      installType === 'reinstall' &&
+      !isAssetsVerificationError &&
+      attemptNumber <= MAX_REINSTALL_RETRIES
+    ) {
       logger.error(`Error installing ${pkgkey}: [${error.toString()}]`);
       logger.debug(
         `Retrying install of ${pkgkey} with install type: ${installType} - Attempt ${attemptNumber} `
@@ -349,6 +372,7 @@ export async function handleInstallPackageFailure({
         spaceId,
         request,
         retryFromLastState: true,
+        skipAssetVerification,
       });
       return;
     }
@@ -370,6 +394,8 @@ export async function handleInstallPackageFailure({
         spaceId,
         force: true,
         request,
+        // The rollback restores the previously installed version, it must not fail on verification.
+        skipAssetVerification: true,
       });
     }
   } catch (e) {
@@ -405,6 +431,7 @@ interface InstallRegistryPackageParams {
   esClient: ElasticsearchClient;
   spaceId: string;
   force?: boolean;
+  allowOutdatedVersion?: boolean;
   neverIgnoreVerificationError?: boolean;
   ignoreConstraints?: boolean;
   prerelease?: boolean;
@@ -417,6 +444,11 @@ interface InstallRegistryPackageParams {
   automaticInstall?: boolean;
   installedAsDependencyOf?: { name: string; version: string };
   skipDependencyCheck?: boolean;
+  /** Reject upgrades whose version range includes breaking changes, unless acknowledged. */
+  checkBreakingChanges?: boolean;
+  acknowledgeBreakingChanges?: boolean;
+  /** Only warn about ES assets that are missing after the install instead of failing it. */
+  skipAssetVerification?: boolean;
 }
 
 export interface CustomPackageDatasetConfiguration {
@@ -445,6 +477,8 @@ interface InstallUploadedArchiveParams {
   skipDataStreamRollover?: boolean;
   isBundledPackage?: boolean;
   skipRateLimitCheck?: boolean;
+  /** Only warn about ES assets that are missing after the install instead of failing it. */
+  skipAssetVerification?: boolean;
 }
 
 function getTelemetryEvent(pkgName: string, pkgVersion: string): PackageUpdateEvent {
@@ -493,6 +527,7 @@ async function installPackageFromRegistry({
   spaceId,
   request,
   force = false,
+  allowOutdatedVersion = false,
   ignoreConstraints = false,
   neverIgnoreVerificationError = false,
   prerelease = false,
@@ -504,6 +539,9 @@ async function installPackageFromRegistry({
   automaticInstall = false,
   installedAsDependencyOf,
   skipDependencyCheck = false,
+  checkBreakingChanges = false,
+  acknowledgeBreakingChanges = false,
+  skipAssetVerification = false,
 }: InstallRegistryPackageParams): Promise<InstallResult> {
   const logger = appContextService.getLogger();
   // TODO: change epm API to /packageName/version so we don't need to do this
@@ -557,9 +595,9 @@ async function installPackageFromRegistry({
     telemetryEvent.discoveryDatasets = packageInfo.discovery?.datasets;
     telemetryEvent.automaticInstall = automaticInstall;
 
-    // let the user install if using the force flag or needing to reinstall or install a previous version due to failed update
+    // let the user install if using the force flag, allow_outdated_version flag, or needing to reinstall or install a previous version due to failed update
     const installOutOfDateVersionOk =
-      force || ['reinstall', 'reupdate', 'rollback'].includes(installType);
+      force || allowOutdatedVersion || ['reinstall', 'reupdate', 'rollback'].includes(installType);
 
     // if the requested version is out-of-date of the latest package version, check if we allow it
     // if we don't allow it, return an error
@@ -571,7 +609,11 @@ async function installPackageFromRegistry({
       }
       logger.debug(
         `${pkgkey} is out-of-date, installing anyway due to ${
-          force ? 'force flag' : `install type ${installType}`
+          force
+            ? 'force flag'
+            : allowOutdatedVersion
+              ? 'allow_outdated_version flag'
+              : `install type ${installType}`
         }`
       );
     }
@@ -590,7 +632,18 @@ async function installPackageFromRegistry({
       );
     }
 
-    return await installPackageWithStateMachine({
+    assertFipsCompatibleOrThrow(packageInfo, force);
+
+    if (checkBreakingChanges && !acknowledgeBreakingChanges && installType === 'update') {
+      await assertBreakingChangesAcknowledged({
+        pkgName,
+        fromVersion: installedPkg!.attributes.version,
+        toVersion: pkgVersion,
+        archiveIterator,
+      });
+    }
+
+    const result = await installPackageWithStateMachine({
       pkgName,
       pkgVersion,
       installSource,
@@ -612,7 +665,25 @@ async function installPackageFromRegistry({
       automaticInstall,
       installedAsDependencyOf,
       skipDependencyCheck,
+      skipAssetVerification,
     });
+
+    // After a successful, user-initiated (non-automatic) non-content-package install, trigger an
+    // immediate content pack autodiscovery run so users see content packs appear quickly rather
+    // than waiting for the next scheduled interval. Guard against re-triggering from the task's
+    // own content-pack installs (automaticInstall=true, type='content').
+    if (!result.error && !automaticInstall && packageInfo.type !== 'content') {
+      appContextService
+        .getTaskManagerStart()
+        ?.runSoon(AUTO_INSTALL_CONTENT_PACKAGES_TASK_ID)
+        .catch((e) =>
+          logger.debug(
+            `[AutoInstallContentPackagesTask] runSoon trigger after install failed (non-critical): ${e.message}`
+          )
+        );
+    }
+
+    return result;
   } catch (e) {
     sendEventWithLatestState(
       telemetryEvent,
@@ -626,6 +697,26 @@ async function installPackageFromRegistry({
       pkgName,
     };
   }
+}
+
+function assertFipsCompatibleOrThrow(
+  packageInfo: Pick<ArchivePackage, 'name' | 'policy_templates'>,
+  force = false
+) {
+  if (
+    !appContextService.getIsFipsEnabled() ||
+    !isPackageFipsIncompatible(packageInfo.policy_templates, packageInfo.name)
+  ) {
+    return;
+  }
+  if (!force) {
+    throw new PackageFipsIncompatibleError(
+      `${packageInfo.name} is not FIPS compatible and cannot be installed on a FIPS-enabled deployment`
+    );
+  }
+  appContextService
+    .getLogger()
+    .debug(`${packageInfo.name} is not FIPS compatible, installing anyway due to force flag`);
 }
 
 function getElasticSubscription(packageInfo: ArchivePackage) {
@@ -657,6 +748,8 @@ export async function installPackageWithStateMachine(options: {
   automaticInstall?: boolean;
   installedAsDependencyOf?: { name: string; version: string };
   skipDependencyCheck?: boolean;
+  authorizedSpaces?: string[];
+  skipAssetVerification?: boolean;
 }): Promise<InstallResult> {
   const packageInfo = options.packageInstallContext.packageInfo;
 
@@ -681,6 +774,8 @@ export async function installPackageWithStateMachine(options: {
     automaticInstall,
     installedAsDependencyOf,
     skipDependencyCheck,
+    authorizedSpaces,
+    skipAssetVerification,
   } = options;
   let { telemetryEvent } = options;
   const logger = appContextService.getLogger();
@@ -807,6 +902,8 @@ export async function installPackageWithStateMachine(options: {
       useStreaming,
       installedAsDependencyOf,
       skipDependencyCheck,
+      authorizedSpaces,
+      skipAssetVerification,
     })
       .then(async (assets) => {
         logger.debug(`Removing old assets from previous versions of ${pkgName}`);
@@ -841,6 +938,8 @@ export async function installPackageWithStateMachine(options: {
           esClient,
           request,
           keepFailedInstallation,
+          skipAssetVerification,
+          installSource,
         });
         sendEventWithLatestState(
           telemetryEvent,
@@ -878,6 +977,7 @@ async function installPackageByUpload({
   skipDataStreamRollover,
   isBundledPackage,
   skipRateLimitCheck,
+  skipAssetVerification,
 }: InstallUploadedArchiveParams): Promise<InstallResult> {
   const logger = appContextService.getLogger();
 
@@ -905,8 +1005,13 @@ async function installPackageByUpload({
         );
       }
     }
-    const { packageInfo } = await generatePackageInfoFromArchiveBuffer(archiveBuffer, contentType);
+
+    const { packageInfo, archiveSignals } = await parsePackageAndCollectSignals(
+      archiveBuffer,
+      contentType
+    );
     pkgName = packageInfo.name;
+    assertFipsCompatibleOrThrow(packageInfo);
     const useStreaming = PACKAGES_TO_INSTALL_WITH_STREAMING.includes(pkgName);
 
     // Allow for overriding the version in the manifest for cases where we install
@@ -917,9 +1022,42 @@ async function installPackageByUpload({
     const installedPkg = await getInstallationObject({
       savedObjectsClient,
       pkgName,
+      failOnUnexpectedError: !isBundledPackage,
     });
 
     installType = getInstallType({ pkgVersion, installedPkg });
+
+    if (
+      !isBundledPackage &&
+      request &&
+      !appContextService.getConfig()?.internal?.skipUploadPackageValidation
+    ) {
+      await checkUploadPackageAssetPrivileges({
+        request,
+        archiveSignals,
+        spaceId,
+        pkgName,
+        installation: installedPkg,
+        savedObjectsClient,
+      });
+    }
+
+    const { paths, archiveIterator } = await unpackBufferToAssetsMap({
+      archiveBuffer,
+      contentType,
+      useStreaming,
+    });
+
+    if (!isBundledPackage) {
+      await validatePackageUpload({
+        packageInfo,
+        paths,
+        archiveIterator,
+        installedPkg,
+        savedObjectsClient,
+        esClient,
+      });
+    }
 
     // as we do not verify uploaded packages, we must invalidate the verification cache
     deleteVerificationResult(packageInfo);
@@ -930,19 +1068,16 @@ async function installPackageByUpload({
       packageInfo,
     });
 
-    const { paths, archiveIterator } = await unpackBufferToAssetsMap({
-      archiveBuffer,
-      contentType,
-      useStreaming,
-    });
-
     const packageInstallContext: PackageInstallContext = {
       packageInfo: { ...packageInfo, version: pkgVersion },
       paths,
       archiveIterator,
     };
-    // update the timestamp of latest installation
-    setLastUploadInstallCache();
+    // update the timestamp of latest installation, unless this install is exempt
+    // from the rate limit check — it must not push back the deadline for uploads
+    if (!skipRateLimitCheck) {
+      setLastUploadInstallCache();
+    }
 
     return await installPackageWithStateMachine({
       packageInstallContext,
@@ -960,6 +1095,7 @@ async function installPackageByUpload({
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
       useStreaming,
+      skipAssetVerification,
     });
   } catch (e) {
     return {
@@ -1000,6 +1136,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
     const {
       pkgkey,
       force,
+      allowOutdatedVersion,
       ignoreConstraints,
       spaceId,
       neverIgnoreVerificationError,
@@ -1012,6 +1149,9 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       automaticInstall,
       installedAsDependencyOf,
       skipDependencyCheck,
+      checkBreakingChanges,
+      acknowledgeBreakingChanges,
+      skipAssetVerification,
     } = args;
 
     const matchingBundledPackage = await getBundledPackageByPkgKey(pkgkey);
@@ -1022,6 +1162,30 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       );
 
       const archiveBuffer = await matchingBundledPackage.getBuffer();
+
+      if (checkBreakingChanges && !acknowledgeBreakingChanges) {
+        const installation = await getInstallation({
+          savedObjectsClient,
+          pkgName: matchingBundledPackage.name,
+        });
+        if (installation) {
+          try {
+            await assertBreakingChangesAcknowledged({
+              pkgName: matchingBundledPackage.name,
+              fromVersion: installation.version,
+              toVersion: matchingBundledPackage.version,
+              archiveIterator: createArchiveIterator(archiveBuffer, 'application/zip'),
+            });
+          } catch (error) {
+            return {
+              error,
+              installType: 'update',
+              installSource: 'bundled',
+              pkgName: matchingBundledPackage.name,
+            };
+          }
+        }
+      }
 
       const response = await installPackageByUpload({
         savedObjectsClient,
@@ -1035,6 +1199,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
         skipDataStreamRollover,
         isBundledPackage: true,
         skipRateLimitCheck: true,
+        skipAssetVerification,
       });
 
       return { ...response, installSource: 'bundled' };
@@ -1047,6 +1212,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       esClient,
       spaceId,
       force,
+      allowOutdatedVersion,
       neverIgnoreVerificationError,
       ignoreConstraints,
       prerelease,
@@ -1059,6 +1225,9 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       automaticInstall,
       installedAsDependencyOf,
       skipDependencyCheck,
+      checkBreakingChanges,
+      acknowledgeBreakingChanges,
+      skipAssetVerification,
     });
 
     return response;
@@ -1069,6 +1238,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       spaceId,
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
+      skipAssetVerification,
     } = args;
     logger.debug(`Installing package by upload`);
     const response = await installPackageByUpload({
@@ -1080,6 +1250,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       request,
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
+      skipAssetVerification,
     });
     return response;
   } else if (args.installSource === 'custom') {
@@ -1226,6 +1397,7 @@ export async function restartInstallation(options: {
   installedAsDependencyOf?: { name: string; version: string };
   existingIsDependencyOf?: { name: string; version: string }[];
   dependencies?: PackageDependencies | null;
+  installStartedAt?: string;
 }) {
   const {
     savedObjectsClient,
@@ -1235,12 +1407,13 @@ export async function restartInstallation(options: {
     verificationResult,
     previousVersion,
     dependencies,
+    installStartedAt = new Date().toISOString(),
   } = options;
 
   let savedObjectUpdate: Partial<Installation> = {
     install_version: pkgVersion,
     install_status: 'installing',
-    install_started_at: new Date().toISOString(),
+    install_started_at: installStartedAt,
     install_source: installSource,
     previous_version: previousVersion,
     ...(dependencies ? { dependencies } : {}),
@@ -1285,6 +1458,7 @@ export async function createInstallation(options: {
   verificationResult?: PackageVerificationResult;
   installedAsDependencyOf?: { name: string; version: string };
   dependencies?: PackageDependencies | null;
+  installStartedAt?: string;
 }) {
   const {
     savedObjectsClient,
@@ -1293,12 +1467,13 @@ export async function createInstallation(options: {
     verificationResult,
     dependencies,
     installedAsDependencyOf,
+    installStartedAt = new Date().toISOString(),
   } = options;
   const { name: pkgName, version: pkgVersion } = packageInfo;
   const typedStreams = getNormalizedDataStreams(packageInfo, GENERIC_DATASET_NAME).filter(
     (ds): ds is RegistryDataStream => !!ds.type
   );
-  const toSaveESIndexPatterns = generateESIndexPatterns(typedStreams);
+  const toSaveESIndexPatterns = generateESIndexPatterns(typedStreams, packageInfo);
 
   // For "stack-aligned" packages, default the `keep_policies_up_to_date` setting to true. For all other
   // packages, default it to undefined. Use undefined rather than false to allow us to differentiate
@@ -1311,7 +1486,8 @@ export async function createInstallation(options: {
 
   let savedObject: Installation = {
     installed_kibana: [],
-    installed_kibana_space_id: options.spaceId,
+    installed_kibana_space_id: brandSpaceId(options.spaceId),
+    installed_kibana_version: appContextService.getKibanaVersion(),
     installed_es: [],
     package_assets: [],
     es_index_patterns: toSaveESIndexPatterns,
@@ -1319,7 +1495,7 @@ export async function createInstallation(options: {
     version: pkgVersion,
     install_version: pkgVersion,
     install_status: 'installing',
-    install_started_at: new Date().toISOString(),
+    install_started_at: installStartedAt,
     install_source: installSource,
     install_format_schema_version: FLEET_INSTALL_FORMAT_VERSION,
     keep_policies_up_to_date: defaultKeepPoliciesUpToDate,
@@ -1341,13 +1517,10 @@ export async function createInstallation(options: {
     savedObjectType: PACKAGES_SAVED_OBJECT_TYPE,
   });
 
-  const created = await savedObjectsClient.create<Installation>(
-    PACKAGES_SAVED_OBJECT_TYPE,
-    savedObject,
-    { id: pkgName, overwrite: true }
-  );
-
-  return created;
+  return savedObjectsClient.create<Installation>(PACKAGES_SAVED_OBJECT_TYPE, savedObject, {
+    id: pkgName,
+    overwrite: true,
+  });
 }
 
 export const kibanaAssetsToAssetsRef = (
@@ -1360,8 +1533,10 @@ export const saveKibanaAssetsRefs = async (
   savedObjectsClient: SavedObjectsClientContract,
   pkgName: string,
   assetRefs: KibanaAssetReference[] | null,
+  spaceId: string,
   saveAsAdditionnalSpace = false,
-  append = false
+  append = false,
+  typesToReplace: string[] = []
 ) => {
   auditLoggingService.writeCustomSoAuditLog({
     action: 'update',
@@ -1370,30 +1545,46 @@ export const saveKibanaAssetsRefs = async (
     savedObjectType: PACKAGES_SAVED_OBJECT_TYPE,
   });
 
-  const spaceId = savedObjectsClient.getCurrentNamespace() || DEFAULT_SPACE_ID;
-
   // Because Kibana assets are installed in parallel with ES assets with refresh: false, we almost always run into an
   // issue that causes a conflict error due to this issue: https://github.com/elastic/kibana/issues/126240. This is safe
   // to retry constantly until it succeeds to optimize this critical user journey path as much as possible.
   await pRetry(
     async () => {
-      const installation =
-        saveAsAdditionnalSpace || append
-          ? await savedObjectsClient
-              .get<Installation>(PACKAGES_SAVED_OBJECT_TYPE, pkgName)
-              .catch((e) => {
-                if (SavedObjectsErrorHelpers.isNotFoundError(e)) {
-                  return undefined;
-                }
-                throw e;
-              })
+      let installation: SavedObject<Installation> | undefined;
+      if (saveAsAdditionnalSpace || append) {
+        const installationSo = await savedObjectsClient
+          .get<Installation>(PACKAGES_SAVED_OBJECT_TYPE, pkgName)
+          .catch((e) => {
+            if (SavedObjectsErrorHelpers.isNotFoundError(e)) {
+              return undefined;
+            }
+            throw e;
+          });
+        installation = installationSo
+          ? { ...installationSo, attributes: brandInstallationSpaceId(installationSo.attributes) }
           : undefined;
+      }
 
       if (saveAsAdditionnalSpace) {
+        const primarySpaceId = installation?.attributes?.installed_kibana_space_id;
+
+        if (primarySpaceId && primarySpaceId === spaceId) {
+          appContextService
+            .getLogger()
+            .error(
+              `saveKibanaAssetsRefs: unexpectedly received spaceId '${spaceId}' for package '${pkgName}' for saving as additional space that matches primary installation space. Skipping.`
+            );
+          return; // no-op: skip SO update
+        }
+
+        // Strip the primary-space key if it was unexpectedly written there
+        const keysToOmit = primarySpaceId ? [spaceId, primarySpaceId] : [spaceId];
+
         let spaceAssetRefs = assetRefs !== null ? assetRefs : [];
         if (append && installation) {
-          const existingSpaceRefs =
-            installation.attributes?.additional_spaces_installed_kibana?.[spaceId] ?? [];
+          const existingSpaceRefs = (
+            installation.attributes?.additional_spaces_installed_kibana?.[spaceId] ?? []
+          ).filter((r) => !typesToReplace.includes(r.type));
           spaceAssetRefs = uniqBy(
             [...spaceAssetRefs, ...existingSpaceRefs],
             (asset) => asset.id + asset.type
@@ -1404,7 +1595,10 @@ export const saveKibanaAssetsRefs = async (
           pkgName,
           {
             additional_spaces_installed_kibana: {
-              ...omit(installation?.attributes?.additional_spaces_installed_kibana ?? {}, spaceId),
+              ...omit(
+                installation?.attributes?.additional_spaces_installed_kibana ?? {},
+                keysToOmit
+              ),
               ...(assetRefs !== null ? { [spaceId]: spaceAssetRefs } : {}),
             },
           },
@@ -1414,10 +1608,10 @@ export const saveKibanaAssetsRefs = async (
 
       let newAssetRefs = assetRefs !== null ? assetRefs : [];
       if (append && installation) {
-        newAssetRefs = uniqBy(
-          [...newAssetRefs, ...(installation.attributes.installed_kibana ?? [])],
-          (asset) => asset.id + asset.type
+        const existingRefs = (installation.attributes.installed_kibana ?? []).filter(
+          (r) => !typesToReplace.includes(r.type)
         );
+        newAssetRefs = uniqBy([...newAssetRefs, ...existingRefs], (asset) => asset.id + asset.type);
       }
 
       return savedObjectsClient.update<Installation>(
@@ -1425,6 +1619,7 @@ export const saveKibanaAssetsRefs = async (
         pkgName,
         {
           installed_kibana: newAssetRefs,
+          installed_kibana_version: appContextService.getKibanaVersion(),
         },
         { refresh: false }
       );

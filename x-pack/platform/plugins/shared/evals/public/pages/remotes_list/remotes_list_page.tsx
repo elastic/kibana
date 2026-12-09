@@ -11,7 +11,6 @@ import {
   EuiBasicTable,
   EuiButton,
   EuiButtonEmpty,
-  EuiCallOut,
   EuiCodeBlock,
   EuiConfirmModal,
   EuiFieldPassword,
@@ -31,9 +30,10 @@ import {
   EuiText,
   EuiTitle,
   type EuiBasicTableColumn,
-  useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { goldenClusterPrivileges } from '@kbn/evals-common';
+import { KbnDangerCallout, KbnSuccessCallout } from '@kbn/ui-callout';
 import {
   useCreateRemote,
   useDeleteRemote,
@@ -42,6 +42,7 @@ import {
   useUpdateRemote,
   type EvalsRemoteSummary,
 } from '../../hooks/use_evals_api';
+import { useEvalsPermissions } from '../../hooks/use_evals_permissions';
 import * as i18n from './translations';
 
 const API_KEY_PAYLOAD = {
@@ -90,7 +91,9 @@ const getUrlValidationError = (value: string): string | null => {
 };
 
 export const RemotesListPage: React.FC = () => {
-  const { euiTheme } = useEuiTheme();
+  const { canManage } = useEvalsPermissions();
+  const deleteModalTitleId = useGeneratedHtmlId();
+  const flyoutTitleId = useGeneratedHtmlId();
   const { data, isLoading, error } = useRemotes();
   const createRemote = useCreateRemote();
   const updateRemote = useUpdateRemote();
@@ -279,11 +282,14 @@ export const RemotesListPage: React.FC = () => {
 
   const isSaving = createRemote.isLoading || updateRemote.isLoading;
 
-  const columns = useMemo<Array<EuiBasicTableColumn<EvalsRemoteSummary>>>(
-    () => [
+  const columns = useMemo<Array<EuiBasicTableColumn<EvalsRemoteSummary>>>(() => {
+    const baseColumns: Array<EuiBasicTableColumn<EvalsRemoteSummary>> = [
       { field: 'displayName', name: i18n.COLUMN_NAME },
       { field: 'url', name: i18n.COLUMN_URL },
-      {
+    ];
+
+    if (canManage) {
+      baseColumns.push({
         name: i18n.COLUMN_ACTIONS,
         width: '120px',
         actions: [
@@ -303,48 +309,53 @@ export const RemotesListPage: React.FC = () => {
             onClick: (item) => setConfirmDelete(item),
           },
         ],
-      },
-    ],
-    [openEdit]
-  );
+      });
+    }
+
+    return baseColumns;
+  }, [openEdit, canManage]);
 
   const items = data?.remotes ?? [];
 
   return (
     <>
-      <EuiPageSection paddingSize="none" css={{ paddingTop: euiTheme.size.l }}>
-        <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButton onClick={openCreate} fill iconType="plusInCircle">
-              {i18n.CREATE_REMOTE_BUTTON}
-            </EuiButton>
-          </EuiFlexItem>
-        </EuiFlexGroup>
+      <EuiPageSection paddingSize="none">
+        {canManage ? (
+          <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+            <EuiFlexItem grow={false}>
+              <EuiButton onClick={openCreate} fill iconType="plusCircle">
+                {i18n.CREATE_REMOTE_BUTTON}
+              </EuiButton>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ) : null}
         <EuiSpacer size="m" />
         {actionError ? (
           <>
-            <EuiCallOut
+            <KbnDangerCallout
+              announceOnMount
               title={i18n.DELETE_ERROR_TITLE}
-              color="danger"
-              iconType="error"
               size="s"
               onDismiss={() => setActionError(null)}
-            >
-              <p>{actionError}</p>
-            </EuiCallOut>
+              text={<p>{actionError}</p>}
+            />
             <EuiSpacer size="m" />
           </>
         ) : null}
         {error ? (
           <>
-            <EuiCallOut title={i18n.LOAD_ERROR_TITLE} color="danger" iconType="error" size="s">
-              <p>{error instanceof Error ? error.message : String(error)}</p>
-            </EuiCallOut>
+            <KbnDangerCallout
+              announceOnMount
+              title={i18n.LOAD_ERROR_TITLE}
+              size="s"
+              text={<p>{error instanceof Error ? error.message : String(error)}</p>}
+            />
             <EuiSpacer size="m" />
           </>
         ) : null}
 
         <EuiBasicTable<EvalsRemoteSummary>
+          tableCaption={i18n.REMOTES_TABLE_CAPTION}
           items={items}
           columns={columns}
           loading={isLoading}
@@ -353,9 +364,9 @@ export const RemotesListPage: React.FC = () => {
       </EuiPageSection>
 
       {flyout ? (
-        <EuiFlyout onClose={closeFlyout} size="m" ownFocus={false}>
+        <EuiFlyout onClose={closeFlyout} size="m" ownFocus={false} aria-labelledby={flyoutTitleId}>
           <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m">
+            <EuiTitle size="m" id={flyoutTitleId}>
               <h2>
                 {flyout.mode === 'create' ? i18n.CREATE_FLYOUT_TITLE : i18n.EDIT_FLYOUT_TITLE}
               </h2>
@@ -363,9 +374,12 @@ export const RemotesListPage: React.FC = () => {
           </EuiFlyoutHeader>
           <EuiFlyoutBody>
             {formError ? (
-              <EuiCallOut title={i18n.FORM_ERROR_TITLE} color="danger" iconType="error" size="s">
-                <p>{formError}</p>
-              </EuiCallOut>
+              <KbnDangerCallout
+                announceOnMount
+                title={i18n.FORM_ERROR_TITLE}
+                size="s"
+                text={<p>{formError}</p>}
+              />
             ) : null}
 
             <EuiForm component="form">
@@ -457,18 +471,20 @@ export const RemotesListPage: React.FC = () => {
               {testResult ? (
                 <>
                   <EuiSpacer size="s" />
-                  <EuiCallOut
-                    title={
-                      testResult.success
-                        ? i18n.TEST_CONNECTION_SUCCESS
-                        : i18n.TEST_CONNECTION_FAILURE
-                    }
-                    color={testResult.success ? 'success' : 'danger'}
-                    iconType={testResult.success ? 'check' : 'error'}
-                    size="s"
-                  >
-                    {testResult.message && !testResult.success ? <p>{testResult.message}</p> : null}
-                  </EuiCallOut>
+                  {testResult.success ? (
+                    <KbnSuccessCallout
+                      announceOnMount
+                      title={i18n.TEST_CONNECTION_SUCCESS}
+                      size="s"
+                    />
+                  ) : (
+                    <KbnDangerCallout
+                      announceOnMount
+                      title={i18n.TEST_CONNECTION_FAILURE}
+                      size="s"
+                      text={testResult.message ? <p>{testResult.message}</p> : null}
+                    />
+                  )}
                 </>
               ) : null}
             </EuiForm>
@@ -493,6 +509,8 @@ export const RemotesListPage: React.FC = () => {
       {confirmDelete ? (
         <EuiConfirmModal
           title={i18n.DELETE_CONFIRM_TITLE}
+          aria-labelledby={deleteModalTitleId}
+          titleProps={{ id: deleteModalTitleId }}
           onCancel={() => {
             setConfirmDelete(null);
           }}

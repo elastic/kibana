@@ -5,60 +5,43 @@
  * 2.0.
  */
 
-import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-plugin/server';
-import type { Logger } from '@kbn/core/server';
-import type { StreamsServer } from '../types';
+import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
+import type { CoreSetup, Logger } from '@kbn/core/server';
+import type { StreamsPluginStartDependencies, StreamsServer } from '../types';
 import type { GetScopedClients } from '../routes/types';
-import { MemoryServiceImpl } from '../lib/memory';
+import type { EbtTelemetryClient } from '../lib/telemetry/ebt';
+
 import { registerAgentBuilderTools } from './tools/register_tools';
-import { streamExplorationSkill } from './skills/stream_exploration_skill';
-import { createSigEventsMemorySkill } from './skills/sig_events_memory_skill';
+import { registerAgentBuilderSkills } from './skills/register_skills';
+import { createStreamsToolAvailability } from './utils/get_streams_tool_availability';
 
 export const registerStreamsAgentBuilder = async ({
   agentBuilder,
   getScopedClients,
   server,
   logger,
-  isMemoryEnabled,
+  telemetry,
+  core,
 }: {
   agentBuilder: AgentBuilderPluginSetup;
   getScopedClients: GetScopedClients;
   server: StreamsServer;
   logger: Logger;
-  isMemoryEnabled: () => Promise<boolean>;
-}) => {
-  registerAgentBuilderTools({ agentBuilder, getScopedClients, server, logger });
+  telemetry: EbtTelemetryClient;
+  core: CoreSetup<StreamsPluginStartDependencies>;
+}): Promise<void> => {
+  const availability = createStreamsToolAvailability(core, logger);
 
-  const getMemoryService = () =>
-    new MemoryServiceImpl({
-      logger: logger.get('memory'),
-      esClient: server.core.elasticsearch.client.asInternalUser,
-    });
-
-  agentBuilder.skills.register(streamExplorationSkill);
-
-  // The memory skill is registered lazily — only once the Streams memory advanced setting is on.
-  // This avoids exposing the skill to the agent when memory is not configured.
-  // Call ensureMemorySkillRegistered() after enabling observability:streamsEnableMemory.
-  let memorySkillRegistered = false;
-
-  const ensureMemorySkillRegistered = () => {
-    if (memorySkillRegistered) {
-      return;
-    }
-    memorySkillRegistered = true;
-    agentBuilder.skills.register(
-      createSigEventsMemorySkill({
-        getMemoryService,
-        getSecurity: () => server.core.security,
-      })
-    );
-    logger.info('Memory skill registered (observability:streamsEnableMemory is enabled)');
-  };
-
-  if (await isMemoryEnabled()) {
-    ensureMemorySkillRegistered();
-  }
-
-  return { ensureMemorySkillRegistered };
+  registerAgentBuilderTools({
+    agentBuilder,
+    getScopedClients,
+    server,
+    logger,
+    telemetry,
+    availability,
+  });
+  registerAgentBuilderSkills({
+    agentBuilder,
+    availability,
+  });
 };

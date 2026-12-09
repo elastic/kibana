@@ -13,9 +13,9 @@ import { isPopulatedObject } from '@kbn/ml-is-populated-object';
 import { isDefined } from '@kbn/ml-is-defined';
 import type { InfluencersFilterQuery, MlEntityField } from '@kbn/ml-anomaly-utils';
 import type { TimeRangeBounds } from '@kbn/ml-time-buckets';
-import type { SeverityThreshold } from '../../../common/types/anomalies';
-import type { CombinedJob } from '../../../common/types/anomaly_detection_jobs';
-import type { SeriesConfigWithMetadata } from '../../../common/types/results';
+import type { SeverityThreshold } from '@kbn/ml-server-schemas/embeddables/anomaly_charts';
+import type { CombinedJob } from '@kbn/ml-common-types/anomaly_detection_jobs/combined_job';
+import type { SeriesConfigWithMetadata } from '@kbn/ml-common-types/results';
 
 import type { ExplorerChartsData } from '../explorer/explorer_charts/explorer_charts_container_service';
 import { SWIM_LANE_LABEL_WIDTH } from '../explorer/constants';
@@ -37,7 +37,10 @@ export const DEFAULT_MAX_SERIES_TO_PLOT = 6;
 export class AnomalyExplorerChartsService {
   private _customTimeRange: TimeRange | undefined;
 
-  constructor(private timeFilter: TimefilterContract, private mlApi: MlApi) {
+  constructor(
+    private timeFilter: TimefilterContract,
+    private mlApi: MlApi
+  ) {
     this.timeFilter.enableTimeRangeSelector();
   }
 
@@ -59,7 +62,7 @@ export class AnomalyExplorerChartsService {
     return combinedResults
       .filter(isDefined)
       .filter((r) => r.job !== undefined && r.datafeed !== undefined)
-      .map(({ job, datafeed }) => ({ ...job, datafeed_config: datafeed } as CombinedJob));
+      .map(({ job, datafeed }) => ({ ...job, datafeed_config: datafeed }) as CombinedJob);
   }
 
   public getAnomalyData$(

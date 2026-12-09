@@ -8,83 +8,177 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
-import type { AggregateQuery, Filter, Query, TimeRange } from '@kbn/es-query';
+import type { FilterableField, FilterableSource } from '@kbn/data-source';
+import type { Filter, Query, TimeRange } from '@kbn/es-query';
+import { isOfAggregateQueryType } from '@kbn/es-query';
 import type {
   FetchContext,
-  PublishesDataViews,
+  PublishesDataSources,
   PublishingSubject,
 } from '@kbn/presentation-publishing';
 import type { Observable } from 'rxjs';
 import { combineLatest, lastValueFrom, switchMap, tap } from 'rxjs';
-import { dataService } from '../../../services/kibana_services';
-import { getFetchContextFilters, getFetchContextTimeRange } from '../utils';
+import { max, min } from 'lodash';
+import { dataService, dataViewsService } from '../../../services/kibana_services';
+import { buildESQLPreFilter, getFetchContextFilters, getFetchContextTimeRange } from '../utils';
+import type { ValuesSourceFetchPlan } from '../types';
+import { getESQLSingleColumnValues } from '../../../../common/options_list';
+import { getControlsTimezone } from '../../utils';
 
 export function minMax$({
   controlFetch$,
-  dataViews$,
+  dataSources$,
   fieldName$,
   useGlobalFilters$,
+  valuesSourceFetchPlan$,
   setIsLoading,
 }: {
   controlFetch$: Observable<FetchContext>;
-  dataViews$: PublishesDataViews['dataViews$'];
-  fieldName$: PublishingSubject<string>;
-  useGlobalFilters$: PublishingSubject<boolean>;
+  dataSources$: PublishesDataSources['dataSources$'];
+  fieldName$: PublishingSubject<string | undefined>;
+  useGlobalFilters$: PublishingSubject<boolean | undefined>;
+  valuesSourceFetchPlan$: PublishingSubject<ValuesSourceFetchPlan | undefined>;
   setIsLoading: (isLoading: boolean) => void;
-}) {
+}): {
+  minMax$: Observable<{ error?: Error; min: number | undefined; max: number | undefined }>;
+  cancelRequests: () => void;
+} {
   let prevRequestAbortController: AbortController | undefined;
-  return combineLatest([controlFetch$, dataViews$, fieldName$, useGlobalFilters$]).pipe(
+
+  const observable = combineLatest([
+    controlFetch$,
+    dataSources$,
+    fieldName$,
+    useGlobalFilters$,
+    valuesSourceFetchPlan$,
+  ]).pipe(
     tap(() => {
       if (prevRequestAbortController) {
         prevRequestAbortController.abort();
         prevRequestAbortController = undefined;
       }
     }),
-    switchMap(async ([controlFetchContext, dataViews, fieldName, useGlobalFilters]) => {
-      const dataView = dataViews?.[0];
-      const dataViewField = dataView && fieldName ? dataView.getFieldByName(fieldName) : undefined;
-      if (!dataView || !dataViewField) {
-        return { max: undefined, min: undefined };
-      }
+    switchMap(
+      async ([
+        controlFetchContext,
+        dataSources,
+        fieldName,
+        useGlobalFilters,
+        valuesSourceFetchPlan,
+      ]) => {
+        const dataSource = dataSources?.[0];
+        const field = dataSource && fieldName ? dataSource.getFieldByName(fieldName) : undefined;
+        if (!dataSource || !field || !valuesSourceFetchPlan) {
+          return { max: undefined, min: undefined };
+        }
 
-      try {
-        setIsLoading(true);
-        const abortController = new AbortController();
-        prevRequestAbortController = abortController;
-        return await getMinMax({
-          abortSignal: abortController.signal,
-          dataView,
-          field: dataViewField,
-          ...controlFetchContext,
-          timeRange: getFetchContextTimeRange(controlFetchContext, useGlobalFilters),
-          filters: getFetchContextFilters(controlFetchContext, useGlobalFilters),
-        });
-      } catch (error) {
-        return { error, max: undefined, min: undefined };
+        const timeRange = getFetchContextTimeRange(controlFetchContext, useGlobalFilters);
+
+        try {
+          setIsLoading(true);
+          const abortController = new AbortController();
+          prevRequestAbortController = abortController;
+          return valuesSourceFetchPlan.fetchMode === 'esql'
+            ? await getEsqlMinMax({
+                abortSignal: abortController.signal,
+                esqlQuery: valuesSourceFetchPlan.query,
+                dataSource,
+                fetchContext: controlFetchContext,
+                useGlobalFilters,
+                timeRange,
+              })
+            : await getDslMinMax({
+                abortSignal: abortController.signal,
+                dataSource,
+                field,
+                query: isOfAggregateQueryType(controlFetchContext.query)
+                  ? undefined
+                  : controlFetchContext.query,
+                timeRange,
+                filters: getFetchContextFilters(controlFetchContext, useGlobalFilters),
+              });
+        } catch (error) {
+          return { error, max: undefined, min: undefined };
+        }
       }
-    }),
+    ),
     tap(() => {
       setIsLoading(false);
     })
   );
+
+  return {
+    minMax$: observable,
+    cancelRequests: () => {
+      if (prevRequestAbortController) {
+        prevRequestAbortController.abort();
+        prevRequestAbortController = undefined;
+      }
+    },
+  };
 }
 
-export async function getMinMax({
+export async function getEsqlMinMax({
   abortSignal,
-  dataView,
+  esqlQuery,
+  dataSource,
+  fetchContext,
+  useGlobalFilters,
+  timeRange,
+}: {
+  abortSignal: AbortSignal;
+  esqlQuery?: string;
+  dataSource: FilterableSource;
+  fetchContext: FetchContext;
+  useGlobalFilters: boolean | undefined;
+  timeRange?: TimeRange;
+}): Promise<{ min: number | undefined; max: number | undefined }> {
+  // An ES|QL control without a query yet has no values to fetch
+  if (!esqlQuery) return { min: undefined, max: undefined };
+
+  const result = await getESQLSingleColumnValues({
+    query: esqlQuery,
+    timeRange,
+    // Pre-filter the ES|QL pipeline by the dashboard's fetch context, so it mirrors how
+    // field-based controls inherit the filter bar.
+    filter: buildESQLPreFilter({
+      fetchContext,
+      useGlobalFilters,
+      dataSource,
+      timeRange,
+      esqlQuery,
+    }),
+    signal: abortSignal,
+    search: dataService.search,
+    esqlVariables: fetchContext.esqlVariables ?? [],
+    timezone: getControlsTimezone(),
+  });
+  if (getESQLSingleColumnValues.isNumericResult(result)) {
+    return { min: min(result.values), max: max(result.values) };
+  }
+  const error = getESQLSingleColumnValues.isSuccess(result)
+    ? new Error('Range slider values query returned a non-numeric field')
+    : result.errors[0];
+  throw error;
+}
+
+export async function getDslMinMax({
+  abortSignal,
+  dataSource,
   field,
   filters,
   query,
   timeRange,
 }: {
   abortSignal: AbortSignal;
-  dataView: DataView;
-  field: DataViewField;
+  dataSource: FilterableSource;
+  field: FilterableField;
   filters?: Filter[];
-  query?: Query | AggregateQuery;
+  query?: Query;
   timeRange?: TimeRange;
 }): Promise<{ min: number | undefined; max: number | undefined }> {
+  const dataView = await dataViewsService.get(dataSource.id ?? '');
+
   const searchSource = await dataService.search.searchSource.create();
   searchSource.setField('size', 0);
   searchSource.setField('index', dataView);

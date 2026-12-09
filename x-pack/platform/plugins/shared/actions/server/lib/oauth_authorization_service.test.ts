@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import { SLACK_CONNECTOR_TYPE_ID } from '@kbn/connector-specs/src/specs/slack/constants';
 import { OAuthAuthorizationService } from './oauth_authorization_service';
 import { actionsClientMock } from '../actions_client/actions_client.mock';
 import { createMockConnector } from '../application/connector/mocks';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 
 const mockActionsClient = actionsClientMock.create();
 
@@ -54,6 +56,7 @@ describe('OAuthAuthorizationService', () => {
         tokenUrl: 'https://provider.example.com/token',
         clientId: 'secret-client-id',
         scope: 'openid email',
+        scopeParamName: undefined,
       });
       expect(mockActionsClient.get).toHaveBeenCalledWith({ id: 'connector-1' });
       expect(mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledWith(
@@ -61,6 +64,38 @@ describe('OAuthAuthorizationService', () => {
         'connector-1',
         { namespace: undefined }
       );
+    });
+
+    it('returns scopeParamName from decrypted secrets', async () => {
+      const service = createService();
+      const getResult = createMockConnector({
+        id: 'connector-1',
+        config: { authType: 'oauth_authorization_code' },
+      });
+      mockActionsClient.get.mockResolvedValue(getResult);
+      mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue({
+        attributes: {
+          secrets: {
+            authorizationUrl: 'https://slack.com/oauth/v2/authorize',
+            tokenUrl: 'https://slack.com/api/oauth.v2.access',
+            clientId: 'slack-client-id',
+            scope: 'channels:read',
+            scopeParamName: 'user_scope',
+          },
+          config: {},
+        },
+      });
+
+      const result = await service.getOAuthConfig('connector-1', undefined);
+
+      expect(result).toEqual({
+        authTypeId: 'oauth_authorization_code',
+        authorizationUrl: 'https://slack.com/oauth/v2/authorize',
+        tokenUrl: 'https://slack.com/api/oauth.v2.access',
+        clientId: 'slack-client-id',
+        scope: 'channels:read',
+        scopeParamName: 'user_scope',
+      });
     });
 
     it('falls back to config when secrets are missing fields', async () => {
@@ -96,8 +131,10 @@ describe('OAuthAuthorizationService', () => {
         tokenUrl: 'https://config-provider.example.com/token',
         clientId: 'config-client-id',
         scope: 'profile',
+        scopeParamName: undefined,
       });
     });
+
     it('passes namespace when provided', async () => {
       const service = createService();
       const getResult = createMockConnector({
@@ -179,7 +216,47 @@ describe('OAuthAuthorizationService', () => {
         tokenUrl: 'https://provider.example.com/token',
         clientId: 'client-id',
         scope: undefined,
+        scopeParamName: undefined,
       });
+    });
+
+    it('rejects with the outbound-off error before reading secrets when outbound is off', async () => {
+      const service = createService();
+      mockActionsClient.get.mockResolvedValue(
+        createMockConnector({
+          id: 'connector-1',
+          // A real dual type id: only dual types can have outbound turned off.
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code', outboundEnabled: false },
+        })
+      );
+
+      await expect(service.getOAuthConfig('connector-1', undefined)).rejects.toThrow(
+        OUTBOUND_ACTIONS_DISABLED_MESSAGE
+      );
+      expect(mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+    });
+
+    it('rejects when outbound was turned off between reading the connector and its secrets', async () => {
+      const service = createService();
+      mockActionsClient.get.mockResolvedValue(
+        createMockConnector({
+          id: 'connector-1',
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code' },
+        })
+      );
+      mockEncryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValue({
+        attributes: {
+          actionTypeId: SLACK_CONNECTOR_TYPE_ID,
+          config: { authType: 'oauth_authorization_code', outboundEnabled: false },
+          secrets: { clientId: 'client-id' },
+        },
+      });
+
+      await expect(service.getOAuthConfig('connector-1', undefined)).rejects.toThrow(
+        OUTBOUND_ACTIONS_DISABLED_MESSAGE
+      );
     });
 
     it('throws when connector does not use OAuth Authorization Code flow', async () => {
@@ -306,6 +383,60 @@ describe('OAuthAuthorizationService', () => {
       const parsed = new URL(url);
       expect(parsed.searchParams.has('scope')).toBe(false);
       expect(parsed.searchParams.get('client_id')).toBe('my-client-id');
+    });
+
+    it('uses custom scopeParamName when provided', () => {
+      const service = createService();
+
+      const url = service.buildAuthorizationUrl({
+        baseAuthorizationUrl: 'https://slack.com/oauth/v2/authorize',
+        clientId: 'slack-client-id',
+        scope: 'channels:read chat:write',
+        scopeParamName: 'user_scope',
+        redirectUri: 'https://kibana.example.com/callback',
+        state: 'state-value',
+        codeChallenge: 'challenge-value',
+      });
+
+      const parsed = new URL(url);
+      expect(parsed.searchParams.has('scope')).toBe(false);
+      expect(parsed.searchParams.get('user_scope')).toBe('channels:read chat:write');
+    });
+
+    it.each(['client_id', 'response_type', 'redirect_uri', 'state', 'code_challenge'])(
+      'throws when scopeParamName is the reserved param "%s"',
+      (reserved) => {
+        const service = createService();
+
+        expect(() =>
+          service.buildAuthorizationUrl({
+            baseAuthorizationUrl: 'https://provider.example.com/authorize',
+            clientId: 'my-client-id',
+            scope: 'openid',
+            scopeParamName: reserved,
+            redirectUri: 'https://kibana.example.com/callback',
+            state: 'state-value',
+            codeChallenge: 'challenge-value',
+          })
+        ).toThrow(`scopeParamName "${reserved}" conflicts with a reserved OAuth parameter`);
+      }
+    );
+
+    it('defaults to scope param name when scopeParamName is undefined', () => {
+      const service = createService();
+
+      const url = service.buildAuthorizationUrl({
+        baseAuthorizationUrl: 'https://provider.example.com/authorize',
+        clientId: 'my-client-id',
+        scope: 'openid',
+        redirectUri: 'https://kibana.example.com/callback',
+        state: 'state-value',
+        codeChallenge: 'challenge-value',
+      });
+
+      const parsed = new URL(url);
+      expect(parsed.searchParams.get('scope')).toBe('openid');
+      expect(parsed.searchParams.has('user_scope')).toBe(false);
     });
   });
 });

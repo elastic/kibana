@@ -6,9 +6,12 @@
  */
 
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
+import Boom from '@hapi/boom';
+import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
 import type { AuthMode } from '@kbn/connector-specs';
 import type { ActionsClient } from '../actions_client';
 import { BASE_ACTION_API_PATH } from '../../common';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 
 /**
  * OAuth connector secrets stored in encrypted saved objects
@@ -21,6 +24,7 @@ interface OAuthConnectorSecrets {
   clientSecret?: string;
   tokenUrl?: string;
   scope?: string;
+  scopeParamName?: string;
 }
 
 /**
@@ -43,6 +47,7 @@ export interface OAuthFlowConfig {
   tokenUrl: string;
   clientId: string;
   scope?: string;
+  scopeParamName?: string;
 }
 
 /**
@@ -63,6 +68,7 @@ interface BuildAuthorizationUrlParams {
   baseAuthorizationUrl: string;
   clientId: string;
   scope?: string;
+  scopeParamName?: string;
   redirectUri: string;
   state: string;
   codeChallenge: string;
@@ -82,7 +88,8 @@ interface BuildEarsAuthorizationUrlParams {
 interface ConnectorWithOAuth {
   actionTypeId: string;
   name: string;
-  config: OAuthConnectorConfig;
+  // The index signature lets the outbound check read the reserved config key.
+  config: OAuthConnectorConfig & Record<string, unknown>;
   secrets: OAuthConnectorSecrets;
 }
 
@@ -90,6 +97,15 @@ interface ConstructorOptions {
   actionsClient: ActionsClient;
   encryptedSavedObjectsClient: EncryptedSavedObjectsClient;
 }
+
+const RESERVED_AUTH_URL_PARAMS = new Set([
+  'client_id',
+  'response_type',
+  'redirect_uri',
+  'state',
+  'code_challenge',
+  'code_challenge_method',
+]);
 
 /**
  * Service for handling OAuth2 Authorization Code flow operations
@@ -143,6 +159,11 @@ export class OAuthAuthorizationService {
     const connector = await this.actionsClient.get({ id: connectorId });
     const config = connector.config as OAuthConnectorConfig;
 
+    // A connector with outbound off does not start an OAuth flow, even when secrets are stored.
+    if (!isConnectorOutboundActionsEnabled(connector)) {
+      throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+    }
+
     // Fetch connector with decrypted secrets
     const rawAction =
       await this.encryptedSavedObjectsClient.getDecryptedAsInternalUser<ConnectorWithOAuth>(
@@ -151,6 +172,17 @@ export class OAuthAuthorizationService {
         { namespace }
       );
     const secrets = rawAction.attributes.secrets;
+
+    // The connector was read twice. Check the copy whose secrets are used too, in case outbound
+    // was turned off between the reads.
+    if (
+      !isConnectorOutboundActionsEnabled({
+        actionTypeId: rawAction.attributes.actionTypeId,
+        config: rawAction.attributes.config,
+      })
+    ) {
+      throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+    }
 
     // Validate this is an OAuth connector and get the resolved auth type
     const authTypeId = this.validateOAuthConnector(config, secrets, connector.authMode);
@@ -182,12 +214,15 @@ export class OAuthAuthorizationService {
       );
     }
 
+    const scopeParamName = secrets.scopeParamName;
+
     return {
       authTypeId: 'oauth_authorization_code',
       authorizationUrl,
       tokenUrl,
       clientId,
       scope,
+      scopeParamName,
     };
   }
 
@@ -216,7 +251,15 @@ export class OAuthAuthorizationService {
    * @returns The complete authorization URL as a string
    */
   buildAuthorizationUrl(params: BuildAuthorizationUrlParams): string {
-    const { baseAuthorizationUrl, clientId, scope, redirectUri, state, codeChallenge } = params;
+    const {
+      baseAuthorizationUrl,
+      clientId,
+      scope,
+      scopeParamName,
+      redirectUri,
+      state,
+      codeChallenge,
+    } = params;
 
     const authUrl = new URL(baseAuthorizationUrl);
     authUrl.searchParams.set('client_id', clientId);
@@ -227,7 +270,12 @@ export class OAuthAuthorizationService {
     authUrl.searchParams.set('code_challenge_method', 'S256');
 
     if (scope) {
-      authUrl.searchParams.set('scope', scope);
+      if (scopeParamName && RESERVED_AUTH_URL_PARAMS.has(scopeParamName)) {
+        throw new Error(
+          `scopeParamName "${scopeParamName}" conflicts with a reserved OAuth parameter`
+        );
+      }
+      authUrl.searchParams.set(scopeParamName ?? 'scope', scope);
     }
 
     return authUrl.toString();

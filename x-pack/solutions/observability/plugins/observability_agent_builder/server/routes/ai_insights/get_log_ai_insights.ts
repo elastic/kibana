@@ -22,7 +22,7 @@ import type {
 import { getLogDocumentById, type LogDocument } from './get_log_document_by_id';
 import { getToolHandler as getTraces } from '../../tools/get_traces/handler';
 import { isWarningOrAbove } from '../../utils/warning_and_above_log_filter';
-import { getEntityLinkingInstructions } from '../../agent/register_observability_agent';
+import { getEntityLinkingInstructions } from '../../utils/get_entity_linking_instructions';
 import { createAiInsightResult, type AiInsightResult } from './types';
 
 export interface GetLogAiInsightsParams {
@@ -74,6 +74,7 @@ export async function getLogAiInsights({
   const context = await fetchLogContext({
     core,
     plugins,
+    request,
     logger,
     esClient,
     index,
@@ -96,6 +97,7 @@ export async function getLogAiInsights({
 async function fetchLogContext({
   core,
   plugins,
+  request,
   logger,
   esClient,
   index,
@@ -104,6 +106,7 @@ async function fetchLogContext({
 }: {
   core: ObservabilityAgentBuilderCoreSetup;
   plugins: ObservabilityAgentBuilderPluginSetupDependencies;
+  request: KibanaRequest;
   logger: Logger;
   esClient: IScopedClusterClient;
   index?: string;
@@ -159,6 +162,7 @@ async function fetchLogContext({
       const { traces } = await getTraces({
         core,
         plugins,
+        request,
         logger,
         esClient,
         index: traceIndex,

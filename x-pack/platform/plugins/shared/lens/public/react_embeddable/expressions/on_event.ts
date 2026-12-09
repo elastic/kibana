@@ -16,8 +16,11 @@ import {
   isLensFilterEvent,
   isLensMultiFilterEvent,
   isLensTableRowContextMenuClickEvent,
+  isLensAnnotationClickEvent,
+  isLensOverlayPointClickEvent,
 } from '../../types_guards';
 import { inferTimeField } from '../../utils';
+import { dispatchOverlayPointClick } from '../../xy_overlay_providers';
 
 import { addLog } from '../logger';
 import type { LensEmbeddableStartServices } from '../types';
@@ -27,7 +30,7 @@ export const prepareEventHandler =
     api: LensApi,
     getState: GetStateType,
     callbacks: LensPublicCallbacks,
-    { data, uiActions, visualizationMap }: LensEmbeddableStartServices,
+    { data, uiActions, visualizationMap, xyOverlayProviderRegistry }: LensEmbeddableStartServices,
     disableTriggers: boolean | undefined
   ) =>
   async (event: ExpressionRendererEvent) => {
@@ -36,10 +39,22 @@ export const prepareEventHandler =
     }
     addLog(`onEvent$`);
 
+    if (isLensOverlayPointClickEvent(event)) {
+      const { overlayId, layerId, datum } = event.data;
+      dispatchOverlayPointClick(xyOverlayProviderRegistry, {
+        providerId: overlayId,
+        layerId,
+        datum,
+      });
+      return;
+    }
+
     let eventHandler:
       | LensPublicCallbacks['onBrushEnd']
       | LensPublicCallbacks['onFilter']
-      | LensPublicCallbacks['onTableRowClick'];
+      | LensPublicCallbacks['onTableRowClick']
+      | LensPublicCallbacks['onAnnotationClick']
+      | LensPublicCallbacks['onAlertRule'];
     let shouldExecuteDefaultTriggers = true;
 
     if (isLensBrushEvent(event)) {
@@ -48,6 +63,8 @@ export const prepareEventHandler =
       eventHandler = callbacks.onFilter;
     } else if (isLensTableRowContextMenuClickEvent(event)) {
       eventHandler = callbacks.onTableRowClick;
+    } else if (isLensAnnotationClickEvent(event)) {
+      eventHandler = callbacks.onAnnotationClick;
     } else if (isLensAlertRule(event)) {
       // TODO: here is where we run the uiActions on the embeddable for the alert rule
       eventHandler = callbacks.onAlertRule;

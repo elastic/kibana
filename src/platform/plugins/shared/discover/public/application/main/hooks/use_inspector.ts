@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isOfAggregateQueryType } from '@kbn/es-query';
 import type {
   InspectorSession,
   Start as InspectorPublicPluginStart,
@@ -19,17 +20,19 @@ import {
   internalStateActions,
   useInternalStateSelector,
   useCurrentTabAction,
-  useCurrentTabDataStateContainer,
   useInternalStateDispatch,
-  useCurrentTabRuntimeState,
+  useCurrentTabSelector,
+  useRuntimeStateManager,
+  selectTabRuntimeState,
 } from '../state_management/redux';
-import { useActiveContexts } from '../../../context_awareness/hooks';
+import { createContextsAdapter } from '../../../context_awareness/hooks';
+import { getLiveQuery } from '../utils/get_live_query';
 
 /**
  * Builds an AggregateRequestAdapter from the data state container's inspector adapters
- * and the cascaded documents fetcher. Shared between useInspector and the tab menu inspector.
+ * and the cascaded documents fetcher.
  */
-export const getInspectorRequestAdapters = (
+const getInspectorRequestAdapters = (
   dataStateContainer: DiscoverDataStateContainer,
   cascadedDocumentsFetcher: CascadedDocumentsFetcher
 ): AggregateRequestAdapter => {
@@ -49,22 +52,36 @@ export function useInspector({ inspector }: { inspector: InspectorPublicPluginSt
   );
 
   const dispatch = useInternalStateDispatch();
+  const currentTabId = useCurrentTabSelector((state) => state.id);
+  // The query in the editor, so an inspector view can tell it from the query of another request,
+  // such as the one behind a visualization. It is what is in the editor now, which can be an edit
+  // that was not run yet and lives in the search draft until it is.
+  const editorQueryRef = useRef<string | undefined>();
+  editorQueryRef.current = useCurrentTabSelector((state) => {
+    const query = getLiveQuery(state.uiState.searchDraft, state.appState.query);
+    return isOfAggregateQueryType(query) ? query.esql : undefined;
+  });
+  const runtimeStateManager = useRuntimeStateManager();
   const setExpandedDoc = useCurrentTabAction(internalStateActions.setExpandedDoc);
 
   const [inspectorSession, setInspectorSession] = useState<InspectorSession | undefined>(undefined);
 
-  const cascadedDocumentsFetcher = useCurrentTabRuntimeState(
-    (runtimeState) => runtimeState.cascadedDocumentsFetcher$
-  );
-
-  const dataStateContainer = useCurrentTabDataStateContainer();
-
-  const getContextsAdapter = useActiveContexts({
-    dataDocuments$: dataStateContainer.data$.documents$,
-  });
-
   const onOpenInspector = useCallback(
     (onClose?: () => void) => {
+      const tabRuntimeState = selectTabRuntimeState(runtimeStateManager, currentTabId);
+      const dataStateContainer = tabRuntimeState?.dataStateContainer$.getValue();
+
+      if (!dataStateContainer || !tabRuntimeState) {
+        return;
+      }
+
+      const cascadedDocumentsFetcher = tabRuntimeState.cascadedDocumentsFetcher$.getValue();
+      const scopedProfilesManager = tabRuntimeState.scopedProfilesManager$.getValue();
+      const getContextsAdapter = createContextsAdapter({
+        scopedProfilesManager,
+        dataDocuments$: dataStateContainer.data$.documents$,
+      });
+
       // prevent overlapping
       dispatch(setExpandedDoc({ expandedDoc: undefined }));
 
@@ -78,7 +95,14 @@ export function useInspector({ inspector }: { inspector: InspectorPublicPluginSt
             },
           }),
         },
-        { title: persistedDiscoverSession?.title }
+        {
+          title: persistedDiscoverSession?.title,
+          // The tab names the editor, so the profile view only shows shares on the editor of this tab.
+          options:
+            editorQueryRef.current !== undefined
+              ? { editorQuery: editorQueryRef.current, editorId: currentTabId }
+              : undefined,
+        }
       );
 
       setInspectorSession(session);
@@ -90,13 +114,12 @@ export function useInspector({ inspector }: { inspector: InspectorPublicPluginSt
       }
     },
     [
+      currentTabId,
       dispatch,
-      setExpandedDoc,
-      cascadedDocumentsFetcher,
-      dataStateContainer,
       inspector,
-      getContextsAdapter,
       persistedDiscoverSession?.title,
+      runtimeStateManager,
+      setExpandedDoc,
     ]
   );
 

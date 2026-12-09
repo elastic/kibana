@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { expect } from '@kbn/scout-oblt/ui';
 import type { KibanaUrl, Locator, ScoutPage } from '@kbn/scout-oblt';
 
 export type AssetDetailsPageTabName =
@@ -15,19 +16,24 @@ export type AssetDetailsPageTabName =
   | 'Profiling'
   | 'Logs'
   | 'Anomalies'
-  | 'Osquery';
+  | 'Osquery'
+  | 'Dashboards';
 
 export abstract class AssetDetailsTab {
   public abstract readonly tabName: AssetDetailsPageTabName;
   public abstract readonly tab: Locator;
 
-  constructor(protected readonly page: ScoutPage, protected readonly kbnUrl: KibanaUrl) {}
+  constructor(
+    protected readonly page: ScoutPage,
+    protected readonly kbnUrl: KibanaUrl
+  ) {}
 
   public getTab(): Locator {
     return this.tab;
   }
 
   public async clickTab() {
+    await expect(this.tab).toBeVisible();
     await this.tab.click();
   }
 }

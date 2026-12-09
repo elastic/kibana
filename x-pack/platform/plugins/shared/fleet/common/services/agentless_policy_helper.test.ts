@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { AgentlessDeploymentReleaseStatus } from '../types';
 import type { RegistryPolicyTemplate } from '../types';
 
 import {
@@ -13,7 +14,10 @@ import {
   isOnlyAgentlessIntegration,
   isOnlyAgentlessPolicyTemplate,
   isInputAllowedForDeploymentMode,
+  policyTemplateSupportsDeploymentMode,
   validateDeploymentModesForInputs,
+  getAgentlessRelease,
+  AGENTLESS_DEPLOYMENT_RELEASE_DEFAULT,
 } from './agentless_policy_helper';
 
 describe('agentless_policy_helper', () => {
@@ -373,6 +377,167 @@ describe('agentless_policy_helper', () => {
     });
   });
 
+  describe('getAgentlessRelease', () => {
+    it('should return the semver label for a single only-agentless template', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0-preview',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: { agentless: { enabled: true } },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo, 'template1')).toBe('preview');
+    });
+
+    it('should return ga when release is explicitly set to GA', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: {
+              agentless: { enabled: true, release: AgentlessDeploymentReleaseStatus.GA },
+              default: { enabled: true },
+            },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo, 'template1')).toBe('ga');
+    });
+
+    it('should return undefined for an integration with no agentless support', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: { default: { enabled: true } },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo, 'template1')).toBeUndefined();
+    });
+
+    it('should return AGENTLESS_DEPLOYMENT_RELEASE_DEFAULT for an absent release field in a multi-template package', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: {
+              agentless: { enabled: true, release: AgentlessDeploymentReleaseStatus.GA },
+            },
+          },
+          {
+            name: 'template2',
+            title: 'Template 2',
+            description: '',
+            deployment_modes: { agentless: { enabled: true }, default: { enabled: true } },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo, 'template2')).toBe(
+        AGENTLESS_DEPLOYMENT_RELEASE_DEFAULT
+      );
+    });
+
+    it('should return beta for an explicit beta release', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: {
+              agentless: { enabled: true, release: AgentlessDeploymentReleaseStatus.Beta },
+              default: { enabled: true },
+            },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo, 'template1')).toBe('beta');
+    });
+
+    it('should return least maturity for an unknown release value', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: {
+              agentless: {
+                enabled: true,
+                release: 'experimental' as AgentlessDeploymentReleaseStatus,
+              },
+              default: { enabled: true },
+            },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo, 'template1')).toBe('beta');
+    });
+
+    it('should evaluate the single template when integrationToEnable is omitted', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: {
+              agentless: { enabled: true, release: AgentlessDeploymentReleaseStatus.Beta },
+              default: { enabled: true },
+            },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo)).toBe('beta');
+    });
+
+    it('should return undefined when integrationToEnable is omitted and there are multiple templates', () => {
+      const packageInfo = {
+        name: 'my-package',
+        version: '1.0.0',
+        policy_templates: [
+          {
+            name: 'template1',
+            title: 'Template 1',
+            description: '',
+            deployment_modes: { agentless: { enabled: true } },
+          },
+          {
+            name: 'template2',
+            title: 'Template 2',
+            description: '',
+            deployment_modes: { agentless: { enabled: true } },
+          },
+        ] as RegistryPolicyTemplate[],
+      };
+      expect(getAgentlessRelease(packageInfo)).toBeUndefined();
+    });
+  });
+
   describe('isInputAllowedForDeploymentMode', () => {
     const packageInfoWithDeploymentModes = {
       name: 'test-package',
@@ -683,6 +848,70 @@ describe('agentless_policy_helper', () => {
       expect(() =>
         validateDeploymentModesForInputs(inputs, 'agentless', packageInfo)
       ).not.toThrow();
+    });
+  });
+
+  describe('policyTemplateSupportsDeploymentMode', () => {
+    const template = (
+      deploymentModes?: RegistryPolicyTemplate['deployment_modes']
+    ): RegistryPolicyTemplate => ({
+      name: 'logs',
+      title: 'Logs',
+      description: 'Collect logs',
+      ...(deploymentModes ? { deployment_modes: deploymentModes } : {}),
+    });
+
+    it('supports only the default mode when deployment_modes is missing', () => {
+      expect(policyTemplateSupportsDeploymentMode(template(), 'default')).toBe(true);
+      expect(policyTemplateSupportsDeploymentMode(template(), 'agentless')).toBe(false);
+    });
+
+    it('supports agentless only when it is enabled', () => {
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          template({ agentless: { enabled: true } }),
+          'agentless'
+        )
+      ).toBe(true);
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          template({ agentless: { enabled: false } }),
+          'agentless'
+        )
+      ).toBe(false);
+    });
+
+    it('treats a template that enables agentless without declaring default as agentless-only', () => {
+      expect(
+        policyTemplateSupportsDeploymentMode(template({ agentless: { enabled: true } }), 'default')
+      ).toBe(false);
+    });
+
+    it('supports default when it is enabled, or when agentless is not enabled', () => {
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          template({ agentless: { enabled: true }, default: { enabled: true } }),
+          'default'
+        )
+      ).toBe(true);
+      expect(
+        policyTemplateSupportsDeploymentMode(template({ agentless: { enabled: false } }), 'default')
+      ).toBe(true);
+    });
+
+    it('does not support default when it is disabled', () => {
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          template({ agentless: { enabled: true }, default: { enabled: false } }),
+          'default'
+        )
+      ).toBe(false);
+      expect(
+        policyTemplateSupportsDeploymentMode(
+          template({ agentless: { enabled: false }, default: { enabled: false } }),
+          'default'
+        )
+      ).toBe(false);
     });
   });
 });

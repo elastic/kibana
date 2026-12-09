@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import { useQuery } from '@kbn/react-query';
 import type { QueryRulesQueryRuleset } from '@elastic/elasticsearch/lib/api/types';
 import { QUERY_RULES_QUERY_RULESET_FETCH_KEY } from '../../common/constants';
@@ -20,7 +20,7 @@ export const useFetchQueryRuleset = (rulesetId: string, enabled = true) => {
     queryKey: [QUERY_RULES_QUERY_RULESET_FETCH_KEY, rulesetId],
     queryFn: async () => {
       return await http.get<QueryRulesQueryRuleset>(
-        `/internal/search_query_rules/ruleset/${rulesetId}`
+        `/internal/search_query_rules/ruleset/${encodeURIComponent(rulesetId)}`
       );
     },
     retry: false,

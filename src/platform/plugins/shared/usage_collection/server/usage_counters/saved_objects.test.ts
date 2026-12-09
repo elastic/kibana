@@ -67,7 +67,7 @@ describe('storeCounter', () => {
 
     await storeCounter({ metric, soRepository: internalRepository });
 
-    expect(internalRepository.incrementCounter).toBeCalledTimes(1);
+    expect(internalRepository.incrementCounter).toHaveBeenCalledTimes(1);
     expect(internalRepository.incrementCounter.mock.calls[0]).toMatchInlineSnapshot(`
       Array [
         "usage-counter",
@@ -114,4 +114,4 @@ export const createMockSavedObjectDoc = (
     updated_at: updatedAt.format(),
     version: 'WzI5LDFd',
     score: 0,
-  } as SavedObjectsFindResult<UsageCountersSavedObjectAttributes>);
+  }) as SavedObjectsFindResult<UsageCountersSavedObjectAttributes>;

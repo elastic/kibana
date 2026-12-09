@@ -45,8 +45,19 @@ import {
   CreatePackagePolicyResponseSchema,
 } from '../../types';
 import type { PackagePolicy } from '../../types';
+import {
+  PackageBreakingChangesNotAcknowledgedError,
+  PackagePolicyAgentVersionIncompatibleError,
+} from '../../errors';
+import { createAgentVersionIncompatibleError } from '../../services/package_policies/agent_version_guard';
 
 import { ListResponseSchema } from '../schema/utils';
+import {
+  assertPackagePoliciesUpgradeAcknowledged,
+  getInstallation,
+  getPackageInfo,
+  removeInstallation,
+} from '../../services/epm/packages';
 
 import {
   bulkGetPackagePoliciesHandler,
@@ -125,6 +136,7 @@ jest.mock(
         upgrade: jest.fn(),
         bulkUpgrade: jest.fn(),
         getUpgradeDryRunDiff: jest.fn(),
+        getUpgradeDryRunDiffs: jest.fn(),
         enrichPolicyWithDefaultsFromPackage: jest
           .fn()
           .mockImplementation((soClient, newPolicy) => newPolicy),
@@ -137,6 +149,7 @@ jest.mock('../../services/agent_policy', () => {
   return {
     agentPolicyService: {
       get: jest.fn(),
+      getByIds: jest.fn(),
       update: jest.fn(),
       list: jest.fn(),
     },
@@ -145,9 +158,11 @@ jest.mock('../../services/agent_policy', () => {
 
 jest.mock('../../services/epm/packages', () => {
   return {
+    assertPackagePoliciesUpgradeAcknowledged: jest.fn(),
     ensureInstalledPackage: jest.fn(() => Promise.resolve()),
     getPackageInfo: jest.fn(() => Promise.resolve()),
     getInstallation: jest.fn(),
+    removeInstallation: jest.fn(),
     getInstallations: jest.fn().mockResolvedValue({
       saved_objects: [
         {
@@ -334,6 +349,7 @@ describe('When calling package policy', () => {
         ],
       });
       (agentPolicyService.get as jest.Mock).mockResolvedValue({ inputs: [] });
+      (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([{ is_managed: false }]);
     });
 
     it('should use existing package policy props if not provided by request', async () => {
@@ -400,6 +416,48 @@ describe('When calling package policy', () => {
       });
     });
 
+    describe('when the caller is limited to a set of packages', () => {
+      it('should reject an update that retargets the policy to a package outside the caller scope', async () => {
+        (await context.fleet).limitedToPackages = ['endpoint'];
+        const request = getUpdateKibanaRequest({
+          package: { name: 'osquery_manager', title: 'Osquery Manager', version: '1.6.0' },
+        } as any);
+
+        await routeHandler(context, request, response);
+
+        expect(response.forbidden).toHaveBeenCalledWith({
+          body: { message: `Update for package name osquery_manager is not authorized.` },
+        });
+        expect(packagePolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should reject an update when the existing package is outside the caller scope', async () => {
+        (await context.fleet).limitedToPackages = ['osquery_manager'];
+        const request = getUpdateKibanaRequest({
+          package: { name: 'osquery_manager', title: 'Osquery Manager', version: '1.6.0' },
+        } as any);
+
+        await routeHandler(context, request, response);
+
+        expect(response.forbidden).toHaveBeenCalledWith({
+          body: { message: `Update for package name endpoint is not authorized.` },
+        });
+        expect(packagePolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should allow an update that keeps the policy within the caller scope', async () => {
+        (await context.fleet).limitedToPackages = ['endpoint'];
+        const request = getUpdateKibanaRequest({
+          package: { name: 'endpoint', title: 'Elastic Endpoint', version: '0.6.0' },
+        } as any);
+
+        await routeHandler(context, request, response);
+
+        expect(response.forbidden).not.toHaveBeenCalled();
+        expect(packagePolicyServiceMock.update).toHaveBeenCalled();
+      });
+    });
+
     it('should update var_group_selections when provided', async () => {
       const newData = {
         var_group_selections: { auth_method: 'oauth' },
@@ -426,6 +484,32 @@ describe('When calling package policy', () => {
       );
     });
 
+    it('should throw if output_id changed on a managed agent policy', async () => {
+      (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([{ is_managed: true }]);
+      const request = getUpdateKibanaRequest({ output_id: 'new-output' } as any);
+
+      await expect(() => routeHandler(context, request, response)).rejects.toThrow(
+        /Cannot change the output of a package policy belonging to a managed agent policy/
+      );
+    });
+
+    it('should not throw if output_id unchanged on a managed agent policy', async () => {
+      (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([{ is_managed: true }]);
+      // existingPolicy has no output_id, so passing undefined should not trigger the check
+      const request = getUpdateKibanaRequest({ name: 'endpoint-2' } as any);
+
+      await routeHandler(context, request, response);
+      expect(response.ok).toHaveBeenCalled();
+    });
+
+    it('should allow output_id change on a non-managed agent policy', async () => {
+      (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([{ is_managed: false }]);
+      const request = getUpdateKibanaRequest({ output_id: 'new-output' } as any);
+
+      await routeHandler(context, request, response);
+      expect(response.ok).toHaveBeenCalled();
+    });
+
     it('should rename the agentless agent policy to sync with the package policy name if agentless is enabled', async () => {
       jest.spyOn(appContextService, 'getCloud').mockReturnValue({ isCloudEnabled: true } as any);
       jest.spyOn(appContextService, 'getConfig').mockReturnValue({
@@ -444,7 +528,7 @@ describe('When calling package policy', () => {
         expect.anything(),
         'agent-policy',
         { name: 'Agentless policy for new-name' },
-        { force: true }
+        { bumpRevision: false, force: true }
       );
     });
     it('should not rename the agentless agent policy if agentless is not enabled in cloud environment', async () => {
@@ -552,6 +636,109 @@ describe('When calling package policy', () => {
 
       const validationResp = PackagePolicyResponseSchema.validate(responseItem);
       expect(validationResp).toEqual(responseItem);
+    });
+
+    describe('when disableAgentlessLegacyAPI is enabled', () => {
+      beforeEach(() => {
+        appContextService.start(
+          createAppContextStartContractMock({}, false, undefined, {
+            disableAgentlessLegacyAPI: true,
+          })
+        );
+      });
+
+      it('should reject when the existing package policy is agentless', async () => {
+        packagePolicyServiceMock.get.mockResolvedValue({
+          ...existingPolicy,
+          supports_agentless: true,
+        });
+
+        await expect(routeHandler(context, getUpdateKibanaRequest(), response)).rejects.toThrow(
+          /To update managed integrations.*Offending ID: 1\./
+        );
+        expect(packagePolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should reject when the request body sets supports_agentless', async () => {
+        await expect(
+          routeHandler(
+            context,
+            getUpdateKibanaRequest({ supports_agentless: true } as any),
+            response
+          )
+        ).rejects.toThrow(/To update managed integrations/);
+        expect(packagePolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should reject when request policy_ids target an agentless agent policy', async () => {
+        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([
+          { id: 'agentless', is_managed: false, supports_agentless: true },
+        ]);
+
+        await expect(
+          routeHandler(
+            context,
+            getUpdateKibanaRequest({ policy_ids: ['agentless'] } as any),
+            response
+          )
+        ).rejects.toThrow(
+          /To add integrations to a managed integration.*Offending IDs: agentless\./
+        );
+        expect(packagePolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should reject when request policy_id targets an agentless agent policy', async () => {
+        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([
+          { id: 'agentless', is_managed: false, supports_agentless: true },
+        ]);
+
+        await expect(
+          routeHandler(context, getUpdateKibanaRequest({ policy_id: 'agentless' } as any), response)
+        ).rejects.toThrow(/To add integrations to a managed integration/);
+        expect(packagePolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should reject when a parent agent policy is agentless', async () => {
+        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([
+          { id: '2', is_managed: false, supports_agentless: true },
+        ]);
+
+        await expect(routeHandler(context, getUpdateKibanaRequest(), response)).rejects.toThrow(
+          /To update managed integrations.*Offending ID: 1\./
+        );
+        expect(packagePolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('should allow updating non-agentless package policies', async () => {
+        await routeHandler(context, getUpdateKibanaRequest(), response);
+
+        expect(response.ok).toHaveBeenCalled();
+      });
+    });
+
+    it('should allow updating agentless package policies when disableAgentlessLegacyAPI is disabled', async () => {
+      packagePolicyServiceMock.get.mockResolvedValue({
+        ...existingPolicy,
+        supports_agentless: true,
+      });
+
+      await routeHandler(context, getUpdateKibanaRequest(), response);
+
+      expect(response.ok).toHaveBeenCalled();
+      // Flag off: the legacy agentless write is allowed but logged so it stays
+      // measurable before the flag is flipped fleet-wide.
+      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
+        expect.stringContaining('legacy_agentless_write_deprecation')
+      );
+    });
+
+    it('should not log the legacy agentless deprecation for non-agentless updates when the flag is disabled', async () => {
+      await routeHandler(context, getUpdateKibanaRequest(), response);
+
+      expect(response.ok).toHaveBeenCalled();
+      expect(appContextService.getLogger().warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('legacy_agentless_write_deprecation')
+      );
     });
   });
 
@@ -744,7 +931,7 @@ describe('When calling package policy', () => {
       });
 
       await expect(createPackagePolicyHandler(context, request, response)).rejects.toThrow(
-        /To create agentless package policies, use the Fleet agentless policies API./
+        /To create managed integrations, use the managed integrations API./
       );
     });
 
@@ -763,6 +950,183 @@ describe('When calling package policy', () => {
       });
       const validationResp = CreatePackagePolicyResponseSchema.validate(expectedResponse);
       expect(validationResp).toEqual(expectedResponse);
+    });
+
+    describe('when some agents are incompatible with the package', () => {
+      const agentVersionIncompatibleError = createAgentVersionIncompatibleError(
+        {
+          package_name: 'a-package',
+          package_version: '1.0.0',
+          version_condition: '^9.4.0',
+          blocked_count: 2,
+          observed_versions: ['9.3.1'],
+        },
+        'add'
+      );
+
+      beforeEach(async () => {
+        (
+          (await context.fleet).packagePolicyService
+            .asCurrentUser as jest.Mocked<PackagePolicyClient>
+        ).create.mockRejectedValue(agentVersionIncompatibleError);
+      });
+
+      it('returns the agents to users who can read agents', async () => {
+        const request = httpServerMock.createKibanaRequest({ body: testPackagePolicy });
+
+        await expect(createPackagePolicyHandler(context, request, response)).rejects.toBe(
+          agentVersionIncompatibleError
+        );
+      });
+
+      it('does not return the agents to users who cannot read agents', async () => {
+        (await context.fleet).authz.fleet.readAgents = false;
+        const request = httpServerMock.createKibanaRequest({ body: testPackagePolicy });
+
+        const promise = createPackagePolicyHandler(context, request, response);
+
+        await expect(promise).rejects.toBeInstanceOf(PackagePolicyAgentVersionIncompatibleError);
+        await expect(promise).rejects.toMatchObject({
+          message: expect.not.stringContaining('9.3.1'),
+          attributes: {
+            agent_version_block: {
+              package_name: 'a-package',
+              package_version: '1.0.0',
+              version_condition: '^9.4.0',
+            },
+          },
+        });
+      });
+    });
+
+    describe('when disableAgentlessLegacyAPI is enabled', () => {
+      const agentlessOnlyTemplate = {
+        name: 'template',
+        deployment_modes: { agentless: { enabled: true }, default: { enabled: false } },
+      };
+      const mixedTemplate = {
+        name: 'template',
+        deployment_modes: { agentless: { enabled: true }, default: { enabled: true } },
+      };
+
+      beforeEach(() => {
+        appContextService.start(
+          createAppContextStartContractMock({}, false, undefined, {
+            disableAgentlessLegacyAPI: true,
+          })
+        );
+        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([{ is_managed: false }]);
+      });
+
+      it('should reject packages that only support agentless deployment', async () => {
+        (getPackageInfo as jest.Mock).mockResolvedValue({
+          policy_templates: [agentlessOnlyTemplate],
+        });
+        (getInstallation as jest.Mock).mockResolvedValue({ install_status: 'installing' });
+
+        const request = httpServerMock.createKibanaRequest({
+          body: testPackagePolicy,
+        });
+
+        await expect(createPackagePolicyHandler(context, request, response)).rejects.toThrow(
+          /can only be used as a managed integration/
+        );
+        // The rejection happens before anything is installed or created, so the
+        // catch-block rollback must not run — even when a concurrent request has
+        // the package mid-install.
+        expect(removeInstallation).not.toHaveBeenCalled();
+      });
+
+      it('should reject when a target agent policy is agentless', async () => {
+        (getPackageInfo as jest.Mock).mockResolvedValue({
+          policy_templates: [mixedTemplate],
+        });
+        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([
+          { supports_agentless: true },
+        ]);
+
+        const request = httpServerMock.createKibanaRequest({
+          body: testPackagePolicy,
+        });
+
+        await expect(createPackagePolicyHandler(context, request, response)).rejects.toThrow(
+          /To add integrations to a managed integration/
+        );
+      });
+
+      it('should allow mixed-deployment packages in default mode', async () => {
+        (getPackageInfo as jest.Mock).mockResolvedValue({
+          policy_templates: [mixedTemplate],
+        });
+        (
+          (await context.fleet).packagePolicyService
+            .asCurrentUser as jest.Mocked<PackagePolicyClient>
+        ).create.mockResolvedValue(testPackagePolicy);
+
+        const request = httpServerMock.createKibanaRequest({
+          body: testPackagePolicy,
+        });
+
+        await createPackagePolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalled();
+      });
+
+      it('should resolve the agentless-only check with skipArchive to avoid a full archive download', async () => {
+        (getPackageInfo as jest.Mock).mockResolvedValue({
+          policy_templates: [mixedTemplate],
+        });
+        (
+          (await context.fleet).packagePolicyService
+            .asCurrentUser as jest.Mocked<PackagePolicyClient>
+        ).create.mockResolvedValue(testPackagePolicy);
+
+        const request = httpServerMock.createKibanaRequest({ body: testPackagePolicy });
+
+        await createPackagePolicyHandler(context, request, response);
+
+        // The pre-`try` agentless-only detection only needs deployment_modes, so it
+        // must resolve from the registry manifest (skipArchive) rather than pulling
+        // and verifying the full archive before any other validation.
+        expect(getPackageInfo).toHaveBeenCalledWith(expect.objectContaining({ skipArchive: true }));
+      });
+    });
+
+    it('should allow to create agentless package policies when disableAgentlessLegacyAPI is disabled', async () => {
+      (
+        (await context.fleet).packagePolicyService.asCurrentUser as jest.Mocked<PackagePolicyClient>
+      ).create.mockResolvedValue(testPackagePolicy);
+
+      const request = httpServerMock.createKibanaRequest({
+        body: { ...testPackagePolicy, supports_agentless: true },
+      });
+
+      await createPackagePolicyHandler(context, request, response);
+
+      expect(response.ok).toHaveBeenCalled();
+      expect(getPackageInfo).not.toHaveBeenCalled();
+      expect(agentPolicyService.getByIds).not.toHaveBeenCalled();
+      // Flag off: the legacy agentless write is allowed but logged so it stays
+      // measurable before the flag is flipped fleet-wide.
+      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
+        expect.stringContaining('legacy_agentless_write_deprecation')
+      );
+    });
+
+    it('should not log the legacy agentless deprecation for non-agentless creates when the flag is disabled', async () => {
+      packagePolicyServiceMock.get.mockResolvedValue(testPackagePolicy);
+      (
+        (await context.fleet).packagePolicyService.asCurrentUser as jest.Mocked<PackagePolicyClient>
+      ).create.mockResolvedValue(testPackagePolicy);
+
+      const request = httpServerMock.createKibanaRequest({ body: testPackagePolicy });
+
+      await createPackagePolicyHandler(context, request, response);
+
+      expect(response.ok).toHaveBeenCalled();
+      expect(appContextService.getLogger().warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('legacy_agentless_write_deprecation')
+      );
     });
   });
 
@@ -895,6 +1259,268 @@ describe('When calling package policy', () => {
         body: responseBody,
       });
     });
+
+    it('should not look up target policies when disableAgentlessLegacyAPI is disabled and breaking changes are acknowledged', async () => {
+      packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(responseBody);
+      const request = httpServerMock.createKibanaRequest({
+        body: {
+          packagePolicyIds: ['1'],
+          acknowledge_breaking_changes: true,
+        },
+      });
+      await upgradePackagePolicyHandler(context, request, response);
+      expect(response.ok).toHaveBeenCalledWith({
+        body: responseBody,
+      });
+      // Upgrades are not restricted to the onboarding flow: they keep the policy's configuration.
+      expect(packagePolicyServiceMock.getByIDs).not.toHaveBeenCalled();
+    });
+
+    describe('agent version incompatibility', () => {
+      const blockedItem = {
+        id: '2',
+        success: false,
+        statusCode: 400,
+        body: {
+          message: 'Cannot upgrade test to 1.0.0',
+          attributes: {
+            type: 'agent_version_incompatible',
+            agent_version_block: {
+              package_name: 'test',
+              package_version: '1.0.0',
+              version_condition: '^9.4.0',
+            },
+          },
+        },
+      };
+
+      it('passes the acknowledgement to the upgrade', async () => {
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(responseBody);
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            packagePolicyIds: ['1'],
+            acknowledge_breaking_changes: true,
+            acknowledge_agent_version_incompatibility: true,
+          },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(packagePolicyServiceMock.bulkUpgrade).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          ['1'],
+          expect.objectContaining({ acknowledgeAgentVersionIncompatibility: true })
+        );
+      });
+
+      it('returns the per-item results when only some package policies are upgraded', async () => {
+        const body = [...responseBody, blockedItem];
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(body);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['1', '2'], acknowledge_breaking_changes: true },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).toHaveBeenCalledWith({ body });
+        expect(response.customError).not.toHaveBeenCalled();
+        expect(UpgradePackagePoliciesResponseBodySchema.validate(body)).toEqual(body);
+      });
+
+      it('returns the other failure when it comes with an agent version block', async () => {
+        const conflictItem = {
+          id: '3',
+          success: false,
+          statusCode: 409,
+          body: { message: 'Conflict' },
+        };
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue([
+          ...responseBody,
+          blockedItem,
+          conflictItem,
+        ]);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['1', '2', '3'], acknowledge_breaking_changes: true },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).not.toHaveBeenCalled();
+        expect(response.customError).toHaveBeenCalledWith({
+          statusCode: 409,
+          body: { message: 'Conflict' },
+        });
+      });
+
+      it('returns the first error when no package policy is upgraded', async () => {
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue([blockedItem]);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['2'], acknowledge_breaking_changes: true },
+        });
+        await upgradePackagePolicyHandler(context, request, response);
+        expect(response.customError).toHaveBeenCalledWith({
+          statusCode: 400,
+          body: { message: 'Cannot upgrade test to 1.0.0' },
+        });
+      });
+
+      it('does not return the agents to users who cannot read agents', async () => {
+        (await context.fleet).authz.fleet.readAgents = false;
+        const agentVersionBlock = {
+          package_name: 'test',
+          package_version: '1.0.0',
+          version_condition: '^9.4.0',
+          blocked_count: 2,
+          observed_versions: ['9.3.1'],
+        };
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue([
+          ...responseBody,
+          {
+            ...blockedItem,
+            body: {
+              message:
+                "Cannot upgrade test to 1.0.0: it requires agent version ^9.4.0, and 2 active agents on 9.3.1 don't satisfy it.",
+              attributes: {
+                type: 'agent_version_incompatible',
+                agent_version_block: agentVersionBlock,
+              },
+            },
+          },
+        ]);
+        const request = httpServerMock.createKibanaRequest({
+          body: { packagePolicyIds: ['1', '2'], acknowledge_breaking_changes: true },
+        });
+
+        await upgradePackagePolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalledWith({
+          body: [
+            ...responseBody,
+            expect.objectContaining({
+              body: {
+                message:
+                  "Cannot upgrade test to 1.0.0: it requires agent version ^9.4.0, and some active agents don't satisfy it. Those agents would stop collecting this integration's data. To proceed anyway, set acknowledge_agent_version_incompatibility to true.",
+                attributes: {
+                  type: 'agent_version_incompatible',
+                  agent_version_block: {
+                    package_name: 'test',
+                    package_version: '1.0.0',
+                    version_condition: '^9.4.0',
+                  },
+                },
+              },
+            }),
+          ],
+        });
+      });
+    });
+
+    describe('breaking changes', () => {
+      const packagePolicies = [
+        { id: '1', policy_ids: [], package: { name: 'test', version: '1.0.0' } },
+      ] as unknown as PackagePolicy[];
+
+      beforeEach(() => {
+        jest.mocked(assertPackagePoliciesUpgradeAcknowledged).mockReset();
+        packagePolicyServiceMock.getByIDs.mockResolvedValue(packagePolicies);
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(responseBody);
+      });
+
+      it('should reject the whole request when an upgrade includes unacknowledged breaking changes', async () => {
+        jest
+          .mocked(assertPackagePoliciesUpgradeAcknowledged)
+          .mockRejectedValue(new PackageBreakingChangesNotAcknowledgedError('breaking', []));
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            packagePolicyIds: ['1'],
+          },
+        });
+
+        await expect(upgradePackagePolicyHandler(context, request, response)).rejects.toThrow(
+          PackageBreakingChangesNotAcknowledgedError
+        );
+        expect(assertPackagePoliciesUpgradeAcknowledged).toHaveBeenCalledWith(packagePolicies);
+        expect(packagePolicyServiceMock.bulkUpgrade).not.toHaveBeenCalled();
+      });
+
+      it('should upgrade without checking breaking changes when acknowledged', async () => {
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            packagePolicyIds: ['1'],
+            acknowledge_breaking_changes: true,
+          },
+        });
+
+        await upgradePackagePolicyHandler(context, request, response);
+
+        expect(assertPackagePoliciesUpgradeAcknowledged).not.toHaveBeenCalled();
+        expect(response.ok).toHaveBeenCalledWith({ body: responseBody });
+      });
+    });
+
+    describe('when disableAgentlessLegacyAPI is enabled', () => {
+      beforeEach(() => {
+        appContextService.start(
+          createAppContextStartContractMock({}, false, undefined, {
+            disableAgentlessLegacyAPI: true,
+          })
+        );
+      });
+
+      it('should reject the whole request when any target package policy is agentless', async () => {
+        packagePolicyServiceMock.getByIDs.mockResolvedValue([
+          { id: '1', policy_ids: [] },
+          { id: '2', policy_ids: [], supports_agentless: true },
+        ] as unknown as PackagePolicy[]);
+
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            packagePolicyIds: ['1', '2'],
+          },
+        });
+
+        // Only the offending id is named, so a batch owner can self-remediate.
+        await expect(upgradePackagePolicyHandler(context, request, response)).rejects.toThrow(
+          /To upgrade managed integrations.*Offending IDs: 2\./
+        );
+        expect(packagePolicyServiceMock.bulkUpgrade).not.toHaveBeenCalled();
+      });
+
+      it('should reject when a target package policy belongs to an agentless agent policy', async () => {
+        packagePolicyServiceMock.getByIDs.mockResolvedValue([
+          { id: '1', policy_ids: ['agentless-ap'] },
+        ] as unknown as PackagePolicy[]);
+        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([
+          { id: 'agentless-ap', supports_agentless: true },
+        ]);
+
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            packagePolicyIds: ['1'],
+          },
+        });
+
+        await expect(upgradePackagePolicyHandler(context, request, response)).rejects.toThrow(
+          /Offending IDs: 1\./
+        );
+        expect(packagePolicyServiceMock.bulkUpgrade).not.toHaveBeenCalled();
+      });
+
+      it('should upgrade regular package policies', async () => {
+        packagePolicyServiceMock.getByIDs.mockResolvedValue([
+          { id: '1', policy_ids: ['regular-ap'] },
+        ] as unknown as PackagePolicy[]);
+        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([{ id: 'regular-ap' }]);
+        packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(responseBody);
+
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            packagePolicyIds: ['1'],
+          },
+        });
+
+        await upgradePackagePolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalledWith({
+          body: responseBody,
+        });
+      });
+    });
   });
 
   describe('dry run upgrade api handler', () => {
@@ -975,8 +1601,7 @@ describe('When calling package policy', () => {
       };
       responseBody = [responseItem, responseItem];
 
-      packagePolicyServiceMock.getUpgradeDryRunDiff.mockResolvedValueOnce(responseBody[0]);
-      packagePolicyServiceMock.getUpgradeDryRunDiff.mockResolvedValueOnce(responseBody[1]);
+      packagePolicyServiceMock.getUpgradeDryRunDiffs.mockResolvedValue(responseBody);
     });
 
     it('should return valid response', async () => {
@@ -993,6 +1618,21 @@ describe('When calling package policy', () => {
       expect(validationResp).toEqual(responseBody);
     });
 
+    it('should compute the diff against the requested package version', async () => {
+      const request = httpServerMock.createKibanaRequest({
+        body: {
+          packagePolicyIds: ['1'],
+          packageVersion: '2.3.0',
+        },
+      });
+      await dryRunUpgradePackagePolicyHandler(context, request, response);
+      expect(packagePolicyServiceMock.getUpgradeDryRunDiffs).toHaveBeenCalledWith(
+        expect.anything(),
+        ['1'],
+        '2.3.0'
+      );
+    });
+
     it('should deduplicate ids', async () => {
       const request = httpServerMock.createKibanaRequest({
         body: {
@@ -1000,9 +1640,93 @@ describe('When calling package policy', () => {
         },
       });
       await dryRunUpgradePackagePolicyHandler(context, request, response);
+      expect(packagePolicyServiceMock.getUpgradeDryRunDiffs).toHaveBeenCalledWith(
+        expect.anything(),
+        ['1', '2'],
+        undefined
+      );
       expect(response.ok).toHaveBeenCalledWith({
         body: responseBody,
       });
+    });
+
+    describe('with an agent version block', () => {
+      const agentVersionBlock = {
+        package_name: 'a-package',
+        package_version: '1.1.0',
+        version_condition: '^9.4.0',
+        blocked_count: 2,
+        observed_versions: ['9.3.1'],
+        min_version: '9.4.0',
+      };
+
+      beforeEach(() => {
+        packagePolicyServiceMock.getUpgradeDryRunDiffs.mockResolvedValue([
+          { ...responseBody[0], agent_version_block: agentVersionBlock },
+        ]);
+      });
+
+      it('returns the agents to users who can read agents', async () => {
+        const request = httpServerMock.createKibanaRequest({ body: { packagePolicyIds: ['1'] } });
+        await dryRunUpgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).toHaveBeenCalledWith({
+          body: [{ ...responseBody[0], agent_version_block: agentVersionBlock }],
+        });
+      });
+
+      it('does not return the agents to users who cannot read agents', async () => {
+        (await context.fleet).authz.fleet.readAgents = false;
+        const request = httpServerMock.createKibanaRequest({ body: { packagePolicyIds: ['1'] } });
+        await dryRunUpgradePackagePolicyHandler(context, request, response);
+        expect(response.ok).toHaveBeenCalledWith({
+          body: [
+            {
+              ...responseBody[0],
+              agent_version_block: {
+                package_name: 'a-package',
+                package_version: '1.1.0',
+                version_condition: '^9.4.0',
+              },
+            },
+          ],
+        });
+      });
+    });
+
+    it('should not look up target policies when disableAgentlessLegacyAPI is disabled', async () => {
+      const request = httpServerMock.createKibanaRequest({
+        body: {
+          packagePolicyIds: ['1', '2'],
+        },
+      });
+      await dryRunUpgradePackagePolicyHandler(context, request, response);
+      expect(response.ok).toHaveBeenCalledWith({
+        body: responseBody,
+      });
+      expect(packagePolicyServiceMock.getByIDs).not.toHaveBeenCalled();
+    });
+
+    it('should reject agentless package policies when disableAgentlessLegacyAPI is enabled', async () => {
+      appContextService.start(
+        createAppContextStartContractMock({}, false, undefined, {
+          disableAgentlessLegacyAPI: true,
+        })
+      );
+      packagePolicyServiceMock.getByIDs.mockResolvedValue([
+        { id: '1', policy_ids: [] },
+        { id: '2', policy_ids: [], supports_agentless: true },
+      ] as unknown as PackagePolicy[]);
+
+      const request = httpServerMock.createKibanaRequest({
+        body: {
+          packagePolicyIds: ['1', '2'],
+        },
+      });
+
+      await expect(dryRunUpgradePackagePolicyHandler(context, request, response)).rejects.toThrow(
+        /To upgrade managed integrations/
+      );
+      expect(packagePolicyServiceMock.getUpgradeDryRunDiffs).not.toHaveBeenCalled();
     });
   });
 });

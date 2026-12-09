@@ -9,6 +9,7 @@
 
 import { map } from 'rxjs';
 
+import { apiPublishesRequired } from '@kbn/controls-renderer';
 import { i18n } from '@kbn/i18n';
 import {
   apiCanBePinned,
@@ -42,11 +43,11 @@ type PinnableControlApi = HasType &
 const compatibilityCheck = (api: unknown | null): api is PinnableControlApi =>
   Boolean(
     apiHasType(api) &&
-      apiHasUniqueId(api) &&
-      apiCanBePinned(api) &&
-      apiCanAccessViewMode(api) &&
-      apiHasParentApi(api) &&
-      apiCanPinPanels(api.parentApi)
+    apiHasUniqueId(api) &&
+    apiCanBePinned(api) &&
+    apiCanAccessViewMode(api) &&
+    apiHasParentApi(api) &&
+    apiCanPinPanels(api.parentApi)
   );
 
 export class PinControlAction
@@ -65,7 +66,7 @@ export class PinControlAction
           defaultMessage: 'Unpin',
         })
       : i18n.translate('controls.controlGroup.floatingActions.pinControl', {
-          defaultMessage: 'Pin to Dashboard',
+          defaultMessage: 'Pin to dashboard',
         });
   }
 
@@ -92,6 +93,8 @@ export class PinControlAction
     if (!compatibilityCheck(embeddable)) throw new IncompatibleActionError();
     if (embeddable.parentApi.panelIsPinned(embeddable.uuid)) {
       embeddable.parentApi.unpinPanel(embeddable.uuid);
+      // only pinned controls can be required, so clear it when the control is unpinned
+      if (apiPublishesRequired(embeddable)) embeddable.setRequired(undefined);
     } else {
       embeddable.parentApi.pinPanel(embeddable.uuid);
     }

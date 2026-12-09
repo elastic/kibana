@@ -9,21 +9,22 @@
 
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
 import type { Action } from '@kbn/ui-actions-plugin/public/actions';
-import type { DataViewField } from '@kbn/data-views-plugin/common';
+import type { FilterableField, FilterableSource } from '@kbn/data-source';
 import type { DataControlState } from '@kbn/controls-schemas';
 import type { CustomOptionsComponentProps } from '../controls/data_controls/types';
 
 export type CreateControlTypeContext<State extends DataControlState> = EmbeddableApiContext & {
   state: Partial<State>;
   controlId?: string;
-  isPinned?: boolean;
+  /** The source of the control's field, which control types check the field against */
+  source?: FilterableSource;
 };
 
 export type CreateControlTypeAction<State extends DataControlState = DataControlState> = Action<
   CreateControlTypeContext<State>,
   {
     CustomOptionsComponent?: React.FC<CustomOptionsComponentProps<State>>;
-    isFieldCompatible: (field: DataViewField) => boolean;
+    isFieldCompatible: (field: FilterableField) => boolean;
   }
 > & {
   getDisplayName: () => string; // remove context from `getDisplayName`

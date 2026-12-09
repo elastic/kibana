@@ -32,7 +32,12 @@ import {
 } from '@kbn/data-plugin/server';
 import { dataPluginMock } from '@kbn/data-plugin/server/mocks';
 import type { FieldFormatsRegistry } from '@kbn/field-formats-plugin/common';
-import { CancellationToken } from '@kbn/reporting-common';
+import {
+  CancellationToken,
+  CsvMissingIndexPatternError,
+  ReportingSavedObjectNotFoundError,
+} from '@kbn/reporting-common';
+import { getErrorSource, TaskErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 import type { JobParamsCSV } from '@kbn/reporting-export-types-csv-common';
 import type { ReportingConfigType } from '@kbn/reporting-server';
 import {
@@ -59,7 +64,7 @@ const getMockConfig = (opts: Partial<CsvConfigType> = {}): CsvConfigType => ({
 const createMockJob = (baseObj: Partial<JobParamsCSV> = {}): JobParamsCSV =>
   ({
     ...baseObj,
-  } as JobParamsCSV);
+  }) as JobParamsCSV;
 const mockTaskInstanceFields = { startedAt: null, retryAt: null };
 
 const jobId = 'mock-job-id';
@@ -101,17 +106,18 @@ describe('CsvGenerator', () => {
     hits: { hits, total, max_score: 0 },
   });
 
-  const mockDataClientSearchDefault = jest.fn().mockImplementation(
-    (): Rx.Observable<{ rawResponse: SearchResponse<unknown> }> =>
+  const mockDataClientSearchDefault = jest
+    .fn()
+    .mockImplementation((): Rx.Observable<{ rawResponse: SearchResponse<unknown> }> =>
       Rx.of({
         rawResponse: getMockRawResponse(),
       })
-  );
+    );
 
   const mockFieldFormatsRegistry = {
     deserialize: jest.fn().mockImplementation(() => ({
       id: 'string',
-      convert: jest.fn().mockImplementation(identity),
+      convertToText: jest.fn().mockImplementation(identity),
     })),
   } as unknown as FieldFormatsRegistry;
 
@@ -249,7 +255,7 @@ describe('CsvGenerator', () => {
                 fields: {
                   message: ['this is a great message'],
                 },
-              } as unknown as estypes.SearchHit)
+              }) as unknown as estypes.SearchHit
           )
         ),
       })
@@ -302,7 +308,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['super cali fragile istic XPLA docious'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             )
           ),
         })
@@ -346,7 +352,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from the initial search'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               ),
               HITS_TOTAL
             ),
@@ -363,7 +369,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from a subsequent scroll'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               )
             ),
           })
@@ -393,7 +399,7 @@ describe('CsvGenerator', () => {
       expect(content).toMatchSnapshot();
 
       expect(mockDataClient.search).toHaveBeenCalledTimes(10);
-      expect(mockDataClient.search).toBeCalledWith(
+      expect(mockDataClient.search).toHaveBeenCalledWith(
         { params: { max_concurrent_shard_requests: 5 } },
         {
           abortSignal: expect.any(AbortSignal),
@@ -514,6 +520,7 @@ describe('CsvGenerator', () => {
               "rows": 0,
             },
           },
+          "user_error": undefined,
           "warnings": Array [
             "Unable to close the Point-In-Time used for search. Check the Kibana server logs.",
           ],
@@ -653,6 +660,43 @@ describe('CsvGenerator', () => {
           })
         );
       });
+
+      it('uses PIT even when pagingStrategy is scroll', async () => {
+        const mockJobScrollStrategyInternalUser = createMockJob({
+          columns: ['date', 'ip', 'message'],
+          pagingStrategy: 'scroll',
+        });
+
+        const generateCsv = new CsvGenerator(
+          mockJobScrollStrategyInternalUser,
+          getMockConfig({ scroll: { size: 500, duration: '30s', strategy: 'scroll' } }),
+          mockTaskInstanceFields,
+          {
+            es: mockEsClient,
+            data: mockDataClient,
+            uiSettings: uiSettingsClient,
+          },
+          {
+            searchSourceStart: mockSearchSourceService,
+            fieldFormatsRegistry: mockFieldFormatsRegistry,
+          },
+          new CancellationToken(),
+          mockLogger,
+          stream,
+          false,
+          jobId,
+          true // useInternalUser
+        );
+
+        await generateCsv.generateData();
+
+        expect(mockEsClient.asInternalUser.openPointInTime).toHaveBeenCalled();
+        expect(mockEsClient.asCurrentUser.openPointInTime).not.toHaveBeenCalled();
+        expect(mockDataClient.search).toHaveBeenCalledWith(
+          expect.any(Object),
+          expect.objectContaining({ strategy: INTERNAL_ENHANCED_ES_SEARCH_STRATEGY })
+        );
+      });
     });
   });
 
@@ -758,7 +802,7 @@ describe('CsvGenerator', () => {
         })
       );
 
-      expect(mockDataClientSearchFn).toBeCalledWith(
+      expect(mockDataClientSearchFn).toHaveBeenCalledWith(
         { params: { max_concurrent_shard_requests: 5 } },
         {
           abortSignal: expect.any(AbortSignal),
@@ -846,7 +890,7 @@ describe('CsvGenerator', () => {
         })
       );
 
-      expect(mockDataClientSearchFn).toBeCalledWith(
+      expect(mockDataClientSearchFn).toHaveBeenCalledWith(
         { params: { max_concurrent_shard_requests: 5 } },
         {
           abortSignal: expect.any(AbortSignal),
@@ -877,7 +921,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from the initial search'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               ),
               HITS_TOTAL
             ),
@@ -894,7 +938,7 @@ describe('CsvGenerator', () => {
                       ip: ['110.135.176.89'],
                       message: ['hit from a subsequent scroll'],
                     },
-                  } as unknown as estypes.SearchHit)
+                  }) as unknown as estypes.SearchHit
               )
             ),
           })
@@ -958,7 +1002,7 @@ describe('CsvGenerator', () => {
       expect(content).toMatchSnapshot();
 
       expect(mockDataClient.search).toHaveBeenCalledTimes(10);
-      expect(mockDataClient.search).toBeCalledWith(
+      expect(mockDataClient.search).toHaveBeenCalledWith(
         {
           params: expect.objectContaining({
             index: 'logstash-*',
@@ -1551,7 +1595,7 @@ describe('CsvGenerator', () => {
       }
     );
 
-    expect(mockDataClient.search).toBeCalledWith(
+    expect(mockDataClient.search).toHaveBeenCalledWith(
       {
         params: {
           max_concurrent_shard_requests: 5,
@@ -1583,7 +1627,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from the initial search'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             ),
             HITS_TOTAL
           ),
@@ -1600,7 +1644,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from a subsequent scroll'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             )
           ),
         })
@@ -1640,6 +1684,7 @@ describe('CsvGenerator', () => {
             "rows": 5,
           },
         },
+        "user_error": undefined,
         "warnings": Array [
           "Your export would have generated 100 total rows, but was limited to the maximum recommended row limit of 5. This limit can be configured in kibana.yml, but increasing it may impact performance.",
         ],
@@ -1668,7 +1713,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from the initial search'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             ),
             HITS_TOTAL
           ),
@@ -1685,7 +1730,7 @@ describe('CsvGenerator', () => {
                     ip: ['110.135.176.89'],
                     message: ['hit from a subsequent scroll'],
                   },
-                } as unknown as estypes.SearchHit)
+                }) as unknown as estypes.SearchHit
             )
           ),
         })
@@ -1725,6 +1770,7 @@ describe('CsvGenerator', () => {
             "rows": 5,
           },
         },
+        "user_error": undefined,
         "warnings": Array [
           "Your export would have generated 100 total rows, but was limited to the maximum recommended row limit of 5.",
         ],
@@ -1733,6 +1779,86 @@ describe('CsvGenerator', () => {
     expect(warnLogSpy).toHaveBeenCalledWith(
       'Your requested export includes 100 rows, which has exceeded the recommended row limit (5).'
     );
+  });
+
+  it('will return warning and user_error if search results does not match expected total', async () => {
+    const mockJobUsingPitPaging = createMockJob({
+      columns: ['date', 'ip', 'message'],
+      pagingStrategy: 'pit',
+    });
+    mockDataClient.search = jest
+      .fn()
+      .mockImplementationOnce(() =>
+        Rx.of({
+          rawResponse: getMockRawResponse(
+            range(0, (HITS_TOTAL - 20) / 10).map(
+              () =>
+                ({
+                  fields: {
+                    date: ['2020-12-31T00:14:28.000Z'],
+                    ip: ['110.135.176.89'],
+                    message: ['hit from the initial search'],
+                  },
+                }) as unknown as estypes.SearchHit
+            ),
+            HITS_TOTAL
+          ),
+        })
+      )
+      .mockImplementation(() =>
+        Rx.of({
+          rawResponse: getMockRawResponse(
+            range(0, HITS_TOTAL / 10).map(
+              () =>
+                ({
+                  fields: {
+                    date: ['2020-12-31T00:14:28.000Z'],
+                    ip: ['110.135.176.89'],
+                    message: ['hit from a subsequent scroll'],
+                  },
+                }) as unknown as estypes.SearchHit
+            )
+          ),
+        })
+      );
+
+    const generateCsv = new CsvGenerator(
+      mockJobUsingPitPaging,
+      mockConfig,
+      mockTaskInstanceFields,
+      {
+        es: mockEsClient,
+        data: mockDataClient,
+        uiSettings: uiSettingsClient,
+      },
+      {
+        searchSourceStart: mockSearchSourceService,
+        fieldFormatsRegistry: mockFieldFormatsRegistry,
+      },
+      new CancellationToken(),
+      mockLogger,
+      stream,
+      false, // isServerless
+      jobId
+    );
+    const csvResult = await generateCsv.generateData();
+    expect(csvResult).toMatchInlineSnapshot(`
+      Object {
+        "content_type": "text/csv",
+        "csv_contains_formulas": false,
+        "error_code": undefined,
+        "max_size_reached": false,
+        "metrics": Object {
+          "csv": Object {
+            "rows": 108,
+          },
+        },
+        "user_error": true,
+        "warnings": Array [
+          "Encountered an error with the number of CSV rows generated from the search: expected 100, received 108.",
+        ],
+      }
+    `);
   });
 
   it('will return partial data if the scroll or search fails', async () => {
@@ -1774,6 +1900,7 @@ describe('CsvGenerator', () => {
             "rows": 0,
           },
         },
+        "user_error": undefined,
         "warnings": Array [
           "Received a 500 response from Elasticsearch: my error",
           "Encountered an error with the number of CSV rows generated from the search: expected rows were indeterminable, received 0.",
@@ -1830,6 +1957,7 @@ describe('CsvGenerator', () => {
             "rows": 0,
           },
         },
+        "user_error": undefined,
         "warnings": Array [
           "Encountered an unknown error: CSV export search error: An unknown error",
           "Encountered an error with the number of CSV rows generated from the search: expected rows were indeterminable, received 0.",
@@ -1848,6 +1976,50 @@ describe('CsvGenerator', () => {
         ],
       ]
     `);
+  });
+
+  it('tells the user to export less data when the Elasticsearch response is too large', async () => {
+    const streamWriteSpy = jest.spyOn(stream, 'write');
+    mockDataClient.search = jest.fn().mockImplementation(() => {
+      // what the search strategy rethrows for the `RequestAbortedError` of the Elasticsearch client
+      throw new Error(
+        'The content length (104867454) is bigger than the maximum allowed string (104857600)'
+      );
+    });
+    const generateCsv = new CsvGenerator(
+      createMockJob({ columns: ['date', 'ip', 'message'] }),
+      mockConfig,
+      mockTaskInstanceFields,
+      {
+        es: mockEsClient,
+        data: mockDataClient,
+        uiSettings: uiSettingsClient,
+      },
+      {
+        searchSourceStart: mockSearchSourceService,
+        fieldFormatsRegistry: mockFieldFormatsRegistry,
+      },
+      new CancellationToken(),
+      mockLogger,
+      stream,
+      false, // isServerless
+      jobId
+    );
+
+    const { warnings } = await generateCsv.generateData();
+
+    expect(warnings).toEqual([
+      'The data returned by Elasticsearch is too large to export. Try narrowing your search with filters or use a smaller time range.',
+      'Encountered an error with the number of CSV rows generated from the search: expected rows were indeterminable, received 0.',
+    ]);
+    expect(streamWriteSpy).toHaveBeenLastCalledWith(
+      expect.stringContaining('The data returned by Elasticsearch is too large to export.')
+    );
+    expect(mockLogger.error).not.toHaveBeenCalled();
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      'CSV export search error: The content length (104867454) is bigger than the maximum allowed string (104857600)',
+      { tags: [jobId] }
+    );
   });
 
   describe('error codes', () => {
@@ -1915,6 +2087,56 @@ describe('CsvGenerator', () => {
           ],
         ]
       `);
+    });
+
+    const createGenerator = () =>
+      new CsvGenerator(
+        createMockJob({ columns: ['date', 'ip', 'message'] }),
+        mockConfig,
+        mockTaskInstanceFields,
+        {
+          es: mockEsClient,
+          data: mockDataClient,
+          uiSettings: uiSettingsClient,
+        },
+        {
+          searchSourceStart: mockSearchSourceService,
+          fieldFormatsRegistry: mockFieldFormatsRegistry,
+        },
+        new CancellationToken(),
+        mockLogger,
+        stream,
+        false, // isServerless
+        jobId
+      );
+
+    it('throws a user error when the search source has no index pattern', async () => {
+      searchSourceMock.getField = jest.fn((key: string) =>
+        key === 'pit' ? { id: mockCursorId } : undefined
+      );
+      mockDataClient.search = jest.fn();
+
+      const error = await createGenerator()
+        .generateData()
+        .catch((err) => err);
+
+      expect(error).toBeInstanceOf(CsvMissingIndexPatternError);
+      expect(error.code).toBe('csv_missing_index_pattern_error');
+      expect(error.message).toContain('The search must have a reference to an index pattern!');
+      expect(getErrorSource(error)).toBe(TaskErrorSource.USER);
+      expect(mockDataClient.search).not.toHaveBeenCalled();
+    });
+
+    it('throws a user error when the saved object for the search source is not found', async () => {
+      mockSearchSourceService.create.mockRejectedValueOnce({ output: { statusCode: 404 } });
+
+      const error = await createGenerator()
+        .generateData()
+        .catch((err) => err);
+
+      expect(error).toBeInstanceOf(ReportingSavedObjectNotFoundError);
+      expect(error.code).toBe('reporting_saved_object_not_found_error');
+      expect(getErrorSource(error)).toBe(TaskErrorSource.USER);
     });
   });
 });

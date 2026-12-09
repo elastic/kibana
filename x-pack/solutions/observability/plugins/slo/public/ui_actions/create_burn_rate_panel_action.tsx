@@ -19,6 +19,7 @@ import {
   SLO_BURN_RATE_EMBEDDABLE_ID,
 } from '../embeddable/slo/burn_rate/constants';
 import type { SLORepositoryClient } from '../types';
+import { isValidLicense } from './is_valid_license';
 
 export function createBurnRatePanelAction(
   coreStart: CoreStart,
@@ -31,15 +32,14 @@ export function createBurnRatePanelAction(
     order: 20,
     getIconType: () => 'chartGauge',
     isCompatible: async ({ embeddable }) => {
-      return apiIsPresentationContainer(embeddable);
+      return (await isValidLicense(pluginsStart)) && apiIsPresentationContainer(embeddable);
     },
     execute: async ({ embeddable }) => {
       if (!apiIsPresentationContainer(embeddable)) throw new IncompatibleActionError();
 
       try {
-        const { openConfiguration } = await import(
-          '../embeddable/slo/burn_rate/open_configuration'
-        );
+        const { openConfiguration } =
+          await import('../embeddable/slo/burn_rate/open_configuration');
         const initialState = await openConfiguration(coreStart, pluginsStart, sloClient);
         embeddable.addNewPanel(
           {

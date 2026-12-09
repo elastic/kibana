@@ -5,12 +5,10 @@
  * 2.0.
  */
 
-import type { EuiContextMenuPanelDescriptor } from '@elastic/eui';
-import { EuiContextMenu } from '@elastic/eui';
 import {
+  type AttackDiscoveryAlert,
   getAttackDiscoveryMarkdown,
   getOriginalAlertIds,
-  type AttackDiscoveryAlert,
 } from '@kbn/elastic-assistant-common';
 import React, { useCallback, useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
@@ -24,10 +22,16 @@ import { useAttackWorkflowStatusContextMenuItems } from '../../../hooks/attacks/
 import type { AttackWithWorkflowStatus } from '../../../hooks/attacks/bulk_actions/types';
 import { useAttackTagsContextMenuItems } from '../../../hooks/attacks/bulk_actions/context_menu_items/use_attack_tags_context_menu_items';
 import { useAttackInvestigateInTimelineContextMenuItems } from '../../../hooks/attacks/bulk_actions/context_menu_items/use_attack_investigate_in_timeline_context_menu_items';
+import { useAttackExploreInAttacksContextMenuItems } from '../../../hooks/attacks/bulk_actions/context_menu_items/use_attack_explore_in_attacks_context_menu_items';
 import { useAttackCaseContextMenuItems } from '../../../hooks/attacks/bulk_actions/context_menu_items/use_attack_case_context_menu_items';
 import { useAttackViewInAiAssistantContextMenuItems } from '../../../hooks/attacks/bulk_actions/context_menu_items/use_attack_view_in_ai_assistant_context_menu_items';
 import type { AttacksActionTelemetrySource } from '../../../../common/lib/telemetry/events/attacks/types';
 import { useAttackRunWorkflowContextMenuItems } from '../../../hooks/attacks/bulk_actions/context_menu_items/use_attack_run_workflow_context_menu_items';
+import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app';
+import { AttacksActionMenu } from './attacks_action_menu';
+import { ATTACK_DISCOVERY_ACTION_IDS } from '../../../../common/constants/action_ids';
+import { getRemoveFromCaseItems } from '../../../../cases/attachments/attack/remove_from_case_items';
+import { toAttacksToAttach } from '../../../../cases/attachments/attack/utils';
 
 interface AttacksGroupTakeActionItemsProps {
   attack: AttackDiscoveryAlert;
@@ -35,10 +39,19 @@ interface AttacksGroupTakeActionItemsProps {
   closePopover?: () => void;
   /** Optional callback to run after an action is successfully taken */
   onActionSuccess?: () => void;
-  /** Optional size for the context menu for flyout */
-  size?: 's' | 'm';
+  /** Adds "Remove from case", for surfaces showing the attacks of a case. */
+  onRemoveFromCase?: () => void;
+  /** Whether to include the AI assistant action in the menu (default true) */
+  showAiAssistantAction?: boolean;
+  /** Whether to include the navigation action (default true); off where the surface has its own. */
+  showNavigationAction?: boolean;
   /** Telemetry source for action events (e.g. flyout vs table) */
   telemetrySource: AttacksActionTelemetrySource;
+  /**
+   * When true, only the "Investigate in Timeline" action is shown.
+   * Use this for remote/CCS attacks where mutations are not possible.
+   */
+  isRemoteDocument: boolean;
 }
 
 const ADD_TO_DATASET = i18n.translate(
@@ -50,8 +63,11 @@ export function AttacksGroupTakeActionItems({
   attack,
   closePopover,
   onActionSuccess,
-  size,
+  onRemoveFromCase,
+  showAiAssistantAction = true,
+  showNavigationAction = true,
   telemetrySource,
+  isRemoteDocument,
 }: AttacksGroupTakeActionItemsProps) {
   const {
     services: { evals },
@@ -113,13 +129,15 @@ export function AttacksGroupTakeActionItems({
     telemetrySource,
   });
 
-  const attacksWithTimelineAlerts = useMemo(() => [{ ...baseAttackProps }], [baseAttackProps]);
+  const attacksWithTimelineAlerts = useMemo(
+    () => [{ ...baseAttackProps, timestamp: attack.timestamp }],
+    [attack.timestamp, baseAttackProps]
+  );
 
   const { items: runWorkflowItems, panels: runWorkflowPanels } =
     useAttackRunWorkflowContextMenuItems({
       attacksForWorkflowRun: attacksWithTimelineAlerts,
       closePopover,
-      telemetrySource,
     });
 
   const { items: investigateInTimelineItems } = useAttackInvestigateInTimelineContextMenuItems({
@@ -127,6 +145,14 @@ export function AttacksGroupTakeActionItems({
     closePopover,
     telemetrySource,
   });
+
+  const { items: exploreInAttacksItems } = useAttackExploreInAttacksContextMenuItems({
+    attack,
+    closePopover,
+  });
+
+  const isInSecurityApp = useIsInSecurityApp();
+  const navigationItems = isInSecurityApp ? investigateInTimelineItems : exploreInAttacksItems;
 
   const attacksWithCase = useMemo(
     () => [
@@ -141,11 +167,14 @@ export function AttacksGroupTakeActionItems({
     [attack, baseAttackProps]
   );
 
-  const { items: casesItems } = useAttackCaseContextMenuItems({
+  const attacksToAttach = useMemo(() => toAttacksToAttach([attack]), [attack]);
+
+  const { items: casesItems, panels: casePanels } = useAttackCaseContextMenuItems({
     closePopover,
-    title: attack.title,
     attacksWithCase,
     telemetrySource,
+    title: attack.title,
+    attacksToAttach,
   });
   const { items: viewInAiAssistantItems } = useAttackViewInAiAssistantContextMenuItems({
     attack,
@@ -188,7 +217,7 @@ export function AttacksGroupTakeActionItems({
         ? [
             {
               'data-test-subj': 'addToDataset',
-              key: 'addToDataset',
+              key: ATTACK_DISCOVERY_ACTION_IDS.addToDataset,
               name: addToDatasetAction.label,
               onClick: addToDatasetAction.onClick,
             },
@@ -197,36 +226,29 @@ export function AttacksGroupTakeActionItems({
     [addToDatasetAction]
   );
 
-  const defaultPanel: EuiContextMenuPanelDescriptor = useMemo(
-    () => ({
-      id: 0,
-      items: [
-        ...casesItems,
-        ...workflowItems,
-        ...tagsItems,
-        ...assignItems,
-        ...runWorkflowItems,
-        ...viewInAiAssistantItems,
-        ...datasetItems,
-        ...investigateInTimelineItems,
-      ],
-    }),
-    [
-      runWorkflowItems,
-      workflowItems,
-      assignItems,
-      tagsItems,
-      investigateInTimelineItems,
-      casesItems,
-      viewInAiAssistantItems,
-      datasetItems,
-    ]
+  const removeFromCaseItems = useMemo(
+    () => getRemoveFromCaseItems({ onRemove: onRemoveFromCase, closePopover }),
+    [closePopover, onRemoveFromCase]
   );
 
-  const panels: EuiContextMenuPanelDescriptor[] = useMemo(
-    () => [defaultPanel, ...runWorkflowPanels, ...workflowPanels, ...assignPanels, ...tagsPanels],
-    [runWorkflowPanels, workflowPanels, assignPanels, defaultPanel, tagsPanels]
+  return (
+    <AttacksActionMenu
+      assigneeItems={assignItems}
+      assigneePanels={assignPanels}
+      caseItems={casesItems}
+      casePanels={casePanels}
+      datasetItems={datasetItems}
+      isRemoteDocument={isRemoteDocument}
+      navigationItems={showNavigationAction || isRemoteDocument ? navigationItems : []}
+      removeFromCaseItems={removeFromCaseItems}
+      runWorkflowItems={runWorkflowItems}
+      runWorkflowPanels={runWorkflowPanels}
+      showAiAssistantAction={showAiAssistantAction}
+      statusItems={workflowItems}
+      statusPanels={workflowPanels}
+      tagItems={tagsItems}
+      tagPanels={tagsPanels}
+      viewInAiAssistantItems={viewInAiAssistantItems}
+    />
   );
-
-  return <EuiContextMenu size={size} initialPanelId={defaultPanel.id} panels={panels} />;
 }

@@ -17,13 +17,20 @@ import type {
   ContentListItem,
 } from '@kbn/content-list-provider';
 import {
-  TAG_FILTER_ID,
   getIncludeExcludeFlag,
   MANAGED_USER_FILTER,
   NO_CREATOR_USER_FILTER,
   getCreatorKey,
+  TAG_FILTER_ID,
 } from '@kbn/content-list-provider';
-import type { TableListViewFindItemsFn } from './types';
+import type {
+  SavedObjectReference,
+  TableListViewFindItemsFn,
+  TableListViewFindItemsOptions,
+} from './types';
+import type { ContentListFilterMap } from './filters';
+import { matchesFilterValue } from './filters';
+import type { ContentListSortFieldMap } from './sorting';
 
 // Re-export for consumers that import from strategy.
 export { MANAGED_USER_FILTER, NO_CREATOR_USER_FILTER, getCreatorKey };
@@ -45,6 +52,13 @@ export type ItemDecorator = (
   items: UserContentCommonSchema[]
 ) => Promise<UserContentCommonSchema[]>;
 
+/** Callback passed to {@link ClientStrategy.subscribe}; called whenever the items snapshot changes. */
+export type ItemsSnapshotListener = () => void;
+type DynamicConfig<T> = T | (() => T);
+
+const resolveConfig = <T>(config: DynamicConfig<T> | undefined): T | undefined =>
+  typeof config === 'function' ? (config as () => T)() : config;
+
 /**
  * Return type from {@link createClientStrategy}.
  */
@@ -52,10 +66,10 @@ export interface ClientStrategy {
   /**
    * Fetches items and applies client-side filtering, sorting, and pagination.
    *
-   * Internally caches the server response keyed by `searchQuery`. Calls to
-   * `findItems` with the same `searchQuery` reuse the cache and only
-   * recompute the client-side transforms. A new `searchQuery` triggers a
-   * fresh server fetch.
+   * Internally caches the server response keyed by `searchQuery` and the active
+   * tag filters, both of which are resolved server-side. Calls with the same key
+   * reuse the cache and only recompute the client-side transforms; a change to
+   * either triggers a fresh server fetch.
    *
    * The core provider calls {@link ClientStrategy.onInvalidate} before
    * refetching after mutations so the next call always hits the server.
@@ -63,8 +77,9 @@ export interface ClientStrategy {
   findItems: FindItemsFn;
   /**
    * Called by the core provider before an explicit refetch (e.g. after a
-   * mutation) to clear the internal item cache. The next `findItems` call
-   * will fetch from the server regardless of `searchQuery`.
+   * mutation) to drop the internal cache key. The next `findItems` call
+   * will fetch from the server regardless of `searchQuery`. The previous
+   * snapshot stays readable via `getItems()` until that fetch resolves.
    */
   onInvalidate: () => void;
   /**
@@ -75,6 +90,8 @@ export interface ClientStrategy {
   onRefresh: () => Promise<void>;
   /** Returns the full (unfiltered, decorated) item set from the most recent fetch. */
   getItems: () => UserContentCommonSchema[];
+  /** Subscribe to full item snapshot changes. */
+  subscribe: (listener: ItemsSnapshotListener) => () => void;
 }
 
 /**
@@ -98,7 +115,8 @@ const getSortableProperty = (obj: object | undefined, key: string): string | num
  *
  * Handles the nested `attributes` structure and provides a fallback chain:
  * 1. Known fields (`title`, `description`, `updatedAt`, `createdAt`).
- * 2. Top-level item fields (`id`, `type`, etc.).
+ * 2. Top-level string or number properties (`id`, `type`, and decorator-added
+ *    values such as `accessedAt`).
  * 3. Custom attributes (`status`, `priority`, etc.).
  *
  * Returns `null` for missing values so the sorting logic can push them to the end.
@@ -129,44 +147,79 @@ const getUserContentFieldValue = (
 };
 
 /**
- * Sorts items by a specified field.
+ * Resolves the sortable value of `field` for an item.
+ *
+ * A custom `getValue` result is authoritative, including `null`, which means
+ * "no value" and sorts last. Only `undefined` (or no `getValue`) falls through
+ * to the built-in resolver.
+ */
+const getSortValue = (
+  item: UserContentCommonSchema,
+  field: string,
+  customSorts: ContentListSortFieldMap
+): string | number | null => {
+  const customValue = customSorts[field]?.getValue?.(item);
+  return customValue !== undefined ? customValue : getUserContentFieldValue(item, field);
+};
+
+/**
+ * Compares two items on a single field. Values that are `null` sort last
+ * regardless of direction, and two `null` values compare equal.
+ */
+const compareByField = (
+  a: UserContentCommonSchema,
+  b: UserContentCommonSchema,
+  field: string,
+  direction: 'asc' | 'desc',
+  customSorts: ContentListSortFieldMap
+): number => {
+  const aValue = getSortValue(a, field, customSorts);
+  const bValue = getSortValue(b, field, customSorts);
+  if (aValue === null && bValue === null) {
+    return 0;
+  }
+  if (aValue === null) {
+    return 1;
+  }
+  if (bValue === null) {
+    return -1;
+  }
+  if (typeof aValue === 'string' && typeof bValue === 'string') {
+    const comparison = aValue.localeCompare(bValue);
+    return direction === 'asc' ? comparison : -comparison;
+  }
+  if (aValue < bValue) {
+    return direction === 'asc' ? -1 : 1;
+  }
+  if (aValue > bValue) {
+    return direction === 'asc' ? 1 : -1;
+  }
+  return 0;
+};
+
+/**
+ * Sorts items by a specified field, applying the field's `fallbackSort`
+ * (if any) when the primary comparison is equal.
  *
  * @param items - The items to sort.
  * @param field - The field name to sort by.
  * @param direction - Sort direction ('asc' or 'desc').
+ * @param customSorts - Registered custom sort fields.
  * @returns A new sorted array (does not mutate the original).
  */
 const sortItems = (
   items: UserContentCommonSchema[],
   field: string,
-  direction: 'asc' | 'desc'
+  direction: 'asc' | 'desc',
+  customSorts: ContentListSortFieldMap = {}
 ): UserContentCommonSchema[] => {
+  const fallbackSort = customSorts[field]?.fallbackSort;
   return [...items].sort((a, b) => {
-    const aValue = getUserContentFieldValue(a, field);
-    const bValue = getUserContentFieldValue(b, field);
-
-    if (aValue === null && bValue === null) {
-      return 0;
+    const primary = compareByField(a, b, field, direction, customSorts);
+    if (primary !== 0 || !fallbackSort) {
+      return primary;
     }
-    if (aValue === null) {
-      return 1;
-    }
-    if (bValue === null) {
-      return -1;
-    }
-
-    if (typeof aValue === 'string' && typeof bValue === 'string') {
-      const comparison = aValue.localeCompare(bValue);
-      return direction === 'asc' ? comparison : -comparison;
-    }
-
-    if (aValue < bValue) {
-      return direction === 'asc' ? -1 : 1;
-    }
-    if (aValue > bValue) {
-      return direction === 'asc' ? 1 : -1;
-    }
-    return 0;
+    return compareByField(a, b, fallbackSort.field, fallbackSort.direction, customSorts);
   });
 };
 
@@ -190,10 +243,34 @@ const asIncludeExclude = (value: ActiveFilters[string]): IncludeExcludeFilter | 
     : undefined;
 
 /**
+ * Converts tag filter values into saved object references.
+ *
+ * The values are tag IDs: `@kbn/content-list-provider` registers a `tag` field
+ * definition that resolves tag names to IDs while parsing the query text, so
+ * both the Tags filter and a typed `tag:("name")` clause arrive here as IDs.
+ */
+const toTagReferences = (tagIds?: string[]): SavedObjectReference[] | undefined =>
+  tagIds?.length ? tagIds.map((id) => ({ type: 'tag', id })) : undefined;
+
+/**
+ * Identifies a server fetch. Tag filters are part of the key because they are
+ * sent to the server, so changing them has to invalidate the cached snapshot.
+ * IDs are sorted so the same set selected in a different order — or restored
+ * from the URL — reuses the snapshot instead of refetching it.
+ */
+const getFetchKey = (searchQuery: string, tagFilter?: IncludeExcludeFilter): string =>
+  JSON.stringify([
+    searchQuery,
+    [...(tagFilter?.include ?? [])].sort(),
+    [...(tagFilter?.exclude ?? [])].sort(),
+  ]);
+
+const RESERVED_FILTER_KEYS = new Set<string>(['search']);
+
+/**
  * Apply client-side filters to the item set.
  *
- * - Tag filters use `filters[TAG_FILTER_ID]` (include/exclude arrays of tag IDs).
- * - Creator filters use `filters.createdBy` (include/exclude arrays of UIDs + sentinels).
+ * - Field filters use registered dimensions.
  * - Boolean flag filters (e.g. `starred`) are detected generically via
  *   {@link getIncludeExcludeFlag} and matched against `item[key]`.
  *
@@ -202,53 +279,62 @@ const asIncludeExclude = (value: ActiveFilters[string]): IncludeExcludeFilter | 
  */
 export const filterItems = (
   items: UserContentCommonSchema[],
-  filters: ActiveFilters
+  filters: ActiveFilters,
+  customFilters: ContentListFilterMap = {}
 ): UserContentCommonSchema[] => {
   let result = items as DecoratedItem[];
-
-  const tagFilter = asIncludeExclude(filters[TAG_FILTER_ID]);
-  if (tagFilter) {
-    const { include, exclude } = tagFilter;
-    if (include?.length) {
-      const includeSet = new Set(include);
-      result = result.filter((item) =>
-        item.references?.some((ref) => ref.type === 'tag' && includeSet.has(ref.id))
-      );
-    }
-    if (exclude?.length) {
-      const excludeSet = new Set(exclude);
-      result = result.filter(
-        (item) => !item.references?.some((ref) => ref.type === 'tag' && excludeSet.has(ref.id))
-      );
-    }
-  }
-
-  const userFilter = asIncludeExclude(filters.createdBy);
-  if (userFilter) {
-    const { include, exclude } = userFilter;
-    if (include?.length) {
-      const includeSet = new Set(include);
-      result = result.filter((item) => includeSet.has(getCreatorKey(item)));
-    }
-    if (exclude?.length) {
-      const excludeSet = new Set(exclude);
-      result = result.filter((item) => !excludeSet.has(getCreatorKey(item)));
-    }
-  }
 
   // Flag keys must match the decorated property name set by the `ItemDecorator`
   // (e.g. `starred` in `ActiveFilters` corresponds to `item.starred`).
   for (const [key, value] of Object.entries(filters)) {
+    if (RESERVED_FILTER_KEYS.has(key)) {
+      continue;
+    }
+
     const flag = getIncludeExcludeFlag(value);
     if (flag) {
       result = result.filter((item) => {
         const v = item[key];
         return flag.state === 'include' ? v === true : v !== true;
       });
+      continue;
+    }
+
+    const customFilter = customFilters[key];
+    const fieldFilter = asIncludeExclude(value);
+    if (!customFilter || !fieldFilter) {
+      continue;
+    }
+
+    const { include, exclude } = fieldFilter;
+    if (include?.length) {
+      result = result.filter((item) =>
+        include.some((filterValue) => matchesFilterValue(item, customFilter, filterValue))
+      );
+    }
+    if (exclude?.length) {
+      result = result.filter(
+        (item) =>
+          !exclude.some((filterValue) => matchesFilterValue(item, customFilter, filterValue))
+      );
     }
   }
 
   return result;
+};
+
+/**
+ * Parses a date string, returning `undefined` when it is absent or unparseable.
+ * An Invalid Date passes `?.` and `instanceof Date`, then throws `RangeError`
+ * the first time a consumer serialises it — `undefined` is already handled.
+ */
+const parseDate = (value?: string): Date | undefined => {
+  if (!value) {
+    return undefined;
+  }
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
 };
 
 /**
@@ -275,6 +361,7 @@ const transformItem = (item: UserContentCommonSchema): ContentListItem => {
     updatedAt: _ua,
     createdAt: _ca,
     createdBy: _cb,
+    updatedBy: _ub,
     managed: _m,
     references: _refs,
     attributes: _attrs,
@@ -288,9 +375,11 @@ const transformItem = (item: UserContentCommonSchema): ContentListItem => {
     title: item.attributes?.title ?? '',
     description: item.attributes?.description,
     type: item.type,
-    updatedAt: item.updatedAt ? new Date(item.updatedAt) : undefined,
+    updatedAt: parseDate(item.updatedAt),
     tags: extractTagIds(item.references),
+    createdAt: item.createdAt,
     createdBy: item.createdBy,
+    updatedBy: item.updatedBy,
     managed: item.managed,
   };
 };
@@ -298,9 +387,13 @@ const transformItem = (item: UserContentCommonSchema): ContentListItem => {
 /**
  * Creates a client strategy that wraps a `TableListView`-style `findItems` function.
  *
- * The strategy caches the server response keyed by `searchQuery`. When filters,
- * sort, or page change without a new search query, the cached items are reused
- * and only the client-side transforms are reapplied — no server fetch occurs.
+ * The strategy caches the server response keyed by `searchQuery` and the active
+ * tag filters. Sort, page, and the remaining filters are applied client-side, so
+ * changing them reuses the cached items without a server fetch.
+ *
+ * Tag filters are the exception because they are resolved server-side: they are
+ * forwarded as `references` / `referencesToExclude` so the consumer's search API
+ * applies them before `listingLimit` truncates the result.
  *
  * The core provider calls {@link ClientStrategy.onInvalidate} before any
  * explicit refetch (e.g. after a delete) to force the next `findItems` call
@@ -308,37 +401,64 @@ const transformItem = (item: UserContentCommonSchema): ContentListItem => {
  *
  * @param tableListViewFindItems - The consumer's existing `findItems` function.
  * @param decorate - Optional callback that enriches raw items with external data.
+ * @param listingLimit - Maximum number of items to fetch from the server per request.
  * @returns A {@link ClientStrategy} with `findItems`, `onInvalidate`, `onRefresh`, and `getItems`.
  */
 export const createClientStrategy = (
   tableListViewFindItems: TableListViewFindItemsFn,
-  decorate?: ItemDecorator
+  decorate?: ItemDecorator,
+  listingLimit?: number,
+  customFilters?: DynamicConfig<ContentListFilterMap>,
+  customSorts?: DynamicConfig<ContentListSortFieldMap>
 ): ClientStrategy => {
   let rawItems: UserContentCommonSchema[] = [];
   let decoratedItems: UserContentCommonSchema[] = [];
-  let lastSearchQuery: string | undefined;
+  let lastFetchKey: string | undefined;
+  const listeners = new Set<ItemsSnapshotListener>();
+
+  const notify = () => {
+    for (const listener of Array.from(listeners)) {
+      listener();
+    }
+  };
 
   const applyDecoration = async () => {
     decoratedItems = decorate ? await decorate(rawItems) : rawItems;
+    notify();
   };
 
   const findItemsFn: FindItemsFn = async (params: FindItemsParams): Promise<FindItemsResult> => {
     const { searchQuery, filters, sort, page, signal } = params;
 
-    if (lastSearchQuery !== searchQuery) {
-      const result = await tableListViewFindItems(searchQuery, undefined, signal);
+    const tagFilter = asIncludeExclude(filters[TAG_FILTER_ID]);
+    const fetchKey = getFetchKey(searchQuery, tagFilter);
+
+    if (lastFetchKey !== fetchKey) {
+      const references = toTagReferences(tagFilter?.include);
+      const referencesToExclude = toTagReferences(tagFilter?.exclude);
+      const options: TableListViewFindItemsOptions = {
+        ...(listingLimit !== undefined && { listingLimit }),
+        ...(references && { references }),
+        ...(referencesToExclude && { referencesToExclude }),
+      };
+
+      const result = await tableListViewFindItems(
+        searchQuery,
+        Object.keys(options).length > 0 ? options : undefined,
+        signal
+      );
       if (signal?.aborted) {
         throw new DOMException('The operation was aborted.', 'AbortError');
       }
       rawItems = result.hits;
       await applyDecoration();
-      lastSearchQuery = searchQuery;
+      lastFetchKey = fetchKey;
     }
 
-    let items = filterItems(decoratedItems, filters);
+    let items = filterItems(decoratedItems, filters, resolveConfig(customFilters));
 
     if (sort?.field) {
-      items = sortItems(items, sort.field, sort.direction ?? 'asc');
+      items = sortItems(items, sort.field, sort.direction ?? 'asc', resolveConfig(customSorts));
     }
 
     const start = page.index * page.size;
@@ -350,10 +470,11 @@ export const createClientStrategy = (
     };
   };
 
+  // Only drops the cache key; the next `findItems` refetches and replaces the
+  // items. Clearing them here would instead report an empty set to `getItems()`
+  // consumers until that fetch resolves, zeroing every facet count.
   const onInvalidate = () => {
-    lastSearchQuery = undefined;
-    rawItems = [];
-    decoratedItems = [];
+    lastFetchKey = undefined;
   };
 
   const onRefresh = async () => {
@@ -365,5 +486,11 @@ export const createClientStrategy = (
     onInvalidate,
     onRefresh,
     getItems: () => decoratedItems,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 };

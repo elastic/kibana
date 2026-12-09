@@ -22,6 +22,7 @@ const defaultContext: ColumnBuilderContext = {
   itemConfig: undefined,
   isReadOnly: false,
   entityName: 'dashboard',
+  isSortAllowed: ({ field }) => field === 'updatedAt',
   supports: {
     sorting: true,
     pagination: true,
@@ -53,37 +54,78 @@ describe('updated at column builder', () => {
       expect(result).toMatchObject({ name: 'Modified' });
     });
 
-    it('applies custom width', () => {
-      const props: UpdatedAtColumnProps = { width: '150px' };
-      const result = buildUpdatedAtColumn(props, defaultContext);
-
-      expect(result).toMatchObject({ width: '150px' });
-    });
-
-    it('does not include width when not specified', () => {
+    it('applies the documented width / minWidth / maxWidth defaults when no props supplied', () => {
       const result = buildUpdatedAtColumn({}, defaultContext);
-      expect(result).not.toHaveProperty('width');
+
+      expect(result).toMatchObject({
+        width: '9.5em',
+        // `'max-content'` floor lets the translated header expand the column
+        // past `width` in long-text locales (e.g. de "Letzte Aktualisierung").
+        minWidth: 'max-content',
+        // Pinned to `width` so the column never absorbs slack on full-width
+        // pages — that whitespace lives inside the table after `Column.Name`.
+        maxWidth: '9.5em',
+      });
     });
 
-    it('respects sortable false', () => {
-      const props: UpdatedAtColumnProps = { sortable: false };
+    it('lets consumer-supplied layout props win over defaults', () => {
+      const props: UpdatedAtColumnProps = {
+        width: '12em',
+        minWidth: '10em',
+        maxWidth: '14em',
+        truncateText: false,
+      };
       const result = buildUpdatedAtColumn(props, defaultContext);
 
-      expect(result).toMatchObject({ sortable: false });
+      expect(result).toMatchObject({
+        width: '12em',
+        minWidth: '10em',
+        maxWidth: '14em',
+        truncateText: false,
+      });
+    });
+
+    it('falls back maxWidth to the consumer-supplied width when only width is overridden', () => {
+      const result = buildUpdatedAtColumn({ width: '14em' }, defaultContext);
+
+      expect(result).toMatchObject({
+        width: '14em',
+        minWidth: 'max-content',
+        maxWidth: '14em',
+      });
+    });
+
+    it('treats explicit `undefined` as an opt-out — clears the cap so the column can absorb slack', () => {
+      // `<Column.UpdatedAt maxWidth={undefined} />` should render with the
+      // preset `width` (`9.5em`) and `minWidth` (`'max-content'`) defaults
+      // intact, but no `max-width` style — the column is free to grow on
+      // wide viewports. Distinct from omitting the prop, which falls back
+      // to `maxWidth: '9.5em'` (locked).
+      const result = buildUpdatedAtColumn(
+        { maxWidth: undefined } satisfies UpdatedAtColumnProps,
+        defaultContext
+      );
+
+      expect(result).toMatchObject({ width: '9.5em', minWidth: 'max-content' });
+      expect(result).not.toHaveProperty('maxWidth');
+    });
+
+    it('uses the configured sort field for the header', () => {
+      const result = buildUpdatedAtColumn(
+        { field: 'updated_at' },
+        {
+          ...defaultContext,
+          isSortAllowed: ({ field }) => field === 'updated_at',
+        }
+      );
+
+      expect(result).toMatchObject({ field: 'updated_at', sortable: true });
     });
 
     it('forces sortable false when sorting is unsupported', () => {
       const context: ColumnBuilderContext = {
         ...defaultContext,
-        supports: {
-          sorting: false,
-          pagination: true,
-          search: true,
-          selection: true,
-          tags: false,
-          starred: false,
-          userProfiles: false,
-        },
+        isSortAllowed: () => false,
       };
 
       const result = buildUpdatedAtColumn({}, context);

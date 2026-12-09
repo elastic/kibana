@@ -29,7 +29,7 @@ export const onboardingLinks: LinkItem = {
       defaultMessage: 'Getting started',
     }),
   ],
-  sideNavIcon: 'launch',
+  sideNavIcon: 'rocket',
   sideNavFooter: true,
   skipUrlState: true,
   hideTimeline: true,
@@ -39,6 +39,7 @@ export const launchPadLinks: LinkItem = {
   id: SecurityPageName.launchpad,
   title: LAUNCHPAD,
   path: ONBOARDING_PATH,
+  globalNavPosition: 12,
   globalSearchKeywords: [
     i18n.translate('xpack.securitySolution.appLinks.launchpad', {
       defaultMessage: 'Launchpad',
@@ -57,19 +58,20 @@ export const launchPadLinks: LinkItem = {
         SecurityPageName.siemMigrationsManage,
         SecurityPageName.siemMigrationsRules,
         SecurityPageName.siemMigrationsDashboards,
+        SecurityPageName.siemMigrationsWorkflows,
       ],
     },
   ],
   links: [onboardingLinks, aiValueLinks, siemMigrationsLinks, siemReadinessLinks],
-  sideNavIcon: 'launch',
+  sideNavIcon: 'rocket',
   sideNavFooter: true,
   skipUrlState: true,
   hideTimeline: true,
-  visibleIn: ['globalSearch', 'sideNav'],
+  visibleIn: ['globalSearch', 'classicSideNav', 'projectSideNav'],
 };
 
 /**
- * Ordered entries: Get started, Value reports, Translated rules, Translated dashboards (titles come from link config).
+ * Ordered entries: Get started, Value reports, Translated rules, Translated dashboards, Translated workflows (titles come from link config).
  */
 export const CLASSIC_LAUNCHPAD_PANEL_LINK_ENTRIES = Object.freeze([
   { id: SecurityPageName.landing },
@@ -78,4 +80,5 @@ export const CLASSIC_LAUNCHPAD_PANEL_LINK_ENTRIES = Object.freeze([
   { id: SecurityPageName.siemMigrationsManage },
   { id: SecurityPageName.siemMigrationsRules },
   { id: SecurityPageName.siemMigrationsDashboards },
+  { id: SecurityPageName.siemMigrationsWorkflows },
 ]);

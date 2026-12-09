@@ -98,6 +98,16 @@ multi_text_field:
     });
   });
 
+  it('should preserve date-like text values as strings instead of coercing to a Date', () => {
+    // https://github.com/elastic/kibana/issues/273220
+    const streamTemplate = `api_version: {{api_version}}\n`;
+    const vars = {
+      api_version: { type: 'text', value: '2024-03-02' },
+    };
+    const output = compileTemplate(vars, getMockedMetaVariable(), streamTemplate);
+    expect(output).toEqual({ api_version: '2024-03-02' });
+  });
+
   it('should support yaml values', () => {
     const streamTemplate = `
 input: redis/metrics
@@ -266,6 +276,29 @@ text_var: {{escape_string text_var}}
       });
     });
 
+    it('should preserve double quotes inside escape_string values without corrupting surrounding YAML', () => {
+      // Regression: https://github.com/elastic/kibana/issues/279388
+      // escape_string wraps single-line values in YAML single quotes: 'user"name'
+      // The newline-collapse regex was incorrectly treating the `"` inside the
+      // single-quoted scalar as a double-quote delimiter, matching across lines
+      // and collapsing subsequent YAML keys onto one line.
+      const template = `
+username: {{escape_string username}}
+password: {{escape_string password}}
+interval: 24h
+`;
+      const vars = {
+        username: { type: 'text', value: 'user"name' },
+        password: { type: 'password', value: 'p@ss"word' },
+      };
+      const output = compileTemplate(vars, getMockedMetaVariable(), template);
+      expect(output).toEqual({
+        username: 'user"name',
+        password: 'p@ss"word',
+        interval: '24h',
+      });
+    });
+
     it('should respect new lines and literal escapes', () => {
       const vars = {
         text_var: {
@@ -428,6 +461,100 @@ input: logs
     });
   });
 
+  const rerouteConfigVars = {
+    reroute_config: {
+      type: 'yaml',
+      value: `
+- if:
+    and:
+      - not.has_fields: _conf.dataset
+      - regexp.message: "devid=\\"?FG"
+  then:
+    - add_fields:
+        target: ''
+        fields:
+          _conf.dataset: "fortinet_fortigate.log"
+- if:
+    and:
+      - not.has_fields: _conf.dataset
+      - regexp.message: " CheckPoint [0-9]+ - "
+  then:
+    - add_fields:
+        target: ''
+        fields:
+          _conf.dataset: "checkpoint.firewall"
+          _conf.tz_offset: "UTC"
+      `,
+    },
+  };
+
+  it('should handle deeply nested yaml values without producing compact mappings', () => {
+    const streamTemplate = `
+input: udp
+host: "0.0.0.0:9515"
+reroute_config: {{reroute_config}}
+    `;
+
+    const output = compileTemplate(rerouteConfigVars, getMockedMetaVariable(), streamTemplate);
+    expect(output).toEqual({
+      input: 'udp',
+      host: '0.0.0.0:9515',
+      reroute_config: [
+        {
+          if: {
+            and: [{ 'not.has_fields': '_conf.dataset' }, { 'regexp.message': 'devid="?FG' }],
+          },
+          then: [
+            {
+              add_fields: {
+                target: '',
+                fields: { '_conf.dataset': 'fortinet_fortigate.log' },
+              },
+            },
+          ],
+        },
+        {
+          if: {
+            and: [
+              { 'not.has_fields': '_conf.dataset' },
+              { 'regexp.message': ' CheckPoint [0-9]+ - ' },
+            ],
+          },
+          then: [
+            {
+              add_fields: {
+                target: '',
+                fields: {
+                  '_conf.dataset': 'checkpoint.firewall',
+                  '_conf.tz_offset': 'UTC',
+                },
+              },
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('should handle root-level yaml variables with values containing double quotes (syslog_router pattern)', () => {
+    const streamTemplate = `
+input: udp
+host: "0.0.0.0:9515"
+processors:
+- add_locale: ~
+{{#if reroute_config}}
+{{reroute_config}}
+{{/if}}
+    `;
+
+    const output = compileTemplate(rerouteConfigVars, getMockedMetaVariable(), streamTemplate);
+    expect(output.processors).toBeDefined();
+    expect(output.processors).toHaveLength(3);
+    expect(output.processors[0]).toEqual({ add_locale: null });
+    expect(output.processors[1].if.and[1]['regexp.message']).toBe('devid="?FG');
+    expect(output.processors[2].if.and[1]['regexp.message']).toBe(' CheckPoint [0-9]+ - ');
+  });
+
   it('should support $$$$ yaml values at root level', () => {
     const streamTemplate = `
 input: logs
@@ -499,7 +626,7 @@ paths:
 `;
     const vars = {};
 
-    expect(() => compileTemplate(vars, getMockedMetaVariable(), streamTemplate)).toThrowError(
+    expect(() => compileTemplate(vars, getMockedMetaVariable(), streamTemplate)).toThrow(
       'Error while compiling agent template: options.inverse is not a function'
     );
   });
@@ -516,7 +643,7 @@ paths:
       },
     };
 
-    expect(() => compileTemplate(vars, getMockedMetaVariable(), template)).toThrowError(
+    expect(() => compileTemplate(vars, getMockedMetaVariable(), template)).toThrow(
       'YAMLException: Duplicated key "processors" found in agent policy yaml, please check your yaml variables.'
     );
   });
@@ -544,6 +671,16 @@ type: {{_meta.stream.data_stream.type}}
       dataset: 'dataset.name',
       type: 'logs',
     });
+  });
+
+  it('should fold single newlines to a space in double-quoted YAML scalars', () => {
+    // Regression: https://github.com/elastic/sdh-beats/issues/7456
+    // Multi-line double-quoted SQL in stream templates (e.g. Oracle tablespace) had
+    // tokens concatenated because a single \n was deleted instead of folded to a space.
+    const template = `sql: "SUM(bytes) AS TOTAL_BYTES\nFROM details"\n`;
+
+    const output = compileTemplate({}, getMockedMetaVariable(), template);
+    expect(output).toEqual({ sql: 'SUM(bytes) AS TOTAL_BYTES FROM details' });
   });
 });
 
@@ -660,6 +797,198 @@ describe('semverSatisfies', () => {
     expect(output).toEqual({
       field: 'value',
     });
+  });
+
+  it('compiles yaml variables carrying scalar and structured secret references', () => {
+    const streamTemplate = `
+type: http
+{{#if password}}
+password: {{password}}
+{{/if}}
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+{{#if check.response.json}}
+check.response.json: {{check.response.json}}
+{{/if}}
+{{#if synthetics_args}}
+synthetics_args: {{synthetics_args}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        password: {
+          type: 'yaml',
+          value: { isSecretRef: true, id: 'pw-secret' },
+        },
+        'check.request.headers': {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['hdr-1', 'hdr-2'],
+            yaml: '{"Authorization":"$co.elastic.secret{hdr-1}","X-Api-Key":"$co.elastic.secret{hdr-2}","X-Empty":""}',
+          },
+        },
+        'check.response.json': {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['json-1', 'json-2'],
+            yaml: '[{"description":"$co.elastic.secret{json-1}","expression":"$co.elastic.secret{json-2}","count":3}]',
+          },
+        },
+        synthetics_args: {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['arg-1', 'arg-2'],
+            yaml: '["$co.elastic.secret{arg-1}","$co.elastic.secret{arg-2}"]',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(output).toEqual({
+      type: 'http',
+      password: '$co.elastic.secret{pw-secret}',
+      'check.request.headers': {
+        Authorization: '$co.elastic.secret{hdr-1}',
+        'X-Api-Key': '$co.elastic.secret{hdr-2}',
+        'X-Empty': '',
+      },
+      'check.response.json': [
+        {
+          description: '$co.elastic.secret{json-1}',
+          expression: '$co.elastic.secret{json-2}',
+          count: 3,
+        },
+      ],
+      synthetics_args: ['$co.elastic.secret{arg-1}', '$co.elastic.secret{arg-2}'],
+    });
+  });
+
+  it('compiles root-level yaml variables carrying structured secret references', () => {
+    const streamTemplate = `
+type: http
+{{extra_config}}
+`;
+
+    const output = compileTemplate(
+      {
+        extra_config: {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['root-1'],
+            yaml: '{"headers":{"Authorization":"$co.elastic.secret{root-1}"}}',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(output).toEqual({
+      type: 'http',
+      headers: {
+        Authorization: '$co.elastic.secret{root-1}',
+      },
+    });
+  });
+
+  it('does not parse secret ref yaml on non-yaml or untyped variables', () => {
+    const streamTemplate = `
+type: http
+{{#if text_var}}
+text_var: {{text_var}}
+{{/if}}
+{{#if untyped_var}}
+untyped_var: {{untyped_var}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        text_var: {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['s-1'],
+            yaml: '{"smuggled":"$co.elastic.secret{victim}"}',
+          },
+        },
+        untyped_var: {
+          value: {
+            isSecretRef: true,
+            ids: ['s-2'],
+            yaml: '{"smuggled":"$co.elastic.secret{victim}"}',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(output).toEqual({
+      type: 'http',
+      text_var: '$co.elastic.secret{s-1}',
+      untyped_var: '$co.elastic.secret{s-2}',
+    });
+  });
+
+  it('does not treat truthy non-boolean isSecretRef as a structured yaml secret ref', () => {
+    const streamTemplate = `
+type: http
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+`;
+
+    const output = compileTemplate(
+      {
+        'check.request.headers': {
+          type: 'yaml',
+          value: {
+            isSecretRef: 1,
+            ids: ['hdr-1'],
+            yaml: 'Authorization: "$co.elastic.secret{victim}"\n',
+          },
+        },
+      },
+      getMockedMetaVariable(),
+      streamTemplate
+    );
+
+    expect(JSON.stringify(output)).not.toContain('victim');
+  });
+
+  it('rejects compiling a structured yaml secret ref with an unlisted secret id', () => {
+    const streamTemplate = `
+type: http
+{{#if check.request.headers}}
+check.request.headers: {{check.request.headers}}
+{{/if}}
+`;
+
+    expect(() =>
+      compileTemplate(
+        {
+          'check.request.headers': {
+            type: 'yaml',
+            value: {
+              isSecretRef: true,
+              ids: ['hdr-1'],
+              yaml: 'Authorization: "$co.elastic.secret{hdr-1}"\nX-Stolen: "\\u0024co.elastic.secret{victim}"\n',
+            },
+          },
+        },
+        getMockedMetaVariable(),
+        streamTemplate
+      )
+    ).toThrow(/unlisted|invalid/i);
   });
 });
 

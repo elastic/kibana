@@ -10,18 +10,28 @@ import { LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common'
 import { type IRouter, SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import { createInternalSavedObjectsClientForSpaceId } from '../../utils/get_internal_saved_object_client';
-import type { ReadPacksRequestParamsSchema } from '../../../common/api';
+import type {
+  ReadPacksRequestParamsSchema,
+  ReadPacksRequestQuerySchema,
+} from '../../../common/api';
 import { buildRouteValidation } from '../../utils/build_validation/route_validation';
 import { API_VERSIONS } from '../../../common/constants';
 import type { PackSavedObject } from '../../common/types';
 import { PLUGIN_ID } from '../../../common';
 
 import { packSavedObjectType } from '../../../common/types';
-import { convertSOQueriesToPack } from './utils';
+import {
+  convertSOQueriesToPack,
+  buildScheduleResponseSlice,
+  buildExecutionDefaultsResponseSlice,
+  stripPerQueryRruleFields,
+} from './utils';
+import { getEffectivePolicyIdsForPacks } from './effective_policy_ids';
 import { convertShardsToObject } from '../utils';
 import type { ReadPackResponseData } from './types';
-import { readPacksRequestParamsSchema } from '../../../common/api';
+import { readPacksRequestParamsSchema, readPacksRequestQuerySchema } from '../../../common/api';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
+import { readPackResponseSchema } from './response_schemas';
 
 export const readPackRoute = (router: IRouter, osqueryContext: OsqueryAppContext) => {
   router.versioned
@@ -43,6 +53,15 @@ export const readPackRoute = (router: IRouter, osqueryContext: OsqueryAppContext
               typeof readPacksRequestParamsSchema,
               ReadPacksRequestParamsSchema
             >(readPacksRequestParamsSchema),
+            query: buildRouteValidation<
+              typeof readPacksRequestQuerySchema,
+              ReadPacksRequestQuerySchema
+            >(readPacksRequestQuerySchema),
+          },
+          response: {
+            200: {
+              body: () => readPackResponseSchema,
+            },
           },
         },
       },
@@ -77,6 +96,19 @@ export const readPackRoute = (router: IRouter, osqueryContext: OsqueryAppContext
         const osqueryPackAssetReference = !!filter(references, ['type', 'osquery-pack-asset'])
           .length;
 
+        // Opt-in: this drains every Osquery integration.
+        const effectivePolicyIds =
+          request.query?.withEffectivePolicyIds === 'true'
+            ? await getEffectivePolicyIdsForPacks({
+                osqueryContext,
+                request,
+                soClient: spaceScopedClient,
+                packs: [{ id, name: attributes.name }],
+              })
+            : undefined;
+
+        const isRruleFeatureEnabled = osqueryContext.experimentalFeatures.rruleScheduling;
+
         const data: ReadPackResponseData = {
           type: rest.type,
           namespaces: rest.namespaces,
@@ -94,13 +126,23 @@ export const readPackRoute = (router: IRouter, osqueryContext: OsqueryAppContext
           updated_by: attributes.updated_by,
           updated_by_profile_uid: attributes.updated_by_profile_uid,
           saved_object_id: id,
-          queries: mapValues(
-            convertSOQueriesToPack(attributes.queries),
-            ({ schedule_id: _s, start_date: _d, ...restQuery }) => restQuery
+          queries: stripPerQueryRruleFields(
+            mapValues(
+              convertSOQueriesToPack(attributes.queries),
+              // `start_date` is a write-side detail and must not leak to the public API.
+              ({ start_date: _startDate, ...query }) => query
+            ),
+            isRruleFeatureEnabled
           ),
           shards: convertShardsToObject(attributes.shards),
           policy_ids: policyIds,
+          ...(effectivePolicyIds && {
+            effective_policy_ids: effectivePolicyIds.get(id),
+          }),
           read_only: attributes.version !== undefined && osqueryPackAssetReference,
+          // Discriminated read response — see buildScheduleResponseSlice.
+          ...buildScheduleResponseSlice(attributes, isRruleFeatureEnabled),
+          ...buildExecutionDefaultsResponseSlice(attributes),
         };
 
         return response.ok({

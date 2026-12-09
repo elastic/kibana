@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { SavedObjectsUtils } from '@kbn/core/server';
+import { SavedObjectsUtils, SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { asSpaceId } from '@kbn/core-spaces-common';
 import { OAuthStateClient } from './oauth_state_client';
 import { OAUTH_STATE_SAVED_OBJECT_TYPE } from '../constants/saved_objects';
 
@@ -123,7 +124,7 @@ describe('OAuthStateClient', () => {
 
     it('throws and logs error on creation failure', async () => {
       const client = createClient();
-      mockUnsecuredSavedObjectsClient.create.mockRejectedValue(new Error('SO create failed'));
+      mockUnsecuredSavedObjectsClient.create.mockRejectedValue(new Error('secret state'));
 
       await expect(
         client.create({
@@ -131,7 +132,7 @@ describe('OAuthStateClient', () => {
           kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
           spaceId: 'default',
         })
-      ).rejects.toThrow('SO create failed');
+      ).rejects.toThrow('Failed to create OAuth state.');
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.stringContaining('Failed to create OAuth state for connectorId "connector-1"')
@@ -175,7 +176,7 @@ describe('OAuthStateClient', () => {
         codeVerifier: 'decrypted-verifier',
         connectorId: 'connector-1',
         kibanaReturnUrl: 'https://kibana.example.com/app/connectors',
-        spaceId: 'default',
+        spaceId: asSpaceId('default'),
         createdAt: '2025-01-01T00:00:00.000Z',
         expiresAt: futureDate,
       });
@@ -200,9 +201,7 @@ describe('OAuthStateClient', () => {
       const result = await client.get('nonexistent-state');
 
       expect(result).toBeNull();
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('OAuth state not found for state parameter: nonexistent-state')
-      );
+      expect(mockLogger.warn).toHaveBeenCalledWith('OAuth state not found.');
     });
 
     it('returns null and deletes when state is expired', async () => {
@@ -224,9 +223,7 @@ describe('OAuthStateClient', () => {
       const result = await client.get('expired-state');
 
       expect(result).toBeNull();
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('OAuth state expired for state parameter: expired-state')
-      );
+      expect(mockLogger.warn).toHaveBeenCalledWith('OAuth state expired.');
       expect(mockUnsecuredSavedObjectsClient.delete).toHaveBeenCalledWith(
         OAUTH_STATE_SAVED_OBJECT_TYPE,
         'expired-state-id'
@@ -240,9 +237,17 @@ describe('OAuthStateClient', () => {
       const result = await client.get('some-state');
 
       expect(result).toBeNull();
-      expect(mockLogger.error).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to fetch OAuth state for state parameter "some-state"')
-      );
+      expect(mockLogger.error).toHaveBeenCalledWith('Failed to fetch OAuth state.');
+    });
+
+    it('never logs the state even when a storage error includes it', async () => {
+      const client = createClient();
+      const state = 'live-state';
+      mockUnsecuredSavedObjectsClient.find.mockRejectedValue(new Error(`failed for ${state}`));
+
+      await client.get(state);
+
+      expect(JSON.stringify((mockLogger.error as jest.Mock).mock.calls)).not.toContain(state);
     });
   });
 
@@ -259,7 +264,22 @@ describe('OAuthStateClient', () => {
       );
     });
 
-    it('throws and logs error on deletion failure', async () => {
+    it('is idempotent: succeeds silently when the state is already gone (concurrent delete)', async () => {
+      const client = createClient();
+      mockUnsecuredSavedObjectsClient.delete.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          OAUTH_STATE_SAVED_OBJECT_TYPE,
+          'state-id-1'
+        )
+      );
+
+      await expect(client.delete('state-id-1')).resolves.toBeUndefined();
+      expect(mockLogger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('"state-id-1" was already deleted')
+      );
+    });
+
+    it('throws and logs error on non-NotFound deletion failure', async () => {
       const client = createClient();
       mockUnsecuredSavedObjectsClient.delete.mockRejectedValue(new Error('delete failed'));
 

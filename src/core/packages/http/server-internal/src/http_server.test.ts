@@ -11,6 +11,8 @@ import { setTlsConfigMock } from './http_server.test.mocks';
 import type { Server } from 'http';
 import { rm, mkdtemp, readFile, writeFile } from 'fs/promises';
 import supertest from 'supertest';
+import type { Request } from '@hapi/hapi';
+import Boom from '@hapi/boom';
 import { omit } from 'lodash';
 import { join } from 'path';
 import { ByteSizeValue, schema } from '@kbn/config-schema';
@@ -23,11 +25,17 @@ import type {
   RouteValidationFunction,
   RequestHandlerContextBase,
 } from '@kbn/core-http-server';
-import { Router, type RouterOptions } from '@kbn/core-http-router-server-internal';
+import {
+  CoreKibanaRequest,
+  ensureRawRequest,
+  Router,
+  type RouterOptions,
+} from '@kbn/core-http-router-server-internal';
 import { createServer } from '@kbn/server-http-tools';
 import type { HttpConfig } from './http_config';
 import { HttpServer } from './http_server';
 import { Readable } from 'stream';
+import { gzipSync } from 'zlib';
 import { KBN_CERT_PATH, KBN_KEY_PATH } from '@kbn/dev-utils';
 import moment from 'moment';
 import type { Observable } from 'rxjs';
@@ -119,6 +127,36 @@ afterEach(async () => {
   jest.clearAllMocks();
 });
 
+describe('HTTP response log redaction', () => {
+  test.each([true, false])('httpResponseLogRedact=%s', async (redact) => {
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.get(
+      {
+        path: '/redirect',
+        validate: false,
+        security: { authz: { enabled: false, reason: 'test' } },
+        options: { access: 'internal', httpResponseLogRedact: redact },
+      },
+      (_context, _req, res) =>
+        res.redirected({ headers: { location: '/next?code=redirect-secret' } })
+    );
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+    jest.mocked(logger.debug).mockClear();
+
+    await supertest(innerServer.listener).get('/redirect?code=query-secret').expect(302);
+
+    const calls = JSON.stringify(jest.mocked(logger.debug).mock.calls);
+    if (redact) {
+      expect(calls).toContain('GET /redirect 302');
+      expect(calls).not.toMatch(/query-secret|redirect-secret/);
+    } else {
+      expect(calls).toMatch(/query-secret/);
+    }
+  });
+});
+
 test('log listening address after started', async () => {
   expect(server.isListening()).toBe(false);
 
@@ -173,7 +211,7 @@ test('does not allow router registration after server is listening', async () =>
   const { registerRouter } = await server.setup({ config$ });
 
   const router1 = new Router('/foo', logger, enhanceWithContext, routerOptions);
-  expect(() => registerRouter(router1)).not.toThrowError();
+  expect(() => registerRouter(router1)).not.toThrow();
 
   await server.start();
 
@@ -191,14 +229,14 @@ test('allows router registration after server is listening via `registerRouterAf
   const { registerRouterAfterListening } = await server.setup({ config$ });
 
   const router1 = new Router('/foo', logger, enhanceWithContext, routerOptions);
-  expect(() => registerRouterAfterListening(router1)).not.toThrowError();
+  expect(() => registerRouterAfterListening(router1)).not.toThrow();
 
   await server.start();
 
   expect(server.isListening()).toBe(true);
 
   const router2 = new Router('/bar', logger, enhanceWithContext, routerOptions);
-  expect(() => registerRouterAfterListening(router2)).not.toThrowError();
+  expect(() => registerRouterAfterListening(router2)).not.toThrow();
 });
 
 test('valid params', async () => {
@@ -1418,6 +1456,44 @@ describe('body options', () => {
     });
   });
 
+  test('should reject a gzip-bomb that inflates beyond `maxBytes`', async () => {
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+
+    const router = new Router('', logger, enhanceWithContext, routerOptions);
+    router.post(
+      {
+        path: '/',
+        validate: { body: schema.object({ test: schema.string() }) },
+        options: { body: { maxBytes: 64 } },
+        security: {
+          authz: {
+            requiredPrivileges: ['foo'],
+          },
+        },
+      },
+      (context, req, res) => res.ok({ body: req.route })
+    );
+    registerRouter(router);
+
+    await server.start();
+    await supertest(innerServer.listener)
+      .post('/')
+      .set('Content-Encoding', 'gzip')
+      .set('Content-Type', 'application/json')
+      .send(
+        gzipSync(
+          JSON.stringify({
+            test: '0'.repeat(1024),
+          })
+        )
+      )
+      .expect(413, {
+        statusCode: 413,
+        error: 'Request Entity Too Large',
+        message: 'Payload content length greater than maximum allowed: 64',
+      });
+  });
+
   test('should not parse the content in the request', async () => {
     const { registerRouter, server: innerServer } = await server.setup({ config$ });
 
@@ -1812,7 +1888,7 @@ describe('setup contract', () => {
       const create = async () => await createCookieSessionStorageFactory(cookieOptions);
 
       await create();
-      expect(create()).rejects.toThrowError('A cookieSessionStorageFactory was already created');
+      expect(create()).rejects.toThrow('A cookieSessionStorageFactory was already created');
     });
 
     test('does not throw if called after stop', async () => {
@@ -1903,6 +1979,40 @@ describe('setup contract', () => {
           },
         })
       );
+    });
+
+    test('serves only allowlisted plugin assets from shared routes', async () => {
+      const { registerStaticDir, server: innerServer } = await server.setup({ config$ });
+      const pluginAssets = new Map([
+        ['known', assetFolder],
+        ['other', tempDir],
+      ]);
+      const resolveDir = (request: Request) =>
+        pluginAssets.get(request.params.pluginName) ?? Boom.notFound();
+
+      registerStaticDir('/sha/plugins/{pluginName}/assets/{path*}', resolveDir);
+      registerStaticDir('/plugins/{pluginName}/assets/{path*}', resolveDir);
+      registerStaticDir('/plugins/known/assets/special/{path*}', assetFolder);
+
+      await server.start();
+
+      await supertest(innerServer.listener)
+        .get('/sha/plugins/known/assets/some_json.json')
+        .expect(200);
+      await supertest(innerServer.listener).get('/plugins/known/assets/some_json.json').expect(200);
+      await supertest(innerServer.listener)
+        .get('/plugins/known/assets/special/some_json.json')
+        .expect(200);
+      await supertest(innerServer.listener).get('/plugins/other/assets/some_json.json').expect(404);
+      await supertest(innerServer.listener)
+        .get('/plugins/unknown/assets/some_json.json')
+        .expect(404);
+      await supertest(innerServer.listener)
+        .get('/sha/plugins/unknown/assets/some_json.json')
+        .expect(404);
+      await supertest(innerServer.listener)
+        .get('/plugins/known/assets/%2e%2e/some_json.json')
+        .expect(404);
     });
 
     test('does not throw if called after stop', async () => {
@@ -2060,6 +2170,55 @@ describe('setup contract', () => {
   });
 
   describe('#registerAuth', () => {
+    test('returns the effective auth headers storage only to the authentication registrant', async () => {
+      const {
+        registerAuth,
+        registerRouter,
+        authRequestHeaders,
+        server: innerServer,
+      } = await server.setup({ config$ });
+      const sharedProviderHeaders = { authorization: 'Bearer old' };
+      const snapshots: object[] = [];
+      const authHeadersStorage = registerAuth((_request, _response, toolkit) =>
+        toolkit.authenticated({ requestHeaders: sharedProviderHeaders })
+      );
+      const router = new Router('', logger, enhanceWithContext, routerOptions);
+      router.get(
+        {
+          path: '/credentials',
+          validate: false,
+          security: { authz: { enabled: false, reason: 'Test authentication header publication' } },
+        },
+        (_context, request, response) => {
+          expect(authHeadersStorage.get(request)).toEqual({ authorization: 'Bearer old' });
+          snapshots.push(authHeadersStorage.get(request) ?? {});
+          expect(authHeadersStorage.get(request)).not.toBe(sharedProviderHeaders);
+          const originalHeaders = request.headers;
+          authHeadersStorage.set(request, {
+            authorization: 'Bearer renewed',
+            'x-client-authentication': 'renewed-secret',
+          });
+          expect(authRequestHeaders.get(request)).toEqual({
+            authorization: 'Bearer renewed',
+            'x-client-authentication': 'renewed-secret',
+          });
+          const wrapper = CoreKibanaRequest.from(ensureRawRequest(request));
+          expect(authHeadersStorage.get(wrapper)).toEqual(authHeadersStorage.get(request));
+          expect(request.headers).toBe(originalHeaders);
+          expect(request.headers.authorization).toBe('Bearer old');
+          return response.ok();
+        }
+      );
+      registerRouter(router);
+      expect(() => registerAuth((_request, response) => response.unauthorized())).toThrow(
+        'Auth interceptor was already registered'
+      );
+      await server.start();
+      await supertest(innerServer.listener).get('/credentials').expect(200);
+      await supertest(innerServer.listener).get('/credentials').expect(200);
+      expect(snapshots[0]).not.toBe(snapshots[1]);
+    });
+
     test('does not throw if called after stop', async () => {
       const { registerAuth } = await server.setup({ config$ });
       await server.stop();
@@ -2295,4 +2454,145 @@ test('does not set Server-Timing header when serverTiming is disabled', async ()
   const response = await supertest(innerServer.listener).get('/foo/').expect(200);
 
   expect(response.headers['server-timing']).toBeUndefined();
+});
+
+describe('space extraction in onRequest', () => {
+  test('extracts spaceId and rewrites URL for explicit space requests', async () => {
+    const router = new Router('/', logger, enhanceWithContext, routerOptions);
+
+    router.get(
+      {
+        path: '/foo',
+        validate: false,
+        security: {
+          authz: {
+            requiredPrivileges: ['foo'],
+          },
+        },
+      },
+      (context, req, res) => {
+        return res.ok({
+          body: { basePath: req.basePath, spaceId: req.spaceId, url: req.url.pathname },
+        });
+      }
+    );
+
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+
+    const response = await supertest(innerServer.listener).get('/s/custom/foo').expect(200);
+
+    expect(response.body).toEqual({ basePath: '/s/custom', spaceId: 'custom', url: '/foo' });
+  });
+
+  test('extracts spaceId and rewrites URL when rewriteBasePath is true', async () => {
+    const rewriteConfig = {
+      ...config,
+      basePath: '/kibana',
+      rewriteBasePath: true,
+    } as any;
+    const rewriteConfig$ = of(rewriteConfig);
+    const rewriteServer = new HttpServer(coreContext, 'tests', of(config.shutdownTimeout));
+
+    const router = new Router('/', logger, enhanceWithContext, routerOptions);
+
+    router.get(
+      {
+        path: '/foo',
+        validate: false,
+        security: {
+          authz: {
+            requiredPrivileges: ['foo'],
+          },
+        },
+      },
+      (context, req, res) => {
+        return res.ok({
+          body: { basePath: req.basePath, spaceId: req.spaceId, url: req.url.pathname },
+        });
+      }
+    );
+
+    const { registerRouter, server: innerServer } = await rewriteServer.setup({
+      config$: rewriteConfig$,
+    });
+    registerRouter(router);
+    await rewriteServer.start();
+
+    const response = await supertest(innerServer.listener).get('/kibana/s/custom/foo').expect(200);
+
+    expect(response.body).toEqual({
+      basePath: '/kibana/s/custom',
+      spaceId: 'custom',
+      url: '/foo',
+    });
+
+    await rewriteServer.stop();
+  });
+
+  test('defaults to "default" spaceId for requests without /s/ prefix', async () => {
+    const router = new Router('/', logger, enhanceWithContext, routerOptions);
+
+    router.get(
+      {
+        path: '/foo',
+        validate: false,
+        security: {
+          authz: {
+            requiredPrivileges: ['foo'],
+          },
+        },
+      },
+      (context, req, res) => {
+        return res.ok({ body: { basePath: req.basePath, spaceId: req.spaceId } });
+      }
+    );
+
+    const { registerRouter, server: innerServer } = await server.setup({ config$ });
+    registerRouter(router);
+    await server.start();
+
+    const response = await supertest(innerServer.listener).get('/foo').expect(200);
+
+    expect(response.body).toEqual({ basePath: '', spaceId: 'default' });
+  });
+
+  for (const method of ['get', 'put', 'post', 'delete', 'patch'] as const) {
+    test(`${method.toUpperCase()} /s/default/... is served without redirect and keeps /s/default as request basePath`, async () => {
+      // API integrations and old bookmarks may send requests to /s/default/...
+      // They must be served without redirect so clients that do not follow
+      // redirects continue to work. The /s/default/ prefix is stripped from
+      // request.url for routing, but preserved as request.basePath.
+      const router = new Router('/', logger, enhanceWithContext, routerOptions);
+
+      router[method](
+        {
+          path: '/api/test',
+          validate: false,
+          security: { authz: { requiredPrivileges: ['foo'] } },
+        },
+        (context, req, res) => {
+          return res.ok({
+            body: { basePath: req.basePath, spaceId: req.spaceId, url: req.url.pathname },
+          });
+        }
+      );
+
+      const { registerRouter, server: innerServer } = await server.setup({ config$ });
+      registerRouter(router);
+      await server.start();
+
+      const response = await supertest(innerServer.listener)
+        [method]('/s/default/api/test')
+        .redirects(0)
+        .expect(200);
+
+      expect(response.body).toEqual({
+        basePath: '/s/default',
+        spaceId: 'default',
+        url: '/api/test',
+      });
+    });
+  }
 });

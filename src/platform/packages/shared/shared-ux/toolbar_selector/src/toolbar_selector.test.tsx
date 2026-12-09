@@ -124,6 +124,41 @@ describe('ToolbarSelector', () => {
     expect(screen.getByTestId('toolbarSelectorSearchSelectorSearch')).toBeInTheDocument();
   });
 
+  it('publishes the search term only once the option list has been filtered by it', async () => {
+    const user = userEvent.setup();
+    render(
+      <ToolbarSelector
+        data-test-subj="toolbarSelectorCommittedTerm"
+        buttonLabel="Search"
+        options={options}
+        searchable={true}
+        singleSelection={true}
+        optionMatcher={({ option, normalizedSearchValue }) =>
+          option.label.toLowerCase().includes(normalizedSearchValue.toLowerCase())
+        }
+      />
+    );
+
+    await user.click(screen.getByTestId('toolbarSelectorCommittedTermButton'));
+
+    expect(screen.getByTestId('toolbarSelectorCommittedTermSelectable')).toHaveAttribute(
+      'data-search-term',
+      ''
+    );
+
+    fireEvent.change(screen.getByTestId('toolbarSelectorCommittedTermSelectorSearch'), {
+      target: { value: 'Option 2' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('toolbarSelectorCommittedTermSelectable')).toHaveAttribute(
+        'data-search-term',
+        'Option 2'
+      );
+    });
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+  });
+
   it('renders with searchable enabled and multi selection and preserves previously selected options', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
@@ -195,7 +230,45 @@ describe('ToolbarSelector', () => {
     );
     await user.click(screen.getByTestId('toolbarSelectorOptionalPropsButton'));
     expect(screen.getByText('Maximum selection limit reached')).toBeInTheDocument();
-    expect(screen.getAllByLabelText('My Popover Title')).toHaveLength(3);
+    expect(screen.getByRole('combobox', { name: 'My Popover Title' })).toBeInTheDocument();
+    expect(screen.getByRole('listbox', { name: 'My Popover Title' })).toBeInTheDocument();
+  });
+
+  it('names the button by its visible label so the current value is announced', () => {
+    render(
+      <ToolbarSelector
+        data-test-subj="toolbarSelectorAccessibleName"
+        buttonLabel="Interval: millisecond"
+        popoverTitle="Select time interval"
+        options={options}
+        searchable={false}
+        singleSelection={true}
+      />
+    );
+    const button = screen.getByTestId('toolbarSelectorAccessibleNameButton');
+    expect(button).not.toHaveAttribute('aria-label');
+    expect(screen.getByRole('button', { name: 'Interval: millisecond' })).toBe(button);
+  });
+
+  it('exposes the popover title as the button description when the tooltip is shown', async () => {
+    const user = userEvent.setup();
+    render(
+      <ToolbarSelector
+        data-test-subj="toolbarSelectorDescription"
+        buttonLabel="Interval: millisecond"
+        popoverTitle="Select time interval"
+        options={options}
+        searchable={false}
+        singleSelection={true}
+      />
+    );
+    await user.hover(screen.getByTestId('toolbarSelectorDescriptionButton'));
+    expect(
+      await screen.findByRole('button', {
+        name: 'Interval: millisecond',
+        description: 'Select time interval',
+      })
+    ).toBeInTheDocument();
   });
 
   it('uses buttonTooltipContent when provided instead of buttonLabel for tooltip', async () => {
@@ -221,12 +294,13 @@ describe('ToolbarSelector', () => {
     });
   });
 
-  it('falls back to buttonLabel for tooltip when buttonTooltipContent is not provided', async () => {
+  it('falls back to popoverTitle for tooltip when buttonTooltipContent is not provided', async () => {
     const user = userEvent.setup();
     render(
       <ToolbarSelector
         data-test-subj="toolbarSelectorDefaultTooltipTest"
         buttonLabel="Default Label"
+        popoverTitle="Select an option"
         options={options}
         searchable={false}
         singleSelection={true}
@@ -239,7 +313,25 @@ describe('ToolbarSelector', () => {
     await user.hover(button);
 
     await waitFor(() => {
-      expect(screen.getByText('Default Label')).toBeInTheDocument();
+      expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('Select an option');
     });
+  });
+
+  it('shows no tooltip when neither buttonTooltipContent nor popoverTitle is provided', async () => {
+    const user = userEvent.setup();
+    render(
+      <ToolbarSelector
+        data-test-subj="toolbarSelectorNoTooltipTest"
+        buttonLabel="No Tooltip"
+        options={options}
+        searchable={false}
+        singleSelection={true}
+      />
+    );
+
+    const button = screen.getByTestId('toolbarSelectorNoTooltipTestButton');
+    await user.hover(button);
+
+    expect(screen.queryByRole('tooltip', { hidden: true })).not.toBeInTheDocument();
   });
 });

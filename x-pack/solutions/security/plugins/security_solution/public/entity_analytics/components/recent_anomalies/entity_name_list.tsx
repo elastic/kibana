@@ -6,15 +6,12 @@
  */
 
 import React from 'react';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
 import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiText } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { getAnomalyChartStyling } from './anomaly_chart_styling';
 import type { EntityType } from '../../../../common/entity_analytics/types';
-import {
-  EntityPanelKeyByType,
-  EntityPanelParamByType,
-} from '../../../flyout/entity_details/shared/constants';
+import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../flyout_v2/use_flyout_api';
 import type { EntityMetadata } from './hooks/recent_anomalies_query_hooks';
 
 interface EntityNameListProps {
@@ -28,25 +25,17 @@ export const EntityNameList: React.FC<EntityNameListProps> = ({
   contextId,
   compressed = false,
 }) => {
-  const { openFlyout } = useExpandableFlyoutApi();
+  const { openEntityFlyout } = useFlyoutApi();
   const styling = getAnomalyChartStyling(compressed);
 
-  const openEntityFlyout = (entity: EntityMetadata) => {
-    const entityType = entity.entityType as EntityType;
-    const panelKey = EntityPanelKeyByType[entityType];
-    const paramName = EntityPanelParamByType[entityType];
-    if (!panelKey || !paramName) return;
-
-    openFlyout({
-      right: {
-        id: panelKey,
-        params: {
-          contextID: contextId,
-          [paramName]: entity.entityName,
-          entityId: entity.entityId,
-          scopeId: contextId,
-        },
-      },
+  const handleOpenEntityFlyout = (entity: EntityMetadata) => {
+    openEntityFlyout({
+      engineType: entity.entityType as EntityType,
+      entityName: entity.entityName,
+      origin: FLYOUT_ORIGIN.RECENT_ANOMALIES,
+      entityId: entity.entityId,
+      contextID: contextId,
+      scopeId: contextId,
     });
   };
 
@@ -71,7 +60,7 @@ export const EntityNameList: React.FC<EntityNameListProps> = ({
             <EuiText textAlign={'right'} size={'s'}>
               <EuiLink
                 onClick={() => {
-                  openEntityFlyout(entity);
+                  handleOpenEntityFlyout(entity);
                 }}
               >
                 {entity.entityId}

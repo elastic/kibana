@@ -16,7 +16,8 @@ import type {
   TinymathVariable,
 } from '@kbn/tinymath';
 import { luceneStringToDsl, toElasticsearchQuery, fromKueryExpression } from '@kbn/es-query';
-import { tinymathFunctions, getTypeI18n } from '@kbn/lens-formula-docs';
+import { tinymathFunctions, getTypeLabel, isFormulaArgType } from '@kbn/lens-formula-docs';
+import type { FormulaArgType } from '@kbn/lens-formula-docs';
 import type { Query } from '@kbn/es-query';
 import {
   isAbsoluteTimeShift,
@@ -50,15 +51,22 @@ export type ErrorWrapper = ValidationErrors & {
   severity?: 'error' | 'warning';
 };
 
-const DEFAULT_RETURN_TYPE = getTypeI18n('number');
+const DEFAULT_RETURN_TYPE: FormulaArgType = 'number';
 
 function getNodeLocation(node: TinymathFunction): TinymathLocation[] {
   return [node.location].filter(nonNullable);
 }
 
-function getArgumentType(arg: TinymathAST, operations: Record<string, GenericOperationDefinition>) {
+function getArgumentType(
+  arg: TinymathAST,
+  operations: Record<string, GenericOperationDefinition>
+): FormulaArgType | undefined {
   if (!isObject(arg)) {
-    return getTypeI18n(typeof arg);
+    const t = typeof arg;
+    if (t === 'number' || t === 'boolean' || t === 'string') {
+      return t;
+    }
+    return undefined;
   }
   if (arg.type === 'function') {
     if (tinymathFunctions[arg.name]) {
@@ -72,10 +80,6 @@ function getArgumentType(arg: TinymathAST, operations: Record<string, GenericOpe
   // leave for now other argument types
 }
 
-export function isParsingError(message: string) {
-  return message.includes('Failed to parse expression');
-}
-
 function findFunctionNodes(root: TinymathAST | string): TinymathFunction[] {
   function flattenFunctionNodes(node: TinymathAST | string): TinymathFunction[] {
     if (!isObject(node) || node.type !== 'function') {
@@ -87,7 +91,7 @@ function findFunctionNodes(root: TinymathAST | string): TinymathFunction[] {
   return flattenFunctionNodes(root);
 }
 
-export function hasInvalidOperations(
+function hasInvalidOperations(
   node: TinymathAST | string,
   operations: Record<string, GenericOperationDefinition>
 ): { names: string[]; locations: TinymathLocation[] } {
@@ -99,7 +103,7 @@ export function hasInvalidOperations(
   };
 }
 
-export const getRawQueryValidationError = (
+const getRawQueryValidationError = (
   text: string,
   operations: Record<string, unknown>
 ): (InvalidQueryError & { message: string }) | undefined => {
@@ -169,7 +173,7 @@ const validateQueryQuotes = (rawQuery: string, language: 'kql' | 'lucene') => {
   }
 };
 
-export const getQueryValidationError = (
+const getQueryValidationError = (
   { value: query, name: language, text }: TinymathNamedArgument,
   indexPattern: IndexPattern
 ): string | undefined => {
@@ -274,8 +278,10 @@ function getMessageFromId(
           values: {
             operation: meta.operation,
             name: meta.name,
-            type: meta.type,
-            expectedType: meta.expectedType,
+            type: isFormulaArgType(meta.type) ? getTypeLabel(meta.type) : meta.type,
+            expectedType: isFormulaArgType(meta.expectedType)
+              ? getTypeLabel(meta.expectedType)
+              : meta.expectedType,
           },
         }),
       };
@@ -885,8 +891,8 @@ function runFullASTValidation(
         // In general this should be handled down the Esaggs route rather than here
         const isFirstArgumentNotValid = Boolean(
           !isArgumentValidType(firstArg, 'function') ||
-            (isMathNode(firstArg) &&
-              validateMathNodes(firstArg, missingVariablesSet, operations).length)
+          (isMathNode(firstArg) &&
+            validateMathNodes(firstArg, missingVariablesSet, operations).length)
         );
         // First field has a special handling
         if (isFirstArgumentNotValid) {
@@ -968,7 +974,7 @@ function runFullASTValidation(
   return validateNode(ast);
 }
 
-export function canHaveParams(
+function canHaveParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>
@@ -976,18 +982,7 @@ export function canHaveParams(
   return Boolean((operation.operationParams || []).length) || operation.filterable;
 }
 
-export function getInvalidParams(
-  operation:
-    | OperationDefinition<GenericIndexPatternColumn, 'field'>
-    | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
-  params: TinymathNamedArgument[] = []
-) {
-  return validateParams(operation, params).filter(
-    ({ isMissing, isCorrectType, isRequired }) => (isMissing && isRequired) || !isCorrectType
-  );
-}
-
-export function getMissingParams(
+function getMissingParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -998,7 +993,7 @@ export function getMissingParams(
   );
 }
 
-export function getWrongTypeParams(
+function getWrongTypeParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -1041,7 +1036,7 @@ function getDuplicateParams(params: TinymathNamedArgument[] = []) {
   return [];
 }
 
-export function hasFiltersConflicts(
+function hasFiltersConflicts(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -1061,7 +1056,7 @@ export function hasFiltersConflicts(
   };
 }
 
-export function validateParams(
+function validateParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -1091,11 +1086,11 @@ export function hasFunctionFieldArgument(type: string) {
   return !['count'].includes(type);
 }
 
-export function isArgumentValidType(arg: TinymathAST | string, type: TinymathNodeTypes['type']) {
+function isArgumentValidType(arg: TinymathAST | string, type: TinymathNodeTypes['type']) {
   return isObject(arg) && arg.type === type;
 }
 
-export function validateMathNodes(
+function validateMathNodes(
   root: TinymathAST,
   missingVariableSet: Set<string>,
   operations: Record<string, GenericOperationDefinition>

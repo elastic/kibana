@@ -7,6 +7,9 @@
 
 import https from 'https';
 
+import { escapeQuotes } from '@kbn/es-query';
+import { schema, SchemaTypeError, ValidationError } from '@kbn/config-schema';
+
 import type { ElasticsearchClient, LogMeta, SavedObjectsClientContract } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { SslConfig, sslSchema } from '@kbn/server-http-tools';
@@ -17,6 +20,9 @@ import type { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
 import axios from 'axios';
 
 import apm from 'elastic-apm-node';
+import semverMajor from 'semver/functions/major';
+import semverPrerelease from 'semver/functions/prerelease';
+import semverValid from 'semver/functions/valid';
 
 import {
   AgentlessAgentCreateOverProvisionedError,
@@ -42,17 +48,28 @@ import {
   AGENTLESS_GLOBAL_TAG_NAME_DIVISION,
   AGENTLESS_GLOBAL_TAG_NAME_TEAM,
   ECH_AGENTLESS_OUTPUT_ID,
+  ECH_AGENTLESS_MANAGED_BULK_OUTPUT_ID,
   ECH_AGENTLESS_FLEET_SERVER_HOST_ID,
   SERVERLESS_AGENTLESS_OUTPUT_ID,
+  SERVERLESS_AGENTLESS_MANAGED_BULK_OUTPUT_ID,
   SERVERLESS_AGENTLESS_FLEET_SERVER_HOST_ID,
 } from '../../constants';
+import {
+  canUseManagedBulk,
+  type AgentPolicyForOutputEligibility,
+} from '../../../common/services/output_helpers';
 
 import { appContextService } from '../app_context';
+import { packagePolicyService } from '../package_policy';
 
 import { listEnrollmentApiKeys } from '../api_keys';
 import { fleetServerHostService } from '../fleet_server_host';
 import type { AgentlessConfig } from '../utils/agentless';
-import { prependAgentlessApiBasePathToEndpoint, isAgentlessEnabled } from '../utils/agentless';
+import {
+  prependAgentlessApiBasePathToEndpoint,
+  isAgentlessEnabled,
+  isManagedBulkEnabled,
+} from '../utils/agentless';
 import {
   AGENTLESS_API_ERROR_CODES,
   MAXIMUM_RETRIES,
@@ -61,6 +78,94 @@ import {
 } from '../../../common/constants/agentless';
 import { agentPolicyService } from '../agent_policy';
 
+export interface AgentlessRumToken {
+  id: string;
+  sha256: string;
+  created_at: string;
+}
+
+export interface AgentlessRumPolicy {
+  revision: number;
+  enabled: boolean;
+  deleted: boolean;
+  allowed_origins: string[];
+  client_tokens: AgentlessRumToken[];
+}
+
+export interface AgentlessRumRequestOptions {
+  signal?: AbortSignal;
+}
+
+export interface AgentlessRumClient {
+  /** Whether the current Fleet config has an HTTPS Agentless endpoint and mTLS credentials. */
+  isConfigured(): boolean;
+  mintToken(): Promise<AgentlessRumToken & { token: string }>;
+  /**
+   * Checks a policy without storing it. Resolves true when Agentless API accepts the policy and
+   * false when it rejects it as invalid. Rejects when Agentless API cannot answer.
+   */
+  validate(policy: AgentlessRumPolicy): Promise<boolean>;
+  /**
+   * Publishes the policy. Resolves with the revision stored by Agentless API when it rejects the
+   * publish with a revision conflict, and with undefined otherwise.
+   */
+  publish(
+    policy: AgentlessRumPolicy,
+    options?: AgentlessRumRequestOptions
+  ): Promise<number | undefined>;
+}
+
+const RUM_API_PATH = '/api/extensions/v1/rum-config';
+
+/** Reads the stored revision from a 409 RUM_REVISION_CONFLICT response, if that is what it is. */
+const getRumRevisionConflict = (error: unknown): number | undefined => {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+    return undefined;
+  }
+  const { code, current_revision: currentRevision } = error.response.data ?? {};
+  return code === 'RUM_REVISION_CONFLICT' && Number.isSafeInteger(currentRevision)
+    ? currentRevision
+    : undefined;
+};
+
+const RUM_NOT_CONFIGURED = 'AGENTLESS_RUM_NOT_CONFIGURED';
+
+// Drops any fractional seconds from an RFC 3339 UTC timestamp.
+const toWholeSeconds = (date: string) => `${date.slice(0, 19)}Z`;
+
+const mintedRumTokenSchema = schema.object(
+  {
+    id: schema.string({
+      minLength: 1,
+      maxLength: 128,
+      validate: (id) => (/^[A-Za-z0-9_-]+$/.test(id) ? undefined : 'Invalid token ID'),
+    }),
+    sha256: schema.string({
+      minLength: 64,
+      maxLength: 64,
+      validate: (digest) => (/^[0-9a-f]{64}$/.test(digest) ? undefined : 'Invalid token digest'),
+    }),
+    created_at: schema.string({
+      validate: (date) => {
+        // Accept fractional seconds, but check the whole-second UTC value that is stored.
+        const wholeSeconds = toWholeSeconds(date);
+        const parsed = new Date(wholeSeconds);
+        if (
+          wholeSeconds === '0001-01-01T00:00:00Z' ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(date) ||
+          Number.isNaN(parsed.getTime()) ||
+          parsed.toISOString() !== `${wholeSeconds.slice(0, -1)}.000Z`
+        ) {
+          return 'Invalid token creation time';
+        }
+      },
+    }),
+    token: schema.string({ minLength: 1 }),
+  },
+  // Newer Agentless API versions may return extra fields; they are dropped, never persisted.
+  { unknowns: 'ignore' }
+);
+
 interface AgentlessAgentErrorHandlingMessages {
   [key: string]: {
     [key: string]: {
@@ -68,6 +173,26 @@ interface AgentlessAgentErrorHandlingMessages {
       message: string;
     };
   };
+}
+
+/** The integration package sent to agentless-api as `policy_details.package`. */
+interface AgentlessPolicyDetailsPackage {
+  name: string;
+  version: string;
+  policy_template?: string;
+  release?: string;
+}
+
+/**
+ * The release of a package version, or undefined when the version is not valid semver.
+ * Mirrors the rule Fleet applies when a package manifest has no `release`
+ * (see `epm/archive/parse.ts`).
+ */
+function getReleaseFromPackageVersion(version: string): 'beta' | 'ga' | undefined {
+  if (!semverValid(version)) {
+    return undefined;
+  }
+  return semverPrerelease(version) || semverMajor(version) < 1 ? 'beta' : 'ga';
 }
 
 export interface AgentlessAgentService {
@@ -84,24 +209,189 @@ export interface AgentlessAgentService {
 }
 
 class AgentlessAgentServiceImpl implements AgentlessAgentService {
-  public getDefaultSettings() {
+  /** Creates the mTLS client for the Agentless RUM API. */
+  public createRumClient(): AgentlessRumClient {
+    const logger = appContextService.getLogger();
+    // Resolve the endpoint and TLS per request so config reloads and rotated certificates apply.
+    const request = (
+      config: AxiosRequestConfig,
+      traceId: string | undefined,
+      options?: AgentlessRumRequestOptions
+    ) => {
+      const endpoint = this.getRumEndpoint();
+      if (!endpoint) {
+        throw Object.assign(new Error('Agentless RUM API is not configured'), {
+          code: RUM_NOT_CONFIGURED,
+        });
+      }
+      const tlsConfig = this.createTlsConfig(endpoint.agentlessConfig);
+      tlsConfig.rejectUnauthorized = true;
+      return axios({
+        ...config,
+        ...this.getHeaders(tlsConfig, traceId),
+        url: `${endpoint.url.href}${config.url ?? ''}`,
+        maxRedirects: 0,
+        timeout: 10_000,
+        signal: options?.signal,
+      });
+    };
+
+    return {
+      isConfigured: () => Boolean(this.getRumEndpoint()),
+      mintToken: async () => {
+        const traceId = apm.currentTransaction?.traceparent;
+        try {
+          const { data, status } = await request(
+            { method: 'POST', url: '/client-tokens' },
+            traceId
+          );
+          if (status === 201) {
+            const minted = mintedRumTokenSchema.validate(data);
+            return { ...minted, created_at: toWholeSeconds(minted.created_at) };
+          }
+          logger.warn(
+            this.withRequestIdMessage(
+              `[Agentless API] Minting a RUM token returned unexpected status ${status}`,
+              traceId
+            )
+          );
+        } catch (error) {
+          this.logRumError('Minting a RUM token', error, traceId);
+        }
+        throw new Error('Failed to mint a RUM token in Agentless API');
+      },
+      validate: async (policy) => {
+        const traceId = apm.currentTransaction?.traceparent;
+        try {
+          // Agentless API answers 204 for a valid policy and 400 for an invalid one.
+          const { status } = await request(
+            {
+              method: 'POST',
+              url: '/_validate',
+              data: policy,
+              validateStatus: (code) => code === 204 || code === 400,
+            },
+            traceId
+          );
+          return status === 204;
+        } catch (error) {
+          this.logRumError('Validating the RUM policy', error, traceId);
+        }
+        throw new Error('Failed to validate the RUM policy in Agentless API');
+      },
+      publish: async (policy, options) => {
+        const traceId = apm.currentTransaction?.traceparent;
+        try {
+          const { status } = await request({ method: 'PUT', data: policy }, traceId, options);
+          if (status === 200 || status === 201 || status === 204) {
+            return;
+          }
+          logger.warn(
+            this.withRequestIdMessage(
+              `[Agentless API] Publishing the RUM policy returned unexpected status ${status}`,
+              traceId
+            )
+          );
+        } catch (error) {
+          const currentRevision = getRumRevisionConflict(error);
+          if (currentRevision !== undefined) {
+            logger.warn(
+              this.withRequestIdMessage(
+                `[Agentless API] Publishing the RUM policy conflicts with stored revision ${currentRevision}`,
+                traceId
+              )
+            );
+            return currentRevision;
+          }
+          this.logRumError('Publishing the RUM policy', error, traceId);
+        }
+        throw new Error('Failed to publish the RUM policy to Agentless API');
+      },
+    };
+  }
+
+  // RUM only needs the mTLS endpoint. It is turned on by the apm.managedRumEnabled feature
+  // flag, not by agentless.enabled, which controls Agentless integrations.
+  private getRumEndpoint() {
+    const agentlessConfig = appContextService.getConfig()?.agentless;
+    const api = agentlessConfig?.api;
+    const endpoint = api?.rumUrl ?? api?.url;
+    if (!endpoint || !api?.tls?.certificate || !api.tls.key) {
+      return;
+    }
+    // The config schema accepts some URIs that URL rejects, such as ports above 65535.
+    const url = URL.canParse(endpoint) ? new URL(RUM_API_PATH, endpoint) : undefined;
+    return url?.protocol === 'https:' ? { url, agentlessConfig } : undefined;
+  }
+
+  /** Logs only non-sensitive failure details: errors can carry tokens, digests, or TLS material. */
+  private logRumError(action: string, error: unknown, traceId: string | undefined) {
+    const logger = appContextService.getLogger();
+    const warn = (message: string) => logger.warn(this.withRequestIdMessage(message, traceId));
+    if (axios.isAxiosError(error)) {
+      if (error.code === 'ERR_CANCELED') {
+        logger.debug(this.withRequestIdMessage(`[Agentless API] ${action} was cancelled`, traceId));
+        return;
+      }
+      warn(
+        `[Agentless API] ${action} failed [status: ${error.response?.status ?? 'none'}, code: ${
+          error.code ?? 'none'
+        }]`
+      );
+      return;
+    }
+    if (error instanceof ValidationError) {
+      const field = error.cause instanceof SchemaTypeError ? error.cause.path.join('.') : '';
+      warn(`[Agentless API] ${action} returned an invalid response [field: ${field || 'unknown'}]`);
+      return;
+    }
+    const code =
+      error instanceof Error && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : 'none';
+    if (code === RUM_NOT_CONFIGURED) {
+      warn(`[Agentless API] ${action} skipped: the Agentless RUM API is not configured`);
+      return;
+    }
+    warn(`[Agentless API] ${action} failed [code: ${code}]`);
+  }
+
+  /** Fleet server host is chosen purely by cloud environment, independent of the policy. */
+  public getDefaultFleetServerId() {
     const cloudSetup = appContextService.getCloud();
     const isCloud = cloudSetup?.isCloudEnabled;
     const isServerless = cloudSetup?.isServerlessEnabled;
-    const outputId = isServerless
-      ? SERVERLESS_AGENTLESS_OUTPUT_ID
-      : isCloud
-      ? ECH_AGENTLESS_OUTPUT_ID
-      : undefined;
-    const fleetServerId = isServerless
+    return isServerless
       ? SERVERLESS_AGENTLESS_FLEET_SERVER_HOST_ID
       : isCloud
-      ? ECH_AGENTLESS_FLEET_SERVER_HOST_ID
-      : undefined;
+        ? ECH_AGENTLESS_FLEET_SERVER_HOST_ID
+        : undefined;
+  }
 
+  /** Data output depends on the policy: connector and OTel policies stay on direct ES. */
+  public getDefaultOutputId(agentPolicy: AgentPolicyForOutputEligibility) {
+    const cloudSetup = appContextService.getCloud();
+    const isCloud = cloudSetup?.isCloudEnabled;
+    const isServerless = cloudSetup?.isServerlessEnabled;
+    // TODO(cursor-state): https://github.com/elastic/ingest-dev/issues/8636 — the managed bulk
+    // output has no usable direct-ES URL for the agentless state store; cursor state routing is
+    // unresolved and not wired up here.
+    const useManagedBulk = isManagedBulkEnabled() && canUseManagedBulk(agentPolicy);
+    return isServerless
+      ? useManagedBulk
+        ? SERVERLESS_AGENTLESS_MANAGED_BULK_OUTPUT_ID
+        : SERVERLESS_AGENTLESS_OUTPUT_ID
+      : isCloud
+        ? useManagedBulk
+          ? ECH_AGENTLESS_MANAGED_BULK_OUTPUT_ID
+          : ECH_AGENTLESS_OUTPUT_ID
+        : undefined;
+  }
+
+  public getDefaultSettings(agentPolicy: AgentPolicyForOutputEligibility) {
     return {
-      outputId,
-      fleetServerId,
+      outputId: this.getDefaultOutputId(agentPolicy),
+      fleetServerId: this.getDefaultFleetServerId(),
     };
   }
 
@@ -169,7 +459,11 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
       soClient,
       agentlessAgentPolicy.id
     );
-    const policyDetails = await this.getPolicyDetails(soClient, fullPolicy);
+    const policyDetails = await this.getPolicyDetails(
+      soClient,
+      fullPolicy,
+      agentlessAgentPolicy.id
+    );
 
     const requestConfig: AxiosRequestConfig = {
       url: prependAgentlessApiBasePathToEndpoint(agentlessConfig, '/deployments'),
@@ -192,6 +486,7 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
     if (!cloudSetup?.isServerlessEnabled) {
       requestConfig.data.stack_version = appContextService.getKibanaVersion();
       requestConfig.data.is_elastic_staff_owned = cloudSetup?.isElasticStaffOwned ?? false;
+      Object.assign(requestConfig.data, this.getCloudDeploymentIds());
     }
 
     const requestConfigDebugStatus = this.createRequestConfigDebug(requestConfig);
@@ -308,6 +603,7 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
       method: 'PUT',
       data: {
         stack_version: kibanaVersion,
+        ...this.getCloudDeploymentIds(),
       },
       ...this.getHeaders(tlsConfig, traceId),
     };
@@ -448,11 +744,77 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
 
   private async getPolicyDetails(
     soClient: SavedObjectsClientContract,
-    fullPolicy: FullAgentPolicy | null
+    fullPolicy: FullAgentPolicy | null,
+    agentPolicyId: string
   ) {
+    const pkg = await this.getIntegrationPackage(soClient, agentPolicyId);
     return {
       output_name: Object.keys(fullPolicy?.outputs || {})?.[0], // Agentless policies only have one output
+      // OTel integrations have their `otelcol` inputs moved out of `inputs` in the full agent
+      // policy, so agentless-api cannot derive the package from `inputs[].meta.package`.
+      // Send it explicitly so the deployment still gets its integration labels.
+      ...(pkg ? { package: pkg } : {}),
     };
+  }
+
+  /**
+   * The Elastic Cloud deployment ID and the Elasticsearch cluster ID of this deployment.
+   * Returns an empty object on Serverless or when Cloud does not expose the IDs.
+   */
+  private getCloudDeploymentIds(): { deployment_id?: string; elasticsearch_cluster_id?: string } {
+    const cloudSetup = appContextService.getCloud();
+    if (!cloudSetup?.isCloudEnabled || cloudSetup.isServerlessEnabled) {
+      return {};
+    }
+    return {
+      ...(cloudSetup.deploymentId ? { deployment_id: cloudSetup.deploymentId } : {}),
+      ...(cloudSetup.elasticsearchClusterId
+        ? { elasticsearch_cluster_id: cloudSetup.elasticsearchClusterId }
+        : {}),
+    };
+  }
+
+  /**
+   * The (single) non-system integration package of an agentless policy, if any, with the same
+   * fields a non-OTel policy carries in `inputs[].meta.package`.
+   */
+  private async getIntegrationPackage(
+    soClient: SavedObjectsClientContract,
+    agentPolicyId: string
+  ): Promise<AgentlessPolicyDetailsPackage | undefined> {
+    try {
+      const packagePolicies = await packagePolicyService.findAllForAgentPolicy(
+        soClient,
+        agentPolicyId
+      );
+      const packagePolicy = packagePolicies?.find(
+        (pp) => pp.package?.name && pp.package.name !== 'system'
+      );
+      if (!packagePolicy?.package) {
+        return undefined;
+      }
+      const pkg = packagePolicy.package;
+
+      // agentless-api labels a deployment from its first integration input only, so use the
+      // policy template of the first enabled input here as well.
+      const policyTemplate = packagePolicy.inputs?.find((input) => input.enabled)?.policy_template;
+      const release = getReleaseFromPackageVersion(pkg.version);
+
+      return {
+        name: pkg.name,
+        version: pkg.version,
+        ...(policyTemplate ? { policy_template: policyTemplate } : {}),
+        ...(release ? { release } : {}),
+      };
+    } catch (error) {
+      // Labelling is best effort: never fail the deployment because of it.
+      appContextService
+        .getLogger()
+        .warn(
+          `[Agentless API] Could not resolve integration package for ${agentPolicyId}: ${error}`
+        );
+      return undefined;
+    }
   }
 
   private getAgentlessTags(agentlessAgentPolicy: AgentPolicy) {
@@ -494,7 +856,7 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
     const { items: enrollmentApiKeys } = await listEnrollmentApiKeys(esClient, {
       perPage: SO_SEARCH_LIMIT,
       showInactive: true,
-      kuery: `policy_id:"${policy.id}"`,
+      kuery: `policy_id:"${escapeQuotes(policy.id)}"`,
     });
 
     if (!enrollmentApiKeys.length) {
@@ -632,7 +994,7 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
 
       throw this.getAgentlessAgentError(
         action,
-        `the Agentless API could not ${action} the agentless agent`,
+        `Could not ${action} the managed integration. Please try again, or contact your administrator.`,
         traceId
       );
     }
@@ -728,161 +1090,161 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
       400: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a status 400, bad request for agentless policy.',
-          message: `The Agentless API could not create the agentless agent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not create the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with a status 400, bad request for agentless policy.',
-          message: `The Agentless API could not delete the agentless deployment. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not delete the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a status 400, bad request for agentless policy.',
-          message: `The Agentless API could not upgrade the agentless agent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not upgrade the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a status 400, bad request.',
-          message: `The Agentless API could not list the agentless deployments. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       401: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a status 401 unauthorized for agentless policy.',
-          message: `The Agentless API could not create the agentless agent because an unauthorized request was sent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not create the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with a status 401 unauthorized for agentless policy.',
-          message: `The Agentless API could not delete the agentless deployment because an unauthorized request was sent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not delete the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a status 401 unauthorized for agentless policy.',
-          message: `The Agentless API could not upgrade the agentless agent because an unauthorized request was sent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not upgrade the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a status 401 unauthorized.',
-          message: `The Agentless API could not list the agentless deployments because an unauthorized request was sent. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       403: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a status 403 forbidden for agentless policy.',
-          message: `The Agentless API could not create the agentless agent because a forbidden request was sent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not create the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with a status 403 forbidden for agentless policy.',
-          message: `The Agentless API could not delete the agentless deployment because a forbidden request was sent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not delete the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a status 403 forbidden for agentless policy.',
-          message: `The Agentless API could not upgrade the agentless agent because a forbidden request was sent. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not upgrade the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a status 403 forbidden.',
-          message: `The Agentless API could not list the agentless deployments because a forbidden request was sent. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       404: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a status 404 not found.',
-          message: `The Agentless API could not create the agentless agent because it returned a 404 error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not create the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with a status 404 not found.',
-          message: `The Agentless API could not delete the agentless deployment because it could not be found. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not delete the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a status 404 not found.',
-          message: `The Agentless API could not upgrade the agentless agent because it returned a 404 error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not upgrade the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a status 404 not found.',
-          message: `The Agentless API could not list the agentless deployments because it could not be found. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       408: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a status 408, the request timed out.',
-          message: `The Agentless API request timed out. Please wait a few minutes for the agent to enroll with Fleet. If the agent fails to enroll, delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `The request timed out. Please wait a few minutes for the managed integration to finish setting up. If it does not, delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with a status 408, the request timed out.',
-          message: `The Agentless API request timed out. Please wait a few minutes for the deployment to be removed. If it persists, delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `The request timed out. Please wait a few minutes for the managed integration to be removed. If it persists, delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a status 408, the request timed out.',
-          message: `The Agentless API request timed out during the upgrade process. Please try again later or contact your administrator.`,
+          message: `The request timed out during the upgrade. Please try again later, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a status 408 request timed out.',
-          message: `The Agentless API could not list the agentless deployments because the request timed out. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       429: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a status 429, agentless agent limit reached.',
           message:
-            'You have reached the limit for agentless provisioning. Please remove some or switch to agent-based integration.',
+            'You have reached the limit for managed integrations. Please remove some or switch to agent-based integrations.',
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a status 429, agentless agent limit reached.',
           message:
-            'You have reached the limit for agentless provisioning. Please remove some or switch to agent-based integration.',
+            'You have reached the limit for managed integrations. Please remove some or switch to agent-based integrations.',
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a status 429, agentless agent limit reached.',
-          message: `The Agentless API could not list the agentless deployments because the request timed out. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       500: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a status 500 internal service error.',
-          message: `The Agentless API could not create the agentless agent because it returned a 500 error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not create the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with a status 500 internal service error.',
-          message: `The Agentless API could not delete the agentless deployment because it returned a 500 error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not delete the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a status 500 internal service error.',
-          message: `The Agentless API could not upgrade the agentless agent because it returned a 500 error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not upgrade the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a status 500 internal service error.',
-          message: `The Agentless API could not list the agentless deployments because it returned a 500 error. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       unhandled_response: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with an unhandled response.',
-          message: `The Agentless API could not create the agentless agent due to an unexpected error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not create the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with an unhandled response.',
-          message: `The Agentless API could not delete the agentless deployment due to an unexpected error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not delete the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with an unhandled response.',
-          message: `The Agentless API could not upgrade the agentless agent due to an unexpected error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not upgrade the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with an unhandled response.',
-          message: `The Agentless API could not list the agentless deployments due to an unexpected error. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
       request_error: {
         create: {
           log: '[Agentless API] Creating the agentless agent failed with a request error.',
-          message: `The Agentless API could not create the agentless agent due to a request error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not create the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         delete: {
           log: '[Agentless API] Deleting the agentless deployment failed with a request error.',
-          message: `The Agentless API could not delete the agentless deployment due to a request error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not delete the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         upgrade: {
           log: '[Agentless API] Upgrading the agentless agent failed with a request error.',
-          message: `The Agentless API could not upgrade the agentless agent due to a request error. Please delete the agentless policy ${agentlessPolicyId} and try again or contact your administrator.`,
+          message: `Could not upgrade the managed integration. Please delete the managed integration ${agentlessPolicyId} and try again, or contact your administrator.`,
         },
         list: {
           log: '[Agentless API] Listing agentless deployments failed with a request error.',
-          message: `The Agentless API could not list the agentless deployments due to a request error. Please try again or contact your administrator.`,
+          message: `Could not list managed integrations. Please try again, or contact your administrator.`,
         },
       },
     };

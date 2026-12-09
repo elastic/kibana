@@ -5,40 +5,46 @@
  * 2.0.
  */
 
-import React, { useEffect, useCallback, useMemo } from 'react';
+import React, { useEffect, useCallback } from 'react';
 import {
   EuiPageSection,
   EuiSpacer,
   EuiSplitPanel,
   EuiDescribedFormGroup,
   EuiFormRow,
-  EuiFlexGroup,
-  EuiFlexItem,
   EuiTitle,
   EuiLink,
-  useEuiTheme,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLoadingSpinner,
 } from '@elastic/eui';
+import { AppHeader } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
+import { SettingDefinitionsLoadError } from '@kbn/management-settings-hooks';
 import { FormattedMessage } from '@kbn/i18n-react';
+import type { IUiSettingsClient } from '@kbn/core/public';
 import type { ManagementAppMountParams } from '@kbn/management-plugin/public';
-import { AiIcon } from '@kbn/shared-ux-ai-components';
-import { getSpaceIdFromPath } from '@kbn/spaces-utils';
 import { isEmpty } from 'lodash';
-import { AI_CHAT_EXPERIENCE_TYPE } from '@kbn/management-settings-ids';
+import {
+  AI_CHAT_EXPERIENCE_TYPE,
+  GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING,
+  AGENT_BUILDER_TRACING_ENABLED_SETTING_ID,
+} from '@kbn/management-settings-ids';
 import { AIChatExperience } from '@kbn/ai-assistant-common';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common/telemetry';
 import { useEnabledFeatures } from '../contexts/enabled_features_context';
 import { useKibana } from '../hooks/use_kibana';
 import { GoToSpacesButton } from './go_to_spaces_button';
-import { useGenAiConnectors } from '../hooks/use_genai_connectors';
 import { useSettingsContext } from '../contexts/settings_context';
-import { DefaultAIConnector } from './default_ai_connector/default_ai_connector';
 import { BottomBarActions } from './bottom_bar_actions/bottom_bar_actions';
 import { AIAssistantVisibility } from './ai_assistant_visibility/ai_assistant_visibility';
 import { ChatExperience } from './chat_experience/chat_experience';
 import { PrePromptWorkflowSection } from './pre_prompt_workflow_section';
 import { DocumentationSection } from './documentation';
 import { AnonymizationProfilesSection } from './anonymization_profiles_section';
+import { TokenUsageTracking } from './token_usage_tracking/token_usage_tracking';
+import { InferenceStreaming } from './inference_streaming/inference_streaming';
+import { AgentBuilderTracingSection } from './agent_builder_tracing/agent_builder_tracing_section';
 
 interface GenAiSettingsAppProps {
   setBreadcrumbs: ManagementAppMountParams['setBreadcrumbs'];
@@ -46,15 +52,33 @@ interface GenAiSettingsAppProps {
 
 const TELEMETRY_SOURCE = 'stack_management' as const;
 
+const pageTitle = i18n.translate('xpack.genAiSettings.pageTitle', {
+  defaultMessage: 'GenAI Settings',
+});
+
 const isAIChatExperience = (value: unknown): value is AIChatExperience =>
   typeof value === 'string' &&
   (value === AIChatExperience.Classic || value === AIChatExperience.Agent);
 
-const MODEL_SETTINGS_FEATURE_FLAG_ID = 'searchInferenceEndpoints:modelSettingsEnabled';
+// A default passed to `get` replaces the registered default, which can resolve to Classic.
+const getClientChatExperience = (client: IUiSettingsClient): AIChatExperience => {
+  if (!client.isDeclared(AI_CHAT_EXPERIENCE_TYPE)) {
+    return AIChatExperience.Agent;
+  }
+  return client.get(AI_CHAT_EXPERIENCE_TYPE);
+};
 
 export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrumbs }) => {
   const { services } = useKibana();
-  const { application, http, docLinks, productDocBase, analytics } = services;
+  const {
+    application,
+    http,
+    productDocBase,
+    analytics,
+    genAiSettingsApi,
+    notifications,
+    settings,
+  } = services;
   const {
     showSpacesIntegration,
     isPermissionsBased,
@@ -63,13 +87,16 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
     showChatExperienceSetting,
     showAnonymizationProfilesSection,
   } = useEnabledFeatures();
-  const { euiTheme } = useEuiTheme();
-  const { fields, unsavedChanges, isSaving, cleanUnsavedChanges, saveAll } = useSettingsContext();
-
-  const isModelSettingsPageEnabled = services.settings?.client?.get<boolean>(
-    MODEL_SETTINGS_FEATURE_FLAG_ID,
-    true
-  );
+  const {
+    fields,
+    isLoading,
+    loadError,
+    retry,
+    unsavedChanges,
+    isSaving,
+    cleanUnsavedChanges,
+    saveAll,
+  } = useSettingsContext();
 
   // Determine current chat experience (including unsaved changes)
   const chatExperienceField = fields[AI_CHAT_EXPERIENCE_TYPE];
@@ -77,34 +104,25 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
     unsavedChanges[AI_CHAT_EXPERIENCE_TYPE]?.unsavedValue ??
     chatExperienceField?.savedValue ??
     chatExperienceField?.defaultValue ??
-    AIChatExperience.Classic;
+    getClientChatExperience(settings.client);
   const isAgentExperience = currentChatExperience === AIChatExperience.Agent;
   const hasAgentBuilderPrivileges = application.capabilities.agentBuilder?.manageAgents === true;
 
-  const hasConnectorsAllPrivilege =
-    application.capabilities.actions?.show === true &&
-    application.capabilities.actions?.execute === true &&
-    application.capabilities.actions?.delete === true &&
-    application.capabilities.actions?.save === true;
   const canManageSpaces = application.capabilities.management.kibana.spaces;
-  const connectors = useGenAiConnectors();
-  const hasElasticManagedLlm = (connectors.connectors || []).some(
-    (connector) => connector.isPreconfigured
-  );
 
   useEffect(() => {
     const breadcrumbs = [
       ...(showAiBreadcrumb
         ? [
             {
-              text: i18n.translate('genAiSettings.breadcrumbs.ai', {
+              text: i18n.translate('xpack.genAiSettings.breadcrumbs.ai', {
                 defaultMessage: 'AI',
               }),
             },
           ]
         : []),
       {
-        text: i18n.translate('genAiSettings.breadcrumbs.genAiSettings', {
+        text: i18n.translate('xpack.genAiSettings.breadcrumbs.genAiSettings', {
           defaultMessage: 'GenAI Settings',
         }),
       },
@@ -114,124 +132,21 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
   }, [setBreadcrumbs, showAiBreadcrumb]);
 
   const handleNavigateToSpaces = useCallback(() => {
-    const basePath = http.basePath.get();
-    const { spaceId } = getSpaceIdFromPath(basePath, http.basePath.serverBasePath);
-    const spacesPath = `/kibana/spaces/edit/${spaceId}${isPermissionsBased ? '/roles' : ''}`;
+    const spacesPath = `/kibana/spaces/edit/${http.spaceId}${isPermissionsBased ? '/roles' : ''}`;
 
     application.navigateToApp('management', {
       path: spacesPath,
       openInNewTab: true,
     });
-  }, [application, http.basePath, isPermissionsBased]);
-
-  const connectorDescription = useMemo(() => {
-    if (!hasElasticManagedLlm) {
-      return (
-        <p>
-          <FormattedMessage
-            id="genAiSettings.aiConnectorDescription"
-            defaultMessage={`AI-powered features require a large language model (LLM) connection. You can use Elastic Inference Service models ({atAdditionalCost}) or configure a third-party model.
-              When you set a default AI model, it is pre-selected for all of these features in this space.
-              If you haven't set a default, the most recently used model is selected automatically. {manageConnectors}`}
-            values={{
-              manageConnectors: (
-                <EuiLink
-                  href={application.getUrlForApp('management', {
-                    path: 'modelManagement/model_settings',
-                  })}
-                  target="_blank"
-                >
-                  <FormattedMessage
-                    id="genAiSettings.manage.connectors"
-                    defaultMessage={'Manage models'}
-                  />
-                </EuiLink>
-              ),
-              atAdditionalCost: (
-                <EuiLink
-                  href={docLinks?.links?.observability?.elasticManagedLlmUsageCost}
-                  target="_blank"
-                >
-                  <FormattedMessage
-                    id="genAiSettings.additionalCostLink"
-                    defaultMessage="at additional cost"
-                  />
-                </EuiLink>
-              ),
-            }}
-          />
-        </p>
-      );
-    }
-
-    const showSpacesNote = showSpacesIntegration && canManageSpaces && hasConnectorsAllPrivilege;
-
-    return (
-      <p>
-        <FormattedMessage
-          id="genAiSettings.aiConnectorDescriptionWithLink"
-          defaultMessage={`A large language model (LLM) is required to power the AI Assistant and AI-powered features. By default, Elastic uses its {preconfiguredConnectors} ({link}) when no custom connectors are available. When available, Elastic uses the last used custom connector.${
-            showSpacesNote
-              ? ' Set up your own models or disable the AI Assistant from the {aiFeatureVisibility} setting below.'
-              : ''
-          } {manageConnectors}`}
-          values={{
-            link: (
-              <EuiLink
-                href={docLinks?.links?.observability?.elasticManagedLlmUsageCost}
-                target="_blank"
-              >
-                <FormattedMessage
-                  id="genAiSettings.additionalCostsLink"
-                  defaultMessage="additional costs incur"
-                />
-              </EuiLink>
-            ),
-            manageConnectors: (
-              <EuiLink
-                href={application.getUrlForApp('management', {
-                  path: 'modelManagement/model_settings',
-                })}
-                target="_blank"
-              >
-                <FormattedMessage
-                  id="genAiSettings.manage.connectors"
-                  defaultMessage="Manage models"
-                />
-              </EuiLink>
-            ),
-            preconfiguredConnectors: (
-              <strong>
-                <FormattedMessage
-                  id="genAiSettings.preconfiguredConnectors"
-                  defaultMessage="pre-configured AI connectors"
-                />
-              </strong>
-            ),
-            ...(showSpacesNote && {
-              aiFeatureVisibility: (
-                <strong>
-                  <FormattedMessage
-                    id="genAiSettings.aiFeatureVisibilityText"
-                    defaultMessage="AI feature visibility"
-                  />
-                </strong>
-              ),
-            }),
-          }}
-        />
-      </p>
-    );
-  }, [
-    hasElasticManagedLlm,
-    hasConnectorsAllPrivilege,
-    showSpacesIntegration,
-    canManageSpaces,
-    docLinks,
-    application,
-  ]);
+  }, [application, http.spaceId, isPermissionsBased]);
 
   async function handleSave() {
+    const tokenUsageTrackingTurnedOn =
+      unsavedChanges[GEN_AI_SETTINGS_TOKEN_USAGE_TRACKING]?.unsavedValue === true;
+
+    const tracingSettingChanged =
+      unsavedChanges[AGENT_BUILDER_TRACING_ENABLED_SETTING_ID]?.unsavedValue !== undefined;
+
     const savedChatExperience = isAIChatExperience(chatExperienceField?.savedValue)
       ? chatExperienceField.savedValue
       : undefined;
@@ -243,13 +158,13 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
     )
       ? (unsavedChanges[AI_CHAT_EXPERIENCE_TYPE]?.unsavedValue as AIChatExperience)
       : undefined;
-    const normalizedSavedChatExperience = savedChatExperience ?? AIChatExperience.Classic;
+    const normalizedSavedChatExperience = savedChatExperience ?? AIChatExperience.Agent;
 
     // Telemetry should compare the effective "before" and "after" values.
     // - "before" should include the default if there is no saved value.
     // - "after" should reflect the unsaved change, or fall back to "before" if unchanged.
     const telemetryBeforeChatExperience =
-      savedChatExperience ?? defaultChatExperience ?? AIChatExperience.Classic;
+      savedChatExperience ?? defaultChatExperience ?? AIChatExperience.Agent;
     const telemetryAfterChatExperience = unsavedChatExperience ?? telemetryBeforeChatExperience;
     const shouldTrackOptInConfirmed =
       telemetryBeforeChatExperience !== AIChatExperience.Agent &&
@@ -259,6 +174,44 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
       telemetryAfterChatExperience !== AIChatExperience.Agent;
 
     const needsReload = await saveAll();
+
+    if (tokenUsageTrackingTurnedOn) {
+      try {
+        await genAiSettingsApi('POST /internal/gen_ai_settings/install_token_usage_dashboard', {
+          signal: null,
+        });
+      } catch (error) {
+        notifications.toasts.addDanger({
+          title: i18n.translate('xpack.genAiSettings.tokenUsageTracking.installDashboardError', {
+            defaultMessage: 'Failed to install token usage dashboard',
+          }),
+          text: error?.body?.message ?? error?.message,
+        });
+      }
+    }
+
+    if (tracingSettingChanged) {
+      try {
+        await genAiSettingsApi('POST /internal/gen_ai_settings/agent_builder/tracing_dashboard', {
+          params: {
+            body: {
+              enabled: Boolean(
+                unsavedChanges[AGENT_BUILDER_TRACING_ENABLED_SETTING_ID]?.unsavedValue
+              ),
+            },
+          },
+          signal: null,
+        });
+      } catch (error) {
+        notifications.toasts.addDanger({
+          title: i18n.translate('xpack.genAiSettings.agentBuilderTracing.syncFeaturesError', {
+            defaultMessage: 'Failed to sync Agent Builder tracing features',
+          }),
+          text: error?.body?.message ?? error?.message,
+        });
+      }
+    }
+
     if (shouldTrackOptInConfirmed) {
       analytics?.reportEvent(AGENT_BUILDER_EVENT_TYPES.OptInAction, {
         action: 'confirmed',
@@ -294,63 +247,22 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
   return (
     <>
       <div data-test-subj="genAiSettingsPage">
-        <EuiTitle size="l">
-          <h2 data-test-subj="genAiSettingsTitle">
-            <FormattedMessage id="xpack.genAiSettings.pageTitle" defaultMessage="GenAI Settings" />
-          </h2>
-        </EuiTitle>
+        <AppHeader title={pageTitle} spacing="bleed" />
+        <EuiSpacer size="l" />
 
-        <EuiPageSection
-          paddingSize="none"
-          css={{
-            paddingTop: euiTheme.size.l,
-          }}
-        >
+        <EuiPageSection paddingSize="none">
           <EuiSplitPanel.Outer hasBorder grow={false}>
             <EuiSplitPanel.Inner color="subdued">
               <EuiTitle size="s">
                 <h3 data-test-subj="generalSectionTitle">
-                  <FormattedMessage id="genAiSettings.general.title" defaultMessage="General" />
+                  <FormattedMessage
+                    id="xpack.genAiSettings.general.title"
+                    defaultMessage="General"
+                  />
                 </h3>
               </EuiTitle>
             </EuiSplitPanel.Inner>
             <EuiSplitPanel.Inner>
-              {!isModelSettingsPageEnabled && (
-                <>
-                  <EuiDescribedFormGroup
-                    data-test-subj="connectorsSection"
-                    fullWidth
-                    title={
-                      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-                        <EuiFlexItem grow={false}>
-                          <EuiTitle size="xs">
-                            <h3 data-test-subj="connectorsTitle">
-                              <FormattedMessage
-                                id="genAiSettings.aiConnectorLabel"
-                                defaultMessage="Default AI Connector"
-                              />
-                            </h3>
-                          </EuiTitle>
-                        </EuiFlexItem>
-                        <EuiFlexItem grow={false}>
-                          <AiIcon iconType="sparkles" size="m" aria-hidden={true} />
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    }
-                    description={connectorDescription}
-                  >
-                    <EuiFormRow fullWidth>
-                      <EuiFlexGroup gutterSize="m" responsive={false}>
-                        <EuiFlexItem grow={false}>
-                          <DefaultAIConnector connectors={connectors} />
-                        </EuiFlexItem>
-                      </EuiFlexGroup>
-                    </EuiFormRow>
-                  </EuiDescribedFormGroup>
-                  {showSpacesIntegration && canManageSpaces && <EuiSpacer size="l" />}
-                </>
-              )}
-
               {showSpacesIntegration && canManageSpaces && (
                 <EuiDescribedFormGroup
                   fullWidth
@@ -358,7 +270,7 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                   title={
                     <h3 data-test-subj="aiFeatureVisibilityTitle">
                       <FormattedMessage
-                        id="genAiSettings.aiFeatureVisibilityLabel"
+                        id="xpack.genAiSettings.aiFeatureVisibilityLabel"
                         defaultMessage="AI feature visibility"
                       />
                     </h3>
@@ -367,13 +279,13 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                     <p>
                       {isPermissionsBased ? (
                         <FormattedMessage
-                          id="genAiSettings.solutionViewDescriptionLabel"
+                          id="xpack.genAiSettings.solutionViewDescriptionLabel"
                           defaultMessage="Turn AI-powered features on or off (for custom roles only) on the {permissionsTab} in the {spaces} settings. Create custom roles at {rolesLink}."
                           values={{
                             permissionsTab: (
                               <strong>
                                 <FormattedMessage
-                                  id="genAiSettings.permissionsTab"
+                                  id="xpack.genAiSettings.permissionsTab"
                                   defaultMessage="Permissions tab"
                                 />
                               </strong>
@@ -381,7 +293,7 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                             spaces: (
                               <strong>
                                 <FormattedMessage
-                                  id="genAiSettings.spacesLabel"
+                                  id="xpack.genAiSettings.spacesLabel"
                                   defaultMessage="Spaces"
                                 />
                               </strong>
@@ -393,7 +305,7 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                                 })}
                               >
                                 <FormattedMessage
-                                  id="genAiSettings.rolesLink"
+                                  id="xpack.genAiSettings.rolesLink"
                                   defaultMessage="Stack Management > Roles"
                                 />
                               </EuiLink>
@@ -402,13 +314,13 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                         />
                       ) : (
                         <FormattedMessage
-                          id="genAiSettings.showAIAssistantDescriptionLabel"
+                          id="xpack.genAiSettings.showAIAssistantDescriptionLabel"
                           defaultMessage="You can enable or disable AI-powered features from the {space} settings page."
                           values={{
                             space: (
                               <strong>
                                 <FormattedMessage
-                                  id="genAiSettings.spacesLabel"
+                                  id="xpack.genAiSettings.spaceLabel"
                                   defaultMessage="Space"
                                 />
                               </strong>
@@ -427,6 +339,20 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                   </EuiFormRow>
                 </EuiDescribedFormGroup>
               )}
+              {isLoading && (
+                <EuiFlexGroup justifyContent="center">
+                  <EuiFlexItem grow={false}>
+                    <EuiLoadingSpinner size="xl" data-test-subj="genAiSettingsLoading" />
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              )}
+              {loadError && (
+                <SettingDefinitionsLoadError
+                  error={loadError}
+                  onRetry={retry}
+                  data-test-subj="genAiSettingsLoadError"
+                />
+              )}
               {showChatExperienceSetting && (
                 <EuiFlexItem>
                   <ChatExperience />
@@ -437,10 +363,18 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                   <AIAssistantVisibility />
                 </EuiFlexItem>
               )}
+              <EuiFlexItem>
+                <TokenUsageTracking />
+              </EuiFlexItem>
+              <EuiFlexItem>
+                <InferenceStreaming />
+              </EuiFlexItem>
             </EuiSplitPanel.Inner>
           </EuiSplitPanel.Outer>
 
           <PrePromptWorkflowSection />
+
+          {hasAgentBuilderPrivileges && <AgentBuilderTracingSection />}
 
           {isAgentExperience && (showChatExperienceSetting || hasAgentBuilderPrivileges) && (
             <>
@@ -458,7 +392,7 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
                   <EuiTitle size="s">
                     <h3 data-test-subj="anonymizationSectionTitle">
                       <FormattedMessage
-                        id="genAiSettings.anonymization.sectionTitle"
+                        id="xpack.genAiSettings.anonymization.sectionTitle"
                         defaultMessage="Anonymization"
                       />
                     </h3>
@@ -477,7 +411,7 @@ export const GenAiSettingsApp: React.FC<GenAiSettingsAppProps> = ({ setBreadcrum
           isLoading={isSaving}
           onDiscardChanges={cleanUnsavedChanges}
           onSave={handleSave}
-          saveLabel={i18n.translate('xpack.gen_ai_settings.settings.saveButton', {
+          saveLabel={i18n.translate('xpack.genAiSettings.settings.saveButton', {
             defaultMessage: 'Save changes',
           })}
           unsavedChangesCount={Object.keys(unsavedChanges).length}

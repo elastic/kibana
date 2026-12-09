@@ -1,4 +1,4 @@
-#!/usr/bin/env ts-node
+#!/usr/bin/env node
 /*
  * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
  * or more contributor license agreements. Licensed under the "Elastic License
@@ -8,11 +8,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { basename } from 'node:path';
 import type { BuildkiteTriggerStep } from '#pipeline-utils';
 import { getVersionsFile } from '#pipeline-utils';
 
 const pipelineSets = {
-  'es-forward-9-dot-2': 'kibana-es-forward-compatibility-testing-9-dot-2',
+  'es-forward-9-dot-x': 'kibana-es-forward-compatibility-testing-9-dot-x',
   'artifacts-snapshot': 'kibana-artifacts-snapshot',
   'artifacts-staging': 'kibana-artifacts-staging',
   'artifacts-trigger': 'kibana-artifacts-trigger',
@@ -37,8 +38,8 @@ async function main() {
   }
 
   switch (pipelineSetName) {
-    case 'es-forward-9-dot-2': {
-      pipelineSteps.push(...getESForward9Dot2PipelineTriggers());
+    case 'es-forward-9-dot-x': {
+      pipelineSteps.push(...getESForward9DotXPipelineTriggers());
       break;
     }
     case 'artifacts-snapshot': {
@@ -62,25 +63,25 @@ async function main() {
 }
 
 /**
- * This pipeline is testing the forward compatibility of Kibana with different versions of Elasticsearch for 9.2.
+ * This pipeline is testing the forward compatibility of Kibana with different versions of Elasticsearch.
  * Should be triggered for combinations of (Kibana@8.19 + ES@9.x {current open branches on the same major})
  */
-export function getESForward9Dot2PipelineTriggers(): BuildkiteTriggerStep[] {
+export function getESForward9DotXPipelineTriggers(): BuildkiteTriggerStep[] {
   const versions = getVersionsFile();
   const KIBANA_8_19 = versions.versions.find((v) => v.branch === '8.19');
   if (!KIBANA_8_19) {
-    throw new Error('Update ES forward compatibility 9.2 pipeline to 8.19');
+    throw new Error(
+      '8.19 not found in versions.json - remove the ES forward compatibility pipeline'
+    );
   }
+  // versions.json only contains open branches, all of which are valid ES targets for 8.19
   const targetESVersions = versions.versions.filter(
-    (v) =>
-      // 9.2+, 8.19 => 9.0 is not supported
-      (v.branch.startsWith('9.') && v.branch !== '9.0' && v.branch !== '9.1') ||
-      v.branch.includes('main')
+    (v) => v.branch.startsWith('9.') || v.branch.includes('main')
   );
 
   return targetESVersions.map(({ version }) => {
     return {
-      trigger: pipelineSets['es-forward-9-dot-2'],
+      trigger: pipelineSets['es-forward-9-dot-x'],
       async: true,
       label: `Triggering Kibana ${KIBANA_8_19.version} + ES ${version} forward compatibility`,
       build: {
@@ -89,12 +90,17 @@ export function getESForward9Dot2PipelineTriggers(): BuildkiteTriggerStep[] {
         commit: 'HEAD',
         env: {
           ES_SNAPSHOT_MANIFEST: `https://storage.googleapis.com/kibana-ci-es-snapshots-daily/${version}/manifest-latest-verified.json`,
+          SCOUT_TEST_RUN_SCOPE: getESForwardTestRunScope(version),
           DRY_RUN: process.env.DRY_RUN,
         },
       },
     } as BuildkiteTriggerStep;
   });
 }
+
+/** One test run scope per ES minor, e.g. `es-forward-compatibility-9.7`. */
+export const getESForwardTestRunScope = (esVersion: string): string =>
+  `es-forward-compatibility-${esVersion.split('.').slice(0, 2).join('.')}`;
 
 /**
  * This pipeline creates Kibana artifact snapshots for all open branches.
@@ -175,7 +181,7 @@ export function getArtifactBuildTriggers() {
             DRY_RUN: process.env.DRY_RUN,
           },
         },
-      } as BuildkiteTriggerStep)
+      }) as BuildkiteTriggerStep
   );
 }
 
@@ -183,7 +189,7 @@ function emitPipeline(pipelineSteps: BuildkiteTriggerStep[]) {
   console.log(JSON.stringify(pipelineSteps, null, 2));
 }
 
-if (require.main === module) {
+if (basename(process.argv[1] ?? '') === 'pipeline.ts') {
   main().catch((error) => {
     console.error(error);
     process.exit(1);

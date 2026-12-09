@@ -20,9 +20,12 @@ export interface StartDependencies {
   lens: LensPublicStart;
 }
 
-export class LensConfigBuilderExamplePlugin
-  implements Plugin<void, void, SetupDependencies, StartDependencies>
-{
+export class LensConfigBuilderExamplePlugin implements Plugin<
+  void,
+  void,
+  SetupDependencies,
+  StartDependencies
+> {
   public setup(core: CoreSetup<StartDependencies>, { developerExamples }: SetupDependencies) {
     core.application.register({
       id: 'lens_config_builder_example',
@@ -40,7 +43,6 @@ export class LensConfigBuilderExamplePlugin
           label: 'README',
           href: 'https://github.com/elastic/kibana/tree/main/x-pack/examples/lens_config_builder_example',
           iconType: 'logoGithub',
-          size: 's',
           target: '_blank',
         },
       ],

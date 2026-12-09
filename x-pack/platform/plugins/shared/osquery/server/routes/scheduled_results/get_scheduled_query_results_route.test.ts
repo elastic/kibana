@@ -10,9 +10,14 @@ import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mock
 import type { RequestHandler } from '@kbn/core/server';
 import type { DataRequestHandlerContext } from '@kbn/data-plugin/server';
 import type { IScopedSearchClient } from '@kbn/data-plugin/server';
-import { API_VERSIONS, DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../common/constants';
+import {
+  API_VERSIONS,
+  DEFAULT_MAX_TABLE_QUERY_SIZE,
+  MAX_FILTER_PARAM_LENGTH,
+} from '../../../common/constants';
 import { OsqueryQueries } from '../../../common/search_strategy';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
+import { OSQUERY_SEARCH_STRATEGY } from '../../search_strategy/constants';
 import { getScheduledQueryResultsRoute } from './get_scheduled_query_results_route';
 
 jest.mock('../../utils/get_internal_saved_object_client', () => ({
@@ -26,6 +31,16 @@ const createMockRouter = () => {
 
   return httpService.createRouter();
 };
+
+// `config.validate.request` is typed as a union (`false | VersionedRouteValidation | (() => ...)`)
+// to cover every possible route shape; this route always registers the plain object form.
+interface SchemaValidator {
+  validate: (value: unknown) => unknown;
+}
+
+interface RequestValidationConfig {
+  request: { params: SchemaValidator; query: SchemaValidator };
+}
 
 const createMockContext = (mockSearchFn: jest.Mock) => {
   const mockCoreContext = coreMock.createRequestHandlerContext();
@@ -63,9 +78,70 @@ describe('getScheduledQueryResultsRoute', () => {
     routeHandler = routeVersion.handler;
   };
 
+  const getRequestValidation = (): { params: SchemaValidator; query: SchemaValidator } => {
+    const mockRouter = createMockRouter();
+    getScheduledQueryResultsRoute(mockRouter, mockOsqueryContext);
+
+    const route = mockRouter.versioned.getRoute('get', ROUTE_PATH);
+    const routeVersion = route.versions[API_VERSIONS.public.v1];
+    if (!routeVersion) {
+      throw new Error(`Handler for version [${API_VERSIONS.public.v1}] not found!`);
+    }
+
+    const validateConfig = routeVersion.config.validate as unknown as RequestValidationConfig;
+
+    return validateConfig.request;
+  };
+
+  describe('request validation', () => {
+    it('accepts a scheduleId of exactly 1,024 characters', () => {
+      const { params } = getRequestValidation();
+
+      expect(() =>
+        params.validate({ scheduleId: 'a'.repeat(1024), executionCount: 1 })
+      ).not.toThrow();
+    });
+
+    it('rejects a scheduleId longer than 1,024 characters', () => {
+      const { params } = getRequestValidation();
+
+      expect(() => params.validate({ scheduleId: 'a'.repeat(1025), executionCount: 1 })).toThrow(
+        /maximum length of \[1024\]/
+      );
+    });
+
+    const QUERY_LENGTH_LIMITS = [
+      { field: 'sort', limit: 256 },
+      { field: 'kuery', limit: MAX_FILTER_PARAM_LENGTH },
+      { field: 'esFilters', limit: MAX_FILTER_PARAM_LENGTH },
+      { field: 'startDate', limit: 64 },
+    ] as const;
+
+    it.each(QUERY_LENGTH_LIMITS)(
+      'accepts $field at the maximum length of $limit',
+      ({ field, limit }) => {
+        const { query } = getRequestValidation();
+
+        expect(() => query.validate({ [field]: 'a'.repeat(limit) })).not.toThrow();
+      }
+    );
+
+    it.each(QUERY_LENGTH_LIMITS)(
+      'rejects $field longer than the maximum length of $limit',
+      ({ field, limit }) => {
+        const { query } = getRequestValidation();
+
+        expect(() => query.validate({ [field]: 'a'.repeat(limit + 1) })).toThrow(
+          new RegExp(`maximum length of \\[${limit}\\]`)
+        );
+      }
+    );
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockOsqueryContext = {
+      isCpsActive: jest.fn().mockResolvedValue(false),
       service: {
         getIntegrationNamespaces: jest.fn().mockResolvedValue({}),
       },
@@ -121,7 +197,7 @@ describe('getScheduledQueryResultsRoute', () => {
         executionCount: 7,
         factoryQueryType: OsqueryQueries.results,
       }),
-      expect.objectContaining({ strategy: 'osquerySearchStrategy' })
+      expect.objectContaining({ strategy: OSQUERY_SEARCH_STRATEGY })
     );
 
     expect(mockResponse.ok).toHaveBeenCalledWith({
@@ -263,6 +339,148 @@ describe('getScheduledQueryResultsRoute', () => {
     expect(mockResponse.customError).toHaveBeenCalledWith({
       statusCode: 500,
       body: { message: 'ES unavailable' },
+    });
+  });
+
+  describe('space scoping', () => {
+    const runWithActiveSpace = async (getActiveSpace?: jest.Mock) => {
+      const mockSearchFn = jest
+        .fn()
+        .mockReturnValue(
+          of({ edges: [], rawResponse: { hits: { total: 0 } }, inspect: { dsl: [] } })
+        );
+      mockOsqueryContext = {
+        isCpsActive: jest.fn().mockResolvedValue(false),
+        service: {
+          getIntegrationNamespaces: jest.fn().mockResolvedValue({}),
+          ...(getActiveSpace ? { getActiveSpace } : {}),
+        },
+        logFactory: { get: jest.fn() },
+      } as unknown as OsqueryAppContext;
+
+      registerRoute();
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { scheduleId: 'sched-1', executionCount: 1 },
+        query: {},
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(createMockContext(mockSearchFn) as any, mockRequest, mockResponse);
+
+      return mockSearchFn;
+    };
+
+    it('passes the active named space to the search strategy', async () => {
+      const getActiveSpace = jest.fn().mockResolvedValue({ id: 'my-space' });
+
+      const mockSearchFn = await runWithActiveSpace(getActiveSpace);
+
+      expect(getActiveSpace).toHaveBeenCalled();
+      expect(mockSearchFn).toHaveBeenCalledWith(
+        expect.objectContaining({ spaceId: 'my-space' }),
+        expect.objectContaining({ strategy: OSQUERY_SEARCH_STRATEGY })
+      );
+    });
+
+    it('falls back to the default space when getActiveSpace resolves no space', async () => {
+      const getActiveSpace = jest.fn().mockResolvedValue(undefined);
+
+      const mockSearchFn = await runWithActiveSpace(getActiveSpace);
+
+      expect(mockSearchFn).toHaveBeenCalledWith(
+        expect.objectContaining({ spaceId: 'default' }),
+        expect.any(Object)
+      );
+    });
+
+    it('falls back to the default space when the spaces service is unavailable', async () => {
+      const mockSearchFn = await runWithActiveSpace(undefined);
+
+      expect(mockSearchFn).toHaveBeenCalledWith(
+        expect.objectContaining({ spaceId: 'default' }),
+        expect.any(Object)
+      );
+    });
+
+    it('passes matchMissingSpaceId false when CPS is enabled', async () => {
+      const mockSearchFn = jest
+        .fn()
+        .mockReturnValue(
+          of({ edges: [], rawResponse: { hits: { total: 0 } }, inspect: { dsl: [] } })
+        );
+      const mockCpsSearch = jest.fn().mockReturnValue({ search: mockSearchFn });
+      mockOsqueryContext = {
+        isCpsActive: jest.fn().mockResolvedValue(true),
+        service: {
+          getIntegrationNamespaces: jest.fn().mockResolvedValue({}),
+          getActiveSpace: jest.fn().mockResolvedValue({ id: 'default' }),
+        },
+        logFactory: { get: jest.fn() },
+        getStartServices: jest
+          .fn()
+          .mockResolvedValue([
+            { elasticsearch: { client: { asInternalUser: {} } } },
+            { data: { search: { asScoped: mockCpsSearch } } },
+          ]),
+      } as unknown as OsqueryAppContext;
+
+      registerRoute();
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { scheduleId: 'sched-1', executionCount: 1 },
+        query: {},
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(createMockContext(mockSearchFn) as any, mockRequest, mockResponse);
+
+      expect(mockSearchFn).toHaveBeenCalledWith(
+        expect.objectContaining({ matchMissingSpaceId: false }),
+        expect.objectContaining({ strategy: OSQUERY_SEARCH_STRATEGY })
+      );
+    });
+  });
+
+  describe('when CPS is enabled', () => {
+    it('uses the CPS-scoped search client', async () => {
+      const mockCpsSearchFn = jest
+        .fn()
+        .mockReturnValue(
+          of({ edges: [], rawResponse: { hits: { total: 0 } }, inspect: { dsl: [] } })
+        );
+      const mockCpsSearch = jest.fn().mockReturnValue({ search: mockCpsSearchFn });
+      const contextSearchFn = jest.fn();
+
+      mockOsqueryContext = {
+        isCpsActive: jest.fn().mockResolvedValue(true),
+        service: {
+          getIntegrationNamespaces: jest.fn().mockResolvedValue({}),
+          getActiveSpace: jest.fn().mockResolvedValue({ id: 'default' }),
+        },
+        logFactory: { get: jest.fn() },
+        getStartServices: jest
+          .fn()
+          .mockResolvedValue([
+            { elasticsearch: { client: { asInternalUser: {} } } },
+            { data: { search: { asScoped: mockCpsSearch } } },
+          ]),
+      } as unknown as OsqueryAppContext;
+
+      registerRoute();
+
+      await routeHandler(
+        createMockContext(contextSearchFn) as never,
+        httpServerMock.createKibanaRequest({
+          params: { scheduleId: 'sched-1', executionCount: 1 },
+          query: {},
+        }),
+        httpServerMock.createResponseFactory()
+      );
+
+      expect(mockCpsSearch).toHaveBeenCalledWith(expect.anything(), { projectRouting: 'space' });
+      expect(mockCpsSearchFn).toHaveBeenCalled();
+      expect(contextSearchFn).not.toHaveBeenCalled();
     });
   });
 });

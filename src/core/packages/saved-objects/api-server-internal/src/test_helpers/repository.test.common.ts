@@ -37,6 +37,7 @@ import type {
   SavedObjectsDeleteOptions,
   SavedObjectsFindOptions,
   SavedObjectsUpdateOptions,
+  SavedObjectsUpdateResponse,
 } from '@kbn/core-saved-objects-api-server';
 import {
   encodeHitVersion,
@@ -53,9 +54,9 @@ import {
   type GetFindRedactTypeMapParams,
   type AuthorizationTypeMap,
   SavedObjectsErrorHelpers,
+  isSavedObjectErrorResult,
 } from '@kbn/core-saved-objects-server';
 import type { ISavedObjectTypeRegistryInternal } from '@kbn/core-saved-objects-base-server-internal';
-import { mockGetSearchDsl } from '../lib/repository.test.mock';
 import type { SavedObjectsRepository } from '../lib/repository';
 
 export const DEFAULT_SPACE = 'default';
@@ -508,11 +509,11 @@ export const getMockMgetResponse = (
         ? obj
         : getMockGetResponse(registry, obj, obj.initialNamespaces ?? namespace)
     ),
-  } as estypes.MgetResponse<SavedObjectsRawDocSource>);
+  }) as estypes.MgetResponse<SavedObjectsRawDocSource>;
 
 expect.extend({
   toBeDocumentWithoutError(received, type, id) {
-    if (received.type === type && received.id === id && !received.error) {
+    if (received.type === type && received.id === id && !isSavedObjectErrorResult(received)) {
       return { message: () => `expected type and id not to match without error`, pass: true };
     } else {
       return { message: () => `expected type and id to match without error`, pass: false };
@@ -657,7 +658,8 @@ export const bulkCreateSuccess = async (
   const mockResponse = getMockBulkCreateResponse(objects, options?.namespace, options?.managed);
   client.bulk.mockResponse(mockResponse);
   const result = await repository.bulkCreate(objects, options);
-  return result;
+  // bulkCreateSuccess only produces successful results; narrow for test assertions.
+  return { ...result, saved_objects: result.saved_objects as SavedObject[] };
 };
 
 export const expectCreateResult = (obj: {
@@ -730,7 +732,8 @@ export const bulkUpdateSuccess = async (
   client.bulk.mockResponseOnce(response);
   const result = await repository.bulkUpdate(objects, options);
   expect(client.mget).toHaveBeenCalledTimes(validObjects?.length ? 1 : 0);
-  return result;
+  // bulkUpdateSuccess only produces successful results; narrow for test assertions.
+  return { ...result, saved_objects: result.saved_objects as Array<SavedObjectsUpdateResponse> };
 };
 
 export const expectUpdateResult = ({
@@ -836,7 +839,12 @@ export const findSuccess = async (
   const generatedResults = generateSearchResultsFunc(namespace);
   client.search.mockResponseOnce(generatedResults);
   const result = await repository.find(options);
-  expect(mockGetSearchDsl).toHaveBeenCalledTimes(1);
+  // Read the mock that `lib/repository.test.mock` registers; importing that file here would
+  // register its mocks in every test that uses this helper.
+  const { getSearchDsl } = jest.requireMock<{ getSearchDsl: jest.Mock }>(
+    '../lib/search/search_dsl'
+  );
+  expect(getSearchDsl).toHaveBeenCalledTimes(1);
   expect(client.search).toHaveBeenCalledTimes(1);
   return { result, generatedResults };
 };
@@ -947,7 +955,7 @@ export const getMockEsBulkDeleteResponse = (
         result: 'deleted',
       },
     })),
-  } as estypes.BulkResponse);
+  }) as estypes.BulkResponse;
 
 export const bulkDeleteSuccess = async (
   client: ElasticsearchClientMock,

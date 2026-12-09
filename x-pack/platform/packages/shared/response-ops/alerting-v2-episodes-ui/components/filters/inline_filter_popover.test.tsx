@@ -161,4 +161,26 @@ describe('InlineFilterPopover', () => {
     expect(screen.getByTestId('test-popover-option-option2')).toBeInTheDocument();
     expect(screen.getByTestId('test-popover-option-option3')).toBeInTheDocument();
   });
+
+  it('uses native selection icons instead of a custom checkmark append in multi-select mode', () => {
+    render(<InlineFilterPopover {...defaultProps} selectedValues={['option1']} />);
+    expect(screen.queryByTestId('test-popover-option-option1-check')).not.toBeInTheDocument();
+    expect(screen.getByTestId('test-popover-option-option1')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+  });
+
+  it('renders prepend content for options when provided', () => {
+    const optionsWithPrepend = [
+      {
+        label: 'Option 1',
+        value: 'option1',
+        prepend: <span>custom-prepend-content</span>,
+      },
+      { label: 'Option 2', value: 'option2' },
+    ];
+    render(<InlineFilterPopover {...defaultProps} options={optionsWithPrepend} />);
+    expect(screen.getByText('custom-prepend-content')).toBeInTheDocument();
+  });
 });

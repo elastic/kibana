@@ -110,7 +110,7 @@ const SearchTimelineSuperSelectComponent: React.FC<SearchTimelineSuperSelectProp
               checked: [t.savedObjectId, t.templateTimelineId].includes(timelineId)
                 ? 'on'
                 : undefined,
-            } as EuiSelectableOption)
+            }) as EuiSelectableOption
         ),
     ],
     [hideUntitled, timelineId, timelineType]
@@ -123,6 +123,7 @@ const SearchTimelineSuperSelectComponent: React.FC<SearchTimelineSuperSelectProp
       isOpen={isPopoverOpen}
       closePopover={handleClosePopover}
       className="rightArrowIcon"
+      ownFocus={true}
     >
       <SelectableTimeline
         hideUntitled={hideUntitled}

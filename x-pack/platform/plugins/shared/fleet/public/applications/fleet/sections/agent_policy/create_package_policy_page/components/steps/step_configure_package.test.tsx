@@ -8,16 +8,17 @@
 import React from 'react';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { parse } from 'yaml';
+import { validateAgentConditionExpression } from '@kbn/elastic-agent-condition-language';
 
 import type { TestRenderer } from '../../../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../../../mock';
 import type { NewPackagePolicy, PackageInfo } from '../../../../../types';
-import { ExperimentalFeaturesService } from '../../../../../services';
-import { allowedExperimentalValues } from '../../../../../../../../common/experimental_features';
 
 import { validatePackagePolicy, isInputCompatibleWithVarGroupSelections } from '../../services';
 
 import { StepConfigurePackagePolicy } from './step_configure_package';
+
+const deps = { safeLoadYaml: parse, conditionValidator: validateAgentConditionExpression };
 
 describe('StepConfigurePackage', () => {
   let packageInfo: PackageInfo;
@@ -31,8 +32,8 @@ describe('StepConfigurePackage', () => {
 
   let testRenderer: TestRenderer;
   let renderResult: ReturnType<typeof testRenderer.render>;
-  const render = (isAgentlessSelected = false) => {
-    const validationResults = validatePackagePolicy(packagePolicy, packageInfo, parse);
+  const render = (isAgentlessSelected = false, isInputToggleLocked = false) => {
+    const validationResults = validatePackagePolicy(packagePolicy, packageInfo, deps);
 
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
@@ -42,6 +43,7 @@ describe('StepConfigurePackage', () => {
         validationResults={validationResults}
         submitAttempted={false}
         isAgentlessSelected={isAgentlessSelected}
+        isInputToggleLocked={isInputToggleLocked}
       />
     );
   };
@@ -191,6 +193,31 @@ describe('StepConfigurePackage', () => {
     expect(mockUpdatePackagePolicy.mock.calls[0][0].inputs[0].enabled).toEqual(false);
   });
 
+  it('locks every input and stream switch, and says why, while a stack is being created', async () => {
+    mockUpdatePackagePolicy.mockClear();
+    render(false, true);
+
+    expect(
+      await renderResult.findByText('Inputs are locked while the CloudFormation stack is created')
+    ).toBeInTheDocument();
+    const switches = renderResult.getAllByRole('switch');
+    expect(switches.length).toBeGreaterThan(0);
+    switches.forEach((toggle) => expect(toggle).toBeDisabled());
+    act(() => {
+      fireEvent.click(switches[0]);
+    });
+    expect(mockUpdatePackagePolicy).not.toHaveBeenCalled();
+  });
+
+  it('shows no lock callout when the inputs are not locked', async () => {
+    render();
+
+    await renderResult.findByText('Collect logs from Nginx instances');
+    expect(
+      renderResult.queryByText('Inputs are locked while the CloudFormation stack is created')
+    ).not.toBeInTheDocument();
+  });
+
   it('should render without data streams or vars', async () => {
     packageInfo.data_streams = [];
     packagePolicy.inputs[0].streams = [];
@@ -298,7 +325,7 @@ describe('StepConfigurePackage', () => {
     });
 
     const editPackagePolicy = { ...packagePolicy, supports_agentless: false };
-    const validationResults = validatePackagePolicy(editPackagePolicy, packageInfo, parse);
+    const validationResults = validatePackagePolicy(editPackagePolicy, packageInfo, deps);
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
         packageInfo={packageInfo}
@@ -398,7 +425,7 @@ describe('StepConfigurePackage', () => {
     ];
 
     const editPackagePolicy = { ...packagePolicy, supports_agentless: false };
-    const validationResults = validatePackagePolicy(editPackagePolicy, packageInfo, parse);
+    const validationResults = validatePackagePolicy(editPackagePolicy, packageInfo, deps);
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
         packageInfo={packageInfo}
@@ -565,7 +592,7 @@ describe('StepConfigurePackage with multiple inputs of same type but different i
   });
 
   it('should render both input panels with their respective titles', async () => {
-    const validationResults = validatePackagePolicy(otelPackagePolicy, otelPackageInfo, parse);
+    const validationResults = validatePackagePolicy(otelPackagePolicy, otelPackageInfo, deps);
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
         packageInfo={otelPackageInfo}
@@ -587,7 +614,7 @@ describe('StepConfigurePackage with multiple inputs of same type but different i
   });
 
   it('should render two separate input panels with independent stream toggles, not mixed', async () => {
-    const validationResults = validatePackagePolicy(otelPackagePolicy, otelPackageInfo, parse);
+    const validationResults = validatePackagePolicy(otelPackagePolicy, otelPackageInfo, deps);
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
         packageInfo={otelPackageInfo}
@@ -711,45 +738,11 @@ describe('isSingleInputAndStreams behavior', () => {
     mockUpdatePackagePolicy.mockClear();
   });
 
-  it('should render title without toggle switch when feature flag is on, single policy template, single input, and single stream', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
+  it('should render toggle switch and expand stream settings by default for single policy template, single input, and single stream', async () => {
     const validationResults = validatePackagePolicy(
       singleInputPackagePolicy,
       singleInputPackageInfo,
-      parse
-    );
-    renderResult = testRenderer.render(
-      <StepConfigurePackagePolicy
-        packageInfo={singleInputPackageInfo}
-        packagePolicy={singleInputPackagePolicy}
-        updatePackagePolicy={mockUpdatePackagePolicy}
-        validationResults={validationResults}
-        submitAttempted={false}
-      />
-    );
-
-    await waitFor(() => {
-      expect(renderResult.getByTestId('PackagePolicy.InputStreamConfig.title')).toBeInTheDocument();
-      expect(
-        renderResult.queryByTestId('PackagePolicy.InputStreamConfig.Switch')
-      ).not.toBeInTheDocument();
-    });
-  });
-
-  it('should render toggle switch when feature flag is off', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: false,
-    });
-
-    const validationResults = validatePackagePolicy(
-      singleInputPackagePolicy,
-      singleInputPackageInfo,
-      parse
+      deps
     );
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
@@ -765,15 +758,14 @@ describe('isSingleInputAndStreams behavior', () => {
       expect(
         renderResult.getByTestId('PackagePolicy.InputStreamConfig.Switch')
       ).toBeInTheDocument();
+      expect(renderResult.getByTestId('PackagePolicy.InputConfig.streams')).toBeInTheDocument();
     });
+    expect(
+      renderResult.getByRole('button', { name: 'Change default settings for Collect logs' })
+    ).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('should render toggle switch when there are multiple inputs', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
     const multiInputPackageInfo: PackageInfo = {
       ...singleInputPackageInfo,
       policy_templates: [
@@ -890,7 +882,7 @@ describe('isSingleInputAndStreams behavior', () => {
       ],
     };
 
-    const validationResults = validatePackagePolicy(multiInputPolicy, multiInputPackageInfo, parse);
+    const validationResults = validatePackagePolicy(multiInputPolicy, multiInputPackageInfo, deps);
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
         packageInfo={multiInputPackageInfo}
@@ -908,11 +900,6 @@ describe('isSingleInputAndStreams behavior', () => {
   });
 
   it('should render toggle switch when there are multiple policy templates', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
     const multiTemplatePackageInfo: PackageInfo = {
       ...singleInputPackageInfo,
       policy_templates: [
@@ -1012,7 +999,7 @@ describe('isSingleInputAndStreams behavior', () => {
     const validationResults = validatePackagePolicy(
       multiTemplatePolicy,
       multiTemplatePackageInfo,
-      parse
+      deps
     );
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
@@ -1031,11 +1018,6 @@ describe('isSingleInputAndStreams behavior', () => {
   });
 
   it('should show deprecated policy template callout on edit page', async () => {
-    ExperimentalFeaturesService.init({
-      ...allowedExperimentalValues,
-      enableSimplifiedAgentlessUX: true,
-    });
-
     const deprecatedTemplatePackageInfo: PackageInfo = {
       ...singleInputPackageInfo,
       policy_templates: [
@@ -1061,7 +1043,7 @@ describe('isSingleInputAndStreams behavior', () => {
     const validationResults = validatePackagePolicy(
       singleInputPackagePolicy,
       deprecatedTemplatePackageInfo,
-      parse
+      deps
     );
     renderResult = testRenderer.render(
       <StepConfigurePackagePolicy
@@ -1077,6 +1059,185 @@ describe('isSingleInputAndStreams behavior', () => {
     await waitFor(() => {
       expect(renderResult.getByTestId('deprecatedPolicyTemplateCallout')).toBeInTheDocument();
     });
+  });
+});
+
+describe('condition field behavior', () => {
+  // A dummy second template forces isSinglePolicyTemplate=false
+  const supportsAgentlessPackageInfo: PackageInfo = {
+    name: 'supports_agentless',
+    title: 'Supports Agentless',
+    version: '1.0.0',
+    release: 'ga',
+    description: 'Package supporting both deployment modes',
+    format_version: '',
+    owner: { github: '' },
+    assets: {} as any,
+    policy_templates: [
+      {
+        name: 'supports_agentless',
+        title: 'Supports agentless template',
+        description: 'Template that supports both default and agentless',
+        deployment_modes: {
+          default: { enabled: true },
+          agentless: { enabled: true },
+        },
+        inputs: [
+          {
+            type: 'httpjson',
+            title: 'Collect via HTTP',
+            description: 'Collect data via HTTP JSON',
+          },
+        ],
+        multiple: true,
+      },
+      {
+        name: 'unused',
+        title: 'Unused template',
+        description: 'Never shown',
+        deployment_modes: { default: { enabled: false }, agentless: { enabled: false } },
+        inputs: [],
+        multiple: false,
+      },
+    ],
+    data_streams: [
+      {
+        type: 'logs',
+        dataset: 'supports_agentless.events',
+        title: 'Supports agentless events',
+        release: 'ga',
+        ingest_pipeline: 'default',
+        streams: [
+          {
+            input: 'httpjson',
+            vars: [],
+            template_path: 'stream.yml.hbs',
+            title: 'Events',
+            description: 'Collect events',
+            enabled: true,
+          },
+        ],
+        package: 'supports_agentless',
+        path: 'events',
+      },
+    ],
+    latestVersion: '1.0.0',
+    keepPoliciesUpToDate: false,
+    status: 'not_installed',
+  };
+
+  const supportsAgentlessPolicy: NewPackagePolicy = {
+    name: 'supports-agentless-1',
+    description: '',
+    namespace: 'default',
+    policy_id: '',
+    policy_ids: [''],
+    enabled: true,
+    supports_agentless: true,
+    inputs: [
+      {
+        type: 'httpjson',
+        policy_template: 'supports_agentless',
+        enabled: true,
+        streams: [
+          {
+            enabled: true,
+            data_stream: { type: 'logs', dataset: 'supports_agentless.events' },
+            vars: {},
+          },
+        ],
+      },
+    ],
+  };
+
+  let testRenderer: TestRenderer;
+  let renderResult: ReturnType<typeof testRenderer.render>;
+  const mockUpdatePackagePolicy = jest.fn();
+
+  beforeEach(() => {
+    testRenderer = createFleetTestRendererMock();
+    mockUpdatePackagePolicy.mockClear();
+  });
+
+  const renderSupportsAgentless = (isAgentlessSelected = false) => {
+    const validationResults = validatePackagePolicy(
+      supportsAgentlessPolicy,
+      supportsAgentlessPackageInfo,
+      deps
+    );
+    renderResult = testRenderer.render(
+      <StepConfigurePackagePolicy
+        packageInfo={supportsAgentlessPackageInfo}
+        packagePolicy={supportsAgentlessPolicy}
+        updatePackagePolicy={mockUpdatePackagePolicy}
+        validationResults={validationResults}
+        submitAttempted={false}
+        isAgentlessSelected={isAgentlessSelected}
+      />
+    );
+  };
+
+  it('shows condition field in Advanced options when not agentless', async () => {
+    renderSupportsAgentless(false);
+
+    // Expand the input panel body via the "Change defaults" button
+    await waitFor(() => {
+      expect(renderResult.getByText('Change defaults')).toBeInTheDocument();
+    });
+    fireEvent.click(renderResult.getByText('Change defaults'));
+
+    await waitFor(() => {
+      expect(renderResult.getByText('Advanced options')).toBeInTheDocument();
+    });
+    fireEvent.click(renderResult.getByText('Advanced options'));
+
+    await waitFor(() => {
+      expect(renderResult.getByTestId('packagePolicyInputConditionInput')).toBeInTheDocument();
+    });
+  });
+
+  it('hides condition field when agentless is selected', async () => {
+    renderSupportsAgentless(true);
+
+    await waitFor(() => {
+      expect(renderResult.getByText('Change defaults')).toBeInTheDocument();
+    });
+    fireEvent.click(renderResult.getByText('Change defaults'));
+
+    await waitFor(() => {
+      expect(renderResult.queryByText('Advanced options')).not.toBeInTheDocument();
+    });
+    expect(renderResult.queryByTestId('packagePolicyInputConditionInput')).not.toBeInTheDocument();
+    expect(renderResult.queryByTestId('packagePolicyStreamConditionInput')).not.toBeInTheDocument();
+  });
+
+  it('hides condition field on edit page of an agentless policy', async () => {
+    const validationResults = validatePackagePolicy(
+      supportsAgentlessPolicy,
+      supportsAgentlessPackageInfo,
+      deps
+    );
+    renderResult = testRenderer.render(
+      <StepConfigurePackagePolicy
+        packageInfo={supportsAgentlessPackageInfo}
+        packagePolicy={supportsAgentlessPolicy}
+        updatePackagePolicy={mockUpdatePackagePolicy}
+        validationResults={validationResults}
+        submitAttempted={false}
+        isEditPage={true}
+      />
+    );
+
+    await waitFor(() => {
+      expect(renderResult.getByText('Change defaults')).toBeInTheDocument();
+    });
+    fireEvent.click(renderResult.getByText('Change defaults'));
+
+    await waitFor(() => {
+      expect(renderResult.queryByText('Advanced options')).not.toBeInTheDocument();
+    });
+    expect(renderResult.queryByTestId('packagePolicyInputConditionInput')).not.toBeInTheDocument();
+    expect(renderResult.queryByTestId('packagePolicyStreamConditionInput')).not.toBeInTheDocument();
   });
 });
 

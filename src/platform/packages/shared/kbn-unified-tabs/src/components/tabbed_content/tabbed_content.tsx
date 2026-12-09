@@ -38,17 +38,16 @@ import { getNextTabNumber } from '../../utils/get_next_tab_number';
 import { MAX_ITEMS_COUNT, TAB_SWITCH_DEBOUNCE_MS } from '../../constants';
 import { TabsEventDataKeys } from '../../event_data_keys';
 
-export interface TabbedContentProps
-  extends Pick<
-    TabsBarProps,
-    | 'unsavedItemIds'
-    | 'maxItemsCount'
-    | 'onClearRecentlyClosed'
-    | 'disableCloseButton'
-    | 'disableInlineLabelEditing'
-    | 'disableDragAndDrop'
-    | 'disableTabsBarMenu'
-  > {
+export interface TabbedContentProps extends Pick<
+  TabsBarProps,
+  | 'unsavedItemIds'
+  | 'maxItemsCount'
+  | 'onClearRecentlyClosed'
+  | 'disableCloseButton'
+  | 'disableInlineLabelEditing'
+  | 'disableDragAndDrop'
+  | 'disableTabsBarMenu'
+> {
   items: TabItem[];
   selectedItemId?: string;
   recentlyClosedItems: RecentlyClosedTabItem[];
@@ -56,6 +55,12 @@ export interface TabbedContentProps
   services: TabsServices;
   hideTabsBar?: boolean;
   renderContent?: (selectedItem: TabItem) => React.ReactNode;
+  /**
+   * Optional wrapper for the tabs bar. Receives the tabs bar node
+   * and returns a node to render in its place.
+   * When omitted, the default tabs bar is rendered as-is.
+   */
+  wrapTabsBar?: (tabsBar: React.ReactNode) => React.ReactNode;
   createItem: () => TabItem;
   customNewTabButton?: React.ReactElement;
   onChanged: (state: TabbedContentState) => void;
@@ -67,6 +72,8 @@ export interface TabbedContentProps
   getTopTabMenuItems?: (item: TabItem) => TabMenuItem[];
   /** Optional function to provide additional menu items placed at the end of the menu */
   getAdditionalTabMenuItems?: (item: TabItem) => TabMenuItem[];
+  /** Optional callback invoked when tabs are dropped due to the max tab limit */
+  onTabLimitReached?: (droppedCount: number) => void;
 }
 
 export interface TabbedContentState {
@@ -97,6 +104,7 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
   services,
   hideTabsBar = false,
   renderContent,
+  wrapTabsBar,
   createItem,
   onChanged,
   tabContentIdOverride,
@@ -111,6 +119,7 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
   appendRight,
   getTopTabMenuItems,
   getAdditionalTabMenuItems,
+  onTabLimitReached,
 }) => {
   const { euiTheme } = useEuiTheme();
   const tabsBarApi = useRef<TabsBarApi | null>(null);
@@ -229,6 +238,9 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
           ? Math.max(0, maxItemsCount - prevState.items.length)
           : itemsToRestore.length;
 
+        const droppedCount =
+          itemsToRestore.length - Math.min(itemsToRestore.length, remainingCapacity);
+
         const restoredItems = itemsToRestore.slice(0, remainingCapacity).map((item) => {
           const newItem = createItem();
           return { ...omit(item, 'closedAt'), id: newItem.id, restoredFromId: item.id };
@@ -236,6 +248,10 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
 
         if (restoredItems.length === 0) {
           return prevState;
+        }
+
+        if (droppedCount > 0) {
+          onTabLimitReached?.(droppedCount);
         }
 
         const nextSelectedItem = restoredItems.at(0) ?? prevState.selectedItem;
@@ -257,7 +273,7 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
         };
       });
     },
-    [changeState, createItem, maxItemsCount, onEBTEvent]
+    [changeState, createItem, maxItemsCount, onEBTEvent, onTabLimitReached]
   );
 
   const onClose = useCallback(
@@ -413,7 +429,9 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
   ]);
 
   const tabsBarContainerCss = css`
-    background-color: ${euiTheme.colors.lightestShade};
+    width: 100%;
+    min-width: 0;
+    background-color: ${euiTheme.colors.backgroundBasePlain};
   `;
 
   const tabsBarComponentCss = css`
@@ -481,8 +499,16 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
     </EuiFlexGroup>
   );
 
+  const tabsBarNode = hideTabsBar ? null : tabsBar;
+  const renderedTabsBar = wrapTabsBar ? wrapTabsBar(tabsBarNode) : tabsBarNode;
+
+  // The separating line between tabs and content
+  const tabsBarSeparatorCss = css`
+    border-bottom: ${euiTheme.border.thin};
+  `;
+
   if (!renderContent) {
-    return tabsBar;
+    return <div css={tabsBarSeparatorCss}>{renderedTabsBar}</div>;
   }
 
   return (
@@ -492,7 +518,11 @@ export const TabbedContent: React.FC<TabbedContentProps> = ({
       gutterSize="none"
       className="eui-fullHeight"
     >
-      {!hideTabsBar && <EuiFlexItem grow={false}>{tabsBar}</EuiFlexItem>}
+      {renderedTabsBar && (
+        <EuiFlexItem grow={false} css={tabsBarSeparatorCss}>
+          {renderedTabsBar}
+        </EuiFlexItem>
+      )}
       {selectedItem ? (
         <EuiFlexItem
           data-test-subj="unifiedTabs_selectedTabContent"

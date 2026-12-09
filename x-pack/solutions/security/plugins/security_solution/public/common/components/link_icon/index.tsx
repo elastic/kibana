@@ -30,21 +30,25 @@ export const Link = styled(({ iconSide, children, ...rest }) => (
     vertical-align: top;
     white-space: nowrap;
 
-    ${iconSide === 'left' &&
-    css`
-      .euiIcon {
-        margin-right: ${theme.eui.euiSizeXS};
-      }
-    `}
+    ${
+      iconSide === 'left' &&
+      css`
+        .euiIcon {
+          margin-right: ${theme.eui.euiSizeXS};
+        }
+      `
+    }
 
-    ${iconSide === 'right' &&
-    css`
-      flex-direction: row-reverse;
+    ${
+      iconSide === 'right' &&
+      css`
+        flex-direction: row-reverse;
 
-      .euiIcon {
-        margin-left: ${theme.eui.euiSizeXS};
-      }
-    `}
+        .euiIcon {
+          margin-left: ${theme.eui.euiSizeXS};
+        }
+      `
+    }
   `}
 `;
 Link.displayName = 'Link';
@@ -99,7 +103,7 @@ export const LinkIcon = React.memo<LinkIconProps>(
         onClick={onClick}
         aria-label={aria}
       >
-        <EuiIcon size={iconSize} type={iconType} />
+        <EuiIcon size={iconSize} type={iconType} aria-hidden={true} />
         <span className="siemLinkIcon__label">{children}</span>
       </Link>
     );

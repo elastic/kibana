@@ -12,10 +12,11 @@ import { EuiAvatar, useEuiTheme } from '@elastic/eui';
 import type { FunctionComponent } from 'react';
 import React from 'react';
 
+import type { UserProfile, UserProfileUserInfo } from '@kbn/core-user-profile-common';
+
 import type { UserProfileAvatarData } from './types';
-import type { UserProfile, UserProfileUserInfo } from './user_profile';
+import { getUserAvatarColor } from './user_avatar_color';
 import {
-  getUserAvatarColor,
   getUserAvatarInitials,
   getUserDisplayLabel,
   USER_AVATAR_MAX_INITIALS,
@@ -29,19 +30,18 @@ export type UserProfileWithAvatar = UserProfile<{ avatar?: UserProfileAvatarData
 /**
  * Props of {@link UserAvatar} component
  */
-export interface UserAvatarProps
-  extends Omit<
-    EuiAvatarProps,
-    | 'initials'
-    | 'initialsLength'
-    | 'imageUrl'
-    | 'iconType'
-    | 'iconSize'
-    | 'iconColor'
-    | 'name'
-    | 'color'
-    | 'type'
-  > {
+export interface UserAvatarProps extends Omit<
+  EuiAvatarProps,
+  | 'initials'
+  | 'initialsLength'
+  | 'imageUrl'
+  | 'iconType'
+  | 'iconSize'
+  | 'iconColor'
+  | 'name'
+  | 'color'
+  | 'type'
+> {
   /**
    * User to be rendered
    */

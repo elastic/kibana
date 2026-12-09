@@ -41,7 +41,7 @@ export async function getActionErrorLog(
   { id, dateStart, dateEnd, filter, page, perPage, sort }: GetActionErrorLogByIdParams
 ): Promise<IExecutionErrorsResult> {
   context.logger.debug(`getActionErrorLog(): getting action error logs for rule ${id}`);
-  const rule = (await getRule(context, { id, includeLegacyId: true })) as SanitizedRuleWithLegacyId;
+  const rule = (await getRule(context, { id })) as SanitizedRuleWithLegacyId;
 
   try {
     await context.authorization.ensureAuthorized({
@@ -116,6 +116,8 @@ export async function getActionErrorLogWithAuth(
           ruleTypeId: 'kibana.alert.rule.rule_type_id',
           consumer: 'kibana.alert.rule.consumer',
         },
+        // Check privileges in the space we read from, not only the current one
+        namespaces: namespace ? [namespace] : undefined,
       },
     });
   } catch (error) {

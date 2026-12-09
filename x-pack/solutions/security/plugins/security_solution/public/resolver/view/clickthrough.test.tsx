@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ReactWrapper } from 'enzyme';
+import { fireEvent } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { noAncestorsTwoChildenInIndexCalledAwesomeIndex } from '../data_access_layer/mocks/no_ancestors_two_children_in_index_called_awesome_index';
 import { noAncestorsTwoChildren } from '../data_access_layer/mocks/no_ancestors_two_children';
@@ -26,7 +26,7 @@ let entityIDs: { origin: string; firstChild: string; secondChild: string };
 const resolverComponentInstanceID = 'resolverComponentInstanceID';
 
 describe("Resolver, when rendered with the `indices` prop set to `[]` and the `databaseDocumentID` prop set to `_id`, and when the document is found in an index called 'awesome_index'", () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     // create a mock data access layer
     const { metadata: dataAccessLayerMetadata, dataAccessLayer } =
       noAncestorsTwoChildenInIndexCalledAwesomeIndex();
@@ -49,6 +49,10 @@ describe("Resolver, when rendered with the `indices` prop set to `[]` and the `d
     });
   });
 
+  afterEach(() => {
+    simulator.unmount();
+  });
+
   it('should render no processes', async () => {
     await expect(
       simulator.map(() => ({
@@ -60,10 +64,10 @@ describe("Resolver, when rendered with the `indices` prop set to `[]` and the `d
   });
 
   describe("when rerendered with the `indices` prop set to `['awesome_index'`]", () => {
-    beforeEach(async () => {
+    beforeEach(() => {
       simulator.indices = ['awesome_index'];
     });
-    // Combining assertions here for performance. Unfortunately, Enzyme + jsdom + React is slow.
+    // Combining assertions here for performance. Unfortunately, jsdom + React is slow.
     it(`should have 3 nodes, with the entityID's 'origin', 'firstChild', and 'secondChild'. 'origin' should be selected when the simulator has the right indices`, async () => {
       await expect(
         simulator.map(() => ({
@@ -78,12 +82,12 @@ describe("Resolver, when rendered with the `indices` prop set to `[]` and the `d
         unselectedSecondChildCount: 1,
         nodePrimaryButtonCount: 3,
       });
-    });
+    }, 30000);
   });
 });
 
 describe('Resolver, when analyzing a tree that has no ancestors and 2 children', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     // create a mock data access layer
     const { metadata: dataAccessLayerMetadata, dataAccessLayer } = noAncestorsTwoChildren();
 
@@ -105,6 +109,10 @@ describe('Resolver, when analyzing a tree that has no ancestors and 2 children',
     });
   });
 
+  afterEach(() => {
+    simulator.unmount();
+  });
+
   describe('when it has loaded', () => {
     beforeEach(async () => {
       await expect(
@@ -113,21 +121,29 @@ describe('Resolver, when analyzing a tree that has no ancestors and 2 children',
          * If you do them concurrently with each other, you'll have incorrect results.
          *
          * For example, there might be no loading element at one point, and 1 graph element at one point, but never a single time when there is both 1 graph element and 0 loading elements.
+         *
+         * nodeListLinkCount is included here so that the node list panel is also confirmed
+         * ready before any `it` in this describe runs. The node list may render one React
+         * cycle after the graph (e.g. when EUI's AutoSizer provides its size), so verifying
+         * it here ensures the "should show links to the 3 nodes in the node list" test
+         * sees up-to-date DOM in its synchronous assertion.
          */
         simulator.map(() => ({
           graphElements: simulator.testSubject('resolver:graph').length,
           graphLoadingElements: simulator.testSubject('resolver:graph:loading').length,
           graphErrorElements: simulator.testSubject('resolver:graph:error').length,
+          nodeListLinkCount: simulator.testSubject('resolver:node-list:node-link:title').length,
         }))
       ).toYieldEqualTo({
         // it should have 1 graph element, an no error or loading elements.
         graphElements: 1,
         graphLoadingElements: 0,
         graphErrorElements: 0,
+        nodeListLinkCount: 3,
       });
-    });
+    }, 30000);
 
-    // Combining assertions here for performance. Unfortunately, Enzyme + jsdom + React is slow.
+    // Combining assertions here for performance. Unfortunately, jsdom + React is slow.
     it(`should have 3 nodes, with the entityID's 'origin', 'firstChild', and 'secondChild'. 'origin' should be selected.`, async () => {
       await expect(
         simulator.map(() => ({
@@ -142,7 +158,7 @@ describe('Resolver, when analyzing a tree that has no ancestors and 2 children',
         unselectedSecondChildCount: 1,
         nodePrimaryButtonCount: 3,
       });
-    });
+    }, 30000);
 
     it('should render 3 elements with "treeitem" roles, each owned by an element with a "tree" role', async () => {
       await expect(
@@ -168,16 +184,18 @@ describe('Resolver, when analyzing a tree that has no ancestors and 2 children',
             // There should be only one tree.
             treeCount: tree.length,
             // The tree should have 3 nodes in it.
-            nodesOwnedByTrees: tree.find(Simulator.nodeElementSelector()).length,
+            nodesOwnedByTrees: tree.flatMap((element) =>
+              Array.from(element.querySelectorAll(Simulator.nodeElementSelector()))
+            ).length,
           };
         })
       ).toYieldEqualTo({ treeCount: 1, nodesOwnedByTrees: 3 });
-    });
+    }, 30000);
 
-    it(`should show links to the 3 nodes in the node list.`, async () => {
-      await expect(
-        simulator.map(() => simulator.testSubject('resolver:node-list:node-link:title').length)
-      ).toYieldEqualTo(3);
+    it(`should show links to the 3 nodes in the node list.`, () => {
+      // The beforeEach already confirmed nodeListLinkCount === 3 and rendered the DOM,
+      // so a direct synchronous assertion is sufficient and avoids any async timeout risk.
+      expect(simulator.testSubject('resolver:node-list:node-link:title').length).toBe(3);
     });
 
     describe("when the second child node's first button has been clicked", () => {
@@ -187,9 +205,9 @@ describe('Resolver, when analyzing a tree that has no ancestors and 2 children',
         );
         // Click the second child node's primary button
         if (button) {
-          button.simulate('click', { button: 0 });
+          fireEvent.click(button[0], { button: 0 });
         }
-      });
+      }, 30000);
       it('should render the second child node as selected, and the origin as not selected, and the query string should indicate that the second child is selected', async () => {
         await expect(
           simulator.map(() => ({
@@ -212,7 +230,7 @@ describe('Resolver, when analyzing a tree that has no ancestors and 2 children',
           // The origin child is rendered and doesn't have `[aria-selected]`
           unselectedOriginNodeCount: 1,
         });
-      });
+      }, 30000);
     });
   });
 });
@@ -223,9 +241,9 @@ describe.skip('Resolver, when using a generated tree with 20 generations, 4 chil
     // If the camera has not moved it will return a node with ID 2kt059pl3i, this is the first node with the state
     // loading that is outside of the initial loaded view
     const getLoadingNodeInList = async () => {
-      return (await graphSimulator.resolve('resolver:node-list:node-link'))
-        ?.findWhere((wrapper) => wrapper.text().toLowerCase().includes('loading'))
-        ?.first();
+      return (await graphSimulator.resolve('resolver:node-list:node-link'))?.find((element) =>
+        element.textContent?.toLowerCase().includes('loading')
+      );
     };
 
     const loadingNode = await getLoadingNodeInList();
@@ -233,16 +251,20 @@ describe.skip('Resolver, when using a generated tree with 20 generations, 4 chil
     if (!loadingNode) {
       throw new Error("Unable to find a node without it's node data");
     }
-    loadingNode.simulate('click', { button: 0 });
+    fireEvent.click(loadingNode, { button: 0 });
     // the time here is equivalent to the animation duration in the camera reducer
     graphSimulator.runAnimationFramesTimeFromNow(1000);
-    return loadingNode.prop('data-test-node-id');
+    const nodeId = loadingNode.getAttribute('data-test-node-id');
+    if (nodeId === null) {
+      throw new Error('The loading node has no data-test-node-id attribute');
+    }
+    return nodeId;
   };
 
   const identifiedLoadingNodeInGraph: (
     graphSimulator: Simulator,
     nodeIDToFind: string
-  ) => Promise<ReactWrapper | undefined> = async (
+  ) => Promise<HTMLElement[] | undefined> = async (
     graphSimulator: Simulator,
     nodeIDToFind: string
   ) => graphSimulator.resolveWrapper(() => graphSimulator.selectedProcessNode(nodeIDToFind));
@@ -251,10 +273,9 @@ describe.skip('Resolver, when using a generated tree with 20 generations, 4 chil
     graphSimulator: Simulator,
     nodeIDToFind: string
   ) => Promise<string | undefined> = async (graphSimulator: Simulator, nodeIDToFind: string) =>
-    (await graphSimulator.resolveWrapper(() => graphSimulator.selectedProcessNode(nodeIDToFind)))
-      ?.find('[data-test-subj="resolver:node:description"]')
-      .first()
-      .text();
+    (
+      await graphSimulator.resolveWrapper(() => graphSimulator.selectedProcessNode(nodeIDToFind))
+    )?.[0]?.querySelector('[data-test-subj="resolver:node:description"]')?.textContent ?? undefined;
 
   let generatorDAL: DataAccessLayer;
 
@@ -340,7 +361,7 @@ describe.skip('Resolver, when using a generated tree with 20 generations, 4 chil
         );
         // Click the primary button to reload the node's data
         if (firstLoadingNodeInListButton) {
-          firstLoadingNodeInListButton.simulate('click', { button: 0 });
+          fireEvent.click(firstLoadingNodeInListButton[0], { button: 0 });
         }
       });
 
@@ -394,7 +415,7 @@ describe.skip('Resolver, when using a generated tree with 20 generations, 4 chil
 
         // navigate back to the node list in the panel
         if (breadcrumbs) {
-          breadcrumbs.simulate('click', { button: 0 });
+          fireEvent.click(breadcrumbs[0], { button: 0 });
         }
       });
 
@@ -403,18 +424,18 @@ describe.skip('Resolver, when using a generated tree with 20 generations, 4 chil
           // grab the node in the list that has the ID that we're looking for
           return (
             (await simulator.resolve('resolver:node-list:node-link'))
-              ?.findWhere((wrapper) => wrapper.prop('data-test-node-id') === foundLoadingNodeInList)
-              ?.first()
+              ?.find(
+                (element) => element.getAttribute('data-test-node-id') === foundLoadingNodeInList
+              )
               // grab the description tag so we can determine the state of the process
-              .find('desc')
-              .first()
+              ?.querySelector('desc')
           );
         };
 
         // check that the panel displays the node as terminated as well
         await expect(
           simulator.map(async () => ({
-            nodeState: (await getNodeInPanelList())?.text(),
+            nodeState: (await getNodeInPanelList())?.textContent,
           }))
         ).toYieldEqualTo({
           nodeState: 'Terminated Process',
@@ -425,7 +446,7 @@ describe.skip('Resolver, when using a generated tree with 20 generations, 4 chil
 });
 
 describe('Resolver, when analyzing a tree that has 2 related registry and 1 related event of all other categories for the origin node', () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     // create a mock data access layer with related events
     const { metadata: dataAccessLayerMetadata, dataAccessLayer } =
       noAncestorsTwoChildrenWithRelatedEventsOnOrigin();
@@ -446,6 +467,10 @@ describe('Resolver, when analyzing a tree that has 2 related registry and 1 rela
       shouldUpdate: false,
       filters: {},
     });
+  });
+
+  afterEach(() => {
+    simulator.unmount();
   });
 
   // FLAKY: https://github.com/elastic/kibana/issues/170118
@@ -498,7 +523,7 @@ describe('Resolver, when analyzing a tree that has 2 related registry and 1 rela
     it('should show exactly one option with the correct count', async () => {
       await expect(
         simulator.map(() =>
-          simulator.testSubject('resolver:map:node-submenu-item').map((node) => node.text())
+          simulator.testSubject('resolver:map:node-submenu-item').map((node) => node.textContent)
         )
       ).toYieldEqualTo([
         '1 authentication',
@@ -532,7 +557,7 @@ function pxNum(px: string): number {
  */
 function computedNodeBoundaries(entityID: string): AABB {
   const { left, top, width, height } = getComputedStyle(
-    simulator.processNodeElements({ entityID }).getDOMNode()
+    simulator.processNodeElements({ entityID })[0]
   );
   return {
     minimum: [pxNum(left), pxNum(top)],
@@ -545,7 +570,7 @@ function computedNodeBoundaries(entityID: string): AABB {
  */
 function computedEdgeStartingCoordinates(): Vector2[] {
   return simulator.testSubject('resolver:graph:edgeline').map((edge) => {
-    const { left, top } = getComputedStyle(edge.getDOMNode());
+    const { left, top } = getComputedStyle(edge);
     return [pxNum(left), pxNum(top)];
   });
 }
@@ -555,7 +580,7 @@ function computedEdgeStartingCoordinates(): Vector2[] {
  */
 function computedEdgeTerminalCoordinates(): Vector2[] {
   return simulator.testSubject('resolver:graph:edgeline').map((edge) => {
-    const { left, top, width, transform } = getComputedStyle(edge.getDOMNode());
+    const { left, top, width, transform } = getComputedStyle(edge);
     /**
      * Without the transform in the rotation, edgelines lay flat across the x-axis.
      * Plotting the x/y of the line's terminal point here takes the rotation into account.

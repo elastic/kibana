@@ -18,6 +18,7 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/triggers_actions_ui
 dependsOn:
   - '@kbn/core'
+  - '@kbn/human-readable-id'
   - '@kbn/alerting-plugin'
   - '@kbn/features-plugin'
   - '@kbn/rule-registry-plugin'
@@ -26,7 +27,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/charts-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/management-plugin'
   - '@kbn/spaces-plugin'
   - '@kbn/unified-search-plugin'
@@ -55,7 +55,6 @@ dependsOn:
   - '@kbn/core-ui-settings-common'
   - '@kbn/licensing-plugin'
   - '@kbn/expressions-plugin'
-  - '@kbn/core-saved-objects-api-server'
   - '@kbn/serverless'
   - '@kbn/field-formats-plugin'
   - '@kbn/triggers-actions-ui-types'
@@ -77,6 +76,7 @@ dependsOn:
   - '@kbn/charts-theme'
   - '@kbn/rrule'
   - '@kbn/core-notifications-browser-mocks'
+  - '@kbn/core-spaces-common'
   - '@kbn/response-ops-rule-params'
   - '@kbn/response-ops-rules-apis'
   - '@kbn/fields-metadata-plugin'
@@ -104,12 +104,22 @@ dependsOn:
   - '@kbn/security-plugin'
   - '@kbn/std'
   - '@kbn/lens-common'
+  - '@kbn/inspector-plugin'
+  - '@kbn/connector-specs'
+  - '@kbn/app-header'
+  - '@kbn/core-chrome-app-menu-components'
+  - '@kbn/ui-callout'
+  - '@kbn/alerting-v2-utils'
+  - '@kbn/user-profile-components'
+  - '@kbn/alerting-v2-constants'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - .storybook/**/*
@@ -118,6 +128,4 @@ fileGroups:
     - common/**/*
     - config.ts
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

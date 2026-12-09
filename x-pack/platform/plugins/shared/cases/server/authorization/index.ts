@@ -11,6 +11,8 @@ import type { ArrayElement } from '@kbn/utility-types';
 import {
   CASE_COMMENT_SAVED_OBJECT,
   CASE_CONFIGURE_SAVED_OBJECT,
+  CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -69,6 +71,15 @@ const DELETE_COMMENT_OPERATION: CasesSupportedOperations = 'deleteComment';
 const ACCESS_COMMENT_OPERATION: CasesSupportedOperations = 'getComment';
 const ACCESS_CASE_OPERATION: CasesSupportedOperations = 'getCase';
 const ACCESS_USER_ACTION_OPERATION: CasesSupportedOperations = 'getUserActions';
+/**
+ * Reading templates is granted by either the standard per-owner cases read/all privilege or the
+ * manageTemplates sub-privilege (users need to be able to see templates in order to manage them),
+ * matching the "must have read privileges for the Cases feature" contract documented on the public
+ * template routes. See `manageTemplatesReadOperations` in
+ * x-pack/platform/packages/private/security/authorization_core/src/privileges/feature_privilege_builder/cases.ts
+ */
+const ACCESS_TEMPLATE_OPERATION: CasesSupportedOperations = 'getTemplate';
+const FIND_TEMPLATES_OPERATION: CasesSupportedOperations = 'findTemplates';
 
 /**
  * Database constant for ECS category for use for audit logging.
@@ -126,6 +137,14 @@ const CaseOperations = {
     verbs: accessVerbs,
     docType: 'cases',
     savedObjectType: CASE_COMMENT_SAVED_OBJECT,
+  },
+  [ReadOperations.GetCaseIDsByAttachmentIDs]: {
+    ecsType: EVENT_TYPES.access,
+    name: ACCESS_CASE_OPERATION,
+    action: 'case_ids_by_attachment_ids_get',
+    verbs: accessVerbs,
+    docType: 'cases',
+    savedObjectType: CASE_SAVED_OBJECT,
   },
   [ReadOperations.GetCaseMetrics]: {
     ecsType: EVENT_TYPES.access,
@@ -207,6 +226,22 @@ const TemplateOperations = {
     name: WriteOperations.ManageTemplate as const,
     action: 'case_template_manage',
     verbs: updateVerbs,
+    docType: 'case templates',
+    savedObjectType: CASE_TEMPLATE_SAVED_OBJECT,
+  },
+  [ReadOperations.GetTemplate]: {
+    ecsType: EVENT_TYPES.access,
+    name: ACCESS_TEMPLATE_OPERATION,
+    action: 'case_template_get',
+    verbs: accessVerbs,
+    docType: 'case templates',
+    savedObjectType: CASE_TEMPLATE_SAVED_OBJECT,
+  },
+  [ReadOperations.FindTemplates]: {
+    ecsType: EVENT_TYPES.access,
+    name: FIND_TEMPLATES_OPERATION,
+    action: 'case_template_find',
+    verbs: accessVerbs,
     docType: 'case templates',
     savedObjectType: CASE_TEMPLATE_SAVED_OBJECT,
   },
@@ -378,6 +413,14 @@ export const Operations: Record<ReadOperations | WriteOperations, OperationDetai
     docType: 'user actions',
     savedObjectType: CASE_USER_ACTION_SAVED_OBJECT,
   },
+  [ReadOperations.FindObservables]: {
+    ecsType: EVENT_TYPES.access,
+    name: ACCESS_CASE_OPERATION,
+    action: 'case_observables_find',
+    verbs: accessVerbs,
+    docType: 'observables',
+    savedObjectType: CASE_OBSERVABLE_SAVED_OBJECT,
+  },
   [ReadOperations.GetConnectors]: {
     ecsType: EVENT_TYPES.access,
     name: ACCESS_USER_ACTION_OPERATION,
@@ -409,5 +452,13 @@ export const Operations: Record<ReadOperations | WriteOperations, OperationDetai
     verbs: accessVerbs,
     docType: 'cases',
     savedObjectType: CASE_SAVED_OBJECT,
+  },
+  [ReadOperations.GetFieldDefinitions]: {
+    ecsType: EVENT_TYPES.access,
+    name: ReadOperations.GetFieldDefinitions as const,
+    action: 'case_field_definitions_get',
+    verbs: accessVerbs,
+    docType: 'case field definitions',
+    savedObjectType: CASE_FIELD_DEFINITION_SAVED_OBJECT,
   },
 };

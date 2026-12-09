@@ -7,20 +7,44 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { EuiThemeProvider } from '@elastic/eui';
+import { ControlValuesSource, DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
-import { render as rtlRender, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { DEFAULT_DSL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
-import React from 'react';
+import { waitFor } from '@testing-library/react';
+
 import { coreServices, dataViewsService } from '../../../services/kibana_services';
 import { getMockedFinalizeApi } from '../../mocks/control_mocks';
 import { getOptionsListControlFactory } from './get_options_list_control_factory';
+import type { DataControlState, OptionsListDSLControlState } from '@kbn/controls-schemas';
+import { optionsListDSLControlSchema } from '@kbn/controls-schemas';
+import { firstValueFrom, of } from 'rxjs';
+import { EsqlSource } from '@kbn/data-source';
+import type { FilterableSource } from '@kbn/data-source';
+import type { OptionsListControlApi } from './types';
 
-const render = (ui: React.ReactElement) => {
-  return rtlRender(ui, { wrapper: EuiThemeProvider });
+interface EditorParams {
+  initialState: Partial<DataControlState>;
+  onUpdate: (state: Partial<DataControlState>) => void;
+}
+const mockOpenDataControlEditor = jest.fn<void, [EditorParams]>();
+jest.mock('../open_data_control_editor', () => ({
+  openDataControlEditor: (params: EditorParams) => mockOpenDataControlEditor(params),
+}));
+const getEditorParams = (): EditorParams => {
+  const params = mockOpenDataControlEditor.mock.lastCall?.[0];
+  if (!params) throw new Error('The editor was not opened');
+  return params;
 };
+
+const mockGetESQLSingleColumnValues = jest.fn();
+jest.mock('../../../../common/options_list/get_esql_single_column_values', () => {
+  const fn = (...args: unknown[]) => mockGetESQLSingleColumnValues(...args);
+  fn.isSuccess = (result: unknown) => !!result && 'column' in (result as Record<string, unknown>);
+  fn.isMultiColumnError = () => false;
+  fn.hasNoResults = () => false;
+  fn.isNumericResult = () => false;
+  return { getESQLSingleColumnValues: fn };
+});
 
 describe('Options List Control Api', () => {
   const uuid = 'myControl1';
@@ -50,9 +74,7 @@ describe('Options List Control Api', () => {
     });
     stubDataView.getFormatterForField = jest.fn().mockImplementation(() => {
       return {
-        getConverterFor: () => {
-          return (value: string) => `${value}:formatted`;
-        },
+        convertToText: (value: string) => `${value}:formatted`,
         toJSON: (value: any) => JSON.stringify(value),
       };
     });
@@ -80,7 +102,7 @@ describe('Options List Control Api', () => {
             ...DEFAULT_DSL_OPTIONS_LIST_STATE,
             data_view_id: 'myDataViewId',
             field_name: 'myFieldName',
-          },
+          } as OptionsListDSLControlState,
           finalizeApi,
           uuid,
           parentApi: {},
@@ -105,7 +127,7 @@ describe('Options List Control Api', () => {
             data_view_id: 'myDataViewId',
             field_name: 'myFieldName',
             selected_options: ['cool', 'test'],
-          },
+          } as OptionsListDSLControlState,
           finalizeApi,
           uuid,
           parentApi: {},
@@ -137,7 +159,7 @@ describe('Options List Control Api', () => {
           ...DEFAULT_DSL_OPTIONS_LIST_STATE,
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
-        },
+        } as OptionsListDSLControlState,
         finalizeApi,
         uuid,
         parentApi: {},
@@ -153,7 +175,7 @@ describe('Options List Control Api', () => {
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
           selected_options: ['cool', 'test'],
-        },
+        } as OptionsListDSLControlState,
         finalizeApi,
         uuid,
         parentApi: {},
@@ -196,7 +218,7 @@ describe('Options List Control Api', () => {
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
           exists_selected: true,
-        },
+        } as OptionsListDSLControlState,
         finalizeApi,
         uuid,
         parentApi: {},
@@ -226,7 +248,7 @@ describe('Options List Control Api', () => {
           field_name: 'myFieldName',
           exists_selected: true,
           exclude: true,
-        },
+        } as OptionsListDSLControlState,
         finalizeApi,
         uuid,
         parentApi: {},
@@ -247,219 +269,348 @@ describe('Options List Control Api', () => {
         },
       ]);
     });
+
+    test('should set appliedFilters$ when option is selected', async () => {
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+        } as OptionsListDSLControlState,
+        finalizeApi,
+        uuid,
+        parentApi: {},
+      });
+      api.setSelectedOptions(['woof']);
+      await waitFor(() => {
+        expect(api.appliedFilters$.value).toEqual([
+          {
+            meta: { controlledBy: uuid, index: 'myDataViewId', key: 'myFieldName' },
+            query: {
+              match_phrase: {
+                myFieldName: 'woof',
+              },
+            },
+          },
+        ]);
+      });
+    });
   });
 
-  // FLAKY: https://github.com/elastic/kibana/issues/253466
-  describe.skip('make selection', () => {
+  describe('required selections', () => {
+    let fetchSpy: jest.SpyInstance;
+
     beforeAll(() => {
       dataViewsService.get = jest.fn().mockImplementation(getDataView);
-      coreServices.http.fetch = jest.fn().mockResolvedValue({
-        suggestions: [
-          { value: 'woof', docCount: 10 },
-          { value: 'bark', docCount: 15 },
-          { value: 'meow', docCount: 12 },
-          { value: '', docCount: 20 },
-        ],
+    });
+
+    beforeEach(() => {
+      // a failed suggestions request is a blocking error, so make sure requests succeed
+      fetchSpy = jest.spyOn(coreServices.http, 'fetch').mockResolvedValue({
+        suggestions: [],
+        totalCardinality: 0,
       });
     });
 
-    test('renders a "(blank)" option', async () => {
-      const { Component } = await factory.buildEmbeddable({
+    afterEach(() => {
+      fetchSpy.mockRestore();
+    });
+
+    const buildWithState = (state: Partial<OptionsListDSLControlState>) =>
+      factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),
         initialState: {
           ...DEFAULT_DSL_OPTIONS_LIST_STATE,
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
-          exists_selected: true,
-        },
+          ...state,
+        } as OptionsListDSLControlState,
         finalizeApi,
         uuid,
         parentApi: {},
       });
 
-      const control = render(<Component />);
-      await userEvent.click(control.getByTestId(`optionsList-control-${uuid}`));
-      await waitFor(() => {
-        expect(control.getAllByRole('option').length).toBe(5);
-      });
-      const option = control.getByTestId('optionsList-control-selection-');
-      await userEvent.click(option);
-      await waitFor(async () => {
-        expect(option).toBeChecked();
-      });
-
-      await userEvent.click(option);
-      await waitFor(async () => {
-        expect(option).not.toBeChecked();
-      });
+    test.each([
+      ['required with no selection', { required: true }, true],
+      ['required with selected options', { required: true, selected_options: ['a'] }, false],
+      ['required with exists selected', { required: true, exists_selected: true }, false],
+      ['not required with no selection', { required: false }, false],
+    ])('Factory - isAwaitingFilters is correct for %s', (_, state, expected) => {
+      expect(factory.isAwaitingFilters?.(state as OptionsListDSLControlState)).toBe(expected);
     });
 
-    test('clicking another option unselects "Exists"', async () => {
-      const { Component } = await factory.buildEmbeddable({
+    test('has a blocking error when the suggestions request fails, so that it is not waited on', async () => {
+      fetchSpy.mockRejectedValue(new Error('suggestions failed'));
+      const { api } = await buildWithState({ required: true });
+      await waitFor(() => expect(api.blockingError$?.value?.message).toBe('suggestions failed'));
+    });
+  });
+
+  describe('unsaved changes', () => {
+    test('should have unsaved changes when there are changes', async () => {
+      const lastSavedState = optionsListDSLControlSchema.parse({
+        values_source: ControlValuesSource.FIELD,
+        data_view_id: 'oldDataViewId',
+        field_name: 'myFieldName',
+      });
+      const initialState = {
+        ...lastSavedState,
+        values_source: ControlValuesSource.FIELD,
+        data_view_id: 'newDataViewId',
+      } as OptionsListDSLControlState;
+      const embeddable = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          lastSavedStateForChild$: () => of(lastSavedState),
+          getLastSavedStateForChild: lastSavedState,
+        },
+      });
+      const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
+      expect(hasUnsavedChanges).toBe(true);
+    });
+
+    test('should not have unsaved changes when there are no changes', async () => {
+      const initialState = optionsListDSLControlSchema.parse({
+        values_source: ControlValuesSource.FIELD,
+        data_view_id: 'myDataViewId',
+        field_name: 'myFieldName',
+      });
+      const embeddable = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          lastSavedStateForChild$: () => of(initialState),
+          getLastSavedStateForChild: initialState,
+        },
+      });
+      const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
+      expect(hasUnsavedChanges).toBe(false);
+    });
+  });
+
+  describe('anyStateChange$', () => {
+    let embeddableApi: OptionsListControlApi;
+    beforeEach((done) => {
+      factory
+        .buildEmbeddable({
+          initializeDrilldownsManager: jest.fn(),
+          initialState: optionsListDSLControlSchema.parse({
+            data_view_id: 'myDataViewId',
+            field_name: 'myFieldName',
+          }),
+          finalizeApi,
+          uuid,
+          parentApi: {},
+        })
+        .then(({ api }) => {
+          embeddableApi = api;
+          done();
+        })
+        .catch(done);
+    });
+
+    test('should not emit on subscribe and emit when any state changes', (done) => {
+      embeddableApi.anyStateChange$.subscribe(() => {
+        try {
+          const { title } = embeddableApi.serializeState();
+          expect(title).toBe('cute puppies');
+        } catch (error) {
+          // title assertion fails when
+          // anyStateChange$ emits on subscribe
+          done(error);
+          return;
+        }
+        done();
+      });
+      embeddableApi.setTitle('cute puppies');
+    });
+  });
+
+  describe('cancelRequests', () => {
+    beforeAll(() => {
+      dataViewsService.get = jest.fn().mockImplementation(getDataView);
+    });
+
+    test('should expose cancelRequests function on api', async () => {
+      const { api } = await factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),
         initialState: {
           ...DEFAULT_DSL_OPTIONS_LIST_STATE,
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
-          exists_selected: true,
-        },
+        } as OptionsListDSLControlState,
         finalizeApi,
         uuid,
         parentApi: {},
       });
-
-      const control = render(<Component />);
-      await userEvent.click(control.getByTestId(`optionsList-control-${uuid}`));
-      await waitFor(() => {
-        expect(control.getAllByRole('option').length).toBe(5);
-      });
-
-      expect(control.getByTestId('optionsList-control-selection-exists')).toBeChecked();
-      const option = control.getByTestId('optionsList-control-selection-woof');
-
-      await userEvent.click(option);
-      await waitFor(async () => {
-        expect(option).toBeChecked();
-      });
-
-      expect(control.getByTestId('optionsList-control-selection-exists')).not.toBeChecked();
+      expect(typeof api.cancelRequests).toBe('function');
     });
 
-    test('clicking "Exists" unselects all other selections', async () => {
-      const { Component } = await factory.buildEmbeddable({
+    test('calling cancelRequests should not throw', async () => {
+      const { api } = await factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),
         initialState: {
           ...DEFAULT_DSL_OPTIONS_LIST_STATE,
           data_view_id: 'myDataViewId',
           field_name: 'myFieldName',
-          selected_options: ['woof', 'bark'],
-        },
+        } as OptionsListDSLControlState,
         finalizeApi,
         uuid,
         parentApi: {},
       });
+      expect(() => api.cancelRequests()).not.toThrow();
+    });
+  });
 
-      const control = render(<Component />);
-      await userEvent.click(control.getByTestId(`optionsList-control-${uuid}`));
-      await waitFor(() => {
-        expect(control.getAllByRole('option').length).toEqual(5);
-      });
-
-      const existsOption = control.getByTestId('optionsList-control-selection-exists');
-      expect(existsOption).not.toBeChecked();
-      expect(control.getByTestId('optionsList-control-selection-woof')).toBeChecked();
-      expect(control.getByTestId('optionsList-control-selection-bark')).toBeChecked();
-      expect(control.getByTestId('optionsList-control-selection-meow')).not.toBeChecked();
-
-      await userEvent.click(existsOption);
-      await waitFor(async () => {
-        expect(existsOption).toBeChecked();
-      });
-
-      expect(control.getByTestId('optionsList-control-selection-woof')).not.toBeChecked();
-      expect(control.getByTestId('optionsList-control-selection-bark')).not.toBeChecked();
-      expect(control.getByTestId('optionsList-control-selection-meow')).not.toBeChecked();
+  describe('clearing the selections', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const fieldControlState = optionsListDSLControlSchema.parse({
+      values_source: ControlValuesSource.FIELD,
+      data_view_id: 'savedDataViewId',
+      field_name: 'myFieldName',
+      selected_options: ['saved option'],
+    });
+    const queryControlState = optionsListDSLControlSchema.parse({
+      values_source: ControlValuesSource.ESQL,
+      esql_query: 'FROM logs | KEEP savedColumn',
+      selected_options: ['saved option'],
     });
 
-    test('deselects when showOnlySelected is true', async () => {
-      const { Component, api } = await factory.buildEmbeddable({
+    let forDataset: jest.SpyInstance;
+    beforeEach(() => {
+      dataViewsService.get = jest
+        .fn()
+        .mockImplementation(async (id: string) =>
+          Object.assign(await getDataView('myDataViewId'), { id })
+        );
+      const esqlSource: FilterableSource = {
+        kind: 'esql',
+        id: 'esqlDatasetId',
+        title: 'logs',
+        fields: [],
+        getFieldByName: (name: string) => ({ name, type: 'string' }),
+        isTimeBased: () => false,
+      };
+      forDataset = jest.spyOn(EsqlSource, 'forDataset').mockResolvedValue({
+        kind: 'esql',
+        toFilterableSource: async () => esqlSource,
+      } as unknown as EsqlSource);
+      mockGetESQLSingleColumnValues.mockImplementation(async ({ query }: { query: string }) => ({
+        values: ['saved option'],
+        column: { name: query.includes('savedColumn') ? 'savedColumn' : 'otherColumn' },
+      }));
+    });
+    afterEach(() => {
+      forDataset.mockRestore();
+    });
+
+    const buildControl = async (
+      initialState: OptionsListDSLControlState,
+      lastSavedState: OptionsListDSLControlState = initialState
+    ) => {
+      const { api } = await factory.buildEmbeddable({
         initializeDrilldownsManager: jest.fn(),
-        initialState: {
-          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
-          data_view_id: 'myDataViewId',
-          field_name: 'myFieldName',
-          selected_options: ['woof', 'bark'],
-        },
+        initialState,
         finalizeApi,
         uuid,
-        parentApi: {},
+        parentApi: {
+          lastSavedStateForChild$: () => of(lastSavedState),
+          getLastSavedStateForChild: () => lastSavedState,
+        },
+      });
+      await flush();
+      return api;
+    };
+
+    describe('when the editor saves', () => {
+      const saveEditor = async (
+        state: OptionsListDSLControlState,
+        edit: Partial<DataControlState>
+      ) => {
+        const api = await buildControl(state);
+        await api.onEdit();
+        const { initialState, onUpdate } = getEditorParams();
+        onUpdate({ ...initialState, ...edit });
+        await flush();
+        return api.serializeState().selected_options;
+      };
+
+      test('clears them for another field', async () => {
+        expect(await saveEditor(fieldControlState, { field_name: 'otherField' })).toEqual([]);
       });
 
-      const control = render(<Component />);
-      await userEvent.click(control.getByTestId(`optionsList-control-${uuid}`));
-      await waitFor(() => {
-        expect(control.getAllByRole('option').length).toEqual(5);
-      });
-      await userEvent.click(control.getByTestId('optionsList-control-show-only-selected'));
-
-      expect(control.getByTestId('optionsList-control-selection-woof')).toBeChecked();
-      expect(control.getByTestId('optionsList-control-selection-bark')).toBeChecked();
-      expect(control.queryByTestId('optionsList-control-selection-meow')).toBeNull();
-
-      await userEvent.click(control.getByTestId('optionsList-control-selection-bark'));
-      await waitFor(async () => {
-        expect(control.getByTestId('optionsList-control-selection-woof')).toBeChecked();
+      test('clears them for a query that returns another column', async () => {
+        expect(
+          await saveEditor(queryControlState, {
+            esql_query: 'FROM logs | KEEP otherColumn',
+            field_name: 'otherColumn',
+          })
+        ).toEqual([]);
       });
 
-      expect(control.queryByTestId('optionsList-control-selection-bark')).toBeNull();
-      expect(control.queryByTestId('optionsList-control-selection-meow')).toBeNull();
+      test('keeps them when the source and the field stay the same', async () => {
+        expect(await saveEditor(fieldControlState, { title: 'Another title' })).toEqual([
+          'saved option',
+        ]);
+      });
 
-      expect(api.appliedFilters$.value).toEqual([
-        {
-          meta: { controlledBy: 'myControl1', index: 'myDataViewId', key: 'myFieldName' },
-          query: {
-            match_phrase: {
-              myFieldName: 'woof',
-            },
+      test('keeps them when only the text of the query changes', async () => {
+        expect(
+          await saveEditor(queryControlState, {
+            esql_query: 'FROM logs | KEEP savedColumn | SORT savedColumn',
+          })
+        ).toEqual(['saved option']);
+      });
+    });
+
+    describe('when the saved state is restored', () => {
+      const resetTo = async (
+        initialState: OptionsListDSLControlState,
+        lastSavedState: OptionsListDSLControlState
+      ) => {
+        const api = await buildControl(initialState, lastSavedState);
+        await api.applySerializedState(lastSavedState);
+        await flush();
+        return api.serializeState();
+      };
+
+      test('keeps the saved selections of a field control whose data view changes', async () => {
+        const state = await resetTo(
+          { ...fieldControlState, data_view_id: 'otherDataViewId', selected_options: [] },
+          fieldControlState
+        );
+
+        expect(state).toEqual(
+          expect.objectContaining({
+            data_view_id: 'savedDataViewId',
+            selected_options: ['saved option'],
+          })
+        );
+      });
+
+      test('keeps the saved selections of a query control whose column changes', async () => {
+        const state = await resetTo(
+          {
+            ...queryControlState,
+            esql_query: 'FROM logs | KEEP otherColumn',
+            selected_options: [],
           },
-        },
-      ]);
-    });
+          queryControlState
+        );
 
-    test('replace selection when singleSelect is true', async () => {
-      const { Component, api } = await factory.buildEmbeddable({
-        initializeDrilldownsManager: jest.fn(),
-        initialState: {
-          ...DEFAULT_DSL_OPTIONS_LIST_STATE,
-          data_view_id: 'myDataViewId',
-          field_name: 'myFieldName',
-          single_select: true,
-          selected_options: ['woof'],
-        },
-        finalizeApi,
-        uuid,
-        parentApi: {},
+        expect(state).toEqual(
+          expect.objectContaining({
+            esql_query: 'FROM logs | KEEP savedColumn',
+            selected_options: ['saved option'],
+          })
+        );
       });
-
-      const control = render(<Component />);
-
-      expect(api.appliedFilters$.value).toEqual([
-        {
-          meta: { controlledBy: 'myControl1', index: 'myDataViewId', key: 'myFieldName' },
-          query: {
-            match_phrase: {
-              myFieldName: 'woof',
-            },
-          },
-        },
-      ]);
-
-      await userEvent.click(control.getByTestId(`optionsList-control-${uuid}`));
-      await waitFor(() => {
-        expect(control.getAllByRole('option').length).toEqual(5);
-      });
-      expect(control.getByTestId('optionsList-control-selection-woof')).toBeChecked();
-      expect(control.queryByTestId('optionsList-control-selection-bark')).not.toBeChecked();
-      expect(control.queryByTestId('optionsList-control-selection-meow')).not.toBeChecked();
-
-      await userEvent.click(control.getByTestId('optionsList-control-selection-bark'));
-      await waitFor(async () => {
-        expect(control.getByTestId('optionsList-control-selection-woof')).not.toBeChecked();
-      });
-
-      expect(control.queryByTestId('optionsList-control-selection-bark')).toBeChecked();
-      expect(control.queryByTestId('optionsList-control-selection-meow')).not.toBeChecked();
-
-      expect(api.appliedFilters$.value).toEqual([
-        {
-          meta: { controlledBy: 'myControl1', index: 'myDataViewId', key: 'myFieldName' },
-          query: {
-            match_phrase: {
-              myFieldName: 'bark',
-            },
-          },
-        },
-      ]);
     });
   });
 });

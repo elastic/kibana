@@ -16,7 +16,7 @@ export type AnyDataStreamDefinition = DataStreamDefinition<any, any, any>;
 export interface DataStreamDefinition<
   Mappings extends MappingsDefinition,
   FullMappings extends GetFieldsOf<Mappings> = GetFieldsOf<Mappings>,
-  SearchRuntimeMappings extends BaseSearchRuntimeMappings = never
+  SearchRuntimeMappings extends BaseSearchRuntimeMappings = never,
 > {
   /**
    * @remark Once released this should never change.
@@ -31,6 +31,22 @@ export interface DataStreamDefinition<
    * @default true
    */
   hidden?: boolean;
+
+  /**
+   * Whether this is a system data stream.
+   *
+   * When set to `true`, Kibana verifies in dev mode that Elasticsearch recognizes the
+   * stream as a system data stream after creation. If it does not, Kibana throws a clear error
+   * so the misconfiguration is caught early — before it becomes a data-exposure risk in
+   * production. The check never runs in production.
+   *
+   * A `SystemDataStreamDescriptor` must be registered with Elasticsearch before the stream is
+   * initialized; otherwise the check will throw. See the "System data streams" section of the
+   * `@kbn/data-streams` README for guidance on how to register one.
+   *
+   * @remark Only set this to `true` after coordinating with the Elasticsearch team.
+   */
+  system?: boolean;
 
   /**
    * @remark Must be **incremented** in order to release a new version of the template definition.

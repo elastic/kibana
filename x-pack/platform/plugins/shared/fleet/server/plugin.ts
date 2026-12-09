@@ -9,12 +9,13 @@ import { backOff } from 'exponential-backoff';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject } from 'rxjs';
 import { filter, take } from 'rxjs';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type {
   CoreSetup,
   CoreStart,
   ElasticsearchClient,
   ElasticsearchServiceStart,
+  FeatureFlagsStart,
   HttpServiceSetup,
   KibanaRequest,
   Logger,
@@ -99,6 +100,7 @@ import {
 } from './constants';
 import { registerEncryptedSavedObjects, registerSavedObjects } from './saved_objects';
 import { registerRoutes } from './routes';
+import { registerRoutes as registerIngestHubRoutes } from './ingest_hub/core/register_routes';
 
 import type { ExternalCallback, FleetRequestHandlerContext } from './types';
 import type {
@@ -124,6 +126,7 @@ import {
   type FleetUsage,
   registerFleetUsageCollector,
 } from './collectors/register';
+import { setupIacProvisionerTelemetry } from './services/telemetry/iac_provisioner_telemetry';
 import { FleetArtifactsClient } from './services/artifacts';
 import type { FleetRouter } from './types/request_context';
 import { TelemetryEventsSender } from './telemetry/sender';
@@ -148,7 +151,10 @@ import { registerFieldsMetadataExtractors } from './services/register_fields_met
 import { registerUpgradeManagedPackagePoliciesTask } from './services/setup/managed_package_policies';
 import { registerDeployAgentPoliciesTask } from './services/agent_policies/deploy_agent_policies_task';
 import { DeleteUnenrolledAgentsTask } from './tasks/delete_unenrolled_agents_task';
-import { registerBumpAgentPoliciesTask } from './services/agent_policies/bump_agent_policies_task';
+import { registerBumpMigratedAgentPoliciesTask } from './services/agent_policies/bump_migrated_agent_policies_task';
+import { registerBumpAgentPoliciesByIdTask } from './services/agent_policies/bump_agent_policies_by_id_task';
+import type { AgentlessRumClient } from './services/agents/agentless_agent';
+import { agentlessAgentService } from './services/agents/agentless_agent';
 import { UpgradeAgentlessDeploymentsTask } from './tasks/agentless/upgrade_agentless_deployment';
 import { SyncIntegrationsTask } from './tasks/sync_integrations/sync_integrations_task';
 import { AutomaticAgentUpgradeTask } from './tasks/automatic_agent_upgrade_task';
@@ -162,10 +168,20 @@ import {
   scheduleAgentlessDeploymentSyncTask,
 } from './tasks/agentless/deployment_sync_task';
 import {
+  registerVerifierPolicyCleanupTask,
+  scheduleVerifierPolicyCleanupTask,
+} from './tasks/agentless/verifier_policy_cleanup_task';
+import {
   registerVerifyPermissionsTask,
   scheduleVerifyPermissionsTask,
 } from './tasks/agentless/verify_permissions_task';
+import {
+  registerIacUpgradeCheckTask,
+  scheduleIacUpgradeCheckTask,
+} from './tasks/iac_upgrade_check_task';
 import { registerReindexIntegrationKnowledgeTask } from './tasks/reindex_integration_knowledge_task';
+import { registerSyncNamespaceTemplatesTask } from './tasks/sync_namespace_templates_task';
+import { registerSyncIlmPolicyTask } from './tasks/sync_ilm_policy_task';
 import {
   type AgentlessPoliciesService,
   AgentlessPoliciesServiceImpl,
@@ -203,6 +219,7 @@ export interface FleetAppContext {
   data: DataPluginStart;
   encryptedSavedObjectsStart?: EncryptedSavedObjectsPluginStart;
   encryptedSavedObjectsSetup?: EncryptedSavedObjectsPluginSetup;
+  isFipsEnabled: boolean;
   securityCoreStart: SecurityServiceStart;
   securitySetup: SecurityPluginSetup;
   securityStart: SecurityPluginStart;
@@ -231,11 +248,12 @@ export interface FleetAppContext {
   agentStatusChangeTask?: AgentStatusChangeTask;
   fleetPolicyRevisionsCleanupTask?: FleetPolicyRevisionsCleanupTask;
   taskManagerStart?: TaskManagerStartContract;
-  fetchUsage?: (abortController: AbortController) => Promise<FleetUsage | undefined>;
+  fetchUsage?: (signal: AbortSignal) => Promise<FleetUsage | undefined>;
   syncIntegrationsTask: SyncIntegrationsTask;
   lockManagerService?: LockManagerService;
   alertingStart?: AlertingServerStart;
   reportingStart?: ReportingStart;
+  featureFlags: FeatureFlagsStart;
 }
 
 export type FleetSetupContract = void;
@@ -268,6 +286,7 @@ export interface FleetStartContract {
   fleetSetupCompleted: () => Promise<void>;
   agentless: {
     enabled: boolean;
+    createRumClient: () => AgentlessRumClient;
   };
   authz: {
     fromRequest(request: KibanaRequest): Promise<FleetAuthz>;
@@ -317,9 +336,12 @@ export interface FleetStartContract {
   createOutputClient: (request: KibanaRequest) => Promise<OutputClientInterface>;
 }
 
-export class FleetPlugin
-  implements Plugin<FleetSetupContract, FleetStartContract, FleetSetupDeps, FleetStartDeps>
-{
+export class FleetPlugin implements Plugin<
+  FleetSetupContract,
+  FleetStartContract,
+  FleetSetupDeps,
+  FleetStartDeps
+> {
   private config$: Observable<FleetConfigType>;
   private configInitialValue: FleetConfigType;
   private cloud?: CloudSetup;
@@ -349,11 +371,12 @@ export class FleetPlugin
   private fleetPolicyRevisionsCleanupTask?: FleetPolicyRevisionsCleanupTask;
   private versionSpecificPolicyAssignmentTask?: VersionSpecificPolicyAssignmentTask;
 
+  private isFipsEnabled: boolean = false;
   private agentService?: AgentService;
   private packageService?: PackageService;
   private packagePolicyService?: PackagePolicyService;
   private policyWatcher?: PolicyWatcher;
-  private fetchUsage?: (abortController: AbortController) => Promise<FleetUsage | undefined>;
+  private fetchUsage?: (signal: AbortSignal) => Promise<FleetUsage | undefined>;
   private lockManagerService?: LockManagerService;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
@@ -377,6 +400,7 @@ export class FleetPlugin
     this.encryptedSavedObjectsSetup = deps.encryptedSavedObjects;
     this.cloud = deps.cloud;
     this.securitySetup = deps.security;
+    this.isFipsEnabled = core.security.fips.isEnabled();
     const config = this.configInitialValue;
 
     core.status.set(this.fleetStatus$.asObservable());
@@ -672,13 +696,12 @@ export class FleetPlugin
 
     // Register usage collection
     registerFleetUsageCollector(core, config, deps.usageCollection);
-    this.fetchUsage = async (abortController: AbortController) =>
-      await fetchFleetUsage(core, config, abortController);
+    this.fetchUsage = async (signal: AbortSignal) => await fetchFleetUsage(core, config, signal);
     this.fleetUsageSender = new FleetUsageSender(deps.taskManager, core, this.fetchUsage);
     registerFleetUsageLogger(deps.taskManager, async () => fetchAgentsUsage(core, config));
+    setupIacProvisionerTelemetry(core.analytics);
 
-    const fetchAgents = async (abortController: AbortController) =>
-      await fetchAgentMetrics(core, abortController);
+    const fetchAgents = async (signal: AbortSignal) => await fetchAgentMetrics(core, signal);
     this.fleetMetricsTask = new FleetMetricsTask(deps.taskManager, fetchAgents);
 
     const router: FleetRouter = core.http.createRouter<FleetRequestHandlerContext>();
@@ -692,18 +715,29 @@ export class FleetPlugin
     );
 
     const isServerless = this.initializerContext.env.packageInfo.buildFlavor === 'serverless';
-    registerRoutes(fleetAuthzRouter, config, isServerless);
+    registerRoutes(fleetAuthzRouter, config, isServerless, router);
+
+    // Ingest Hub routes keep their own unscoped router, as they had in the standalone plugin.
+    registerIngestHubRoutes(
+      core.http.createRouter(),
+      this.initializerContext.logger.get('ingest_hub')
+    );
 
     this.telemetryEventsSender.setup(deps.telemetry);
     // Register tasks
     registerUpgradeManagedPackagePoliciesTask(deps.taskManager);
     registerDeployAgentPoliciesTask(deps.taskManager);
-    registerBumpAgentPoliciesTask(deps.taskManager);
+    registerBumpMigratedAgentPoliciesTask(deps.taskManager);
+    registerBumpAgentPoliciesByIdTask(deps.taskManager);
     registerPackagesBulkOperationTask(deps.taskManager);
     registerSetupTasks(deps.taskManager);
     registerAgentlessDeploymentSyncTask(deps.taskManager, this.configInitialValue);
     registerVerifyPermissionsTask(deps.taskManager);
+    registerVerifierPolicyCleanupTask(deps.taskManager);
+    registerIacUpgradeCheckTask(deps.taskManager);
     registerReindexIntegrationKnowledgeTask(deps.taskManager);
+    registerSyncNamespaceTemplatesTask(deps.taskManager);
+    registerSyncIlmPolicyTask(deps.taskManager);
     registerReassignAgentsToVersionSpecificPoliciesTask(deps.taskManager);
 
     this.bulkActionsResolver = new BulkActionsResolver(deps.taskManager, core);
@@ -718,6 +752,7 @@ export class FleetPlugin
       logFactory: this.initializerContext.logger,
       config: {
         taskInterval: config.unenrollInactiveAgents?.taskInterval,
+        gracePeriodMs: config.unenrollInactiveAgents?.gracePeriodMs,
       },
     });
     this.deleteUnenrolledAgentsTask = new DeleteUnenrolledAgentsTask({
@@ -779,6 +814,7 @@ export class FleetPlugin
       logFactory: this.initializerContext.logger,
       config: {
         taskInterval: config.versionSpecificPolicyAssignment?.taskInterval,
+        orphanSweepIntervalMs: config.versionSpecificPolicyAssignment?.orphanSweepIntervalMs,
       },
     });
     this.lockManagerService = new LockManagerService(core, this.initializerContext.logger.get());
@@ -808,6 +844,7 @@ export class FleetPlugin
       data: plugins.data,
       encryptedSavedObjectsStart: plugins.encryptedSavedObjects,
       encryptedSavedObjectsSetup: this.encryptedSavedObjectsSetup,
+      isFipsEnabled: this.isFipsEnabled,
       securityCoreStart: core.security,
       securitySetup: this.securitySetup,
       securityStart: plugins.security,
@@ -843,6 +880,7 @@ export class FleetPlugin
       fleetPolicyRevisionsCleanupTask: this.fleetPolicyRevisionsCleanupTask,
       alertingStart: plugins.alerting,
       reportingStart: plugins.reporting,
+      featureFlags: core.featureFlags,
     });
     licenseService.start(plugins.licensing.license$);
     this.telemetryEventsSender.start(plugins.telemetry, core).catch(() => {});
@@ -870,6 +908,8 @@ export class FleetPlugin
       this.configInitialValue as FleetConfigType
     ).catch(() => {});
     scheduleVerifyPermissionsTask(plugins.taskManager).catch(() => {});
+    scheduleVerifierPolicyCleanupTask(plugins.taskManager).catch((error) => {});
+    scheduleIacUpgradeCheckTask(plugins.taskManager).catch(() => {});
     this.fleetPolicyRevisionsCleanupTask
       ?.start({ taskManager: plugins.taskManager })
       .catch(() => {});
@@ -982,6 +1022,7 @@ export class FleetPlugin
       },
       agentless: {
         enabled: this.configInitialValue.agentless?.enabled ?? false,
+        createRumClient: () => agentlessAgentService.createRumClient(),
       },
       fleetSetupCompleted: () => fleetSetupPromise,
       packageService: this.setupPackageService(

@@ -33,20 +33,24 @@ export const getLinkCss = ({
     display: inline-flex;
     vertical-align: top;
     white-space: nowrap;
-    ${iconSide === 'left' &&
-    css`
-      .euiIcon {
-        margin-right: ${euiTheme.size.xs};
-      }
-    `}
-    ${iconSide === 'right' &&
-    css`
-      flex-direction: row-reverse;
+    ${
+      iconSide === 'left' &&
+      css`
+        .euiIcon {
+          margin-right: ${euiTheme.size.xs};
+        }
+      `
+    }
+    ${
+      iconSide === 'right' &&
+      css`
+        flex-direction: row-reverse;
 
-      .euiIcon {
-        margin-left: ${euiTheme.size.xs};
-      }
-    `}
+        .euiIcon {
+          margin-left: ${euiTheme.size.xs};
+        }
+      `
+    }
   `;
 
 export interface LinkIconProps extends LinkProps {
@@ -100,7 +104,7 @@ export const LinkIcon = React.memo<LinkIconProps>(
         onClick={onClick}
         aria-label={aria}
       >
-        <EuiIcon size={iconSize} type={iconType} />
+        <EuiIcon size={iconSize} type={iconType} aria-hidden={true} />
         <span className="casesLinkIcon__label">{children}</span>
       </EuiLink>
     );

@@ -35,6 +35,7 @@ import { useOptionsListContext } from '../options_list_context_provider';
 import { OptionsListStrings } from '../options_list_strings';
 import type { DSLOptionsListComponentApi } from '../types';
 import { OptionsListPopover } from './options_list_popover';
+import type { ESQLOptionsListComponentApi } from '../../../esql_control/types';
 
 const optionListControlStyles = {
   selectionWrapper: css({ overflow: 'hidden !important' }),
@@ -98,17 +99,21 @@ export const OptionsListControl = ({
   const [isPopoverOpen, setPopoverOpen] = useState<boolean>(false);
 
   const conditionalApiSubjects: [
-    PublishingSubject<boolean>,
-    PublishingSubject<boolean>,
+    PublishingSubject<boolean | undefined>,
+    PublishingSubject<boolean | undefined>,
     DSLOptionsListComponentApi['field$'] | PublishingSubject<undefined>,
-    DSLOptionsListComponentApi['fieldFormatter'] | PublishingSubject<undefined>
+    DSLOptionsListComponentApi['fieldFormatter'] | PublishingSubject<undefined>,
+    ESQLOptionsListComponentApi['tooltipLabel$'] | PublishingSubject<undefined>,
+    DSLOptionsListComponentApi['required$'] | PublishingSubject<undefined>,
   ] = useMemo(() => {
     const isDSLControl = isDSLOptionsListApi(componentApi);
     return [
-      isDSLControl ? componentApi.exclude$ : new BehaviorSubject(false),
-      isDSLControl ? componentApi.existsSelected$ : new BehaviorSubject(false),
+      isDSLControl ? componentApi.exclude$ : new BehaviorSubject<boolean | undefined>(false),
+      isDSLControl ? componentApi.existsSelected$ : new BehaviorSubject<boolean | undefined>(false),
       isDSLControl ? componentApi.field$ : new BehaviorSubject(undefined),
       isDSLControl ? componentApi.fieldFormatter : new BehaviorSubject(undefined),
+      !isDSLControl ? componentApi.tooltipLabel$ : new BehaviorSubject(undefined),
+      isDSLControl ? componentApi.required$ : new BehaviorSubject(undefined),
     ];
   }, [componentApi]);
 
@@ -121,6 +126,8 @@ export const OptionsListControl = ({
     existsSelected,
     field,
     fieldFormatter,
+    tooltipLabel,
+    required,
   ] = useBatchedPublishingSubjects(
     componentApi.selectedOptions$,
     componentApi.invalidSelections$,
@@ -183,7 +190,6 @@ export const OptionsListControl = ({
                   customStrings?.invalidSelectionsLabel ??
                   OptionsListStrings.control.getInvalidSelectionWarningLabel(invalidSelections.size)
                 }
-                delay="long"
               >
                 <EuiToken
                   tabIndex={0}
@@ -231,6 +237,7 @@ export const OptionsListControl = ({
       css={styles.filterButton}
       onClick={() => setPopoverOpen(!isPopoverOpen)}
       aria-label={label}
+      aria-required={required ? true : undefined}
       aria-expanded={isPopoverOpen}
       aria-controls={popoverId}
       data-test-subj={`optionsList-control-${componentApi.uuid}`}
@@ -242,12 +249,16 @@ export const OptionsListControl = ({
   );
 
   return (
-    <ConditionalLabelWrapper label={label} isPinned={isPinned}>
+    <ConditionalLabelWrapper
+      label={label}
+      isPinned={isPinned}
+      tooltipLabel={tooltipLabel}
+      api={componentApi}
+    >
       <div
         className={'kbnGridLayout--hideDragHandle'}
         css={optionListControlStyles.filterGroup}
         data-control-id={componentApi.uuid}
-        data-shared-item
       >
         <EuiInputPopover
           id={popoverId}

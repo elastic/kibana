@@ -7,10 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { UseEuiTheme } from '@elastic/eui';
 import type {
+  ContentListFeatures,
   ContentListItem,
   ContentListItemConfig,
   ContentListSupports,
+  AllowedSorts,
 } from '@kbn/content-list-provider';
 
 /**
@@ -38,14 +41,25 @@ export interface BuilderContext {
   entityName?: string;
   /** Feature support flags from the provider. */
   supports?: ContentListSupports;
+  /**
+   * Resolved feature configuration from the provider.
+   *
+   * Action builders read list-level wiring from this bag — e.g.
+   * `buildContentEditorAction` looks up `features.contentEditor.open` to
+   * decide whether to render the row icon.
+   */
+  features?: Omit<ContentListFeatures, 'sorting'>;
   /** Callbacks for action orchestration. */
   actions?: BuilderContextActions;
+  /**
+   * Active EUI theme. Threaded through context so that builder functions
+   * (which are plain functions, not React hooks or components) can derive
+   * values from the theme.
+   */
+  euiTheme?: UseEuiTheme['euiTheme'];
 }
 
-/**
- * Context passed to column builder functions.
- *
- * Identical to {@link BuilderContext} today. Kept as a named alias so column
- * builders have their own type that can diverge independently if needed.
- */
-export type ColumnBuilderContext = BuilderContext;
+/** Context passed to column builder functions. */
+export type ColumnBuilderContext = BuilderContext & {
+  isSortAllowed?: AllowedSorts['isAllowed'];
+};

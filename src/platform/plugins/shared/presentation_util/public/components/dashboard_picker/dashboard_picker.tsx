@@ -139,9 +139,9 @@ export function DashboardPicker({ isDisabled, onChange, idsToOmit }: DashboardPi
             <EuiText
               size="s"
               css={css`
-                color: ${selectedDashboard
-                  ? euiTheme.colors.textParagraph
-                  : euiTheme.colors.textDisabled};
+                color: ${
+                  selectedDashboard ? euiTheme.colors.textParagraph : euiTheme.colors.textDisabled
+                };
               `}
             >
               {selectedDashboard?.label ??
@@ -182,6 +182,7 @@ export function DashboardPicker({ isDisabled, onChange, idsToOmit }: DashboardPi
           onChange({ name: selected.label, id: selected.value });
         }}
         renderOption={(option) => <EuiHighlight search={query}>{option.label}</EuiHighlight>}
+        listProps={{ paddingSize: 's' }}
       >
         {(list) => <div>{list}</div>}
       </EuiSelectable>

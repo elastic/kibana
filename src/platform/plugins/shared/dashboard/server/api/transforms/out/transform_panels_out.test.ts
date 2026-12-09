@@ -13,9 +13,10 @@ import { transformPanelsOut } from './transform_panels_out';
 const mockGetTransforms = jest.fn();
 
 beforeAll(() => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   require('../../../kibana_services').embeddableService = {
     getTransforms: mockGetTransforms,
+    getAllEmbeddableSchemas: jest.fn().mockReturnValue({}),
   };
 });
 
@@ -41,7 +42,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(transformPanelsOut(panelsJSON, [])).toMatchInlineSnapshot(`
+    expect(transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
       Object {
         "panels": Array [],
         "warnings": Array [
@@ -81,7 +82,7 @@ describe('transformPanelsOut', () => {
       },
     ]);
 
-    expect(transformPanelsOut(panelsJSON, [])).toMatchInlineSnapshot(`
+    expect(transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
       Object {
         "panels": Array [],
         "warnings": Array [
@@ -92,6 +93,88 @@ describe('transformPanelsOut', () => {
             },
             "panel_references": Array [],
             "panel_type": "test",
+            "type": "dropped_panel",
+          },
+        ],
+      }
+    `);
+  });
+
+  it('should drop invalid panels', () => {
+    mockGetTransforms.mockImplementation((type: string) => {
+      if (type === 'DASHBOARD_MARKDOWN') {
+        return {
+          title: 'markdown',
+          transformOut: jest.fn().mockImplementation((val) => val), // just pass the value through
+          schema: {
+            parse: jest.fn().mockImplementation((val) => val),
+          },
+        };
+      }
+      if (type === 'invalidPanel') {
+        return {
+          title: 'invalid',
+          schema: {
+            parse: jest.fn().mockImplementation(() => {
+              throw new Error('Boo!');
+            }),
+          },
+        };
+      }
+    });
+
+    const panelsJSON = JSON.stringify([
+      {
+        type: 'DASHBOARD_MARKDOWN',
+        embeddableConfig: { content: 'Markdown panel content' },
+        panelIndex: 'panel-1',
+        gridData: {
+          h: 15,
+          i: 'panel-1',
+          w: 24,
+          x: 0,
+          y: 0,
+        },
+      },
+      {
+        type: 'invalidPanel',
+        embeddableConfig: { invalid: true },
+        panelIndex: 'panel-2',
+        gridData: {
+          h: 15,
+          i: 'panel-2',
+          w: 24,
+          x: 24,
+          y: 0,
+        },
+      },
+    ]);
+
+    expect(transformPanelsOut(panelsJSON, [], [], false)).toMatchInlineSnapshot(`
+      Object {
+        "panels": Array [
+          Object {
+            "config": Object {
+              "content": "Markdown panel content",
+            },
+            "grid": Object {
+              "h": 15,
+              "w": 24,
+              "x": 0,
+              "y": 0,
+            },
+            "id": "panel-1",
+            "type": "markdown",
+          },
+        ],
+        "warnings": Array [
+          Object {
+            "message": "Unable to transform panel config. Error: Boo!",
+            "panel_config": Object {
+              "invalid": true,
+            },
+            "panel_references": Array [],
+            "panel_type": "invalidPanel",
             "type": "dropped_panel",
           },
         ],
@@ -112,8 +195,8 @@ describe('transformPanelsOut', () => {
         },
       },
     ];
-    const panelsOut = transformPanelsOut(panelsJSON, sections);
-    getDashboardStateSchema(true).validate({ title: '', panels: panelsOut.panels });
+    const panelsOut = transformPanelsOut(panelsJSON, sections, [], false);
+    getDashboardStateSchema(true).parse({ title: 'My dashboard', panels: panelsOut.panels });
     expect(panelsOut).toMatchInlineSnapshot(`
       Object {
         "panels": Array [
@@ -157,5 +240,117 @@ describe('transformPanelsOut', () => {
         "warnings": Array [],
       }
     `);
+  });
+
+  describe('panel type migrations', () => {
+    const passThroughSchema = { parse: (config: unknown) => config };
+    const panelsJSON = JSON.stringify([
+      {
+        type: 'source',
+        embeddableConfig: { foo: 'bar' },
+        panelIndex: 'panel-1',
+        gridData: { h: 10, i: 'panel-1', w: 10, x: 0, y: 0 },
+      },
+    ]);
+
+    const mockSourceGetReplacementPanel = (getReplacementPanel: jest.Mock | (() => unknown)) =>
+      mockGetTransforms.mockImplementation((type: string) => {
+        if (type === 'source') return { schema: passThroughSchema, getReplacementPanel };
+        if (type === 'target') return { schema: passThroughSchema };
+        return undefined;
+      });
+
+    it('replaces type and config when a migration succeeds', () => {
+      const getReplacementPanel = jest
+        .fn()
+        .mockReturnValue({ type: 'target', config: { migrated: true } });
+      mockSourceGetReplacementPanel(getReplacementPanel);
+
+      expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+        panels: [
+          {
+            config: { migrated: true },
+            grid: { h: 10, w: 10, x: 0, y: 0 },
+            id: 'panel-1',
+            type: 'target',
+          },
+        ],
+        warnings: [],
+      });
+      expect(getReplacementPanel).toHaveBeenCalledWith({ foo: 'bar' });
+    });
+
+    it('does not migrate panels when migratePanelTypes is false', () => {
+      const getReplacementPanel = jest.fn();
+      mockSourceGetReplacementPanel(getReplacementPanel);
+
+      const result = transformPanelsOut(panelsJSON, [], [], false);
+      expect(getReplacementPanel).not.toHaveBeenCalled();
+      expect(result.panels).toEqual([expect.objectContaining({ type: 'source' })]);
+    });
+
+    it('keeps a panel unchanged when the migration returns undefined', () => {
+      mockSourceGetReplacementPanel(() => undefined);
+
+      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      expect(result.panels).toEqual([
+        expect.objectContaining({ type: 'source', config: { foo: 'bar' } }),
+      ]);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it('drops a panel when the migration throws', () => {
+      mockSourceGetReplacementPanel(() => {
+        throw new Error('migration failed');
+      });
+
+      expect(transformPanelsOut(panelsJSON, [], [], false, true)).toEqual({
+        panels: [],
+        warnings: [
+          {
+            type: 'dropped_panel',
+            panel_type: 'source',
+            panel_config: { foo: 'bar' },
+            panel_references: [],
+            message: 'Unable to transform panel config. Error: migration failed',
+          },
+        ],
+      });
+    });
+
+    it('drops a migrated panel when target schema validation fails', () => {
+      mockGetTransforms.mockImplementation((type: string) =>
+        type === 'target'
+          ? {
+              schema: {
+                parse: () => {
+                  throw new Error('Target schema failure');
+                },
+              },
+            }
+          : {
+              schema: passThroughSchema,
+              getReplacementPanel: () => ({ type: 'target', config: { migrated: true } }),
+            }
+      );
+
+      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      expect(result.panels).toEqual([]);
+      expect(result.warnings).toEqual([
+        expect.objectContaining({
+          message: 'Unable to transform panel config. Error: Target schema failure',
+        }),
+      ]);
+    });
+
+    it('keeps a migrated panel without validation when the target type has no schema', () => {
+      mockSourceGetReplacementPanel(() => ({ type: 'unregistered', config: { migrated: true } }));
+
+      const result = transformPanelsOut(panelsJSON, [], [], false, true);
+      expect(result.panels).toEqual([
+        expect.objectContaining({ type: 'unregistered', config: { migrated: true } }),
+      ]);
+      expect(result.warnings).toEqual([]);
+    });
   });
 });

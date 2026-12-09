@@ -7,12 +7,12 @@
 
 import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
-import type { EuiFormRowProps, EuiComboBoxOptionOption } from '@elastic/eui';
+import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { EuiSpacer, EuiComboBox } from '@elastic/eui';
 import type { IUiSettingsClient, HttpSetup } from '@kbn/core/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type {
   FormBasedLayer,
@@ -26,6 +26,7 @@ import type {
 } from '@kbn/lens-common';
 import type { KqlPluginStart } from '@kbn/kql/public';
 import type { OperationSupportMatrix } from './operation_support';
+import { getSingleValue } from '../pure_utils';
 import type { OperationType } from '../form_based';
 import type { RequiredReference, GenericOperationDefinition } from '../operations';
 import { getOperationDisplay, isOperationAllowedAsReference } from '../operations';
@@ -82,7 +83,6 @@ export interface ReferenceEditorProps {
   operationDefinitionMap: Record<string, GenericOperationDefinition>;
   isInline?: boolean;
   dateRange: DateRange;
-  labelAppend?: EuiFormRowProps['labelAppend'];
   isFullscreen: boolean;
   toggleFullscreen: () => void;
   paramEditorCustomProps?: ParamEditorCustomProps;
@@ -112,7 +112,6 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
     currentIndexPattern,
     validation,
     selectionStyle,
-    labelAppend,
     column,
     incompleteColumn,
     functionLabel,
@@ -194,8 +193,8 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
   const selectedOption = incompleteOperation
     ? [functionOptions?.find(({ value }) => value === incompleteOperation)!]
     : column
-    ? [functionOptions?.find(({ value }) => value === column.operationType)!]
-    : [];
+      ? [functionOptions?.find(({ value }) => value === column.operationType)!]
+      : [];
 
   // what about a field changing type and becoming invalid?
   // Let's say this change makes the indexpattern without any number field but the operation was set to a numeric operation.
@@ -253,6 +252,9 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
               compressed
               isClearable={false}
               data-test-subj="indexPattern-reference-function"
+              // Functional tests wait on the committed sub-function label, not the input value
+              // (setElement types the filter before the option click lands).
+              data-selected-function={selectedOption[0]?.label}
               placeholder={functionPlaceholder}
               options={functionOptions}
               isInvalid={showOperationInvalid || showSelectionFunctionInvalid}
@@ -275,14 +277,28 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
                 const possibleFieldNames =
                   operationSupportMatrix.fieldByOperation.get(operationType);
 
-                const field =
-                  column && 'sourceField' in column && possibleFieldNames?.has(column.sourceField)
-                    ? currentIndexPattern.getFieldByName(column.sourceField)
-                    : possibleFieldNames?.size === 1 // @ts-expect-error upgrade typescript v5.9.3
-                    ? currentIndexPattern.getFieldByName(possibleFieldNames.values().next().value)
-                    : undefined;
+                if (
+                  column &&
+                  'sourceField' in column &&
+                  possibleFieldNames?.has(column.sourceField)
+                ) {
+                  onChooseFunction(
+                    operationType,
+                    currentIndexPattern.getFieldByName(column.sourceField)
+                  );
+                  return;
+                }
 
-                onChooseFunction(operationType, field);
+                const singleFieldName = getSingleValue(possibleFieldNames);
+                if (singleFieldName) {
+                  onChooseFunction(
+                    operationType,
+                    currentIndexPattern.getFieldByName(singleFieldName)
+                  );
+                  return;
+                }
+
+                onChooseFunction(operationType, undefined);
                 return;
               }}
             />
@@ -303,7 +319,6 @@ export const ReferenceEditor = (props: ReferenceEditorProps) => {
           }
           fullWidth
           isInvalid={showFieldInvalid || showFieldMissingInvalid}
-          labelAppend={labelAppend}
         >
           <FieldSelect
             fieldIsInvalid={showFieldInvalid || showFieldMissingInvalid}

@@ -29,6 +29,8 @@ export const mcpToolRegistryEntry: ToolTypeRegistryEntry<McpToolFormData> = {
     type: ToolType.mcp,
     connectorId: '',
     mcpToolName: '',
+    includeMetadata: false,
+    confirmation_ask_user: 'never',
   },
   toolToFormData: (tool: ToolDefinitionWithSchema) => {
     if (!isMcpTool(tool)) {

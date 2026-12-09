@@ -12,11 +12,17 @@ export const AGENT_BUILDER_SIDEBAR_PANEL = '[data-test-subj="sidebarPanel"]';
 export const AGENT_BUILDER_CONVERSATION_INPUT_EDITOR =
   '[data-test-subj="agentBuilderConversationInputEditor"]';
 
+export const ENTITY_ATTACHMENT_CARD_ACTIONS = '[data-test-subj="entityAttachmentCardActions"]';
+
+export const ENTITY_ATTACHMENT_OPEN_ENTITY_ANALYTICS_ACTION =
+  '[data-test-subj="entityAttachmentOpenEntityAnalyticsAction"]';
+
 export const CREATE_RULE_BUTTON = '[data-test-subj="create-rule-button"]';
+
+export const CREATE_RULE_MORE_OPTIONS_BUTTON =
+  '[data-test-subj="create-rule-button-secondary-button"]';
 
 export const CREATE_RULE_CONTEXT_MENU_POPOVER =
   '[data-test-subj="create-rule-context-menu-popover"]';
 
 export const AI_RULE_CREATION_MENU_ITEM = '[data-test-subj="ai-rule-creation"]';
-
-export const MANUAL_RULE_CREATION_MENU_ITEM = '[data-test-subj="manual-rule-creation"]';

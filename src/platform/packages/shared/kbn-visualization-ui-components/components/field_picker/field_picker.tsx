@@ -16,8 +16,9 @@ import { FieldIcon } from '@kbn/field-utils/src/components/field_icon';
 import { calculateWidthFromCharCount } from '@kbn/calculate-width-from-char-count';
 import type { FieldOptionValue, FieldOption } from './types';
 
-export interface FieldPickerProps<T extends FieldOptionValue>
-  extends EuiComboBoxProps<FieldOption<T>['value']> {
+export interface FieldPickerProps<T extends FieldOptionValue> extends EuiComboBoxProps<
+  FieldOption<T>['value']
+> {
   options: Array<FieldOption<T>>;
   activeField: EuiComboBoxOptionOption<FieldOption<T>['value']> | undefined;
   onChoose: (choice: T | undefined) => void;
@@ -64,7 +65,7 @@ export function FieldPicker<T extends FieldOptionValue = FieldOptionValue>(
               />
             ) : null,
             css: {
-              color: !fieldOption.compatible ? euiTheme.colors.lightShade : undefined,
+              color: !fieldOption.compatible ? euiTheme.colors.textDisabled : undefined,
               backgroundColor: !fieldOptionExists ? euiTheme.colors.lightestShade : undefined,
             },
           };
@@ -78,7 +79,7 @@ export function FieldPicker<T extends FieldOptionValue = FieldOptionValue>(
         <FieldIcon type={otherAttr.value.dataType} fill="none" className="eui-alignMiddle" />
       ) : null,
       css: {
-        color: !compatible ? euiTheme.colors.lightShade : undefined,
+        color: !compatible ? euiTheme.colors.textDisabled : undefined,
         backgroundColor: !exists ? euiTheme.colors.lightestShade : undefined,
       },
     };

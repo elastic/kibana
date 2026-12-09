@@ -40,7 +40,7 @@ describe('convertPersistedDefinition', () => {
     convertFromPersistence: jest.fn(() => convertedConfig as any),
     getDynamicProps: jest.fn(() => {
       return {
-        getSchema: jest.fn(async () => ({} as any)),
+        getSchema: jest.fn(async () => ({}) as any),
         getHandler: jest.fn(async () => (async () => ({ results: [] })) as any),
       };
     }),
@@ -95,5 +95,52 @@ describe('convertPersistedDefinition', () => {
       request: mockedContext.request,
       spaceId: mockedContext.spaceId,
     });
+  });
+
+  it('defaults confirmation to never when not set on the persisted tool', () => {
+    const internal = convertPersistedDefinition({
+      tool: mockedTool,
+      definition: mockedDefinition,
+      context: mockedContext,
+    });
+
+    expect(internal.confirmation).toEqual({ askUser: 'never' });
+  });
+
+  it('always sets experimental to false', () => {
+    const internal = convertPersistedDefinition({
+      tool: mockedTool,
+      definition: mockedDefinition,
+      context: mockedContext,
+    });
+    expect(internal.experimental).toBe(false);
+  });
+
+  it('sets confirmation once when persisted', () => {
+    const mockedToolWithConfirmation: ToolPersistedDefinition = {
+      ...mockedTool,
+      confirmation: { askUser: 'once' },
+    };
+    const internal = convertPersistedDefinition({
+      tool: mockedToolWithConfirmation,
+      definition: mockedDefinition,
+      context: mockedContext,
+    });
+
+    expect(internal.confirmation).toMatchObject({ askUser: 'once' });
+  });
+
+  it('sets confirmation always when persisted', () => {
+    const mockedToolWithConfirmation: ToolPersistedDefinition = {
+      ...mockedTool,
+      confirmation: { askUser: 'always' },
+    };
+    const internal = convertPersistedDefinition({
+      tool: mockedToolWithConfirmation,
+      definition: mockedDefinition,
+      context: mockedContext,
+    });
+
+    expect(internal.confirmation).toMatchObject({ askUser: 'always' });
   });
 });

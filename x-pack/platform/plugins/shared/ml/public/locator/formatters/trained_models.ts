@@ -5,11 +5,11 @@
  * 2.0.
  */
 
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { ListingPageUrlState } from '@kbn/ml-url-state';
-import type { MemoryUsageUrlState, TrainedModelsUrlState } from '../../../common/types/locator';
-import { ML_PAGES } from '../../../common/constants/locator';
-import type { AppPageState } from '../../../common/types/common';
+import type { MemoryUsageUrlState, TrainedModelsUrlState } from '@kbn/ml-common-types/locator';
+import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
+import type { AppPageState } from '@kbn/ml-common-types/common';
 
 export function formatTrainedModelsManagementUrl(
   appBasePath: string,

@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/visualizations-plugin'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/kibana-visualizations'
+  defaultOwner: '@elastic/kibana-dashboards'
 toolchains:
   default: node
 language: typescript
@@ -14,20 +14,22 @@ project:
   title: '@kbn/visualizations-plugin'
   description: Moon project for @kbn/visualizations-plugin
   channel: ''
-  owner: '@elastic/kibana-visualizations'
+  owner: '@elastic/kibana-dashboards'
   sourceRoot: src/platform/plugins/shared/visualizations
 dependsOn:
+  - '@kbn/app-header'
+  - '@kbn/scout'
   - '@kbn/core'
   - '@kbn/charts-plugin'
   - '@kbn/data-plugin'
   - '@kbn/data-views-plugin'
+  - '@kbn/discover-utils'
   - '@kbn/expressions-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/embeddable-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/saved-objects-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/saved-search-plugin'
   - '@kbn/url-forwarding-plugin'
@@ -49,7 +51,6 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/safer-lodash-set'
   - '@kbn/shared-ux-page-analytics-no-data'
-  - '@kbn/content-management-table-list-view'
   - '@kbn/content-management-tabbed-table-list-view'
   - '@kbn/test-jest-helpers'
   - '@kbn/analytics'
@@ -66,14 +67,12 @@ dependsOn:
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/content-management-table-list-view-table'
   - '@kbn/content-management-tabbed-table-list-view'
-  - '@kbn/content-management-table-list-view'
   - '@kbn/serverless'
   - '@kbn/no-data-page-plugin'
   - '@kbn/logging'
   - '@kbn/content-management-table-list-view-common'
   - '@kbn/chart-expressions-common'
   - '@kbn/shared-ux-utility'
-  - '@kbn/managed-content-badge'
   - '@kbn/presentation-publishing'
   - '@kbn/shared-ux-markdown'
   - '@kbn/react-kibana-context-render'
@@ -83,7 +82,6 @@ dependsOn:
   - '@kbn/search-response-warnings'
   - '@kbn/content-management-utils'
   - '@kbn/react-hooks'
-  - '@kbn/presentation-panel-plugin'
   - '@kbn/deeplinks-analytics'
   - '@kbn/core-saved-objects-api-server'
   - '@kbn/css-utils'
@@ -93,18 +91,22 @@ dependsOn:
   - '@kbn/cps'
   - '@kbn/kql'
   - '@kbn/cps-utils'
+  - '@kbn/std'
+  - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - server/**/*
+    - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

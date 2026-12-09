@@ -8,17 +8,57 @@
 export * from './impl/schemas';
 export * from './constants';
 export { goldenClusterPrivileges } from './golden_cluster_privileges';
-export { buildRouteValidationWithZod } from './impl/schemas/common';
+export { resolveJudgeModelIds } from './impl/judge_models';
 export {
-  buildRunFilterQuery,
+  buildExperimentFilterQuery,
   buildExampleScoresQuery,
   buildDatasetExampleScoresQuery,
+  buildSpaceFilter,
   buildStatsAggregation,
   parseStatsAggregationResponse,
+  buildEvaluatorModelsAggregation,
+  parseEvaluatorModelsAggregation,
+  buildExperimentEvaluatorsAggregation,
+  parseExperimentEvaluatorsAggregation,
+  buildExperimentRunsAggregation,
+  parseExperimentRunsAggregation,
+  buildExperimentRunsFetchQuery,
+  buildExperimentTracesAggregation,
+  parseExperimentTracesAggregation,
   SCORES_SORT_ORDER,
-  buildRunsListingFilterQuery,
-  buildRunsListingAggregation,
-  parseRunsListingResponse,
+  buildExperimentsListingFilterQuery,
+  buildExperimentsListingAggregation,
+  parseExperimentsListingResponse,
   buildModelDisplayId,
+  escapeWildcard,
 } from './impl/query_builders';
-export type { RunsListingResult, RunDetailEvaluatorStat } from './impl/query_builders';
+export type {
+  ExperimentsListingResult,
+  ExperimentDetailEvaluatorStat,
+  EvaluatorJudgeModel,
+  ExperimentRunKey,
+} from './impl/query_builders';
+export { getDatasetId } from './impl/dataset_ids';
+export { getEvaluatorDefinitionId, getEvaluatorSuccessorId } from './impl/evaluator_ids';
+export { ALL_SPACES_ID, DEFAULT_SPACE_ID, resolveDatasetHomeSpace } from './impl/spaces';
+export {
+  pairScores,
+  compareScores,
+  resolveDirection,
+  isImproved,
+  PARAMETRIC_UPGRADE_MIN_PAIRS,
+  buildRegressionReport,
+  DEFAULT_REGRESSION_REPORT_CONFIG,
+} from './impl/statistics';
+export type {
+  PairedScore,
+  GateVerdict,
+  GateResult,
+  RegressionReportConfig,
+  RegressionReportThresholds,
+  RegressionReport,
+} from './impl/statistics';
+export {
+  DEFAULT_JUDGE_SCORE_DIRECTION,
+  getJudgeScoreDirection,
+} from './impl/judge_score_direction';

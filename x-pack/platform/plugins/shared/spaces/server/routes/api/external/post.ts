@@ -8,6 +8,7 @@
 import Boom from '@hapi/boom';
 
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import { brandSpaceId } from '@kbn/core-spaces-common';
 
 import type { ExternalRouteDeps } from '.';
 import { API_VERSIONS } from '../../../../common';
@@ -24,6 +25,7 @@ export function initPostSpacesApi(deps: ExternalRouteDeps) {
       path: '/api/spaces/space',
       access: 'public',
       summary: `Create a space`,
+      description: 'Create a new Kibana space.',
       options: {
         tags: ['oas-tag:spaces'],
       },
@@ -45,13 +47,15 @@ export function initPostSpacesApi(deps: ExternalRouteDeps) {
           response: {
             200: {
               description: 'Indicates a successful call.',
+              body: () => getSpaceSchema(isServerless),
             },
           },
         },
       },
       createLicensedRouteHandler(async (context, request, response) => {
         const spacesClient = getSpacesService().createSpacesClient(request);
-        const space = request.body;
+        // Body id was format-validated by getSpaceSchema; trusted re-brand into Space.id.
+        const space = { ...request.body, id: brandSpaceId(request.body.id) };
         try {
           const createdSpace = await spacesClient.create(space);
 

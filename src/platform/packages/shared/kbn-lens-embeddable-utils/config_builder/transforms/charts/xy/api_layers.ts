@@ -8,8 +8,17 @@
  */
 
 import type { SavedObjectReference } from '@kbn/core/server';
-import { isQueryAnnotationConfig, isRangeAnnotationConfig } from '@kbn/event-annotation-common';
-import type { AvailableReferenceLineIcon } from '@kbn/expression-xy-plugin/common';
+import {
+  isQueryAnnotationConfig,
+  isRangeAnnotationConfig,
+  isEsqlAnnotationConfig,
+} from '@kbn/event-annotation-common';
+import type {
+  EsqlEventAnnotationConfig,
+  PointInTimeEventAnnotationConfig,
+  PointStyleProps,
+  RangeEventAnnotationConfig,
+} from '@kbn/event-annotation-common';
 import type {
   FormBasedLayer,
   SeriesType,
@@ -22,12 +31,11 @@ import type {
   YConfig,
 } from '@kbn/lens-common';
 import {
-  AvailableReferenceLineIcons,
   isPersistedByReferenceAnnotationsLayer,
   isPersistedLinkedByValueAnnotationsLayer,
+  isRuntimeByReferenceAnnotationsLayer,
 } from '@kbn/lens-common';
-import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
-import { AS_CODE_DATA_VIEW_REFERENCE_TYPE } from '@kbn/as-code-data-views-schema';
+import { DataViewNotFoundError } from '../../../errors';
 import type {
   AnnotationLayerByValueType,
   AnnotationLayerType,
@@ -39,16 +47,15 @@ import type {
   ReferenceLineLayerTypeNoESQL,
 } from '../../../schema/charts/xy';
 import { LENS_IGNORE_GLOBAL_FILTERS_DEFAULT_VALUE } from '../../../schema/constants';
-import type { DataSourceType } from '../../../schema/data_source';
+import type { DataSourceTypeNoESQL } from '../../../schema/data_source';
 import type { LensApiStaticValueOperation } from '../../../schema/metric_ops';
 import { isEsqlTableTypeDataSource } from '../../../utils';
 import {
   AUTO_COLOR,
-  DEFAULT_CATEGORICAL_COLOR_MAPPING,
   fromColorMappingLensStateToAPI,
   fromStaticColorLensStateToAPI,
 } from '../../coloring';
-import { DEFAULT_LINE_CATEGORICAL_COLOR_MAPPING } from './defaults';
+import { DEFAULT_REFERENCE_LINE_AXIS, getDefaultBreakdownColorMapping } from './defaults';
 import { getValueApiColumn } from '../../columns/esql_column';
 import { toApiFilterLanguage } from '../../columns/filter';
 import {
@@ -58,16 +65,18 @@ import {
 } from '../../columns/utils';
 import {
   buildDataSourceState,
+  buildDataViewDataSource,
   generateApiLayer,
-  isDataViewSpec,
+  getXYAnnotationLayerReferenceName,
   isFormBasedLayer,
   isTextBasedLayer,
   nonNullable,
   operationFromColumn,
+  resolveDataViewId,
 } from '../../utils';
 import { stripUndefined } from '../utils';
 import { getYAccessorAxisModeMap, type ResolveAxisId } from './chart';
-import { xyIconCompat } from './helpers';
+import { getAnnotationIconAPIName } from './helpers';
 
 function convertDataLayerToAPI(
   visualization: XYDataLayerConfig,
@@ -88,10 +97,11 @@ function convertDataLayerToAPI(
   | Omit<DataLayerTypeESQL, 'type' | 'data_source'> {
   const yConfigMap = new Map(visualization.yConfig?.map((y) => [y.forAccessor, y]));
   const yAccessorModesMap = getYAccessorAxisModeMap(visualization, (accessor) => accessor);
-  const defaultColorMapping =
-    visualization.seriesType === 'line'
-      ? DEFAULT_LINE_CATEGORICAL_COLOR_MAPPING
-      : DEFAULT_CATEGORICAL_COLOR_MAPPING;
+  const defaultColorMapping = getDefaultBreakdownColorMapping(visualization.seriesType);
+  // The runtime ignores the static Y color while the breakdown is active (not collapsed), and the
+  // breakdown color mapping while it is collapsed.
+  const hasActiveBreakdown =
+    (visualization.splitAccessors?.length ?? 0) > 0 && !visualization.collapseFn;
 
   if (isFormBasedLayer(layer)) {
     const x = visualization.xAccessor
@@ -102,7 +112,7 @@ function convertDataLayerToAPI(
       throw new Error('X axis must be a bucket operation');
     }
 
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line @kbn/compat/typescript-naming-convention
     const breakdown_by =
       visualization.splitAccessors && visualization.splitAccessors.length > 0
         ? operationFromColumn(visualization.splitAccessors[0], layer) // TODO temp fix for this PR until XY API will be upgraded to support multiple splits
@@ -125,16 +135,17 @@ function convertDataLayerToAPI(
           }
           const yConfig = yConfigMap.get(accessor);
 
+          const onAxis = resolveAxisId(yAccessorModesMap.get(accessor) ?? 'left');
           return {
             ...apiOperation,
-            color: breakdown_by
-              ? undefined // if there is a breakdown, the color is applied to the breakdown
-              : fromStaticColorLensStateToAPI(yConfig?.color) ?? AUTO_COLOR,
-            axis_id: resolveAxisId(yAccessorModesMap.get(accessor) ?? 'left'),
+            ...(hasActiveBreakdown
+              ? {}
+              : { color: fromStaticColorLensStateToAPI(yConfig?.color) ?? AUTO_COLOR }),
+            axis: onAxis,
           };
         })
         .filter(nonNullable) ?? [];
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line @kbn/compat/typescript-naming-convention
     const aggregate_first =
       visualization.splitAccessors &&
       visualization.splitAccessors.length > 0 &&
@@ -154,7 +165,7 @@ function convertDataLayerToAPI(
               ...breakdown_by,
               ...(visualization.collapseFn ? { collapse_by: visualization.collapseFn } : {}),
               ...(aggregate_first ? { aggregate_first: true } : {}),
-              color,
+              ...(hasActiveBreakdown ? { color } : {}),
             },
           }
         : {}),
@@ -162,17 +173,18 @@ function convertDataLayerToAPI(
   }
 
   const x = visualization.xAccessor ? getValueApiColumn(visualization.xAccessor, layer) : undefined;
-  // eslint-disable-next-line @typescript-eslint/naming-convention
+  // eslint-disable-next-line @kbn/compat/typescript-naming-convention
   const breakdown_by =
     visualization.splitAccessors && visualization.splitAccessors.length > 0
       ? getValueApiColumn(visualization.splitAccessors[0], layer) // TODO temp fix for this PR until XY API will be upgraded to support multiple splits
       : undefined;
   const y = visualization.accessors?.map((accessor) => {
     const { color: yColor } = yConfigMap.get(accessor) || {};
+    const axis = resolveAxisId(yAccessorModesMap.get(accessor) ?? 'left');
     return {
       ...getValueApiColumn(accessor, layer),
-      color: breakdown_by ? undefined : fromStaticColorLensStateToAPI(yColor) ?? AUTO_COLOR,
-      axis_id: resolveAxisId(yAccessorModesMap.get(accessor) ?? 'left'),
+      ...(hasActiveBreakdown ? {} : { color: fromStaticColorLensStateToAPI(yColor) ?? AUTO_COLOR }),
+      axis,
     };
   });
 
@@ -187,7 +199,7 @@ function convertDataLayerToAPI(
       ? {
           breakdown_by: {
             ...breakdown_by,
-            color,
+            ...(hasActiveBreakdown ? { color } : {}),
             ...(visualization.collapseFn ? { collapse_by: visualization.collapseFn } : {}),
           },
         }
@@ -263,21 +275,15 @@ export function buildAPIDataLayer(
 
 type ReferenceLineDef = ReferenceLineLayerType['thresholds'][number];
 
-const referenceLinesAvailableIconsSet = new Set(Object.values(AvailableReferenceLineIcons));
-
-function isReferenceLineValidIcon(icon: string | undefined): icon is AvailableReferenceLineIcon {
-  return Boolean(icon && referenceLinesAvailableIconsSet.has(icon as AvailableReferenceLineIcon));
-}
-
 function convertReferenceLinesDecorationsToAPIFormat(
   yConfig: Omit<YConfig, 'forAccessor'>,
   resolveAxisId: ResolveAxisId
 ): Pick<
   ReferenceLineDef,
-  'color' | 'stroke_dash' | 'stroke_width' | 'icon' | 'position' | 'fill' | 'axis_id' | 'text'
+  'color' | 'stroke_dash' | 'stroke_width' | 'icon' | 'position' | 'fill' | 'axis' | 'text'
 > {
-  const resolvedAxisId = (): ReferenceLineDef['axis_id'] | undefined => {
-    if (!yConfig.axisMode || yConfig.axisMode === 'auto') return undefined;
+  const resolvedOnAxis = (): ReferenceLineDef['axis'] => {
+    if (!yConfig.axisMode || yConfig.axisMode === 'auto') return DEFAULT_REFERENCE_LINE_AXIS;
     if (yConfig.axisMode === 'bottom') return 'x';
     return resolveAxisId(yConfig.axisMode);
   };
@@ -285,25 +291,12 @@ function convertReferenceLinesDecorationsToAPIFormat(
     color: fromStaticColorLensStateToAPI(yConfig.color) ?? AUTO_COLOR,
     stroke_dash: yConfig.lineStyle,
     stroke_width: yConfig.lineWidth,
-    icon:
-      isReferenceLineValidIcon(yConfig.icon) && yConfig.icon !== 'empty'
-        ? xyIconCompat.toAPI(yConfig.icon)
-        : undefined,
+    icon: getAnnotationIconAPIName(yConfig.icon),
     position: yConfig.iconPosition,
     fill: yConfig.fill && yConfig.fill !== 'none' ? yConfig.fill : undefined,
-    axis_id: resolvedAxisId(),
+    axis: resolvedOnAxis(),
     text: yConfig.textVisibility != null ? { visible: yConfig.textVisibility } : undefined,
   });
-}
-
-function getLabelFromLayer(
-  forAccessor: string,
-  layer: Omit<FormBasedLayer, 'indexPatternId'> | TextBasedLayer
-): string | undefined {
-  if (isFormBasedLayer(layer)) {
-    return layer.columns[forAccessor]?.label;
-  }
-  return layer.columns.find((col) => col.columnId === forAccessor)?.label;
 }
 
 function convertReferenceLineLayerToAPI(
@@ -324,7 +317,6 @@ function convertReferenceLineLayerToAPI(
   const yConfigMap = new Map(visualization.yConfig?.map((y) => [y.forAccessor, y]));
   const thresholds = (visualization.accessors
     ?.map((accessor): ReferenceLineDef | undefined => {
-      const label = getLabelFromLayer(accessor, layer);
       const { forAccessor, ...yConfigRest } = yConfigMap.get(accessor) || {};
       const decorationConfig = convertReferenceLinesDecorationsToAPIFormat(
         yConfigRest,
@@ -340,7 +332,6 @@ function convertReferenceLineLayerToAPI(
         }
         return {
           ...op,
-          ...(label != null ? { label } : {}),
           ...decorationConfig,
         };
       }
@@ -350,7 +341,6 @@ function convertReferenceLineLayerToAPI(
       }
       return {
         ...op,
-        ...(label != null ? { label } : {}),
         ...decorationConfig,
       };
     })
@@ -363,25 +353,6 @@ function convertReferenceLineLayerToAPI(
   };
 }
 
-export function buildAPIReferenceLinesLayer(
-  visualization: XYReferenceLineLayerConfig,
-  layer: Omit<FormBasedLayer, 'indexPatternId'>,
-  adHocDataViews: Record<string, unknown>,
-  resolveAxisId: ResolveAxisId,
-  references: SavedObjectReference[],
-  adhocReferences?: SavedObjectReference[]
-): ReferenceLineLayerTypeNoESQL;
-/**
- * @deprecated ES|QL reference lines are not yet supported
- */
-export function buildAPIReferenceLinesLayer(
-  visualization: XYReferenceLineLayerConfig,
-  layer: TextBasedLayer,
-  adHocDataViews: Record<string, unknown>,
-  resolveAxisId: ResolveAxisId,
-  references: SavedObjectReference[],
-  adhocReferences?: SavedObjectReference[]
-): ReferenceLineLayerTypeESQL;
 export function buildAPIReferenceLinesLayer(
   visualization: XYReferenceLineLayerConfig,
   layer: Omit<FormBasedLayer, 'indexPatternId'> | TextBasedLayer,
@@ -417,9 +388,58 @@ export function buildAPIReferenceLinesLayer(
   };
 }
 
-function findAnnotationDataView(layerId: string, references: SavedObjectReference[]) {
-  const ref = references.find((r) => r.name === `xy-visualization-layer-${layerId}`);
-  return ref?.id;
+const toApiAnnotationAppearance = (annotation: Pick<PointStyleProps, 'color' | 'isHidden'>) => ({
+  color: fromStaticColorLensStateToAPI(annotation.color) ?? AUTO_COLOR,
+  ...(annotation.isHidden != null ? { visible: !annotation.isHidden } : {}),
+});
+
+const toApiIconAndLine = (
+  annotation: Pick<PointStyleProps, 'icon' | 'lineWidth' | 'lineStyle'>
+) => ({
+  ...(annotation.icon ? { icon: getAnnotationIconAPIName(annotation.icon) } : {}),
+  // lineWidth isn't allowed to be zero, so the truthy check is valid here
+  ...(annotation.lineWidth || annotation.lineStyle
+    ? {
+        line: {
+          stroke_width: annotation.lineWidth ? annotation.lineWidth : 1,
+          stroke_dash: annotation.lineStyle ? annotation.lineStyle : 'solid',
+        },
+      }
+    : {}),
+});
+
+function buildAPIEsqlAnnotation(
+  annotation: EsqlEventAnnotationConfig
+): Extract<AnnotationLayerByValueType['events'][number], { type: 'esql' }> {
+  const common = {
+    type: 'esql' as const,
+    data_source: { type: 'esql' as const, query: annotation.query.esql },
+    time_column: annotation.timeColumn,
+    ...(annotation.timeField ? { time_field: annotation.timeField } : {}),
+    ...(annotation.extraColumns?.length ? { extra_columns: annotation.extraColumns } : {}),
+    ...(annotation.label ? { label: annotation.label } : {}),
+    ...toApiAnnotationAppearance(annotation),
+  };
+  if ('endTimeColumn' in annotation) {
+    return {
+      ...common,
+      end_time_column: annotation.endTimeColumn,
+      fill: annotation.outside ? 'outside' : 'inside',
+      ...(annotation.textColumn ? { text: { column: annotation.textColumn } } : {}),
+    };
+  }
+  return {
+    ...common,
+    ...(annotation.textVisibility != null || annotation.textColumn
+      ? {
+          text: {
+            visible: Boolean(annotation.textVisibility),
+            ...(annotation.textColumn ? { column: annotation.textColumn } : {}),
+          },
+        }
+      : {}),
+    ...toApiIconAndLine(annotation),
+  };
 }
 
 function getTextConfigurationForQueryAnnotation(
@@ -455,6 +475,13 @@ export function buildAPIAnnotationsLayer(
   references: SavedObjectReference[],
   adhocReferences?: SavedObjectReference[]
 ): AnnotationLayerType {
+  if (isRuntimeByReferenceAnnotationsLayer(layer)) {
+    return {
+      type: 'annotation_group',
+      group_id: layer.annotationGroupId,
+    };
+  }
+
   if (
     isPersistedByReferenceAnnotationsLayer(layer) ||
     isPersistedLinkedByValueAnnotationsLayer(layer)
@@ -470,41 +497,59 @@ export function buildAPIAnnotationsLayer(
     };
   }
 
-  const indexPatternId =
-    'indexPatternId' in layer
-      ? layer.indexPatternId
-      : findAnnotationDataView(layer.layerId, references);
+  // XY annotation layers resolve their data view exactly like data layers, except
+  // it is persisted under the `xy-visualization-layer-<layerId>` reference name
+  // (in top-level `references` when persisted, in `state.internalReferences` when
+  // ad hoc), or carried inline via `indexPatternId` on a runtime by-value layer.
+  const inlineDataViewId = 'indexPatternId' in layer ? layer.indexPatternId : undefined;
+  const dataViewId = resolveDataViewId(
+    references,
+    adhocReferences ?? [],
+    getXYAnnotationLayerReferenceName(layer.layerId),
+    inlineDataViewId
+  );
 
-  if (!indexPatternId) {
-    // shouldn't happen unless data is corrupt
-    throw new Error('XY visualization: cannot find data view ID for annotation layer.');
+  // Only query annotations actually query an index, so the data view is only
+  // meaningful for them. Manual point/range annotations are positioned purely by
+  // timestamp and don't need a data view: we omit `data_source` for those layers
+  // so the API output isn't polluted with an unused data view, and the data view
+  // is re-derived from the chart's data layers when converting back to state.
+  const hasQueryAnnotation = layer.annotations.some(isQueryAnnotationConfig);
+
+  if (hasQueryAnnotation && !dataViewId) {
+    // A query annotation without a resolvable data view cannot be represented.
+    throw new DataViewNotFoundError(layer.layerId);
   }
 
-  // eslint-disable-next-line @typescript-eslint/naming-convention
-  const ignore_global_filters =
-    layer.ignoreGlobalFilters ?? LENS_IGNORE_GLOBAL_FILTERS_DEFAULT_VALUE;
-  const adHocDataView = adHocDataViews[layer.layerId];
-  const referencedDataView = findAnnotationDataView(layer.layerId, references);
-  const dataSource = (
-    isDataViewSpec(adHocDataView) && adHocDataView?.id === indexPatternId
-      ? {
-          type: AS_CODE_DATA_VIEW_SPEC_TYPE,
-          index_pattern: indexPatternId,
-          time_field: adHocDataView.timeFieldName,
+  const esqlAnnotations = layer.annotations.filter(isEsqlAnnotationConfig);
+  const otherAnnotations = layer.annotations.filter(
+    (annotation): annotation is Exclude<typeof annotation, EsqlEventAnnotationConfig> =>
+      !isEsqlAnnotationConfig(annotation)
+  );
+
+  // ES|QL annotations carry their own query, so their layers use the ES|QL layer schema,
+  // which has no data view and no DSL query events.
+  if (esqlAnnotations.length > 0) {
+    return {
+      type: 'annotations',
+      ignore_global_filters: layer.ignoreGlobalFilters ?? LENS_IGNORE_GLOBAL_FILTERS_DEFAULT_VALUE,
+      events: layer.annotations.map((annotation) => {
+        if (isEsqlAnnotationConfig(annotation)) return buildAPIEsqlAnnotation(annotation);
+        if (isQueryAnnotationConfig(annotation)) {
+          throw new Error('ES|QL and DSL query annotations cannot share an annotation layer.');
         }
-      : {
-          type: AS_CODE_DATA_VIEW_REFERENCE_TYPE,
-          ref_id: referencedDataView ?? indexPatternId,
-        }
-  ) satisfies Extract<
-    DataSourceType,
-    { type: typeof AS_CODE_DATA_VIEW_REFERENCE_TYPE | typeof AS_CODE_DATA_VIEW_SPEC_TYPE }
-  >;
+        return buildAPIManualAnnotation(annotation);
+      }),
+    };
+  }
+
+  const dataSource: DataSourceTypeNoESQL | null =
+    !hasQueryAnnotation || !dataViewId ? null : buildDataViewDataSource(dataViewId, adHocDataViews);
   return {
     type: 'annotations',
-    data_source: dataSource,
-    ignore_global_filters,
-    events: layer.annotations.map((annotation) => {
+    ...(dataSource ? { data_source: dataSource } : {}),
+    ignore_global_filters: layer.ignoreGlobalFilters ?? LENS_IGNORE_GLOBAL_FILTERS_DEFAULT_VALUE,
+    events: otherAnnotations.map((annotation) => {
       if (isQueryAnnotationConfig(annotation)) {
         return {
           type: 'query',
@@ -520,56 +565,42 @@ export function buildAPIAnnotationsLayer(
 
           time_field: annotation.timeField!,
           ...(annotation.extraFields ? { extra_fields: annotation.extraFields } : {}),
-          color: fromStaticColorLensStateToAPI(annotation.color) ?? AUTO_COLOR,
-          ...(annotation.isHidden != null ? { visible: !annotation.isHidden } : {}),
+          ...toApiAnnotationAppearance(annotation),
           ...getTextConfigurationForQueryAnnotation(annotation),
-          ...(annotation.icon ? { icon: xyIconCompat.toAPI(annotation.icon) } : {}),
-          // lineWidth isn't allowed to be zero, so the truthy check is valid here
-          ...(annotation.lineWidth || annotation.lineStyle
-            ? {
-                line: {
-                  stroke_width: annotation.lineWidth ? annotation.lineWidth : 1,
-                  stroke_dash: annotation.lineStyle ? annotation.lineStyle : 'solid',
-                },
-              }
-            : {}),
+          ...toApiIconAndLine(annotation),
         };
       }
-      if (isRangeAnnotationConfig(annotation)) {
-        return {
-          type: 'range',
-          interval: {
-            from: annotation.key.timestamp,
-            to: annotation.key.endTimestamp,
-          },
-          color: fromStaticColorLensStateToAPI(annotation.color) ?? AUTO_COLOR,
-          fill: annotation.outside ? 'outside' : 'inside',
-          ...(annotation.isHidden != null ? { visible: !annotation.isHidden } : {}),
-          ...(annotation.label ? { label: annotation.label } : {}),
-        };
-      }
-
-      return {
-        type: 'point',
-        timestamp: annotation.key.timestamp,
-        color: fromStaticColorLensStateToAPI(annotation.color) ?? AUTO_COLOR,
-        ...(annotation.isHidden != null ? { visible: !annotation.isHidden } : {}),
-        ...(annotation.textVisibility != null
-          ? {
-              text: { visible: annotation.textVisibility },
-            }
-          : {}),
-        ...(annotation.label ? { label: annotation.label } : {}),
-        ...(annotation.icon ? { icon: xyIconCompat.toAPI(annotation.icon) } : {}),
-        ...(annotation.lineWidth || annotation.lineStyle
-          ? {
-              line: {
-                stroke_width: annotation.lineWidth ? annotation.lineWidth : 1,
-                stroke_dash: annotation.lineStyle ? annotation.lineStyle : 'solid',
-              },
-            }
-          : {}),
-      };
+      return buildAPIManualAnnotation(annotation);
     }),
+  };
+}
+
+function buildAPIManualAnnotation(
+  annotation: PointInTimeEventAnnotationConfig | RangeEventAnnotationConfig
+): Extract<AnnotationLayerByValueType['events'][number], { type: 'point' | 'range' }> {
+  if (isRangeAnnotationConfig(annotation)) {
+    return {
+      type: 'range',
+      interval: {
+        from: annotation.key.timestamp,
+        to: annotation.key.endTimestamp,
+      },
+      ...toApiAnnotationAppearance(annotation),
+      fill: annotation.outside ? 'outside' : 'inside',
+      ...(annotation.label ? { label: annotation.label } : {}),
+    };
+  }
+
+  return {
+    type: 'point',
+    timestamp: annotation.key.timestamp,
+    ...toApiAnnotationAppearance(annotation),
+    ...(annotation.textVisibility != null
+      ? {
+          text: { visible: annotation.textVisibility },
+        }
+      : {}),
+    ...(annotation.label ? { label: annotation.label } : {}),
+    ...toApiIconAndLine(annotation),
   };
 }

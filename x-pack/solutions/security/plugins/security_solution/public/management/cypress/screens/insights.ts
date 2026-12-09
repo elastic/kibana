@@ -39,24 +39,10 @@ export const workflowInsightsSelectors = {
     cy.getByTestSubj('workflowInsightsEmptyResultsCallout').should('not.exist'),
   clickTrustedAppFormSubmissionButton: () =>
     cy.getByTestSubj('trustedAppsListPage-flyout-submitButton').click(),
-  insightsComponentDoesntExist: () =>
-    cy.getByTestSubj('endpointDetailsInsightsWrapper').should('not.exist'),
   validateErrorToastContent: (content: string) =>
     cy
       .getByTestSubj('globalToastList')
       .within(() => cy.getByTestSubj('euiToastBody').contains(content)),
-  surveySectionExists: () => {
-    cy.getByTestSubj('workflowInsightsSurveySection').should('exist');
-    cy.getByTestSubj('workflowInsightsSurveySection').within(() => {
-      cy.getByTestSubj('workflowInsightsSurveyLink').should('exist');
-    });
-  },
-  surveySectionDoesNotExist: () => {
-    cy.getByTestSubj('workflowInsightsSurveySection').should('not.exist');
-  },
-  connectorSelectorExists: () => {
-    cy.getByTestSubj('connector-selector').should('exist');
-  },
   connectorSelectorDoesNotExist: () => {
     cy.getByTestSubj('connector-selector').should('not.exist');
   },

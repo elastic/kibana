@@ -4,27 +4,40 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import * as t from 'io-ts';
+import { z, lazySchema } from '@kbn/zod';
+import { errorBudgetSchema, statusSchema } from '../../../schema/common';
 import { sloIdSchema } from '../../../schema/slo';
-import { historicalSummarySchema } from '../fetch_historical_summary';
 
-const fetchCompositeHistoricalSummaryParamsSchema = t.type({
-  body: t.type({
-    list: t.array(sloIdSchema),
-  }),
-});
-
-const fetchCompositeHistoricalSummaryResponseSchema = t.array(
-  t.type({
-    compositeId: sloIdSchema,
-    data: t.array(historicalSummarySchema),
+const compositeHistoricalSummarySchema = lazySchema(() =>
+  z.object({
+    date: z.string(),
+    status: statusSchema,
+    sliValue: z.number(),
+    errorBudget: errorBudgetSchema,
   })
 );
 
-type FetchCompositeHistoricalSummaryParams = t.TypeOf<
-  typeof fetchCompositeHistoricalSummaryParamsSchema.props.body
+const fetchCompositeHistoricalSummaryParamsSchema = lazySchema(() =>
+  z.object({
+    body: z.object({
+      list: z.array(sloIdSchema),
+    }),
+  })
+);
+
+const fetchCompositeHistoricalSummaryResponseSchema = lazySchema(() =>
+  z.array(
+    z.object({
+      compositeId: sloIdSchema,
+      data: z.array(compositeHistoricalSummarySchema),
+    })
+  )
+);
+
+type FetchCompositeHistoricalSummaryParams = z.infer<
+  typeof fetchCompositeHistoricalSummaryParamsSchema.shape.body
 >;
-type FetchCompositeHistoricalSummaryResponse = t.OutputOf<
+type FetchCompositeHistoricalSummaryResponse = z.input<
   typeof fetchCompositeHistoricalSummaryResponseSchema
 >;
 

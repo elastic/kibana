@@ -8,19 +8,17 @@
 import React, { useCallback, useContext, useMemo } from 'react';
 import type { EuiButtonEmpty, EuiButtonIcon } from '@elastic/eui';
 import { isString } from 'lodash/fp';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
 import { FF_ENABLE_ENTITY_STORE_V2 } from '@kbn/entity-store/public';
-import { UserPanelKey } from '../../../../../flyout/entity_details/shared/constants';
 import { StatefulEventContext } from '../../../../../common/components/events_viewer/stateful_event_context';
 import { getEmptyTagValue } from '../../../../../common/components/empty_value';
 import { UserDetailsLink } from '../../../../../common/components/links';
 import { TruncatableText } from '../../../../../common/components/truncatable_text';
 import { useIsInSecurityApp } from '../../../../../common/hooks/is_in_security_app';
 import { useUiSetting } from '../../../../../common/lib/kibana';
-import { useEntityFromStore } from '../../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import { useEntityFromStore } from '../../../../../flyout_v2/shared/hooks/use_entity_from_store';
+import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 
 interface Props {
-  contextId: string;
   Component?: typeof EuiButtonEmpty | typeof EuiButtonIcon;
   isButton?: boolean;
   onClick?: () => void;
@@ -31,20 +29,19 @@ interface Props {
 
 const UserNameComponent: React.FC<Props> = ({
   Component,
-  contextId,
   isButton,
   onClick,
   title,
   value,
   entityId,
 }) => {
+  const { openUserFlyout } = useFlyoutApi();
+  const isInSecurityApp = useIsInSecurityApp();
+
   const eventContext = useContext(StatefulEventContext);
   const userName = `${value}`;
   const isInTimelineContext = userName && eventContext?.timelineID;
-  const { openFlyout } = useExpandableFlyoutApi();
-
-  const isInSecurityApp = useIsInSecurityApp();
-  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2, false);
+  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
 
   const { entityRecord } = useEntityFromStore({
     entityId,
@@ -66,20 +63,9 @@ const UserNameComponent: React.FC<Props> = ({
         return;
       }
 
-      const { timelineID } = eventContext;
-      openFlyout({
-        right: {
-          id: UserPanelKey,
-          params: {
-            userName,
-            entityId: resolvedEntityId,
-            contextID: contextId,
-            scopeId: timelineID,
-          },
-        },
-      });
+      openUserFlyout({ userName, entityId: resolvedEntityId });
     },
-    [contextId, eventContext, isInTimelineContext, onClick, openFlyout, userName, resolvedEntityId]
+    [eventContext, isInTimelineContext, onClick, userName, resolvedEntityId, openUserFlyout]
   );
 
   // The below is explicitly defined this way as the onClick takes precedence when it and the href are both defined

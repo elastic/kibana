@@ -7,19 +7,35 @@
 
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
+import {
+  SLI_RETENTION_DEFAULT_PERIOD_DAYS,
+  SLI_RETENTION_MAX_PERIOD_DAYS,
+  SLI_RETENTION_MIN_PERIOD_DAYS,
+} from '@kbn/slo-constants';
+import { validateInteger } from './validate_integer';
 
 export const configSchema = schema.object({
   sloOrphanSummaryCleanUpTaskEnabled: schema.boolean({ defaultValue: true }),
   tempSummaryCleanupTaskEnabled: schema.boolean({ defaultValue: true }),
   healthScanTaskEnabled: schema.boolean({ defaultValue: true }),
   staleInstancesCleanupTaskEnabled: schema.boolean({ defaultValue: false }),
+  compositeSloSummaryTaskEnabled: schema.boolean({ defaultValue: true }),
+  sliEmptyIndexCleanupTaskEnabled: schema.boolean({ defaultValue: true }),
   enabled: schema.boolean({ defaultValue: true }),
+  sliRetention: schema.maybe(
+    schema.object({
+      enabled: schema.boolean(),
+      periodDays: schema.number({
+        min: SLI_RETENTION_MIN_PERIOD_DAYS,
+        max: SLI_RETENTION_MAX_PERIOD_DAYS,
+        defaultValue: SLI_RETENTION_DEFAULT_PERIOD_DAYS,
+        validate: validateInteger,
+      }),
+    })
+  ),
   experimental: schema.maybe(
     schema.object({
       ruleFormV2: schema.object({
-        enabled: schema.boolean({ defaultValue: false }),
-      }),
-      compositeSlo: schema.object({
         enabled: schema.boolean({ defaultValue: false }),
       }),
     })

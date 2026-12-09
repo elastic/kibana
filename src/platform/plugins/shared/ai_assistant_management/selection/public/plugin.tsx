@@ -47,19 +47,16 @@ export interface SetupDependencies {
 }
 
 export interface StartDependencies {
-  licensing: LicensingPluginStart;
+  licensing?: LicensingPluginStart;
   spaces?: SpacesPluginStart;
 }
 
-export class AIAssistantManagementPlugin
-  implements
-    Plugin<
-      AIAssistantManagementSelectionPluginPublicSetup,
-      AIAssistantManagementSelectionPluginPublicStart,
-      SetupDependencies,
-      StartDependencies
-    >
-{
+export class AIAssistantManagementPlugin implements Plugin<
+  AIAssistantManagementSelectionPluginPublicSetup,
+  AIAssistantManagementSelectionPluginPublicStart,
+  SetupDependencies,
+  StartDependencies
+> {
   private readonly kibanaBranch: string;
   private readonly buildFlavor: BuildFlavor;
   private readonly isServerless: boolean;
@@ -225,29 +222,29 @@ export class AIAssistantManagementPlugin
       isUntouchedUiSetting &&
       (isObservabilityAIAssistantEnabled || isSecurityAIAssistantEnabled || isAiAgentsEnabled)
     ) {
-      coreStart.chrome.navControls.registerRight({
-        mount: (element) => {
-          ReactDOM.render(
-            coreStart.rendering.addContext(
-              <NavControlInitiator
-                isObservabilityAIAssistantEnabled={isObservabilityAIAssistantEnabled}
-                isSecurityAIAssistantEnabled={isSecurityAIAssistantEnabled}
-                coreStart={coreStart}
-                triggerOpenChat={(selection: AIExperienceSelection) =>
-                  openChatSubject.next(selection)
-                }
-                spaces={spaces}
-              />
-            ),
-            element
-          );
+      const mountAiPicker = (element: HTMLElement) => {
+        ReactDOM.render(
+          coreStart.rendering.addContext(
+            <NavControlInitiator
+              isObservabilityAIAssistantEnabled={isObservabilityAIAssistantEnabled}
+              isSecurityAIAssistantEnabled={isSecurityAIAssistantEnabled}
+              coreStart={coreStart}
+              triggerOpenChat={(selection: AIExperienceSelection) =>
+                openChatSubject.next(selection)
+              }
+              spaces={spaces}
+            />
+          ),
+          element
+        );
 
-          return () => {
-            ReactDOM.unmountComponentAtNode(element);
-          };
-        },
-        // before the user profile
-        order: 1001,
+        return () => {
+          ReactDOM.unmountComponentAtNode(element);
+        };
+      };
+
+      coreStart.chrome.controls.aiButton.register({
+        content: mountAiPicker,
       });
     }
   }

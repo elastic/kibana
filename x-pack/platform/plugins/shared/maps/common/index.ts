@@ -34,8 +34,10 @@ export type { FieldFormatter } from './constants';
 export type {
   DataFilters,
   EMSFileSourceDescriptor,
+  ESQLSourceDescriptor,
   ESTermSourceDescriptor,
   LayerDescriptor,
+  RuntimeLayerState,
   TooltipFeature,
   TooltipFeatureAction,
   VectorLayerDescriptor,

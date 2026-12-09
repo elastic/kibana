@@ -6,7 +6,7 @@
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import type { MlSummaryJob } from '@kbn/ml-plugin/public';
+import type { MlSummaryJob } from '@kbn/ml-common-types/anomaly_detection_jobs/summary_job';
 
 import { MlAdminJobsDescription } from './ml_admin_jobs_description';
 
@@ -19,7 +19,7 @@ jest.mock(
       MlAdminJobDescription: (props) => {
         return <div data-test-subj="adminMock">{props.job.id}</div>;
       },
-    } as Record<string, React.FC<{ job: MlSummaryJob }>>)
+    }) as Record<string, React.FC<{ job: MlSummaryJob }>>
 );
 
 jest.mock('../../../../../common/components/ml_popover/hooks/use_security_jobs');

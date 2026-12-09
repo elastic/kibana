@@ -19,10 +19,12 @@ import {
   EuiFlexItem,
   EuiFormControlButton,
   EuiFormControlLayout,
+  EuiFormPrepend,
   EuiHorizontalRule,
   EuiIcon,
   EuiPopover,
   EuiText,
+  EuiTextTruncate,
   useEuiTheme,
   useGeneratedHtmlId,
   useIsWithinBreakpoints,
@@ -33,7 +35,6 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import type { IUnifiedSearchPluginServices } from '../types';
 import { type DataViewPickerProps } from './data_view_picker';
 import type { DataViewListItemEnhanced } from './dataview_list';
-import adhoc from './assets/adhoc.svg';
 import { changeDataViewStyles } from './change_dataview.styles';
 import { DataViewSelector } from './data_view_selector';
 
@@ -51,6 +52,42 @@ const shrinkableContainerCss = css`
   flex-direction: row;
 `;
 
+const dataViewLabelWrapperCss = css`
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+`;
+
+const dataViewLabelGhostCss = css`
+  visibility: hidden;
+  white-space: nowrap;
+`;
+
+// Disabled form controls set an inherited `-webkit-text-fill-color`, which would otherwise
+// override the transparent color EuiTextTruncate uses to hide its full-text overlay.
+const dataViewLabelVisibleCss = css`
+  position: absolute;
+  inset: 0;
+  -webkit-text-fill-color: currentColor;
+`;
+
+/**
+ * A hidden "ghost" copy of the data view label sizes the wrapper via normal flow,
+ * giving EuiTextTruncate a real, non-circular width to truncate against.
+ */
+const DataViewLabelTruncate = ({ text }: { text: string }) => (
+  <span css={dataViewLabelWrapperCss}>
+    <span aria-hidden="true" css={dataViewLabelGhostCss}>
+      {text}
+    </span>
+    <span css={dataViewLabelVisibleCss}>
+      <EuiTextTruncate text={text} truncation="middle" />
+    </span>
+  </span>
+);
+
 export function ChangeDataView({
   isMissingCurrent,
   currentDataViewId,
@@ -66,6 +103,9 @@ export function ChangeDataView({
   onCreateDefaultAdHocDataView,
   onClosePopover,
   getDataViewHelpText,
+  compressed = true,
+  showDataViewLabel = true,
+  showDropdownIcon = true,
 }: DataViewPickerProps) {
   const { euiTheme } = useEuiTheme();
   const [isPopoverOpen, setPopoverIsOpen] = useState(false);
@@ -87,6 +127,10 @@ export function ChangeDataView({
 
   // Create a reusable id to ensure search input is the first focused item in the popover even though it's not the first item
   const searchListInputId = useGeneratedHtmlId({ prefix: 'dataviewPickerListSearchInput' });
+  // The visible "Data view" prepend and the trigger are siblings, so link them explicitly
+  // to include the visible label in the trigger's accessible name (WCAG 2.5.3).
+  const labelId = useGeneratedHtmlId({ prefix: 'dataviewPickerLabel' });
+  const triggerId = useGeneratedHtmlId({ prefix: 'dataviewPickerTrigger' });
 
   const closePopover = useCallback(() => {
     setPopoverIsOpen(false);
@@ -99,7 +143,7 @@ export function ChangeDataView({
     const fetchDataViews = async () => {
       const savedDataViewRefs = savedDataViews
         ? savedDataViews
-        : (await data.dataViews.getIdsWithTitle()) ?? [];
+        : ((await data.dataViews.getIdsWithTitle()) ?? []);
       const adHocDataViewRefs = adHocDataViews?.map(mapAdHocDataView) ?? [];
       setDataViewsList([...savedDataViewRefs, ...adHocDataViewRefs]);
     };
@@ -123,14 +167,16 @@ export function ChangeDataView({
   }, []);
 
   const createTrigger = function () {
-    const { label, title, 'data-test-subj': dataTestSubj, fullWidth, ...rest } = trigger;
+    const { label, title, 'data-test-subj': dataTestSubj, fullWidth, id, ...rest } = trigger;
+    const effectiveTriggerId = id ?? triggerId;
     return (
       <EuiFormControlButton
-        compressed
+        compressed={compressed}
         css={styles.trigger}
         isInvalid={isMissingCurrent}
-        title={trigger.label}
         disabled={isDisabled}
+        id={effectiveTriggerId}
+        aria-labelledby={showDataViewLabel ? `${labelId} ${effectiveTriggerId}` : undefined}
         data-test-subj={dataTestSubj}
         aria-expanded={isPopoverOpen}
         aria-controls={popoverId}
@@ -147,8 +193,8 @@ export function ChangeDataView({
           css={{ maxWidth: '100%' }}
         >
           {/* we don't want to display the adHoc icon on text based mode */}
-          {isAdHocSelected && <EuiIcon type={adhoc} color="primary" size="s" aria-hidden={true} />}
-          <span className="eui-textTruncate">{trigger.label}</span>
+          {isAdHocSelected && <EuiIcon type="tableTime" size="m" aria-hidden={true} />}
+          <DataViewLabelTruncate text={label} />
         </EuiFlexGroup>
       </EuiFormControlButton>
     );
@@ -328,11 +374,21 @@ export function ChangeDataView({
       <>
         <EuiFlexItem grow={true} css={shrinkableContainerCss}>
           <EuiFormControlLayout
-            compressed
-            isDropdown
-            prepend={i18n.translate('unifiedSearch.query.queryBar.esqlMenu.switcherLabelTitle', {
-              defaultMessage: 'Data view',
-            })}
+            compressed={compressed}
+            isDropdown={showDropdownIcon}
+            prepend={
+              showDataViewLabel ? (
+                <EuiFormPrepend
+                  id={labelId}
+                  label={i18n.translate(
+                    'unifiedSearch.query.queryBar.esqlMenu.switcherLabelTitle',
+                    {
+                      defaultMessage: 'Data view',
+                    }
+                  )}
+                />
+              ) : undefined
+            }
             {...(trigger.fullWidth && { fullWidth: true })}
           >
             <EuiPopover
@@ -357,7 +413,7 @@ export function ChangeDataView({
               css={{ inlineSize: '100%' }}
             >
               <div css={styles.popoverContent}>
-                <EuiContextMenuPanel size="s" items={items} />
+                <EuiContextMenuPanel items={items} />
               </div>
             </EuiPopover>
           </EuiFormControlLayout>

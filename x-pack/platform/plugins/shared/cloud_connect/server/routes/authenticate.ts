@@ -10,14 +10,21 @@ import type { IRouter, Logger } from '@kbn/core/server';
 import axios from 'axios';
 import type { EncryptedSavedObjectsPluginStart } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { StartServicesAccessor } from '@kbn/core/server';
-import { API_BASE_PATH } from '../../common/constants';
+import { API_BASE_PATH, CLOUD_API_UNREACHABLE } from '../../common/constants';
 import { CloudConnectClient } from '../services/cloud_connect_client';
 import type { OnboardClusterResponse } from '../types';
 import { getCurrentClusterData } from '../lib/cluster_info';
 import { createStorageService } from '../lib/create_storage_service';
+import { CLOUD_CONNECT_READ_SECURITY, CLOUD_CONNECT_MANAGE_SECURITY } from './route_security';
+import {
+  describeCloudApiError,
+  getCloudApiErrorUrl,
+  getCloudApiUnauthorizedMessage,
+  getCloudApiUnreachableErrorMessage,
+} from '../services/cloud_api_errors';
 
 const bodySchema = schema.object({
-  apiKey: schema.string({ minLength: 1 }),
+  apiKey: schema.string({ minLength: 1, maxLength: 1000 }),
 });
 
 interface CloudConnectedStartDeps {
@@ -42,12 +49,7 @@ export const registerAuthenticateRoute = ({
   router.get(
     {
       path: `${API_BASE_PATH}/config`,
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route returns public configuration information.',
-        },
-      },
+      security: CLOUD_CONNECT_READ_SECURITY,
       validate: false,
       options: {
         access: 'internal',
@@ -94,13 +96,7 @@ export const registerAuthenticateRoute = ({
   router.post(
     {
       path: `${API_BASE_PATH}/authenticate`,
-      security: {
-        authz: {
-          enabled: false,
-          reason:
-            'This route delegates authentication to the Cloud Connect API and handles authorization there.',
-        },
-      },
+      security: CLOUD_CONNECT_MANAGE_SECURITY,
       validate: {
         body: bodySchema,
       },
@@ -124,6 +120,17 @@ export const registerAuthenticateRoute = ({
         if (!validationResult.hasValidScope) {
           const errorMessage = validationResult.errorMessage || 'Invalid API key';
           logger.warn(`API key validation failed: ${errorMessage}`);
+
+          if (validationResult.errorCode === CLOUD_API_UNREACHABLE) {
+            return response.customError({
+              statusCode: 502,
+              body: {
+                message: errorMessage,
+                attributes: { code: CLOUD_API_UNREACHABLE },
+              },
+            });
+          }
+
           return response.badRequest({
             body: {
               message: errorMessage,
@@ -179,7 +186,21 @@ export const registerAuthenticateRoute = ({
           },
         });
       } catch (error) {
-        logger.error('Failed to authenticate with Cloud Connect', { error });
+        logger.error(
+          `Failed to authenticate with Cloud Connect (${describeCloudApiError(error)})`,
+          { error }
+        );
+
+        const unreachableMessage = getCloudApiUnreachableErrorMessage(error, cloudApiUrl);
+        if (unreachableMessage) {
+          return response.customError({
+            statusCode: 502,
+            body: {
+              message: unreachableMessage,
+              attributes: { code: CLOUD_API_UNREACHABLE },
+            },
+          });
+        }
 
         if (axios.isAxiosError(error)) {
           const status = error.response?.status;
@@ -188,7 +209,7 @@ export const registerAuthenticateRoute = ({
           if (status === 401) {
             return response.unauthorized({
               body: {
-                message: 'Invalid or expired API key',
+                message: getCloudApiUnauthorizedMessage(getCloudApiErrorUrl(error, cloudApiUrl)),
               },
             });
           }

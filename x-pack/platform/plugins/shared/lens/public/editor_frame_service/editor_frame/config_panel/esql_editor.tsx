@@ -9,40 +9,56 @@ import { css } from '@emotion/react';
 import { EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import type { AggregateQuery, Query } from '@kbn/es-query';
 import { isOfAggregateQueryType } from '@kbn/es-query';
-import type { DefaultInspectorAdapters } from '@kbn/expressions-plugin/common';
+import { getRepresentativeQuery } from '@kbn/lens-common';
+import type { TextBasedPersistedState } from '@kbn/lens-common';
+import type { DatatableColumn } from '@kbn/expressions-plugin/public';
 import { useFetchContext } from '@kbn/presentation-publishing';
 import type { CoreStart, IUiSettingsClient } from '@kbn/core/public';
 import { isEqual } from 'lodash';
 import type { MutableRefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ESQLLangEditor, useESQLQueryStats } from '@kbn/esql/public';
+import { mapVariableToColumn } from '@kbn/esql-utils';
 import { type ESQLControlVariable, type ESQLQueryStats } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import type { DataViewSpec } from '@kbn/data-views-plugin/common';
+import type { DataView } from '@kbn/data-views-plugin/public';
 import type { Simplify } from '@kbn/chart-expressions-common';
+import { useObservable } from '@kbn/use-observable';
+import { EMPTY } from 'rxjs';
 import { useCurrentAttributes } from '../../../app_plugin/shared/edit_on_the_fly/use_current_attributes';
+import { useESQLEditorContext } from './esql_editor_context';
 import { getActiveDataFromDatatable } from '../../../state_management/shared_logic';
 import {
-  onActiveDataChange,
-  useLensDispatch,
   useLensSelector,
-  selectCanEditTextBasedQuery,
+  selectSearchSessionId,
+  selectProjectRouting,
 } from '../../../state_management';
 import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
-import { getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
+import { getGridAttrs, getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
+import { addColumnsToCache } from '../../../datasources/text_based/fieldlist_cache';
 import { useESQLVariables } from '../../../app_plugin/shared/edit_on_the_fly/use_esql_variables';
 import { MAX_NUM_OF_COLUMNS } from '../../../datasources/text_based/utils';
 import type { LayerPanelProps } from './types';
 import { ESQLDataGridAccordion } from '../../../app_plugin/shared/edit_on_the_fly/esql_data_grid_accordion';
 import { useInitializeChart } from './use_initialize_chart';
+import { useHasMultipleVisibleLayers } from './use_has_multiple_visible_layers';
 import { useEditorFrameService } from '../../editor_frame_service_context';
+
+const EMPTY_ESQL_VARIABLES: ESQLControlVariable[] = [];
 
 export type ESQLEditorProps = Simplify<
   {
     isTextBasedLanguage: boolean;
     uiSettings: IUiSettingsClient;
     http: CoreStart['http'];
+    layerQuery?: AggregateQuery;
+    onLayerQuerySubmit?: (
+      query: AggregateQuery,
+      columns: DatatableColumn[],
+      dataView: DataView,
+      abortController?: AbortController
+    ) => Promise<void>;
   } & Pick<
     LayerPanelProps,
     | 'attributes'
@@ -61,6 +77,40 @@ export type ESQLEditorProps = Simplify<
     | 'onTextBasedQueryStateChange'
   >
 >;
+
+interface DataViewTimeInfo {
+  title: string;
+  timeFieldName?: string;
+}
+
+/**
+ * The data view of the layer, once it is loaded in the frame. It is the one of the query of the
+ * layer, which is not the submitted query when that did not update the layer (e.g. no suggestion).
+ */
+const getLoadedLayerDataView = ({
+  attributes,
+  layerId,
+  indexPatterns,
+  submittedQuery,
+}: {
+  attributes: ESQLEditorProps['attributes'] | undefined;
+  layerId: string;
+  indexPatterns: ESQLEditorProps['framePublicAPI']['dataViews']['indexPatterns'];
+  submittedQuery: AggregateQuery | Query;
+}): DataViewTimeInfo | undefined => {
+  const textBasedState = attributes?.state.datasourceStates?.textBased as
+    | TextBasedPersistedState
+    | undefined;
+  const layer = textBasedState?.layers?.[layerId];
+
+  return layer?.index && isEqual(layer.query, submittedQuery)
+    ? indexPatterns[layer.index]
+    : undefined;
+};
+
+/** The data view has a source (it has none for e.g. ROW) but no time field. */
+const hasSourceWithoutTimeField = (dataView: DataViewTimeInfo | undefined): boolean =>
+  Boolean(dataView?.title) && !dataView?.timeFieldName;
 
 /**
  * This is a wrapper around the Monaco ESQL editor for Lens
@@ -86,20 +136,41 @@ export function ESQLEditor({
   setCurrentAttributes,
   updateSuggestion,
   onTextBasedQueryStateChange,
+  layerQuery,
+  onLayerQuerySubmit,
 }: ESQLEditorProps) {
-  const prevQuery = useRef<AggregateQuery | Query>(attributes?.state.query || { esql: '' });
-  const [query, setQuery] = useState<AggregateQuery | Query>(
-    attributes?.state.query || { esql: '' }
-  );
+  // recomputed every render but only read by the useRef/useState initializers
+  // below — do not hoist into a memo, later renders intentionally ignore it
+  const initialQuery = layerQuery ?? (getRepresentativeQuery(attributes) || { esql: '' });
+  const prevQuery = useRef<AggregateQuery | Query>(initialQuery);
+  const [query, setQuery] = useState<AggregateQuery | Query>(initialQuery);
 
   const { visualizationMap, datasourceMap } = useEditorFrameService();
   const { visualization } = useLensSelector((state) => state.lens);
-  const canEditTextBasedQuery = useLensSelector(selectCanEditTextBasedQuery);
+  const activeVisualization = visualization.activeId
+    ? visualizationMap[visualization.activeId]
+    : undefined;
+  const hasMultipleVisibleLayers = useHasMultipleVisibleLayers({
+    activeVisualization,
+    visualizationState: visualization.state,
+    framePublicAPI,
+  });
+  // The layer tabs provide the divider above a portaled editor. Keep the editor's own
+  // divider when there are no tabs, including single-layer ES|QL charts.
+  const showTopBorder = !editorContainer || !hasMultipleVisibleLayers;
+  // Updated when the workspace kicks off a new search (manual refresh, auto-refresh,
+  // or when chart requests run under a new session). Used as an effect dependency to
+  // re-fetch the ES|QL results grid for the last submitted query.
+  const searchSessionId = useLensSelector(selectSearchSessionId);
+  // The routing the ES|QL search uses: the time field is resolved against the same projects
+  const projectRouting = useLensSelector(selectProjectRouting);
 
   const [errors, setErrors] = useState<Error[]>([]);
-  const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(
-    attributes?.state.query || { esql: '' }
-  );
+  const [submittedQuery, setSubmittedQuery] = useState<AggregateQuery | Query>(initialQuery);
+  // The last successful run of the layer query, with the data view it returned
+  const [layerQueryRun, setLayerQueryRun] = useState<
+    { query: AggregateQuery | Query; dataView: DataView } | undefined
+  >();
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
@@ -108,8 +179,18 @@ export function ESQLEditor({
   const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
 
+  useEffect(() => {
+    if (!layerQuery || isEqual(layerQuery, prevQuery.current)) {
+      return;
+    }
+
+    prevQuery.current = layerQuery;
+    setQuery(layerQuery);
+    setSubmittedQuery(layerQuery);
+    setErrors([]);
+  }, [layerQuery]);
+
   const currentAttributes = useCurrentAttributes({
-    textBasedMode: isTextBasedLanguage,
     initialAttributes: attributes,
   });
 
@@ -118,45 +199,85 @@ export function ESQLEditor({
   const currentAttributesRef = useRef(currentAttributes);
   currentAttributesRef.current = currentAttributes;
 
-  const adHocDataViews =
-    attributes && attributes.state.adHocDataViews
-      ? Object.values(attributes.state.adHocDataViews)
-      : Object.values(framePublicAPI.dataViews.indexPatterns).map((index) => index.spec);
+  const submittedQueryDataView = isEqual(layerQueryRun?.query, submittedQuery)
+    ? layerQueryRun?.dataView
+    : undefined;
+  const hasNoTimeField =
+    isEqual(query, submittedQuery) &&
+    hasSourceWithoutTimeField(
+      submittedQueryDataView ??
+        getLoadedLayerDataView({
+          attributes: currentAttributes,
+          layerId,
+          indexPatterns: framePublicAPI.dataViews.indexPatterns,
+          submittedQuery,
+        })
+    );
 
-  const previousAdapters = useRef<Partial<DefaultInspectorAdapters> | undefined>(lensAdapters);
+  const lensAdaptersRef = useRef(lensAdapters);
+  lensAdaptersRef.current = lensAdapters;
 
-  const { esqlVariables } = useFetchContext({ uuid: panelId, parentApi });
+  // Avoids duplicating the first grid load
+  const isInitialRenderRef = useRef(true);
+
+  const submittedQueryRef = useRef(submittedQuery);
+  submittedQueryRef.current = submittedQuery;
+
+  const { esqlVariables = EMPTY_ESQL_VARIABLES, isApproximate } = useFetchContext({
+    uuid: panelId,
+    parentApi,
+  });
   const esqlQueryStats = useESQLQueryStats(isTextBasedLanguage, lensAdapters?.requests);
 
-  const dispatch = useLensDispatch();
+  // Update column limit indicator when chart data finishes loading
+  const isDataLoading = useObservable(dataLoading$ ?? EMPTY);
 
   useEffect(() => {
-    const s = dataLoading$?.subscribe((isDataLoading) => {
-      // go thru only when the loading is complete
-      if (isDataLoading) {
-        return;
-      }
-      const activeData = getActiveDataFromDatatable(
-        layerId,
-        previousAdapters.current?.tables?.tables
-      );
-      const table = activeData?.[layerId];
-
-      if (table) {
-        // there are cases where a query can return a big amount of columns
-        // at this case we don't suggest all columns in a table but the first `MAX_NUM_OF_COLUMNS`
-        setSuggestsLimitedColumns(table.columns.length >= MAX_NUM_OF_COLUMNS);
-      }
-
-      if (Object.keys(activeData).length > 0) {
-        dispatch(onActiveDataChange({ activeData }));
-      }
-    });
-    return () => s?.unsubscribe();
-  }, [dataLoading$, dispatch, layerId]);
+    if (isDataLoading !== false) return;
+    const activeData = getActiveDataFromDatatable(layerId, lensAdaptersRef.current?.tables?.tables);
+    const table = activeData?.[layerId];
+    if (table) {
+      setSuggestsLimitedColumns(table.columns.length >= MAX_NUM_OF_COLUMNS);
+    }
+  }, [isDataLoading, layerId]);
 
   const runQuery = useCallback(
     async (q: AggregateQuery, abortController?: AbortController, shouldUpdateAttrs?: boolean) => {
+      setErrors([]);
+
+      if (onLayerQuerySubmit) {
+        try {
+          const gridAttrs = await getGridAttrs(
+            q,
+            data,
+            http,
+            uiSettings,
+            abortController,
+            esqlVariables,
+            isApproximate,
+            false,
+            projectRouting
+          );
+          const columns = mapVariableToColumn(q.esql, esqlVariables, gridAttrs.columns);
+          // Commit the grid and fieldlist cache only after the layer accepted the
+          // query; otherwise a rejected query (e.g. missing-dimension validation)
+          // would leave them showing results the layer state does not reflect.
+          await onLayerQuerySubmit(q, columns, gridAttrs.dataView, abortController);
+          addColumnsToCache(q, columns);
+          setDataGridAttrs({ ...gridAttrs, columns });
+          prevQuery.current = q;
+          setSubmittedQuery(q);
+          setLayerQueryRun({ query: q, dataView: gridAttrs.dataView });
+        } catch (error) {
+          if (!abortController?.signal.aborted) {
+            setErrors([error instanceof Error ? error : new Error(String(error))]);
+          }
+        } finally {
+          setIsVisualizationLoading(false);
+        }
+        return;
+      }
+
       const attrs = await getSuggestions(
         q,
         data,
@@ -164,17 +285,26 @@ export function ESQLEditor({
         uiSettings,
         datasourceMap,
         visualizationMap,
-        adHocDataViews,
         setErrors,
         abortController,
         setDataGridAttrs,
         esqlVariables,
         shouldUpdateAttrs,
-        currentAttributesRef.current
+        currentAttributesRef.current,
+        isApproximate,
+        projectRouting
       );
+      // An aborted run (e.g. the user clicked "Cancel", or a re-render tore
+      // down the request) produced no result. Bail out *without* recording the
+      // query as submitted: `onTextLangQuerySubmit` skips queries equal to
+      // `prevQuery.current`, so marking an aborted run here would silently
+      // drop every future resubmission of the same query text.
+      if (abortController?.signal.aborted) {
+        setIsVisualizationLoading(false);
+        return;
+      }
       if (attrs) {
         setCurrentAttributes?.(attrs);
-        setErrors([]);
         updateSuggestion?.(attrs);
       }
       prevQuery.current = q;
@@ -187,15 +317,17 @@ export function ESQLEditor({
       http,
       datasourceMap,
       visualizationMap,
-      adHocDataViews,
       esqlVariables,
+      isApproximate,
+      projectRouting,
       setCurrentAttributes,
       updateSuggestion,
+      onLayerQuerySubmit,
     ]
   );
 
   useInitializeChart({
-    isTextBasedLanguage,
+    isTextBasedLanguage: isTextBasedLanguage && !onLayerQuerySubmit,
     query,
     dataGridAttrs,
     isInitialized,
@@ -206,6 +338,59 @@ export function ESQLEditor({
     setIsInitialized,
   });
 
+  // Initial ES|QL results grid load for the layer-scoped path: fetch grid attrs
+  // for the last submitted layer query without re-submitting it to the layer state.
+  useEffect(() => {
+    if (!onLayerQuerySubmit || dataGridAttrs) {
+      return;
+    }
+    const lastSubmittedQuery = submittedQueryRef.current;
+    if (!isOfAggregateQueryType(lastSubmittedQuery)) {
+      return;
+    }
+    const abortController = new AbortController();
+    getGridAttrs(
+      lastSubmittedQuery,
+      data,
+      http,
+      uiSettings,
+      abortController,
+      esqlVariables,
+      isApproximate,
+      false,
+      projectRouting
+    )
+      .then((gridAttrs) => {
+        const columns = mapVariableToColumn(
+          lastSubmittedQuery.esql,
+          esqlVariables,
+          gridAttrs.columns
+        );
+        addColumnsToCache(lastSubmittedQuery, columns);
+        setDataGridAttrs({ ...gridAttrs, columns });
+      })
+      .catch(() => {
+        if (abortController.signal.aborted) {
+          // expected: the effect cleanup aborted the request (unmount/re-run)
+          return;
+        }
+        // deliberately not surfaced here: the chart itself reports query errors
+        // via its own error handling path
+      });
+    return () => {
+      abortController.abort();
+    };
+  }, [
+    onLayerQuerySubmit,
+    dataGridAttrs,
+    data,
+    http,
+    uiSettings,
+    esqlVariables,
+    isApproximate,
+    projectRouting,
+  ]);
+
   // Track and report query state to parent
   useEffect(() => {
     onTextBasedQueryStateChange?.({
@@ -214,8 +399,85 @@ export function ESQLEditor({
     });
   }, [query, submittedQuery, errors.length, onTextBasedQueryStateChange]);
 
-  // Early exit if it's not in TextBased mode or the editor should be hidden
-  if (!isTextBasedLanguage || !canEditTextBasedQuery || !isOfAggregateQueryType(query)) {
+  // Refresh the ES|QL results table for the last submitted query when inputs to the preview
+  // request change without the user submitting again.
+  useEffect(() => {
+    // Skip the initial render: useInitializeChart populates the global grid, while
+    // the layer-scoped initial-grid effect above populates a per-layer grid.
+    if (isInitialRenderRef.current) {
+      isInitialRenderRef.current = false;
+      return;
+    }
+
+    const lastSubmittedQuery = submittedQueryRef.current;
+    if (!isOfAggregateQueryType(lastSubmittedQuery)) {
+      return;
+    }
+
+    const abortController = new AbortController();
+
+    if (onLayerQuerySubmit) {
+      getGridAttrs(
+        lastSubmittedQuery,
+        data,
+        http,
+        uiSettings,
+        abortController,
+        esqlVariables,
+        isApproximate,
+        false,
+        projectRouting
+      )
+        .then((gridAttrs) => {
+          const columns = mapVariableToColumn(
+            lastSubmittedQuery.esql,
+            esqlVariables,
+            gridAttrs.columns
+          );
+          addColumnsToCache(lastSubmittedQuery, columns);
+          setDataGridAttrs({ ...gridAttrs, columns });
+        })
+        .catch(() => {
+          // The chart itself will surface query errors via its own error handling path
+        });
+    } else {
+      getSuggestions(
+        lastSubmittedQuery,
+        data,
+        http,
+        uiSettings,
+        datasourceMap,
+        visualizationMap,
+        undefined,
+        abortController,
+        setDataGridAttrs,
+        esqlVariables,
+        false,
+        currentAttributesRef.current,
+        isApproximate,
+        projectRouting
+      ).catch(() => {
+        // The chart itself will surface query errors via its own error handling path
+      });
+    }
+
+    return () => {
+      abortController.abort();
+    };
+  }, [
+    searchSessionId,
+    esqlVariables,
+    isApproximate,
+    projectRouting,
+    data,
+    http,
+    uiSettings,
+    datasourceMap,
+    visualizationMap,
+    onLayerQuerySubmit,
+  ]);
+
+  if (!isOfAggregateQueryType(query)) {
     return null;
   }
 
@@ -226,15 +488,18 @@ export function ESQLEditor({
         prevQuery={prevQuery}
         setQuery={setQuery}
         runQuery={runQuery}
-        adHocDataViews={adHocDataViews}
+        hasNoTimeField={hasNoTimeField}
         errors={errors}
+        setErrors={setErrors}
         suggestsLimitedColumns={suggestsLimitedColumns}
         isVisualizationLoading={isVisualizationLoading}
         setIsVisualizationLoading={setIsVisualizationLoading}
         esqlVariables={esqlVariables}
         queryStats={esqlQueryStats}
+        showTopBorder={showTopBorder}
         closeFlyout={closeFlyout}
         panelId={panelId}
+        layerId={layerId}
         attributes={attributes}
         parentApi={parentApi}
       />
@@ -243,6 +508,7 @@ export function ESQLEditor({
           dataGridAttrs={dataGridAttrs}
           isAccordionOpen={isESQLResultsAccordionOpen}
           isTableView={visualization.activeId !== 'lnsDatatable'}
+          isApproximate={isApproximate}
           setIsAccordionOpen={setIsESQLResultsAccordionOpen}
           query={query}
           onAccordionToggleCb={(status) => {
@@ -275,23 +541,27 @@ type InnerEditorProps = Simplify<
       shouldUpdateAttrs?: boolean
     ) => Promise<void>;
     errors: Error[];
+    setErrors: (errors: Error[]) => void;
     isVisualizationLoading: boolean | undefined;
     setIsVisualizationLoading: (status: boolean) => void;
     suggestsLimitedColumns: boolean;
-    adHocDataViews: DataViewSpec[];
+    hasNoTimeField: boolean;
     esqlVariables: ESQLControlVariable[] | undefined;
     queryStats?: ESQLQueryStats;
-  } & Pick<LayerPanelProps, 'attributes' | 'parentApi' | 'panelId' | 'closeFlyout'>
+    showTopBorder: boolean;
+  } & Pick<LayerPanelProps, 'attributes' | 'parentApi' | 'panelId' | 'layerId' | 'closeFlyout'>
 >;
 
 function InnerESQLEditor({
   query,
-  adHocDataViews,
+  hasNoTimeField,
   errors,
+  setErrors,
   suggestsLimitedColumns,
   attributes,
   parentApi,
   panelId,
+  layerId,
   closeFlyout,
   setQuery,
   isVisualizationLoading,
@@ -300,11 +570,14 @@ function InnerESQLEditor({
   runQuery,
   esqlVariables,
   queryStats,
+  showTopBorder,
 }: InnerEditorProps) {
   const { euiTheme } = useEuiTheme();
+  const esqlEditorContext = useESQLEditorContext();
   const { onSaveControl, onCancelControl } = useESQLVariables({
     parentApi,
     panelId,
+    layerId,
     attributes,
     closeFlyout,
   });
@@ -313,12 +586,17 @@ function InnerESQLEditor({
     <EuiFlexItem grow={false} data-test-subj="InlineEditingESQLEditor">
       <div
         css={css`
-          border-top: ${euiTheme.border.thin};
+          ${showTopBorder ? `border-top: ${euiTheme.border.thin};` : ''}
         `}
       >
         <ESQLLangEditor
           query={query}
-          onTextLangQueryChange={setQuery}
+          onTextLangQueryChange={(nextQuery) => {
+            setQuery(nextQuery);
+            if (errors.length > 0) {
+              setErrors([]);
+            }
+          }}
           errors={errors}
           warning={
             suggestsLimitedColumns
@@ -329,6 +607,8 @@ function InnerESQLEditor({
               : undefined
           }
           editorIsInline
+          enableCreateView
+          showNoTimeFieldWarning={hasNoTimeField}
           onTextLangQuerySubmit={async (q, a) => {
             // do not run the suggestions if the query is the same as the previous one
             if (q && !isEqual(q, prevQuery.current)) {
@@ -346,6 +626,16 @@ function InnerESQLEditor({
           }}
           esqlVariables={esqlVariables}
           queryStats={queryStats}
+          initialState={
+            esqlEditorContext?.editorHeightRef.current !== undefined
+              ? { editorHeight: esqlEditorContext.editorHeightRef.current }
+              : undefined
+          }
+          onInitialStateChange={(state) => {
+            if (state.editorHeight !== undefined && esqlEditorContext) {
+              esqlEditorContext.editorHeightRef.current = state.editorHeight;
+            }
+          }}
         />
       </div>
     </EuiFlexItem>

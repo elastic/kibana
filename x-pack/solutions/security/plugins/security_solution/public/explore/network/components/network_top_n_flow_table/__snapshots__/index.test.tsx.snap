@@ -34,14 +34,14 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
   opacity: 1;
 }
 
+.c1 {
+  position: relative;
+}
+
 .c2 .siemSubtitle__item {
   color: #98A8C3;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.c1 {
-  position: relative;
 }
 
 .c3 tbody th,
@@ -97,7 +97,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
     data-test-subj="table-topNFlowSource-loading-false"
   >
     <header
-      class="toggle-expand siemHeaderSection css-125xqyz-header"
+      class="toggle-expand siemHeaderSection css-qibzrl-header"
       data-test-subj="header-section"
     >
       <div
@@ -126,20 +126,25 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                     <div
                       class="euiFlexItem emotion-euiFlexItem-growZero"
                     >
-                      <button
-                        aria-label="Open"
-                        class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
-                        data-test-subj="query-toggle-header"
-                        title="Open"
-                        type="button"
+                      <span
+                        class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                        id="generated-id_euiToolTipAnchor"
                       >
-                        <span
-                          aria-hidden="true"
-                          class="euiButtonIcon__icon"
-                          color="inherit"
-                          data-euiicon-type="chevronSingleDown"
-                        />
-                      </button>
+                        <button
+                          aria-expanded="true"
+                          aria-label="Open"
+                          class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
+                          data-test-subj="query-toggle-header"
+                          type="button"
+                        >
+                          <span
+                            aria-hidden="true"
+                            class="euiButtonIcon__icon"
+                            color="inherit"
+                            data-euiicon-type="chevronSingleDown"
+                          />
+                        </button>
+                      </span>
                     </div>
                     <div
                       class="euiFlexItem emotion-euiFlexItem-grow-1"
@@ -160,21 +165,25 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                 <div
                   class="euiFlexItem emotion-euiFlexItem-growZero"
                 >
-                  <button
-                    aria-label="Inspect"
-                    class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
-                    data-test-subj="inspect-icon-button"
-                    disabled=""
-                    title="Inspect"
-                    type="button"
+                  <span
+                    class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                    id="generated-id_euiToolTipAnchor"
                   >
-                    <span
-                      aria-hidden="true"
-                      class="euiButtonIcon__icon"
-                      color="inherit"
-                      data-euiicon-type="inspect"
-                    />
-                  </button>
+                    <button
+                      aria-label="Inspect"
+                      class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
+                      data-test-subj="inspect-icon-button"
+                      disabled=""
+                      type="button"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="euiButtonIcon__icon"
+                        color="inherit"
+                        data-euiicon-type="inspect"
+                      />
+                    </button>
+                  </span>
                 </div>
               </div>
             </div>
@@ -202,7 +211,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
       data-test-subj="paginated-basic-table"
     >
       <div
-        class="emotion-euiContainerCSS"
+        class="euiTable__wrapper emotion-euiContainerCSS"
       >
         <table
           class="euiTable emotion-euiTable-fixed-uncompressed-hasBackground-desktop"
@@ -294,6 +303,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes in
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -328,6 +338,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes out
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon"
                         data-euiicon-type="sortDown"
                       />
@@ -361,6 +372,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Flows
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -389,11 +401,11 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
-                            class="euiLink emotion-euiLink-primary"
+                            class="euiLink emotion-euiLink-text"
                             data-test-subj="network-details"
                             type="button"
                           >
@@ -405,7 +417,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   </div>
                    
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇺🇸
@@ -437,7 +449,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           Google, Inc
@@ -452,7 +464,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           15169
@@ -506,11 +518,11 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
-                            class="euiLink emotion-euiLink-primary"
+                            class="euiLink emotion-euiLink-text"
                             data-test-subj="network-details"
                             type="button"
                           >
@@ -522,7 +534,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   </div>
                    
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇲🇾
@@ -541,14 +553,14 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   test.domain.net
                    
                   <div
-                    class="css-19lowmu-subtext"
+                    class="css-du0w0-subtext"
                   >
                     <div
                       class="euiPopover emotion-euiPopover-inline-block"
                       id="networkTopSourceFlow-top-talkers-table-9_9_9_9-popover"
                     >
                       <button
-                        class="euiLink emotion-euiLink-primary"
+                        class="euiLink emotion-euiLink-text"
                         data-test-subj="overflow-button"
                         type="button"
                       >
@@ -570,7 +582,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           TM Net, Internet Service Provider
@@ -585,7 +597,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           4788
@@ -652,6 +664,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                 Rows per page: 10
               </span>
               <span
+                aria-hidden="true"
                 color="inherit"
                 data-euiicon-type="chevronSingleDown"
               />
@@ -795,20 +808,24 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
               </button>
             </li>
           </ul>
-          <button
-            aria-label="Next page"
-            class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
-            data-test-subj="pagination-button-next"
-            title="Next page"
-            type="button"
+          <span
+            class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+            id="generated-id_euiToolTipAnchor"
           >
-            <span
-              aria-hidden="true"
-              class="euiButtonIcon__icon"
-              color="inherit"
-              data-euiicon-type="chevronSingleRight"
-            />
-          </button>
+            <button
+              aria-label="Next page"
+              class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
+              data-test-subj="pagination-button-next"
+              type="button"
+            >
+              <span
+                aria-hidden="true"
+                class="euiButtonIcon__icon"
+                color="inherit"
+                data-euiicon-type="chevronSingleRight"
+              />
+            </button>
+          </span>
         </nav>
       </div>
     </div>
@@ -850,14 +867,14 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
   opacity: 1;
 }
 
+.c1 {
+  position: relative;
+}
+
 .c2 .siemSubtitle__item {
   color: #98A8C3;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.c1 {
-  position: relative;
 }
 
 .c3 tbody th,
@@ -913,7 +930,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
     data-test-subj="table-topNFlowSource-loading-false"
   >
     <header
-      class="toggle-expand siemHeaderSection css-125xqyz-header"
+      class="toggle-expand siemHeaderSection css-qibzrl-header"
       data-test-subj="header-section"
     >
       <div
@@ -942,20 +959,25 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                     <div
                       class="euiFlexItem emotion-euiFlexItem-growZero"
                     >
-                      <button
-                        aria-label="Open"
-                        class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
-                        data-test-subj="query-toggle-header"
-                        title="Open"
-                        type="button"
+                      <span
+                        class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                        id="generated-id_euiToolTipAnchor"
                       >
-                        <span
-                          aria-hidden="true"
-                          class="euiButtonIcon__icon"
-                          color="inherit"
-                          data-euiicon-type="chevronSingleDown"
-                        />
-                      </button>
+                        <button
+                          aria-expanded="true"
+                          aria-label="Open"
+                          class="euiButtonIcon emotion-euiButtonIcon-s-empty-text"
+                          data-test-subj="query-toggle-header"
+                          type="button"
+                        >
+                          <span
+                            aria-hidden="true"
+                            class="euiButtonIcon__icon"
+                            color="inherit"
+                            data-euiicon-type="chevronSingleDown"
+                          />
+                        </button>
+                      </span>
                     </div>
                     <div
                       class="euiFlexItem emotion-euiFlexItem-grow-1"
@@ -976,21 +998,25 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                 <div
                   class="euiFlexItem emotion-euiFlexItem-growZero"
                 >
-                  <button
-                    aria-label="Inspect"
-                    class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
-                    data-test-subj="inspect-icon-button"
-                    disabled=""
-                    title="Inspect"
-                    type="button"
+                  <span
+                    class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+                    id="generated-id_euiToolTipAnchor"
                   >
-                    <span
-                      aria-hidden="true"
-                      class="euiButtonIcon__icon"
-                      color="inherit"
-                      data-euiicon-type="inspect"
-                    />
-                  </button>
+                    <button
+                      aria-label="Inspect"
+                      class="euiButtonIcon inspectButtonComponent emotion-euiButtonIcon-xs-empty-disabled-isDisabled"
+                      data-test-subj="inspect-icon-button"
+                      disabled=""
+                      type="button"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="euiButtonIcon__icon"
+                        color="inherit"
+                        data-euiicon-type="inspect"
+                      />
+                    </button>
+                  </span>
                 </div>
               </div>
             </div>
@@ -1018,7 +1044,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
       data-test-subj="paginated-basic-table"
     >
       <div
-        class="emotion-euiContainerCSS"
+        class="euiTable__wrapper emotion-euiContainerCSS"
       >
         <table
           class="euiTable emotion-euiTable-fixed-uncompressed-hasBackground-desktop"
@@ -1110,6 +1136,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes in
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1144,6 +1171,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Bytes out
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon"
                         data-euiicon-type="sortDown"
                       />
@@ -1177,6 +1205,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Flows
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1211,6 +1240,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                         Destination IPs
                       </span>
                       <span
+                        aria-hidden="true"
                         class="euiTableSortIcon euiTableSortIcon--sortable"
                         color="subdued"
                         data-euiicon-type="sortable"
@@ -1239,11 +1269,11 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
-                            class="euiLink emotion-euiLink-primary"
+                            class="euiLink emotion-euiLink-text"
                             data-test-subj="network-details"
                             type="button"
                           >
@@ -1255,7 +1285,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   </div>
                    
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇺🇸
@@ -1287,7 +1317,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           Google, Inc
@@ -1302,7 +1332,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           15169
@@ -1365,11 +1395,11 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           <button
-                            class="euiLink emotion-euiLink-primary"
+                            class="euiLink emotion-euiLink-text"
                             data-test-subj="network-details"
                             type="button"
                           >
@@ -1381,7 +1411,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   </div>
                    
                   <span
-                    class="css-purdnl-FlagWrapper e1v8vkkw0"
+                    class="css-purdnl-FlagWrapper e1nywon80"
                     data-test-subj="country-flag"
                   >
                     🇲🇾
@@ -1400,14 +1430,14 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   test.domain.net
                    
                   <div
-                    class="css-19lowmu-subtext"
+                    class="css-du0w0-subtext"
                   >
                     <div
                       class="euiPopover emotion-euiPopover-inline-block"
                       id="networkTopSourceFlow-top-talkers-table-9_9_9_9-popover"
                     >
                       <button
-                        class="euiLink emotion-euiLink-primary"
+                        class="euiLink emotion-euiLink-text"
                         data-test-subj="overflow-button"
                         type="button"
                       >
@@ -1429,7 +1459,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           TM Net, Internet Service Provider
@@ -1444,7 +1474,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                   >
                     <div>
                       <div
-                        class="euiPopover emotion-euiPopover-inline-block"
+                        style="position: relative; display: inline-block; vertical-align: middle; max-width: 100%;"
                       >
                         <div>
                           4788
@@ -1520,6 +1550,7 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
                 Rows per page: 10
               </span>
               <span
+                aria-hidden="true"
                 color="inherit"
                 data-euiicon-type="chevronSingleDown"
               />
@@ -1663,20 +1694,24 @@ exports[`NetworkTopNFlow Table Component rendering it renders the default Networ
               </button>
             </li>
           </ul>
-          <button
-            aria-label="Next page"
-            class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
-            data-test-subj="pagination-button-next"
-            title="Next page"
-            type="button"
+          <span
+            class="euiToolTipAnchor emotion-euiToolTipAnchor-inlineBlock"
+            id="generated-id_euiToolTipAnchor"
           >
-            <span
-              aria-hidden="true"
-              class="euiButtonIcon__icon"
-              color="inherit"
-              data-euiicon-type="chevronSingleRight"
-            />
-          </button>
+            <button
+              aria-label="Next page"
+              class="euiButtonIcon euiPaginationArrowButton emotion-euiButtonIcon-xs-empty-text-euiPaginationButton"
+              data-test-subj="pagination-button-next"
+              type="button"
+            >
+              <span
+                aria-hidden="true"
+                class="euiButtonIcon__icon"
+                color="inherit"
+                data-euiicon-type="chevronSingleRight"
+              />
+            </button>
+          </span>
         </nav>
       </div>
     </div>

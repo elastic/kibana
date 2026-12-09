@@ -108,6 +108,10 @@ export const config: PluginConfigDescriptor<APMConfig> = {
     unused('forceSyntheticSource', {
       level: 'warning',
     }),
+    // Replaced by the apm.managedRumEnabled feature flag
+    unused('managedRumEnabled', {
+      level: 'warning',
+    }),
   ],
   exposeToBrowser: {
     serviceMapEnabled: true,
@@ -129,7 +133,6 @@ export const plugin = async (initContext: PluginInitializerContext) => {
 };
 
 export { APM_SERVER_FEATURE_ID } from '../common/rules/apm_rule_types';
-export { APMPlugin } from './plugin';
 export type { APMPluginSetup } from './types';
 export type {
   APMServerRouteRepository,

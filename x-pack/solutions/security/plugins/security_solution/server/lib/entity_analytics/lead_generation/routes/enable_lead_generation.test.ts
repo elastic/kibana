@@ -7,6 +7,7 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
+import { APP_ID } from '../../../../../common';
 import { enableLeadGenerationRoute } from './enable_lead_generation';
 import { ENABLE_LEAD_GENERATION_URL } from '../../../../../common/entity_analytics/lead_generation/constants';
 import {
@@ -17,7 +18,12 @@ import {
 
 const mockCreateIndices = jest.fn();
 jest.mock('../indices/lead_index_service', () => ({
-  createLeadIndexService: () => ({ createIndices: mockCreateIndices }),
+  createLeadIndexService: () => ({ createIndex: mockCreateIndices }),
+}));
+
+const mockGetUserLeadPrivileges = jest.fn();
+jest.mock('../get_user_lead_privileges', () => ({
+  getUserLeadPrivileges: (...args: unknown[]) => mockGetUserLeadPrivileges(...args),
 }));
 
 const mockStartTask = jest.fn();
@@ -34,19 +40,30 @@ describe('enableLeadGenerationRoute', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetUserLeadPrivileges.mockResolvedValue({ has_write_permissions: true });
     server = serverMock.create();
     const { clients } = requestContextMock.createTools();
     context = requestContextMock.convertContext(requestContextMock.create({ ...clients }));
     mockTaskManagerStart = taskManagerMock.createStart();
-    getStartServicesMock = jest.fn().mockResolvedValue([{}, { taskManager: mockTaskManagerStart }]);
+    getStartServicesMock = jest
+      .fn()
+      .mockResolvedValue([{}, { taskManager: mockTaskManagerStart, security: {} }]);
     enableLeadGenerationRoute(server.router, logger, getStartServicesMock);
+  });
+
+  describe('route security config', () => {
+    it('declares the required Kibana privileges so users without Security Solution access are rejected', () => {
+      const [routeConfig] = server.router.versioned.post.mock.calls[0];
+      const authz = routeConfig.security?.authz as { requiredPrivileges?: unknown } | undefined;
+      expect(authz?.requiredPrivileges).toEqual(['securitySolution', `${APP_ID}-entity-analytics`]);
+    });
   });
 
   it('returns 200, creates indices, and starts the task', async () => {
     const request = requestMock.create({
       method: 'post',
       path: ENABLE_LEAD_GENERATION_URL,
-      body: {},
+      body: { connectorId: 'test-connector-id' },
     });
 
     const response = await server.inject(request, context);
@@ -62,6 +79,21 @@ describe('enableLeadGenerationRoute', () => {
     );
   });
 
+  it('returns 403 without creating indices or starting the task when the user lacks write permissions', async () => {
+    mockGetUserLeadPrivileges.mockResolvedValue({ has_write_permissions: false });
+
+    const request = requestMock.create({
+      method: 'post',
+      path: ENABLE_LEAD_GENERATION_URL,
+      body: { connectorId: 'test-connector-id' },
+    });
+
+    const response = await server.inject(request, context);
+    expect(response.status).toEqual(403);
+    expect(mockCreateIndices).not.toHaveBeenCalled();
+    expect(mockStartTask).not.toHaveBeenCalled();
+  });
+
   it('returns 500 when Task Manager is not available', async () => {
     getStartServicesMock.mockResolvedValueOnce([{}, { taskManager: undefined }]);
     server = serverMock.create();
@@ -70,7 +102,7 @@ describe('enableLeadGenerationRoute', () => {
     const request = requestMock.create({
       method: 'post',
       path: ENABLE_LEAD_GENERATION_URL,
-      body: {},
+      body: { connectorId: 'test-connector-id' },
     });
 
     const response = await server.inject(request, context);

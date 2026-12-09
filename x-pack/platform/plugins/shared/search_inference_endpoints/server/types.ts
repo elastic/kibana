@@ -6,13 +6,22 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { PluginStartContract as ActionsPluginStartContract } from '@kbn/actions-plugin/server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
-import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { InferenceTaskType } from '@elastic/elasticsearch/lib/api/types';
-import type { InferenceConnector } from '@kbn/inference-common';
+import type { InferenceServerSetup, InferenceServerStart } from '@kbn/inference-plugin/server';
+import type {
+  ApiInferenceConnector,
+  InferenceConnector,
+  InferenceTaskType,
+} from '@kbn/inference-common';
 
 export type { InferenceTaskType, InferenceConnector };
+
+export interface RecommendedEndpoint {
+  id: string;
+  parameters?: ApiInferenceConnector['parameters'];
+}
+
+export type RecommendedEndpointInput = string | RecommendedEndpoint;
 
 export interface InferenceFeatureConfig {
   featureId: string;
@@ -21,10 +30,33 @@ export interface InferenceFeatureConfig {
   featureDescription: string;
   taskType: InferenceTaskType;
   maxNumberOfEndpoints?: number;
-  recommendedEndpoints: string[];
+  recommendedEndpoints: RecommendedEndpointInput[];
   isTechPreview?: boolean;
   isBeta?: boolean;
+  ignoreGlobalDefault?: boolean;
+  /**
+   * When true, the feature's model list contains only endpoints whose
+   * `capabilities.templates.policy` is `required`. Other features keep those
+   * endpoints hidden.
+   */
+  allowTemplateRequiredModels?: boolean;
+  /**
+   * When true, the feature is not shown on the Feature settings page, so admins
+   * can't change its models there. Its models resolve the same way as for visible
+   * features: its `recommendedEndpoints` (or the nearest parent's) with their
+   * parameters, and the global default model and the feature specific models
+   * toggle still apply. Set `ignoreGlobalDefault` to skip the global default model.
+   */
+  isHidden?: boolean;
+  visibilityCondition?: {
+    key: string;
+    value: string | number | boolean | null;
+  };
 }
+
+export type RegisteredInferenceFeature = Omit<InferenceFeatureConfig, 'recommendedEndpoints'> & {
+  recommendedEndpoints: RecommendedEndpoint[];
+};
 
 export type RegisterResult = { ok: true } | { ok: false; error: string };
 
@@ -33,8 +65,9 @@ export interface InferenceFeatureRegistryContract {
 }
 
 export interface InferenceFeatureRegistryStartContract extends InferenceFeatureRegistryContract {
-  getAll: () => InferenceFeatureConfig[];
-  get: (featureId: string) => InferenceFeatureConfig | undefined;
+  getAll: () => RegisteredInferenceFeature[];
+  get: (featureId: string) => RegisteredInferenceFeature | undefined;
+  updateRecommendedEndpoints: (featureId: string, endpoints: RecommendedEndpointInput[]) => void;
 }
 
 export interface SearchInferenceEndpointsPluginSetup {
@@ -42,13 +75,38 @@ export interface SearchInferenceEndpointsPluginSetup {
 }
 
 export interface ResolvedInferenceEndpoints {
-  endpoints: InferenceConnector[];
+  endpoints: Array<Omit<ApiInferenceConnector, 'isRecommended'>>;
   warnings: string[];
   soEntryFound: boolean;
 }
 
+export interface ResolvedInferenceApiEndpoints {
+  endpoints: ApiInferenceConnector[];
+  warnings: string[];
+  soEntryFound: boolean;
+}
+
+export interface GetForFeatureOptions {
+  /**
+   * When true, bypasses the global-default-prepend logic in `resolveModelsForFeature` and
+   * skips the `KIBANA_DEFAULT_CHAT_COMPLETION` ultimate fallback.
+   *
+   * - SO overrides and `recommendedEndpoints` are still returned normally.
+   * - An empty list signals "nothing explicitly configured for this feature".
+   *
+   * Use this when the caller wants a clean "nothing configured" signal and
+   * handles the fallback itself (e.g. Agent Builder falling back to the
+   * user's current execution model).
+   */
+  onlyReturnConfigured?: boolean;
+}
+
 export interface InferenceEndpointsContract {
-  getForFeature: (featureId: string, request: KibanaRequest) => Promise<ResolvedInferenceEndpoints>;
+  getForFeature: (
+    featureId: string,
+    request: KibanaRequest,
+    opts?: GetForFeatureOptions
+  ) => Promise<ResolvedInferenceApiEndpoints>;
 }
 
 export interface SearchInferenceEndpointsPluginStart {
@@ -57,12 +115,12 @@ export interface SearchInferenceEndpointsPluginStart {
 }
 
 export interface SearchInferenceEndpointsPluginStartDependencies {
-  actions: ActionsPluginStartContract;
   inference: InferenceServerStart;
 }
 
 export interface SearchInferenceEndpointsPluginSetupDependencies {
   features: FeaturesPluginSetup;
+  inference: InferenceServerSetup;
 }
 
 export * from '../common/types';

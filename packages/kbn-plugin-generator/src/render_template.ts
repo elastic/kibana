@@ -8,13 +8,13 @@
  */
 
 import Path from 'path';
-import { pipeline } from 'stream';
+import { pipeline, Transform } from 'stream';
 import { promisify } from 'util';
 
 import vfs from 'vinyl-fs';
-import prettier from 'prettier';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { transformFileStream } from '@kbn/dev-utils';
+import { formatWithOxfmt } from '@kbn/oxfmt';
 import ejs from 'ejs';
 import { Minimatch } from 'minimatch';
 
@@ -41,10 +41,40 @@ const excludeFiles = (globs: string[]) => {
 };
 
 /**
+ * vinyl-fs 4 still emits directories (nodir is ignored). transformFileStream
+ * passes them through, and dest would otherwise write empty classic/ and di/.
+ */
+const dropDirectories = () =>
+  new Transform({
+    objectMode: true,
+    transform(file, _, cb) {
+      if (file.isDirectory()) {
+        cb();
+      } else {
+        cb(undefined, file);
+      }
+    },
+  });
+
+/**
+ * Strip the selected template tree (`classic/` or `di/`) so generated plugins
+ * still use `server/` and `public/` at the plugin root.
+ */
+const stripTemplateDir = (templateDir: 'classic' | 'di') =>
+  transformFileStream((file) => {
+    const prefix = `${templateDir}/`;
+    if (!file.relative.startsWith(prefix)) {
+      return;
+    }
+
+    file.path = Path.join(file.base, file.relative.slice(prefix.length));
+  });
+
+/**
  * Stream all the files from the template directory, ignoring
  * certain files based on the answers, process the .ejs templates
  * to the output files they represent, renaming the .ejs files to
- * remove that extension, then run every file through prettier
+ * remove that extension, then run every file through oxfmt
  * before writing the files to the output directory.
  */
 export async function renderTemplates({
@@ -54,7 +84,7 @@ export async function renderTemplates({
   outputDir: string;
   answers: Answers;
 }) {
-  const prettierConfig = await prettier.resolveConfig(process.cwd());
+  const useDi = !!answers.di;
 
   const defaultTemplateData = {
     name: answers.name,
@@ -80,8 +110,15 @@ export async function renderTemplates({
       encoding: false,
     }),
 
-    // exclude files from the template based on selected options, patterns
-    // are matched without the .ejs extension
+    // drop empty classic/ or di/ trees into the generated plugin
+    dropDirectories(),
+
+    // exclude the unused scaffold tree (paths still include classic/ or di/)
+    excludeFiles([useDi ? 'classic/**' : 'di/**']),
+
+    stripTemplateDir(useDi ? 'di' : 'classic'),
+
+    // exclude unused sides; patterns match paths without the .ejs extension
     excludeFiles(
       ([] as string[]).concat(answers.ui ? [] : 'public/**/*', answers.server ? [] : 'server/**/*')
     ),
@@ -112,17 +149,16 @@ export async function renderTemplates({
       file.basename = file.stem;
     }),
 
-    // format each file with prettier
-    transformFileStream((file) => {
+    // format each file with oxfmt as if it lived at the same path inside the repo; JS/TS templates
+    // get formatted, everything else (.json, .md) is outside the repo formatting scope and passes
+    // through unchanged, so keep those templates hand-formatted
+    transformFileStream(async (file) => {
       if (!file.extname) {
         return;
       }
 
       file.contents = Buffer.from(
-        prettier.format(file.contents.toString('utf8'), {
-          ...prettierConfig,
-          filepath: file.path,
-        })
+        await formatWithOxfmt(file.relative, file.contents.toString('utf8'))
       );
     }),
 

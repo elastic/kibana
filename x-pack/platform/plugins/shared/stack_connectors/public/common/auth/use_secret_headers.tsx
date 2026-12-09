@@ -7,7 +7,7 @@
 import { useKibana } from '@kbn/triggers-actions-ui-plugin/public';
 import { useQuery, type UseQueryOptions } from '@kbn/react-query';
 
-import type { IHttpFetchError, ResponseErrorBody } from '@kbn/core-http-browser';
+import { buildPath, type IHttpFetchError, type ResponseErrorBody } from '@kbn/core-http-browser';
 import { i18n } from '@kbn/i18n';
 import { INTERNAL_BASE_STACK_CONNECTORS_API_PATH } from '../../../common';
 
@@ -27,13 +27,17 @@ export function useSecretHeaders(
     ['secretHeaders', connectorId],
     async () => {
       return await http.get<string[]>(
-        `${INTERNAL_BASE_STACK_CONNECTORS_API_PATH}/${connectorId}/secret_headers`
+        buildPath(`${INTERNAL_BASE_STACK_CONNECTORS_API_PATH}/{connectorId}/secret_headers`, {
+          connectorId,
+        })
       );
     },
     {
       enabled: isEdit && Boolean(connectorId),
       initialData: [],
       refetchOnMount: 'always',
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
       onError: (error: ServerError) => {
         toasts.addError(error.body?.message ? new Error(error.body.message) : error, {
           title: i18n.translate('xpack.stackConnectors.public.common.errorFetchingSecretHeaders', {

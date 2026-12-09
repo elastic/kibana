@@ -34,7 +34,6 @@ import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type { MlPluginStart } from '@kbn/ml-plugin/public';
 import type { NavigationPublicPluginStart } from '@kbn/navigation-plugin/public';
 import type { SearchNavigationPluginStart } from '@kbn/search-navigation/public';
-import type { SearchPlaygroundPluginStart } from '@kbn/search-playground/public';
 import { ELASTICSEARCH_URL_PLACEHOLDER } from '@kbn/search-shared-ui';
 import type { SecurityPluginSetup, SecurityPluginStart } from '@kbn/security-plugin/public';
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
@@ -52,7 +51,6 @@ import {
   SEARCH_INDEX_MANAGEMENT_APP_ID,
   SEARCH_INDEX_MANAGEMENT_APP_BASE,
 } from '../common/constants';
-import { registerLocators } from '../common/locators';
 import type { ClientConfigType, InitialAppData } from '../common/types';
 import { hasEnterpriseLicense } from '../common/utils/licensing';
 
@@ -92,7 +90,6 @@ export interface PluginsStart {
   ml?: MlPluginStart;
   navigation: NavigationPublicPluginStart;
   searchNavigation: SearchNavigationPluginStart;
-  searchPlayground?: SearchPlaygroundPluginStart;
   security?: SecurityPluginStart;
   share?: SharePluginStart;
   spaces?: SpacesPluginStart;
@@ -110,7 +107,7 @@ const contentLinks: AppDeepLink[] = [
     id: 'connectors',
     path: `/${CONNECTORS_PATH}`,
     title: i18n.translate('xpack.enterpriseSearch.navigation.contentConnectorsLinkLabel', {
-      defaultMessage: 'Connectors',
+      defaultMessage: 'Content crawlers',
     }),
     visibleIn: ['globalSearch'],
   },
@@ -149,7 +146,7 @@ export class EnterpriseSearchPlugin implements Plugin {
   }
 
   public setup(core: CoreSetup, plugins: PluginsSetup) {
-    const { cloud, share } = plugins;
+    const { cloud } = plugins;
 
     core.application.register({
       appRoute: ENTERPRISE_SEARCH_HOME_PLUGIN.URL,
@@ -181,9 +178,8 @@ export class EnterpriseSearchPlugin implements Plugin {
         const pluginData = this.getPluginData();
 
         const { renderApp } = await import('./applications');
-        const { EnterpriseSearchContent } = await import(
-          './applications/enterprise_search_content'
-        );
+        const { EnterpriseSearchContent } =
+          await import('./applications/enterprise_search_content');
 
         return renderApp(EnterpriseSearchContent, kibanaDeps, pluginData);
       },
@@ -236,8 +232,6 @@ export class EnterpriseSearchPlugin implements Plugin {
       title: ANALYTICS_PLUGIN.NAME,
       visibleIn: [],
     });
-
-    registerLocators(share!);
 
     core.application.register({
       appRoute: '/app/enterprise_search',
@@ -303,13 +297,14 @@ export class EnterpriseSearchPlugin implements Plugin {
     docLinks.setDocLinks(core.docLinks);
 
     import('./navigation_tree').then(({ getNavigationTreeDefinition }) => {
-      return plugins.navigation.addSolutionNavigation(
-        getNavigationTreeDefinition({
+      return plugins.navigation.addSolutionNavigation({
+        ...getNavigationTreeDefinition({
+          core,
           dynamicItems$: this.sideNavDynamicItems$,
           isCloudEnabled: plugins.cloud?.isCloudEnabled,
-          showAlertingV2: Boolean(core.application.capabilities.alertingVTwo),
-        })
-      );
+        }),
+        ownerPluginId: 'enterpriseSearch',
+      });
     });
 
     this.licenseSubscription = plugins.licensing?.license$.subscribe((license) => {

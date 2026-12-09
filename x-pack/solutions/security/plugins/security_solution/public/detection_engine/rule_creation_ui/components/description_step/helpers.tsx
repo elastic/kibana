@@ -129,7 +129,7 @@ export const buildQueryBarDescription = ({
   if (!isEmpty(query)) {
     items.push({
       title: (
-        <>{isLoadedFromSavedQuery ? i18n.SAVED_QUERY_LABEL : queryLabel ?? i18n.QUERY_LABEL}</>
+        <>{isLoadedFromSavedQuery ? i18n.SAVED_QUERY_LABEL : (queryLabel ?? i18n.QUERY_LABEL)}</>
       ),
       description: <Query>{query}</Query>,
     });
@@ -331,7 +331,7 @@ export const buildSeverityDescription = (severity: AboutStepSeverity): ListItems
                   </EuiToolTip>
                 </OverrideValueColumn>
                 <EuiFlexItem grow={false}>
-                  <EuiIcon type="sortRight" />
+                  <EuiIcon type="sortRight" aria-hidden={true} />
                 </EuiFlexItem>
                 <EuiFlexItem>
                   <SeverityBadge
@@ -369,7 +369,7 @@ export const buildRiskScoreDescription = (riskScore: AboutStepRiskScore): ListIt
                   </EuiToolTip>
                 </OverrideColumn>
                 <EuiFlexItem grow={false}>
-                  <EuiIcon type={'sortRight'} />
+                  <EuiIcon type={'sortRight'} aria-hidden={true} />
                 </EuiFlexItem>
                 <EuiFlexItem>{ALERT_RISK_SCORE}</EuiFlexItem>
               </EuiFlexGroup>

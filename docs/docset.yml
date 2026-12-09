@@ -15,10 +15,24 @@ toc:
   - toc: reference
   - toc: release-notes
   - toc: extend
+# Pull request previews of the API Explorer. docs-build.yml copies the specs to api-preview/ (gitignored).
+# A local spec replaces only the unreleased version, so a PR shows under /api/kibana/next/.
+api:
+  kibana:
+    - spec: api-preview/kibana.yaml
+      product: kibana
+      repository: elastic/kibana
+      children:
+        - file: spaces.md
+  kibana-serverless:
+    - spec: api-preview/kibana-serverless.yaml
+      product: kibana
+      repository: elastic/kibana
+      children:
+        - file: spaces.md
 subs:
   ecloud:   "Elastic Cloud"
   ech:   "Elastic Cloud Hosted"
-  ess:   "Elasticsearch Service"
   ece:   "Elastic Cloud Enterprise"
   eck:   "Elastic Cloud on Kubernetes"
   serverless-full:   "Elastic Cloud Serverless"
@@ -28,6 +42,10 @@ subs:
   rules-ui:   "Rules"
   connectors-ui:   "Connectors"
   connectors-feature:   "Actions and Connectors"
+  alerting-v2-system:   "Kibana Universal Alerting"
+  alerting-v1-system:   "Kibana Classic Alerting"
+  alerting-v2-system-short:   "Universal Alerting"
+  alerting-v1-system-short:   "Classic Alerting"
   hosted-ems:   "Elastic Maps Server"
   data-sources:   "data views"
   agent:   "Elastic Agent"
@@ -37,6 +55,7 @@ subs:
   package-manager:   "Elastic Package Manager"
   stack:   "Elastic Stack"
   elastic-sec:   "Elastic Security"
+  elastic-endpoint:   "Elastic Endpoint"
   es:   "Elasticsearch"
   esql:   "ES|QL"
   infer: "inference"
@@ -64,6 +83,5 @@ subs:
   ccs:   "cross-cluster search"
   anomaly-job:   "anomaly detection job"
   observability:   "Observability"
-  kib-repo:   "https://github.com/elastic/kibana/"
   kib-pull: "https://github.com/elastic/kibana/pull/"
   jsm:   "Jira Service Management"

@@ -1,0 +1,97 @@
+{
+  "sha1": "096e6e65e260a18c664909d4bf7d60e660666fac",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "ef7eb023b6bb2c5-70753e6cedbcd4d",
+      "title": "Setup Discover tests data",
+      "expectedStatus": "passed",
+      "tags": [],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/global.setup.ts",
+        "line": 7,
+        "column": 1
+      }
+    },
+    {
+      "id": "822742ab343a479-aec6cc26b2f6b5a",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation mounts only the rows near the viewport of a long document",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 62,
+        "column": 25
+      }
+    },
+    {
+      "id": "822742ab343a479-1133c77ca9534b8",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation moves focus to the off-screen last row with Ctrl+End",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 71,
+        "column": 7
+      }
+    },
+    {
+      "id": "822742ab343a479-001dcdb67c5d867",
+      "title": "Discover doc viewer - fields table rendered by the Kibana data grid foundation has no accessibility violations in the doc viewer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/doc_viewer_kbn_data_grid.spec.ts",
+        "line": 84,
+        "column": 10
+      }
+    },
+    {
+      "id": "7a88f862acc0473-5eb77bbe1f0516b",
+      "title": "Discover feature controls — index alias access blocks direct index access but allows access via a permitted alias",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/feature_controls/discover_index_alias_access.spec.ts",
+        "line": 44,
+        "column": 38
+      }
+    },
+    {
+      "id": "ca037e823533adb-4972361234be3d6",
+      "title": "Discover query mode (default: esql) opens Discover in esql mode when no default query mode is stored",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/query_mode.spec.ts",
+        "line": 59,
+        "column": 9
+      }
+    },
+    {
+      "id": "ca037e823533adb-ee762dda94f98e6",
+      "title": "Discover query mode (default: classic) opens Discover in classic mode when no default query mode is stored",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core2/ui/tests/query_mode.spec.ts",
+        "line": 59,
+        "column": 9
+      }
+    }
+  ]
+}

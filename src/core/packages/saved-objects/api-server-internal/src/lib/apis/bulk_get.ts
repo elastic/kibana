@@ -18,7 +18,9 @@ import type {
 import {
   SavedObjectsErrorHelpers,
   errorContent,
-  type SavedObject,
+  type SavedObjectBulkResult,
+  type SavedObjectErrorResult,
+  isSavedObjectErrorResult,
 } from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING, SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import {
@@ -31,13 +33,17 @@ import {
   type SavedObjectsBulkResponse,
   type SavedObjectsGetOptions,
 } from '@kbn/core-saved-objects-api-server';
+import type { AclObjectDecision } from '@kbn/ols';
 import { includedFields } from '../utils';
 import { getSavedObjectFromSource, rawDocExistsInNamespaces } from './utils';
 import type { ApiExecutionContext } from './types';
+import type { OlsHelperObject, RepositoryAuditScope } from './helpers';
 
 export interface PerformBulkGetParams<T = unknown> {
   objects: SavedObjectsBulkGetObject[];
   options: SavedObjectsGetOptions;
+  /** The audit scope of the call, which holds the extensions' events. */
+  auditScope: RepositoryAuditScope;
 }
 
 type ExpectedBulkGetResult = Either<
@@ -46,13 +52,14 @@ type ExpectedBulkGetResult = Either<
 >;
 
 export const performBulkGet = async <T>(
-  { objects, options }: PerformBulkGetParams<T>,
+  { objects, options, auditScope }: PerformBulkGetParams<T>,
   { helpers, allowedTypes, client, serializer, registry, extensions = {} }: ApiExecutionContext
 ): Promise<SavedObjectsBulkResponse<T>> => {
   const {
     common: commonHelper,
     validation: validationHelper,
     migration: migrationHelper,
+    ols: olsHelper,
   } = helpers;
   const { securityExtension, spacesExtension } = extensions;
 
@@ -132,9 +139,8 @@ export const performBulkGet = async <T>(
   if (validObjects.length === 0) {
     // We only have error results; return early to avoid potentially trying authZ checks for 0 types which would result in an exception.
     return {
-      // Technically the returned array should only contain SavedObject results, but for errors this is not true (we cast to 'any' below)
-      saved_objects: expectedBulkGetResults.map<SavedObject<T>>(
-        ({ value }) => value as unknown as SavedObject<T>
+      saved_objects: expectedBulkGetResults.map<SavedObjectErrorResult>(
+        ({ value }) => value as SavedObjectErrorResult
       ),
     };
   }
@@ -144,7 +150,11 @@ export const performBulkGet = async <T>(
   const bulkGetDocs = validObjects.map(({ value: { type, id, fields, namespaces } }) => ({
     _id: serializer.generateRawId(getNamespaceId(namespaces), type, id), // the namespace prefix is only used for single-namespace object types
     _index: commonHelper.getIndexForType(type),
-    _source: { includes: includedFields(type, fields) },
+    // OLS decides from the stored ACL, so it is fetched for an enforced type also when `fields`
+    // limits the source. The result leaves it out.
+    _source: {
+      includes: includedFields(type, fields, olsHelper.isEnforced(type)),
+    },
   }));
   const bulkGetResponse = bulkGetDocs.length
     ? await client.mget<SavedObjectsRawDocSource>(
@@ -164,11 +174,13 @@ export const performBulkGet = async <T>(
   }
 
   const authObjects: AuthorizeBulkGetObject[] = [];
-  const documents = expectedBulkGetResults.map<SavedObject<T>>((expectedResult) => {
+  /** The objects found, by the space they were read from. */
+  const olsObjectsBySpace = new Map<string | undefined, OlsHelperObject[]>();
+  const documents = expectedBulkGetResults.map<SavedObjectBulkResult<T>>((expectedResult) => {
     if (isLeft(expectedResult)) {
       const { type, id } = expectedResult.value;
       authObjects.push({ type, id, existingNamespaces: [], error: true });
-      return expectedResult.value as any;
+      return expectedResult.value;
     }
 
     const {
@@ -184,16 +196,26 @@ export const performBulkGet = async <T>(
     // @ts-expect-error MultiGetHit._source is optional
     const docNotFound = !doc?.found || !rawDocExistsInNamespaces(registry, doc, namespaces);
 
-    const savedObject = docNotFound
-      ? ({
+    const savedObject: SavedObjectBulkResult<T> = docNotFound
+      ? {
           id,
           type,
           error: errorContent(SavedObjectsErrorHelpers.createGenericNotFoundError(type, id)),
-        } as any as SavedObject<T>)
+        }
       : // @ts-expect-error MultiGetHit._source is optional
         getSavedObjectFromSource(registry, type, id, doc, {
           migrationVersionCompatibility,
         });
+
+    if (!docNotFound) {
+      // The item's own space, or the space of the call. A type with an access policy is
+      // `multiple-isolated`, so it names at most one space, and never `*`.
+      const space = SavedObjectsUtils.namespaceStringToId(namespaces[0]);
+      const olsObjects = olsObjectsBySpace.get(space) ?? [];
+      // @ts-expect-error MultiGetHit._source is optional
+      olsObjects.push({ type, id, source: doc._source });
+      olsObjectsBySpace.set(space, olsObjects);
+    }
 
     authObjects.push({
       type,
@@ -202,9 +224,9 @@ export const performBulkGet = async <T>(
       // @ts-expect-error MultiGetHit._source is optional
       existingNamespaces: doc?._source?.namespaces ?? [],
       error: docNotFound,
-      name: !docNotFound
-        ? SavedObjectsUtils.getName(registry.getNameAttribute(type), savedObject)
-        : undefined,
+      name: isSavedObjectErrorResult(savedObject)
+        ? undefined
+        : SavedObjectsUtils.getName(registry.getNameAttribute(type), savedObject),
     });
 
     return savedObject;
@@ -213,12 +235,36 @@ export const performBulkGet = async <T>(
   const authorizationResult = await securityExtension?.authorizeBulkGet({
     namespace,
     objects: authObjects,
+    auditScope,
   });
 
-  const results: Array<SavedObject<T>> = [];
+  // RBAC decided above. An object the caller cannot view is then reported as missing, in the same
+  // place and format as any other missing object. OLS decides each object in the space it was read
+  // from. RBAC checked each of those spaces, which also primed recovery there.
+  const olsDecisions = new Map<string, AclObjectDecision>();
+  for (const [space, olsObjects] of olsObjectsBySpace) {
+    const decisions = await olsHelper.authorize('view', space, olsObjects, auditScope);
+    for (const [key, decision] of decisions) {
+      olsDecisions.set(key, decision);
+    }
+  }
+
+  const results: Array<SavedObjectBulkResult<T>> = [];
   for (const doc of documents) {
+    const olsError = isSavedObjectErrorResult(doc)
+      ? undefined
+      : olsHelper.getError(olsDecisions, doc);
+    if (olsError) {
+      results.push({
+        id: doc.id,
+        type: doc.type,
+        error: errorContent(olsError),
+      });
+      continue;
+    }
+
     results.push(
-      doc.error
+      isSavedObjectErrorResult(doc)
         ? doc
         : await migrationHelper.migrateAndDecryptStorageDocument({
             document: doc,

@@ -41,7 +41,8 @@ export const EMPTY_EVALUATION_TEST_SUBJECT = 'benchmark-not-evaluated-account';
 export const EMPTY_SCORE_TEST_SUBJECT = 'benchmark-score-no-findings';
 
 interface BenchmarksTableProps
-  extends Pick<EuiBasicTableProps<Benchmark>, 'loading' | 'error' | 'noItemsMessage' | 'sorting'>,
+  extends
+    Pick<EuiBasicTableProps<Benchmark>, 'loading' | 'error' | 'noItemsMessage' | 'sorting'>,
     Pagination {
   benchmarks: Benchmark[];
   setQuery(pagination: CriteriaWithPagination<Benchmark>): void;
@@ -145,7 +146,11 @@ const getBenchmarkTableColumns = (
       return (
         <EuiFlexGroup gutterSize="s" alignItems="center">
           <EuiFlexItem grow={false}>
-            <CISBenchmarkIcon type={benchmarkId} size={'l'} />
+            <CISBenchmarkIcon
+              type={benchmarkId}
+              name={getBenchmarkApplicableTo(benchmarkId)}
+              size={'l'}
+            />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>{getBenchmarkApplicableTo(benchmarkId)}</EuiFlexItem>
         </EuiFlexGroup>

@@ -19,17 +19,21 @@ import type {
 } from '@kbn/data-plugin/server';
 import type { ExpressionsServerSetup } from '@kbn/expressions-plugin/server';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/server';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import type { ContentManagementServerSetup } from '@kbn/content-management-plugin/server';
+import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 
 import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
-import type { EmbeddableRegistryDefinition, EmbeddableSetup } from '@kbn/embeddable-plugin/server';
+import type {
+  LegacyEmbeddablePersistableStateDefinition,
+  EmbeddableSetup,
+} from '@kbn/embeddable-plugin/server';
 import { DataViewPersistableStateService } from '@kbn/data-views-plugin/common';
 import type { SharePluginSetup } from '@kbn/share-plugin/server';
-import { LensConfigBuilder } from '@kbn/lens-embeddable-utils/config_builder';
+import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import {
   LENS_CONTENT_TYPE,
   LENS_ITEM_LATEST_VERSION,
@@ -53,6 +57,7 @@ export interface PluginSetupContract {
   data: DataPluginSetup;
   share?: SharePluginSetup;
   contentManagement: ContentManagementServerSetup;
+  usageCollection?: UsageCollectionSetup;
 }
 
 export interface PluginStartContract {
@@ -76,9 +81,12 @@ export interface LensServerPluginSetup {
   ) => void;
 }
 
-export class LensServerPlugin
-  implements Plugin<LensServerPluginSetup, {}, PluginSetupContract, PluginStartContract>
-{
+export class LensServerPlugin implements Plugin<
+  LensServerPluginSetup,
+  {},
+  PluginSetupContract,
+  PluginStartContract
+> {
   private customVisualizationMigrations: CustomVisualizationMigrations = {};
   private readonly logger: Logger;
 
@@ -116,8 +124,8 @@ export class LensServerPlugin
 
     registerDiscoverDrilldown(plugins.embeddable);
 
-    plugins.embeddable.registerEmbeddableFactory(
-      lensEmbeddableFactory() as unknown as EmbeddableRegistryDefinition
+    plugins.embeddable.registerLegacyPersistableState(
+      lensEmbeddableFactory() as unknown as LegacyEmbeddablePersistableStateDefinition
     );
 
     const builder = new LensConfigBuilder();
@@ -127,12 +135,16 @@ export class LensServerPlugin
       contentManagement: plugins.contentManagement,
       builder,
       logger: this.logger,
+      usageCounter: plugins.usageCollection?.createUsageCounter('lens_visualizations_api'),
     });
 
     core
       .getStartServices()
       .then(async ([{ featureFlags }]) => {
-        const flags = await fetchLensFeatureFlags(featureFlags);
+        const flags = await fetchLensFeatureFlags(
+          featureFlags,
+          this.initializerContext.env.mode.dev
+        );
         builder.setEnabled(flags.apiFormat);
 
         // Need to wait for feature flags to be set before registering transforms

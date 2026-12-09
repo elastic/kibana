@@ -34,7 +34,7 @@ const mockGetUISnapshotStore = jest.fn().mockReturnValue(null);
 const mockDataCascadeRefObject = { getUISnapshotStore: mockGetUISnapshotStore };
 
 jest.mock('@kbn/shared-ux-document-data-cascade', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const ReactLib = require('react');
   const actual = jest.requireActual('@kbn/shared-ux-document-data-cascade');
   const MockDataCascade = ReactLib.forwardRef(function MockDataCascade(
@@ -69,11 +69,19 @@ jest.mock('@kbn/esql-utils/src/utils/cascaded_documents_helpers/utils', () => ({
   getStatsCommandToOperateOn: jest.fn().mockReturnValue(null),
 }));
 
-jest.mock('@kbn/esql-language', () => ({
-  EsqlQuery: {
-    fromSrc: jest.fn().mockReturnValue({}),
-  },
-}));
+jest.mock('@kbn/esql-language', () => {
+  const { FunctionNames } = jest.requireActual('@kbn/esql-language');
+
+  return {
+    EsqlQuery: {
+      fromSrc: jest.fn().mockReturnValue({}),
+    },
+    FunctionNames,
+    // @kbn/monaco's Console ES|QL lexer reads this eagerly at module-load time to build its
+    // keyword list, so it needs a stub here even though this suite doesn't exercise highlighting.
+    esqlCommandRegistry: { getAllCommandNames: () => [] },
+  };
+});
 
 const mockGetESQLStatsQueryMeta = jest.requireMock('@kbn/esql-utils').getESQLStatsQueryMeta;
 
@@ -83,7 +91,7 @@ const defaultQueryMeta: ESQLStatsQueryMeta = {
 };
 
 jest.mock('./blocks', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const ReactLib = require('react');
   const actual = jest.requireActual('./blocks');
   return {
@@ -111,7 +119,7 @@ const createMockFetcher = (): CascadedDocumentsFetcher =>
   ({
     fetchCascadedDocuments: jest.fn().mockResolvedValue([]),
     cancelFetch: jest.fn(),
-  } as unknown as CascadedDocumentsFetcher);
+  }) as unknown as CascadedDocumentsFetcher;
 
 const createWrapper = async (overrides?: Partial<CascadedDocumentsContext>) => {
   const esqlQuery: AggregateQuery = { esql: 'FROM logs | STATS count() BY category' };
@@ -120,10 +128,12 @@ const createWrapper = async (overrides?: Partial<CascadedDocumentsContext>) => {
     availableCascadeGroups: ['category'],
     selectedCascadeGroups: ['category'],
     cascadedDocumentsFetcher: createMockFetcher(),
+    cascadedLeafDataSource: undefined,
     esqlQuery,
     esqlVariables: undefined,
     timeRange: undefined,
-    viewModeToggle: undefined,
+    esqlApproximation: false,
+    renderViewModeToggle: undefined,
     expandedDoc$: new BehaviorSubject<DataTableRecord | undefined>(undefined),
     expandedDocOwner$: new BehaviorSubject<string | undefined>(undefined),
     getExpandedDocSetter: jest.fn(),

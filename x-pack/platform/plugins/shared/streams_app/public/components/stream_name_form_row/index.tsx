@@ -19,7 +19,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { validateStreamName } from '@kbn/streams-schema';
 import type { ReactNode } from 'react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { StatefulStreamsAppRouter } from '../../hooks/use_streams_app_router';
 import { useStreamsAppRouter } from '../../hooks/use_streams_app_router';
 import { useStreamsRoutingSelector } from '../stream_management/data_management/stream_detail_routing/state_management/stream_routing_state_machine';
@@ -68,15 +68,15 @@ export const getErrorMessage = (
       defaultMessage: 'A stream with this name already exists',
     });
   }
-  if (isDotPresent && !rootChildExists) {
-    return i18n.translate('xpack.streams.streamDetailRouting.rootChildDoesNotExistError', {
-      defaultMessage: `The child stream {rootChild} does not exist. Please create it first.`,
-      values: {
-        rootChild: prefix + rootChild,
-      },
-    });
-  }
-  if (isDotPresent && rootChildExists) {
+  if (isDotPresent) {
+    if (!rootChildExists) {
+      return i18n.translate('xpack.streams.streamDetailRouting.rootChildDoesNotExistError', {
+        defaultMessage: `The child stream {rootChild} does not exist. Please create it first.`,
+        values: {
+          rootChild: prefix + rootChild,
+        },
+      });
+    }
     return (
       <FormattedMessage
         id="xpack.streams.streamDetailRouting.nameContainsDotErrorMessage"
@@ -110,17 +110,18 @@ interface ChildStreamInputHookResponse {
   errorMessage: ReactNode | string | undefined;
 }
 
+interface UseChildStreamInputOptions {
+  streamName: string;
+  readOnly?: boolean;
+}
+
 /**
  * Custom hook that handles computations necessary for child stream input component instances.
  * Used by parent components to lift up the states needed for the local input field so validation concerns can be shared across components.
- * @param streamName - The stream name to use for the local input field.
- * @param readOnly - Whether the input field is read only.
- * @returns An object containing local states, input validation flags, and help/error messages.
  * @example
- * const { localStreamName, setLocalStreamName, isStreamNameValid, prefix, partitionName, helpText, errorMessage } = useChildStreamInput('logs.linux');
+ * const { setLocalStreamName, isStreamNameValid, prefix, partitionName, helpText, errorMessage } = useChildStreamInput({ streamName: 'logs.linux' });
  * return (
  *   <StreamNameFormRow
- *     localStreamName={localStreamName}
  *     setLocalStreamName={setLocalStreamName}
  *     isStreamNameValid={isStreamNameValid}
  *     prefix={prefix}
@@ -130,11 +131,15 @@ interface ChildStreamInputHookResponse {
  *   />
  * );
  */
-export const useChildStreamInput = (
-  streamName: string,
-  readOnly: boolean = false
-): ChildStreamInputHookResponse => {
+export const useChildStreamInput = ({
+  streamName,
+  readOnly = false,
+}: UseChildStreamInputOptions): ChildStreamInputHookResponse => {
   const [localStreamName, setLocalStreamName] = useState(streamName);
+
+  useEffect(() => {
+    setLocalStreamName(streamName);
+  }, [streamName]);
 
   const router = useStreamsAppRouter();
   const parentStreamName = useStreamsRoutingSelector(
@@ -157,13 +162,12 @@ export const useChildStreamInput = (
   // Use shared validation for basic stream name checks
   const baseValidation = validateStreamName(localStreamName);
   const isStreamNameEmpty = localStreamName.length <= prefix.length;
-  // Base validation passes if the name is valid according to shared validator
-  // However, we also need to check if the partition (the part after the prefix) is empty
   const baseValidationError =
     !baseValidation.valid && !isStreamNameEmpty ? baseValidation.message : undefined;
 
   const helpText = getHelpText(isStreamNameEmpty, readOnly);
 
+  // Skip dot detection when read-only — the value is already persisted and unactionable.
   const isDotPresent = !readOnly && partitionName.includes('.');
 
   const errorMessage = getErrorMessage(

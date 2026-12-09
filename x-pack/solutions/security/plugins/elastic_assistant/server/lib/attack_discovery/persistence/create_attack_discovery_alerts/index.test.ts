@@ -12,8 +12,11 @@ import { createAttackDiscoveryAlerts } from '.';
 import { mockAuthenticatedUser } from '../../../../__mocks__/mock_authenticated_user';
 import { mockCreateAttackDiscoveryAlertsParams } from '../../../../__mocks__/mock_create_attack_discovery_alerts_params';
 
+import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+
 const ADHOC_ALERTS_INDEX = 'mock-index' as const;
 const ruleDataClientMock = ruleRegistryMocks.createRuleDataClient(ADHOC_ALERTS_INDEX);
+const esClientMock = elasticsearchServiceMock.createClusterClient().asInternalUser;
 
 describe('createAttackDiscoveryAlerts', () => {
   const mockLogger = loggerMock.create();
@@ -23,7 +26,11 @@ describe('createAttackDiscoveryAlerts', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    jest.spyOn(global, 'Date').mockImplementation(() => mockNow);
+    jest.useFakeTimers({ now: mockNow });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('returns an empty array if no alert documents are created', async () => {
@@ -36,6 +43,7 @@ describe('createAttackDiscoveryAlerts', () => {
       adhocAttackDiscoveryDataClient: ruleDataClientMock,
       authenticatedUser: mockAuthenticatedUser,
       createAttackDiscoveryAlertsParams: mockParams,
+      esClient: esClientMock,
       logger: mockLogger,
       spaceId,
     });
@@ -66,6 +74,7 @@ describe('createAttackDiscoveryAlerts', () => {
         adhocAttackDiscoveryDataClient: ruleDataClientMock,
         authenticatedUser: mockAuthenticatedUser,
         createAttackDiscoveryAlertsParams: mockCreateAttackDiscoveryAlertsParams,
+        esClient: esClientMock,
         logger: mockLogger,
         spaceId,
       })
@@ -99,6 +108,7 @@ describe('createAttackDiscoveryAlerts', () => {
         adhocAttackDiscoveryDataClient: ruleDataClientMock,
         authenticatedUser: mockAuthenticatedUser,
         createAttackDiscoveryAlertsParams: mockCreateAttackDiscoveryAlertsParams,
+        esClient: esClientMock,
         logger: mockLogger,
         spaceId,
       })
@@ -117,6 +127,7 @@ describe('createAttackDiscoveryAlerts', () => {
       adhocAttackDiscoveryDataClient: ruleDataClientMock,
       authenticatedUser: mockAuthenticatedUser,
       createAttackDiscoveryAlertsParams: mockCreateAttackDiscoveryAlertsParams,
+      esClient: esClientMock,
       logger: mockLogger,
       spaceId,
     });

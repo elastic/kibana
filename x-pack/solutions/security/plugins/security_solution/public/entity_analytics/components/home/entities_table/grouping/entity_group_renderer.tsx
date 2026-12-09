@@ -19,18 +19,15 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { GroupStatsItem, RawBucket } from '@kbn/grouping';
 import { capitalize } from 'lodash';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import {
-  EntityPanelKeyByType,
-  EntityPanelParamByType,
-} from '../../../../../flyout/entity_details/shared/constants';
+import { FLYOUT_ORIGIN } from '../../../../../common/lib/telemetry';
+import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 import { ENTITY_ANALYTICS_TABLE_ID } from '../../constants';
 import { RISK_SCORE_NOT_AVAILABLE } from '../../../entity_resolution/translations';
 import { getRiskLevel } from '../../../../../../common/entity_analytics/risk_engine';
 import { formatRiskScore } from '../../../../common/utils';
 import { getRiskScoreColors } from '../risk_score_cell';
 import type { EntitiesGroupingAggregation, TargetMetadataMap } from './use_fetch_grouped_data';
-import { ENTITY_GROUPING_OPTIONS } from '../constants';
+import { ENTITY_GROUPING_OPTIONS, TEST_SUBJ_RESOLUTION_GROUP_OPEN_FLYOUT } from '../constants';
 
 const entitiesStatLabel = i18n.translate(
   'xpack.securitySolution.entityAnalytics.entitiesTable.group.stat.entities',
@@ -42,19 +39,29 @@ const riskScoreLabel = i18n.translate(
   { defaultMessage: 'Risk score:' }
 );
 
-const openEntityFlyoutLabel = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.entitiesTable.group.openEntityFlyout',
-  { defaultMessage: 'Open entity details' }
-);
+const getOpenEntityFlyoutLabel = (entityName: string) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.entitiesTable.group.openEntityFlyout', {
+    defaultMessage: 'View details for {entityName}',
+    values: { entityName },
+  });
+
+/** Accessible name for the group's expand/collapse toggle, distinct from the flyout button nested in it. */
+export const getResolutionGroupToggleLabel = (entityName: string) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.entitiesTable.group.expandEntityRow', {
+    defaultMessage: 'Expand entity row for {entityName}',
+    values: { entityName },
+  });
 
 const ResolutionGroupPanel = ({
   bucket,
   targetMetadata,
+  tableId,
 }: {
   bucket: RawBucket<EntitiesGroupingAggregation>;
   targetMetadata: TargetMetadataMap;
+  tableId: string;
 }) => {
-  const { openRightPanel } = useExpandableFlyoutApi();
+  const { openEntityFlyout } = useFlyoutApi();
 
   const entityId = String(bucket.key_as_string ?? bucket.key);
   const metadata = targetMetadata.get(entityId);
@@ -64,27 +71,23 @@ const ResolutionGroupPanel = ({
   const entityType = metadata?.type;
 
   const canOpenFlyout = Boolean(targetEntityName && entityType);
+  const openEntityFlyoutLabel = getOpenEntityFlyoutLabel(displayName);
 
   const handleOpenFlyout = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation();
       if (!targetEntityName || !entityType) return;
 
-      const panelKey = EntityPanelKeyByType[entityType];
-      const panelParam = EntityPanelParamByType[entityType];
-      if (!panelKey || !panelParam) return;
-
-      openRightPanel({
-        id: panelKey,
-        params: {
-          [panelParam]: targetEntityName,
-          entityId,
-          contextID: ENTITY_ANALYTICS_TABLE_ID,
-          scopeId: ENTITY_ANALYTICS_TABLE_ID,
-        },
+      openEntityFlyout({
+        engineType: entityType,
+        entityName: targetEntityName,
+        origin: FLYOUT_ORIGIN.ENTITIES_TABLE,
+        entityId,
+        contextID: tableId,
+        scopeId: tableId,
       });
     },
-    [openRightPanel, targetEntityName, entityType, entityId]
+    [openEntityFlyout, targetEntityName, entityType, entityId, tableId]
   );
 
   return (
@@ -94,7 +97,8 @@ const ResolutionGroupPanel = ({
           <EuiToolTip content={openEntityFlyoutLabel} disableScreenReaderOutput>
             <EuiButtonIcon
               aria-label={openEntityFlyoutLabel}
-              iconType="expand"
+              data-test-subj={TEST_SUBJ_RESOLUTION_GROUP_OPEN_FLYOUT}
+              iconType="maximize"
               size="xs"
               onClick={handleOpenFlyout}
             />
@@ -116,14 +120,38 @@ const ResolutionGroupPanel = ({
   );
 };
 
-export const createGroupPanelRenderer = (targetMetadata: TargetMetadataMap) => {
+const getGroupToggleLabel = (groupValue: string) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.entitiesTable.group.expandGroup', {
+    defaultMessage: 'Expand group {groupValue}',
+    values: { groupValue },
+  });
+
+export const createGroupToggleAriaLabelGetter =
+  (targetMetadata: TargetMetadataMap) =>
+  (selectedGroup: string, bucket: RawBucket<EntitiesGroupingAggregation>): string | undefined => {
+    const groupValue = String(bucket.key_as_string ?? bucket.key);
+
+    if (selectedGroup === ENTITY_GROUPING_OPTIONS.RESOLUTION) {
+      return getResolutionGroupToggleLabel(targetMetadata.get(groupValue)?.name ?? groupValue);
+    }
+
+    // Entity type and custom-field groups: name the toggle by the group value
+    return getGroupToggleLabel(groupValue);
+  };
+
+export const createGroupPanelRenderer = (
+  targetMetadata: TargetMetadataMap,
+  tableId: string = ENTITY_ANALYTICS_TABLE_ID
+) => {
   const GroupPanelRenderer = (
     selectedGroup: string,
     bucket: RawBucket<EntitiesGroupingAggregation>,
     _nullGroupMessage?: string
   ) => {
     if (selectedGroup === ENTITY_GROUPING_OPTIONS.RESOLUTION) {
-      return <ResolutionGroupPanel bucket={bucket} targetMetadata={targetMetadata} />;
+      return (
+        <ResolutionGroupPanel bucket={bucket} targetMetadata={targetMetadata} tableId={tableId} />
+      );
     }
 
     if (selectedGroup === ENTITY_GROUPING_OPTIONS.ENTITY_TYPE) {
@@ -189,7 +217,6 @@ export const createGroupStatsRenderer = (targetMetadata: TargetMetadataMap) => {
         title: entitiesStatLabel,
         badge: {
           value: bucket.doc_count,
-          width: 50,
         },
       });
     }
@@ -197,7 +224,10 @@ export const createGroupStatsRenderer = (targetMetadata: TargetMetadataMap) => {
     if (selectedGroup === ENTITY_GROUPING_OPTIONS.RESOLUTION) {
       const entityId = String(bucket.key_as_string ?? bucket.key);
       const metadata = targetMetadata.get(entityId);
-      const riskScore = metadata?.riskScore ?? bucket.resolutionRiskScore?.value ?? null;
+      const groupScore = metadata?.riskScore ?? bucket.resolutionRiskScore?.value;
+      const isSoloGroup = bucket.doc_count === 1;
+      const individualScore = isSoloGroup ? metadata?.individualRiskScore : undefined;
+      const riskScore = (isSoloGroup && !groupScore ? individualScore : groupScore) ?? null;
 
       stats.push({
         title: riskScoreLabel,

@@ -13,6 +13,10 @@ import { ConnectorAuditAction, connectorAuditEvent } from '../../../../lib/audit
 import { isConnectorDeprecated } from '../../lib';
 import type { GetParams } from './types';
 import { connectorFromInMemoryConnector } from '../../lib/connector_from_in_memory_connector';
+import { getAuthMode } from '../../lib/get_auth_mode';
+import { hasInboundEventIdentityAttributes } from '../../../../inbound/event_identity';
+import { readInboundEventsEnabled } from '../../../../inbound/inbound_events_enabled';
+import { readOutboundActionsEnabled } from '../../../../lib/outbound_actions_enabled';
 
 export async function get({
   context,
@@ -51,6 +55,8 @@ export async function get({
   }
 
   let connector: Connector;
+  let hasIdentity = false;
+  const eventsEnabled = foundInMemoryConnector?.isInboundEventsEnabled === true;
 
   if (foundInMemoryConnector !== undefined) {
     context.auditLogger?.log(
@@ -70,6 +76,8 @@ export async function get({
       unsecuredSavedObjectsClient: context.unsecuredSavedObjectsClient,
       id,
     });
+    const authMode = getAuthMode(result.attributes.authMode as Connector['authMode'] | undefined);
+    hasIdentity = hasInboundEventIdentityAttributes(result.attributes);
 
     context.auditLogger?.log(
       connectorAuditEvent({
@@ -88,9 +96,10 @@ export async function get({
       isSystemAction: false,
       isDeprecated: isConnectorDeprecated(result.attributes),
       isConnectorTypeDeprecated: actionTypeRegistry.isDeprecated(result.attributes.actionTypeId),
-      authMode: result.attributes.authMode
-        ? (result.attributes.authMode as Connector['authMode'])
-        : 'shared',
+      authMode,
+      ...(result.attributes.specVersion !== undefined
+        ? { specVersion: result.attributes.specVersion }
+        : {}),
     };
   }
 
@@ -99,6 +108,24 @@ export async function get({
     connectorSchema.validate(connector);
   } catch (e) {
     context.logger.warn(`Error validating connector: ${connector.id}, ${e}`);
+  }
+
+  const isInboundEventsEnabled = readInboundEventsEnabled({
+    actionTypeId: connector.actionTypeId,
+    hasIdentity,
+    eventsEnabled,
+  });
+  if (isInboundEventsEnabled !== undefined) {
+    connector.isInboundEventsEnabled = isInboundEventsEnabled;
+  }
+
+  // An in-memory connector can hide its config, so the state is read from the raw config.
+  const isOutboundActionsEnabled = readOutboundActionsEnabled({
+    actionTypeId: connector.actionTypeId,
+    config: foundInMemoryConnector?.config ?? connector.config,
+  });
+  if (isOutboundActionsEnabled !== undefined) {
+    connector.isOutboundActionsEnabled = isOutboundActionsEnabled;
   }
 
   return connector;

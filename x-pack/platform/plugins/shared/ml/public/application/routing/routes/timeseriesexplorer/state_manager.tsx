@@ -9,14 +9,15 @@ import { isEqual } from 'lodash';
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useState } from 'react';
 import usePrevious from 'react-use/lib/usePrevious';
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { useUrlState } from '@kbn/ml-url-state';
 import { useTimefilter } from '@kbn/ml-date-picker';
 import type { IUiSettingsClient } from '@kbn/core/public';
 import type { TimeRangeBounds } from '@kbn/ml-time-buckets';
+import type { MlJobWithTimeRange } from '@kbn/ml-common-types/anomaly_detection_jobs/summary_job';
+import type { TimeSeriesExplorerAppState } from '@kbn/ml-common-types/locator';
 import { getViewableDetectors } from '../../../timeseriesexplorer/timeseriesexplorer_utils/get_viewable_detectors';
 import { useNotifications } from '../../../contexts/kibana';
-import type { MlJobWithTimeRange } from '../../../../../common/types/anomaly_detection_jobs';
 import { isTimeSeriesViewJob } from '../../../../../common/util/job_utils';
 import { TimeSeriesExplorer } from '../../../timeseriesexplorer';
 import { useMlJobService } from '../../../services/job_service';
@@ -30,7 +31,6 @@ import { AnomalyDetectionNoJobsSelected } from '../../../components/anomaly_dete
 import { useTableInterval } from '../../../components/controls/select_interval';
 import { useTableSeverity } from '../../../components/controls/select_severity';
 import { useTimeSeriesExplorerUrlState } from '../../../timeseriesexplorer/hooks/use_timeseriesexplorer_url_state';
-import type { TimeSeriesExplorerAppState } from '../../../../../common/types/locator';
 import { useJobSelectionFlyout } from '../../../contexts/ml/use_job_selection_flyout';
 import { useRefresh } from '../../use_refresh';
 import { TimeseriesexplorerNoChartData } from '../../../timeseriesexplorer/components/timeseriesexplorer_no_chart_data';
@@ -110,14 +110,14 @@ export const TimeSeriesExplorerUrlStateManager: FC<TimeSeriesExplorerUrlStateMan
   const selectedJob = selectedJobId !== undefined ? mlJobService.getJob(selectedJobId) : undefined;
   const timeSeriesJobs = mlJobService.jobs.filter(isTimeSeriesViewJob);
 
-  const viewableDetector = selectedJob ? getViewableDetectors(selectedJob)[0]?.index ?? 0 : 0;
+  const viewableDetector = selectedJob ? (getViewableDetectors(selectedJob)[0]?.index ?? 0) : 0;
 
   // Next we get globalState and appState information to pass it on as props later.
   // If a job change is going on, we fall back to defaults (as if appState was already cleared),
   // otherwise the page could break.
   const selectedDetectorIndex = isJobChange
     ? viewableDetector
-    : timeSeriesExplorerUrlState?.mlTimeSeriesExplorer?.detectorIndex ?? viewableDetector;
+    : (timeSeriesExplorerUrlState?.mlTimeSeriesExplorer?.detectorIndex ?? viewableDetector);
 
   let autoZoomDuration: number | undefined;
   if (selectedJobId !== undefined && selectedJob !== undefined) {

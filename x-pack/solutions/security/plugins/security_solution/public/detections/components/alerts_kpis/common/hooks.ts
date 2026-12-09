@@ -12,14 +12,14 @@ import type { IFieldSubTypeNested } from '@kbn/es-query';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 
 import { i18n } from '@kbn/i18n';
-import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import type { GlobalTimeArgs } from '../../../../common/containers/use_global_time';
-import { useSourcererDataView } from '../../../../sourcerer/containers';
-import { getScopeFromPath } from '../../../../sourcerer/containers/sourcerer_paths';
+import { getScopeFromPath } from '../../../../data_view_manager/utils/paths';
 import { getAllFieldsByName } from '../../../../common/containers/source';
 import { isLensSupportedType } from '../../../../common/utils/lens';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
+import type { UseDataViewReturnValue } from '../../../../data_view_manager/hooks/use_data_view';
+import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
 
 export interface UseInspectButtonParams extends Pick<GlobalTimeArgs, 'setQuery' | 'deleteQuery'> {
   response: string;
@@ -98,17 +98,16 @@ export function getAggregatableFields(
   return result;
 }
 
-export const useStackByFields = (useLensCompatibleFields?: boolean) => {
+/** Returns the data view of the page the KPI panel is rendered on, and its load status. */
+export const usePageDataView = (): UseDataViewReturnValue => {
   const { pathname } = useLocation();
+  return useDataView(getScopeFromPath(pathname));
+};
+
+export const useStackByFields = (useLensCompatibleFields?: boolean) => {
   const { addError } = useAppToasts();
-  const sourcererScope = getScopeFromPath(pathname);
-
-  const { browserFields: oldBrowserFields } = useSourcererDataView(sourcererScope);
-
-  const experimentalBrowserFields = useBrowserFields(sourcererScope);
-
-  const newDataViewPickerEnabled = useIsExperimentalFeatureEnabled('newDataViewPickerEnabled');
-  const browserFields = newDataViewPickerEnabled ? experimentalBrowserFields : oldBrowserFields;
+  const { dataView } = usePageDataView();
+  const browserFields = useBrowserFields(dataView);
 
   return useCallback(() => {
     try {

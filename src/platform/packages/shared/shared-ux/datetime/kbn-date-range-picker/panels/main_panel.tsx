@@ -10,6 +10,7 @@
 import React, { useCallback, useState } from 'react';
 
 import {
+  EuiBadge,
   EuiButton,
   EuiButtonIcon,
   EuiTab,
@@ -19,7 +20,7 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 
-import type { TimeRangeBoundsOption } from '../types';
+import type { AutoRefreshSettings, TimeRangeBoundsOption } from '../types';
 import {
   PanelContainer,
   PanelBody,
@@ -30,11 +31,18 @@ import {
 } from '../date_range_picker_panel_ui';
 import { DocumentationPanel } from './documentation_panel';
 import { SettingsPanel } from './settings_panel';
+import { AutoRefreshPanel } from './auto_refresh_panel';
 import { useDateRangePickerContext } from '../date_range_picker_context';
 import { useDateRangePickerPanelNavigation } from '../date_range_picker_panel_navigation';
 import { mainPanelStyles } from './main_panel.styles';
-import { getOptionDisplayLabel, getOptionShorthand, getOptionInputText } from '../utils';
-import { mainPanelTexts } from '../translations';
+import {
+  getOptionDisplayLabel,
+  getOptionShorthand,
+  getOptionInputText,
+  hasRoundedOffset,
+  msToAutoRefreshInterval,
+} from '../utils';
+import { inputControlTexts, mainPanelTexts } from '../translations';
 import { panelDividerStyles } from '../date_range_picker_panel_ui.styles';
 import { useTimeZoneDisplay } from '../hooks/use_time_zone_display';
 
@@ -52,43 +60,56 @@ interface OptionsListProps {
 
 /** Renders a list of time range options as selectable `PanelListItem` entries. */
 const OptionsList = ({ options, showShorthand, showExtraActions }: OptionsListProps) => {
-  const { applyRange, onPresetDelete, settings } = useDateRangePickerContext();
-  const timePrecision = settings.timePrecision ?? 's';
+  const { applyRange, onPresetDelete, transformOptions } = useDateRangePickerContext();
   const euiThemeContext = useEuiTheme();
   const styles = mainPanelStyles(euiThemeContext);
 
   const handleSelect = useCallback(
     (option: TimeRangeBoundsOption) => {
-      applyRange({ start: option.start, end: option.end }, getOptionInputText(option));
+      applyRange(
+        { start: option.start, end: option.end },
+        getOptionInputText(option, transformOptions)
+      );
     },
-    [applyRange]
+    [applyRange, transformOptions]
   );
 
   return (
-    <ul css={styles.list}>
+    <ul css={[styles.list, styles.scroller]}>
       {options.map((option, index) => (
         <PanelListItem
           key={`${option.start}-${option.end}-${index}`}
+          // Stable selector: a natural-language `label` when present, otherwise the
+          // option's `start`-`end` bounds (its identity — see `key` above and the
+          // dedupe-by-`start|end` invariant). Never the displayed label, which shifts
+          // with `timePrecision` and would make the selector config-dependent.
           data-test-subj={toTestSubj(
             'dateRangePickerPresetItem',
-            getOptionDisplayLabel(option, { timePrecision })
+            option.label ?? `${option.start}-${option.end}`
           )}
           onClick={() => handleSelect(option)}
-          suffix={showShorthand ? getOptionShorthand(option) ?? undefined : undefined}
+          suffix={showShorthand ? (getOptionShorthand(option) ?? undefined) : undefined}
           extraActions={
-            showExtraActions && onPresetDelete ? (
-              <EuiButtonIcon
-                aria-label={mainPanelTexts.deletePresetAriaLabel}
-                iconType="trash"
-                color="danger"
-                size="xs"
-                data-test-subj="dateRangePickerDeletePresetButton"
-                onClick={() => onPresetDelete(option)}
-              />
+            showExtraActions && onPresetDelete && option.isEditable !== false ? (
+              <EuiToolTip content={mainPanelTexts.deletePresetAriaLabel} disableScreenReaderOutput>
+                <EuiButtonIcon
+                  aria-label={mainPanelTexts.deletePresetAriaLabel}
+                  iconType="trash"
+                  color="danger"
+                  size="xs"
+                  data-test-subj="dateRangePickerDeletePresetButton"
+                  onClick={() => onPresetDelete(option)}
+                />
+              </EuiToolTip>
             ) : undefined
           }
         >
-          {getOptionDisplayLabel(option, { timePrecision })}
+          {getOptionDisplayLabel(option, transformOptions)}
+          {hasRoundedOffset(option) && (
+            <span css={styles.roundedSuffix} data-test-subj="dateRangePickerPresetRoundedSuffix">
+              {inputControlTexts.roundedSuffix}
+            </span>
+          )}
         </PanelListItem>
       ))}
     </ul>
@@ -131,8 +152,30 @@ const PresetsRecentTabs = () => {
   );
 };
 
+/** Auto-refresh status shown in the nav item, e.g. "Every 10 sec" or "Disabled". */
+const AutoRefreshBadge = ({ autoRefresh }: { autoRefresh: AutoRefreshSettings }) => {
+  if (!autoRefresh.isEnabled) {
+    return (
+      <EuiBadge color="default" data-test-subj="dateRangePickerAutoRefreshBadge">
+        {mainPanelTexts.autoRefreshDisabledLabel}
+      </EuiBadge>
+    );
+  }
+
+  const { count, unit } = msToAutoRefreshInterval(
+    autoRefresh.intervalMs,
+    autoRefresh.intervalDisplayUnit
+  );
+  return (
+    <EuiBadge color="primary" data-test-subj="dateRangePickerAutoRefreshBadge">
+      {mainPanelTexts.autoRefreshEveryLabel(count, unit)}
+    </EuiBadge>
+  );
+};
+
 const SubPanelMenu = () => {
   const { navigateTo, panelDescriptors } = useDateRangePickerPanelNavigation();
+  const { hasAutoRefresh, autoRefresh } = useDateRangePickerContext();
   const euiThemeContext = useEuiTheme();
   const styles = mainPanelStyles(euiThemeContext);
 
@@ -152,6 +195,16 @@ const SubPanelMenu = () => {
       >
         {mainPanelTexts.customTimeRangePanelTitle}
       </PanelNavItem>
+      {hasAutoRefresh && autoRefresh && (
+        <PanelNavItem
+          onClick={() => navigateTo(AutoRefreshPanel.PANEL_ID)}
+          icon="refreshTime"
+          suffix={<AutoRefreshBadge autoRefresh={autoRefresh} />}
+          data-test-subj="dateRangePickerAutoRefreshNavItem"
+        >
+          {mainPanelTexts.autoRefreshPanelTitle}
+        </PanelNavItem>
+      )}
       {panelDescriptors.map(({ id, title, icon }) => (
         <PanelNavItem key={id} onClick={() => navigateTo(id)} icon={icon}>
           {title}
@@ -181,31 +234,33 @@ const DocumentationButton = () => {
 };
 
 export function MainPanel() {
-  const { onPresetSave, timeRange, applyRange, timeZone } = useDateRangePickerContext();
+  const { onPresetSave, timeRange, applyRange, timeZone, displayText } =
+    useDateRangePickerContext();
   const { navigateTo } = useDateRangePickerPanelNavigation();
   const timeZoneDisplay = useTimeZoneDisplay(timeZone, timeRange.startDate);
   const euiThemeContext = useEuiTheme();
 
   const handlePresetSave = useCallback(() => {
     if (timeRange.isInvalid || !onPresetSave) return;
-    const label = timeRange.isNaturalLanguage
-      ? timeRange.value.charAt(0).toUpperCase() + timeRange.value.slice(1)
-      : timeRange.value;
-    onPresetSave({ start: timeRange.start, end: timeRange.end, label });
+    // Persist the human-readable display text as the label (e.g. "Last 14 days",
+    // "Feb 3 → Feb 10"). It is display-only: `getOptionInputText` and `prettifyValue`
+    // re-derive editable input from `start`/`end`, so the label never has to round-trip
+    // as input text — which keeps the idle button and the saved preset consistent.
+    onPresetSave({ start: timeRange.start, end: timeRange.end, label: displayText });
     applyRange();
-  }, [onPresetSave, applyRange, timeRange]);
+  }, [onPresetSave, applyRange, timeRange, displayText]);
 
   const styles = mainPanelStyles(euiThemeContext);
   const dividerStyles = panelDividerStyles(euiThemeContext);
 
   return (
     <PanelContainer data-test-subj="dateRangePickerMainPanel">
-      <PanelBody>
-        <PanelBodySection spacingSide="none">
+      <PanelBody fill>
+        <PanelBodySection spacingSide="none" css={styles.presetsArea}>
           {timeRange.value === '' && <DocumentationButton />}
           <PresetsRecentTabs />
         </PanelBodySection>
-        <PanelBodySection spacingSide="none" css={styles.stickyBottom}>
+        <PanelBodySection spacingSide="none" css={styles.bottomSection}>
           <hr css={dividerStyles.root} />
           <SubPanelMenu />
         </PanelBodySection>
@@ -228,15 +283,17 @@ export function MainPanel() {
           ) : undefined
         }
       >
-        <EuiButtonIcon
-          aria-label={mainPanelTexts.settingsAriaLabel}
-          iconType="gear"
-          display="base"
-          color="text"
-          size="s"
-          data-test-subj="dateRangePickerSettingsButton"
-          onClick={() => navigateTo(SettingsPanel.PANEL_ID)}
-        />
+        <EuiToolTip content={mainPanelTexts.settingsAriaLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            aria-label={mainPanelTexts.settingsAriaLabel}
+            iconType="gear"
+            display="base"
+            color="text"
+            size="s"
+            data-test-subj="dateRangePickerSettingsButton"
+            onClick={() => navigateTo(SettingsPanel.PANEL_ID)}
+          />
+        </EuiToolTip>
         {timeZoneDisplay && (
           <EuiText color="subdued" size="xs" component="span">
             {timeZoneDisplay}

@@ -79,7 +79,7 @@ function getUniqueProviderSchema<TProperties extends Record<string, Type<any>>>(
 ) {
   return schema.maybe(
     schema.recordOf(
-      schema.string(),
+      schema.string({ maxLength: 1024 }),
       schema.object(
         properties
           ? { ...getCommonProviderSchemaProperties(overrides), ...properties }
@@ -136,7 +136,7 @@ const providersConfigSchema = schema.object(
     pki: getUniqueProviderSchema('pki'),
     saml: schema.maybe(
       schema.recordOf(
-        schema.string(),
+        schema.string({ maxLength: 1024 }),
         schema.object({
           ...getCommonProviderSchemaProperties(),
           realm: schema.string(),
@@ -147,7 +147,7 @@ const providersConfigSchema = schema.object(
     ),
     oidc: schema.maybe(
       schema.recordOf(
-        schema.string(),
+        schema.string({ maxLength: 1024 }),
         schema.object({ ...getCommonProviderSchemaProperties(), realm: schema.string() })
       )
     ),
@@ -214,12 +214,14 @@ const providersConfigSchema = schema.object(
   }
 );
 
+export const DEFAULT_COOKIE_NAME = 'sid';
+
 export const ConfigSchema = schema.object({
   loginAssistanceMessage: schema.string({ defaultValue: '' }),
   showInsecureClusterWarning: schema.boolean({ defaultValue: true }),
   loginHelp: schema.maybe(schema.string()),
   showNavLinks: schema.boolean({ defaultValue: true }),
-  cookieName: schema.string({ defaultValue: 'sid' }),
+  cookieName: schema.string({ defaultValue: DEFAULT_COOKIE_NAME }),
   encryptionKey: schema.conditional(
     schema.contextRef('dist'),
     true,
@@ -322,6 +324,26 @@ export const ConfigSchema = schema.object({
     serverless: schema.boolean({ defaultValue: true }),
   }),
 
+  serviceAccounts: schema.object({
+    enabled: offeringBasedSchema({
+      serverless: schema.boolean({ defaultValue: false }),
+      traditional: schema.boolean({ defaultValue: true }),
+    }),
+    requestLifetime: schema.duration({
+      defaultValue: '10m',
+      validate(value) {
+        const milliseconds = value.asMilliseconds();
+        if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
+          return 'the value must be a positive, finite duration.';
+        }
+      },
+    }),
+  }),
+
+  authz: schema.object({
+    ols: schema.object({ enabled: schema.boolean({ defaultValue: false }) }),
+  }),
+
   // Setting only allowed in the Serverless offering
   ui: offeringBasedSchema({
     serverless: schema.object({
@@ -369,6 +391,26 @@ export const ConfigSchema = schema.object({
         schema.string(),
         schema.maybe(schema.string())
       ),
+      unsafe: schema.maybe(
+        schema.object({
+          // Default expiration for internal API keys granted via UIAM without an explicit expiration,
+          // mirroring `xpack.security.cloud.credential.mint_expiration` in Elasticsearch. Intended
+          // ONLY for short-lived test projects, so that internal API keys orphaned after the project
+          // is deleted expire instead of accumulating against the org-wide limit. Must not be set in
+          // any other project: rules, tasks, and anything else relying on these keys will break
+          // once the keys expire.
+          grantedApiKeyDefaultExpiration: schema.maybe(
+            schema.duration({
+              validate(value) {
+                const milliseconds = value.asMilliseconds();
+                if (!Number.isFinite(milliseconds) || milliseconds <= 0) {
+                  return 'the value must be a positive, finite duration.';
+                }
+              },
+            })
+          ),
+        })
+      ),
     }),
   }),
   // OAuth 2.0 Protected Resource Metadata for MCP authorization.
@@ -383,7 +425,7 @@ export const ConfigSchema = schema.object({
             authorization_servers: schema.arrayOf(schema.uri({ scheme: ['https', 'http'] }), {
               minSize: 1,
             }),
-            // Identifier for this protected resource (typically the Kibana public base URL).
+            // Canonical resource identifier for this protected resource (the full MCP server URL).
             resource: schema.uri({ scheme: ['https', 'http'] }),
             // Methods supported for sending bearer tokens. Defaults to ["header"].
             bearer_methods_supported: schema.maybe(
@@ -578,7 +620,7 @@ function getSessionConfig(session: RawConfigType['session'], providers: Provider
         [session.idleTimeout, providerSessionConfig?.idleTimeout],
         [session.lifespan, providerSessionConfig?.lifespan],
       ].map(([globalTimeout, providerTimeout]) => {
-        const timeout = providerTimeout === undefined ? globalTimeout ?? null : providerTimeout;
+        const timeout = providerTimeout === undefined ? (globalTimeout ?? null) : providerTimeout;
         return timeout && timeout.asMilliseconds() > 0 ? timeout : null;
       });
 

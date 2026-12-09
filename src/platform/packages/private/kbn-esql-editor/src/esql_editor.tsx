@@ -12,7 +12,6 @@ import {
   EuiDatePicker,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
   type EuiButtonColor,
@@ -28,22 +27,37 @@ import type { ESQLTelemetryCallbacks, ESQLRegistrySolutionId } from '@kbn/esql-t
 import { ESQL_CLASSIC_SOLUTION_ID } from '@kbn/esql-types';
 import { FavoritesClient } from '@kbn/content-management-favorites-public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { ESQL_LANG_ID, monaco } from '@kbn/monaco';
-import { DataSourceBrowser } from '@kbn/esql-resource-browser';
-import { FieldsBrowser } from '@kbn/esql-resource-browser';
-import type { ComponentProps } from 'react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ESQL_LANG_ID, monaco, type CodeEditorScope } from '@kbn/code-editor';
+import { DataSourceBrowser, FieldsBrowser } from '@kbn/esql-resource-browser';
+import { useStableCallback } from '@kbn/react-hooks';
+import type { RestorableStateProviderApi } from '@kbn/restorable-state';
+import type { ComponentProps, Ref } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { createPortal } from 'react-dom';
 import useObservable from 'react-use/lib/useObservable';
 import { QuerySource } from '@kbn/esql-types';
+import { DEFAULT_HISTOGRAM_BAR_TARGET } from '@kbn/data-service';
 import { useLookupIndexCommand } from './lookup_join';
+import { useCommentToEsql, useGhostLineHint, useVisorNlToEsql } from './comment_to_esql';
+import { useSuggestFix } from './suggest_fix/use_suggest_fix';
+import { useEditorAiStyle } from './editor_ai.styles';
+import { useQueryHeat, useQueryHeatStyle } from './query_heat/use_query_heat';
 import { useFieldsBrowser } from './resource_browser/use_fields_browser';
 import { EditorFooter } from './editor_footer';
 import { QuickSearchVisor } from './editor_visor';
-import { ESQLMenu } from './editor_menu';
+import { getEditorPlaceholder } from './get_editor_placeholder';
 import { getTrimmedQuery } from './history_local_storage';
 import { useEsqlEditorActions } from './hooks/use_esql_editor_actions';
+import { useNlToEsqlCheck } from './hooks/use_nl_to_esql_check';
 import {
   EDITOR_INITIAL_HEIGHT,
   EDITOR_INITIAL_HEIGHT_INLINE_EDITING,
@@ -54,11 +68,13 @@ import {
 import { ESQLEditorTelemetryService } from './telemetry/telemetry_service';
 import { useEsqlEditorActionsRegistration } from './editor_actions_context';
 import {
-  getEditorOverwrites,
+  esqlEditorChromeOverrides,
+  getEditorScopedStyles,
   shouldAutoTriggerSuggestions,
   trackSuggestionPopupState,
   onKeyDownResizeHandler,
   onMouseDownResizeHandler,
+  isCodeActionMenuVisible,
 } from './helpers';
 import {
   useInitLatencyTracking,
@@ -84,14 +100,26 @@ import {
 } from './custom_editor_commands';
 import { useEsqlCallbacks } from './hooks/use_esql_callbacks';
 import { useMemoizedCaches } from './hooks/use_memoized_caches';
-import { useQueryActions } from './hooks/use_query_actions';
+import { useQueryActions, type PendingReviewActions } from './hooks/use_query_actions';
 import { useQueryValidation } from './hooks/use_query_validation';
 import { useEditorConfig } from './hooks/use_editor_config';
 import { useTimePickerPopover } from './hooks/use_time_picker_popover';
+import { getNoTimeFieldWarning } from './no_time_field_warning';
 import { useDataSourceBrowser } from './resource_browser/use_data_source_browser';
 import { useSourcesBadge } from './resource_browser/use_resource_browser_badge';
 
 const BREAKPOINT_WIDTH = 540;
+
+export interface ESQLEditorFocusApi {
+  focus: () => void;
+  acceptPendingReview: () => boolean;
+}
+
+export type ESQLEditorApi = RestorableStateProviderApi & ESQLEditorFocusApi;
+
+type ESQLEditorInternalProps = ESQLEditorPropsInternal & {
+  editorApiRef?: Ref<ESQLEditorFocusApi>;
+};
 
 // React.memo is applied inside the withRestorableState HOC (called below)
 const ESQLEditorInternal = function ESQLEditor({
@@ -118,12 +146,35 @@ const ESQLEditorInternal = function ESQLEditor({
   dataErrorsControl,
   mergeExternalMessages,
   hideQuickSearch,
+  hasExternalVisor,
   queryStats,
+  commandHeat,
   enableResourceBrowser = false,
-}: ESQLEditorPropsInternal) {
+  enableCreateView = false,
+  showNoTimeFieldWarning = false,
+  onESQLDocsFlyoutVisibilityChanged,
+  onVisorNlResultReady,
+  editorApiRef,
+}: ESQLEditorInternalProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const editorModel = useRef<monaco.editor.ITextModel>();
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor>();
+
+  // Forward-declared so the query actions can accept or discard whichever AI review
+  // (comment-to-ES|QL, Fix with AI, visor) is pending; populated below by those hooks.
+  const pendingReviewRef = useRef<PendingReviewActions>({
+    accept: () => false,
+    dismiss: () => {},
+    cancel: () => {},
+  });
+  useImperativeHandle(
+    editorApiRef,
+    () => ({
+      focus: () => editorRef.current?.focus(),
+      acceptPendingReview: () => pendingReviewRef.current.accept(),
+    }),
+    []
+  );
   const editorModelUriRef = useRef<string | undefined>(undefined);
   const containerRef = useRef<HTMLElement>(null);
   const suppressSuggestionsRef = useRef(false);
@@ -185,12 +236,29 @@ const ESQLEditorInternal = function ESQLEditor({
     [esqlVariables, query.esql]
   );
 
+  // True while a generated preview is inserted in the model and must not be saved.
+  const previewPendingRef = useRef(false);
+
   const esqlService = kibana.services?.esql;
   const variablesService = esqlService?.variablesService;
-  const histogramBarTarget = uiSettings?.get('histogram:barTarget') ?? 50;
+  const histogramBarTarget = uiSettings?.get('histogram:barTarget') ?? DEFAULT_HISTOGRAM_BAR_TARGET;
   const [code, setCode] = useState<string>(fixedQuery ?? '');
-  // To make server side errors less "sticky", register the state of the code when submitting
-  const [codeWhenSubmitted, setCodeStateOnSubmission] = useState(code);
+
+  // To make server side errors less "sticky", register the query that last errored
+  const [lastErroredCode, setLastErroredCode] = useState<string | undefined>(() =>
+    serverErrors?.length || serverWarning ? fixedQuery : undefined
+  );
+
+  const fixedQueryRef = useRef(fixedQuery);
+  fixedQueryRef.current = fixedQuery;
+  useEffect(() => {
+    if (serverErrors?.length || serverWarning) {
+      setLastErroredCode(fixedQueryRef.current);
+    } else {
+      setLastErroredCode(undefined);
+    }
+  }, [serverErrors, serverWarning]);
+
   const [editorHeight, setEditorHeight] = useRestorableState(
     'editorHeight',
     editorIsInline ? EDITOR_INITIAL_HEIGHT_INLINE_EDITING : EDITOR_INITIAL_HEIGHT
@@ -203,19 +271,22 @@ const ESQLEditorInternal = function ESQLEditor({
   );
   const [measuredEditorWidth, setMeasuredEditorWidth] = useState(0);
 
-  const isSpaceReduced = Boolean(editorIsInline) && measuredEditorWidth < BREAKPOINT_WIDTH;
+  const isNarrow = measuredEditorWidth < BREAKPOINT_WIDTH;
+  const isSpaceReduced = Boolean(editorIsInline) && isNarrow;
+  const collapseMenuActions = measuredEditorWidth > 0 && isNarrow;
 
   const [isHistoryOpen, setIsHistoryOpen] = useRestorableState('isHistoryOpen', false);
   const [starredQueriesService, setStarredQueriesService] =
     useState<EsqlStarredQueriesService | null>(null);
   const [isCurrentQueryStarred, setIsCurrentQueryStarred] = useState(false);
   const [isLanguageComponentOpen, setIsLanguageComponentOpen] = useState(false);
-  const [isVisorOpen, setIsVisorOpen] = useRestorableState('isVisorOpen', false);
+  const [isVisorOpen, setIsVisorOpen] = useState(false);
+  const isVisorOpenRef = useRef(false);
+  isVisorOpenRef.current = isVisorOpen;
 
   // Refs for dynamic dependencies that commands need to access
   const esqlVariablesRef = useRef(esqlVariables);
   const controlsContextRef = useRef(controlsContext);
-  const isVisorOpenRef = useRef(isVisorOpen);
 
   const trimmedQuery = useMemo(() => getTrimmedQuery(code ?? ''), [code]);
 
@@ -267,6 +338,25 @@ const ESQLEditorInternal = function ESQLEditor({
     [onTextLangQueryChange]
   );
 
+  // The editor reports a query replaced from outside, such as a tab switch, as a model change
+  // too. That text is already the committed query, so it must not be echoed back as an edit.
+  const publishEditedQuery = useCallback(
+    (value: string) => {
+      if (value !== fixedQueryRef.current) onQueryUpdate(value);
+    },
+    [onQueryUpdate]
+  );
+
+  const dismissAllReviews = useCallback(() => pendingReviewRef.current.dismiss(), []);
+
+  const onEditorModelChange = useCallback(
+    (value: string) => {
+      if (previewPendingRef.current) return;
+      onQueryUpdate(value);
+    },
+    [onQueryUpdate]
+  );
+
   const { onSuggestionsReady, resetSuggestionsTracking } = useSuggestionsLatencyTracking({
     telemetryService,
     sessionIdRef,
@@ -308,8 +398,8 @@ const ESQLEditorInternal = function ESQLEditor({
     measuredEditorWidth,
     onTextLangQuerySubmit,
     onQueryUpdate,
-    setCodeStateOnSubmission,
     telemetryService,
+    pendingReviewRef,
   });
 
   // Measure keystroke to React commit by waiting for the code state update.
@@ -348,8 +438,7 @@ const ESQLEditorInternal = function ESQLEditor({
   useEffect(() => {
     esqlVariablesRef.current = esqlVariables;
     controlsContextRef.current = controlsContext;
-    isVisorOpenRef.current = isVisorOpen;
-  }, [esqlVariables, controlsContext, isVisorOpen]);
+  }, [esqlVariables, controlsContext]);
 
   const triggerSuggestions = useCallback(() => {
     setTimeout(() => {
@@ -357,7 +446,20 @@ const ESQLEditorInternal = function ESQLEditor({
         suppressSuggestionsRef.current = false;
         return;
       }
-      editorRef.current?.trigger(undefined, 'editor.action.triggerSuggest', { auto: true });
+
+      // Focus may have moved on since (e.g. to the visor input); triggerSuggest would steal it back
+      if (!editorRef.current?.hasTextFocus()) {
+        return;
+      }
+
+      // When the quick fix menu is displayed, it triggers onDidFocusEditorText,
+      // calling then this method that makes the popup to close right away.
+      // If the quick fix menu is visible, do not trigger suggestions to avoid this issue.
+      if (isCodeActionMenuVisible(editorRef.current)) {
+        return;
+      }
+
+      editorRef.current.trigger(undefined, 'editor.action.triggerSuggest', { auto: true });
     }, 0);
   }, []);
 
@@ -382,6 +484,8 @@ const ESQLEditorInternal = function ESQLEditor({
       triggerSuggestions();
     }
   }, [triggerSuggestions]);
+
+  const showRunButton = Boolean(editorIsInline) && !hideRunQueryButton;
 
   const styles = useMemo(
     () =>
@@ -436,19 +540,23 @@ const ESQLEditorInternal = function ESQLEditor({
         onKeyDownResizeHandler={(keyDownEvent) =>
           onKeyDownResize(keyDownEvent, editorHeight, setEditorHeight, undefined, undefined)
         }
+        hasOutline={Boolean(hasOutline)}
       />
     );
-  }, [onMouseDownResize, editorHeight, onKeyDownResize, setEditorHeight]);
+  }, [onMouseDownResize, editorHeight, onKeyDownResize, setEditorHeight, hasOutline]);
 
   const {
     esqlFieldsCache,
     memoizedFieldsFromESQL,
     dataSourcesCache,
     memoizedSources,
+    timeseriesIndicesCache,
+    memoizedTimeseriesIndices,
     historyStarredItemsCache,
     memoizedHistoryStarredItems,
     minimalQueryRef,
     getJoinIndicesCallback,
+    effectiveProjectRouting,
   } = useMemoizedCaches({
     code,
     core,
@@ -467,21 +575,41 @@ const ESQLEditorInternal = function ESQLEditor({
     [onSuggestionsReady, telemetryService]
   );
 
-  const { editorActions, onClickQueryHistory, onToggleVisor } = useEsqlEditorActions({
+  const { editorActions, onClickQueryHistory } = useEsqlEditorActions({
     code,
     isHistoryOpen,
+    isLanguageComponentOpen,
     isCurrentQueryStarred,
+    editorIsInline: Boolean(editorIsInline),
     onUpdateAndSubmitQuery,
-    onVisorClosed: () => editorRef.current?.focus(),
     starredQueriesService,
     trimmedQuery,
-    isVisorOpenRef,
     setIsHistoryOpen,
+    setIsLanguageComponentOpen,
     setIsCurrentQueryStarred,
-    setIsVisorOpen,
     trackQueryHistoryOpened: (isOpen) => telemetryService.trackQueryHistoryOpened(isOpen),
+    isVisorOpenRef,
+    setIsVisorOpen,
   });
   useEsqlEditorActionsRegistration(editorActions);
+
+  // Stable proxies for callbacks captured by long-lived Monaco command closures
+  const stableOnQuerySubmit = useStableCallback(onQuerySubmit);
+  const stableOnPrettifyQuery = useStableCallback(onPrettifyQuery);
+
+  const expandToFitContent = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
+    const lineCount = editor.getModel()?.getLineCount() || 1;
+    const contentHeight = editor.getTopForLineNumber(lineCount + 1) + lineHeight * 1.25; // Extra line at the bottom, plus a bit more to compensate for hidden vertical
+    setEditorHeight((currentHeight) => {
+      if (contentHeight > currentHeight) {
+        return Math.min(contentHeight, EDITOR_MAX_HEIGHT);
+      }
+      return currentHeight;
+    });
+  }, [setEditorHeight]);
 
   const esqlCallbacks = useEsqlCallbacks({
     core,
@@ -498,9 +626,12 @@ const ESQLEditorInternal = function ESQLEditor({
     memoizedFieldsFromESQL,
     historyStarredItemsCache,
     memoizedHistoryStarredItems,
+    timeseriesIndicesCache,
+    memoizedTimeseriesIndices,
     favoritesClient,
     getJoinIndicesCallback,
     enableResourceBrowser,
+    projectRouting: effectiveProjectRouting,
   });
 
   const {
@@ -525,6 +656,59 @@ const ESQLEditorInternal = function ESQLEditor({
     suppressSuggestionsRef,
   });
 
+  const isNlToEsqlEnabled = useNlToEsqlCheck();
+  const placeholder = getEditorPlaceholder({ hasExternalVisor, isNlToEsqlEnabled });
+
+  const onUpdateAndSubmitQueryRef = useRef(onUpdateAndSubmitQuery);
+  onUpdateAndSubmitQueryRef.current = onUpdateAndSubmitQuery;
+
+  // Forward-declared so the comment-to-esql hook can hide an already-visible
+  // ghost hint when generation starts; populated below by useGhostLineHint.
+  const clearGhostHintRef = useRef<() => void>(() => {});
+
+  const editorAiStyle = useEditorAiStyle();
+  const queryHeatStyle = useQueryHeatStyle();
+
+  // Accepting an AI review is the user's own run, so both flows below report it as manual.
+  const runAcceptedQuery = useCallback(
+    (acceptedQuery: string) => onUpdateAndSubmitQuery(acceptedQuery, QuerySource.MANUAL),
+    [onUpdateAndSubmitQuery]
+  );
+
+  const {
+    generateFromComment: onGenerateFromComment,
+    isReviewActiveRef,
+    isGeneratingRef,
+    acceptReview: acceptCommentReview,
+    dismissReview: dismissCommentReview,
+    cancelGeneration: cancelCommentGeneration,
+  } = useCommentToEsql({
+    editorRef,
+    editorModel,
+    http: core.http,
+    notifications: core.notifications,
+    isEnabled: isNlToEsqlEnabled,
+    onSubmit: runAcceptedQuery,
+    clearGhostHintRef,
+    telemetryService,
+    onAfterInsert: expandToFitContent,
+    previewPendingRef,
+    publishQuery: publishEditedQuery,
+    dismissAllReviews,
+  });
+
+  const onGenerateFromCommentRef = useRef(onGenerateFromComment);
+  onGenerateFromCommentRef.current = onGenerateFromComment;
+
+  const { ghostLineHintStyle, setupGhostLineHint } = useGhostLineHint({
+    editorRef,
+    editorModel,
+    isReviewActiveRef,
+    isEnabled: isNlToEsqlEnabled,
+    isGeneratingRef,
+    clearGhostHintRef,
+  });
+
   const {
     isFieldsBrowserOpen,
     setIsFieldsBrowserOpen,
@@ -540,10 +724,10 @@ const ESQLEditorInternal = function ESQLEditor({
     telemetryService,
   });
 
-  const { editorMessages, onLookupIndexCreate, onNewFieldsAddedToLookupIndex } = useQueryValidation(
-    {
+  const { editorMessages, editorMessagesRef, onLookupIndexCreate, onNewFieldsAddedToLookupIndex } =
+    useQueryValidation({
       code,
-      codeWhenSubmitted,
+      lastErroredCode,
       editorRef,
       editorModel,
       esqlCallbacks,
@@ -563,8 +747,68 @@ const ESQLEditorInternal = function ESQLEditor({
         trackValidationLatencyEnd,
         resetValidationTracking,
       },
-    }
+    });
+
+  const { acceptReview: acceptFixReview, dismissReview: dismissFixReview } = useSuggestFix({
+    editorRef,
+    editorModel,
+    http: core.http,
+    notifications: core.notifications,
+    isEnabled: isNlToEsqlEnabled,
+    onSubmit: runAcceptedQuery,
+    telemetryService,
+    onAfterInsert: expandToFitContent,
+    previewPendingRef,
+    publishQuery: publishEditedQuery,
+    dismissAllReviews,
+  });
+
+  const allWarnings = useMemo(
+    () =>
+      showNoTimeFieldWarning
+        ? [...editorMessages.warnings, getNoTimeFieldWarning()]
+        : editorMessages.warnings,
+    [editorMessages.warnings, showNoTimeFieldWarning]
   );
+
+  const showHeatOnEditor = useQueryHeat(commandHeat);
+
+  const focusEditor = useCallback(() => editorRef.current?.focus(), []);
+
+  const visorNlOnSubmit = useCallback(
+    (generatedQuery: string) => onUpdateAndSubmitQuery(generatedQuery, QuerySource.QUICK_SEARCH_NL),
+    [onUpdateAndSubmitQuery]
+  );
+
+  const {
+    showVisorReview,
+    acceptReview: acceptVisorReview,
+    dismissReview: dismissVisorReview,
+  } = useVisorNlToEsql({
+    editorRef,
+    editorModel,
+    onSubmit: visorNlOnSubmit,
+    onAfterInsert: expandToFitContent,
+    telemetryService,
+    previewPendingRef,
+    publishQuery: publishEditedQuery,
+    dismissAllReviews,
+  });
+
+  // The first review that reports it was pending wins; accepting submits the query itself.
+  pendingReviewRef.current = {
+    accept: () => acceptCommentReview() || acceptFixReview() || acceptVisorReview(),
+    cancel: cancelCommentGeneration,
+    dismiss: () => {
+      dismissCommentReview();
+      dismissFixReview();
+      dismissVisorReview();
+    },
+  };
+
+  useEffect(() => {
+    onVisorNlResultReady?.(showVisorReview);
+  }, [showVisorReview, onVisorNlResultReady]);
 
   const { lookupIndexBadgeStyle, addLookupIndicesDecorator } = useLookupIndexCommand(
     editorRef,
@@ -579,6 +823,7 @@ const ESQLEditorInternal = function ESQLEditor({
   const {
     esqlDepsByModelUri,
     suggestionProvider,
+    codeActionsProvider,
     codeEditorHoverProvider,
     signatureProvider,
     inlineCompletionsProvider,
@@ -593,13 +838,20 @@ const ESQLEditorInternal = function ESQLEditor({
     editorCommandDisposables,
     esqlCallbacks,
     telemetryCallbacks,
+    isSuggestFixEnabled: isNlToEsqlEnabled,
     isDisabled,
     measuredEditorWidth,
     setMeasuredEditorWidth,
     resetPendingTracking,
+    editorMessagesRef,
   });
 
   const htmlId = useGeneratedHtmlId({ prefix: 'esql-editor' });
+
+  const editorScopedStyles = useCallback(
+    (scope: CodeEditorScope) => getEditorScopedStyles(theme, scope),
+    [theme]
+  );
 
   const editorPanel = (
     <>
@@ -607,253 +859,299 @@ const ESQLEditorInternal = function ESQLEditor({
         styles={css`
           ${lookupIndexBadgeStyle}
           ${sourcesBadgeStyle}
+          ${ghostLineHintStyle}
+          ${editorAiStyle}
+          ${queryHeatStyle}
         `}
       />
-      {Boolean(editorIsInline) && !hideRunQueryButton ? (
+      {showRunButton ? (
         <EuiFlexGroup
           gutterSize="none"
           responsive={false}
-          justifyContent="spaceBetween"
+          justifyContent="flexEnd"
           alignItems="center"
           css={css`
             padding: ${theme.euiTheme.size.s};
           `}
         >
           <EuiFlexItem grow={false}>
-            <EuiToolTip
-              position="top"
-              content={i18n.translate('esqlEditor.query.searchLabel', {
-                defaultMessage: 'Search',
-              })}
+            <EuiButton
+              color={queryRunButtonProperties.color as EuiButtonColor}
+              onClick={() => onQuerySubmit(QuerySource.MANUAL)}
+              size="s"
+              isLoading={isLoading && !allowQueryCancellation}
+              isDisabled={Boolean(disableSubmitAction && !allowQueryCancellation)}
+              data-test-subj="ESQLEditor-run-query-button"
+              aria-label={queryRunButtonProperties.label}
             >
-              <EuiButton
-                color={queryRunButtonProperties.color as EuiButtonColor}
-                onClick={() => onQuerySubmit(QuerySource.MANUAL)}
-                size="s"
-                isLoading={isLoading && !allowQueryCancellation}
-                isDisabled={Boolean(disableSubmitAction && !allowQueryCancellation)}
-                data-test-subj="ESQLEditor-run-query-button"
-                aria-label={queryRunButtonProperties.label}
-              >
-                {queryRunButtonProperties.label}
-              </EuiButton>
-            </EuiToolTip>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <ESQLMenu hideHistory={hideQueryHistory} />
+              {queryRunButtonProperties.label}
+            </EuiButton>
           </EuiFlexItem>
         </EuiFlexGroup>
       ) : null}
-      <EuiFlexGroup
-        gutterSize="none"
-        css={{
-          zIndex: theme.euiTheme.levels.flyout,
-          position: 'relative',
-        }}
-        responsive={false}
-        ref={containerRef}
-      >
-        <div css={styles.resizableContainer}>
-          <EuiFlexItem
-            data-test-subj={dataTestSubj ?? 'ESQLEditor'}
-            className="ESQLEditor"
-            css={css`
-              max-width: 100%;
-              position: relative;
-            `}
-          >
-            <div css={styles.editorContainer}>
-              <CodeEditor
-                htmlId={htmlId}
-                aria-label={i18n.translate('esqlEditor.ariaLabel', {
-                  defaultMessage: 'ES|QL editor',
-                })}
-                languageId={ESQL_LANG_ID}
-                classNameCss={getEditorOverwrites(theme)}
-                value={code}
-                options={codeEditorOptions}
-                width="100%"
-                suggestionProvider={suggestionProvider}
-                hoverProvider={codeEditorHoverProvider}
-                signatureProvider={signatureProvider}
-                inlineCompletionsProvider={inlineCompletionsProvider}
-                documentHighlightProvider={documentHighlightProvider}
-                onChange={onQueryUpdate}
-                editorDidMount={async (editor) => {
-                  // Track editor init time once per mount
-                  reportInitLatency();
-
-                  editorRef.current = editor;
-                  const model = editor.getModel();
-                  if (model) {
-                    editorModel.current = model;
-                    editorModelUriRef.current = model.uri.toString();
-                    esqlDepsByModelUri.set(editorModelUriRef.current, {
-                      ...esqlCallbacks,
-                      telemetry: telemetryCallbacks,
-                    });
-                    await addLookupIndicesDecorator();
-                    if (enableResourceBrowser) {
-                      addSourcesDecorator();
-                    }
-                  }
-
-                  // Register custom commands
-                  const commandDisposables = registerCustomCommands({
-                    application,
-                    uiActions,
-                    telemetryService,
-                    editorRef: editorRef as React.RefObject<monaco.editor.IStandaloneCodeEditor>,
-                    getCurrentQuery: () =>
-                      fixESQLQueryWithVariables(
-                        editorRef.current?.getValue() || '',
-                        esqlVariablesRef.current
-                      ),
-                    esqlVariables: esqlVariablesRef,
-                    controlsContext: controlsContextRef,
-                    openTimePickerPopover,
-                    openIndicesBrowser: enableResourceBrowser ? openIndicesBrowser : undefined,
-                    openFieldsBrowser: enableResourceBrowser ? openFieldsBrowser : undefined,
-                  });
-
-                  // Add editor key bindings
-                  addEditorKeyBindings(editor, onQuerySubmit, onToggleVisor, onPrettifyQuery);
-
-                  // Store disposables for cleanup
-                  const currentEditor = editorRef.current;
-                  if (currentEditor) {
-                    if (!editorCommandDisposables.current.has(currentEditor)) {
-                      editorCommandDisposables.current.set(currentEditor, commandDisposables);
-                    }
-                  }
-
-                  // Add Tab keybinding rules for inline suggestions
-                  addTabKeybindingRules();
-
-                  editor.onMouseDown((e) => {
-                    if (datePickerOpenStatusRef.current) {
-                      setPopoverPosition({});
-                    }
-                    if (isVisorOpenRef.current) {
-                      setIsVisorOpen(false);
-                    }
-                    if (enableResourceBrowser) {
-                      sourcesLabelClickHandler(e);
-                    }
-                  });
-
-                  editor.onDidFocusEditorText(() => {
-                    // Skip triggering suggestions on initial focus to avoid interfering
-                    // with editor initialization and automated tests
-                    // Also skip when date picker is open to prevent overlap
-                    if (!isFirstFocusRef.current && !datePickerOpenStatusRef.current) {
-                      triggerSuggestions();
-                    }
-
-                    isFirstFocusRef.current = false;
-                  });
-
-                  trackSuggestionPopupState(editor, isSuggestionPopupOpenRef);
-
-                  // on CMD/CTRL + / comment out the entire line
-                  editor.addCommand(
-                    // eslint-disable-next-line no-bitwise
-                    monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash,
-                    onCommentLine
-                  );
-
-                  setMeasuredEditorWidth(editor.getLayoutInfo().width);
-                  if (expandToFitQueryOnMount) {
-                    const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
-                    const lineCount = editor.getModel()?.getLineCount() || 1;
-                    const padding = lineHeight * 1.25; // Extra line at the bottom, plus a bit more to compensate for hidden vertical scrollbars
-                    const height = editor.getTopForLineNumber(lineCount + 1) + padding;
-                    if (height > editorHeight && height < EDITOR_MAX_HEIGHT) {
-                      setEditorHeight(height);
-                    } else if (height >= EDITOR_MAX_HEIGHT) {
-                      setEditorHeight(EDITOR_MAX_HEIGHT);
-                    }
-                  }
-                  editor.onDidLayoutChange((layoutInfoEvent) => {
-                    onLayoutChangeRef.current(layoutInfoEvent);
-                  });
-
-                  editor.onDidChangeModelContent(async () => {
-                    trackInputLatencyOnKeystroke(editor.getValue() ?? '');
-                    await addLookupIndicesDecorator();
-                    if (enableResourceBrowser) {
-                      addSourcesDecorator();
-                    }
-                    maybeTriggerSuggestions();
-                  });
-
-                  // Auto-focus the editor and move the cursor to the end.
-                  if (!disableAutoFocus) {
-                    editor.focus();
-                    editor.setPosition({ column: Infinity, lineNumber: Infinity });
-                  }
-                }}
-              />
-            </div>
-          </EuiFlexItem>
-        </div>
-      </EuiFlexGroup>
-      {!hideQuickSearch && (
-        <QuickSearchVisor
-          query={code}
-          isSpaceReduced={Boolean(editorIsInline) || measuredEditorWidth < BREAKPOINT_WIDTH}
-          isVisible={isVisorOpen}
-          onUpdateAndSubmitQuery={(newQuery) =>
-            onUpdateAndSubmitQuery(newQuery, QuerySource.QUICK_SEARCH)
-          }
-          onToggleVisor={onToggleVisor}
-        />
-      )}
-      {(isHistoryOpen || (isLanguageComponentOpen && editorIsInline)) && (
-        <ResizableButton
-          onMouseDownResizeHandler={(mouseDownEvent) => {
-            onMouseDownResize(
-              mouseDownEvent,
-              editorHeight,
-              setEditorHeight,
-              resizableContainerHeight,
-              setResizableContainerHeight
-            );
+      <EditorOutline outlined={Boolean(hasOutline)} shellCss={styles.outlineShell}>
+        <EuiFlexGroup
+          gutterSize="none"
+          css={{
+            zIndex: theme.euiTheme.levels.flyout,
+            position: 'relative',
           }}
-          onKeyDownResizeHandler={(keyDownEvent) =>
-            onKeyDownResize(
-              keyDownEvent,
-              editorHeight,
-              setEditorHeight,
-              resizableContainerHeight,
-              setResizableContainerHeight
-            )
-          }
+          responsive={false}
+          ref={containerRef}
+        >
+          <div css={styles.resizableContainer}>
+            <EuiFlexItem
+              data-test-subj={dataTestSubj ?? 'ESQLEditor'}
+              className="ESQLEditor"
+              css={css`
+                max-width: 100%;
+                position: relative;
+              `}
+            >
+              <div css={styles.editorContainer}>
+                <CodeEditor
+                  htmlId={htmlId}
+                  aria-label={i18n.translate('esqlEditor.ariaLabel', {
+                    defaultMessage: 'ES|QL editor',
+                  })}
+                  languageId={ESQL_LANG_ID}
+                  chromeOverrides={esqlEditorChromeOverrides}
+                  scopedCss={editorScopedStyles}
+                  value={code}
+                  placeholder={placeholder}
+                  options={codeEditorOptions}
+                  width="100%"
+                  suggestionProvider={suggestionProvider}
+                  hoverProvider={codeEditorHoverProvider}
+                  signatureProvider={signatureProvider}
+                  inlineCompletionsProvider={inlineCompletionsProvider}
+                  documentHighlightProvider={documentHighlightProvider}
+                  codeActions={codeActionsProvider}
+                  onChange={onEditorModelChange}
+                  editorDidMount={async (editor) => {
+                    // Track editor init time once per mount
+                    reportInitLatency();
+
+                    editorRef.current = editor;
+                    showHeatOnEditor(editor);
+                    const model = editor.getModel();
+                    if (model) {
+                      editorModel.current = model;
+                      editorModelUriRef.current = model.uri.toString();
+                      esqlDepsByModelUri.set(editorModelUriRef.current, {
+                        ...esqlCallbacks,
+                        telemetry: telemetryCallbacks,
+                        isSuggestFixEnabled: isNlToEsqlEnabled,
+                        getEditorMessages: () => editorMessagesRef.current,
+                      });
+                      await addLookupIndicesDecorator();
+                      if (enableResourceBrowser) {
+                        addSourcesDecorator();
+                      }
+                    }
+
+                    // Register custom commands
+                    const commandDisposables = registerCustomCommands({
+                      application,
+                      uiActions,
+                      telemetryService,
+                      editorRef: editorRef as React.RefObject<monaco.editor.IStandaloneCodeEditor>,
+                      getCurrentQuery: () =>
+                        fixESQLQueryWithVariables(
+                          editorRef.current?.getValue() || '',
+                          esqlVariablesRef.current
+                        ),
+                      esqlVariables: esqlVariablesRef,
+                      controlsContext: controlsContextRef,
+                      openTimePickerPopover,
+                      openIndicesBrowser: enableResourceBrowser ? openIndicesBrowser : undefined,
+                      openFieldsBrowser: enableResourceBrowser ? openFieldsBrowser : undefined,
+                    });
+
+                    // Add editor key bindings
+                    const keyBindingDisposables = addEditorKeyBindings(
+                      editor,
+                      stableOnQuerySubmit,
+                      stableOnPrettifyQuery,
+                      () => onGenerateFromCommentRef.current()
+                    );
+
+                    const ghostHintDisposables = setupGhostLineHint(editor);
+
+                    // Store disposables for cleanup
+                    const currentEditor = editorRef.current;
+                    if (currentEditor) {
+                      if (!editorCommandDisposables.current.has(currentEditor)) {
+                        editorCommandDisposables.current.set(currentEditor, [
+                          ...commandDisposables,
+                          ...keyBindingDisposables,
+                          ...ghostHintDisposables,
+                        ]);
+                      }
+                    }
+
+                    // Add Tab keybinding rules for inline suggestions
+                    addTabKeybindingRules();
+
+                    const mouseDownDisposable = editor.onMouseDown((e) => {
+                      if (datePickerOpenStatusRef.current) {
+                        setPopoverPosition({});
+                      }
+                      if (isVisorOpenRef.current) {
+                        setIsVisorOpen(false);
+                      }
+                      if (enableResourceBrowser) {
+                        sourcesLabelClickHandler(e);
+                      }
+                    });
+
+                    const focusDisposable = editor.onDidFocusEditorText(() => {
+                      // Skip triggering suggestions on initial focus to avoid interfering
+                      // with editor initialization and automated tests
+                      // Also skip when date picker is open to prevent overlap
+                      if (!isFirstFocusRef.current && !datePickerOpenStatusRef.current) {
+                        triggerSuggestions();
+                      }
+
+                      isFirstFocusRef.current = false;
+                    });
+
+                    const suggestionPopupDisposable = trackSuggestionPopupState(
+                      editor,
+                      isSuggestionPopupOpenRef
+                    );
+
+                    // An action, not a command: `addCommand` keybindings are page-wide and fire while
+                    // another editor on the page has focus.
+                    const commentLineDisposable = editor.addAction({
+                      id: 'esql.commentLine',
+                      label: i18n.translate('esqlEditor.query.commentLineLabel', {
+                        defaultMessage: 'Toggle line comment',
+                      }),
+                      // eslint-disable-next-line no-bitwise
+                      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash],
+                      run: onCommentLine,
+                    });
+
+                    setMeasuredEditorWidth(editor.getLayoutInfo().width);
+                    if (expandToFitQueryOnMount) {
+                      expandToFitContent();
+                    }
+
+                    const layoutChangeDisposable = editor.onDidLayoutChange((layoutInfoEvent) => {
+                      onLayoutChangeRef.current(layoutInfoEvent);
+                    });
+
+                    const tabKeyDisposable = editor.onKeyDown((e) => {
+                      if (
+                        e.keyCode === monaco.KeyCode.Tab &&
+                        !e.shiftKey &&
+                        !isSuggestionPopupOpenRef.current
+                      ) {
+                        suppressSuggestionsRef.current = true;
+                      }
+                    });
+
+                    const modelContentDisposable = editor.onDidChangeModelContent(async () => {
+                      trackInputLatencyOnKeystroke(editor.getValue() ?? '');
+                      await addLookupIndicesDecorator();
+                      if (enableResourceBrowser) {
+                        addSourcesDecorator();
+                      }
+                      maybeTriggerSuggestions();
+                    });
+
+                    const listenerDisposables = [
+                      mouseDownDisposable,
+                      focusDisposable,
+                      layoutChangeDisposable,
+                      tabKeyDisposable,
+                      modelContentDisposable,
+                      suggestionPopupDisposable,
+                      commentLineDisposable,
+                    ];
+                    editorCommandDisposables.current
+                      .get(currentEditor)
+                      ?.push(...listenerDisposables);
+
+                    // Auto-focus the editor and move the cursor to the end.
+                    if (!disableAutoFocus) {
+                      editor.focus();
+                      editor.setPosition({ column: Infinity, lineNumber: Infinity });
+                    }
+                  }}
+                />
+              </div>
+            </EuiFlexItem>
+          </div>
+        </EuiFlexGroup>
+        {!hideQuickSearch && Boolean(editorIsInline) && (
+          <QuickSearchVisor
+            query={code}
+            isInline
+            isVisible={isVisorOpen}
+            onNlResult={showVisorReview}
+            onUpdateAndSubmitQuery={(newQuery) =>
+              onUpdateAndSubmitQuery(newQuery, QuerySource.QUICK_SEARCH_KQL)
+            }
+            isDisabled={Boolean(isDisabled)}
+            disableSubmitAction={Boolean(disableSubmitAction)}
+            onKqlSubmitted={focusEditor}
+            hasOutline={Boolean(hasOutline)}
+          />
+        )}
+        {(isHistoryOpen || (isLanguageComponentOpen && editorIsInline)) && (
+          <ResizableButton
+            onMouseDownResizeHandler={(mouseDownEvent) => {
+              onMouseDownResize(
+                mouseDownEvent,
+                editorHeight,
+                setEditorHeight,
+                resizableContainerHeight,
+                setResizableContainerHeight
+              );
+            }}
+            onKeyDownResizeHandler={(keyDownEvent) =>
+              onKeyDownResize(
+                keyDownEvent,
+                editorHeight,
+                setEditorHeight,
+                resizableContainerHeight,
+                setResizableContainerHeight
+              )
+            }
+            hasOutline={Boolean(hasOutline)}
+          />
+        )}
+        <EditorFooter
+          styles={{
+            bottomContainer: styles.bottomContainer,
+            historyContainer: styles.historyContainer,
+          }}
+          onUpdateAndSubmitQuery={onUpdateAndSubmitQuery}
+          onPrettifyQuery={onPrettifyQuery}
+          editorIsInline={editorIsInline}
+          isSpaceReduced={isSpaceReduced}
+          collapseMenuActions={collapseMenuActions}
+          isHistoryOpen={isHistoryOpen}
+          setIsHistoryOpen={onClickQueryHistory}
+          isLanguageComponentOpen={isLanguageComponentOpen}
+          setIsLanguageComponentOpen={setIsLanguageComponentOpen}
+          measuredContainerWidth={measuredEditorWidth}
+          resizableContainerButton={resizableContainerButton}
+          resizableContainerHeight={resizableContainerHeight}
+          displayDocumentationAsFlyout={displayDocumentationAsFlyout}
+          dataErrorsControl={dataErrorsControl}
+          starredQueriesService={starredQueriesService}
+          queryStats={queryStats}
+          hideQueryHistory={hideQueryHistory}
+          enableCreateView={enableCreateView}
+          onESQLDocsFlyoutVisibilityChanged={onESQLDocsFlyoutVisibilityChanged}
+          errors={editorMessages.errors}
+          warnings={allWarnings}
+          onErrorClick={onErrorClick}
         />
-      )}
-      <EditorFooter
-        styles={{
-          bottomContainer: styles.bottomContainer,
-          historyContainer: styles.historyContainer,
-        }}
-        onUpdateAndSubmitQuery={onUpdateAndSubmitQuery}
-        onPrettifyQuery={onPrettifyQuery}
-        editorIsInline={editorIsInline}
-        isSpaceReduced={isSpaceReduced}
-        isHistoryOpen={isHistoryOpen}
-        setIsHistoryOpen={onClickQueryHistory}
-        isLanguageComponentOpen={isLanguageComponentOpen}
-        setIsLanguageComponentOpen={setIsLanguageComponentOpen}
-        measuredContainerWidth={measuredEditorWidth}
-        resizableContainerButton={resizableContainerButton}
-        resizableContainerHeight={resizableContainerHeight}
-        displayDocumentationAsFlyout={displayDocumentationAsFlyout}
-        dataErrorsControl={dataErrorsControl}
-        starredQueriesService={starredQueriesService}
-        queryStats={queryStats}
-        {...editorMessages}
-        onErrorClick={onErrorClick}
-      />
+      </EditorOutline>
       {createPortal(
         Object.keys(popoverPosition).length > 0 && (
           <div
@@ -938,8 +1236,8 @@ const ESQLEditorInternal = function ESQLEditor({
             onClose={() => {
               setIsDataSourceBrowserOpen(false);
               suppressSuggestionsRef.current = true;
-              editorRef.current?.focus();
             }}
+            onCloseComplete={() => editorRef.current?.focus()}
           />,
           document.body
         )}
@@ -953,7 +1251,11 @@ const ESQLEditorInternal = function ESQLEditor({
             activeSolutionId={activeSolutionId ?? undefined}
             position={fieldsBrowserPosition}
             onSelect={handleFieldsBrowserSelect}
-            onClose={() => setIsFieldsBrowserOpen(false)}
+            onClose={() => {
+              setIsFieldsBrowserOpen(false);
+              suppressSuggestionsRef.current = true;
+            }}
+            onCloseComplete={() => editorRef.current?.focus()}
           />,
           document.body
         )}
@@ -963,19 +1265,41 @@ const ESQLEditorInternal = function ESQLEditor({
   return editorPanel;
 };
 
-const ESQLEditorWithState = withRestorableState(ESQLEditorInternal);
-
-export const ESQLEditor = (props: ComponentProps<typeof ESQLEditorWithState>) => {
-  const hasProvider = useHasEsqlEditorActionsProvider();
-
-  if (hasProvider) {
-    return <ESQLEditorWithState {...props} />;
+const EditorOutline = ({
+  outlined,
+  shellCss,
+  children,
+}: {
+  outlined: boolean;
+  shellCss: ReturnType<typeof esqlEditorStyles>['outlineShell'];
+  children: React.ReactNode;
+}) => {
+  if (!outlined) {
+    return <>{children}</>;
   }
 
   return (
-    <EsqlEditorActionsProvider>
-      <ESQLEditorWithState {...props} />
-    </EsqlEditorActionsProvider>
+    <div css={shellCss} data-test-subj="ESQLEditor-outline">
+      {children}
+    </div>
   );
 };
+
+const ESQLEditorWithActionsProvider = forwardRef<ESQLEditorApi, ESQLEditorPropsInternal>(
+  function ESQLEditorWithActionsProvider(props, ref) {
+    const hasProvider = useHasEsqlEditorActionsProvider();
+
+    if (hasProvider) {
+      return <ESQLEditorInternal {...props} editorApiRef={ref} />;
+    }
+
+    return (
+      <EsqlEditorActionsProvider>
+        <ESQLEditorInternal {...props} editorApiRef={ref} />
+      </EsqlEditorActionsProvider>
+    );
+  }
+);
+
+export const ESQLEditor = withRestorableState(ESQLEditorWithActionsProvider);
 export type ESQLEditorProps = ComponentProps<typeof ESQLEditor>;

@@ -5,6 +5,7 @@ Object {
   "axios": undefined,
   "connectorUsageCollector": Object {
     "connectorId": "test-connector-id",
+    "connectorTypeId": undefined,
     "logger": Object {
       "context": Array [],
       "debug": [MockFunction] {
@@ -44,6 +45,10 @@ Object {
   "maxRedirects": undefined,
   "method": "POST",
   "proxyOverrides": undefined,
+  "responseType": "arraybuffer",
+  "secretHeaderNames": Array [
+    "secretKey",
+  ],
   "signal": undefined,
   "sslOverrides": Object {},
   "url": "https://abc.def/my-endpoint",
@@ -55,6 +60,7 @@ Object {
   "axios": undefined,
   "connectorUsageCollector": Object {
     "connectorId": "test-connector-id",
+    "connectorTypeId": undefined,
     "logger": Object {
       "context": Array [],
       "debug": [MockFunction] {
@@ -93,6 +99,10 @@ Object {
   "maxRedirects": undefined,
   "method": "POST",
   "proxyOverrides": undefined,
+  "responseType": "arraybuffer",
+  "secretHeaderNames": Array [
+    "Authorization",
+  ],
   "signal": undefined,
   "sslOverrides": Object {},
   "url": "https://abc.def/my-endpoint",
@@ -104,6 +114,7 @@ Object {
   "axios": undefined,
   "connectorUsageCollector": Object {
     "connectorId": "test-connector-id",
+    "connectorTypeId": undefined,
     "logger": Object {
       "context": Array [],
       "debug": [MockFunction] {
@@ -142,6 +153,8 @@ Object {
   "maxRedirects": undefined,
   "method": "POST",
   "proxyOverrides": undefined,
+  "responseType": "arraybuffer",
+  "secretHeaderNames": Array [],
   "signal": undefined,
   "sslOverrides": Object {},
   "url": "https://abc.def/my-endpoint",

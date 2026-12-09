@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/vis-type-vislib-plugin",
   "owner": [
-    "@elastic/kibana-visualizations"
+    "@elastic/kibana-dashboards"
   ],
   "group": "platform",
   "visibility": "private",
@@ -22,7 +22,6 @@
       "usageCollection"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "visTypeHeatmap",
       "visTypeGauge",
       "uiActions"

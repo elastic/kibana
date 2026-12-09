@@ -24,11 +24,14 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { getGcpIdToken, parseServiceAccountKey } from '../../auth_types/gcp_jwt_helpers';
 
 const CLOUD_RUN_API_BASE = 'https://run.googleapis.com/v2';
+// Cloud Functions (2nd gen) / Cloud Run service names are at most 63 characters.
+const FUNCTION_NAME_MAX_LENGTH = 63;
+const PAGE_TOKEN_MAX_LENGTH = 2048;
 
 interface GcpApiResponse {
   data: unknown;
@@ -61,8 +64,8 @@ function throwGcpError(error: unknown): never {
     typeof err.response?.data === 'string'
       ? err.response.data
       : err.response?.data
-      ? JSON.stringify(err.response.data)
-      : '';
+        ? JSON.stringify(err.response.data)
+        : '';
   const detail = rawBody ? ` — ${rawBody}` : '';
 
   if (err.response?.status === 401) {
@@ -113,6 +116,9 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
     }),
     minimumLicense: 'gold',
     supportedFeatureIds: ['workflows', 'agentBuilder'],
+    // No dedicated docs page yet; empty string resolves to the connectors index via the
+    // doc-links service (see getDocsUrlFromSpec), so it stays correct if the docs move.
+    docsUrl: '',
   },
 
   auth: {
@@ -122,46 +128,57 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
     },
   },
 
-  schema: z.object({
-    projectId: z
-      .string()
-      .min(1)
-      .describe(
-        i18n.translate('connectorSpecs.gcpCloudFunctions.config.projectId', {
-          defaultMessage: 'GCP Project ID',
-        })
-      )
-      .meta({
-        widget: 'text',
-        label: i18n.translate('connectorSpecs.gcpCloudFunctions.config.projectId.label', {
-          defaultMessage: 'GCP Project ID',
+  schema: lazySchema(() =>
+    z.object({
+      projectId: z
+        .string()
+        .min(1)
+        .describe(
+          i18n.translate('connectorSpecs.gcpCloudFunctions.config.projectId', {
+            defaultMessage: 'GCP Project ID',
+          })
+        )
+        .meta({
+          widget: 'text',
+          label: i18n.translate('connectorSpecs.gcpCloudFunctions.config.projectId.label', {
+            defaultMessage: 'GCP Project ID',
+          }),
+          placeholder: 'my-gcp-project',
         }),
-        placeholder: 'my-gcp-project',
-      }),
-    region: z
-      .string()
-      .min(1)
-      .describe(
-        i18n.translate('connectorSpecs.gcpCloudFunctions.config.region', {
-          defaultMessage: 'GCP Region (e.g., us-central1, europe-west1)',
-        })
-      )
-      .meta({
-        widget: 'text',
-        label: i18n.translate('connectorSpecs.gcpCloudFunctions.config.region.label', {
-          defaultMessage: 'GCP Region',
+      region: z
+        .string()
+        .min(1)
+        .describe(
+          i18n.translate('connectorSpecs.gcpCloudFunctions.config.region', {
+            defaultMessage: 'GCP Region (e.g., us-central1, europe-west1)',
+          })
+        )
+        .meta({
+          widget: 'text',
+          label: i18n.translate('connectorSpecs.gcpCloudFunctions.config.region.label', {
+            defaultMessage: 'GCP Region',
+          }),
+          placeholder: 'us-central1',
         }),
-        placeholder: 'us-central1',
-      }),
-  }),
+    })
+  ),
 
   actions: {
     invoke: {
       isTool: true,
-      input: z.object({
-        functionName: z.string().min(1).describe('Cloud Function or Cloud Run service name'),
-        payload: z.unknown().optional().describe('JSON payload to send to the function'),
-      }),
+      scope: 'destroy',
+      description:
+        'Invoke a GCP Cloud Function or Cloud Run function by name using its HTTP trigger URL. Use this when you need to run a known function with an optional JSON payload and return the function response.',
+      input: lazySchema(() =>
+        z.object({
+          functionName: z
+            .string()
+            .min(1)
+            .max(FUNCTION_NAME_MAX_LENGTH)
+            .describe('Cloud Function or Cloud Run service name'),
+          payload: z.unknown().optional().describe('JSON payload to send to the function'),
+        })
+      ),
       handler: async (ctx, input) => {
         const typedInput = input as {
           functionName: string;
@@ -190,7 +207,12 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
         // Cloud Run requires an OIDC ID token (not an access token) for service invocation.
         const serviceAccountJson = ctx.secrets?.serviceAccountJson as string;
         const sa = parseServiceAccountKey(serviceAccountJson);
-        const idToken = await getGcpIdToken(sa.client_email, sa.private_key, serviceUrl);
+        const idToken = await getGcpIdToken(
+          sa.client_email,
+          sa.private_key,
+          serviceUrl,
+          ctx.fetchTestOnly
+        );
 
         const invokeResponse = await callGcpApi(ctx, 'POST', serviceUrl, {}, body, {
           Authorization: `Bearer ${idToken}`,
@@ -206,16 +228,25 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
 
     listFunctions: {
       isTool: true,
-      input: z.object({
-        pageSize: z
-          .number()
-          .int()
-          .min(1)
-          .max(500)
-          .optional()
-          .describe('Maximum number of functions to return (1-500)'),
-        pageToken: z.string().optional().describe('Pagination token from a previous response'),
-      }),
+      scope: 'read',
+      description:
+        'List GCP Cloud Functions and Cloud Run functions in the configured project and region. Use this to discover available function names before invoking or inspecting a function.',
+      input: lazySchema(() =>
+        z.object({
+          pageSize: z
+            .number()
+            .int()
+            .min(1)
+            .max(500)
+            .optional()
+            .describe('Maximum number of functions to return (1-500)'),
+          pageToken: z
+            .string()
+            .max(PAGE_TOKEN_MAX_LENGTH)
+            .optional()
+            .describe('Pagination token from a previous response'),
+        })
+      ),
       handler: async (ctx, input) => {
         const typedInput = input as {
           pageSize?: number;
@@ -270,9 +301,18 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
 
     getFunction: {
       isTool: true,
-      input: z.object({
-        functionName: z.string().min(1).describe('Cloud Function or Cloud Run service name'),
-      }),
+      scope: 'read',
+      description:
+        'Get details for a single GCP Cloud Function or Cloud Run function by name. Use this when you already know the function name and need its endpoint or deployment configuration before deciding what to invoke.',
+      input: lazySchema(() =>
+        z.object({
+          functionName: z
+            .string()
+            .min(1)
+            .max(FUNCTION_NAME_MAX_LENGTH)
+            .describe('Cloud Function or Cloud Run service name'),
+        })
+      ),
       handler: async (ctx, input) => {
         const typedInput = input as {
           functionName: string;
@@ -313,28 +353,16 @@ export const GcpCloudFunctionsConnector: ConnectorSpec = {
 
   test: {
     handler: async (ctx) => {
-      try {
-        const { projectId, region } = ctx.config as { projectId: string; region: string };
-        const parent = buildParentPath(projectId, region);
-
-        await callGcpApi(ctx, 'GET', `${CLOUD_RUN_API_BASE}/${parent}/services`, {
-          pageSize: '1',
-        });
-
-        return {
-          ok: true,
-          message: 'Successfully connected to GCP Cloud Run API',
-        };
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        return {
-          ok: false,
-          message: `Failed to connect: ${errorMessage}`,
-        };
-      }
+      const { projectId, region } = ctx.config as { projectId: string; region: string };
+      const parent = buildParentPath(projectId, region);
+      await callGcpApi(ctx, 'GET', `${CLOUD_RUN_API_BASE}/${parent}/services`, {
+        pageSize: '1',
+      });
+      return {};
     },
     description: i18n.translate('connectorSpecs.gcpCloudFunctions.test.description', {
       defaultMessage: 'Verifies GCP Cloud Functions API credentials and project access',
     }),
+    enabled: true,
   },
 };

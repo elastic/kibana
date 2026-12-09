@@ -11,6 +11,7 @@ import React from 'react';
 import { renderHook } from '@testing-library/react';
 import {
   ContentListProvider,
+  contentListQueryClient,
   type FindItemsResult,
   type FindItemsParams,
 } from '@kbn/content-list-provider';
@@ -18,12 +19,10 @@ import type { ContentListItemConfig } from '@kbn/content-list-provider';
 import { useColumns } from './use_columns';
 import { Column, NameColumn } from '../column';
 
-const mockFindItems = jest.fn(
-  async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-    items: [],
-    total: 0,
-  })
-);
+const mockFindItems = jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+  items: [],
+  total: 0,
+}));
 
 const createWrapper =
   (options?: {
@@ -31,22 +30,26 @@ const createWrapper =
     getHref?: (item: { id: string }) => string;
     item?: ContentListItemConfig;
   }) =>
-  ({ children }: { children: React.ReactNode }) =>
-    (
-      <ContentListProvider
-        id="test-list"
-        labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
-        dataSource={{ findItems: mockFindItems }}
-        isReadOnly={options?.isReadOnly}
-        item={options?.item ?? (options?.getHref ? { getHref: options.getHref } : undefined)}
-      >
-        {children}
-      </ContentListProvider>
-    );
+  ({ children }: { children: React.ReactNode }) => (
+    <ContentListProvider
+      id="test-list"
+      labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
+      dataSource={{ findItems: mockFindItems }}
+      isReadOnly={options?.isReadOnly}
+      item={options?.item ?? (options?.getHref ? { getHref: options.getHref } : undefined)}
+    >
+      {children}
+    </ContentListProvider>
+  );
 
 describe('useColumns', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    contentListQueryClient.cancelQueries();
+    contentListQueryClient.clear();
   });
 
   describe('default columns', () => {
@@ -55,14 +58,14 @@ describe('useColumns', () => {
         wrapper: createWrapper(),
       });
 
-      // Actions column is omitted because no onEdit/onDelete is configured.
+      // Actions column is omitted because no edit/delete handlers are configured.
       expect(result.current).toHaveLength(2);
-      expect(result.current[0]).toMatchObject({
+      expect(result.current[0].column).toMatchObject({
         field: 'title',
         name: 'Name',
         sortable: true,
       });
-      expect(result.current[1]).toMatchObject({
+      expect(result.current[1].column).toMatchObject({
         field: 'updatedAt',
         name: 'Last updated',
         sortable: true,
@@ -72,28 +75,54 @@ describe('useColumns', () => {
     it('includes Actions column when item config has edit/delete handlers', () => {
       const onEdit = jest.fn();
       const onDelete = jest.fn();
-      const wrapper = createWrapper({ item: { onEdit, onDelete } });
+      const wrapper = createWrapper({
+        item: {
+          actions: {
+            edit: { onItemAction: onEdit },
+            delete: { onBulkAction: onDelete },
+          },
+        },
+      });
 
       const { result } = renderHook(() => useColumns(undefined, onDelete), {
         wrapper,
       });
 
       expect(result.current).toHaveLength(3);
-      expect(result.current[0]).toMatchObject({ field: 'title', name: 'Name' });
-      expect(result.current[1]).toMatchObject({ field: 'updatedAt', name: 'Last updated' });
-      expect(result.current[2]).toMatchObject({ name: 'Actions' });
+      expect(result.current[0].column).toMatchObject({ field: 'title', name: 'Name' });
+      expect(result.current[1].column).toMatchObject({ field: 'updatedAt', name: 'Last updated' });
+      expect(result.current[2].column).toMatchObject({ name: 'Actions' });
     });
 
-    it('includes only Edit action when only onEdit is configured', () => {
+    it('includes only Edit action when only `actions.edit.onItemAction` is configured', () => {
       const onEdit = jest.fn();
-      const wrapper = createWrapper({ item: { onEdit } });
+      const wrapper = createWrapper({
+        item: { actions: { edit: { onItemAction: onEdit } } },
+      });
 
       const { result } = renderHook(() => useColumns(undefined), {
         wrapper,
       });
 
       expect(result.current).toHaveLength(3);
-      const actionsColumn = result.current[2];
+      const actionsColumn = result.current[2].column;
+      expect(actionsColumn).toMatchObject({ name: 'Actions' });
+      expect((actionsColumn as { actions: unknown[] }).actions).toHaveLength(1);
+    });
+
+    it('includes only Edit action when only `actions.edit.getItemActionHref` is configured', () => {
+      const wrapper = createWrapper({
+        item: {
+          actions: { edit: { getItemActionHref: (i) => `/edit/${i.id}` } },
+        },
+      });
+
+      const { result } = renderHook(() => useColumns(undefined), {
+        wrapper,
+      });
+
+      expect(result.current).toHaveLength(3);
+      const actionsColumn = result.current[2].column;
       expect(actionsColumn).toMatchObject({ name: 'Actions' });
       expect((actionsColumn as { actions: unknown[] }).actions).toHaveLength(1);
     });
@@ -101,7 +130,15 @@ describe('useColumns', () => {
     it('omits Actions column in read-only mode even with handlers', () => {
       const onEdit = jest.fn();
       const onDelete = jest.fn();
-      const wrapper = createWrapper({ isReadOnly: true, item: { onEdit, onDelete } });
+      const wrapper = createWrapper({
+        isReadOnly: true,
+        item: {
+          actions: {
+            edit: { onItemAction: onEdit },
+            delete: { onBulkAction: onDelete },
+          },
+        },
+      });
 
       const { result } = renderHook(() => useColumns(undefined, onDelete), {
         wrapper,
@@ -109,8 +146,8 @@ describe('useColumns', () => {
 
       // Actions column is omitted in read-only mode.
       expect(result.current).toHaveLength(2);
-      expect(result.current[0]).toMatchObject({ field: 'title' });
-      expect(result.current[1]).toMatchObject({ field: 'updatedAt' });
+      expect(result.current[0].column).toMatchObject({ field: 'title' });
+      expect(result.current[1].column).toMatchObject({ field: 'updatedAt' });
     });
 
     it('returns Name and UpdatedAt when children contain no valid column parts', () => {
@@ -122,53 +159,88 @@ describe('useColumns', () => {
 
       // Falls back to defaults; Actions omitted (no item config).
       expect(result.current).toHaveLength(2);
-      expect(result.current[0]).toMatchObject({ field: 'title', name: 'Name' });
-      expect(result.current[1]).toMatchObject({ field: 'updatedAt', name: 'Last updated' });
+      expect(result.current[0].column).toMatchObject({ field: 'title', name: 'Name' });
+      expect(result.current[1].column).toMatchObject({ field: 'updatedAt', name: 'Last updated' });
     });
   });
 
   describe('preset columns', () => {
     it('resolves a `Column.Name` preset child', () => {
-      const children = <NameColumn columnTitle="Dashboard Name" width="50%" />;
+      const children = (
+        <NameColumn
+          columnTitle="Dashboard Name"
+          width="32em"
+          minWidth="24em"
+          maxWidth="64em"
+          truncateText={{ lines: 4 }}
+        />
+      );
 
       const { result } = renderHook(() => useColumns(children), {
         wrapper: createWrapper(),
       });
 
       expect(result.current).toHaveLength(1);
-      expect(result.current[0]).toMatchObject({
+      expect(result.current[0].column).toMatchObject({
         field: 'title',
         name: 'Dashboard Name',
-        width: '50%',
+        width: 'var(--content-list-wide-name-width, 32em)',
+        minWidth: '24em',
+        maxWidth: 'var(--content-list-wide-name-width, 64em)',
+        truncateText: { lines: 4 },
         sortable: true,
       });
     });
 
-    it('respects `sortable={false}` on the Name preset', () => {
-      const children = <NameColumn sortable={false} />;
+    it('keeps the Name header unsortable when only one direction is registered', () => {
+      const Wrapper = ({ children }: { children: React.ReactNode }) => (
+        <ContentListProvider
+          id="test-list"
+          labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
+          dataSource={{ findItems: mockFindItems }}
+          features={{
+            sorting: { fields: [{ field: 'title', name: 'Name', allowedDirections: ['asc'] }] },
+          }}
+        >
+          {children}
+        </ContentListProvider>
+      );
 
-      const { result } = renderHook(() => useColumns(children), {
-        wrapper: createWrapper(),
+      const { result } = renderHook(() => useColumns(<NameColumn />), {
+        wrapper: Wrapper,
       });
 
-      expect(result.current[0]).toMatchObject({ sortable: false });
+      expect(result.current[0].column).toMatchObject({ sortable: false });
     });
   });
 
   describe('custom columns', () => {
     it('resolves a custom `Column` child', () => {
       const render = jest.fn(() => <span>custom</span>);
-      const children = <Column id="status" name="Status" width="20%" render={render} />;
+      const children = (
+        <Column
+          id="status"
+          name="Status"
+          width="12em"
+          minWidth="10em"
+          maxWidth="16em"
+          truncateText
+          render={render}
+        />
+      );
 
       const { result } = renderHook(() => useColumns(children), {
         wrapper: createWrapper(),
       });
 
       expect(result.current).toHaveLength(1);
-      expect(result.current[0]).toMatchObject({
+      expect(result.current[0].column).toMatchObject({
         field: 'status',
         name: 'Status',
-        width: '20%',
+        width: '12em',
+        minWidth: '10em',
+        maxWidth: '16em',
+        truncateText: true,
       });
     });
 
@@ -180,7 +252,42 @@ describe('useColumns', () => {
         wrapper: createWrapper(),
       });
 
-      expect(result.current[0]).toMatchObject({ field: 'updatedAt' });
+      expect(result.current[0].column).toMatchObject({ field: 'updatedAt' });
+    });
+
+    it('uses a custom column skeleton descriptor when provided', () => {
+      const render = jest.fn(() => <span>avatar</span>);
+      const children = (
+        <Column
+          id="avatar"
+          name="Avatar"
+          render={render}
+          skeleton={{ shape: 'circle', size: 24 }}
+        />
+      );
+
+      const { result } = renderHook(() => useColumns(children), {
+        wrapper: createWrapper(),
+      });
+
+      expect(result.current[0].skeleton).toEqual({ shape: 'circle', size: 24 });
+    });
+
+    it('uses a custom column skeleton callback when provided', () => {
+      const render = jest.fn(() => <span>status</span>);
+      const skeleton = jest.fn(() => ({ shape: 'rectangle' as const, width: 72, height: 20 }));
+      const children = <Column id="status" name="Status" render={render} skeleton={skeleton} />;
+
+      const { result } = renderHook(() => useColumns(children), {
+        wrapper: createWrapper(),
+      });
+
+      expect(result.current[0].skeleton).toEqual({ shape: 'rectangle', width: 72, height: 20 });
+      expect(skeleton).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityName: 'dashboard',
+        })
+      );
     });
   });
 
@@ -199,8 +306,8 @@ describe('useColumns', () => {
       });
 
       expect(result.current).toHaveLength(2);
-      expect(result.current[0]).toMatchObject({ field: 'title', name: 'Name' });
-      expect(result.current[1]).toMatchObject({ field: 'type', name: 'Type' });
+      expect(result.current[0].column).toMatchObject({ field: 'title', name: 'Name' });
+      expect(result.current[1].column).toMatchObject({ field: 'type', name: 'Type' });
     });
   });
 
@@ -210,7 +317,7 @@ describe('useColumns', () => {
       const children = (
         <>
           <NameColumn />
-          <Column id="status" name="Status" sortable render={render} />
+          <Column id="status" name="Status" render={render} />
         </>
       );
 
@@ -230,8 +337,8 @@ describe('useColumns', () => {
       });
 
       // Both columns should have sorting disabled.
-      expect(result.current[0]).toMatchObject({ sortable: false });
-      expect(result.current[1]).toMatchObject({ sortable: false });
+      expect(result.current[0].column).toMatchObject({ sortable: false });
+      expect(result.current[1].column).toMatchObject({ sortable: false });
     });
   });
 });

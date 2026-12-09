@@ -6,6 +6,7 @@
  */
 
 import type { InferenceConnector } from './connectors/connectors';
+import type { ChatCompleteOptions } from './chat_complete/api';
 
 /**
  * Internal HTTP path for the inference connectors list API (search_inference_endpoints plugin).
@@ -15,10 +16,19 @@ export const INFERENCE_CONNECTORS_INTERNAL_API_PATH =
   '/internal/search_inference_endpoints/connectors' as const;
 
 /**
+ * Connector entry returned by {@link INFERENCE_CONNECTORS_INTERNAL_API_PATH}.
+ * `isRecommended` is set server-side for endpoints that a feature recommends when no
+ * saved-object override is configured.
+ */
+export interface ApiInferenceConnector extends InferenceConnector {
+  isRecommended?: boolean;
+  parameters?: Pick<ChatCompleteOptions, 'reasoning'>;
+}
+
+/**
  * Response body shape for {@link INFERENCE_CONNECTORS_INTERNAL_API_PATH}.
  */
 export interface InferenceConnectorsApiResponseBody {
-  connectors: InferenceConnector[];
-  allConnectors: InferenceConnector[];
+  connectors: ApiInferenceConnector[];
   soEntryFound: boolean;
 }

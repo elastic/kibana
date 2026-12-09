@@ -7,8 +7,9 @@
 
 import React from 'react';
 import { createMockStore, mockGlobalState, TestProviders } from '../../mock';
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { SearchBarComponent } from '.';
+import { formatDate } from '../super_date_picker';
 import type { SavedQuery } from '@kbn/data-plugin/public';
 import { FilterManager } from '@kbn/data-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
@@ -83,31 +84,79 @@ describe('SearchBarComponent', () => {
     savedQuery: undefined,
   };
 
-  const pollForSignalIndex = jest.fn();
   beforeEach(() => {
     jest.clearAllMocks();
 
     (useKibana as jest.Mock).mockReturnValue(useKibanaMock);
   });
 
-  it('calls pollForSignalIndex on Refresh button click', () => {
-    const { getByTestId } = render(
-      <TestProviders>
-        <SearchBarComponent {...props} pollForSignalIndex={pollForSignalIndex} />
+  it('passes dashboard data views to the filter bar with the page data view', () => {
+    const panelDataView = createStubDataView({
+      spec: { id: 'panel-data-view', title: 'kibana_sample_data_ecommerce' },
+    });
+    const store = createMockStore();
+
+    render(
+      <TestProviders store={store}>
+        <SearchBarComponent {...props} additionalSources={[panelDataView]} />
       </TestProviders>
     );
-    fireEvent.click(getByTestId('querySubmitButton'));
-    expect(pollForSignalIndex).toHaveBeenCalled();
+
+    expect(useKibanaMock.services.unifiedSearch.ui.SearchBar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indexPatterns: [dataView, panelDataView],
+      }),
+      expect.anything()
+    );
   });
 
-  it('does not call pollForSignalIndex on Refresh button click if pollForSignalIndex not passed', () => {
-    const { getByTestId } = render(
-      <TestProviders>
-        <SearchBarComponent {...props} />
+  it('deduplicates dashboard data views that repeat the page data view or each other', () => {
+    const pageDataView = createStubDataView({
+      spec: { id: 'page-data-view', title: 'security-solution-*' },
+    });
+    const duplicatePageDataView = createStubDataView({
+      spec: { id: 'page-data-view', title: 'security-solution-*' },
+    });
+    const panelDataView = createStubDataView({
+      spec: { id: 'panel-data-view', title: 'kibana_sample_data_ecommerce' },
+    });
+    const repeatedPanelDataView = createStubDataView({
+      spec: { id: 'panel-data-view', title: 'kibana_sample_data_ecommerce' },
+    });
+    const store = createMockStore();
+
+    render(
+      <TestProviders store={store}>
+        <SearchBarComponent
+          {...props}
+          dataView={pageDataView}
+          additionalSources={[duplicatePageDataView, panelDataView, repeatedPanelDataView]}
+        />
       </TestProviders>
     );
-    fireEvent.click(getByTestId('querySubmitButton'));
-    expect(pollForSignalIndex).not.toHaveBeenCalled();
+
+    expect(useKibanaMock.services.unifiedSearch.ui.SearchBar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        indexPatterns: [pageDataView, panelDataView],
+      }),
+      expect.anything()
+    );
+  });
+
+  it('forwards the query input append to the search bar', () => {
+    const renderQueryInputAppend = jest.fn(() => null);
+    const store = createMockStore();
+
+    render(
+      <TestProviders store={store}>
+        <SearchBarComponent {...props} renderQueryInputAppend={renderQueryInputAppend} />
+      </TestProviders>
+    );
+
+    expect(useKibanaMock.services.unifiedSearch.ui.SearchBar).toHaveBeenCalledWith(
+      expect.objectContaining({ renderQueryInputAppend }),
+      expect.anything()
+    );
   });
 
   it('calls useUpdateUrlParam for filter and query', () => {
@@ -302,7 +351,7 @@ describe('SearchBarComponent', () => {
         expect(mockUpdateUrlParam).toHaveBeenCalledWith(
           expect.objectContaining({
             global: {
-              linkTo: [InputsModelId.timeline, InputsModelId.socTrends],
+              linkTo: [InputsModelId.timeline],
               timerange: newTimerange,
             },
           })
@@ -338,7 +387,7 @@ describe('SearchBarComponent', () => {
         expect(mockUpdateUrlParam).toHaveBeenCalledWith(
           expect.objectContaining({
             timeline: {
-              linkTo: [InputsModelId.global, InputsModelId.socTrends],
+              linkTo: [InputsModelId.global],
               timerange: newTimerange,
             },
           })
@@ -398,6 +447,87 @@ describe('SearchBarComponent', () => {
           },
         },
       ]);
+    });
+  });
+
+  describe('Auto-refresh', () => {
+    // The date picker calls `onRefresh` on every auto-refresh tick. Updating the global time is
+    // enough to re-run the queries only when the resolved range moves; a rounded range such as
+    // "Today" (`now/d` - `now/d`) resolves to the same bounds, so the queries must be refetched.
+    const query = (refetch: jest.Mock) => ({
+      id: 'alerts',
+      inspect: null,
+      isInspected: false,
+      loading: false,
+      selectedInspectIndex: 0,
+      refetch,
+    });
+
+    const getOnRefresh = () => {
+      const { calls } = useKibanaMock.services.unifiedSearch.ui.SearchBar.mock;
+      return calls[calls.length - 1][0].onRefresh as (payload: {
+        dateRange: { from: string; to: string };
+      }) => void;
+    };
+
+    it('refetches the queries on a tick when the range resolves to the same bounds', () => {
+      const refetch = jest.fn();
+      render(
+        <TestProviders>
+          <SearchBarComponent
+            {...props}
+            fromStr="now/d"
+            toStr="now/d"
+            start={formatDate('now/d')}
+            end={formatDate('now/d', { roundUp: true })}
+            queries={[query(refetch)]}
+          />
+        </TestProviders>
+      );
+
+      act(() => getOnRefresh()({ dateRange: { from: 'now/d', to: 'now/d' } }));
+
+      expect(refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('updates the global time without refetching when the range has moved', () => {
+      const refetch = jest.fn();
+      render(
+        <TestProviders>
+          <SearchBarComponent
+            {...props}
+            fromStr="now-24h"
+            toStr="now"
+            start="2020-01-01T00:00:00.000Z"
+            end="2020-01-02T00:00:00.000Z"
+            queries={[query(refetch)]}
+          />
+        </TestProviders>
+      );
+
+      act(() => getOnRefresh()({ dateRange: { from: 'now-24h', to: 'now' } }));
+
+      expect(props.updateSearch).toHaveBeenCalledWith(
+        expect.objectContaining({ start: 'now-24h', end: 'now', updateTime: true })
+      );
+      expect(refetch).not.toHaveBeenCalled();
+    });
+
+    it('refetches the queries on an absolute range', () => {
+      const refetch = jest.fn();
+      render(
+        <TestProviders>
+          <SearchBarComponent {...props} queries={[query(refetch)]} />
+        </TestProviders>
+      );
+
+      act(() =>
+        getOnRefresh()({
+          dateRange: { from: '2020-07-07T08:20:18.966Z', to: '2020-07-08T08:20:18.966Z' },
+        })
+      );
+
+      expect(refetch).toHaveBeenCalledTimes(1);
     });
   });
 });

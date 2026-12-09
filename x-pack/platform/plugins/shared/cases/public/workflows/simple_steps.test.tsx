@@ -12,23 +12,27 @@ import {
   addEventsStepDefinition,
   addObservablesStepDefinition,
   addTagsStepDefinition,
+  removeTagsStepDefinition,
   assignCaseStepDefinition,
   closeCaseStepDefinition,
+  deleteAttachmentsStepDefinition,
   deleteCasesStepDefinition,
   deleteObservableStepDefinition,
+  bulkDeleteObservablesStepDefinition,
   findSimilarCasesStepDefinition,
   findCasesStepDefinition,
   getAllAttachmentsStepDefinition,
   getCasesByAlertIdStepDefinition,
   getCasesStepDefinition,
-  setCategoryStepDefinition,
   setDescriptionStepDefinition,
+  setExtendedFieldsStepDefinition,
   setSeverityStepDefinition,
   setStatusStepDefinition,
   setTitleStepDefinition,
   unassignCaseStepDefinition,
   updateObservableStepDefinition,
 } from './simple_steps';
+import { setCategoryStepDefinition } from './set_category';
 
 describe('new cases public step definitions', () => {
   const steps = [
@@ -44,15 +48,19 @@ describe('new cases public step definitions', () => {
     findSimilarCasesStepDefinition,
     findCasesStepDefinition,
     setDescriptionStepDefinition,
+    setExtendedFieldsStepDefinition,
     setTitleStepDefinition,
     addObservablesStepDefinition,
     addTagsStepDefinition,
+    removeTagsStepDefinition,
     setCategoryStepDefinition,
     getCasesByAlertIdStepDefinition,
     getAllAttachmentsStepDefinition,
     updateObservableStepDefinition,
     deleteObservableStepDefinition,
+    bulkDeleteObservablesStepDefinition,
     getCasesStepDefinition,
+    deleteAttachmentsStepDefinition,
   ];
 
   it.each(steps)('returns expected metadata for %s', (definition) => {

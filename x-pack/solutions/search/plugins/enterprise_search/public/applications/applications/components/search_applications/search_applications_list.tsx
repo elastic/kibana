@@ -59,7 +59,7 @@ export const CreateSearchApplicationButton: React.FC<CreateSearchApplicationButt
       title={
         <EuiFlexGroup justifyContent="center" gutterSize="s">
           <EuiFlexItem grow={false}>
-            <EuiIcon type="flask" />
+            <EuiIcon aria-hidden type="flask" />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <FormattedMessage
@@ -189,8 +189,8 @@ export const SearchApplicationsList: React.FC<ListProps> = ({
           rightSideItems: isLoading
             ? []
             : !hasNoSearchApplications
-            ? [<CreateSearchApplicationButton disabled={isGated} />]
-            : [],
+              ? [<CreateSearchApplicationButton disabled={isGated} />]
+              : [],
         }}
         pageViewTelemetry="Search Applications"
         isLoading={isLoading && !isGated}

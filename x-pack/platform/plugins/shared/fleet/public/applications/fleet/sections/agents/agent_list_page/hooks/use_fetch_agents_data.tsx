@@ -13,6 +13,7 @@ import { useQuery } from '@kbn/react-query';
 import { agentStatusesToSummary } from '../../../../../../../common/services';
 
 import type { AgentPolicy } from '../../../../types';
+import type { RequestError } from '../../../../hooks';
 import {
   useGetAgentPolicies,
   sendGetAgentStatus,
@@ -25,18 +26,37 @@ import {
   sendGetAgentTagsForRq,
   sendBulkGetAgentPoliciesForRq,
   useAgentlessResources,
+  useRestartAgentAction,
 } from '../../../../hooks';
 import { AgentStatusKueryHelper } from '../../../../services';
-import { LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE, SO_SEARCH_LIMIT } from '../../../../constants';
+import {
+  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+  SO_SEARCH_LIMIT,
+  FLEET_PAGE_SIZE_OPTIONS,
+} from '../../../../constants';
 
 import { getKuery } from '../utils/get_kuery';
 
 import { removeVersionSuffixFromPolicyId } from '../../../../../../../common/services/version_specific_policies_utils';
+import { isScheduledAction } from '../utils/is_scheduled_action';
 
 import { useSessionAgentListState, defaultAgentListState } from './use_session_agent_list_state';
 
 const REFRESH_INTERVAL_MS = 30000;
 const MAX_AGENT_ACTIONS = 100;
+const MAX_QUERY_RETRIES = 3;
+
+// A 4xx response other than 429 (rate limited, transient) is a user error (e.g. an invalid KQL
+// query): repeating the same request cannot succeed
+const isUserRequestError = (error: unknown) => {
+  const statusCode = (error as RequestError | null | undefined)?.statusCode;
+  return statusCode !== undefined && statusCode >= 400 && statusCode < 500 && statusCode !== 429;
+};
+
+// Do not retry user errors: retrying cannot succeed and toasts repeatedly
+const shouldRetryAgentsRequest = (failureCount: number, error: unknown) =>
+  !isUserRequestError(error) && failureCount < MAX_QUERY_RETRIES;
+
 /** Allow to fetch full agent policy using a cache */
 function useFullAgentPolicyFetcher() {
   const authz = useAuthz();
@@ -103,6 +123,7 @@ export function useFetchAgentsData() {
   const history = useHistory();
   const { urlParams, toUrlParams } = useUrlParams();
   const { showAgentless } = useAgentlessResources();
+  const { isRestartAgentActionEnabled } = useRestartAgentAction();
   const defaultKuery: string = (urlParams.kuery as string) || '';
   const urlHasInactive = (urlParams.showInactive as string) === 'true';
   const isUsingParams = defaultKuery || urlHasInactive;
@@ -183,7 +204,7 @@ export function useFetchAgentsData() {
     [updateTableState]
   );
 
-  const pageSizeOptions = [5, 20, 50];
+  const pageSizeOptions = [...FLEET_PAGE_SIZE_OPTIONS];
 
   // Sync draftKuery with session storage search
   const [draftKuery, setDraftKuery] = useState<string>(search);
@@ -233,30 +254,48 @@ export function useFetchAgentsData() {
   const [allTags, setAllTags] = useState<string[]>();
   const [latestAgentActionErrors, setLatestAgentActionErrors] = useState<string[]>([]);
 
-  const { data: actionErrors } = useQuery({
+  const { data: errorActionIds } = useQuery({
     refetchInterval: REFRESH_INTERVAL_MS,
     queryKey: ['get-action-statuses'],
     initialData: [] as string[],
     queryFn: async () => {
-      const actionStatusResponse = await sendGetActionStatus({
-        latest: REFRESH_INTERVAL_MS + 5000, // avoid losing errors
+      const response = await sendGetActionStatus({
         perPage: MAX_AGENT_ACTIONS,
+        latest: REFRESH_INTERVAL_MS + 5000,
       });
+      return (response.data?.items ?? [])
+        .filter((action) => (action.latestErrors?.length ?? 0) > 0)
+        .map((action) => action.actionId);
+    },
+  });
 
-      return (
-        actionStatusResponse.data?.items
-          .filter((action) => action.latestErrors?.length ?? 0 > 1)
-          .map((action) => action.actionId) || []
+  const { data: scheduledActionsData } = useQuery({
+    refetchInterval: REFRESH_INTERVAL_MS,
+    queryKey: ['get-scheduled-action-statuses'],
+    initialData: { count: 0, isCapped: false },
+    queryFn: async () => {
+      const response = await sendGetActionStatus({
+        perPage: MAX_AGENT_ACTIONS,
+        scheduledOnly: true,
+      });
+      const items = response.data?.items ?? [];
+      const matching = items.filter(
+        (action) => action.type === 'UNENROLL' && isScheduledAction(action)
       );
+      return {
+        count: matching.reduce((sum, action) => sum + (action.nbAgentsActioned ?? 0), 0),
+        // True when matching actions filled the page: there may be more UNENROLL actions beyond it.
+        isCapped: matching.length >= MAX_AGENT_ACTIONS,
+      };
     },
   });
 
   useEffect(() => {
-    const allRecentActionErrors = [...new Set([...latestAgentActionErrors, ...actionErrors])];
+    const allRecentActionErrors = [...new Set([...latestAgentActionErrors, ...errorActionIds])];
     if (!isEqual(latestAgentActionErrors, allRecentActionErrors)) {
       setLatestAgentActionErrors(allRecentActionErrors);
     }
-  }, [latestAgentActionErrors, actionErrors]);
+  }, [latestAgentActionErrors, errorActionIds]);
 
   // Use session storage state for pagination and sort
   const queryKeyPagination = JSON.stringify({
@@ -301,14 +340,17 @@ export function useFetchAgentsData() {
             showUpgradeable,
             getStatusSummary: true,
             withMetrics: true,
+            withPendingRestart: isRestartAgentActionEnabled,
           }),
           sendGetAgentStatus({
             kuery: AgentStatusKueryHelper.buildKueryForInactiveAgents(),
           }),
           sendGetAgentPolicies({
-            kuery: `${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.is_managed:true`,
+            // agentless agents are managed by Elastic: no bulk action applies to them
+            kuery: `${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.is_managed:true or ${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.supports_agentless:true`,
             perPage: SO_SEARCH_LIMIT,
             full: false,
+            showAgentless,
           }),
           sendGetAgentTagsForRq({
             showInactive,
@@ -333,11 +375,14 @@ export function useFetchAgentsData() {
         );
         const policies = await fullAgentPolicyFecher.fetchPolicies(policyIds);
 
-        const agentPoliciesIndexedById = policies.reduce((acc, agentPolicy) => {
-          acc[agentPolicy.id] = agentPolicy;
+        const agentPoliciesIndexedById = policies.reduce(
+          (acc, agentPolicy) => {
+            acc[agentPolicy.id] = agentPolicy;
 
-          return acc;
-        }, {} as { [k: string]: AgentPolicy });
+            return acc;
+          },
+          {} as { [k: string]: AgentPolicy }
+        );
         const agentsStatus = agentStatusesToSummary(statusSummary);
 
         const newAllTags = [...agentTagsResponse.items];
@@ -393,7 +438,12 @@ export function useFetchAgentsData() {
         throw error;
       }
     },
-    refetchInterval: REFRESH_INTERVAL_MS,
+    retry: shouldRetryAgentsRequest,
+    // Stop polling while the last fetch failed with a user error, otherwise an invalid query left in the
+    // search bar would show a new error toast every interval. Changing the query uses a new query key
+    // (fresh state without error), and a successful refetch clears the error, so polling then resumes.
+    refetchInterval: (_data, query) =>
+      isUserRequestError(query.state.error) ? false : REFRESH_INTERVAL_MS,
   });
 
   const agentsStatus = data?.agentsStatus;
@@ -425,12 +475,31 @@ export function useFetchAgentsData() {
   const agentPoliciesRequest = useGetAgentPolicies({
     page: 1,
     perPage: SO_SEARCH_LIMIT,
+    showAgentless,
   });
 
   const allAgentPolicies = useMemo(
     () => agentPoliciesRequest.data?.items || [],
     [agentPoliciesRequest.data]
   );
+
+  // Drop selected policies that are not available anymore (e.g. agentless policies hidden after the toggle was turned off)
+  useEffect(() => {
+    if (showAgentless || !agentPoliciesRequest.data || selectedAgentPolicies.length === 0) {
+      return;
+    }
+    const availablePolicyIds = new Set(allAgentPolicies.map((policy) => policy.id));
+    const stillAvailable = selectedAgentPolicies.filter((id) => availablePolicyIds.has(id));
+    if (stillAvailable.length !== selectedAgentPolicies.length) {
+      updateTableState({ selectedAgentPolicies: stillAvailable });
+    }
+  }, [
+    showAgentless,
+    agentPoliciesRequest.data,
+    allAgentPolicies,
+    selectedAgentPolicies,
+    updateTableState,
+  ]);
 
   return {
     allTags,
@@ -466,6 +535,8 @@ export function useFetchAgentsData() {
     queryHasChanged,
     latestAgentActionErrors,
     setLatestAgentActionErrors,
+    scheduledActionsCount: scheduledActionsData.count,
+    scheduledActionsCapped: scheduledActionsData.isCapped,
     isUsingFilter,
     clearFilters: sessionState.clearFilters,
     onTableChange: sessionState.onTableChange,

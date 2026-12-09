@@ -9,7 +9,7 @@ import type { IRouter } from '@kbn/core/server';
 import type { Logger } from '@kbn/logging';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import type { AutomaticImportPluginRequestHandlerContext } from '../types';
-import { buildAutomaticImportResponse } from './utils';
+import { buildAutomaticImportResponse, isSecurityExceptionError } from './utils';
 import { withAvailability } from './with_availability';
 import { AUTOMATIC_IMPORT_API_PRIVILEGES } from '../feature';
 import {
@@ -19,22 +19,18 @@ import {
   ReanalyzeDataStreamRequestBody,
   UploadSamplesToDataStreamRequestBody,
   UpdateDataStreamPipelineRequestBody,
+  UPLOAD_SAMPLES_MAX_REQUEST_BYTES,
+  validateLogSampleContent,
+  type LogSampleContentValidationResult,
 } from '../../common';
 
-const isSecurityExceptionError = (err: unknown): boolean => {
-  if (!(err instanceof Error)) {
-    return false;
-  }
-
-  const elasticsearchError = err as Error & {
-    meta?: { body?: { error?: { type?: string } } };
-  };
-
-  return (
-    elasticsearchError.meta?.body?.error?.type === 'security_exception' ||
-    err.message.includes('security_exception') ||
-    err.message.includes('is unauthorized for user')
-  );
+const INVALID_SAMPLES_MESSAGES: Record<
+  Extract<LogSampleContentValidationResult, { valid: false }>['code'],
+  string
+> = {
+  binary_content: 'Samples appear to contain binary data, not text logs.',
+  script_content: 'Samples appear to be a script or source code, not logs.',
+  empty: 'Samples do not contain any log lines.',
 };
 
 export const registerDataStreamRoutes = (
@@ -61,6 +57,7 @@ const uploadSamplesRoute = (
           requiredPrivileges: [`${AUTOMATIC_IMPORT_API_PRIVILEGES.MANAGE}`],
         },
       },
+      options: { body: { maxBytes: UPLOAD_SAMPLES_MAX_REQUEST_BYTES } },
     })
     .addVersion(
       {
@@ -113,6 +110,12 @@ const uploadSamplesRoute = (
               });
             }
           } else if (samples && samples.length > 0) {
+            const validation = validateLogSampleContent(samples);
+            if (!validation.valid) {
+              return response.badRequest({
+                body: INVALID_SAMPLES_MESSAGES[validation.code],
+              });
+            }
             rawSamples = samples;
           } else {
             return response.badRequest({

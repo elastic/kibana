@@ -24,14 +24,6 @@ export const txtNameColumnTitle = i18n.translate(
   }
 );
 
-export const txtSourceColumnTitle = i18n.translate(
-  'embeddableApi.components.DrilldownTemplateTable.sourceColumnTitle',
-  {
-    defaultMessage: 'Panel',
-    description: 'Column title which describes from where the drilldown is cloned.',
-  }
-);
-
 export const txtActionColumnTitle = i18n.translate(
   'embeddableApi.components.DrilldownTemplateTable.actionColumnTitle',
   {
@@ -51,6 +43,13 @@ export const txtSingleItemCopyActionLabel = i18n.translate(
   {
     defaultMessage: 'Copy',
     description: '"Copy" action button label in drilldown template cloning table last column.',
+  }
+);
+
+export const txtTableCaption = i18n.translate(
+  'embeddableApi.components.DrilldownTemplateTable.tableCaption',
+  {
+    defaultMessage: 'Drilldown templates',
   }
 );
 

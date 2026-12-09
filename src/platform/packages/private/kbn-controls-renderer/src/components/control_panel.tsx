@@ -8,17 +8,14 @@
  */
 
 import classNames from 'classnames';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Subscription, of } from 'rxjs';
 
-import { useSortable } from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
 import {
-  EuiFlexItem,
   EuiFormControlLayout,
   EuiFormLabel,
   EuiFormRow,
-  EuiToolTip,
+  EuiIcon,
   type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -26,39 +23,90 @@ import type { HasCustomPrepend, PinnedControlLayoutState } from '@kbn/controls-s
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { EmbeddableRenderer, type DefaultEmbeddableApi } from '@kbn/embeddable-plugin/public';
 import { i18n } from '@kbn/i18n';
-import { useBatchedPublishingSubjects, type PublishingSubject } from '@kbn/presentation-publishing';
-
+import {
+  apiCanCancelRequests,
+  apiPublishesRelatedPanels,
+  apiSupportsRequiredFilters,
+  useBatchedPublishingSubjects,
+  type PublishingSubject,
+} from '@kbn/presentation-publishing';
+import {
+  apiPublishesTooltipLabel,
+  type PublishesTooltipLabel,
+} from '@kbn/controls-schemas/src/types';
 import type { ControlsRendererParentApi } from '../types';
-import { apiPublishesLabel } from '../utils';
-import { controlWidthStyles } from './control_panel.styles';
+import { apiPublishesLabel, apiPublishesRequired } from '../utils';
 import { DragHandle } from './drag_handle';
 import { FloatingActions } from './floating_actions';
+import { ControlLabelTooltip } from './control_label_tooltip';
+import { useIndicateRelatedPanelsSelector } from '../hooks';
 
 export const ControlPanel = ({
   parentApi,
-  control: { id, grow, width, type },
-  setControlPanelRef,
+  control: { id, type },
+  setDragHandles,
 }: {
   parentApi: ControlsRendererParentApi;
   control: Required<PinnedControlLayoutState>;
-  setControlPanelRef: (id: string, ref: HTMLElement | null) => void;
+  setDragHandles?: (refs: Array<HTMLElement | null>) => void;
 }) => {
   const styles = useMemoCss(controlPanelStyles);
 
-  const [api, setApi] = useState<(DefaultEmbeddableApi & Partial<HasCustomPrepend>) | null>(null);
+  const [api, setApi] = useState<
+    (DefaultEmbeddableApi & Partial<HasCustomPrepend> & Partial<PublishesTooltipLabel>) | null
+  >(null);
 
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id,
-  });
-
-  const [viewMode, disabledActionIds] = useBatchedPublishingSubjects(
+  const [viewMode, disabledActionIds, relatedPanelsIndicatorId] = useBatchedPublishingSubjects(
     parentApi.viewMode$,
-    parentApi.disabledActionIds$ ?? (of([] as string[]) as PublishingSubject<string[]>)
+    parentApi.disabledActionIds$ ?? (of([] as string[]) as PublishingSubject<string[]>),
+    parentApi.relatedPanelsIndicatorId$ ?? (of(undefined) as PublishingSubject<undefined>)
   );
 
   const [panelLabel, setPanelLabel] = useState<string | undefined>();
+  const [panelTooltipLabel, setPanelTooltipLabel] = useState<string | undefined>();
+  const [isRequired, setIsRequired] = useState<boolean>(false);
+  const [selectedPanelRelatedPanels, setSelectedPanelRelatedPanels] = useState<string[]>([]);
 
   const prependWrapperRef = useRef<HTMLDivElement>(null);
+  const dragHandleRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // the drag handle only exists while editing; the flex layout wires its drag events to it
+    setDragHandles?.([dragHandleRef.current]);
+  }, [setDragHandles, api, viewMode]);
+
+  useEffect(() => {
+    return () => {
+      if (api && apiCanCancelRequests(api)) {
+        api.cancelRequests();
+      }
+    };
+  }, [api]);
+
+  const selectedPanel = useMemo(
+    () =>
+      relatedPanelsIndicatorId &&
+      Object.entries(parentApi.children$.value).find(
+        ([key]) => key === relatedPanelsIndicatorId
+      )?.[1],
+    [parentApi.children$.value, relatedPanelsIndicatorId]
+  );
+  const indicateControl = useMemo(
+    () =>
+      Boolean(
+        api && // Check to make sure onApiAvailable has returned; control panels initialize their own apis internally
+        selectedPanel &&
+        apiPublishesRelatedPanels(selectedPanel) &&
+        selectedPanelRelatedPanels.includes(id)
+      ),
+    [api, selectedPanel, selectedPanelRelatedPanels, id]
+  );
+  const {
+    canIndicateRelatedPanels,
+    isIndicatingRelatedPanels,
+    onToggleIndicateRelatedPanels,
+    numberOfRelatedPanels,
+  } = useIndicateRelatedPanelsSelector(api);
 
   useEffect(() => {
     if (!api) return;
@@ -72,18 +120,30 @@ export const ControlPanel = ({
         })
       );
     }
+    // only containers that act on `required` (e.g. dashboards) should mark the control as required
+    if (apiPublishesRequired(api) && apiSupportsRequiredFilters(parentApi)) {
+      subscriptions.add(
+        api.required$.subscribe((result) => {
+          setIsRequired(Boolean(result));
+        })
+      );
+    }
+    if (apiPublishesTooltipLabel(api)) {
+      subscriptions.add(
+        api.tooltipLabel$.subscribe((result) => {
+          setPanelTooltipLabel(result);
+        })
+      );
+    }
+    if (apiPublishesRelatedPanels(selectedPanel)) {
+      subscriptions.add(selectedPanel.relatedPanels$.subscribe(setSelectedPanelRelatedPanels));
+    } else {
+      setSelectedPanelRelatedPanels([]);
+    }
     return () => {
       subscriptions.unsubscribe();
     };
-  }, [api]);
-
-  const setRefs = useCallback(
-    (ref: HTMLElement | null) => {
-      setNodeRef(ref);
-      setControlPanelRef(id, ref);
-    },
-    [id, setNodeRef, setControlPanelRef]
-  );
+  }, [api, selectedPanel, parentApi]);
 
   const onApiAvailable = useCallback(
     (controlApi: DefaultEmbeddableApi) => {
@@ -94,19 +154,53 @@ export const ControlPanel = ({
   );
 
   const isEditable = viewMode === 'edit';
-  return (
-    <EuiFlexItem
-      component="li"
-      ref={setRefs}
-      style={{
-        transition,
-        transform: CSS.Translate.toString(transform),
-      }}
-      grow={Boolean(grow)}
-      data-test-subj="control-frame"
-      css={css([isDragging && styles.draggingItem, styles.controlWidthStyles])}
-      className={`controlFrameWrapper--${width}`}
+  const enableIndicateRelatedPanels = Boolean(canIndicateRelatedPanels && numberOfRelatedPanels);
+  const handleToggleIndicateRelated = useCallback(
+    () => (enableIndicateRelatedPanels ? onToggleIndicateRelatedPanels() : null),
+    [enableIndicateRelatedPanels, onToggleIndicateRelatedPanels]
+  );
+
+  const controlLabel = (
+    <ControlLabelTooltip
+      canIndicateRelatedPanels={canIndicateRelatedPanels}
+      isIndicatingRelatedPanels={isIndicatingRelatedPanels}
+      numberOfRelatedPanels={numberOfRelatedPanels}
+      panelLabel={panelLabel}
+      panelTooltipLabel={panelTooltipLabel}
+      anchorProps={{ className: 'eui-textTruncate', css: styles.tooltipStyles }}
     >
+      <EuiFormLabel
+        className="controlPanel--label"
+        onClick={handleToggleIndicateRelated}
+        onKeyDown={(e) =>
+          e.key === 'Enter' || e.key === ' ' ? handleToggleIndicateRelated() : null
+        }
+        role={enableIndicateRelatedPanels ? 'button' : undefined}
+        tabIndex={enableIndicateRelatedPanels ? 0 : undefined}
+      >
+        <span css={styles.prependWrapperStyles} ref={prependWrapperRef}>
+          {isRequired ? '* ' : null}
+          {panelLabel}
+          {canIndicateRelatedPanels && numberOfRelatedPanels === 0 && (
+            <>
+              {' '}
+              <EuiIcon
+                size="s"
+                aria-label={i18n.translate('controls.controlGroup.warningNoRelatedPanels', {
+                  defaultMessage: 'Warning: No related panels',
+                })}
+                type="warning"
+                className="controlLabel__warning-icon"
+              />
+            </>
+          )}
+        </span>
+      </EuiFormLabel>
+    </ControlLabelTooltip>
+  );
+
+  return (
+    <div data-test-subj="control-frame" css={styles.controlFrame}>
       <FloatingActions
         data-test-subj="control-frame-floating-actions"
         api={api}
@@ -115,19 +209,13 @@ export const ControlPanel = ({
         disabledActions={disabledActionIds}
         prependWrapperRef={prependWrapperRef}
       >
-        <EuiFormRow
-          data-test-subj="control-frame-title"
-          fullWidth
-          id={`control-title-${id}`}
-          aria-label={i18n.translate('controls.controlGroup.controlFrameAriaLabel', {
-            defaultMessage: 'Control for ${controlTitle}',
-            values: { controlTitle: panelLabel },
-          })}
-        >
+        <EuiFormRow data-test-subj="control-frame-title" fullWidth id={`control-title-${id}`}>
           <EuiFormControlLayout
             fullWidth
             className={classNames('controlFrame__formControlLayout', {
               'controlFrame__formControlLayout--edit': isEditable,
+              'controlFrame__formControlLayout--focused': indicateControl,
+              'controlFrame__formControlLayout--selected': isIndicatingRelatedPanels,
               type,
             })}
             css={styles.formControl}
@@ -139,30 +227,23 @@ export const ControlPanel = ({
                       isEditable={isEditable}
                       controlTitle={panelLabel}
                       className="controlFrame__dragHandle"
-                      {...attributes}
-                      {...listeners}
+                      dragHandleRef={dragHandleRef}
                     />
                     <api.CustomPrependComponent />
                   </>
                 ) : (
-                  <DragHandle
-                    isEditable={isEditable}
-                    controlTitle={panelLabel}
-                    className="controlFrame__dragHandle"
-                    {...attributes}
-                    {...listeners}
-                  >
-                    <EuiToolTip
-                      content={panelLabel}
-                      anchorProps={{ className: 'eui-textTruncate', css: styles.tooltipStyles }}
+                  <>
+                    <DragHandle
+                      isEditable={isEditable}
+                      controlTitle={panelLabel}
+                      className="controlFrame__dragHandle"
+                      highContrast={isIndicatingRelatedPanels}
+                      dragHandleRef={dragHandleRef}
                     >
-                      <EuiFormLabel className="controlPanel--label">
-                        <span css={styles.prependWrapperStyles} ref={prependWrapperRef}>
-                          {panelLabel}
-                        </span>
-                      </EuiFormLabel>
-                    </EuiToolTip>
-                  </DragHandle>
+                      {!enableIndicateRelatedPanels && controlLabel}
+                    </DragHandle>
+                    {enableIndicateRelatedPanels && controlLabel}
+                  </>
                 )}
               </>
             }
@@ -179,16 +260,15 @@ export const ControlPanel = ({
           </EuiFormControlLayout>
         </EuiFormRow>
       </FloatingActions>
-    </EuiFlexItem>
+    </div>
   );
 };
 
 const controlPanelStyles = {
-  draggingItem: css({
-    opacity: 0,
-    visibility: 'hidden',
+  controlFrame: css({
+    width: '100%',
+    height: '100%',
   }),
-  controlWidthStyles,
   tooltipStyles: {
     height: '100%',
   },
@@ -217,10 +297,29 @@ const controlPanelStyles = {
           paddingInlineStart: `${euiTheme.size.xxs} !important`, // corrected syntax for skinny icon
         },
       },
+      '&.controlFrame__formControlLayout--focused': {
+        outline: `${euiTheme.border.width.thick} solid ${euiTheme.colors.vis.euiColorVis0}`,
+      },
+      '&.controlFrame__formControlLayout--selected': {
+        outline: `${euiTheme.border.width.thick} solid ${euiTheme.colors.primary}`,
+        backgroundColor: euiTheme.colors.backgroundLightPrimary,
+        '& div, & button': {
+          backgroundColor: 'transparent',
+        },
+      },
       '.controlPanel--label': {
         padding: '0 !important',
         height: '100%',
         maxWidth: '100%',
+        '&[role="button"]': {
+          cursor: 'pointer',
+        },
+      },
+      '.controlLabel__warning-icon': {
+        // Warning icon has a tiny bit of whitespace at the top which makes it look visually off-center with the text next
+        // to it when "correctly" aligned, so nudge it upward by a subpixel. -1px is too much, but -0.5px manages to trick
+        // most browser engines' anti-aliasing into aligning the icon just right
+        transform: 'translateY(-0.5px)',
       },
     }),
 };

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, Suspense, useCallback } from 'react';
 import {
   EuiDescribedFormGroup,
   EuiFormRow,
@@ -17,30 +17,25 @@ import {
   EuiFieldNumber,
   EuiFieldText,
   EuiSuperSelect,
-  EuiToolTip,
   EuiRadioGroup,
   EuiText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiBadge,
   EuiSwitch,
+  EuiButtonEmpty,
+  EuiConfirmModal,
+  EuiToolTip,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 
 import { MissingPrivilegesToolTip } from '../../../../../../components/missing_privileges_tooltip';
 
-import {
-  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
-  dataTypes,
-  DEFAULT_MAX_AGENT_POLICIES_WITH_INACTIVITY_TIMEOUT,
-  UNKNOWN_SPACE,
-} from '../../../../../../../common/constants';
+import { dataTypes, UNKNOWN_SPACE } from '../../../../../../../common/constants';
 import type { NewAgentPolicy, AgentPolicy } from '../../../../types';
 import {
   useStartServices,
-  useConfig,
-  useGetAgentPolicies,
   useLicense,
   useUIExtension,
   useLink,
@@ -55,13 +50,16 @@ import type { ValidationResults } from '../agent_policy_validation';
 
 import { policyHasEndpointSecurity as hasElasticDefend } from '../../../../../../../common/services';
 
+import { AgentPolicyCustomFields } from '../../../../components/custom_fields';
+import { sendRotateUninstallToken } from '../../../../../../hooks/use_request/uninstall_tokens';
+
 import {
   useOutputOptions,
   useDownloadSourcesOptions,
   DEFAULT_SELECT_VALUE,
   useFleetServerHostsOptions,
 } from './hooks';
-import { CustomFields } from './custom_fields';
+import { AgentBinaryDownloadSources } from './agent_binary_download_sources';
 import { SpaceSelector } from './space_selector';
 import { AgentPolicyAdvancedMonitoringOptions } from './advanced_monitoring';
 
@@ -72,7 +70,26 @@ interface Props {
   validation: ValidationResults;
   setInvalidSpaceError?: (hasErrors: boolean) => void;
   disabled?: boolean;
+  /** Tamper protection state of the saved policy, as opposed to unsaved form edits. */
+  isSavedPolicyProtected?: boolean;
 }
+
+const PendingSaveToolTip: React.FC<{ show: boolean; children: React.ReactElement }> = ({
+  show,
+  children,
+}) =>
+  show ? (
+    <EuiToolTip
+      content={i18n.translate('xpack.fleet.agentPolicyForm.tamperingPendingSaveTooltip', {
+        defaultMessage: 'Save changes to enable',
+      })}
+      position="left"
+    >
+      {children}
+    </EuiToolTip>
+  ) : (
+    children
+  );
 
 export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> = ({
   agentPolicy,
@@ -80,8 +97,9 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
   validation,
   setInvalidSpaceError,
   disabled = false,
+  isSavedPolicyProtected,
 }) => {
-  const { docLinks } = useStartServices();
+  const { docLinks, notifications } = useStartServices();
   const { spaceId, isSpaceAwarenessEnabled } = useFleetStatus();
 
   const { getAbsolutePath } = useLink();
@@ -89,11 +107,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     'endpoint',
     'endpoint-agent-tamper-protection'
   );
-  const config = useConfig();
   const authz = useAuthz();
-  const maxAgentPoliciesWithInactivityTimeout =
-    config.developer?.maxAgentPoliciesWithInactivityTimeout ??
-    DEFAULT_MAX_AGENT_POLICIES_WITH_INACTIVITY_TIMEOUT;
   const [touchedFields, setTouchedFields] = useState<{ [key: string]: boolean }>({});
 
   const {
@@ -103,16 +117,6 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     isLoading: isLoadingOptions,
   } = useOutputOptions(agentPolicy);
 
-  const { data: agentPoliciesData } = useGetAgentPolicies({
-    page: 1,
-    perPage: 0,
-    kuery: `${LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE}.inactivity_timeout:*`,
-  });
-
-  const totalAgentPoliciesWithInactivityTimeout = agentPoliciesData?.total ?? 0;
-  const tooManyAgentPoliciesForInactivityTimeout =
-    maxAgentPoliciesWithInactivityTimeout !== undefined &&
-    totalAgentPoliciesWithInactivityTimeout > (maxAgentPoliciesWithInactivityTimeout ?? 0);
   const { dataDownloadSourceOptions, isLoading: isLoadingDownloadSources } =
     useDownloadSourcesOptions();
 
@@ -123,8 +127,42 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
   const monitoringCheckboxIdSuffix = Date.now();
 
   const licenseService = useLicense();
+  const rotateConfirmModalTitleId = useGeneratedHtmlId();
   const [isUninstallCommandFlyoutOpen, setIsUninstallCommandFlyoutOpen] = useState(false);
+  const [isRotateConfirmOpen, setIsRotateConfirmOpen] = useState(false);
+  const [isRotating, setIsRotating] = useState(false);
+
+  const handleRotateToken = useCallback(async () => {
+    if (!agentPolicy.id) return;
+    setIsRotating(true);
+    try {
+      const { error } = await sendRotateUninstallToken(agentPolicy.id);
+      if (error) {
+        throw error;
+      }
+      notifications.toasts.addSuccess(
+        i18n.translate('xpack.fleet.agentPolicyForm.rotateTokenSuccessMessage', {
+          defaultMessage: 'Uninstall token rotated successfully.',
+        })
+      );
+    } catch (e) {
+      notifications.toasts.addError(e, {
+        title: i18n.translate('xpack.fleet.agentPolicyForm.rotateTokenErrorTitle', {
+          defaultMessage: 'Failed to rotate uninstall token',
+        }),
+      });
+    } finally {
+      setIsRotating(false);
+      setIsRotateConfirmOpen(false);
+    }
+  }, [agentPolicy.id, notifications.toasts]);
   const policyHasElasticDefend = useMemo(() => hasElasticDefend(agentPolicy), [agentPolicy]);
+  // Uninstall tokens only exist once tamper protection is saved, so the token actions
+  // must not follow the unsaved switch state.
+  const canUseUninstallTokenActions =
+    agentPolicy.is_protected === true && (isSavedPolicyProtected ?? true);
+  const isTamperProtectionPendingSave =
+    agentPolicy.is_protected === true && isSavedPolicyProtected === false;
   const isManagedPolicy = agentPolicy.is_managed === true;
   const isManagedOrAgentlessPolicy = isManagedPolicy || agentPolicy?.supports_agentless === true;
 
@@ -188,28 +226,100 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
         {agentPolicy.id && (
           <>
             <EuiSpacer size="s" />
-            <MissingPrivilegesToolTip
-              missingPrivilege={
-                policyHasElasticDefend && agentPolicy.is_protected && !authz.fleet.allAgents
-                  ? 'Agents All'
-                  : undefined
-              }
-              position="left"
-            >
-              <EuiLink
-                onClick={() => {
-                  setIsUninstallCommandFlyoutOpen(true);
-                }}
-                disabled={
-                  !agentPolicy.is_protected || !policyHasElasticDefend || !authz.fleet.allAgents
-                }
-                data-test-subj="uninstallCommandLink"
+            <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+              <EuiFlexItem grow={false}>
+                <PendingSaveToolTip show={isTamperProtectionPendingSave}>
+                  <MissingPrivilegesToolTip
+                    missingPrivilege={
+                      policyHasElasticDefend &&
+                      canUseUninstallTokenActions &&
+                      !authz.fleet.allAgents
+                        ? 'Agents All'
+                        : undefined
+                    }
+                    position="left"
+                  >
+                    <EuiButtonEmpty
+                      size="s"
+                      iconType="commandLine"
+                      onClick={() => {
+                        setIsUninstallCommandFlyoutOpen(true);
+                      }}
+                      disabled={
+                        !canUseUninstallTokenActions ||
+                        !policyHasElasticDefend ||
+                        !authz.fleet.allAgents
+                      }
+                      data-test-subj="uninstallCommandLink"
+                    >
+                      {i18n.translate('xpack.fleet.agentPolicyForm.tamperingUninstallLink', {
+                        defaultMessage: 'Get uninstall command',
+                      })}
+                    </EuiButtonEmpty>
+                  </MissingPrivilegesToolTip>
+                </PendingSaveToolTip>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <PendingSaveToolTip show={isTamperProtectionPendingSave}>
+                  <MissingPrivilegesToolTip
+                    missingPrivilege={
+                      policyHasElasticDefend &&
+                      canUseUninstallTokenActions &&
+                      !authz.fleet.allAgents
+                        ? 'Agents All'
+                        : undefined
+                    }
+                    position="left"
+                  >
+                    <EuiButtonEmpty
+                      size="s"
+                      color="danger"
+                      iconType="refresh"
+                      isLoading={isRotating}
+                      onClick={() => setIsRotateConfirmOpen(true)}
+                      disabled={
+                        !canUseUninstallTokenActions ||
+                        !policyHasElasticDefend ||
+                        !authz.fleet.allAgents
+                      }
+                      data-test-subj="rotateUninstallTokenButton"
+                    >
+                      {i18n.translate('xpack.fleet.agentPolicyForm.rotateUninstallTokenButton', {
+                        defaultMessage: 'Rotate uninstall token',
+                      })}
+                    </EuiButtonEmpty>
+                  </MissingPrivilegesToolTip>
+                </PendingSaveToolTip>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+            {isRotateConfirmOpen && (
+              <EuiConfirmModal
+                title={i18n.translate(
+                  'xpack.fleet.agentPolicyForm.rotateUninstallTokenModal.title',
+                  { defaultMessage: 'Rotate uninstall token?' }
+                )}
+                titleProps={{ id: rotateConfirmModalTitleId }}
+                aria-labelledby={rotateConfirmModalTitleId}
+                onCancel={() => setIsRotateConfirmOpen(false)}
+                onConfirm={handleRotateToken}
+                cancelButtonText={i18n.translate(
+                  'xpack.fleet.agentPolicyForm.rotateUninstallTokenModal.cancelButton',
+                  { defaultMessage: 'Cancel' }
+                )}
+                confirmButtonText={i18n.translate(
+                  'xpack.fleet.agentPolicyForm.rotateUninstallTokenModal.confirmButton',
+                  { defaultMessage: 'Rotate token' }
+                )}
+                buttonColor="danger"
+                isLoading={isRotating}
+                data-test-subj="rotateUninstallTokenConfirmModal"
               >
-                {i18n.translate('xpack.fleet.agentPolicyForm.tamperingUninstallLink', {
-                  defaultMessage: 'Get uninstall command',
-                })}
-              </EuiLink>
-            </MissingPrivilegesToolTip>
+                <FormattedMessage
+                  id="xpack.fleet.agentPolicyForm.rotateUninstallTokenModal.body"
+                  defaultMessage="This will generate a new uninstall token and push an updated policy to all agents. The previous token will no longer be valid. To uninstall agents that are still using the old policy, you need to use the new uninstall command."
+                />
+              </EuiConfirmModal>
+            )}
           </>
         )}
       </EuiDescribedFormGroup>
@@ -217,10 +327,16 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
     [
       agentPolicy.id,
       agentPolicy.is_protected,
+      canUseUninstallTokenActions,
+      isTamperProtectionPendingSave,
       policyHasElasticDefend,
       updateAgentPolicy,
       disabled,
       authz.fleet.allAgents,
+      isRotateConfirmOpen,
+      isRotating,
+      handleRotateToken,
+      rotateConfirmModalTitleId,
     ]
   );
 
@@ -411,7 +527,7 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
           />
         </EuiFormRow>
       </EuiDescribedFormGroup>
-      <CustomFields
+      <AgentPolicyCustomFields
         updateAgentPolicy={updateAgentPolicy}
         agentPolicy={agentPolicy}
         isDisabled={disabled || agentPolicy.is_managed === true}
@@ -535,32 +651,12 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
               id="xpack.fleet.agentPolicyForm.inactivityTimeoutLabel"
               defaultMessage="Inactivity timeout"
             />
-            {tooManyAgentPoliciesForInactivityTimeout && (
-              <>
-                &nbsp;
-                <EuiToolTip
-                  content={
-                    <FormattedMessage
-                      id="xpack.fleet.agentPolicyForm.inactivityTimeoutTooltip"
-                      defaultMessage="The maximum of 750 agent policies with an inactivity timeout has been exceeded. Remove inactivity timeouts or agent policies to allow agents to become inactive again."
-                    />
-                  }
-                >
-                  <EuiBadge color="warning" tabIndex={0}>
-                    <FormattedMessage
-                      id="xpack.fleet.agentPolicyForm.inactivityTimeoutBadge"
-                      defaultMessage="Warning"
-                    />
-                  </EuiBadge>
-                </EuiToolTip>
-              </>
-            )}
           </h3>
         }
         description={
           <FormattedMessage
             id="xpack.fleet.agentPolicyForm.inactivityTimeoutDescription"
-            defaultMessage="An optional timeout in seconds. If provided, an agent will automatically change to inactive status and be filtered out of the agents list. A maximum of 750 agent policies can have an inactivity timeout."
+            defaultMessage="An optional timeout in seconds. If provided, an agent will automatically change to inactive status and be filtered out of the agents list."
           />
         }
       >
@@ -728,36 +824,18 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
         }
         description={
           <FormattedMessage
-            id="xpack.fleet.agentPolicyForm.downloadSourceDescription"
-            defaultMessage="When an upgrade action is issued the agents will download the binary from this location."
+            id="xpack.fleet.agentPolicyForm.downloadSourceDescriptionMultiple"
+            defaultMessage="When an upgrade action is issued, agents download the binary from these locations, in order."
           />
         }
       >
-        <EuiFormRow
-          fullWidth
-          error={
-            touchedFields.download_source_id && validation.download_source_id
-              ? validation.download_source_id
-              : null
-          }
-          isInvalid={Boolean(touchedFields.download_source_id && validation.download_source_id)}
-          isDisabled={disabled || isManagedOrAgentlessPolicy}
-          aria-label="download source options for agent binaries"
-        >
-          <EuiSuperSelect
-            disabled={disabled || isManagedOrAgentlessPolicy}
-            valueOfSelected={agentPolicy.download_source_id || DEFAULT_SELECT_VALUE}
-            fullWidth
-            isLoading={isLoadingDownloadSources}
-            onChange={(e) => {
-              updateAgentPolicy({
-                download_source_id: e !== DEFAULT_SELECT_VALUE ? e : null,
-              });
-            }}
-            options={dataDownloadSourceOptions}
-            data-test-subj="agentPolicyForm.downloadSource.select"
-          />
-        </EuiFormRow>
+        <AgentBinaryDownloadSources
+          agentPolicy={agentPolicy}
+          updateAgentPolicy={updateAgentPolicy}
+          downloadSourceOptions={dataDownloadSourceOptions}
+          isLoading={isLoadingDownloadSources}
+          disabled={disabled || isManagedOrAgentlessPolicy}
+        />
       </EuiDescribedFormGroup>
       <EuiDescribedFormGroup
         fullWidth

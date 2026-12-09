@@ -9,14 +9,20 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Severity } from '@kbn/securitysolution-io-ts-alerting-types';
 import { FF_ENABLE_ENTITY_STORE_V2, useEntityStoreEuidApi } from '@kbn/entity-store/public';
 
-import { useDispatch } from 'react-redux';
-import type { ESBoolQuery, ESQuery } from '../../../../../common/typed_json';
+import { useDispatch } from 'react-redux-v7';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import type { ESBoolQuery } from '../../../../../common/typed_json';
 import { EntityType } from '../../../../../common/entity_analytics/types';
 import { useQueryAlerts } from '../../../../detections/containers/detection_engine/alerts/use_query';
 import { ALERTS_QUERY_NAMES } from '../../../../detections/containers/detection_engine/alerts/constants';
 import { useQueryInspector } from '../../../../common/components/page/manage_query';
 import { useUiSetting } from '../../../../common/lib/kibana';
-import { useEntityFromStore } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
+import { useEntityFromStore } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
+import {
+  combineEntityGroupFilters,
+  getEntityGroupRecords,
+} from '../../../../flyout_v2/entity/shared/utils/entity_store_group_utils';
 import type { AlertsByStatusAgg, AlertsByStatusResponse, ParsedAlertsData } from './types';
 import {
   STATUS_CRITICAL_LABEL,
@@ -40,46 +46,47 @@ export const ENTITY_ID_FIELD = 'entity.id';
 /** Stable empty map so callers passing inline `{}` do not invalidate query memoization every render. */
 const EMPTY_IDENTITY_FIELDS: Record<string, string> = {};
 
-const toStoreEntityType = (type: string | undefined): 'host' | 'user' | undefined => {
+const toStoreEntityType = (type: string | undefined): 'host' | 'user' | 'service' | undefined => {
   if (type === EntityType.host || type === 'host') {
     return 'host';
   }
   if (type === EntityType.user || type === 'user') {
     return 'user';
   }
+  if (type === EntityType.service || type === 'service') {
+    return 'service';
+  }
   return undefined;
 };
 
 /**
- * Builds filter clauses: one `term` per field/value pair (AND semantics via bool.filter).
+ * Builds a bool.filter query wrapping one `term` clause per field/value pair (AND semantics).
  */
 export const buildEntityIdentifierTermFilters = (
   identityFields: Record<string, string>
-): ESQuery[] =>
-  Object.entries(identityFields).map(([fieldName, fieldValue]) => ({
-    term: {
-      [fieldName]: fieldValue,
-    },
-  }));
+): QueryDslQueryContainer => ({
+  bool: {
+    filter: Object.entries(identityFields).map(([fieldName, fieldValue]) => ({
+      term: {
+        [fieldName]: fieldValue,
+      },
+    })),
+  },
+});
 
 export const getAlertsByStatusQuery = ({
   additionalFilters = [],
   from,
   to,
-  identityFields,
+  entityFilters = [],
   runtimeMappings,
 }: {
   from: string;
   to: string;
-  identityFields?: Record<string, string>;
+  entityFilters?: QueryDslQueryContainer[];
   additionalFilters?: ESBoolQuery[];
   runtimeMappings?: Record<string, unknown>;
 }) => {
-  const entityFilters =
-    identityFields != null && Object.keys(identityFields).length > 0
-      ? buildEntityIdentifierTermFilters(identityFields)
-      : [];
-
   return {
     size: 0,
     query: {
@@ -140,12 +147,13 @@ export interface UseAlertsByStatusProps {
   signalIndexName: string | null;
   skip?: boolean;
   identityFields: Record<string, string>;
-  /**
-   * When `identityFields` includes `entity.id`, resolves the store record (Entity Store v2)
-   * and expands to ECS-style identifier terms (e.g. `user.entity.id`, `user.name`) for the alerts query.
-   * Required for v2 resolution when filtering by canonical store id; if omitted, a plain `entity.id` term is used.
-   */
   entityType?: string;
+  entityRecord?: EntityStoreRecord | null;
+  /**
+   * Resolution-group aliases of the entity record. When present (Entity Store v2), alerts of any
+   * record in the group (target or alias) are counted.
+   */
+  aliasRecords?: readonly EntityStoreRecord[];
   additionalFilters?: ESBoolQuery[];
   from: string;
   to: string;
@@ -168,17 +176,23 @@ export const useAlertsByStatus: UseAlertsByStatus = ({
   to,
   from,
   runtimeMappings,
+  entityRecord: entityRecordInput,
+  aliasRecords,
 }) => {
   const dispatch = useDispatch();
-  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2, false);
+  const entityStoreV2Enabled = useUiSetting<boolean>(FF_ENABLE_ENTITY_STORE_V2);
   const identityFieldsStable =
     identityFields != null && Object.keys(identityFields).length > 0
       ? identityFields
       : EMPTY_IDENTITY_FIELDS;
   const entityIdValue = identityFieldsStable[ENTITY_ID_FIELD];
   const storeEntityType = toStoreEntityType(entityType);
+
   const shouldResolveEntityIdFromStore =
-    Boolean(entityIdValue) && entityStoreV2Enabled && storeEntityType != null;
+    Boolean(entityIdValue) && // entity ID is defined
+    entityStoreV2Enabled && // entity store v2 is enabled
+    storeEntityType != null && // entity type is mappable to store-supported types
+    !entityRecordInput; // entity record not already provided as input
 
   const entityFromStore = useEntityFromStore({
     entityId: entityIdValue,
@@ -189,20 +203,37 @@ export const useAlertsByStatus: UseAlertsByStatus = ({
   const { entityRecord, isLoading: entityFromStoreLoading } = entityFromStore;
 
   const euidApi = useEntityStoreEuidApi();
-  const identityFieldsForQuery = useMemo(
-    () =>
-      entityStoreV2Enabled
-        ? euidApi?.euid?.getEntityIdentifiersFromDocument(
-            storeEntityType ?? 'generic',
-            entityRecord
+  const entityFilters = useMemo(() => {
+    if (entityStoreV2Enabled && euidApi?.euid && (entityRecord || entityRecordInput)) {
+      // Use the entity record(s) to generate a DSL query fragment; in the resolution-group view the
+      // target's and aliases' filters are OR-ed together.
+      const { dsl } = euidApi.euid;
+      const filter = combineEntityGroupFilters(
+        getEntityGroupRecords(entityRecord ?? entityRecordInput, aliasRecords),
+        (record) =>
+          dsl.getEuidFilterBasedOnDocument(
+            euidApi.getBuiltInEntityDefinition(storeEntityType ?? 'generic'),
+            record
           )
-        : identityFieldsStable,
-    [entityStoreV2Enabled, euidApi?.euid, storeEntityType, entityRecord, identityFieldsStable]
-  );
+      );
+      return filter != null ? [filter] : [];
+    }
+
+    return identityFieldsStable != null && Object.keys(identityFieldsStable).length > 0
+      ? [buildEntityIdentifierTermFilters(identityFieldsStable)]
+      : [];
+  }, [
+    entityStoreV2Enabled,
+    euidApi,
+    entityRecord,
+    entityRecordInput,
+    aliasRecords,
+    identityFieldsStable,
+    storeEntityType,
+  ]);
 
   const skipAlertsQuery =
-    skip ||
-    (shouldResolveEntityIdFromStore && (entityFromStoreLoading || identityFieldsForQuery == null));
+    skip || (shouldResolveEntityIdFromStore && (entityFromStoreLoading || !entityFilters.length));
 
   const isResolvingEntityId = shouldResolveEntityIdFromStore && entityFromStoreLoading;
 
@@ -234,11 +265,11 @@ export const useAlertsByStatus: UseAlertsByStatus = ({
       getAlertsByStatusQuery({
         from,
         to,
-        identityFields: identityFieldsForQuery ?? identityFieldsStable,
+        entityFilters: entityFilters ?? [],
         additionalFilters,
         runtimeMappings,
       }),
-    [from, to, identityFieldsForQuery, identityFieldsStable, additionalFilters, runtimeMappings]
+    [from, to, entityFilters, additionalFilters, runtimeMappings]
   );
 
   const {

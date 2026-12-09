@@ -12,7 +12,10 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import type { KbnClient } from '@kbn/test';
 
 export class Role {
-  constructor(private log: ToolingLog, private kibanaServer: KbnClient) {}
+  constructor(
+    private log: ToolingLog,
+    private kibanaServer: KbnClient
+  ) {}
 
   public async get(
     name: string,
@@ -25,7 +28,7 @@ export class Role {
         method: 'GET',
       })
       .catch((e) => {
-        throw new Error(util.inspect(e.axiosError.response, true));
+        throw new Error(util.inspect({ status: e.status, message: e.message }, true));
       });
     if (status !== 200) {
       throw new Error(
@@ -49,7 +52,7 @@ export class Role {
         retries: 0,
       })
       .catch((e) => {
-        throw new Error(util.inspect(e.axiosError.response, true));
+        throw new Error(util.inspect({ status: e.status, message: e.message }, true));
       });
     if (status !== 204) {
       throw new Error(

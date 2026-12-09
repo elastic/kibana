@@ -45,6 +45,7 @@ export const EmbeddableFeatureBadge = ({ messages }: { messages: UserMessage[] }
   }
   return (
     <EuiPopover
+      aria-label={iconTitle}
       panelPaddingSize="none"
       button={
         <EuiToolTip content={iconTitle}>
@@ -53,7 +54,7 @@ export const EmbeddableFeatureBadge = ({ messages }: { messages: UserMessage[] }
             className="lnsPanelFeatureList_button"
             color={'text'}
             onClick={onButtonClick}
-            title={iconTitle}
+            aria-label={iconTitle}
             size="s"
             css={css`
               color: transparent;
@@ -69,7 +70,9 @@ export const EmbeddableFeatureBadge = ({ messages }: { messages: UserMessage[] }
               // Make the visualization modifiers icon appear only on panel hover
               .embPanel__content:hover & {
                 background: ${euiTheme.colors.backgroundBasePlain};
-                transition: color ${euiTheme.animation.slow}, background ${euiTheme.animation.slow};
+                transition:
+                  color ${euiTheme.animation.slow},
+                  background ${euiTheme.animation.slow};
                 color: ${euiTheme.colors.textParagraph};
               }
             `}

@@ -7,10 +7,9 @@
 
 import React from 'react';
 import type { StoryFn } from '@storybook/react';
-import { TestProvider } from '@kbn/expandable-flyout/src/test/provider';
 import { EntityType } from '../../../../common/search_strategy';
 import { StorybookProviders } from '../../../common/mock/storybook_providers';
-import { mockRiskScoreState } from '../../../flyout/shared/mocks';
+import { mockRiskScoreState, mockEntityRiskScores } from '../../../flyout_v2/shared/mocks';
 import { FlyoutRiskSummary } from './risk_summary';
 
 export default {
@@ -21,18 +20,17 @@ export default {
 export const Default: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '300px' }}>
-          <FlyoutRiskSummary
-            openDetailsPanel={() => {}}
-            riskScoreData={{ ...mockRiskScoreState, data: [] }}
-            queryId={'testQuery'}
-            recalculatingScore={false}
-            isPreviewMode={false}
-            entityType={EntityType.user}
-          />
-        </div>
-      </TestProvider>
+      <div css={{ maxWidth: '300px' }}>
+        <FlyoutRiskSummary
+          openDetailsPanel={() => {}}
+          riskScoreData={{ ...mockRiskScoreState, data: [] }}
+          entityRiskScores={mockEntityRiskScores}
+          queryId={'testQuery'}
+          recalculatingScore={false}
+          isPreviewMode={false}
+          entityType={EntityType.user}
+        />
+      </div>
     </StorybookProviders>
   );
 };
@@ -40,18 +38,17 @@ export const Default: StoryFn = () => {
 export const InPreviewMode: StoryFn = () => {
   return (
     <StorybookProviders>
-      <TestProvider>
-        <div css={{ maxWidth: '300px' }}>
-          <FlyoutRiskSummary
-            riskScoreData={{ ...mockRiskScoreState, data: [] }}
-            queryId={'testQuery'}
-            recalculatingScore={false}
-            openDetailsPanel={() => {}}
-            isPreviewMode
-            entityType={EntityType.user}
-          />
-        </div>
-      </TestProvider>
+      <div css={{ maxWidth: '300px' }}>
+        <FlyoutRiskSummary
+          riskScoreData={{ ...mockRiskScoreState, data: [] }}
+          entityRiskScores={mockEntityRiskScores}
+          queryId={'testQuery'}
+          recalculatingScore={false}
+          openDetailsPanel={() => {}}
+          isPreviewMode
+          entityType={EntityType.user}
+        />
+      </div>
     </StorybookProviders>
   );
 };

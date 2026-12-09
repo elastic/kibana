@@ -8,7 +8,7 @@
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import type { QueryRulesQueryRuleset } from '@elastic/elasticsearch/lib/api/types';
 import { i18n } from '@kbn/i18n';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import {
   QUERY_RULES_QUERY_RULESET_EXISTS_KEY,
   QUERY_RULES_QUERY_RULESET_FETCH_KEY,
@@ -35,7 +35,7 @@ export const usePutRuleset = (
   return useMutation(
     async ({ rulesetId, forceWrite, rules }: MutationArgs) => {
       return await http.put<QueryRulesQueryRuleset>(
-        `/internal/search_query_rules/ruleset/${rulesetId}`,
+        `/internal/search_query_rules/ruleset/${encodeURIComponent(rulesetId)}`,
         {
           query: { forceWrite },
           ...(rules ? { body: JSON.stringify({ rules }) } : {}),

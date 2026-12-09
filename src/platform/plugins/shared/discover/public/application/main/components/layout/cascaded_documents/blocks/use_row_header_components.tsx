@@ -28,6 +28,7 @@ import {
   EuiText,
   EuiWrappingPopover,
   copyToClipboard,
+  useEuiTheme,
 } from '@elastic/eui';
 import { NumberBadge, type DataCascadeRowProps } from '@kbn/shared-ux-document-data-cascade';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -43,7 +44,7 @@ import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
-import { getSparklineCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/sparkline_cell_renderer';
+import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
 import type { ESQLDataGroupNode } from './types';
@@ -62,7 +63,7 @@ interface RowClickActionContext {
   esqlVariables: ESQLControlVariable[] | undefined;
   rowContext: RowContext;
   closeActionMenu: () => void;
-  openInNewTab: (...args: Parameters<typeof internalStateActions.openInNewTab>) => void;
+  openInNewTab: (...args: Parameters<typeof internalStateActions.openInNewTab>) => Promise<void>;
   updateESQLQuery: UpdateESQLQueryFn;
 }
 
@@ -147,7 +148,7 @@ const contextRowActions: Array<
     name: i18n.translate('discover.dataCascade.row.action.viewDocs', {
       defaultMessage: 'Open in new tab',
     }),
-    icon: 'discoverApp',
+    icon: 'productDiscover',
     'data-test-subj': 'dscCascadeRowContextActionOpenInNewTab',
     onClick(this: RowClickActionContext, e) {
       e.preventDefault();
@@ -168,16 +169,15 @@ const contextRowActions: Array<
   },
 ];
 
-interface ContextMenuProps
-  extends Pick<
-    RowClickActionContext,
-    | 'editorQuery'
-    | 'openInNewTab'
-    | 'dataView'
-    | 'esqlVariables'
-    | 'statsFieldSummary'
-    | 'updateESQLQuery'
-  > {
+interface ContextMenuProps extends Pick<
+  RowClickActionContext,
+  | 'editorQuery'
+  | 'openInNewTab'
+  | 'dataView'
+  | 'esqlVariables'
+  | 'statsFieldSummary'
+  | 'updateESQLQuery'
+> {
   row: RowContext;
   close: RowClickActionContext['closeActionMenu'];
 }
@@ -387,12 +387,16 @@ const NO_VALUE_PLACEHOLDER = i18n.translate('discover.dataCascade.row.action.noV
   defaultMessage: '(blank)',
 });
 
+const getArrayBadgeDisplayValue = (value: string | number) =>
+  typeof value === 'number' ? value : value || NO_VALUE_PLACEHOLDER;
+
 export function useEsqlDataCascadeRowHeaderComponents(
   editorQueryMeta: ESQLStatsQueryMeta,
   selectedColumns: string[],
   togglePopover: ReturnType<typeof useEsqlDataCascadeRowActionHelpers>['togglePopover'],
   columnTypes: Map<string, 'number' | 'array'>
 ) {
+  const { euiTheme } = useEuiTheme();
   const services = useDiscoverServices();
   const aggregateColumnIdentifiers = useMemo(() => {
     return new Set(editorQueryMeta.appliedFunctions.map(({ identifier }) => identifier));
@@ -454,11 +458,9 @@ export function useEsqlDataCascadeRowHeaderComponents(
 
           if (aggregation && /sparkline/i.test(aggregation) && isArrayType) {
             return (
-              <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-                <EuiFlexItem grow={false}>
-                  <div css={css({ width: '100px' })}>
-                    {getSparklineCellRenderer(services.charts, aggregatedValue, false, undefined)}
-                  </div>
+              <EuiFlexGroup alignItems="stretch" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false} css={{ width: '100px', minHeight: euiTheme.size.l }}>
+                  <SparklineRenderer charts={services.charts} values={aggregatedValue} />
                 </EuiFlexItem>
               </EuiFlexGroup>
             );
@@ -482,9 +484,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
                         <EuiFlexItem grow={false}>
                           <EuiBadge color="hollow" css={textSlotStyles}>
                             {Array.isArray(aggregatedValue)
-                              ? aggregatedValue
-                                  .map((value) => value || NO_VALUE_PLACEHOLDER)
-                                  .join(', ')
+                              ? aggregatedValue.map(getArrayBadgeDisplayValue).join(', ')
                               : '-'}
                           </EuiBadge>
                         </EuiFlexItem>
@@ -503,7 +503,14 @@ export function useEsqlDataCascadeRowHeaderComponents(
           );
         })
         .filter(Boolean),
-    [aggregateColumnIdentifiers, columnTypes, editorQueryMeta, selectedColumns, services]
+    [
+      aggregateColumnIdentifiers,
+      columnTypes,
+      editorQueryMeta,
+      euiTheme.size.l,
+      selectedColumns,
+      services.charts,
+    ]
   );
 
   const rowActions = useCallback<

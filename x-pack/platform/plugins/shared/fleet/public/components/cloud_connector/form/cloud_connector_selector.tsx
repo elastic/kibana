@@ -29,14 +29,13 @@ import {
 import type { AccountType } from '../../../types';
 import type { CloudConnectorCredentials, CloudProviders } from '../types';
 import { useGetCloudConnectors } from '../hooks/use_get_cloud_connectors';
+import { useGetCloudConnector } from '../hooks/use_get_cloud_connector';
 import {
   isAwsCloudConnectorVars,
   isAzureCloudConnectorVars,
   isGcpCloudConnectorVars,
 } from '../utils';
 import { CloudConnectorPoliciesFlyout } from '../cloud_connector_policies_flyout';
-import { AccountBadge } from '../components/account_badge';
-import { IntegrationCountBadge } from '../components/integration_count_badge';
 
 interface CloudConnectorSelectorProps {
   provider: CloudProviders;
@@ -45,7 +44,6 @@ interface CloudConnectorSelectorProps {
   setCredentials: (credentials: CloudConnectorCredentials) => void;
   accountType?: AccountType;
   packageName?: string;
-  policyTemplate?: string;
 }
 
 export const CloudConnectorSelector = ({
@@ -55,14 +53,28 @@ export const CloudConnectorSelector = ({
   setCredentials,
   accountType,
   packageName,
-  policyTemplate,
 }: CloudConnectorSelectorProps) => {
-  const { data: cloudConnectors = [] } = useGetCloudConnectors({
+  const { data: listedConnectors = [], isLoading: isLoadingConnectors } = useGetCloudConnectors({
     cloudProvider: provider,
     accountType,
     packageName,
-    policyTemplate,
   });
+  // The list is paged and filtered by policy group: a selected identity it leaves out (a saved
+  // policy's, for example) is read by id so it still shows as selected.
+  const isSelectedUnlisted =
+    !!cloudConnectorId &&
+    !isLoadingConnectors &&
+    !listedConnectors.some(({ id }) => id === cloudConnectorId);
+  const { data: selectedConnector } = useGetCloudConnector(cloudConnectorId, {
+    enabled: isSelectedUnlisted,
+  });
+  const cloudConnectors = useMemo(
+    () =>
+      isSelectedUnlisted && selectedConnector
+        ? [selectedConnector, ...listedConnectors]
+        : listedConnectors,
+    [isSelectedUnlisted, selectedConnector, listedConnectors]
+  );
   const [flyoutConnectorId, setFlyoutConnectorId] = useState<string | null>(null);
   const [selectKey, setSelectKey] = useState(0);
 
@@ -111,9 +123,6 @@ export const CloudConnectorSelector = ({
               <EuiTextTruncate text={connector.name} />
             </EuiFlexItem>
             <EuiFlexItem grow={false}>
-              <AccountBadge accountType={connector.accountType} />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
               <EuiToolTip
                 content={i18n.translate('xpack.fleet.cloudConnector.selector.editTooltip', {
                   defaultMessage: 'View and edit identity details',
@@ -154,15 +163,6 @@ export const CloudConnectorSelector = ({
                 )}
               </EuiFlexGroup>
             </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <AccountBadge accountType={connector.accountType} />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <IntegrationCountBadge
-                cloudConnectorId={connector.id}
-                count={connector.packagePolicyCount ?? 0}
-              />
-            </EuiFlexItem>
           </EuiFlexGroup>
         ),
       };
@@ -189,12 +189,14 @@ export const CloudConnectorSelector = ({
             ? connector.vars.external_id.value
             : connector.vars.external_id?.value;
         setCredentials({
+          name: connector.name,
           roleArn: connector.vars.role_arn?.value,
           externalId: externalIdValue,
           cloudConnectorId: connector.id,
         });
       } else if (isAzureCloudConnectorVars(connector.vars, provider)) {
         setCredentials({
+          name: connector.name,
           tenantId: connector.vars.tenant_id?.value,
           clientId: connector.vars.client_id?.value,
           azure_credentials_cloud_connector_id:
@@ -203,6 +205,7 @@ export const CloudConnectorSelector = ({
         });
       } else if (isGcpCloudConnectorVars(connector.vars, provider)) {
         setCredentials({
+          name: connector.name,
           serviceAccount: connector.vars.service_account?.value,
           audience: connector.vars.audience?.value,
           gcp_credentials_cloud_connector_id:
@@ -239,7 +242,6 @@ export const CloudConnectorSelector = ({
           placeholder={i18n.translate('xpack.fleet.cloudConnector.selector.placeholder', {
             defaultMessage: 'Select a Federated Identity',
           })}
-          hasDividers
           data-test-subj={testSubj}
         />
       </EuiFormRow>
@@ -252,6 +254,10 @@ export const CloudConnectorSelector = ({
           accountType={flyoutConnector.accountType}
           provider={provider}
           onClose={handleCloseFlyout}
+          iacKey={flyoutConnector.iac_key ?? undefined}
+          iacDeploymentId={flyoutConnector.iac_deployment_id}
+          iacUpgradeStatus={flyoutConnector.iac_upgrade_status}
+          iacUpgradeCheckedAt={flyoutConnector.iac_upgrade_checked_at}
         />
       )}
     </>

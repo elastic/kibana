@@ -14,7 +14,7 @@ import type { Logger } from '@kbn/core/server';
 import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
 import { stateSchemaByVersion } from '@kbn/alerting-state-types';
-import { TaskCost, TaskPriority } from '@kbn/task-manager-plugin/server/task';
+import { TaskCost, TaskPriority, TaskTypeGroup } from '@kbn/task-manager-plugin/server/task';
 import type { TaskRunnerFactory } from './task_runner';
 import type {
   RuleType,
@@ -54,27 +54,26 @@ export interface ConstructorOptions {
   alertsService: AlertsService | null;
 }
 
-export interface RegistryRuleType
-  extends Pick<
-    UntypedNormalizedRuleType,
-    | 'name'
-    | 'actionGroups'
-    | 'recoveryActionGroup'
-    | 'defaultActionGroupId'
-    | 'actionVariables'
-    | 'category'
-    | 'producer'
-    | 'solution'
-    | 'minimumLicenseRequired'
-    | 'isExportable'
-    | 'ruleTaskTimeout'
-    | 'defaultScheduleInterval'
-    | 'doesSetRecoveryContext'
-    | 'alerts'
-    | 'priority'
-    | 'internallyManaged'
-    | 'autoRecoverAlerts'
-  > {
+export interface RegistryRuleType extends Pick<
+  UntypedNormalizedRuleType,
+  | 'name'
+  | 'actionGroups'
+  | 'recoveryActionGroup'
+  | 'defaultActionGroupId'
+  | 'actionVariables'
+  | 'category'
+  | 'producer'
+  | 'solution'
+  | 'minimumLicenseRequired'
+  | 'isExportable'
+  | 'ruleTaskTimeout'
+  | 'defaultScheduleInterval'
+  | 'doesSetRecoveryContext'
+  | 'alerts'
+  | 'priority'
+  | 'internallyManaged'
+  | 'autoRecoverAlerts'
+> {
   id: string;
   enabledInLicense: boolean;
   hasAlertsMappings: boolean;
@@ -109,7 +108,7 @@ export type NormalizedRuleType<
   InstanceContext extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 > = {
   validLegacyConsumers: string[];
   actionGroups: Array<ActionGroup<ActionGroupIds | RecoveryActionGroupId>>;
@@ -203,7 +202,7 @@ export class RuleTypeRegistry {
     InstanceContext extends AlertInstanceContext,
     ActionGroupIds extends string,
     RecoveryActionGroupId extends string,
-    AlertData extends RuleAlertData
+    AlertData extends RuleAlertData,
   >(
     ruleType: RuleType<
       Params,
@@ -278,7 +277,7 @@ export class RuleTypeRegistry {
     }
 
     if (ruleType.priority) {
-      if (![TaskPriority.Normal, TaskPriority.NormalLongRunning].includes(ruleType.priority)) {
+      if (![TaskPriority.Standard, TaskPriority.Deferrable].includes(ruleType.priority)) {
         throw new Error(
           i18n.translate('xpack.alerting.ruleTypeRegistry.register.invalidPriorityRuleTypeError', {
             defaultMessage: 'Rule type "{id}" has invalid priority: {errorMessage}.',
@@ -316,6 +315,7 @@ export class RuleTypeRegistry {
         priority: ruleType.priority,
         timeout: ruleType.ruleTaskTimeout,
         stateSchemaByVersion,
+        taskTypeGroup: TaskTypeGroup.Alerting,
         createTaskRunner: (context: RunContext) =>
           this.taskRunnerFactory.create<
             Params,
@@ -357,7 +357,7 @@ export class RuleTypeRegistry {
     InstanceContext extends AlertInstanceContext = AlertInstanceContext,
     ActionGroupIds extends string = string,
     RecoveryActionGroupId extends string = string,
-    AlertData extends RuleAlertData = RuleAlertData
+    AlertData extends RuleAlertData = RuleAlertData,
   >(
     id: string
   ): NormalizedRuleType<
@@ -475,7 +475,7 @@ function augmentActionGroupsWithReserved<
   InstanceContext extends AlertInstanceContext,
   ActionGroupIds extends string,
   RecoveryActionGroupId extends string,
-  AlertData extends RuleAlertData
+  AlertData extends RuleAlertData,
 >(
   ruleType: RuleType<
     Params,

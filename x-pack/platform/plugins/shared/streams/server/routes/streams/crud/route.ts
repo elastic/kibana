@@ -7,8 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { badData } from '@hapi/boom';
-import { Streams } from '@kbn/streams-schema';
-import { OBSERVABILITY_STREAMS_ENABLE_QUERY_STREAMS } from '@kbn/management-settings-ids';
+import { MAX_STREAM_NAME_LENGTH, Streams } from '@kbn/streams-schema';
 import { STREAMS_API_PRIVILEGES } from '../../../../common/constants';
 import type { UpsertStreamResponse } from '../../../lib/streams/client';
 import { createServerRoute } from '../../create_server_route';
@@ -19,7 +18,6 @@ import { validateClassicStreamRoute } from './validate_classic_stream_route';
 import {
   createWiredStreamRequest,
   updateClassicStreamRequest,
-  createQueryStreamRequest,
   getWiredStreamResponse,
   listStreamsResponse,
 } from '../../../oas_examples';
@@ -35,8 +33,16 @@ export const readStreamRoute = createServerRoute({
       stability: 'experimental',
     },
     oasOperationObject: () => ({
+      requestBody: {
+        content: {
+          'application/json': {
+            examples: {},
+          },
+        },
+      },
       responses: {
         200: {
+          description: 'Stream definition and associated metadata.',
           content: {
             'application/json': {
               examples: {
@@ -54,28 +60,25 @@ export const readStreamRoute = createServerRoute({
     },
   },
   params: z.object({
-    path: z.object({ name: z.string() }),
+    path: z.object({
+      name: z.string().max(MAX_STREAM_NAME_LENGTH).describe('The name of the stream.'),
+    }),
   }),
   handler: async ({
     params,
     request,
     getScopedClients,
     server,
-    logger,
   }): Promise<Streams.all.GetResponse> => {
-    const { getQueryClient, attachmentClient, streamsClient, scopedClusterClient } =
-      await getScopedClients({
-        request,
-      });
+    const { attachmentClient, streamsClient, scopedClusterClient } = await getScopedClients({
+      request,
+    });
 
-    const queryClient = await getQueryClient();
     const body = await readStream({
       name: params.path.name,
-      queryClient,
       attachmentClient,
       scopedClusterClient,
       streamsClient,
-      logger,
     });
 
     return body;
@@ -93,8 +96,16 @@ export const listStreamsRoute = createServerRoute({
       stability: 'experimental',
     },
     oasOperationObject: () => ({
+      requestBody: {
+        content: {
+          'application/json': {
+            examples: {},
+          },
+        },
+      },
       responses: {
         200: {
+          description: 'A list of all streams.',
           content: {
             'application/json': {
               examples: {
@@ -141,9 +152,13 @@ export const editStreamRoute = createServerRoute({
             examples: {
               createWiredStream: { value: createWiredStreamRequest },
               updateClassicStream: { value: updateClassicStreamRequest },
-              createQueryStream: { value: createQueryStreamRequest },
             },
           },
+        },
+      },
+      responses: {
+        200: {
+          description: 'The stream was created or updated successfully.',
         },
       },
     }),
@@ -155,20 +170,15 @@ export const editStreamRoute = createServerRoute({
   },
   params: z.object({
     path: z.object({
-      name: z.string(),
+      name: z.string().max(MAX_STREAM_NAME_LENGTH).describe('The name of the stream.'),
     }),
     body: Streams.all.UpsertRequest.right,
   }),
-  handler: async ({
-    params,
-    request,
-    getScopedClients,
-    context,
-  }): Promise<UpsertStreamResponse> => {
+  handler: async ({ params, request, getScopedClients }): Promise<UpsertStreamResponse> => {
     const { streamsClient } = await getScopedClients({ request });
 
     // Replicated data streams are managed by the source cluster via CCR.
-    // Only Kibana-side data (description, dashboards, queries) can be updated.
+    // Only Kibana-side data (description, dashboards, rules) can be updated.
     if (Streams.ClassicStream.UpsertRequest.is(params.body)) {
       const dataStream = await streamsClient.getDataStream(params.path.name).catch(() => null);
       if (dataStream?.replicated && classicIngestHasEsLevelChanges(params.body.stream.ingest)) {
@@ -183,15 +193,6 @@ export const editStreamRoute = createServerRoute({
       !(await streamsClient.isStreamsEnabled())
     ) {
       throw badData('Streams are not enabled for Wired streams.');
-    }
-
-    const core = await context.core;
-    const queryStreamsEnabled = await core.uiSettings.client.get(
-      OBSERVABILITY_STREAMS_ENABLE_QUERY_STREAMS
-    );
-
-    if (Streams.QueryStream.UpsertRequest.is(params.body) && !queryStreamsEnabled) {
-      throw badData('Streams are not enabled for Query streams.');
     }
 
     return await streamsClient.upsertStream({
@@ -211,6 +212,20 @@ export const deleteStreamRoute = createServerRoute({
       since: '9.1.0',
       stability: 'experimental',
     },
+    oasOperationObject: () => ({
+      requestBody: {
+        content: {
+          'application/json': {
+            examples: {},
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: 'The stream was deleted successfully.',
+        },
+      },
+    }),
   },
   security: {
     authz: {
@@ -219,7 +234,7 @@ export const deleteStreamRoute = createServerRoute({
   },
   params: z.object({
     path: z.object({
-      name: z.string(),
+      name: z.string().max(MAX_STREAM_NAME_LENGTH).describe('The name of the stream.'),
     }),
   }),
   handler: async ({ params, request, getScopedClients }): Promise<{ acknowledged: true }> => {

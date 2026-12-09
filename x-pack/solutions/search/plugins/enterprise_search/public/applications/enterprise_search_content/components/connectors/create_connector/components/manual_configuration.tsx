@@ -16,8 +16,9 @@ import {
   EuiContextMenuItem,
   EuiContextMenuPanel,
   EuiPopover,
-  useGeneratedHtmlId,
+  EuiToolTip,
   useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 
 import { i18n } from '@kbn/i18n';
@@ -79,7 +80,7 @@ export const ManualConfiguration: React.FC<ManualConfigurationProps> = ({
         return `    "${key}": ${defaultValue}`;
       })
       .join(',\n');
-    const CONSOLE_SNIPPET = dedent` # Example of how to create a ${connectorInfo?.name} connector using the API
+    const CONSOLE_SNIPPET = dedent` # Example of how to create a ${connectorInfo?.name} content crawler using the API
 # This also creates related resources like an index and an API key.
 # This is an alternative to using the UI creation flow.
 
@@ -93,10 +94,10 @@ PUT connector-${rawName}
     }
   }
 }  
-# 2. Create a connector
+# 2. Create a content crawler
 PUT _connector/${rawName}
 {
-  "name": "My ${connectorInfo?.name} connector",
+  "name": "My ${connectorInfo?.name} content crawler",
   "index_name":  "connector-${rawName}",
   "service_type": "${selectedConnector?.serviceType}"
 }
@@ -127,7 +128,7 @@ POST /_security/api_key
   }
 }
 
-# 🔧 Configure your connector
+# 🔧 Configure your content crawler
 # NOTE: Configuration keys differ per service type.
 PUT _connector/${rawName}/_configuration
 {
@@ -136,7 +137,7 @@ ${dynamicConfigValues}
   }
 }
 
-# 🔌 Verify your connector is connected
+# 🔌 Verify your content crawler is connected
 GET _connector/${rawName}
 
 # 🔄 Sync data
@@ -220,20 +221,32 @@ GET connector-${rawName}/_search
   return (
     <>
       <EuiPopover
+        aria-label={i18n.translate(
+          'xpack.enterpriseSearch.createConnector.finishUpStep.popover.ariaLabel',
+          { defaultMessage: 'More configuration options' }
+        )}
         id={splitButtonPopoverId}
         button={
-          <EuiButtonIcon
-            data-test-subj="enterpriseSearchFinishUpStepButton"
-            display="fill"
-            disabled={isDisabled}
-            size="m"
-            iconType="boxesVertical"
-            aria-label={i18n.translate(
+          <EuiToolTip
+            content={i18n.translate(
               'xpack.enterpriseSearch.createConnector.finishUpStep.euiButtonIcon.moreLabel',
               { defaultMessage: 'More' }
             )}
-            onClick={onButtonClick}
-          />
+            disableScreenReaderOutput
+          >
+            <EuiButtonIcon
+              data-test-subj="enterpriseSearchFinishUpStepButton"
+              display="fill"
+              disabled={isDisabled}
+              size="m"
+              iconType="boxesVertical"
+              aria-label={i18n.translate(
+                'xpack.enterpriseSearch.createConnector.finishUpStep.euiButtonIcon.moreLabel',
+                { defaultMessage: 'More' }
+              )}
+              onClick={onButtonClick}
+            />
+          </EuiToolTip>
         }
         isOpen={isPopoverOpen}
         closePopover={closePopover}

@@ -1,14 +1,9 @@
 {
   "extends": "@kbn/tsconfig-base/tsconfig.json",
   "compilerOptions": {
-    "outDir": "target/types",
+    "outDir": "target/types"
   },
-  "include": [
-    "__mocks__/**/*",
-    "common/**/*",
-    "public/**/*",
-    "server/**/*",
-  ],
+  "include": ["__mocks__/**/*", "common/**/*", "public/**/*", "server/**/*", "test/scout/**/*"],
   "kbn_references": [
     "@kbn/config-schema",
     "@kbn/core",
@@ -23,7 +18,6 @@
     "@kbn/doc-links",
     "@kbn/shared-ux-page-kibana-template",
     "@kbn/core-http-server",
-    "@kbn/kibana-utils-plugin",
     "@kbn/logging",
     "@kbn/analytics",
     "@kbn/usage-collection-plugin",
@@ -32,8 +26,10 @@
     "@kbn/cloud-plugin",
     "@kbn/share-plugin",
     "@kbn/react-query",
+    "@kbn/app-header",
+    "@kbn/ui-callout",
+    "@kbn/kibana-utils-common",
+    "@kbn/scout-search"
   ],
-  "exclude": [
-    "target/**/*",
-  ]
+  "exclude": ["target/**/*"]
 }

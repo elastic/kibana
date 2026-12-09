@@ -10,10 +10,14 @@ import type { IRouter } from '@kbn/core/server';
 import { lastValueFrom } from 'rxjs';
 import type { DataRequestHandlerContext } from '@kbn/data-plugin/server';
 import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-utils';
-import { PLUGIN_ID } from '../../../common';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { PLUGIN_ID, OSQUERY_INTEGRATION_NAME } from '../../../common';
 import { packSavedObjectType } from '../../../common/types';
-import { API_VERSIONS, DEFAULT_MAX_TABLE_QUERY_SIZE } from '../../../common/constants';
+import {
+  API_VERSIONS,
+  DEFAULT_MAX_TABLE_QUERY_SIZE,
+  MAX_FILTER_PARAM_LENGTH,
+} from '../../../common/constants';
 import type {
   ScheduledActionResultsRequestOptions,
   ScheduledActionResultsStrategyResponse,
@@ -22,14 +26,18 @@ import { Direction, OsqueryQueries } from '../../../common/search_strategy';
 import { generateTablePaginationOptions } from '../../../common/utils/build_query';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
 import type { PackSavedObject } from '../../common/types';
+import { createInternalSavedObjectsClientForSpaceId } from '../../utils/get_internal_saved_object_client';
+import { OSQUERY_SEARCH_STRATEGY } from '../../search_strategy/constants';
+import { getScopedSearch } from '../../utils/get_scoped_search';
 
 interface ScheduledActionResultsAggregations {
   aggs: {
     responses_by_schedule: {
       rows_count: { value: number };
-      responses: {
-        buckets: Array<{ key: string; doc_count: number }>;
-      };
+      // Agent counts — `cardinality(agent_id)`, not document counts.
+      responded_agents?: { value: number };
+      success_agents?: { agents: { value: number } };
+      error_agents?: { agents: { value: number } };
     };
   };
 }
@@ -59,17 +67,17 @@ export const getScheduledActionResultsRoute = (
         validate: {
           request: {
             params: schema.object({
-              scheduleId: schema.string(),
+              scheduleId: schema.string({ maxLength: 1024 }),
               executionCount: schema.number(),
             }),
             query: schema.object({
               page: schema.maybe(schema.number()),
               pageSize: schema.maybe(schema.number()),
-              sort: schema.maybe(schema.string()),
+              sort: schema.maybe(schema.querySortField()),
               sortOrder: schema.maybe(
                 schema.oneOf([schema.literal('asc'), schema.literal('desc')])
               ),
-              kuery: schema.maybe(schema.string()),
+              kuery: schema.maybe(schema.searchFilter({ maxLength: MAX_FILTER_PARAM_LENGTH })),
             }),
           },
         },
@@ -78,6 +86,7 @@ export const getScheduledActionResultsRoute = (
         const abortSignal = getRequestAbortedSignal(request.events.aborted$);
 
         try {
+          const cpsActive = await osqueryContext.isCpsActive(request);
           const { scheduleId, executionCount } = request.params;
           const page = request.query.page ?? 0;
           const pageSize = request.query.pageSize ?? 20;
@@ -95,7 +104,31 @@ export const getScheduledActionResultsRoute = (
             ? (await osqueryContext.service.getActiveSpace(request))?.id || DEFAULT_SPACE_ID
             : DEFAULT_SPACE_ID;
 
-          const search = await context.search;
+          let integrationNamespaces: Record<string, string[]> = {};
+
+          if (osqueryContext?.service?.getIntegrationNamespaces) {
+            const logger = osqueryContext.logFactory.get('scheduled_action_results');
+            const spaceScopedClient = await createInternalSavedObjectsClientForSpaceId(
+              osqueryContext,
+              request
+            );
+            integrationNamespaces = await osqueryContext.service.getIntegrationNamespaces(
+              [OSQUERY_INTEGRATION_NAME],
+              spaceScopedClient,
+              logger
+            );
+          }
+
+          const osqueryNamespaces = integrationNamespaces[OSQUERY_INTEGRATION_NAME];
+          const namespacesOrUndefined =
+            osqueryNamespaces && osqueryNamespaces.length > 0 ? osqueryNamespaces : undefined;
+
+          const search = await getScopedSearch(
+            context,
+            request,
+            cpsActive,
+            osqueryContext.getStartServices
+          );
           const res = await lastValueFrom(
             search.search<
               ScheduledActionResultsRequestOptions,
@@ -111,8 +144,10 @@ export const getScheduledActionResultsRoute = (
                   direction: (request.query.sortOrder as Direction) ?? Direction.desc,
                   field: request.query.sort ?? '@timestamp',
                 },
+                integrationNamespaces: namespacesOrUndefined,
+                ...(cpsActive ? { matchMissingSpaceId: false } : {}),
               },
-              { abortSignal, strategy: 'osquerySearchStrategy' }
+              { abortSignal, strategy: OSQUERY_SEARCH_STRATEGY }
             )
           );
 
@@ -121,15 +156,19 @@ export const getScheduledActionResultsRoute = (
             | undefined;
           const responsesBySchedule = aggs?.aggs?.responses_by_schedule;
           const rowsCount = responsesBySchedule?.rows_count?.value ?? 0;
-          const responsesBuckets = responsesBySchedule?.responses?.buckets;
 
-          const successful = responsesBuckets?.find((b) => b.key === 'success')?.doc_count ?? 0;
-          const failed = responsesBuckets?.find((b) => b.key === 'error')?.doc_count ?? 0;
+          // Agent counts. No `doc_count` fallback on purpose: it would report
+          // documents as agents, the bug this route exists to fix.
+          const successful = responsesBySchedule?.success_agents?.agents?.value ?? 0;
+          const failed = responsesBySchedule?.error_agents?.agents?.value ?? 0;
+
+          // Not `successful + failed`: an agent with both outcomes is in both buckets.
+          const totalResponded = responsesBySchedule?.responded_agents?.value ?? 0;
 
           const total =
             typeof res.rawResponse.hits.total === 'number'
               ? res.rawResponse.hits.total
-              : res.rawResponse.hits.total?.value ?? 0;
+              : (res.rawResponse.hits.total?.value ?? 0);
 
           const currentPage = page;
 
@@ -180,7 +219,7 @@ export const getScheduledActionResultsRoute = (
               totalPages: Math.ceil(total / pageSize),
               aggregations: {
                 totalRowCount: rowsCount,
-                totalResponded: successful + failed,
+                totalResponded,
                 successful,
                 failed,
                 pending: 0,

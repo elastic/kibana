@@ -18,9 +18,10 @@ import { SYNONYMS_UI_FLAG } from '../common/ui_flags';
 import { docLinks } from '../common/doc_links';
 import { PLUGIN_ROUTE_ROOT } from '../common/api_routes';
 
-export class SearchSynonymsPlugin
-  implements Plugin<SearchSynonymsPluginSetup, SearchSynonymsPluginStart>
-{
+export class SearchSynonymsPlugin implements Plugin<
+  SearchSynonymsPluginSetup,
+  SearchSynonymsPluginStart
+> {
   constructor() {}
 
   public setup(
@@ -40,7 +41,7 @@ export class SearchSynonymsPlugin
           id: 'synonyms',
           path: '/',
           title: PLUGIN_TITLE,
-          visibleIn: ['globalSearch'],
+          visibleIn: ['globalSearch', 'projectSideNav'],
         },
       ],
       async mount({ element, history }: AppMountParameters) {
@@ -59,7 +60,7 @@ export class SearchSynonymsPlugin
         return renderApp(coreStart, startDeps, element);
       },
       order: 4,
-      visibleIn: ['sideNav'],
+      visibleIn: ['classicSideNav', 'projectSideNav'],
     });
 
     return {};

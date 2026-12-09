@@ -20,7 +20,6 @@
       "embeddable",
       "fieldFormats",
       "uiActions",
-      "presentationUtil",
       "features",
       "files",
       "inspector",
@@ -41,9 +40,10 @@
       "esql",
       "savedObjectsTagging",
       "streams",
-      "kql"
+      "kql",
     ],
     "optionalPlugins": [
+      "alertingVTwo",
       "observabilityAgentBuilder",
       "agentBuilder",
       "aiops",
@@ -51,6 +51,7 @@
       "discover",
       "exploratoryView",
       "home",
+      "globalSearch",
       "usageCollection",
       "cloud",
       "spaces",
@@ -58,7 +59,10 @@
       "observabilityAIAssistant",
       "investigate",
       "cps",
-      "ingestHub"
+      "fleet",
+      "significantEvents",
+      "nightshiftInvestigations",
+      "entityInventoryApp",
     ],
     "requiredBundles": [
       "aiops",
@@ -69,10 +73,10 @@
       "logsShared",
       "kibanaReact",
       "kibanaUtils",
+      "significantEvents",
       "stackAlerts",
-      "spaces",
-      "observabilityAgentBuilder"
+      "observabilityAgentBuilder",
     ],
-    "extraPublicDirs": ["common"]
-  }
+    "extraPublicDirs": ["common"],
+  },
 }

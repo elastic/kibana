@@ -34,7 +34,7 @@ export class ToastsService extends FtrService {
     if (titleOnly) return { title };
 
     const toast = await this.getElementByIndex(index);
-    const messageElement = await this.testSubjects.findDescendant('errorToastMessage', toast);
+    const messageElement = await this.testSubjects.findDescendant('euiToastText', toast);
     const message: string = await messageElement.getVisibleText();
 
     return { title, message };
@@ -90,6 +90,15 @@ export class ToastsService extends FtrService {
       } catch (err) {
         // ignore errors, toast clear themselves after timeout
       }
+      try {
+        // A dismissed toast stays in the DOM during its fade-out animation, and a toast that
+        // is already auto-fading cannot be clicked (the click above is swallowed). In both
+        // cases the element is still attached when this returns, so wait for it to actually
+        // detach; otherwise a following `assertCount(0)` re-finds it and the caller loops.
+        await this.find.waitForElementStale(toastElement, 5000);
+      } catch (err) {
+        // ignore, assertCount handles any toast that is genuinely still present
+      }
     }
   }
 
@@ -115,8 +124,17 @@ export class ToastsService extends FtrService {
   }
 
   public async getTitleByIndex(index: number): Promise<string> {
-    const resultToast = await this.getElementByIndex(index);
-    const titleElement = await this.testSubjects.findDescendant('euiToastHeader', resultToast);
+    // Use a single XPath to locate the nth toast's title in one atomic query, avoiding stale
+    // element exceptions that arise when the DOM mutates between fetching the parent toast and
+    // then doing a second findDescendant call on it. The toast container is matched on the
+    // complete `euiToast` class token (same as the `.euiToast` CSS selector used elsewhere in
+    // this service) so that descendants like `euiToastHeader` do not shift the index. After
+    // locating the element, wait for it to become visible so we don't snapshot the title while
+    // it is still at opacity 0 during the toast fade-in animation.
+    const titleElement = await this.find.byXPath(
+      `(//*[@data-test-subj="globalToastList"]//*[contains(concat(" ", normalize-space(@class), " "), " euiToast ")])[${index}]//*[@data-test-subj="euiToastHeader__title"]`
+    );
+    await this.find.waitForElementVisible(titleElement);
     const title: string = await titleElement.getVisibleText();
     return title;
   }

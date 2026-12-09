@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState, useEffect, useCallback, useMemo, memo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { useRouteMatch, useLocation } from 'react-router-dom';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -28,10 +28,12 @@ import {
   useUIExtension,
   useAuthz,
   sendBulkGetAgentPoliciesForRq,
+  useBulkGetAgentPoliciesQuery,
+  useIsAgentlessQueryParam,
 } from '../../../hooks';
 import {
   useBreadcrumbs as useIntegrationsBreadcrumbs,
-  useGetOnePackagePolicy,
+  useGetOnePackagePolicyQuery,
 } from '../../../../integrations/hooks';
 import {
   Loading,
@@ -47,16 +49,21 @@ import {
   StepConfigurePackagePolicy,
   StepDefinePackagePolicy,
 } from '../create_package_policy_page/components';
+import { usePackagePolicyVarGroups } from '../create_package_policy_page/components/steps/components/hooks';
 import {
+  applyIlmPolicyChange,
+  applyNamespaceCustomizationChange,
   computeDefaultVarGroupSelections,
   type VarGroupSelection,
 } from '../create_package_policy_page/services';
 import type { AgentPolicy, PackagePolicyEditExtensionComponentProps } from '../../../types';
-import { pkgKeyFromPackageInfo, ExperimentalFeaturesService } from '../../../services';
+import type { AgentVersionBlock } from '../../../../../../common/types';
+import { getAgentVersionBlockFromError, pkgKeyFromPackageInfo } from '../../../services';
 
 import {
   getInheritedNamespace,
   getRootPrivilegedDataStreams,
+  inferVarGroupSelections,
   isRootPrivilegesRequired,
 } from '../../../../../../common/services';
 import { useMultipleAgentPolicies } from '../../../hooks';
@@ -66,27 +73,38 @@ import { RootPrivilegesCallout } from '../create_package_policy_page/single_page
 import { StepsWithLessPadding } from '../create_package_policy_page/single_page_layout';
 
 import { useAgentless } from '../create_package_policy_page/single_page_layout/hooks/setup_technology';
+import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
+import { IAC_TEMPLATE_WRITE_FAILED_TOAST } from '../../../../../components/cloud_connector/constants';
 
-import { UpgradeStatusCallout } from './components';
+import { useIncompatibleAgentVersionStatus } from '../../../hooks/use_incompatible_agent_version_status';
+
+import { ManagedByOnboardingCallout, UpgradeStatusCallout } from './components';
 import { usePackagePolicyWithRelatedData, useHistoryBlock } from './hooks';
 import { getNewSecrets } from './utils';
 import { usePackagePolicySteps } from './hooks';
-import { useIncompatibleAgentVersionStatus } from '../../../hooks/use_incompatible_agent_version_status';
 
 export const EditPackagePolicyPage = memo(() => {
   const {
     params: { packagePolicyId, policyId },
   } = useRouteMatch<{ policyId: string; packagePolicyId: string }>();
 
-  const packagePolicy = useGetOnePackagePolicy(packagePolicyId);
+  // Parse the 'from' query parameter to determine navigation after save
+  const { search } = useLocation();
+  const qs = new URLSearchParams(search);
+
+  // Detect-before-read: the route only carries `packagePolicyId`, shared between agentless and
+  // agent-based policies. Agentless surfaces append this hint so we can read/write through the
+  // agentless API without first reading the package policy.
+  const isAgentless = useIsAgentlessQueryParam();
+
+  // This read only resolves the edit UI extension, whose `useLatestPackageVersion` flag feeds
+  // `forceUpgrade`. Skipping it for agentless is safe and avoids touching the package-policy API.
+  const packagePolicy = useGetOnePackagePolicyQuery(packagePolicyId, { enabled: !isAgentless });
   const extensionView = useUIExtension(
     packagePolicy.data?.item?.package?.name ?? '',
     'package-policy-edit'
   );
 
-  // Parse the 'from' query parameter to determine navigation after save
-  const { search } = useLocation();
-  const qs = new URLSearchParams(search);
   const fromQs = qs.get('from');
   let from: EditPackagePolicyFrom | undefined;
   if (fromQs === 'installed-integrations') {
@@ -98,6 +116,7 @@ export const EditPackagePolicyPage = memo(() => {
       packagePolicyId={packagePolicyId}
       policyId={policyId}
       from={from}
+      isAgentless={isAgentless}
       // If an extension opts in to this `useLatestPackageVersion` flag, we want to display
       // the edit form in an "upgrade" state regardless of whether the user intended to
       // "edit" their policy or "upgrade" it. This ensures the new policy generated will be
@@ -107,12 +126,29 @@ export const EditPackagePolicyPage = memo(() => {
   );
 });
 
+// The define step's var-group state is owned here, so its effects (which write selections to the
+// policy) run only while the step is on screen: not while loading, not for a policy managed by
+// onboarding, not on another tab, and not when an extension replaces the define step.
+const EditStepDefinePackagePolicy = (
+  props: Omit<React.ComponentProps<typeof StepDefinePackagePolicy>, 'packageVarGroups'>
+) => {
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: props.packageInfo.var_groups,
+    isAgentlessEnabled: props.isAgentlessSelected ?? false,
+    onSelectionsChange: props.updatePackagePolicy,
+    packagePolicy: props.packagePolicy,
+    isEditPage: true,
+  });
+  return <StepDefinePackagePolicy {...props} packageVarGroups={packageVarGroups} />;
+};
+
 export const EditPackagePolicyForm = memo<{
   packagePolicyId: string;
   forceUpgrade?: boolean;
   from?: EditPackagePolicyFrom;
   policyId?: string;
-}>(({ packagePolicyId, policyId, forceUpgrade = false, from = 'edit' }) => {
+  isAgentless?: boolean;
+}>(({ packagePolicyId, policyId, forceUpgrade = false, from = 'edit', isAgentless = false }) => {
   const { application, notifications } = useStartServices();
   const {
     agents: { enabled: isFleetEnabled },
@@ -141,27 +177,60 @@ export const EditPackagePolicyForm = memo<{
     validationResults,
   } = usePackagePolicyWithRelatedData(packagePolicyId, {
     forceUpgrade,
+    isAgentless,
   });
 
   const hasAgentlessAgentPolicy = useMemo(
     () =>
-      existingAgentPolicies.length === 1
+      // When editing through the agentless API we don't fetch an agent policy, so the hint is
+      // authoritative. Otherwise fall back to inspecting the loaded agent policy (legacy path).
+      isAgentless ||
+      (existingAgentPolicies.length === 1
         ? existingAgentPolicies.some((policy) => isAgentlessAgentPolicy(policy)) &&
           getAgentlessStatusForPackage(packageInfo).isAgentless
-        : false,
-    [existingAgentPolicies, isAgentlessAgentPolicy, packageInfo, getAgentlessStatusForPackage]
+        : false),
+    [
+      isAgentless,
+      existingAgentPolicies,
+      isAgentlessAgentPolicy,
+      packageInfo,
+      getAgentlessStatusForPackage,
+    ]
   );
 
   // Derive var_group_selections from policy for edit mode
-  const { enableVarGroups } = ExperimentalFeaturesService.get();
-  const varGroups =
-    enableVarGroups && packageInfo?.var_groups ? packageInfo?.var_groups : undefined;
+  const varGroups = packageInfo?.var_groups;
   const varGroupSelections = useMemo((): VarGroupSelection => {
     if (packagePolicy.var_group_selections) {
       return packagePolicy.var_group_selections;
     }
-    return computeDefaultVarGroupSelections(varGroups, hasAgentlessAgentPolicy);
-  }, [packagePolicy.var_group_selections, varGroups, hasAgentlessAgentPolicy]);
+    // The policy predates the package's var_groups: prefer inferring the selection
+    // from its populated vars over the first-visible-option default, so an existing
+    // configuration (e.g. direct access keys) is not presented as a different one
+    const defaults = computeDefaultVarGroupSelections(varGroups, hasAgentlessAgentPolicy);
+    const inferred = inferVarGroupSelections(varGroups, packagePolicy.vars);
+    return inferred ? { ...defaults, ...inferred } : defaults;
+  }, [packagePolicy.var_group_selections, packagePolicy.vars, varGroups, hasAgentlessAgentPolicy]);
+
+  const replaceDefineStepView = useUIExtension(
+    packagePolicy.package?.name ?? '',
+    'package-policy-replace-define-step'
+  );
+  const {
+    identityFederation,
+    isIdentityFederationSaveBlocked,
+    persistRecordedIacTemplateAfterSave,
+    hasRecordedIacTemplate,
+  } = useIdentityFederationSaveGate({
+    packageInfo,
+    packagePolicy,
+    varGroups,
+    varGroupSelections,
+    isAgentless: hasAgentlessAgentPolicy,
+    isDefineStepReplaced: !!replaceDefineStepView,
+    isEditPage: true,
+    savedPackagePolicy: originalPackagePolicy,
+  });
 
   const canWriteIntegrationPolicies = useAuthz().integrations.writeIntegrationPolicies;
   useSetIsReadOnly(!canWriteIntegrationPolicies);
@@ -177,7 +246,15 @@ export const EditPackagePolicyForm = memo<{
   const [isFirstLoad, setIsFirstLoad] = useState<boolean>(true);
   const [newAgentPolicyName, setNewAgentPolicyName] = useState<string | undefined>();
 
-  // make form dirty if new agent policy is selected
+  const installedNamespaceCustomizationEnabledFor = useMemo(() => {
+    if (packageInfo && 'installationInfo' in packageInfo) {
+      return packageInfo.installationInfo?.namespace_customization_enabled_for ?? [];
+    }
+    return [];
+  }, [packageInfo]);
+  const namespaceCustomizationEnabledRef = useRef<boolean>(false);
+  const ilmPolicyRef = useRef<string | undefined>(undefined);
+
   useEffect(() => {
     if (newAgentPolicyName) {
       setIsEdited(true);
@@ -221,10 +298,70 @@ export const EditPackagePolicyForm = memo<{
       agentPolicies.find((policy) => policy.id === existingPolicy.id)
     );
   }, [agentPolicies, existingAgentPolicies]);
+  const addedAgentPolicyIds = useMemo(
+    () =>
+      agentPolicies
+        .filter(
+          (policy) =>
+            !existingAgentPolicies.find((existingPolicy) => existingPolicy.id === policy.id)
+        )
+        .map((policy) => policy.id),
+    [agentPolicies, existingAgentPolicies]
+  );
+  const { data: addedAgentPoliciesData, isInitialLoading: isLoadingAddedAgentPolicies } =
+    useBulkGetAgentPoliciesQuery(addedAgentPolicyIds, {
+      ignoreMissing: true,
+      enabled: addedAgentPolicyIds.length > 0,
+    });
+  // Upgrading checks every agent policy, while adding agent policies only checks the added ones,
+  // as Fleet does on save. Other edits are not checked, the callout is only informative then.
+  const requiresAgentVersionAcknowledgement =
+    !hasAgentlessAgentPolicy && (isUpgrade || addedAgentPolicyIds.length > 0);
+  const agentPoliciesToCheck = useMemo(() => {
+    const addedAgentPolicies = addedAgentPolicyIds.length
+      ? (addedAgentPoliciesData?.items ?? [])
+      : [];
+    if (isUpgrade) {
+      return [...selectedExistingPolicies, ...addedAgentPolicies];
+    }
+    return addedAgentPolicyIds.length ? addedAgentPolicies : selectedExistingPolicies;
+  }, [isUpgrade, selectedExistingPolicies, addedAgentPolicyIds, addedAgentPoliciesData]);
+  // Set when Fleet rejected the change because some agents don't satisfy the package's agent
+  // version condition, so that it can be acknowledged even if the agent counts don't show it
+  const [serverAgentVersionBlock, setServerAgentVersionBlock] = useState<AgentVersionBlock>();
+  const currentAgentVersionCondition = originalPackagePolicy?.package_agent_version_condition;
+  const currentCondition = useMemo(
+    () =>
+      isUpgrade && currentAgentVersionCondition
+        ? {
+            versionCondition: currentAgentVersionCondition,
+            agentPolicyIds: selectedExistingPolicies.map(({ id }) => id),
+          }
+        : undefined,
+    [isUpgrade, currentAgentVersionCondition, selectedExistingPolicies]
+  );
   const incompatibleAgentVersion = useIncompatibleAgentVersionStatus(
     packageInfo,
-    selectedExistingPolicies
+    agentPoliciesToCheck,
+    serverAgentVersionBlock,
+    currentCondition
   );
+  const [acknowledgeAgentVersionIncompatibility, setAcknowledgeAgentVersionIncompatibility] =
+    useState<boolean>(false);
+  const canAcknowledgeAgentVersionIncompatibility =
+    requiresAgentVersionAcknowledgement &&
+    incompatibleAgentVersion.status !== 'NONE' &&
+    incompatibleAgentVersion.requiresAcknowledgement;
+  // Until the added agent policies are loaded, their agents can't be checked
+  const isAgentVersionAcknowledgementMissing =
+    (requiresAgentVersionAcknowledgement && isLoadingAddedAgentPolicies) ||
+    (canAcknowledgeAgentVersionIncompatibility && !acknowledgeAgentVersionIncompatibility);
+  // An acknowledgement only applies to the agent policies and package version it was given for
+  const agentVersionGuardKey = `${packagePolicy.package?.version}|${addedAgentPolicyIds.join(',')}`;
+  useEffect(() => {
+    setAcknowledgeAgentVersionIncompatibility(false);
+    setServerAgentVersionBlock(undefined);
+  }, [agentVersionGuardKey]);
   // Retrieve agent count
   const [agentCount, setAgentCount] = useState<number>(0);
   const [impactedAgentCount, setImpactedAgentCount] = useState<number>(0);
@@ -281,7 +418,7 @@ export const EditPackagePolicyForm = memo<{
   //  if `from === 'package-edit'`, or `upgrade-from-integrations-policy-list` then it links back to the Integration Policy List
   //  if `from === 'installed-integrations'` then it links back to the Installed Integrations tab
   const cancelUrl = useMemo((): string => {
-    if (from === 'installed-integrations') {
+    if (from === 'installed-integrations' || from === 'upgrade-from-installed-integrations') {
       return getHref('integrations_installed', {});
     }
     return from === 'package-edit' && packageInfo
@@ -289,11 +426,11 @@ export const EditPackagePolicyForm = memo<{
           pkgkey: pkgKeyFromPackageInfo(packageInfo!),
         })
       : policyId
-      ? getHref('policy_details', { policyId })
-      : getHref('agent_list');
+        ? getHref('policy_details', { policyId })
+        : getHref('agent_list');
   }, [from, getHref, packageInfo, policyId]);
   const successRedirectPath = useMemo(() => {
-    if (from === 'installed-integrations') {
+    if (from === 'installed-integrations' || from === 'upgrade-from-installed-integrations') {
       return getHref('integrations_installed', {});
     }
     return (from === 'package-edit' || from === 'upgrade-from-integrations-policy-list') &&
@@ -302,8 +439,8 @@ export const EditPackagePolicyForm = memo<{
           pkgkey: pkgKeyFromPackageInfo(packageInfo!),
         })
       : policyId
-      ? getHref('policy_details', { policyId })
-      : getHref('agent_list');
+        ? getHref('policy_details', { policyId })
+        : getHref('agent_list');
   }, [from, getHref, packageInfo, policyId]);
 
   useHistoryBlock(isEdited);
@@ -316,6 +453,7 @@ export const EditPackagePolicyForm = memo<{
   }, [existingAgentPolicies, isFirstLoad]);
 
   const onSubmit = async () => {
+    if (isIdentityFederationSaveBlocked) return;
     if (formState === 'VALID' && hasErrors) {
       setFormState('INVALID');
       return;
@@ -346,12 +484,43 @@ export const EditPackagePolicyForm = memo<{
       return;
     }
 
-    const { error } = await savePackagePolicy({
-      policy_ids: newPolicyId
-        ? [...packagePolicy.policy_ids, newPolicyId]
-        : packagePolicy.policy_ids,
-    });
+    const { error } = await savePackagePolicy(
+      {
+        policy_ids: newPolicyId
+          ? [...packagePolicy.policy_ids, newPolicyId]
+          : packagePolicy.policy_ids,
+      },
+      {
+        acknowledgeAgentVersionIncompatibility:
+          requiresAgentVersionAcknowledgement && acknowledgeAgentVersionIncompatibility,
+      }
+    );
     if (!error) {
+      // The policy is saved either way; only the identity's template details are missing.
+      await persistRecordedIacTemplateAfterSave(() =>
+        notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST)
+      );
+      if (packageInfo) {
+        await applyNamespaceCustomizationChange(
+          packageInfo.name,
+          packageInfo.version,
+          packagePolicy.namespace,
+          namespaceCustomizationEnabledRef.current,
+          installedNamespaceCustomizationEnabledFor,
+          notifications,
+          packageInfo.title ?? packageInfo.name
+        );
+        await applyIlmPolicyChange(
+          packageInfo.name,
+          packageInfo.version,
+          packagePolicy.namespace,
+          ilmPolicyRef.current,
+          packageInfo,
+          notifications,
+          packageInfo.title ?? packageInfo.name,
+          namespaceCustomizationEnabledRef.current
+        );
+      }
       setIsEdited(false);
       application.navigateToUrl(successRedirectPath);
       notifications.toasts.addSuccess({
@@ -389,6 +558,11 @@ export const EditPackagePolicyForm = memo<{
           ),
         });
       } else {
+        const agentVersionBlock = getAgentVersionBlockFromError(error);
+        if (agentVersionBlock) {
+          setServerAgentVersionBlock(agentVersionBlock);
+          setAcknowledgeAgentVersionIncompatibility(false);
+        }
         notifications.toasts.addError(error, {
           title: i18n.translate('xpack.fleet.editPackagePolicy.failedNotificationTitle', {
             defaultMessage: `Error updating ''{packagePolicyName}''`,
@@ -403,10 +577,6 @@ export const EditPackagePolicyForm = memo<{
   };
 
   const extensionView = useUIExtension(packagePolicy.package?.name ?? '', 'package-policy-edit');
-  const replaceDefineStepView = useUIExtension(
-    packagePolicy.package?.name ?? '',
-    'package-policy-replace-define-step'
-  );
   const extensionTabsView = useUIExtension(
     packagePolicy.package?.name ?? '',
     'package-policy-edit-tabs'
@@ -422,7 +592,12 @@ export const EditPackagePolicyForm = memo<{
   const [selectedTab, setSelectedTab] = useState(0);
 
   const layoutProps = {
-    from: extensionView?.useLatestPackageVersion && isUpgrade ? 'upgrade-from-extension' : from,
+    from:
+      from === 'installed-integrations' && isUpgrade
+        ? 'upgrade-from-installed-integrations'
+        : extensionView?.useLatestPackageVersion && isUpgrade
+          ? 'upgrade-from-extension'
+          : from,
     cancelUrl,
     agentPolicies,
     packageInfo,
@@ -453,7 +628,7 @@ export const EditPackagePolicyForm = memo<{
       agentPolicies && packageInfo ? (
         <>
           {selectedTab === 0 && (
-            <StepDefinePackagePolicy
+            <EditStepDefinePackagePolicy
               namespacePlaceholder={getInheritedNamespace(agentPolicies)}
               packageInfo={packageInfo}
               packagePolicy={packagePolicy}
@@ -462,6 +637,21 @@ export const EditPackagePolicyForm = memo<{
               submitAttempted={formState === 'INVALID'}
               isEditPage={true}
               isAgentlessSelected={hasAgentlessAgentPolicy}
+              agentPolicies={agentPolicies}
+              onNamespaceCustomizationEnabledChange={(enabled, isInit) => {
+                namespaceCustomizationEnabledRef.current = enabled;
+                if (!isInit) {
+                  setIsEdited(true);
+                }
+              }}
+              onIlmPolicyChange={(ilmPolicy, isInit) => {
+                ilmPolicyRef.current = ilmPolicy;
+                if (!isInit) {
+                  setIsEdited(true);
+                }
+              }}
+              packagePolicyId={packagePolicyId}
+              identityFederation={identityFederation}
             />
           )}
 
@@ -517,6 +707,9 @@ export const EditPackagePolicyForm = memo<{
       isUpgrade,
       validationResults,
       varGroupSelections,
+      packagePolicyId,
+      setIsEdited,
+      identityFederation,
     ]
   );
 
@@ -539,7 +732,7 @@ export const EditPackagePolicyForm = memo<{
 
   const agentPolicyBreadcrumb = useMemo(() => {
     return existingAgentPolicies.length > 0
-      ? existingAgentPolicies.find((policy) => policy.id === policyId) ?? existingAgentPolicies[0]
+      ? (existingAgentPolicies.find((policy) => policy.id === policyId) ?? existingAgentPolicies[0])
       : { name: '', id: '' };
   }, [existingAgentPolicies, policyId]);
 
@@ -562,7 +755,11 @@ export const EditPackagePolicyForm = memo<{
   });
 
   return (
-    <CreatePackagePolicySinglePageLayout {...layoutProps} data-test-subj="editPackagePolicy">
+    <CreatePackagePolicySinglePageLayout
+      {...layoutProps}
+      useWidePageLayout={replaceDefineStepView?.useWidePageLayout}
+      data-test-subj="editPackagePolicy"
+    >
       <EuiErrorBoundary>
         {isLoadingData ? (
           <Loading />
@@ -581,6 +778,22 @@ export const EditPackagePolicyForm = memo<{
               })
             }
           />
+        ) : originalPackagePolicy?.onboarding_deployment_id ? (
+          // Covers direct links to the edit and upgrade pages: the policy can only be changed from
+          // the onboarding flow, and the server rejects changes made here.
+          <>
+            <Breadcrumb
+              agentPolicyName={agentPolicyBreadcrumb.name}
+              from={from}
+              packagePolicyName={packagePolicy.name}
+              pkgkey={pkgKeyFromPackageInfo(packageInfo)}
+              pkgTitle={packageInfo.title}
+              policyId={agentPolicyBreadcrumb.id}
+            />
+            <ManagedByOnboardingCallout
+              onboardingDeploymentId={originalPackagePolicy.onboarding_deployment_id}
+            />
+          </>
         ) : (
           <>
             <Breadcrumb
@@ -612,13 +825,30 @@ export const EditPackagePolicyForm = memo<{
                 <IncompatibleAgentVersionCallout
                   incompatibility={incompatibleAgentVersion.status}
                   versionCondition={incompatibleAgentVersion.versionCondition}
+                  blockedCount={incompatibleAgentVersion.blockedCount}
+                  observedVersions={incompatibleAgentVersion.observedVersions}
+                  minVersion={incompatibleAgentVersion.minVersion}
+                  agentPolicyCount={incompatibleAgentVersion.agentPolicyCount}
+                  acknowledged={acknowledgeAgentVersionIncompatibility}
+                  onAcknowledgeChange={
+                    canAcknowledgeAgentVersionIncompatibility
+                      ? setAcknowledgeAgentVersionIncompatibility
+                      : undefined
+                  }
                 />
                 <EuiSpacer size="m" />
               </>
             )}
             {isUpgrade && upgradeDryRunData && (
               <>
-                <UpgradeStatusCallout dryRunData={upgradeDryRunData} newSecrets={newSecrets} />
+                <UpgradeStatusCallout
+                  dryRunData={upgradeDryRunData}
+                  newSecrets={newSecrets}
+                  hasAgentVersionIncompatibility={
+                    incompatibleAgentVersion.status !== 'NONE' &&
+                    incompatibleAgentVersion.requiresAcknowledgement
+                  }
+                />
                 <EuiSpacer size="xxl" />
               </>
             )}
@@ -677,9 +907,12 @@ export const EditPackagePolicyForm = memo<{
                         isDisabled={
                           !canWriteIntegrationPolicies ||
                           formState !== 'VALID' ||
+                          isIdentityFederationSaveBlocked ||
                           hasAgentPolicyError ||
                           !validationResults ||
-                          (!isEdited && !isUpgrade)
+                          // A launched stack update is a change: saving records its template.
+                          (!isEdited && !isUpgrade && !hasRecordedIacTemplate) ||
+                          isAgentVersionAcknowledgementMissing
                         }
                         tooltip={
                           !canWriteIntegrationPolicies
@@ -746,7 +979,7 @@ const Breadcrumb = memo<{
     );
   } else if (from === 'upgrade-from-fleet-policy-list') {
     breadcrumb = <UpgradeBreadcrumb policyName={agentPolicyName} policyId={policyId} />;
-  } else if (from === 'installed-integrations') {
+  } else if (from === 'installed-integrations' || from === 'upgrade-from-installed-integrations') {
     breadcrumb = <InstalledIntegrationsBreadcrumb policyName={packagePolicyName} />;
   }
 

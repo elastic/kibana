@@ -11,9 +11,7 @@ import { TRANSACTION_DETAILS_BY_NAME_LOCATOR } from '@kbn/deeplinks-observabilit
 
 export type TransactionDetailsByNameLocator = LocatorPublic<TransactionDetailsByNameParams>;
 
-export class TransactionDetailsByNameLocatorDefinition
-  implements LocatorDefinition<TransactionDetailsByNameParams>
-{
+export class TransactionDetailsByNameLocatorDefinition implements LocatorDefinition<TransactionDetailsByNameParams> {
   public readonly id = TRANSACTION_DETAILS_BY_NAME_LOCATOR;
 
   public readonly getLocation = async ({
@@ -21,8 +19,9 @@ export class TransactionDetailsByNameLocatorDefinition
     rangeTo,
     serviceName,
     transactionName,
+    environment,
   }: TransactionDetailsByNameParams) => {
-    const params = { rangeFrom, rangeTo, serviceName, transactionName };
+    const params = { rangeFrom, rangeTo, serviceName, transactionName, environment };
     return {
       app: 'apm',
       path: `/link-to/transaction?${qs.stringify(params)}`,

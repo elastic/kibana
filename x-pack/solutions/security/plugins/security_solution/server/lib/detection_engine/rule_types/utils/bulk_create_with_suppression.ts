@@ -36,7 +36,7 @@ export interface GenericBulkCreateResponse<T extends DetectionAlertLatest> {
 }
 
 export const bulkCreateWithSuppression = async <
-  T extends SuppressionFieldsLatest & DetectionAlertLatest
+  T extends SuppressionFieldsLatest & DetectionAlertLatest,
 >({
   sharedParams,
   wrappedDocs,
@@ -80,6 +80,8 @@ export const bulkCreateWithSuppression = async <
         logger: sharedParams.ruleExecutionLogger,
         events: alerts,
         spaceId: params.spaceId,
+        experimentalFeatures: sharedParams.experimentalFeatures,
+        entityStoreCrudClient: sharedParams.entityStoreCrudClient,
       });
       return enrichedAlerts;
     } catch (error) {

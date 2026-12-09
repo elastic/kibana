@@ -8,7 +8,7 @@
  */
 
 import { coreMock } from '@kbn/core/public/mocks';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { EmbeddableStateTransfer } from '.';
 import type { ApplicationStart, PublicAppInfo } from '@kbn/core/public';
 import { EMBEDDABLE_EDITOR_STATE_KEY, EMBEDDABLE_PACKAGE_STATE_KEY } from './types';
@@ -125,6 +125,29 @@ describe('embeddable state transfer', () => {
     expect(stateTransfer.isTransferInProgress).toEqual(true);
     currentAppId$.next(destinationApp);
     expect(stateTransfer.isTransferInProgress).toEqual(false);
+  });
+
+  it('emits to incomingPackagesState$ after navigateToEditor for same-page transfers', async () => {
+    const received: unknown[] = [];
+    stateTransfer
+      .onTransferEmbeddablePackage$(destinationApp)
+      .subscribe((val) => received.push(val));
+
+    await stateTransfer.navigateToEditor(destinationApp, { state: { originatingApp } });
+    expect(received).toHaveLength(1);
+  });
+
+  it('does not emit to incomingPackagesState$ when openInNewTab is true', async () => {
+    const received: unknown[] = [];
+    stateTransfer
+      .onTransferEmbeddablePackage$(destinationApp)
+      .subscribe((val) => received.push(val));
+
+    await stateTransfer.navigateToEditor(destinationApp, {
+      state: { originatingApp },
+      openInNewTab: true,
+    });
+    expect(received).toHaveLength(0);
   });
 
   it('can send an outgoing embeddable package state', async () => {

@@ -12,7 +12,8 @@ import type {
 } from '@kbn/streams-schema';
 import {
   FIELD_DEFINITION_TYPES,
-  namedFieldDefinitionConfigSchema,
+  MAX_STREAM_NAME_LENGTH,
+  boundedNamedFieldDefinitionSchema,
   isDescendantOf,
   Streams,
   LOGS_ROOT_STREAM_NAME,
@@ -21,7 +22,10 @@ import { z } from '@kbn/zod/v4';
 import type { IScopedClusterClient } from '@kbn/core/server';
 import type { SearchHit } from '@kbn/es-types';
 import type { StreamsMappingProperties } from '@kbn/streams-schema/src/fields';
-import type { DocumentWithIgnoredFields } from '@kbn/streams-schema/src/shared/record_types';
+import type {
+  DocumentWithIgnoredFields,
+  IgnoredField,
+} from '@kbn/streams-schema/src/shared/record_types';
 import type { AggregationsAggregate, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { getRoot } from '@kbn/streams-schema/src/shared/hierarchy';
 import { MAX_PRIORITY } from '../../../../lib/streams/index_templates/generate_index_template';
@@ -40,6 +44,8 @@ import {
   UNMAPPED_SAMPLE_SIZE,
 } from '../../../../lib/streams/helpers/unmapped_fields';
 const FIELD_SIMULATION_TIMEOUT = '1s';
+
+const boundedFieldDefinitionsArray = z.array(boundedNamedFieldDefinitionSchema).max(1000);
 
 const isFieldDefinitionType = (value: unknown): value is FieldDefinitionType =>
   typeof value === 'string' && (FIELD_DEFINITION_TYPES as readonly string[]).includes(value);
@@ -64,7 +70,7 @@ interface SimulateIngestDoc {
     type: string;
     reason: string;
   };
-  ignored_fields?: string[];
+  ignored_fields?: IgnoredField[];
 }
 
 interface SimulateIngestDocResult {
@@ -86,7 +92,7 @@ export const unmappedFieldsRoute = createServerRoute({
     },
   },
   params: z.object({
-    path: z.object({ name: z.string() }),
+    path: z.object({ name: z.string().max(MAX_STREAM_NAME_LENGTH) }),
   }),
   handler: async ({ params, request, getScopedClients }): Promise<{ unmappedFields: string[] }> => {
     const { scopedClusterClient, streamsClient } = await getScopedClients({ request });
@@ -120,9 +126,9 @@ export const schemaFieldsSimulationRoute = createServerRoute({
     },
   },
   params: z.object({
-    path: z.object({ name: z.string() }),
+    path: z.object({ name: z.string().max(MAX_STREAM_NAME_LENGTH) }),
     body: z.object({
-      field_definitions: z.array(namedFieldDefinitionConfigSchema),
+      field_definitions: boundedFieldDefinitionsArray,
     }),
   }),
   handler: async ({
@@ -161,6 +167,16 @@ export const schemaFieldsSimulationRoute = createServerRoute({
       };
     }
 
+    const propertiesForSimulation: StreamsMappingProperties = Object.fromEntries(
+      userFieldDefinitions.map(({ name, description: _description, ...field }) => [name, field])
+    );
+
+    const fieldDefinitionKeys = Object.keys(propertiesForSimulation);
+
+    const geoPointFields = new Set(
+      userFieldDefinitions.filter((field) => field.type === 'geo_point').map((field) => field.name)
+    );
+
     const propertiesForSample: Record<string, { type: 'keyword' }> = {};
     userFieldDefinitions.forEach((field) => {
       propertiesForSample[field.name] = { type: 'keyword' as const };
@@ -171,7 +187,7 @@ export const schemaFieldsSimulationRoute = createServerRoute({
       }
     });
 
-    const filterConditions = userFieldDefinitions.map((field) => {
+    const fieldExistsFilters = userFieldDefinitions.map((field) => {
       if (field.type === 'geo_point') {
         return buildGeoPointExistsQuery(field.name);
       }
@@ -179,45 +195,18 @@ export const schemaFieldsSimulationRoute = createServerRoute({
       return { exists: { field: field.name } };
     });
 
-    const documentSamplesSearchBody = {
-      query: {
-        bool: {
-          filter: filterConditions,
-        },
-      },
-      size: FIELD_SIMILATION_SAMPLE_SIZE,
-      track_total_hits: false,
-      terminate_after: FIELD_SIMILATION_SAMPLE_SIZE,
-      timeout: FIELD_SIMULATION_TIMEOUT,
-    };
-
     const sampleResults: SearchResponse<
       unknown,
       Record<string, AggregationsAggregate>
     > = await scopedClusterClient.asCurrentUser.search({
       index: params.path.name,
-      // Add keyword runtime mappings so we can pair with exists, this is to attempt to "miss" less documents for the simulation.
       runtime_mappings: propertiesForSample,
-      ...documentSamplesSearchBody,
+      query: { bool: { filter: fieldExistsFilters } },
+      size: FIELD_SIMILATION_SAMPLE_SIZE,
+      track_total_hits: false,
+      terminate_after: FIELD_SIMILATION_SAMPLE_SIZE,
+      timeout: FIELD_SIMULATION_TIMEOUT,
     });
-
-    if (sampleResults?.hits.hits.length === 0) {
-      return {
-        status: 'unknown',
-        simulationError: null,
-        documentsWithRuntimeFieldsApplied: null,
-      };
-    }
-
-    const propertiesForSimulation: StreamsMappingProperties = Object.fromEntries(
-      userFieldDefinitions.map(({ name, description: _description, ...field }) => [name, field])
-    );
-
-    const fieldDefinitionKeys = Object.keys(propertiesForSimulation);
-
-    const geoPointFields = new Set(
-      userFieldDefinitions.filter((field) => field.type === 'geo_point').map((field) => field.name)
-    );
 
     const sampleResultsAsSimulationDocs = sampleResults.hits.hits.map((hit) => {
       const normalized = normalizeGeoPointsInObject(hit._source as SampleDocument, geoPointFields);
@@ -237,6 +226,14 @@ export const schemaFieldsSimulationRoute = createServerRoute({
         _source: sourceWithGeoPoints,
       };
     });
+
+    if (sampleResultsAsSimulationDocs.length === 0) {
+      return {
+        status: 'unknown',
+        simulationError: null,
+        documentsWithRuntimeFieldsApplied: null,
+      };
+    }
 
     const simulation = await simulateIngest(
       sampleResultsAsSimulationDocs,
@@ -266,7 +263,7 @@ export const schemaFieldsSimulationRoute = createServerRoute({
       simulationError: null,
       documentsWithRuntimeFieldsApplied: simulation.docs.map((doc) => ({
         values: doc.doc._source,
-        ignored_fields: (doc.doc.ignored_fields || []).map((field) => ({ field })),
+        ignored_fields: doc.doc.ignored_fields ?? [],
       })),
     };
   },
@@ -296,9 +293,9 @@ export const schemaFieldsConflictsRoute = createServerRoute({
     },
   },
   params: z.object({
-    path: z.object({ name: z.string() }),
+    path: z.object({ name: z.string().max(MAX_STREAM_NAME_LENGTH) }),
     body: z.object({
-      field_definitions: z.array(namedFieldDefinitionConfigSchema),
+      field_definitions: boundedFieldDefinitionsArray,
     }),
   }),
   handler: async ({ params, request, getScopedClients }): Promise<FieldsConflictsResponse> => {

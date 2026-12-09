@@ -10,8 +10,8 @@ import { i18n } from '@kbn/i18n';
 import { useQueryClient } from '@kbn/react-query';
 import { bulkUpdateEntities } from '@kbn/entity-store/public';
 import type { CriticalityLevelWithUnassigned } from '../../../../common/entity_analytics/asset_criticality/types';
-import type { EntityStoreRecord } from '../../../flyout/entity_details/shared/hooks/use_entity_from_store';
-import { applyEntityStoreSearchCachePatch } from '../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import type { EntityStoreRecord } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
+import { applyEntityStoreSearchCachePatch } from '../../../flyout_v2/shared/hooks/use_entity_from_store';
 import { useKibana } from '../../../common/lib/kibana';
 import type { Entity } from '../../../../common/api/entity_analytics';
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
@@ -24,7 +24,10 @@ const ASSET_CRITICALITY_UPDATE_ERROR = i18n.translate(
 );
 export const useUpdateAssetCriticality = (
   entityType: 'user' | 'host' | 'service',
-  { onSuccess }: { onSuccess: () => void }
+  {
+    onSuccess,
+    refetchEntityRecord,
+  }: { onSuccess: () => void; refetchEntityRecord?: () => void | Promise<unknown> }
 ) => {
   const { addError } = useAppToasts();
   const { http } = useKibana().services;
@@ -57,11 +60,12 @@ export const useUpdateAssetCriticality = (
           updatedRecord as EntityStoreRecord
         );
         onSuccess();
+        void refetchEntityRecord?.();
       } catch (error) {
         addError(error, { title: ASSET_CRITICALITY_UPDATE_ERROR });
       }
     },
-    [addError, http, queryClient, entityType, onSuccess]
+    [addError, http, queryClient, entityType, onSuccess, refetchEntityRecord]
   );
 
   const updateAssetCriticalityLevel = useCallback(

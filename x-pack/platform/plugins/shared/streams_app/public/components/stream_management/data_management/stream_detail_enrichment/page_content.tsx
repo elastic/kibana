@@ -6,11 +6,12 @@
  */
 
 import {
-  EuiSplitPanel,
-  EuiResizableContainer,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiButtonIcon,
+  EuiResizableContainer,
+  EuiSplitPanel,
+  EuiToolTip,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -18,7 +19,7 @@ import { toMountPoint } from '@kbn/react-kibana-mount';
 import type { Streams } from '@kbn/streams-schema';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
 import React, { useCallback, useEffect } from 'react';
-import { usePerformanceContext } from '@kbn/ebt-tools';
+import { usePerformanceContext } from '@kbn/ebt-tools/react';
 import { getStreamTypeFromDefinition } from '../../../../util/get_stream_type_from_definition';
 import { useKbnUrlStateStorageFromRouterContext } from '../../../../util/kbn_url_state_context';
 import { StreamsAppContextProvider } from '../../../streams_app_context_provider';
@@ -317,7 +318,7 @@ export function StreamDetailEnrichmentContentImpl() {
   };
 
   return (
-    <EuiSplitPanel.Outer grow hasShadow={false}>
+    <EuiSplitPanel.Outer grow hasShadow={false} hasBorder={false} borderRadius="none">
       <EuiSplitPanel.Inner
         paddingSize="none"
         css={css`
@@ -359,15 +360,17 @@ export function StreamDetailEnrichmentContentImpl() {
                           <RunSimulationButton />
                         </EuiFlexItem>
                       )}
-                      {evals && (
+                      {evals?.canAddToDataset && (
                         <EuiFlexItem grow={false}>
-                          <EuiButtonIcon
-                            aria-label={ADD_TO_DATASET_ARIA_LABEL}
-                            iconType="beaker"
-                            color="text"
-                            onClick={onAddToDataset}
-                            data-test-subj="streamsEnrichmentAddToDatasetButton"
-                          />
+                          <EuiToolTip content={ADD_TO_DATASET_ARIA_LABEL} disableScreenReaderOutput>
+                            <EuiButtonIcon
+                              aria-label={ADD_TO_DATASET_ARIA_LABEL}
+                              iconType="flask"
+                              color="text"
+                              onClick={onAddToDataset}
+                              data-test-subj="streamsEnrichmentAddToDatasetButton"
+                            />
+                          </EuiToolTip>
                         </EuiFlexItem>
                       )}
                     </EuiFlexGroup>

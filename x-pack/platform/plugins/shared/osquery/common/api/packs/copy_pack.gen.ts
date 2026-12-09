@@ -14,66 +14,91 @@
  *   version: 2023-10-31
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
+
+import {
+  PackName,
+  PackDescriptionOrUndefined,
+  ECSMappingArrayOrUndefined,
+  ScheduleTypeOrUndefined,
+  RRuleScheduleConfigOrUndefined,
+  QueryEnabled,
+  ResultType,
+  EnabledOrUndefined,
+  PolicyIdsOrUndefined,
+  PackIntervalOrUndefined,
+  MinOsqueryVersion,
+  PackPlatform,
+} from '../model/schema/common_attributes.gen';
 
 /**
  * The response for copying a pack.
  */
-export type CopyPacksResponse = z.infer<typeof CopyPacksResponse>;
-export const CopyPacksResponse = z.object({
-  /**
-   * The copied pack.
-   */
-  data: z
-    .object({
+export const CopyPacksResponse = lazySchema(() =>
+  z.object({
+    data: z.object({
       /**
        * The saved object ID of the copied pack.
        */
-      saved_object_id: z.string().optional(),
+      saved_object_id: z.string().describe('The saved object ID of the copied pack.'),
+      name: PackName,
+      description: PackDescriptionOrUndefined.optional(),
       /**
-       * The name of the copied pack.
+       * Pack queries in saved-object storage format (array). Note: the read endpoint returns object format.
        */
-      name: z.string().optional(),
+      queries: z
+        .array(
+          z.object({
+            id: z.string().optional(),
+            query: z.string().optional(),
+            interval: z.number().int().optional(),
+            platform: z.string().optional(),
+            version: z.string().optional(),
+            snapshot: z.boolean().optional(),
+            removed: z.boolean().optional(),
+            timeout: z.number().int().optional(),
+            ecs_mapping: ECSMappingArrayOrUndefined.optional(),
+            schedule_type: ScheduleTypeOrUndefined.optional(),
+            rrule_schedule: RRuleScheduleConfigOrUndefined.optional(),
+            enabled: QueryEnabled.optional(),
+            result_type: ResultType.optional(),
+          })
+        )
+        .optional()
+        .describe(
+          'Pack queries in saved-object storage format (array). Note: the read endpoint returns object format.'
+        ),
       /**
-       * The pack description.
+       * The pack version number.
        */
-      description: z.string().optional(),
+      version: z.number().int().optional().describe('The pack version number.'),
+      enabled: EnabledOrUndefined.optional(),
+      created_at: isoDateTime().optional(),
+      created_by: z.string().nullable().optional(),
+      created_by_profile_uid: z.string().optional(),
+      updated_at: isoDateTime().optional(),
+      updated_by: z.string().nullable().optional(),
+      updated_by_profile_uid: z.string().optional(),
+      policy_ids: PolicyIdsOrUndefined.optional(),
       /**
-       * The queries in the copied pack.
+       * Shard configuration as an array of key-value pairs.
        */
-      queries: z.object({}).optional(),
-      /**
-       * The pack version.
-       */
-      version: z.number().int().optional(),
-      /**
-       * Whether the pack is enabled. Always false for copies.
-       */
-      enabled: z.boolean().optional(),
-      /**
-       * The creation timestamp.
-       */
-      created_at: z.string().optional(),
-      /**
-       * The user who created the copy.
-       */
-      created_by: z.string().optional(),
-      /**
-       * The last update timestamp.
-       */
-      updated_at: z.string().optional(),
-      /**
-       * The user who last updated the pack.
-       */
-      updated_by: z.string().optional(),
-      /**
-       * A list of agent policy IDs associated with the pack. Always empty for copies.
-       */
-      policy_ids: z.array(z.string()).optional(),
-      /**
-       * Shard configuration for the pack.
-       */
-      shards: z.object({}).optional(),
-    })
-    .optional(),
-});
+      shards: z
+        .array(
+          z.object({
+            key: z.string().optional(),
+            value: z.number().optional(),
+          })
+        )
+        .optional()
+        .describe('Shard configuration as an array of key-value pairs.'),
+      schedule_type: ScheduleTypeOrUndefined.optional(),
+      interval: PackIntervalOrUndefined.optional(),
+      rrule_schedule: RRuleScheduleConfigOrUndefined.optional(),
+      min_osquery_version: MinOsqueryVersion.optional(),
+      result_type: ResultType.optional(),
+      platform: PackPlatform.optional(),
+    }),
+  })
+);
+export type CopyPacksResponse = z.infer<typeof CopyPacksResponse>;

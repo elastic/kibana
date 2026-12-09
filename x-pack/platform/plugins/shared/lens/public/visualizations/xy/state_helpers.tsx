@@ -37,6 +37,7 @@ import {
   isByReferenceAnnotationsLayer,
 } from './visualization_helpers';
 import {
+  ANNOTATION_DATAVIEW_NOT_FOUND,
   ANNOTATION_INVALID_FILTER_QUERY,
   ANNOTATION_MISSING_TIME_FIELD,
   ANNOTATION_MISSING_TOOLTIP_FIELD,
@@ -81,8 +82,8 @@ export function isPercentageSeries(seriesType: SeriesType) {
 }
 
 export const AREA_SERIES = ['area_stacked', 'area', 'area_percentage_stacked'];
-export const NON_BAR_SERIES = [...AREA_SERIES, 'line'];
-export const BAR_SERIES = [
+const NON_BAR_SERIES = [...AREA_SERIES, 'line'];
+const BAR_SERIES = [
   'bar',
   'bar_stacked',
   'bar_percentage_stacked',
@@ -112,17 +113,9 @@ export function isStackedChart(seriesType: SeriesType) {
   return seriesType.includes('stacked');
 }
 
-export const isAreaLayer = (layer: XYLayerConfig) => {
-  return isDataLayer(layer) && AREA_SERIES.includes(layer.seriesType);
-};
-
 export function isBarLayer(layer: XYLayerConfig) {
   return isDataLayer(layer) && BAR_SERIES.includes(layer.seriesType);
 }
-
-export const getUniqueSeriesTypes = (layers: XYLayerConfig[]) => {
-  return [...new Set(getDataLayers(layers).map(({ seriesType }) => seriesType))];
-};
 
 export function isHorizontalChart(layers: XYLayerConfig[]) {
   return getDataLayers(layers).every((l) => isHorizontalSeries(l.seriesType));
@@ -257,6 +250,23 @@ export function getAnnotationLayerErrors(
   const layerDataView = dataViews.indexPatterns[layer.indexPatternId];
 
   const invalidMessages: UserMessage[] = [];
+
+  // The annotation layer's data view can be missing (e.g. the referenced
+  // index-pattern saved object does not exist in the current space). Surface a
+  // clean error instead of dereferencing an undefined data view below.
+  if (!layerDataView) {
+    return [
+      createAnnotationErrorMessage(
+        ANNOTATION_DATAVIEW_NOT_FOUND,
+        i18n.translate('xpack.lens.xyChart.annotationError.dataViewNotFound', {
+          defaultMessage: 'Data view {dataView} not found',
+          values: { dataView: layer.indexPatternId },
+        }),
+        annotation.id,
+        annotation.label
+      ),
+    ];
+  }
 
   if (annotation.timeField == null || annotation.timeField === '') {
     invalidMessages.push(

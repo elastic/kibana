@@ -18,10 +18,11 @@ import { Settings, TooltipType, Heatmap, Tooltip } from '@elastic/charts';
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { EmptyPlaceholder } from '@kbn/charts-plugin/public';
 import { createDatatableUtilitiesMock } from '@kbn/data-plugin/common/mocks';
+import { ESQL_TABLE_TYPE } from '@kbn/data-plugin/common';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
 import type { Datatable } from '@kbn/expressions-plugin/public';
 import { mountWithIntl, shallowWithIntl } from '@kbn/test-jest-helpers';
-import { findTestSubject } from '@elastic/eui/lib/test';
+import { findTestSubject } from '@elastic/eui/es/test';
 import { act } from 'react-dom/test-utils';
 import type { HeatmapRenderProps, HeatmapArguments } from '../../common';
 import HeatmapComponent, {
@@ -29,6 +30,7 @@ import HeatmapComponent, {
   getDateFormatPattern,
 } from './heatmap_component';
 import { LegendSize } from '@kbn/chart-expressions-common';
+import { ChartTooltipFooterMessage } from '@kbn/visualizations-components';
 import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 
 const actWithTimeout = (action: Function, timer: number = 1) =>
@@ -470,6 +472,134 @@ describe('HeatmapComponent', function () {
     expect(component.find(Tooltip).prop('type')).toBe(TooltipType.None);
   });
 
+  describe('ES|QL computed column tooltip footer', () => {
+    const computedYData: Datatable = {
+      ...data,
+      meta: { type: ESQL_TABLE_TYPE },
+      columns: [
+        data.columns[0],
+        data.columns[1],
+        {
+          id: 'col-2-3',
+          name: 'Distance Range',
+          meta: {
+            type: 'string',
+            sourceParams: { sourceField: 'Distance Range', isSourceFieldFilterable: false },
+          },
+          isComputedColumn: true,
+        },
+      ],
+    };
+
+    const renderFooter = (items: TooltipValue[]) => {
+      const component = shallowWithIntl(
+        <HeatmapComponent {...wrapperProps} data={computedYData} />
+      );
+      const Footer = component.find(Tooltip).prop('footer');
+      if (typeof Footer !== 'function') {
+        throw new Error('Expected a tooltip footer component');
+      }
+      return shallowWithIntl(<Footer items={items} header={null} />);
+    };
+
+    it('shows the disclaimer on a cell tooltip when the y column is computed', () => {
+      const cellDatum = { x: 'a', y: '0-1000', value: 1, originalIndex: 0 };
+      const footer = renderFooter([
+        { label: 'Dest', datum: cellDatum } as TooltipValue,
+        { label: 'Distance Range', datum: cellDatum } as TooltipValue,
+        { label: 'Count', datum: cellDatum } as TooltipValue,
+      ]);
+      expect(footer.find(ChartTooltipFooterMessage).prop('message')).toContain('Distance Range');
+    });
+
+    it('hides the disclaimer on a y-axis label tooltip', () => {
+      const footer = renderFooter([{ label: '', datum: '0-1000' } as TooltipValue]);
+      expect(footer.find(ChartTooltipFooterMessage)).toHaveLength(0);
+    });
+
+    it('uses the default footer when the y column is not a computed field', () => {
+      const esqlData: Datatable = {
+        ...data,
+        meta: { type: ESQL_TABLE_TYPE },
+      };
+      const component = shallowWithIntl(<HeatmapComponent {...wrapperProps} data={esqlData} />);
+      expect(component.find(Tooltip).prop('footer')).toBe('default');
+    });
+  });
+
+  describe('missing numeric Y buckets', () => {
+    const row = (y: number | string, value: number) => ({
+      'col-0-1': value,
+      'col-1-2': 'a',
+      'col-2-3': y,
+    });
+    const table = (
+      rows: Datatable['rows'],
+      yMeta: Datatable['columns'][number]['meta'],
+      esql = false
+    ): Datatable => ({
+      type: 'datatable',
+      ...(esql ? { meta: { type: ESQL_TABLE_TYPE } } : {}),
+      rows,
+      columns: [
+        { id: 'col-0-1', name: 'Count', meta: { type: 'number' } },
+        { id: 'col-1-2', name: 'Dest', meta: { type: 'string' } },
+        { id: 'col-2-3', name: 'Bytes', meta: yMeta },
+      ],
+    });
+    const heatmap = (datatable: Datatable, ySortPredicate?: 'asc' | 'desc') =>
+      shallowWithIntl(
+        <HeatmapComponent
+          {...wrapperProps}
+          data={datatable}
+          args={{
+            ...wrapperProps.args,
+            gridConfig: { ...wrapperProps.args.gridConfig, ySortPredicate },
+          }}
+        />
+      ).find(Heatmap);
+
+    it('fills a missing ES|QL histogram step from the column interval', () => {
+      const chart = heatmap(
+        table([row(0, 1), row(2, 2)], { type: 'number', esMeta: { bucket: { interval: 1 } } }, true)
+      );
+      const chartData = chart.prop('data') as Datatable['rows'];
+
+      expect(chartData.map((entry) => entry['col-2-3'])).toEqual([0, 1, 2]);
+      expect(chartData[1]['col-0-1']).toBeNull();
+    });
+
+    it('leaves a DSL histogram gap for the agg empty-row toggle', () => {
+      const rows = [row(0, 1), row(2, 2)];
+      const chart = heatmap(
+        table(rows, {
+          type: 'number',
+          source: 'esaggs',
+          sourceParams: { type: 'histogram', params: { used_interval: 1 } },
+        })
+      );
+
+      expect(chart.prop('data')).toEqual(rows);
+    });
+
+    it('fills a 9-to-11 range gap and tells the chart to keep that row order', () => {
+      // Alphabetical descending would put "9..10" first and "10..11" last.
+      const chart = heatmap(
+        table(
+          [row('9..10', 1), row('11..12', 2)],
+          { type: 'number_range', esMeta: { bucket: { interval: 1 } } },
+          true
+        ),
+        'desc'
+      );
+      const chartData = chart.prop('data') as Datatable['rows'];
+
+      expect(chartData.map((entry) => entry['col-2-3'])).toEqual(['11..12', '10..11', '9..10']);
+      expect(chartData[1]['col-0-1']).toBeNull();
+      expect(chart.prop('ySortPredicate')).toBe('dataIndex');
+    });
+  });
+
   it('not renders the component if no value accessor is given', () => {
     const newProps = { ...wrapperProps, valueAccessor: undefined } as unknown as HeatmapRenderProps;
     const component = mountWithIntl(<HeatmapComponent {...newProps} />);
@@ -496,8 +626,8 @@ describe('HeatmapComponent', function () {
         {...wrapperProps}
         formatFactory={(format) =>
           format?.id === 'string'
-            ? ({ convert: (v: unknown) => String(v) } as unknown as FieldFormat)
-            : ({ convert: (v: unknown) => v } as unknown as FieldFormat)
+            ? ({ convertToText: (v: unknown) => String(v) } as unknown as FieldFormat)
+            : ({ convertToText: (v: unknown) => v } as unknown as FieldFormat)
         }
         data={{
           ...data,
@@ -679,95 +809,187 @@ describe('HeatmapComponent', function () {
   });
 
   describe('time-based heatmap with ES|QL data', () => {
-    it('renders time-based heatmap with ES|QL data and scaled date formatting', async () => {
-      const timeData: Datatable = {
-        type: 'datatable',
-        meta: { type: 'esql' },
-        columns: [
-          { id: 'timestamp', name: 'timestamp', meta: { type: 'date' } },
-          { id: 'category', name: 'category', meta: { type: 'string' } },
-          { id: 'value', name: 'value', meta: { type: 'number' } },
-        ],
-        rows: [
-          { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
-          { timestamp: '2024-01-01T00:01:00.000Z', category: 'A', value: 20 },
-          { timestamp: '2024-01-01T00:02:00.000Z', category: 'B', value: 15 },
-        ],
-      };
+    const timeArgs: HeatmapArguments = {
+      ...args,
+      xAccessor: 'timestamp',
+      yAccessor: 'category',
+      valueAccessor: 'value',
+      gridConfig: {
+        ...args.gridConfig,
+        xScaleType: 'time',
+      },
+    };
 
-      const timeArgs: HeatmapArguments = {
-        ...args,
-        xAccessor: 'timestamp',
-        yAccessor: 'category',
-        valueAccessor: 'value',
+    const buildTimeData = (
+      rows: Array<Record<string, string | number>>,
+      timestampMeta: Datatable['columns'][number]['meta'] = { type: 'date' }
+    ): Datatable => ({
+      type: 'datatable',
+      meta: { type: ESQL_TABLE_TYPE },
+      columns: [
+        { id: 'timestamp', name: 'timestamp', meta: timestampMeta },
+        { id: 'category', name: 'category', meta: { type: 'string' } },
+        { id: 'value', name: 'value', meta: { type: 'number' } },
+      ] satisfies Datatable['columns'],
+      rows,
+    });
+
+    const renderHeatmap = async (timeData: Datatable, heatmapArgs: HeatmapArguments = timeArgs) => {
+      const component = mountWithIntl(
+        <HeatmapComponent {...wrapperProps} data={timeData} args={heatmapArgs} />
+      );
+      await act(async () => {
+        await component.update();
+      });
+      return component.find(Heatmap);
+    };
+
+    const renderXScale = async (timeData: Datatable) => {
+      const heatmap = await renderHeatmap(timeData);
+      return heatmap.prop('xScale');
+    };
+
+    it('renders time-based heatmap with ES|QL data using the bucket interval', async () => {
+      const xScale = await renderXScale(
+        buildTimeData(
+          [
+            { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
+            { timestamp: '2024-01-01T00:01:00.000Z', category: 'A', value: 20 },
+            { timestamp: '2024-01-01T00:02:00.000Z', category: 'B', value: 15 },
+          ],
+          { type: 'date', esMeta: { bucket: { interval: 1, unit: 'minute' } } }
+        )
+      );
+
+      expect(xScale).toEqual({
+        type: 'time',
+        interval: { type: 'calendar', unit: 'm', value: 1 },
+      });
+    });
+
+    it('falls back to a fixed ms interval when parseEsInterval rejects the bucket interval', async () => {
+      // "2w" is a valid moment duration but parseEsInterval throws because calendar weeks
+      // only allow value = 1. The scale should still be time-based, using the parsed ms value.
+      const xScale = await renderXScale(
+        buildTimeData(
+          [
+            { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
+            { timestamp: '2024-01-15T00:00:00.000Z', category: 'A', value: 20 },
+          ],
+          { type: 'date', esMeta: { bucket: { interval: 2, unit: 'week' } } }
+        )
+      );
+
+      const twoWeeksMs = 2 * 7 * 24 * 60 * 60 * 1000;
+      expect(xScale).toEqual({
+        type: 'time',
+        interval: { type: 'fixed', unit: 'ms', value: twoWeeksMs },
+      });
+    });
+
+    it('computes the interval from row spacing when no bucket metadata is available', async () => {
+      // Without esMeta.bucket there is no dateHistogramMeta.interval, so both parseEsInterval and
+      // parseInterval short-circuit and the scale must be inferred from computeMinIntervalFromData.
+      const fiveMinutesMs = 5 * 60 * 1000;
+      const xScale = await renderXScale(
+        buildTimeData([
+          { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
+          { timestamp: '2024-01-01T00:05:00.000Z', category: 'A', value: 20 },
+          { timestamp: '2024-01-01T00:10:00.000Z', category: 'B', value: 15 },
+        ])
+      );
+
+      expect(xScale).toEqual({
+        type: 'time',
+        interval: { type: 'fixed', unit: 'ms', value: fiveMinutesMs },
+      });
+    });
+
+    it('falls back to a linear scale when no interval can be computed', async () => {
+      // >1 row (to bypass the ordinal early return) but all identical timestamps means the Set of
+      // unique values has size 1, so computeMinIntervalFromData returns undefined too.
+      const xScale = await renderXScale(
+        buildTimeData([
+          { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
+          { timestamp: '2024-01-01T00:00:00.000Z', category: 'B', value: 20 },
+        ])
+      );
+
+      expect(xScale).toEqual({ type: 'linear' });
+    });
+
+    it('falls back to an ordinal scale for a single row even when a time scale is requested', async () => {
+      // computeXScale short-circuits to Ordinal for chartData.length <= 1 before any time logic.
+      const xScale = await renderXScale(
+        buildTimeData([{ timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 }], {
+          type: 'date',
+          esMeta: { bucket: { interval: 1, unit: 'minute' } },
+        })
+      );
+
+      expect(xScale).toEqual({ type: 'ordinal' });
+    });
+
+    it('forces a Time scale for an ES|QL date x-axis even when xScaleType is not "time"', async () => {
+      // Regression coverage for the reload case: after reload gridConfig.xScaleType is no longer
+      // 'time' (here 'ordinal'), but an ES|QL date x-column is inherently chronological, so the
+      // component must still force a Time scale and drop the configured xSortPredicate.
+      const ordinalArgs: HeatmapArguments = {
+        ...timeArgs,
         gridConfig: {
-          ...args.gridConfig,
-          xScaleType: 'time',
+          ...timeArgs.gridConfig,
+          xScaleType: 'ordinal',
+          xSortPredicate: 'asc',
         },
       };
 
-      const mockUISettings = {
-        get: jest.fn((key: string) => {
-          if (key === 'dateFormat:scaled') {
-            return [
-              ['', 'HH:mm:ss.SSS'],
-              ['PT1S', 'HH:mm:ss'],
-              ['PT1M', 'HH:mm'],
-              ['PT1H', 'YYYY-MM-DD HH:mm'],
-            ];
-          }
-          return 'YYYY-MM-DD';
-        }),
-      } as any;
+      const fiveMinutesMs = 5 * 60 * 1000;
+      const heatmap = await renderHeatmap(
+        buildTimeData([
+          { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
+          { timestamp: '2024-01-01T00:05:00.000Z', category: 'A', value: 20 },
+          { timestamp: '2024-01-01T00:10:00.000Z', category: 'B', value: 15 },
+        ]),
+        ordinalArgs
+      );
 
-      const newProps = {
-        ...wrapperProps,
-        data: timeData,
-        args: timeArgs,
-        uiSettings: mockUISettings,
-      };
+      expect(heatmap.prop('xScale')).toEqual({
+        type: 'time',
+        interval: { type: 'fixed', unit: 'ms', value: fiveMinutesMs },
+      });
+      expect(heatmap.prop('xSortPredicate')).toBeUndefined();
+    });
 
-      const component = mountWithIntl(<HeatmapComponent {...newProps} />);
+    it('brushes a time range filter even when no bucket metadata is available', async () => {
+      const onSelectRange = jest.fn();
+      const onClickValue = jest.fn();
+      const component = mountWithIntl(
+        <HeatmapComponent
+          {...wrapperProps}
+          data={buildTimeData([
+            { timestamp: '2024-01-01T00:00:00.000Z', category: 'A', value: 10 },
+            { timestamp: '2024-01-01T00:05:00.000Z', category: 'A', value: 20 },
+            { timestamp: '2024-01-01T00:10:00.000Z', category: 'B', value: 15 },
+          ])}
+          args={timeArgs}
+          onSelectRange={onSelectRange}
+          onClickValue={onClickValue}
+        />
+      );
       await act(async () => {
         await component.update();
       });
 
-      // Verify that Heatmap component is rendered with time scale
-      const heatmapComponent = component.find(Heatmap);
-      expect(heatmapComponent.exists()).toBe(true);
-      expect(heatmapComponent.prop('xScale')).toEqual(
-        expect.objectContaining({
-          type: 'time',
-        })
-      );
-    });
-  });
+      const onBrushEnd = component.find(Settings).first().prop('onBrushEnd') as (e: {
+        x: number[];
+        y: unknown[];
+      }) => void;
+      const range = [1704067200000, 1704067800000];
+      onBrushEnd({ x: range, y: [] });
 
-  describe('computeMinIntervalFromData', () => {
-    it('computes minimum interval from timestamp data', () => {
-      const timestampData = [
-        { x: 1000, y: 'a', value: 1 },
-        { x: 2000, y: 'a', value: 2 },
-        { x: 3500, y: 'b', value: 3 },
-      ];
-      expect(computeMinIntervalFromData(timestampData, 'x')).toBe(1000);
-    });
-
-    it('returns undefined for insufficient data', () => {
-      const singleRow = [{ x: 1000, y: 'a', value: 1 }];
-      expect(computeMinIntervalFromData(singleRow, 'x')).toBeUndefined();
-    });
-
-    it('returns undefined for empty data', () => {
-      expect(computeMinIntervalFromData([], 'x')).toBeUndefined();
-    });
-
-    it('returns undefined when xAccessor is not provided', () => {
-      const timestampData = [
-        { x: 1000, y: 'a', value: 1 },
-        { x: 2000, y: 'a', value: 2 },
-      ];
-      expect(computeMinIntervalFromData(timestampData, undefined)).toBeUndefined();
+      expect(onSelectRange).toHaveBeenCalledTimes(1);
+      expect(onClickValue).not.toHaveBeenCalled();
+      expect(onSelectRange.mock.calls[0][0]).toEqual(expect.objectContaining({ range }));
     });
   });
 
@@ -816,6 +1038,34 @@ describe('HeatmapComponent', function () {
       } as any;
 
       expect(getDateFormatPattern(1000, mockUISettings)).toBe('YYYY-MM-DD');
+    });
+  });
+
+  describe('computeMinIntervalFromData', () => {
+    it('computes minimum interval from timestamp data', () => {
+      const timestampData = [
+        { x: 1000, y: 'a', value: 1 },
+        { x: 2000, y: 'a', value: 2 },
+        { x: 3500, y: 'b', value: 3 },
+      ];
+      expect(computeMinIntervalFromData(timestampData, 'x')).toBe(1000);
+    });
+
+    it('returns undefined for insufficient data', () => {
+      const singleRow = [{ x: 1000, y: 'a', value: 1 }];
+      expect(computeMinIntervalFromData(singleRow, 'x')).toBeUndefined();
+    });
+
+    it('returns undefined for empty data', () => {
+      expect(computeMinIntervalFromData([], 'x')).toBeUndefined();
+    });
+
+    it('returns undefined when xAccessor is not provided', () => {
+      const timestampData = [
+        { x: 1000, y: 'a', value: 1 },
+        { x: 2000, y: 'a', value: 2 },
+      ];
+      expect(computeMinIntervalFromData(timestampData, undefined)).toBeUndefined();
     });
   });
 });

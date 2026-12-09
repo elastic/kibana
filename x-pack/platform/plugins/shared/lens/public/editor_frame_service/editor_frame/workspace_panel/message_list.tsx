@@ -52,24 +52,25 @@ export const MessageList = ({
           },
         })
       : errorCount > 0
-      ? i18n.translate('xpack.lens.messagesButton.label.errors', {
-          defaultMessage: '{errorCount} {errorCount, plural, one {error} other {errors}}',
-          values: {
-            errorCount,
-          },
-        })
-      : i18n.translate('xpack.lens.messagesButton.label.warnings', {
-          defaultMessage: '{warningCount} {warningCount, plural, one {warning} other {warnings}}',
-          values: {
-            warningCount,
-          },
-        });
+        ? i18n.translate('xpack.lens.messagesButton.label.errors', {
+            defaultMessage: '{errorCount} {errorCount, plural, one {error} other {errors}}',
+            values: {
+              errorCount,
+            },
+          })
+        : i18n.translate('xpack.lens.messagesButton.label.warnings', {
+            defaultMessage: '{warningCount} {warningCount, plural, one {warning} other {warnings}}',
+            values: {
+              warningCount,
+            },
+          });
 
   const onButtonClick = () => setIsPopoverOpen((isOpen) => !isOpen);
   const closePopover = () => setIsPopoverOpen(false);
 
   return (
     <EuiPopover
+      aria-label={buttonLabel}
       panelPaddingSize="none"
       button={
         <EuiToolTip content={buttonLabel}>
@@ -83,7 +84,7 @@ export const MessageList = ({
           >
             {errorCount > 0 && (
               <>
-                <EuiIcon type="error" />
+                <EuiIcon type="error" aria-hidden={true} />
                 {errorCount}
               </>
             )}
@@ -91,6 +92,7 @@ export const MessageList = ({
               <>
                 <EuiIcon
                   type="warning"
+                  aria-hidden={true}
                   css={css`
                     margin-left: 4px;
                   `}
@@ -122,9 +124,9 @@ export const MessageList = ({
                 {!hidePopoverIcon && (
                   <EuiFlexItem grow={false}>
                     {message.severity === 'error' ? (
-                      <EuiIcon type="error" color="danger" />
+                      <EuiIcon type="error" color="danger" aria-hidden={true} />
                     ) : (
-                      <EuiIcon type="warning" color="warning" />
+                      <EuiIcon type="warning" color="warning" aria-hidden={true} />
                     )}
                   </EuiFlexItem>
                 )}

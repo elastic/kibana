@@ -9,19 +9,17 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { StreamOverview } from '.';
-import {
-  createMockWiredStreamDefinition,
-  createMockQueryStreamDefinition,
-} from '../stream_management/data_management/shared/mocks';
+import { createMockWiredStreamDefinition } from '../stream_management/data_management/shared/mocks';
 
 const mockUseStreamDetail = jest.fn();
+const mockUseStreamsPrivileges = jest.fn();
 
 jest.mock('../../hooks/use_stream_detail', () => ({
   useStreamDetail: () => mockUseStreamDetail(),
 }));
 
-jest.mock('./overview_time_filter', () => ({
-  OverviewTimeFilter: () => <div data-test-subj="mockOverviewTimeFilter">Time filter</div>,
+jest.mock('../../hooks/use_streams_privileges', () => ({
+  useStreamsPrivileges: () => mockUseStreamsPrivileges(),
 }));
 
 jest.mock('./data_quality_card', () => ({
@@ -36,11 +34,21 @@ jest.mock('./ingest_rate_chart', () => ({
   IngestRateChart: () => <div data-test-subj="mockIngestRateChart">Ingest chart</div>,
 }));
 
+jest.mock('./import_export_panel', () => ({
+  ImportExportPanel: () => <div data-test-subj="mockImportExportPanel">Import & export</div>,
+}));
+
 const renderWithI18n = (ui: React.ReactElement) => render(<I18nProvider>{ui}</I18nProvider>);
 
 describe('StreamOverview', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseStreamsPrivileges.mockReturnValue({
+      features: {
+        contentPacks: { enabled: false },
+      },
+      isLoading: false,
+    });
   });
 
   it('renders about panel in sidebar', () => {
@@ -51,7 +59,6 @@ describe('StreamOverview', () => {
     renderWithI18n(<StreamOverview />);
 
     expect(screen.getByText('About this stream')).toBeInTheDocument();
-    expect(screen.getByTestId('mockOverviewTimeFilter')).toBeInTheDocument();
   });
 
   it('renders chart and dataset quality card only for ingest stream', () => {
@@ -65,24 +72,27 @@ describe('StreamOverview', () => {
     expect(screen.getByText('Dataset quality')).toBeInTheDocument();
   });
 
-  it('renders IngestRateChart for all stream types', () => {
+  it('renders import and export panel when content packs are enabled', () => {
+    mockUseStreamsPrivileges.mockReturnValue({
+      features: { contentPacks: { enabled: true } },
+    });
     mockUseStreamDetail.mockReturnValue({
-      definition: createMockQueryStreamDefinition(),
+      definition: createMockWiredStreamDefinition(),
+      refresh: jest.fn(),
     });
 
     renderWithI18n(<StreamOverview />);
 
-    expect(screen.getByTestId('mockIngestRateChart')).toBeInTheDocument();
+    expect(screen.getByText('Import & export')).toBeInTheDocument();
   });
 
-  it('does not render dataset quality card for query stream', () => {
+  it('renders IngestRateChart', () => {
     mockUseStreamDetail.mockReturnValue({
-      definition: createMockQueryStreamDefinition(),
+      definition: createMockWiredStreamDefinition(),
     });
 
     renderWithI18n(<StreamOverview />);
 
-    expect(screen.queryByText('Dataset quality')).not.toBeInTheDocument();
     expect(screen.getByTestId('mockIngestRateChart')).toBeInTheDocument();
   });
 });

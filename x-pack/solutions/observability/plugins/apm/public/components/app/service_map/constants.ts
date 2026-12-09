@@ -27,6 +27,15 @@ export const GRAPH_MARGIN = 50;
 /** Padding around the graph when fitting the view (as a ratio) */
 export const FIT_VIEW_PADDING = 0.2;
 
+/** Minimum zoom level the user can pan/zoom to (also the floor fitView clamps to) */
+export const MIN_ZOOM = 0.2;
+
+/** Maximum zoom level the user can pan/zoom to */
+export const MAX_ZOOM = 3;
+
+/** Highest zoom when the view moves to a group that was just opened, so a small group is not blown up */
+export const OPENED_GROUP_MAX_ZOOM = 1;
+
 /** Duration of the fit view animation in milliseconds */
 export const FIT_VIEW_DURATION = 200;
 
@@ -45,14 +54,14 @@ export const DEFAULT_STROKE_WIDTH = 1;
 /** Width of the highlighted stroke */
 export const HIGHLIGHTED_STROKE_WIDTH = 2;
 
+/** Opacity of the calls between the services of an open group, until one of them is hovered or selected */
+export const FAINT_EDGE_OPACITY = 0.25;
+
 /** Default node size in pixels when measured dimensions are not available */
 export const DEFAULT_NODE_SIZE = 56;
 
 /** Off-screen position for hidden elements (ensures they don't flash on screen) */
 export const OFFSCREEN_POSITION = -10000;
-
-/** Divisor for calculating popover offset from edge midpoint */
-export const EDGE_OFFSET_DIVISOR = 4;
 
 /** Duration of the center animation in milliseconds */
 export const CENTER_ANIMATION_DURATION_MS = 200;
@@ -79,8 +88,10 @@ export const MOCK_EUI_THEME = {
     mediumShade: '#98A2B3',
     primaryText: '#0077CC',
     textPrimary: '#1a1c21',
+    textSubdued: '#69707D',
     emptyShade: '#fff',
     backgroundBasePlain: '#fff',
+    backgroundBaseHighlighted: '#F6F9FC',
     textParagraph: '#343741',
     text: '#343741',
     lightShade: '#D3DAE6',
@@ -102,6 +113,7 @@ export const MOCK_EUI_THEME = {
 export const MOCK_EUI_THEME_FOR_USE_THEME = {
   colors: MOCK_EUI_THEME.colors,
   size: {
+    base: '16px',
     xxs: '2px',
     xs: '4px',
     s: '8px',

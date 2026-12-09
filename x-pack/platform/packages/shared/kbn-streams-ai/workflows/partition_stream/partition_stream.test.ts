@@ -39,7 +39,6 @@ describe('partitionStream', () => {
   } as unknown as ElasticsearchClient;
   const mockInferenceClient = {} as BoundInferenceClient;
   const mockSignal = new AbortController().signal;
-  const mockGetFeatures = jest.fn().mockResolvedValue([]);
 
   const createMockDefinition = (
     routing: Streams.WiredStream.Definition['ingest']['wired']['routing'] = []
@@ -67,7 +66,6 @@ describe('partitionStream', () => {
     start: 1000,
     end: 2000,
     signal: mockSignal,
-    getFeatures: mockGetFeatures,
   };
 
   const createMockAnalysis = () => ({
@@ -674,93 +672,6 @@ describe('partitionStream', () => {
 
       expect(result.partitions).toHaveLength(1);
       expect(result.partitions[0].name).toBe('logs.test.valid-name');
-    });
-
-    it('should format refinementHistory as a numbered list in prompt input', async () => {
-      const definition = createMockDefinition();
-
-      mockClusterLogs.mockResolvedValueOnce([
-        {
-          name: 'Uncategorized logs',
-          condition: { always: {} },
-          clustering: {
-            sampled: 100,
-            noise: [],
-            clusters: [{ count: 50, analysis: createMockAnalysis() }],
-          },
-        },
-      ]);
-
-      mockExecuteAsReasoningAgent.mockResolvedValueOnce({
-        content: '',
-        toolCalls: [
-          {
-            toolCallId: 'call-1',
-            function: {
-              name: 'partition_logs',
-              arguments: { index: 'logs.test', partitions: [] },
-            },
-          },
-        ],
-      } as unknown as Awaited<ReturnType<typeof executeAsReasoningAgent>>);
-
-      await partitionStream({
-        ...defaultParams,
-        definition,
-        refinementHistory: ['Partition by service name', 'Also add host.name'],
-      });
-
-      const callInput = (
-        mockExecuteAsReasoningAgent.mock.calls[0][0] as Parameters<
-          typeof executeAsReasoningAgent
-        >[0]
-      ).input;
-      expect(callInput).toHaveProperty(
-        'refinement_history',
-        '1. "Partition by service name"\n2. "Also add host.name"'
-      );
-    });
-
-    it('should not include refinement_history in input when array is empty', async () => {
-      const definition = createMockDefinition();
-
-      mockClusterLogs.mockResolvedValueOnce([
-        {
-          name: 'Uncategorized logs',
-          condition: { always: {} },
-          clustering: {
-            sampled: 100,
-            noise: [],
-            clusters: [{ count: 50, analysis: createMockAnalysis() }],
-          },
-        },
-      ]);
-
-      mockExecuteAsReasoningAgent.mockResolvedValueOnce({
-        content: '',
-        toolCalls: [
-          {
-            toolCallId: 'call-1',
-            function: {
-              name: 'partition_logs',
-              arguments: { index: 'logs.test', partitions: [] },
-            },
-          },
-        ],
-      } as unknown as Awaited<ReturnType<typeof executeAsReasoningAgent>>);
-
-      await partitionStream({
-        ...defaultParams,
-        definition,
-        refinementHistory: [],
-      });
-
-      const callInput = (
-        mockExecuteAsReasoningAgent.mock.calls[0][0] as Parameters<
-          typeof executeAsReasoningAgent
-        >[0]
-      ).input;
-      expect(callInput).not.toHaveProperty('refinement_history');
     });
 
     it('should pass excludeConditions to partition_logs tool callback', async () => {

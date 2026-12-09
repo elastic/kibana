@@ -6,18 +6,18 @@
  */
 
 import React, { useEffect } from 'react';
-import { Provider } from 'react-redux';
+import { Provider } from 'react-redux-v7';
 import { EuiEmptyPrompt } from '@elastic/eui';
-import type { EmbeddableFactory } from '@kbn/embeddable-plugin/public';
+import type { EmbeddablePublicDefinition } from '@kbn/embeddable-plugin/public';
 import {
   areTriggersDisabled,
   initializeTimeRangeManager,
   initializeTitleManager,
-  timeRangeComparators,
-  titleComparators,
-  useBatchedPublishingSubjects,
   apiPublishesSettings,
-  initializeUnsavedChanges,
+  initializeStateApi,
+  getViewModeSubject,
+  useStateFromPublishingSubject,
+  type ViewMode,
 } from '@kbn/presentation-publishing';
 import { BehaviorSubject, merge } from 'rxjs';
 import {
@@ -28,7 +28,7 @@ import {
 import { MAP_SAVED_OBJECT_TYPE } from '../../common/constants';
 import type { MapApi } from './types';
 import { SavedMap } from '../routes/map_page';
-import { initializeReduxSync, reduxSyncComparators } from './initialize_redux_sync';
+import { initializeReduxSync } from './initialize_redux_sync';
 import {
   getByReferenceState,
   getByValueState,
@@ -38,11 +38,11 @@ import { getSpacesApi } from '../kibana_services';
 import { initializeActionHandlers } from './initialize_action_handlers';
 import { MapContainer } from '../connected_components/map_container';
 import { waitUntilTimeLayersLoad$ } from '../routes/map_page/map_app/wait_until_time_layers_load';
-import {
-  crossPanelActionsComparators,
-  initializeCrossPanelActions,
-} from './initialize_cross_panel_actions';
+import { initializeCrossPanelActions } from './initialize_cross_panel_actions';
+import { getComparators } from '../../common/embeddable/get_comparators';
+import { cancelAllInFlightRequests } from '../actions';
 import { initializeDataViews } from './initialize_data_views';
+import { initializeEsql } from './initialize_esql';
 import { initializeFetch } from './initialize_fetch';
 import { initializeEditApi } from './initialize_edit_api';
 import { isMapRendererApi } from './map_renderer/types';
@@ -53,8 +53,9 @@ export function getControlledBy(id: string) {
   return `mapEmbeddablePanel${id}`;
 }
 
-export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi> = {
+export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState, MapApi> = {
   type: MAP_SAVED_OBJECT_TYPE,
+  getComparators,
   buildEmbeddable: async ({
     initializeDrilldownsManager,
     initialState,
@@ -70,12 +71,14 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
     // eslint-disable-next-line prefer-const
     let api: MapApi | undefined;
     const getApi = () => api;
-    const sharingSavedObjectProps = savedMap.getSharingSavedObjectProps();
+    const resolve = savedMap.getResolve();
+    const sourceId = savedMap.getSavedObjectId();
     const spaces = getSpacesApi();
     const controlledBy = getControlledBy(uuid);
     const titleManager = initializeTitleManager(state);
     const timeRangeManager = initializeTimeRangeManager(state);
-    const drilldownsManager = await initializeDrilldownsManager(uuid, initialState);
+    const drilldownsManager = initializeDrilldownsManager(uuid, initialState);
+    const viewMode$ = getViewModeSubject(parentApi) ?? new BehaviorSubject<ViewMode>('view');
 
     const defaultTitle$ = new BehaviorSubject<string | undefined>(savedMap.getAttributes().title);
     const defaultDescription$ = new BehaviorSubject<string | undefined>(
@@ -97,6 +100,7 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
       uuid,
     });
     const projectRoutingManager = await initializeProjectRoutingManager(savedMap);
+    const esqlManager = initializeEsql(savedMap.getStore());
 
     function getLatestState() {
       return {
@@ -117,15 +121,13 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
       return getByValueState(getLatestState(), savedMap.getAttributes());
     }
 
-    function serializeState() {
-      const savedObjectId = savedMap.getSavedObjectId();
-      return savedObjectId ? serializeByReference(savedObjectId) : serializeByValue();
-    }
-
-    const unsavedChangesApi = initializeUnsavedChanges<MapEmbeddableState>({
+    const stateApi = initializeStateApi<MapEmbeddableState>({
       uuid,
       parentApi,
-      serializeState,
+      serializeState: () => {
+        const savedObjectId = savedMap.getSavedObjectId();
+        return savedObjectId ? serializeByReference(savedObjectId) : serializeByValue();
+      },
       anyStateChange$: merge(
         drilldownsManager.anyStateChange$,
         crossPanelActions.anyStateChange$,
@@ -135,31 +137,27 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
       ),
       getComparators: () => {
         return {
-          ...crossPanelActionsComparators,
-          ...drilldownsManager.comparators,
-          ...reduxSyncComparators,
-          ...titleComparators,
-          ...timeRangeComparators,
-          attributes: savedMap.getSavedObjectId() !== undefined ? 'skip' : 'deepEquality',
-          mapSettings: 'deepEquality',
-          savedObjectId: 'skip',
+          ...getComparators(initialState),
+          ...(viewMode$.getValue() === 'non-interactive' && { mapCenter: 'skip' }),
         };
       },
-      onReset: async (lastSaved) => {
-        drilldownsManager.reinitializeState(lastSaved ?? {});
-        timeRangeManager.reinitializeState(lastSaved);
-        titleManager.reinitializeState(lastSaved);
+      applySerializedState: async (nextState) => {
+        drilldownsManager.reinitializeState(nextState);
+        timeRangeManager.reinitializeState(nextState);
+        titleManager.reinitializeState(nextState);
 
-        if (lastSaved) {
-          await savedMap.reset(lastSaved);
-        }
+        savedMap.reset(nextState);
+        reduxSync.internalApi.syncWithStore();
       },
     });
 
     api = finalizeApi({
+      cancelRequests: () => {
+        savedMap.getStore().dispatch<any>(cancelAllInFlightRequests());
+      },
       defaultTitle$,
       defaultDescription$,
-      ...unsavedChangesApi,
+      ...stateApi,
       ...timeRangeManager.api,
       ...drilldownsManager.api,
       ...titleManager.api,
@@ -182,8 +180,8 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
         serializeByValue
       ),
       ...initializeDataViews(savedMap.getStore()),
+      ...esqlManager.api,
       ...projectRoutingManager.api,
-      serializeState,
       supportedTriggers: () => {
         return [ON_OPEN_PANEL_MENU, ON_APPLY_FILTER, ON_CLICK_VALUE];
       },
@@ -200,26 +198,20 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
     return {
       api,
       Component: () => {
-        const [defaultTitle, title, defaultDescription, description] = useBatchedPublishingSubjects(
-          defaultTitle$,
-          titleManager.api.title$,
-          defaultDescription$,
-          titleManager.api.description$
-        );
+        const viewMode = useStateFromPublishingSubject(viewMode$);
 
         useEffect(() => {
           return () => {
             crossPanelActions.cleanup();
             drilldownsManager.cleanup();
+            esqlManager.cleanup();
             reduxSync.cleanup();
             unsubscribeFromFetch();
             projectRoutingManager.cleanup();
           };
         }, []);
 
-        return sharingSavedObjectProps &&
-          spaces &&
-          sharingSavedObjectProps?.outcome === 'conflict' ? (
+        return resolve && spaces && resolve.outcome === 'conflict' ? (
           <div className="mapEmbeddedError">
             <EuiEmptyPrompt
               iconType="warning"
@@ -227,7 +219,7 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
               data-test-subj="embeddable-maps-failure"
               body={spaces.ui.components.getEmbeddableLegacyUrlConflict({
                 targetType: MAP_SAVED_OBJECT_TYPE,
-                sourceId: sharingSavedObjectProps.sourceId!,
+                sourceId: sourceId!,
               })}
             />
           </div>
@@ -250,14 +242,8 @@ export const mapEmbeddableFactory: EmbeddableFactory<MapEmbeddableState, MapApi>
                   ? parentApi.getTooltipRenderer()
                   : undefined
               }
-              title={title ?? defaultTitle}
-              description={description ?? defaultDescription}
               waitUntilTimeLayersLoad$={waitUntilTimeLayersLoad$(savedMap.getStore())}
-              isSharable={
-                isMapRendererApi(parentApi) && typeof parentApi.isSharable === 'boolean'
-                  ? parentApi.isSharable
-                  : true
-              }
+              isInteractive={viewMode !== 'non-interactive'}
             />
           </Provider>
         );

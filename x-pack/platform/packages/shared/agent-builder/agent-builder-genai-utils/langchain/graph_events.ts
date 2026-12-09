@@ -10,13 +10,18 @@ import type {
   MessageChunkEvent,
   MessageCompleteEvent,
   ReasoningEvent,
+  ModelReasoningChunkEvent,
+  ModelReasoningEvent,
   ThinkingCompleteEvent,
   ToolCallEvent,
   PromptRequestEvent,
   BrowserToolCallEvent,
   ToolResultEvent,
+  BackgroundAgentCompleteEvent,
+  SubagentRosterUpdatedEvent,
 } from '@kbn/agent-builder-common/chat/events';
-import { ChatEventType } from '@kbn/agent-builder-common';
+import { ChatEventType, type ToolOrigin, type ToolType } from '@kbn/agent-builder-common';
+import type { BackgroundExecutionState, SubagentRosterEntry } from '@kbn/agent-builder-common/chat';
 import type { ToolResult } from '@kbn/agent-builder-common/tools/tool_result';
 import type { PromptRequestSource, PromptRequest } from '@kbn/agent-builder-common/agents/prompts';
 
@@ -49,6 +54,9 @@ export const createToolCallEvent = (data: {
   toolId: string;
   params: Record<string, unknown>;
   toolCallGroupId?: string;
+  toolOrigin?: ToolOrigin;
+  toolType?: ToolType;
+  intent?: string;
 }): ToolCallEvent => {
   return {
     type: ChatEventType.toolCall,
@@ -57,6 +65,9 @@ export const createToolCallEvent = (data: {
       tool_id: data.toolId,
       params: data.params,
       tool_call_group_id: data.toolCallGroupId,
+      tool_origin: data.toolOrigin,
+      tool_type: data.toolType,
+      ...(data.intent ? { intent: data.intent } : {}),
     },
   };
 };
@@ -128,7 +139,7 @@ export const createMessageEvent = (
     type: ChatEventType.messageComplete,
     data: {
       message_id: messageId,
-      message_content: typeof content === 'string' ? content : '',
+      message_content: typeof content === 'string' ? content : JSON.stringify(content),
       ...(typeof content === 'object' ? { structured_output: content } : {}),
     },
   };
@@ -153,11 +164,56 @@ export const createReasoningEvent = (
   };
 };
 
+export const createModelReasoningChunkEvent = (
+  chunk: string,
+  { messageId = 'unknown' }: { messageId?: string } = {}
+): ModelReasoningChunkEvent => {
+  return {
+    type: ChatEventType.modelReasoningChunk,
+    data: {
+      message_id: messageId,
+      text_chunk: chunk,
+    },
+  };
+};
+
+export const createModelReasoningEvent = (
+  reasoning: string,
+  { messageId = 'unknown', toolCallGroupId }: { messageId?: string; toolCallGroupId?: string } = {}
+): ModelReasoningEvent => {
+  return {
+    type: ChatEventType.modelReasoning,
+    data: {
+      message_id: messageId,
+      reasoning,
+      tool_call_group_id: toolCallGroupId,
+    },
+  };
+};
+
 export const createThinkingCompleteEvent = (timeToFirstToken: number): ThinkingCompleteEvent => {
   return {
     type: ChatEventType.thinkingComplete,
     data: {
       time_to_first_token: timeToFirstToken,
     },
+  };
+};
+
+export const createBackgroundAgentCompleteEvent = (
+  execution: BackgroundExecutionState
+): BackgroundAgentCompleteEvent => {
+  return {
+    type: ChatEventType.backgroundAgentComplete,
+    data: { execution },
+  };
+};
+
+export const createSubagentRosterUpdatedEvent = (
+  roster: SubagentRosterEntry[]
+): SubagentRosterUpdatedEvent => {
+  return {
+    type: ChatEventType.subagentRosterUpdated,
+    data: { roster },
   };
 };

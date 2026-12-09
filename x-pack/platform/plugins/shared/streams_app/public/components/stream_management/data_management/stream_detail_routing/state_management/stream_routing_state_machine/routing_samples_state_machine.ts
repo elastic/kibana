@@ -9,7 +9,6 @@ import type { ActorRefFrom, MachineImplementationsFrom, SnapshotFrom } from 'xst
 import { setup, assign, fromObservable, fromEventObservable } from 'xstate';
 import { Observable, filter, map, switchMap, timeout, catchError, throwError, of, tap } from 'rxjs';
 import { isRunningResponse } from '@kbn/data-plugin/common';
-import { Streams } from '@kbn/streams-schema';
 import type { SampleDocument } from '@kbn/streams-schema';
 import { isEmpty, isNumber } from 'lodash';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
@@ -21,6 +20,7 @@ import type { Condition } from '@kbn/streamlang';
 import { conditionToQueryDsl, getConditionFields } from '@kbn/streamlang';
 import { processCondition } from '../../utils';
 import type { StreamsTelemetryClient } from '../../../../../../telemetry/client';
+import type { PartitionableDefinition } from './types';
 
 export interface RoutingSamplesMachineDeps {
   data: DataPublicPluginStart;
@@ -35,13 +35,13 @@ export type DocumentMatchFilterOptions = 'matched' | 'unmatched';
 
 export interface RoutingSamplesInput {
   condition?: Condition;
-  definition: Streams.ingest.all.GetResponse;
+  definition: PartitionableDefinition;
   documentMatchFilter: DocumentMatchFilterOptions;
 }
 
 export interface RoutingSamplesContext {
   condition?: Condition;
-  definition: Streams.ingest.all.GetResponse;
+  definition: PartitionableDefinition;
   documents: SampleDocument[];
   documentsError?: Error;
   approximateMatchRatio?: number | null;
@@ -365,9 +365,7 @@ function collectDocuments({
             if (telemetryClient) {
               registerFetchLatency = telemetryClient.startTrackingPartitioningSamplesFetchLatency({
                 stream_name: input.definition.stream.name,
-                stream_type: Streams.WiredStream.Definition.is(input.definition.stream)
-                  ? 'wired'
-                  : 'classic',
+                stream_type: 'wired',
               });
             }
           },
@@ -487,20 +485,14 @@ const getAbsoluteTimestamps = (data: DataPublicPluginStart) => {
  * ingest in the painless condition checks.
  */
 function getRuntimeMappings(
-  definition: Streams.ingest.all.GetResponse,
+  definition: PartitionableDefinition,
   condition?: Condition
 ): MappingRuntimeFields {
   if (!condition) return {};
 
-  if (!Streams.WiredStream.Definition.is(definition.stream)) {
-    return {};
-  }
-
-  const wiredDefinition = definition as Streams.WiredStream.GetResponse;
-
   const mappedFields = Object.keys({
-    ...wiredDefinition.inherited_fields,
-    ...wiredDefinition.stream.ingest.wired.fields,
+    ...definition.inherited_fields,
+    ...definition.stream.ingest.wired.fields,
   });
 
   return Object.fromEntries(

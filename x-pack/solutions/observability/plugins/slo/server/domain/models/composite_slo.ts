@@ -5,13 +5,15 @@
  * 2.0.
  */
 
+import type { z } from '@kbn/zod';
 import type {
   compositeSloDefinitionSchema,
+  compositeSloWithSummaryResponseSchema,
   storedCompositeSloDefinitionSchema,
 } from '@kbn/slo-schema';
-import type * as t from 'io-ts';
 
-type CompositeSLODefinition = t.TypeOf<typeof compositeSloDefinitionSchema>;
-type StoredCompositeSLODefinition = t.OutputOf<typeof storedCompositeSloDefinitionSchema>;
+type CompositeSLODefinition = z.output<typeof compositeSloDefinitionSchema>;
+type StoredCompositeSLODefinition = z.input<typeof storedCompositeSloDefinitionSchema>;
+type CompositeSLOWithSummary = z.output<typeof compositeSloWithSummaryResponseSchema>;
 
-export type { CompositeSLODefinition, StoredCompositeSLODefinition };
+export type { CompositeSLODefinition, CompositeSLOWithSummary, StoredCompositeSLODefinition };

@@ -4,13 +4,15 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import * as t from 'io-ts';
+import { z, lazySchema } from '@kbn/zod';
 import { sloIdSchema } from '../../../schema/slo';
 
-const deleteCompositeSLOParamsSchema = t.type({
-  path: t.type({
-    id: sloIdSchema,
-  }),
-});
+const deleteCompositeSLOParamsSchema = lazySchema(() =>
+  z.object({
+    path: z.object({
+      id: sloIdSchema,
+    }),
+  })
+);
 
 export { deleteCompositeSLOParamsSchema };

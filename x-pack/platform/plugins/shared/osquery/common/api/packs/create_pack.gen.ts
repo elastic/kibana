@@ -14,7 +14,7 @@
  *   version: 2023-10-31
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 
 import {
   PackName,
@@ -22,77 +22,119 @@ import {
   EnabledOrUndefined,
   PolicyIdsOrUndefined,
   Shards,
+  ObjectQueriesInput,
+  ScheduleType,
+  PackInterval,
+  RRuleScheduleConfig,
+  MinOsqueryVersionInput,
+  ResultType,
+  PackPlatform,
   ObjectQueries,
+  MinOsqueryVersion,
 } from '../model/schema/common_attributes.gen';
 
+export const CreatePacksRequestBody = lazySchema(() =>
+  z.object({
+    name: PackName.optional(),
+    description: PackDescriptionOrUndefined.optional(),
+    enabled: EnabledOrUndefined.optional(),
+    policy_ids: PolicyIdsOrUndefined.optional(),
+    shards: Shards.optional(),
+    queries: ObjectQueriesInput.optional(),
+    schedule_type: ScheduleType.optional(),
+    interval: PackInterval.optional(),
+    rrule_schedule: RRuleScheduleConfig.optional(),
+    min_osquery_version: MinOsqueryVersionInput.optional(),
+    result_type: ResultType.optional(),
+    platform: PackPlatform.optional(),
+  })
+);
 export type CreatePacksRequestBody = z.infer<typeof CreatePacksRequestBody>;
-export const CreatePacksRequestBody = z.object({
-  name: PackName.optional(),
-  description: PackDescriptionOrUndefined.optional(),
-  enabled: EnabledOrUndefined.optional(),
-  policy_ids: PolicyIdsOrUndefined.optional(),
-  shards: Shards.optional(),
-  queries: ObjectQueries.optional(),
-});
 
 /**
  * The response for creating a pack.
  */
-export type CreatePacksResponse = z.infer<typeof CreatePacksResponse>;
-export const CreatePacksResponse = z.object({
-  /**
-   * The created pack.
-   */
-  data: z
-    .object({
+export const CreatePacksResponse = lazySchema(() =>
+  z.object({
+    /**
+     * Additional agent policies receiving this enabled pack through a shared integration.
+     */
+    warnings: z
+      .array(
+        z.object({
+          code: z.literal('shared_integration_overdelivery'),
+          package_policy_id: z.string(),
+          package_policy_name: z.string(),
+          additional_policy_ids: z.array(z.string()),
+        })
+      )
+      .optional()
+      .describe(
+        'Additional agent policies receiving this enabled pack through a shared integration.'
+      ),
+    data: z.object({
       /**
        * The saved object ID of the pack.
        */
-      saved_object_id: z.string().optional(),
+      saved_object_id: z.string().describe('The saved object ID of the pack.'),
+      name: PackName,
+      description: PackDescriptionOrUndefined.optional(),
+      queries: ObjectQueries.optional(),
       /**
-       * The pack name.
+       * The pack version number.
        */
-      name: z.string().optional(),
+      version: z.number().int().optional().describe('The pack version number.'),
+      enabled: EnabledOrUndefined.optional(),
       /**
-       * The pack description.
+       * The date and time the pack was created.
        */
-      description: z.string().optional(),
-      /**
-       * The queries in the pack.
-       */
-      queries: z.object({}).optional(),
-      /**
-       * The pack version.
-       */
-      version: z.number().int().optional(),
-      /**
-       * Whether the pack is enabled.
-       */
-      enabled: z.boolean().optional(),
-      /**
-       * The creation timestamp.
-       */
-      created_at: z.string().optional(),
+      created_at: isoDateTime().optional().describe('The date and time the pack was created.'),
       /**
        * The user who created the pack.
        */
-      created_by: z.string().optional(),
+      created_by: z.string().nullable().optional().describe('The user who created the pack.'),
       /**
-       * The last update timestamp.
+       * The profile UID of the user who created the pack.
        */
-      updated_at: z.string().optional(),
+      created_by_profile_uid: z
+        .string()
+        .optional()
+        .describe('The profile UID of the user who created the pack.'),
+      /**
+       * The date and time the pack was last updated.
+       */
+      updated_at: isoDateTime().optional().describe('The date and time the pack was last updated.'),
       /**
        * The user who last updated the pack.
        */
-      updated_by: z.string().optional(),
+      updated_by: z.string().nullable().optional().describe('The user who last updated the pack.'),
       /**
-       * A list of agent policy IDs associated with the pack.
+       * The profile UID of the user who last updated the pack.
        */
-      policy_ids: z.array(z.string()).optional(),
+      updated_by_profile_uid: z
+        .string()
+        .optional()
+        .describe('The profile UID of the user who last updated the pack.'),
+      policy_ids: PolicyIdsOrUndefined.optional(),
       /**
-       * Shard configuration for the pack.
+       * Shard configuration as an array of key-value pairs.
        */
-      shards: z.object({}).optional(),
-    })
-    .optional(),
-});
+      shards: z
+        .array(
+          z.object({
+            key: z.string().optional(),
+            value: z.number().optional(),
+          })
+        )
+        .optional()
+        .describe('Shard configuration as an array of key-value pairs.'),
+      schedule_type: ScheduleType.optional(),
+      interval: PackInterval.optional(),
+      rrule_schedule: RRuleScheduleConfig.optional(),
+      min_osquery_version: MinOsqueryVersion.optional(),
+      result_type: ResultType.optional(),
+      platform: PackPlatform.optional(),
+    }),
+  })
+);
+export type CreatePacksResponse = z.infer<typeof CreatePacksResponse>;

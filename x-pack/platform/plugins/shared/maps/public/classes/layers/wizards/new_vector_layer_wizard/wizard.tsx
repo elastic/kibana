@@ -6,8 +6,9 @@
  */
 
 import React, { Component } from 'react';
-import { EuiPanel, EuiCallOut } from '@elastic/eui';
+import { EuiPanel } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnDangerCallout } from '@kbn/ui-callout';
 import { createNewIndexAndPattern } from './create_new_index_pattern';
 import type { RenderWizardArguments } from '../layer_wizard_registry';
 import { createDefaultLayerDescriptor } from '../../../sources/es_search_source/es_documents_layer_wizard';
@@ -123,10 +124,10 @@ export class NewVectorLayerEditor extends Component<RenderWizardArguments, State
     // Creates empty layer
     const layerDescriptor = createDefaultLayerDescriptor(
       {
-        indexPatternId,
-        geoField: 'coordinates',
-        filterByMapBounds: false,
-        applyGlobalQuery: false,
+        index_pattern_id: indexPatternId,
+        geo_field: 'coordinates',
+        filter_by_map_bounds: false,
+        apply_global_query: false,
       },
       this.props.mapColors
     );
@@ -150,29 +151,23 @@ export class NewVectorLayerEditor extends Component<RenderWizardArguments, State
     if (this.state.createIndexError) {
       if (!this.state.userHasIndexWritePermissions) {
         return (
-          <EuiCallOut
+          <KbnDangerCallout
             announceOnMount
             title={i18n.translate('xpack.maps.layers.newVectorLayerWizard.indexPrivsErrorTitle', {
               defaultMessage: 'Missing index privileges',
             })}
-            color="danger"
-            iconType="warning"
-          >
-            <p>{this.state.createIndexError}</p>
-          </EuiCallOut>
+            text={this.state.createIndexError}
+          />
         );
       }
       return (
-        <EuiCallOut
+        <KbnDangerCallout
           announceOnMount
           title={i18n.translate('xpack.maps.layers.newVectorLayerWizard.createIndexErrorTitle', {
             defaultMessage: 'Unable to create index',
           })}
-          color="danger"
-          iconType="warning"
-        >
-          <p>{this.state.createIndexError}</p>
-        </EuiCallOut>
+          text={this.state.createIndexError}
+        />
       );
     }
 

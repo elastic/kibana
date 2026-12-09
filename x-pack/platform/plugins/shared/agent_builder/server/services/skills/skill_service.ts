@@ -15,11 +15,13 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { SkillDefinition } from '@kbn/agent-builder-server/skills';
 import { validateSkillDefinition } from '@kbn/agent-builder-server/skills';
-import { isAllowedBuiltinSkill } from '@kbn/agent-builder-server/allow_lists';
+import { isAllowedSkillRegistration } from '@kbn/agent-builder-server/allow_lists';
 import type { ToolRegistry } from '@kbn/agent-builder-server';
 import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import { getSkillEntryPath } from '../execution/runner/store/volumes/skills/utils';
+import { AvailabilityCache } from '../common/availability_cache';
+import type { PrincipalKeyResolver } from '../common/principal_key';
 import { createSkillRegistry } from './skill_registry';
 import type { SkillRegistry } from './skill_registry';
 import { createBuiltinSkillProvider } from './builtin';
@@ -62,6 +64,8 @@ export interface SkillServiceStartDeps {
   getToolRegistry: (opts: { request: KibanaRequest }) => Promise<ToolRegistry>;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
+  /** Identifies the caller for availability results cached per principal. */
+  getPrincipalKey: PrincipalKeyResolver;
 }
 
 export const createSkillService = (): SkillService => {
@@ -73,15 +77,15 @@ class SkillServiceImpl implements SkillService {
   private readonly skillFullPaths: Set<string> = new Set();
 
   /**
-   * Promise chain used to serialize dynamic registration / unregistration
-   * so that the async validate-then-mutate sequence is atomic.
+   * Promise chain used to serialize dynamic registration so that the async
+   * validate-then-mutate sequence is atomic.
    */
   private mutationQueue: Promise<unknown> = Promise.resolve();
 
   setup(): SkillServiceSetup {
     return {
       registerSkill: (skill) => {
-        if (!isAllowedBuiltinSkill(skill.id)) {
+        if (!isAllowedSkillRegistration(skill)) {
           throw new Error(
             `Built-in skill with id "${skill.id}" is not in the list of allowed built-in skills.
              Please add it to the list of allowed built-in skills in the "@kbn/agent-builder-server/allow_lists.ts" file.`
@@ -110,7 +114,9 @@ class SkillServiceImpl implements SkillService {
     getToolRegistry,
     uiSettings,
     savedObjects,
+    getPrincipalKey,
   }: SkillServiceStartDeps): SkillServiceStart {
+    const availabilityCache = new AvailabilityCache({ getPrincipalKey });
     const validated = Promise.all(
       [...this.skills.values()].map((skill) => validateSkillDefinition(skill))
     );
@@ -120,7 +126,10 @@ class SkillServiceImpl implements SkillService {
         await this.mutationQueue;
         await validated;
         const space = getCurrentSpaceId({ request, spaces });
-        const builtinProvider = createBuiltinSkillProvider([...this.skills.values()]);
+        const builtinProvider = createBuiltinSkillProvider(
+          [...this.skills.values()],
+          availabilityCache
+        );
         const persistedProvider = createPersistedSkillProvider({
           space,
           esClient: elasticsearch.client.asInternalUser,
@@ -128,15 +137,48 @@ class SkillServiceImpl implements SkillService {
         });
         const toolRegistry = await getToolRegistry({ request });
         const soClient = savedObjects.getScopedClient(request);
-        const experimentalFeaturesEnabled = await uiSettings
-          .asScopedToClient(soClient)
-          .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID);
+        const uiSettingsClient = uiSettings.asScopedToClient(soClient);
+        const globalUiSettingsClient = uiSettings.globalAsScopedToClient(soClient);
+        const uiSettingKeys = [
+          ...new Set(
+            [...this.skills.values()]
+              .filter((skill) => skill.uiSettingRequired)
+              .map((skill) =>
+                typeof skill.uiSettingRequired === 'string'
+                  ? skill.uiSettingRequired
+                  : skill.uiSettingRequired!.key
+              )
+          ),
+        ];
+        const [experimentalFeaturesEnabled, namespaceSettingValues, globalSettingValues] =
+          await Promise.all([
+            uiSettingsClient.get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID),
+            Promise.all(uiSettingKeys.map((key) => uiSettingsClient.get(key))),
+            Promise.all(uiSettingKeys.map((key) => globalUiSettingsClient.get(key))),
+          ]);
+        // Use the namespace value when it is explicitly defined; otherwise fall back
+        // to the global-scoped value so skills can gate on global settings.
+        const uiSettingValues = new Map(
+          uiSettingKeys.map((key, index) => {
+            const namespaceValue = namespaceSettingValues[index];
+            return [
+              key,
+              namespaceValue !== undefined ? namespaceValue : globalSettingValues[index],
+            ];
+          })
+        );
 
         return createSkillRegistry({
           builtinProvider,
           persistedProvider,
           toolRegistry,
           experimentalFeaturesEnabled,
+          uiSettingValues,
+          availabilityContext: {
+            request,
+            spaceId: space,
+            uiSettings: uiSettingsClient,
+          },
         });
       },
       registerSkill: (skill) => {

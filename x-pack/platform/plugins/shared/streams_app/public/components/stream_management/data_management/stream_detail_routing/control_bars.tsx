@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EuiButtonEmptyProps, EuiToolTipProps } from '@elastic/eui';
+import type { EuiButtonEmptyProps, EuiButtonPropsForButton, EuiToolTipProps } from '@elastic/eui';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -14,7 +14,6 @@ import {
   EuiFlexItem,
   EuiToolTip,
 } from '@elastic/eui';
-import type { EuiButtonPropsForButton } from '@elastic/eui/src/components/button/button';
 import { i18n } from '@kbn/i18n';
 import { useBoolean } from '@kbn/react-hooks';
 import React from 'react';
@@ -46,8 +45,10 @@ export const AddRoutingRuleControls = ({ isStreamNameValid }: AddRoutingRuleCont
   const streamName = useStreamsRoutingSelector(
     (snapshot) => snapshot.context.definition.stream.name
   );
-  const hasPrivileges = useStreamsRoutingSelector(
-    (snapshot) => snapshot.context.definition.privileges.manage
+  const hasPrivileges = useStreamsRoutingSelector((snapshot) =>
+    'privileges' in snapshot.context.definition
+      ? snapshot.context.definition.privileges.manage
+      : true
   );
   const isForking = useStreamsRoutingSelector((snapshot) =>
     snapshot.matches({
@@ -99,7 +100,7 @@ export const AddRoutingRuleControls = ({ isStreamNameValid }: AddRoutingRuleCont
           <EuiFlexGroup justifyContent="flexEnd" alignItems="center" wrap responsive={false}>
             <CancelButton isDisabled={isForking} onClick={cancelChanges} />
             <PrivilegesTooltip hasPrivileges={hasPrivileges}>
-              <SaveButton
+              <CreateStreamButton
                 isLoading={isForking}
                 isDisabled={!canForkRouting || !isStreamNameValid}
                 onClick={() => forkStream()}
@@ -144,8 +145,10 @@ export const EditRoutingRuleControls = ({
   const canRemoveRoutingRule = useStreamsRoutingSelector((snapshot) =>
     snapshot.can({ type: 'routingRule.remove' })
   );
-  const hasPrivileges = useStreamsRoutingSelector(
-    (snapshot) => snapshot.context.definition.privileges.manage
+  const hasPrivileges = useStreamsRoutingSelector((snapshot) =>
+    'privileges' in snapshot.context.definition
+      ? snapshot.context.definition.privileges.manage
+      : true
   );
 
   const onViewCodeClick = () => {
@@ -233,8 +236,10 @@ export const EditSuggestedRuleControls = ({
   const canSave = useStreamsRoutingSelector((snapshot) =>
     snapshot.can({ type: 'suggestion.saveSuggestion' })
   );
-  const hasPrivileges = useStreamsRoutingSelector(
-    (snapshot) => snapshot.context.definition.privileges.manage
+  const hasPrivileges = useStreamsRoutingSelector((snapshot) =>
+    'privileges' in snapshot.context.definition
+      ? snapshot.context.definition.privileges.manage
+      : true
   );
 
   const hasValidationErrors = !!conditionError;
@@ -299,10 +304,10 @@ const RemoveButton = ({
   );
 };
 
-const SaveButton = (props: EuiButtonPropsForButton) => (
+const CreateStreamButton = (props: EuiButtonPropsForButton) => (
   <EuiButton data-test-subj="streamsAppStreamDetailRoutingSaveButton" size="s" fill {...props}>
-    {i18n.translate('xpack.streams.streamDetailRouting.add', {
-      defaultMessage: 'Save',
+    {i18n.translate('xpack.streams.streamDetailRouting.createStream', {
+      defaultMessage: 'Create stream',
     })}
   </EuiButton>
 );

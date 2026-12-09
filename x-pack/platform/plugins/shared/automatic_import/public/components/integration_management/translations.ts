@@ -13,6 +13,13 @@ export const PAGE_TITLE_NEW_INTEGRATION = i18n.translate(
   }
 );
 
+export const PAGE_TITLE_EDIT_INTEGRATION = i18n.translate(
+  'xpack.automaticImport.integrationManagement.pageTitleEditIntegration',
+  {
+    defaultMessage: 'Edit Integration',
+  }
+);
+
 export const INTEGRATION_NOT_FOUND_TITLE = i18n.translate(
   'xpack.automaticImport.integrationManagement.integrationNotFoundTitle',
   {
@@ -31,6 +38,21 @@ export const GO_BACK_BUTTON = i18n.translate(
   'xpack.automaticImport.integrationManagement.goBackButton',
   {
     defaultMessage: 'Go back',
+  }
+);
+
+export const INSUFFICIENT_PRIVILEGES_TITLE = i18n.translate(
+  'xpack.automaticImport.integrationManagement.insufficientPrivilegesTitle',
+  {
+    defaultMessage: 'Insufficient privileges',
+  }
+);
+
+export const INSUFFICIENT_PRIVILEGES_DESCRIPTION = i18n.translate(
+  'xpack.automaticImport.integrationManagement.insufficientPrivilegesDescription',
+  {
+    defaultMessage:
+      'You need the Automatic Import "All" Kibana privilege to create or edit integrations. Contact your administrator for access.',
   }
 );
 

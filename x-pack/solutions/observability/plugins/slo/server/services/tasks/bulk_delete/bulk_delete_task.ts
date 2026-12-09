@@ -8,30 +8,42 @@
 import { type CoreSetup, type Logger, type LoggerFactory } from '@kbn/core/server';
 import type { BulkDeleteParams, BulkDeleteStatusResponse } from '@kbn/slo-schema';
 import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
-import type { IndicatorTypes } from '../../../domain/models';
+import type { EventOrigin, SloTelemetryService } from '../../../lib/telemetry';
+import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { DeleteSLO } from '../../delete_slo';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
-import { DefaultSummaryTransformGenerator } from '../../summary_transform_generator/summary_transform_generator';
-import { DefaultSummaryTransformManager } from '../../summay_transform_manager';
-import type { TransformGenerator } from '../../transform_generators';
-import { DefaultTransformManager } from '../../transform_manager';
+import type { ITransformParamsGenerator } from '../../transform_manager';
+import { TransformManager } from '../../transform_manager';
 import { runBulkDelete } from './run_bulk_delete';
 
 export const TYPE = 'slo:bulk-delete-task';
+
+const uninstallOnlyGenerator: ITransformParamsGenerator = {
+  generate: () => {
+    throw new Error('Transform generation is not supported by the bulk delete task');
+  },
+};
+
+export interface BulkDeleteTaskParams extends BulkDeleteParams {
+  origin?: EventOrigin;
+}
 
 interface TaskSetupContract {
   core: CoreSetup<SLOPluginStartDependencies>;
   logFactory: LoggerFactory;
   taskManager: TaskManagerSetupContract;
+  telemetryService: SloTelemetryService;
 }
 
 export class BulkDeleteTask {
   private logger: Logger;
+  private telemetryService: SloTelemetryService;
 
   constructor(setupContract: TaskSetupContract) {
-    const { core, taskManager, logFactory } = setupContract;
+    const { core, taskManager, logFactory, telemetryService } = setupContract;
     this.logger = logFactory.get(TYPE);
+    this.telemetryService = telemetryService;
 
     this.logger.debug('Registering task with [10m] timeout');
 
@@ -40,7 +52,7 @@ export class BulkDeleteTask {
         title: 'SLO bulk delete',
         timeout: '10m',
         maxAttempts: 1,
-        createTaskRunner: ({ taskInstance, fakeRequest, abortController }: RunContext) => {
+        createTaskRunner: ({ taskInstance, fakeRequest, signal }: RunContext) => {
           return {
             run: async () => {
               this.logger.debug(`starting bulk delete operation`);
@@ -64,17 +76,22 @@ export class BulkDeleteTask {
               const rulesClient = await pluginStart.alerting.getRulesClientWithRequest(fakeRequest);
 
               const repository = new DefaultSLODefinitionRepository(scopedSoClient, this.logger);
-              const transformManager = new DefaultTransformManager(
-                {} as Record<IndicatorTypes, TransformGenerator>,
+              const transformManager = new TransformManager(
+                uninstallOnlyGenerator,
                 scopedClusterClient,
                 this.logger,
-                abortController
+                { transformType: 'rollup' }
               );
-              const summaryTransformManager = new DefaultSummaryTransformManager(
-                new DefaultSummaryTransformGenerator(),
+              const summaryTransformManager = new TransformManager(
+                uninstallOnlyGenerator,
                 scopedClusterClient,
                 this.logger,
-                abortController
+                { transformType: 'summary' }
+              );
+
+              const params = taskInstance.params as BulkDeleteTaskParams;
+              const telemetry = this.telemetryService.getReporter(
+                params.origin ?? toEventOrigin(fakeRequest)
               );
 
               const deleteSLO = new DeleteSLO(
@@ -83,18 +100,18 @@ export class BulkDeleteTask {
                 summaryTransformManager,
                 scopedClusterClient,
                 rulesClient,
-                abortController
+                this.logger,
+                telemetry,
+                signal
               );
 
               try {
-                const params = taskInstance.params as BulkDeleteParams;
-
                 const results = await runBulkDelete(params, {
                   deleteSLO,
                   scopedClusterClient,
                   rulesClient,
                   logger: this.logger,
-                  abortController,
+                  signal,
                 });
 
                 return {

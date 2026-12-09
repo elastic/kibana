@@ -7,21 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { ReactNode } from 'react';
 import { useMemo } from 'react';
-import { combineLatest, debounceTime, map } from 'rxjs';
-import type { Observable } from 'rxjs';
-import type {
-  ChromeBreadcrumb,
-  ChromeGlobalHelpExtensionMenuLink,
-  ChromeHelpExtension,
-  ChromeHelpMenuLink,
-  ChromeNavControl,
-  ChromeNavLink,
-} from '@kbn/core-chrome-browser';
+import { debounceTime, map } from 'rxjs';
+import type { ChromeBreadcrumb, ChromeNavLink, GlobalSearchConfig } from '@kbn/core-chrome-browser';
 import type { ApplicationStart } from '@kbn/core-application-browser';
 import type { MountPoint } from '@kbn/core-mount-utils-browser';
 import type { IBasePath } from '@kbn/core-http-browser';
-import type { DocLinksStart } from '@kbn/core-doc-links-browser';
 import type { CustomBranding } from '@kbn/core-custom-branding-common';
 import { useObservable } from '@kbn/use-observable';
 import { useChromeService } from '@kbn/core-chrome-browser-context';
@@ -35,16 +27,6 @@ export function useClassicBreadcrumbs(): ChromeBreadcrumb[] {
   const chrome = useChromeService();
   const breadcrumbs$ = useMemo(() => chrome.getBreadcrumbs$(), [chrome]);
   return useObservable(breadcrumbs$, chrome.getBreadcrumbs());
-}
-
-/**
- * Returns the current project-style breadcrumbs derived from the active
- * navigation tree node. Used by `ProjectHeader`.
- */
-export function useProjectBreadcrumbs(): ChromeBreadcrumb[] {
-  const chrome = useChromeService();
-  const breadcrumbs$ = useMemo(() => chrome.project.getBreadcrumbs$(), [chrome]);
-  return useObservable(breadcrumbs$, []);
 }
 
 /**
@@ -91,11 +73,6 @@ export function useNavigateToUrl(): ApplicationStart['navigateToUrl'] {
   return useChromeComponentsDeps().application.navigateToUrl;
 }
 
-/** Returns the `docLinks` service. */
-export function useDocLinks(): DocLinksStart {
-  return useChromeComponentsDeps().docLinks;
-}
-
 /** Returns the resolved custom branding state. */
 export function useCustomBranding(): CustomBranding {
   const { customBranding } = useChromeComponentsDeps();
@@ -130,67 +107,6 @@ export function useCustomNavLink() {
   const chrome = useChromeService();
   const customNavLink$ = useMemo(() => chrome.getCustomNavLink$(), [chrome]);
   return useObservable(customNavLink$, undefined);
-}
-
-export type NavControlPosition = 'left' | 'center' | 'right';
-
-const navControlGetters: Record<
-  NavControlPosition,
-  (chrome: ReturnType<typeof useChromeService>) => Observable<ChromeNavControl[]>
-> = {
-  left: (chrome) => chrome.navControls.getLeft$(),
-  center: (chrome) => chrome.navControls.getCenter$(),
-  right: (chrome) => chrome.navControls.getRight$(),
-};
-
-/**
- * Returns the nav controls for a given position.
- * Used by `HeaderNavControls` (instantiated in both classic and project headers).
- */
-export function useNavControls(position: NavControlPosition): ChromeNavControl[] {
-  const chrome = useChromeService();
-  const controls$ = useMemo(() => navControlGetters[position](chrome), [chrome, position]);
-  return useObservable(controls$, []);
-}
-
-interface HelpMenuState {
-  menuLinks: ChromeHelpMenuLink[];
-  extension: ChromeHelpExtension | undefined;
-  supportUrl: string;
-  globalExtensionMenuLinks: ChromeGlobalHelpExtensionMenuLink[];
-}
-
-const INITIAL_HELP_MENU: HelpMenuState = {
-  menuLinks: [],
-  extension: undefined,
-  supportUrl: '',
-  globalExtensionMenuLinks: [],
-};
-
-/**
- * Returns all help menu state as a single object (single subscription).
- * Used by `HeaderHelpMenu` (instantiated from both classic and project headers).
- */
-export function useHelpMenu(): HelpMenuState {
-  const chrome = useChromeService();
-  const helpMenu$ = useMemo(
-    () =>
-      combineLatest([
-        chrome.getHelpMenuLinks$(),
-        chrome.getHelpExtension$(),
-        chrome.getHelpSupportUrl$(),
-        chrome.getGlobalHelpExtensionMenuLinks$(),
-      ]).pipe(
-        map(([menuLinks, extension, supportUrl, globalExtensionMenuLinks]) => ({
-          menuLinks,
-          extension,
-          supportUrl,
-          globalExtensionMenuLinks,
-        }))
-      ),
-    [chrome]
-  );
-  return useObservable(helpMenu$, INITIAL_HELP_MENU);
 }
 
 /**
@@ -247,20 +163,11 @@ export function useAppMenu() {
 }
 
 /**
- * Returns the current legacy action menu mount point, or `undefined` if none is set.
- * @deprecated Legacy action menus use imperative mount points. Prefer `chrome.setAppMenu()`.
- */
-export function useCurrentActionMenu(): MountPoint | undefined {
-  const { application } = useChromeComponentsDeps();
-  return useObservable(application.currentActionMenu$, undefined);
-}
-
-/**
  * Whether a legacy action menu mount point is currently set.
  * @deprecated Legacy action menus use imperative mount points. Prefer `chrome.setAppMenu()`.
  */
 export function useHasLegacyActionMenu(): boolean {
-  return !!useCurrentActionMenu();
+  return !!useInternalLegacyActionMenu();
 }
 
 /** Whether the current app menu (registered via `chrome.setAppMenu()`) has items configured. */
@@ -270,12 +177,63 @@ export function useHasAppMenuConfig(): boolean {
 }
 
 /**
- * Returns `true` when an app menu is currently active — either a legacy action
- * menu mount point (`application.currentActionMenu$`) or a new `AppMenuConfig`
- * registered via `chrome.setAppMenu()`.
+ * Returns the current global search configuration, or `undefined` if none is set.
+ * Used by `SearchButton` (global header).
  */
-export function useHasAppMenu(): boolean {
-  const hasLegacyActionMenu = useHasLegacyActionMenu();
-  const hasAppMenuConfig = useHasAppMenuConfig();
-  return hasLegacyActionMenu || hasAppMenuConfig;
+export function useGlobalSearch(): GlobalSearchConfig | undefined {
+  const chrome = useChromeService();
+  const config$ = useMemo(() => chrome.controls.globalSearch.get$(), [chrome]);
+  return useObservable(config$, undefined);
+}
+
+/**
+ * Returns the current context switcher content set via
+ * `chrome.controls.contextSwitcher.set()`, or null if not set.
+ */
+export function useContextSwitcher(): ReactNode {
+  const chrome = useChromeService();
+  const content$ = useMemo(() => chrome.controls.contextSwitcher.get$(), [chrome]);
+  return useObservable(content$, null);
+}
+
+/**
+ * Returns the current project picker content set via
+ * `chrome.controls.projectPicker.set()`, or null if not set.
+ */
+export function useProjectPicker(): ReactNode {
+  const chrome = useChromeService();
+  const content$ = useMemo(() => chrome.controls.projectPicker.get$(), [chrome]);
+  return useObservable(content$, null);
+}
+
+/**
+ * Returns the current subscription badge content set via
+ * `chrome.controls.subscriptionBadge.set()`, or null if not set.
+ */
+export function useSubscriptionBadge(): ReactNode {
+  const chrome = useChromeService();
+  const content$ = useMemo(() => chrome.controls.subscriptionBadge.get$(), [chrome]);
+  return useObservable(content$, null);
+}
+
+/** Whether an inline `AppHeader` is currently mounted by the active app. */
+export function useHasInlineAppHeader(): boolean {
+  const chrome = useChromeService();
+  const inlineAppHeader$ = useMemo(() => chrome.inlineAppHeader.get$(), [chrome]);
+  return useObservable(inlineAppHeader$, undefined) !== undefined;
+}
+
+export function useInternalLegacyActionMenu(): MountPoint | undefined {
+  const { legacyActionMenu$ } = useChromeService().componentDeps;
+  return useObservable(legacyActionMenu$, undefined);
+}
+
+/**
+ * Returns the current user menu content set via
+ * `chrome.controls.userMenu.set()`, or null if not set.
+ */
+export function useUserMenu(): ReactNode {
+  const chrome = useChromeService();
+  const content$ = useMemo(() => chrome.controls.userMenu.get$(), [chrome]);
+  return useObservable(content$, null);
 }

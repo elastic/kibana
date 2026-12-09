@@ -45,22 +45,19 @@ export interface SetupContract {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface StartContract {}
 
-export class ImageEmbeddablePlugin
-  implements
-    Plugin<
-      SetupContract,
-      StartContract,
-      ImageEmbeddableSetupDependencies,
-      ImageEmbeddableStartDependencies
-    >
-{
+export class ImageEmbeddablePlugin implements Plugin<
+  SetupContract,
+  StartContract,
+  ImageEmbeddableSetupDependencies,
+  ImageEmbeddableStartDependencies
+> {
   constructor() {}
 
   public setup(
     core: CoreSetup<ImageEmbeddableStartDependencies>,
     plugins: ImageEmbeddableSetupDependencies
   ): SetupContract {
-    plugins.embeddable.registerReactEmbeddableFactory(IMAGE_EMBEDDABLE_TYPE, async () => {
+    plugins.embeddable.registerEmbeddablePublicDefinition(IMAGE_EMBEDDABLE_TYPE, async () => {
       const [_, { getImageEmbeddableFactory }] = await Promise.all([
         untilPluginStartServicesReady(),
         import('./image_embeddable/get_image_embeddable_factory'),

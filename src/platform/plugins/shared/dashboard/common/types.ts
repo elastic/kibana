@@ -8,11 +8,9 @@
  */
 
 import type { Filter, Query } from '@kbn/es-query';
-import type { SerializableRecord } from '@kbn/utility-types';
 import type { ViewMode } from '@kbn/presentation-publishing';
-import type { DashboardState, DashboardPinnedPanelsState, DashboardPinnedPanel } from '../server';
-
-export type { DashboardState, DashboardPinnedPanelsState, DashboardPinnedPanel };
+import type { DashboardState } from '@kbn/as-code-dashboard-schema';
+import type { DashboardChangeSource } from './change_sources';
 
 /**
  * Capabilities object for the Dashboard application.
@@ -65,9 +63,9 @@ export type DashboardLocatorParams = Partial<
     searchSessionId?: string;
 
     /**
-     * Set to pass state from solution to embeddables.
-     * See PassThroughContext presentation container interface for details
+     * Labels for the integrations that supplied this state, e.g. `agent`. They are reported with
+     * the next save of the opened dashboard.
      */
-    passThroughContext?: SerializableRecord;
+    changedBy?: DashboardChangeSource[];
   }
 >;

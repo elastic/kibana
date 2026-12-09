@@ -7,7 +7,7 @@
 
 import { useCallback, useState } from 'react';
 import type { InferenceInferenceEndpointInfo } from '@elastic/elasticsearch/lib/api/types';
-import { ENDPOINT_COPY_SUCCESS } from '../../common/translations';
+import { i18n } from '@kbn/i18n';
 import { useKibana } from './use_kibana';
 
 export const useEndpointActions = () => {
@@ -15,13 +15,17 @@ export const useEndpointActions = () => {
   const toasts = services.notifications?.toasts;
   const [showDeleteAction, setShowDeleteAction] = useState(false);
   const [showInferenceFlyout, setShowInferenceFlyout] = useState(false);
+  const [showTestAction, setShowTestAction] = useState(false);
   const [selectedInferenceEndpoint, setSelectedInferenceEndpoint] = useState<
     InferenceInferenceEndpointInfo | undefined
   >(undefined);
 
   const copyContent = useCallback(
     (inferenceId: string) => {
-      const message = ENDPOINT_COPY_SUCCESS(inferenceId);
+      const message = i18n.translate('xpack.searchInferenceEndpoints.actions.copyIDSuccess', {
+        defaultMessage: 'Inference endpoint ID {inferenceId} copied',
+        values: { inferenceId },
+      });
       navigator.clipboard.writeText(inferenceId).then(
         () => {
           toasts?.addSuccess({
@@ -51,6 +55,16 @@ export const useEndpointActions = () => {
     []
   );
 
+  const displayTestActionItem = useCallback((selectedEndpoint: InferenceInferenceEndpointInfo) => {
+    setSelectedInferenceEndpoint(selectedEndpoint);
+    setShowTestAction(true);
+  }, []);
+
+  const onCloseTestModal = useCallback(() => {
+    setSelectedInferenceEndpoint(undefined);
+    setShowTestAction(false);
+  }, []);
+
   const displayInferenceFlyout = useCallback((selectedEndpoint: InferenceInferenceEndpointInfo) => {
     setSelectedInferenceEndpoint(selectedEndpoint);
     setShowInferenceFlyout(true);
@@ -64,10 +78,13 @@ export const useEndpointActions = () => {
   return {
     showDeleteAction,
     showInferenceFlyout,
+    showTestAction,
     selectedInferenceEndpoint,
     copyContent,
     onCancelDeleteModal,
     displayDeleteActionItem,
+    displayTestActionItem,
+    onCloseTestModal,
     displayInferenceFlyout,
     onCloseInferenceFlyout,
   };

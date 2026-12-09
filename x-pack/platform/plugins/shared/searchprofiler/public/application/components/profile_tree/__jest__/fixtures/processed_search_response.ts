@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { produce } from 'immer';
+import { produce } from 'immer-v9';
 import type { Index } from '../../../../types';
 
 const shard1 = {
@@ -170,9 +170,7 @@ const search1 = {
       tip: '',
     },
   ],
-  children: [
-    /* See search1Child */
-  ],
+  children: [/* See search1Child */],
   hasChildren: true,
   selfTime: 0.028784999999999998,
   timePercentage: '100.00',

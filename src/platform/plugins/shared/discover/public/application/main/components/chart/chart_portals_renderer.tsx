@@ -23,28 +23,26 @@ import { useServicesBootstrap } from '@kbn/unified-histogram/hooks/use_services_
 import type { UnifiedMetricsGridRestorableState } from '@kbn/unified-chart-section-viewer';
 import { KibanaSectionErrorBoundary } from '@kbn/shared-ux-error-boundary';
 import { i18n } from '@kbn/i18n';
-import { type UpdateESQLQueryFn, useProfileAccessor } from '../../../../context_awareness';
+import { useProfileAccessor } from '../../../../context_awareness';
 import { DiscoverCustomizationProvider } from '../../../../customizations';
 import {
   CurrentTabProvider,
   type RuntimeStateManager,
   RuntimeStateProvider,
   selectTabRuntimeState,
+  setTabChartBreakdownFieldNames,
+  internalStateActions,
   useInternalStateSelector,
+  useInternalStateDispatch,
   useRuntimeState,
   useCurrentTabSelector,
-  useInternalStateDispatch,
   useCurrentTabAction,
-  internalStateActions,
   useRuntimeStateManager,
 } from '../../state_management/redux';
 import { ScopedServicesProvider } from '../../../../components/scoped_services_provider';
 import { useUnifiedHistogramRuntimeState } from './use_unified_histogram_runtime_state';
 import { useUnifiedHistogramCommon } from './use_unified_histogram_common';
-import type {
-  ChartSectionConfigurationExtensionParams,
-  ChartSectionConfiguration,
-} from '../../../../context_awareness/types';
+import type { ChartSectionConfiguration } from '../../../../context_awareness/types';
 import { useIsEsqlMode } from '../../hooks/use_is_esql_mode';
 
 export type ChartPortalNode = HtmlPortalNode;
@@ -109,7 +107,7 @@ const UnifiedHistogramGuard = ({
     currentTabRuntimeState.scopedProfilesManager$
   );
   const currentScopedEbtManager = useRuntimeState(currentTabRuntimeState.scopedEbtManager$);
-  const currentDataView = useRuntimeState(currentTabRuntimeState.currentDataView$);
+  const currentDataSource = useRuntimeState(currentTabRuntimeState.currentDataSource$);
   const adHocDataViews = useRuntimeState(runtimeStateManager.adHocDataViews$);
   const isInitialized = useRef(false);
 
@@ -117,7 +115,7 @@ const UnifiedHistogramGuard = ({
     (!isSelected && !isInitialized.current) ||
     !currentCustomizationService ||
     !currentDataStateContainer ||
-    !currentDataView
+    !currentDataSource
   ) {
     return null;
   }
@@ -127,7 +125,7 @@ const UnifiedHistogramGuard = ({
   return (
     <CurrentTabProvider currentTabId={tabId}>
       <DiscoverCustomizationProvider value={currentCustomizationService}>
-        <RuntimeStateProvider currentDataView={currentDataView} adHocDataViews={adHocDataViews}>
+        <RuntimeStateProvider currentDataSource={currentDataSource} adHocDataViews={adHocDataViews}>
           <ScopedServicesProvider
             scopedProfilesManager={currentScopedProfilesManager}
             scopedEBTManager={currentScopedEbtManager}
@@ -143,28 +141,9 @@ const UnifiedHistogramGuard = ({
 type UnifiedHistogramChartProps = Pick<UnifiedHistogramGuardProps, 'panelsToggle'>;
 
 const ChartsWrapper = ({ panelsToggle }: UnifiedHistogramChartProps) => {
-  const dispatch = useInternalStateDispatch();
   const runtimeStateManager = useRuntimeStateManager();
   const currentTabId = useCurrentTabSelector((tab) => tab.id);
   const getChartConfigAccessor = useProfileAccessor('getChartSectionConfiguration');
-
-  const updateESQLQuery = useCurrentTabAction(internalStateActions.updateESQLQuery);
-  const onUpdateESQLQuery: UpdateESQLQueryFn = useCallback(
-    (queryOrUpdater) => {
-      dispatch(updateESQLQuery({ queryOrUpdater }));
-    },
-    [dispatch, updateESQLQuery]
-  );
-  const chartSectionConfigurationExtParams: ChartSectionConfigurationExtensionParams =
-    useMemo(() => {
-      return {
-        actions: {
-          openInNewTab: (params) =>
-            dispatch(internalStateActions.openInNewTabExtPointAction(params)),
-          updateESQLQuery: onUpdateESQLQuery,
-        },
-      };
-    }, [dispatch, onUpdateESQLQuery]);
 
   const isEsqlMode = useIsEsqlMode();
   const chartSectionConfig = useMemo<ChartSectionConfiguration>(() => {
@@ -176,8 +155,8 @@ const ChartsWrapper = ({ panelsToggle }: UnifiedHistogramChartProps) => {
 
     return getChartConfigAccessor(() => ({
       replaceDefaultChart: false,
-    }))(chartSectionConfigurationExtParams);
-  }, [getChartConfigAccessor, chartSectionConfigurationExtParams, isEsqlMode]);
+    }))();
+  }, [getChartConfigAccessor, isEsqlMode]);
 
   useEffect(() => {
     const histogramConfig$ = selectTabRuntimeState(
@@ -213,7 +192,7 @@ const UnifiedHistogramWrapper = ({ panelsToggle }: UnifiedHistogramChartProps) =
     setUnifiedHistogramApi(unifiedHistogram.api);
   }, [setUnifiedHistogramApi, unifiedHistogram.api]);
 
-  const { renderCustomChartToggleActions } = useUnifiedHistogramCommon({
+  const { renderToggleActions } = useUnifiedHistogramCommon({
     currentTabId,
     layoutProps: unifiedHistogram.layoutProps,
     panelsToggle,
@@ -226,7 +205,7 @@ const UnifiedHistogramWrapper = ({ panelsToggle }: UnifiedHistogramChartProps) =
   return (
     <UnifiedHistogramChart
       {...unifiedHistogram.chartProps}
-      renderCustomChartToggleActions={renderCustomChartToggleActions}
+      renderToggleActions={renderToggleActions}
     />
   );
 };
@@ -244,7 +223,11 @@ const CustomChartSectionWrapper = ({
   const localStorageKeyPrefix =
     chartSectionConfig.localStorageKeyPrefix ?? unifiedHistogramProps.localStorageKeyPrefix;
 
-  const { setUnifiedHistogramApi, ...restProps } = unifiedHistogramProps;
+  const {
+    setUnifiedHistogramApi,
+    onChartLoaded: onFetchChartLoaded,
+    ...restProps
+  } = unifiedHistogramProps;
   const { api, stateProps, fetch$, fetchParams, hasValidFetchParams } = useServicesBootstrap({
     ...restProps,
     initialState: unifiedHistogramProps.initialState,
@@ -252,6 +235,9 @@ const CustomChartSectionWrapper = ({
   });
 
   const metricsGridState = useCurrentTabSelector((state) => state.uiState.metricsGrid);
+  const isTabSelected = useInternalStateSelector(
+    (state) => state.tabs.unsafeCurrentId === currentTabId
+  );
   const setMetricsGridState = useCurrentTabAction(internalStateActions.setMetricsGridState);
   const onInitialStateChange = useCallback(
     (newMetricsGridState: Partial<UnifiedMetricsGridRestorableState>) => {
@@ -263,6 +249,19 @@ const CustomChartSectionWrapper = ({
   useEffect(() => {
     setUnifiedHistogramApi(api);
   }, [setUnifiedHistogramApi, api]);
+
+  const fetchAbortController = fetchParams?.abortController;
+  const onChartLoaded = useCallback(
+    () => onFetchChartLoaded(fetchAbortController),
+    [onFetchChartLoaded, fetchAbortController]
+  );
+
+  const runtimeStateManager = useRuntimeStateManager();
+  const setBreakdownFieldNames = useCallback(
+    (fieldNames: string[] | undefined) =>
+      setTabChartBreakdownFieldNames(runtimeStateManager, currentTabId, fieldNames),
+    [runtimeStateManager, currentTabId]
+  );
 
   const layoutProps = useMemo<UnifiedHistogramPartialLayoutProps>(
     () => ({
@@ -280,7 +279,7 @@ const CustomChartSectionWrapper = ({
     ]
   );
 
-  const { renderCustomChartToggleActions } = useUnifiedHistogramCommon({
+  const { renderToggleActions } = useUnifiedHistogramCommon({
     currentTabId,
     layoutProps,
     panelsToggle,
@@ -306,12 +305,15 @@ const CustomChartSectionWrapper = ({
       {chartSectionConfig.renderChartSection({
         histogramCss,
         chartToolbarCss,
-        renderToggleActions: renderCustomChartToggleActions,
+        renderToggleActions,
         fetch$,
         fetchParams,
         isComponentVisible,
-        ...unifiedHistogramProps,
+        isTabSelected,
+        ...restProps,
+        onChartLoaded,
         setLensRequestAdapter: api.setLensRequestAdapter,
+        setBreakdownFieldNames,
         initialState: metricsGridState,
         onInitialStateChange,
       })}

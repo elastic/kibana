@@ -10,8 +10,11 @@
 import type { FleetActionRequest } from '@kbn/fleet-plugin/server/services/actions';
 import { v4 as uuidv4 } from 'uuid';
 import type { Mutable } from 'utility-types';
+import { isResponseActionCancelable } from '../../../../../../common/endpoint/service/response_actions/is_response_action_cancelable';
+import { getActionDetailsById } from '../../action_details_by_id';
 import type { CustomScriptsRequestQueryParams } from '../../../../../../common/api/endpoint/custom_scripts/get_custom_scripts_route';
 import type { MemoryDumpActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/memory_dump';
+import type { CancelActionRequestBody } from '../../../../../../common/api/endpoint/actions/response_actions/cancel';
 import { CustomHttpRequestError } from '../../../../../utils/custom_http_request_error';
 import { getActionRequestExpiration } from '../../utils';
 import { ResponseActionsClientError } from '../errors';
@@ -20,6 +23,7 @@ import type { HapiReadableStream } from '../../../../../types';
 import type {
   ResponseActionsApiCommandNames,
   ResponseActionAgentType,
+  EndpointCapabilities,
 } from '../../../../../../common/endpoint/service/response_actions/constants';
 import type {
   ExecuteActionRequestBody,
@@ -61,6 +65,8 @@ import type {
   ResponseActionMemoryDumpParameters,
   ResponseActionRunScriptOutputContent,
   ResponseActionRunScriptParameters,
+  ResponseActionCancelOutputContent,
+  ResponseActionCancelParameters,
   EndpointScript,
   EndpointActionDataParameterTypes,
   ResponseActionScriptsApiResponse,
@@ -129,13 +135,54 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
   protected async validateRequest(
     actionRequest: ResponseActionsClientWriteActionRequestToEndpointIndexOptions<any, any, any>
   ): Promise<ResponseActionsClientValidateRequestResponse> {
+    // Get-file/Memory Dump: `export` is gated by a feature flag. (The Endpoint capability that it
+    // requires is checked up front in `validateCommandCapabilities()`.)
+    if (
+      (actionRequest.command === 'get-file' || actionRequest.command === 'memory-dump') &&
+      actionRequest.parameters?.export !== undefined
+    ) {
+      if (!this.options.endpointService.experimentalFeatures.responseActionsEndpointFileExport) {
+        return {
+          isValid: false,
+          error: new ResponseActionsClientError(
+            `${actionRequest.command} \`export\` parameter is not enabled`,
+            400
+          ),
+        };
+      }
+
+      // An exported file goes to a single blob, so it cannot be shared by several hosts in one
+      // action (also checked by the route schemas, which don't cover the other callers of this client)
+      if (actionRequest.endpoint_ids.length > 1) {
+        return {
+          isValid: false,
+          error: new ResponseActionsClientError(
+            `${actionRequest.command} \`export\` supports one host per request`,
+            400
+          ),
+        };
+      }
+    }
+
     // Memory Dump: ensure that agents/Endpoint support this command
     if (actionRequest.command === 'memory-dump') {
+      const memDumpType = actionRequest.parameters.type;
+
+      // Memory Dump `raw` type is gated behind a feature flag
+      if (
+        memDumpType === 'raw' &&
+        !this.options.endpointService.experimentalFeatures.responseActionsEndpointMemoryDumpRaw
+      ) {
+        return {
+          isValid: false,
+          error: new ResponseActionsClientError('memory-dump `raw` type is not enabled', 400),
+        };
+      }
+
       const endpointMetadata = await this.options.endpointService
         .getEndpointMetadataService(this.options.spaceId)
         .findHostMetadataForFleetAgents(actionRequest.endpoint_ids);
 
-      const memDumpType = actionRequest.parameters.type;
       const unsupportedAgents: string[] = [];
 
       for (const endpointMeta of endpointMetadata) {
@@ -143,7 +190,8 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
           (memDumpType === 'kernel' &&
             !endpointMeta.Endpoint.capabilities?.includes('memdump_kernel')) ||
           (memDumpType === 'process' &&
-            !endpointMeta.Endpoint.capabilities?.includes('memdump_process'))
+            !endpointMeta.Endpoint.capabilities?.includes('memdump_process')) ||
+          (memDumpType === 'raw' && !endpointMeta.Endpoint.capabilities?.includes('memdump_raw'))
         ) {
           unsupportedAgents.push(
             `${endpointMeta.agent.id} (agent v.${endpointMeta.agent.version})`
@@ -155,10 +203,27 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
         return {
           isValid: false,
           error: new ResponseActionsClientError(
-            `The following agent IDs do not support memory dump: ${unsupportedAgents.join(', ')}`
+            `The following agent IDs do not support memory dump: ${unsupportedAgents.join(' | ')}`
           ),
         };
       }
+    }
+
+    // Kill Process: `kill_descendants` is gated by a feature flag. (The Endpoint capability that it
+    // requires is checked up front in `validateCommandCapabilities()`.)
+    if (
+      actionRequest.command === 'kill-process' &&
+      actionRequest.parameters?.kill_descendants === true &&
+      !this.options.endpointService.experimentalFeatures
+        .responseActionsEndpointKillProcessDescendants
+    ) {
+      return {
+        isValid: false,
+        error: new ResponseActionsClientError(
+          'kill-process `kill_descendants` parameter is not enabled',
+          400
+        ),
+      };
     }
 
     if (actionRequest.command === 'runscript') {
@@ -180,13 +245,148 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
       }
     }
 
+    if (actionRequest.command === 'cancel') {
+      try {
+        const actionToCancel = await getActionDetailsById(
+          this.options.endpointService,
+          this.options.spaceId,
+          actionRequest.parameters.id
+        );
+
+        if (actionToCancel.agentType !== 'endpoint') {
+          throw new ResponseActionsClientError(
+            `Action [${actionRequest.parameters.id} / ${actionToCancel.command} / ${actionToCancel.agentType}] agent type is not 'endpoint'`,
+            400
+          );
+        }
+
+        for (const endpointId of actionRequest.endpoint_ids) {
+          if (!actionToCancel.agents.includes(endpointId)) {
+            throw new ResponseActionsClientError(
+              `Endpoint [${endpointId}] is not associated with action [${actionToCancel.id}]`,
+              400
+            );
+          }
+
+          // Check to ensure that this endpoint's response is still pending
+          if (actionToCancel.agentState[endpointId].isCompleted) {
+            throw new ResponseActionsClientError(
+              `Action [${actionRequest.parameters.id}] is already completed for agent [${endpointId}] and cannot be canceled.`,
+              400
+            );
+          }
+        }
+
+        if (!isResponseActionCancelable(actionToCancel.command, this.agentType)) {
+          throw new ResponseActionsClientError(
+            `[${actionToCancel.command}] response action cannot be canceled.`,
+            400
+          );
+        }
+
+        // Ensure this endpoint supports `cancel`
+        const endpointDetails = await this.options.endpointService
+          .getEndpointMetadataService(this.options.spaceId)
+          .getMetadataForEndpoints(actionRequest.endpoint_ids);
+
+        for (const endpointMeta of endpointDetails) {
+          if (!endpointMeta.Endpoint.capabilities?.includes('cancel')) {
+            throw new ResponseActionsClientError(
+              `Endpoint [${endpointMeta.host.hostname || endpointMeta.host.name} / ${
+                endpointMeta.agent.id
+              }] running [v${endpointMeta.agent.version}] does not support cancel action.`,
+              400
+            );
+          }
+        }
+      } catch (error) {
+        return { isValid: false, error };
+      }
+    }
+
     return super.validateRequest(actionRequest);
+  }
+
+  /**
+   * Returns an error if the request uses command parameters that require Endpoint capabilities
+   * which one or more of the target hosts do not report. Every required capability is checked (ex.
+   * get-file with both `force` and `export`) and the error lists each one that is not supported.
+   *
+   * This intentionally uses the host metadata that was already retrieved when the agent IDs were
+   * checked (instead of querying for it again) and is only called once per request. Re-running it
+   * from `validateRequest()` (which also runs when the action request document is written, after the
+   * action was already dispatched via Fleet) could yield a different answer if the metadata
+   * changes in between (ex. while an Endpoint is being upgraded) and leave a dispatched action
+   * without its Endpoint action request document.
+   */
+  private validateCommandCapabilities(
+    command: ResponseActionsApiCommandNames,
+    actionReq: ResponseActionsRequestBody,
+    hosts: HostMetadata[]
+  ): ResponseActionsClientError | undefined {
+    // `parameters` is a union of every command's parameters
+    const parameters = (actionReq.parameters ?? {}) as Record<string, unknown>;
+    const requirements: Array<{ capability: EndpointCapabilities; unsupportedMessage: string }> =
+      [];
+
+    if (command === 'kill-process' && parameters.kill_descendants === true) {
+      requirements.push({
+        capability: 'kill_process_descendants',
+        unsupportedMessage: 'killing process descendents',
+      });
+    }
+
+    if (command === 'get-file') {
+      if (parameters.force === true) {
+        // `force` (read a locked file from a volume snapshot) is supported on Windows only
+        requirements.push({
+          capability: 'get_file_force',
+          unsupportedMessage: 'the get-file `force` parameter (Windows only)',
+        });
+      }
+
+      // `paths` (retrieve multiple files in one action)
+      if (parameters.paths !== undefined) {
+        requirements.push({
+          capability: 'get_file_multi_path',
+          unsupportedMessage: 'the get-file `paths` parameter',
+        });
+      }
+    }
+
+    if ((command === 'get-file' || command === 'memory-dump') && parameters.export !== undefined) {
+      requirements.push({
+        capability: 'file_export',
+        unsupportedMessage: 'exporting files to external storage',
+      });
+    }
+
+    const errorMessages = requirements.flatMap(({ capability, unsupportedMessage }) => {
+      const unsupportedAgents = hosts
+        .filter((endpointMeta) => !endpointMeta.Endpoint.capabilities?.includes(capability))
+        .map(
+          (endpointMeta) =>
+            `${endpointMeta.agent.id} / ${endpointMeta.host.hostname} (Agent v.${endpointMeta.agent.version})`
+        );
+
+      return unsupportedAgents.length > 0
+        ? [
+            `The following agent IDs do not support ${unsupportedMessage}: ${unsupportedAgents.join(
+              ', '
+            )}`,
+          ]
+        : [];
+    });
+
+    if (errorMessages.length > 0) {
+      return new ResponseActionsClientError(errorMessages.join('. '), 400);
+    }
   }
 
   private async handleResponseAction<
     TOptions extends ResponseActionsRequestBody = ResponseActionsRequestBody,
     TResponse extends ActionDetails = ActionDetails,
-    TMethodOptions extends CommonResponseActionMethodOptions = CommonResponseActionMethodOptions
+    TMethodOptions extends CommonResponseActionMethodOptions = CommonResponseActionMethodOptions,
   >(
     command: ResponseActionsApiCommandNames,
     actionReq: TOptions,
@@ -194,11 +394,14 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
   ): Promise<TResponse> {
     const validatedAgents = await this.checkAgentIds(actionReq.endpoint_ids);
     const actionId = uuidv4();
-    const { error: validationError } = await this.validateRequest({
+    const { error: requestValidationError } = await this.validateRequest({
       ...actionReq,
       command,
       endpoint_ids: validatedAgents.valid || [],
     });
+    const validationError =
+      requestValidationError ??
+      this.validateCommandCapabilities(command, actionReq, validatedAgents.hosts);
     const { hosts, ruleName, ruleId, error } = this.getMethodOptions<TMethodOptions>(options);
     let actionError: string | undefined = validationError?.message || error;
     let actionRequestMeta: Record<string, unknown> | undefined;
@@ -443,10 +646,20 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
     actionRequest: ResponseActionGetFileRequestBody,
     options: CommonResponseActionMethodOptions = {}
   ): Promise<ActionDetails<ResponseActionGetFileOutputContent, ResponseActionGetFileParameters>> {
+    let actionRequestToSend = actionRequest;
+
+    // `force` is only sent to the Endpoint when it is `true`. Omitting `force: false` avoids sending
+    // a parameter that older Endpoints (without the `get_file_force` capability) don't know about.
+    if ('force' in actionRequest.parameters && actionRequest.parameters.force !== true) {
+      const { force: _force, ...parametersWithoutForce } = actionRequest.parameters;
+
+      actionRequestToSend = { ...actionRequest, parameters: parametersWithoutForce };
+    }
+
     return this.handleResponseAction<
       ResponseActionGetFileRequestBody,
       ActionDetails<ResponseActionGetFileOutputContent, ResponseActionGetFileParameters>
-    >('get-file', actionRequest, options);
+    >('get-file', actionRequestToSend, options);
   }
 
   async execute(
@@ -558,6 +771,20 @@ export class EndpointActionsClient extends ResponseActionsClientImpl {
       MemoryDumpActionRequestBody,
       ActionDetails<ResponseActionMemoryDumpOutputContent, ResponseActionMemoryDumpParameters>
     >('memory-dump', actionRequest, options);
+  }
+
+  async cancel(
+    actionRequest: OmitUnsupportedAttributes<CancelActionRequestBody>,
+    options?: CommonResponseActionMethodOptions
+  ): Promise<ActionDetails<ResponseActionCancelOutputContent, ResponseActionCancelParameters>> {
+    if (!this.options.endpointService.experimentalFeatures.responseActionsEndpointCancel) {
+      throw new ResponseActionsClientError('Elastic Defend cancel operation is not enabled', 400);
+    }
+
+    return this.handleResponseAction<
+      CancelActionRequestBody,
+      ActionDetails<ResponseActionCancelOutputContent, ResponseActionCancelParameters>
+    >('cancel', actionRequest, options);
   }
 
   async runscript(

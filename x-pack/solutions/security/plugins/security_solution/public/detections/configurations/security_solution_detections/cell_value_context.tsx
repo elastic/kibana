@@ -8,17 +8,17 @@
 import React, { createContext, useMemo } from 'react';
 import type { FieldSpec } from '@kbn/data-views-plugin/common';
 import { dataTableSelectors, tableDefaults } from '@kbn/securitysolution-data-table';
-import type { BrowserFields } from '@kbn/timelines-plugin/common';
+import type { BrowserFields } from '@kbn/securitysolution-timeline-common';
 import type { PageScope } from '../../../data_view_manager/constants';
-import { useIsExperimentalFeatureEnabled } from '../../../common/hooks/use_experimental_features';
 import { useLicense } from '../../../common/hooks/use_license';
 import { useDeepEqualSelector } from '../../../common/hooks/use_selector';
-import { useSourcererDataView } from '../../../sourcerer/containers';
 import { VIEW_SELECTION } from '../../../../common/constants';
 import { getAllFieldsByName } from '../../../common/containers/source';
 import type { AlertColumnHeaders } from './columns';
 import { eventRenderedViewColumns, getColumns } from './columns';
 import { useBrowserFields } from '../../../data_view_manager/hooks/use_browser_fields';
+import type { UseDataViewReturnValue } from '../../../data_view_manager/hooks/use_data_view';
+import { CellActionsDataViewProvider } from '../../../common/components/cell_actions/data_view_context';
 
 interface AlertTableCellContextProps {
   browserFields: BrowserFields;
@@ -31,18 +31,16 @@ export const AlertTableCellContext = createContext<AlertTableCellContextProps | 
 export const AlertTableCellContextProvider = ({
   tableId = '',
   sourcererScope,
+  dataViewState: { dataView, status: dataViewStatus },
   children,
 }: {
   tableId?: string;
   sourcererScope: PageScope;
+  /** The data view of `sourcererScope`, as retrieved by the caller with `useDataView` */
+  dataViewState: UseDataViewReturnValue;
   children: React.ReactNode;
 }) => {
-  const { browserFields: oldBrowserFields } = useSourcererDataView(sourcererScope);
-  const newDataViewPickerEnabled = useIsExperimentalFeatureEnabled('newDataViewPickerEnabled');
-  const experimentalBrowserFields = useBrowserFields(sourcererScope);
-
-  const browserFields = newDataViewPickerEnabled ? experimentalBrowserFields : oldBrowserFields;
-
+  const browserFields = useBrowserFields(dataView);
   const browserFieldsByName = useMemo(() => getAllFieldsByName(browserFields), [browserFields]);
   const license = useLicense();
   const gridColumns = useMemo(() => {
@@ -67,7 +65,13 @@ export const AlertTableCellContextProvider = ({
 
   return (
     <AlertTableCellContext.Provider value={cellValueContext}>
-      {children}
+      {/* Only provide the data view once it is ready: until then cell actions retrieve it themselves */}
+      <CellActionsDataViewProvider
+        scope={sourcererScope}
+        dataView={dataViewStatus === 'ready' ? dataView : undefined}
+      >
+        {children}
+      </CellActionsDataViewProvider>
     </AlertTableCellContext.Provider>
   );
 };

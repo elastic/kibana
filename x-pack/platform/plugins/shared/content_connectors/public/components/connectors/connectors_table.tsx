@@ -14,6 +14,7 @@ import { i18n } from '@kbn/i18n';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { Meta } from '@kbn/search-connectors';
+import { MANAGEMENT_APP_ID } from '@kbn/deeplinks-management/constants';
 import { CONNECTOR_DETAIL_PATH, SEARCH_INDEX_PATH } from '../routes';
 import {
   connectorStatusToColor,
@@ -60,11 +61,12 @@ export const ConnectorsTable: React.FC<ConnectorsTableProps> = ({
             name: i18n.translate(
               'xpack.contentConnectors.content.connectors.connectorTable.columns.connectorName',
               {
-                defaultMessage: 'Connector name',
+                defaultMessage: 'Content crawler name',
               }
             ),
             render: (connector: ConnectorViewItem) => (
               <EuiLinkTo
+                data-test-subj="contentConnectorsConnectorsTableNameLink"
                 to={generateEncodedPath(CONNECTOR_DETAIL_PATH, { connectorId: connector.id })}
               >
                 {connector.name}
@@ -110,7 +112,7 @@ export const ConnectorsTable: React.FC<ConnectorsTableProps> = ({
             name: i18n.translate(
               'xpack.contentConnectors.content.connectors.connectorTable.columns.type',
               {
-                defaultMessage: 'Connector type',
+                defaultMessage: 'Content crawler type',
               }
             ),
             render: (serviceType: string) => <ConnectorType serviceType={serviceType} />,
@@ -136,14 +138,14 @@ export const ConnectorsTable: React.FC<ConnectorsTableProps> = ({
     {
       actions: [
         {
-          description: 'Delete this connector',
+          description: 'Delete this content crawler',
           icon: 'trash',
           isPrimary: false,
           name: (connector) =>
             i18n.translate(
               'xpack.contentConnectors.content.connectors.connectorTable.column.actions.deleteIndex',
               {
-                defaultMessage: 'Delete connector {connectorName}',
+                defaultMessage: 'Delete content crawler {connectorName}',
                 values: { connectorName: connector.name },
               }
             ),
@@ -160,7 +162,7 @@ export const ConnectorsTable: React.FC<ConnectorsTableProps> = ({
               )
             : i18n.translate(
                 'xpack.contentConnectors.content.connectors.connectorTable.columns.actions.viewIndex',
-                { defaultMessage: 'View this connector' }
+                { defaultMessage: 'View this content crawler' }
               ),
           enabled: (connector) => !!connector.index_name,
           icon: 'eye',
@@ -179,24 +181,18 @@ export const ConnectorsTable: React.FC<ConnectorsTableProps> = ({
             if (isCrawler) {
               // crawler always has an index this is to satisfy TS
               if (connector.index_name) {
-                application?.navigateToUrl(
-                  generateEncodedPath(
-                    `/app/management/data/content_connectors${SEARCH_INDEX_PATH}`,
-                    {
-                      indexName: connector.index_name,
-                    }
-                  )
-                );
+                application?.navigateToApp(MANAGEMENT_APP_ID, {
+                  path: `/data/content_connectors${generateEncodedPath(SEARCH_INDEX_PATH, {
+                    indexName: connector.index_name,
+                  })}`,
+                });
               }
             } else {
-              application?.navigateToUrl(
-                generateEncodedPath(
-                  `/app/management/data/content_connectors${CONNECTOR_DETAIL_PATH}`,
-                  {
-                    connectorId: connector.id,
-                  }
-                )
-              );
+              application?.navigateToApp(MANAGEMENT_APP_ID, {
+                path: `/data/content_connectors${generateEncodedPath(CONNECTOR_DETAIL_PATH, {
+                  connectorId: connector.id,
+                })}`,
+              });
             }
           },
           type: 'icon',
@@ -220,14 +216,14 @@ export const ConnectorsTable: React.FC<ConnectorsTableProps> = ({
           onChange={onChange}
           tableLayout="fixed"
           tableCaption={i18n.translate(
-            'xpack.contentConnectorsTable.table.availableConnectorsTableCaption',
-            { defaultMessage: 'Available connectors table' }
+            'xpack.contentConnectors.table.availableConnectorsTableCaption',
+            { defaultMessage: 'Available content crawlers table' }
           )}
           loading={isLoading}
           noItemsMessage={
             <EuiText aria-live="polite" size="s">
-              {i18n.translate('xpack.contentConnectorsTable.table.noResultsMessage', {
-                defaultMessage: 'No connectors found',
+              {i18n.translate('xpack.contentConnectors.table.noResultsMessage', {
+                defaultMessage: 'No content crawlers found',
               })}
             </EuiText>
           }

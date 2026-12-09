@@ -15,7 +15,7 @@ import {
   elasticsearchServiceMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
-import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common/constants';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import {
   MAX_TIME_COMPLETE_INSTALL,
@@ -78,7 +78,7 @@ describe('stepCreateRestartInstallation', () => {
     });
 
     it('Should call createInstallation if no installedPkg is available', async () => {
-      await stepCreateRestartInstallation({
+      const result = await stepCreateRestartInstallation({
         savedObjectsClient: soClient,
         // @ts-ignore
         savedObjectsImporter: jest.fn(),
@@ -110,6 +110,11 @@ describe('stepCreateRestartInstallation', () => {
       });
       expect(logger.debug).toHaveBeenCalledWith(`Package install - Create installation`);
       expect(mockedCreateInstallation).toHaveBeenCalledTimes(1);
+      // returns the install_started_at it records, so later steps can detect concurrent installs
+      expect(result.installStartedAt).toEqual(expect.any(String));
+      expect(mockedCreateInstallation).toHaveBeenCalledWith(
+        expect.objectContaining({ installStartedAt: result.installStartedAt })
+      );
     });
 
     describe('When timeout is not reached', () => {
@@ -152,13 +157,13 @@ describe('stepCreateRestartInstallation', () => {
           spaceId: DEFAULT_SPACE_ID,
         });
 
-        await expect(promise).rejects.toThrowError(
+        await expect(promise).rejects.toThrow(
           'Concurrent installation or upgrade of xyz-4.5.6 detected, aborting.'
         );
       });
 
       it('Should call restartInstallation if installedPkg is available and force = true', async () => {
-        await stepCreateRestartInstallation({
+        const result = await stepCreateRestartInstallation({
           savedObjectsClient: soClient,
           // @ts-ignore
           savedObjectsImporter: jest.fn(),
@@ -197,12 +202,13 @@ describe('stepCreateRestartInstallation', () => {
           spaceId: DEFAULT_SPACE_ID,
         });
         expect(mockedRestartInstallation).toHaveBeenCalledTimes(1);
+        expect(result.restartedRunningInstall).toBe(true);
       });
     });
 
     describe('When timeout is reached', () => {
       it('Should call restartInstallation', async () => {
-        await stepCreateRestartInstallation({
+        const result = await stepCreateRestartInstallation({
           savedObjectsClient: soClient,
           // @ts-ignore
           savedObjectsImporter: jest.fn(),
@@ -239,7 +245,8 @@ describe('stepCreateRestartInstallation', () => {
           spaceId: DEFAULT_SPACE_ID,
         });
 
-        expect(mockedRestartInstallation).toBeCalled();
+        expect(mockedRestartInstallation).toHaveBeenCalled();
+        expect(result.restartedRunningInstall).toBe(false);
       });
     });
   });

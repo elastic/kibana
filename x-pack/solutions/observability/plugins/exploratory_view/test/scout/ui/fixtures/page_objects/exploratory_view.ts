@@ -11,7 +11,10 @@ import { expect } from '@kbn/scout-oblt/ui';
 export class ExploratoryViewPage {
   public readonly echLegendItemLocator;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
     this.echLegendItemLocator = this.page.locator('[data-testid="echLegendItemLabel"]');
   }
 
@@ -33,6 +36,25 @@ export class ExploratoryViewPage {
   async selectSeriesBreakdown(value: string): Promise<void> {
     await this.page.testSubj.locator('seriesBreakdown').click();
     await this.page.click(`button[role="option"]:has-text("${value}")`);
+  }
+
+  /**
+   * Expands the inline editor for a series so its breakdown / metric controls
+   * become available. Series rendered from a prefilled URL (e.g. opened from the
+   * UX app's "Explore data" link) start collapsed.
+   */
+  async editSeries(seriesId: number = 0): Promise<void> {
+    await this.page.testSubj.click(`editSeries${seriesId}`);
+  }
+
+  /**
+   * Selects a breakdown by its underlying field name (the EuiSuperSelect option's
+   * `id` is the field, while the visible label is a human-readable name), e.g.
+   * `user_agent.name`. Mirrors the FTR's `[id="user_agent.name"]` selector.
+   */
+  async selectSeriesBreakdownByField(fieldId: string): Promise<void> {
+    await this.page.testSubj.locator('seriesBreakdown').click();
+    await this.page.locator(`[id="${fieldId}"]`).click();
   }
 
   async applySeriesChanges(): Promise<void> {

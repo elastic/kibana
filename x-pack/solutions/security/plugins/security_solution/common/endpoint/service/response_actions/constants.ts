@@ -7,7 +7,7 @@
 import { deepFreeze } from '@kbn/std';
 import type { EndpointAuthzKeyList } from '../../types/authz';
 
-export const RESPONSE_ACTION_STATUS = ['failed', 'pending', 'successful'] as const;
+export const RESPONSE_ACTION_STATUS = ['failed', 'pending', 'successful', 'canceled'] as const;
 export type ResponseActionStatus = (typeof RESPONSE_ACTION_STATUS)[number];
 
 export const RESPONSE_ACTION_TYPE = ['automated', 'manual'] as const;
@@ -20,6 +20,15 @@ export const RESPONSE_ACTION_AGENT_TYPE = [
   'microsoft_defender_endpoint',
 ] as const;
 export type ResponseActionAgentType = (typeof RESPONSE_ACTION_AGENT_TYPE)[number];
+
+/** Max number of endpoint IDs accepted by a response action request */
+export const RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE = 250;
+/** Max number of alert IDs a response action request can be linked to */
+export const RESPONSE_ACTION_ALERT_IDS_MAX_SIZE = 50;
+/** Max number of case IDs a response action request can be attached to */
+export const RESPONSE_ACTION_CASE_IDS_MAX_SIZE = 50;
+/** Max length of an endpoint, alert or case ID in a response action request */
+export const RESPONSE_ACTION_ID_MAX_LENGTH = 256;
 
 /**
  * The Command names that are used in the API payload for the `{ command: '' }` attribute
@@ -65,9 +74,20 @@ export const ENDPOINT_CAPABILITIES = [
   'cancel',
   'memdump_process',
   'memdump_kernel',
+  'memdump_raw',
+  'kill_process_descendants',
+  'get_file_multi_path',
+  'get_file_force',
+  'file_export',
 ] as const;
 
 export type EndpointCapabilities = (typeof ENDPOINT_CAPABILITIES)[number];
+
+/**
+ * The maximum number of paths that can be requested by a single `get-file` response action
+ * (`parameters.paths` in the API, repeated `--path` argument in the response console)
+ */
+export const GET_FILE_MAX_PATHS = 100;
 
 /**
  * The list of possible console command names that generate a Response Action to be dispatched

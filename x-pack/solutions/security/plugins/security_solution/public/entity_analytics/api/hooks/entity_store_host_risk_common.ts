@@ -5,8 +5,7 @@
  * 2.0.
  */
 
-import type { HostEntity } from '../../../../common/api/entity_analytics/entity_store/entities/common.gen';
-import type { ListEntitiesResponse } from '../../../../common/api/entity_analytics/entity_store/entities/list_entities.gen';
+import type { HostEntity, ListEntitiesResponse } from '@kbn/entity-store/common';
 import { EntityType } from '../../../../common/entity_analytics/types';
 import type {
   HostRiskScore,
@@ -44,12 +43,12 @@ const rewriteEntityStoreRiskFieldPaths = (value: unknown): unknown => {
       key === 'host.risk.calculated_level'
         ? 'entity.risk.calculated_level'
         : key === 'host.risk.calculated_score_norm'
-        ? 'entity.risk.calculated_score_norm'
-        : key === 'host.risk.calculated_score'
-        ? 'entity.risk.calculated_score'
-        : key === 'host.risk.@timestamp'
-        ? '@timestamp'
-        : key;
+          ? 'entity.risk.calculated_score_norm'
+          : key === 'host.risk.calculated_score'
+            ? 'entity.risk.calculated_score'
+            : key === 'host.risk.@timestamp'
+              ? '@timestamp'
+              : key;
     out[mappedKey] = rewriteEntityStoreRiskFieldPaths(val);
   }
   return out;

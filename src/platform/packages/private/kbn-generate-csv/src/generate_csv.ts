@@ -26,6 +26,7 @@ import type { CancellationToken, ReportingError } from '@kbn/reporting-common';
 import {
   AuthenticationExpiredError,
   byteSizeValueToNumber,
+  CsvMissingIndexPatternError,
   ReportingSavedObjectNotFoundError,
 } from '@kbn/reporting-common';
 import type { TaskInstanceFields, TaskRunResult } from '@kbn/reporting-common/types';
@@ -37,6 +38,7 @@ import type { JobParamsCSV } from '../types';
 import { overrideTimeRange } from './lib/override_time_range';
 import { getExportSettings, type CsvExportSettings } from './lib/get_export_settings';
 import { i18nTexts } from './lib/i18n_texts';
+import { isResponseTooLargeError } from './lib/is_response_too_large_error';
 import { MaxSizeStringBuilder } from './lib/max_size_string_builder';
 import type { SearchCursor } from './lib/search_cursor';
 import { SearchCursorPit } from './lib/search_cursor_pit';
@@ -113,7 +115,7 @@ export class CsvGenerator {
       // check truthiness to guard against _score, _type, etc
       if (tableColumn && dataTableCell) {
         try {
-          cell = formatters[tableColumn].convert(dataTableCell);
+          cell = formatters[tableColumn].convertToText(dataTableCell);
         } catch (err) {
           this.logger.error(err, { tags: [this.jobId] });
           cell = '-';
@@ -283,7 +285,10 @@ export class CsvGenerator {
     const index = searchSource.getField('index');
 
     if (!index) {
-      throw new Error(`The search must have a reference to an index pattern!`);
+      throw createTaskRunError(
+        new CsvMissingIndexPatternError(`The search must have a reference to an index pattern!`),
+        TaskErrorSource.USER
+      );
     }
 
     if (this.job.forceNow) {
@@ -299,6 +304,7 @@ export class CsvGenerator {
         currentFilters,
         forceNow: this.job.forceNow,
         logger: this.logger,
+        timezone: settings.timezone,
       });
       this.logger.debug(() => `Updated filters: ${JSON.stringify(updatedFilters)}`, {
         tags: [this.jobId],
@@ -314,6 +320,7 @@ export class CsvGenerator {
     const indexPatternTitle = index.getIndexPattern();
     const builder = new MaxSizeStringBuilder(this.stream, byteSizeValueToNumber(maxSizeBytes), bom);
     const warnings: string[] = [];
+    let userError: boolean | undefined;
     let first = true;
     let currentRecord = -1;
     let totalRecords: number | undefined;
@@ -323,16 +330,18 @@ export class CsvGenerator {
     this.cancellationToken.on(() => abortController.abort());
 
     // use a class to internalize the paging strategy
+    // Internal-user reports always use PIT: the internal user bypasses alias/index-level
+    // permissions (removing the only reason to prefer scroll), and INTERNAL_ENHANCED_ES_SEARCH_STRATEGY
+    // submits via _async_search which does not accept a `scroll` param in the request body.
     let cursor: SearchCursor;
-    if (this.job.pagingStrategy === 'scroll') {
+    if (this.job.pagingStrategy === 'scroll' && !this.useInternalUser) {
       // Optional strategy: scan-and-scroll
       cursor = new SearchCursorScroll(
         indexPatternTitle,
         settings,
         this.clients,
         abortController,
-        this.logger,
-        this.useInternalUser
+        this.logger
       );
       logger.debug('Using search strategy: scroll', { tags: [this.jobId] });
     } else {
@@ -464,16 +473,22 @@ export class CsvGenerator {
         warnings.push(i18nTexts.escapedFormulaValuesMessage);
       }
     } catch (err) {
-      logger.error(err, { tags: [this.jobId] });
-      if (err instanceof esErrors.ResponseError) {
-        if ([401, 403].includes(err.statusCode ?? 0)) {
-          reportingError = new AuthenticationExpiredError();
-          warnings.push(i18nTexts.authenticationError.partialResultsMessage);
-        } else {
-          warnings.push(i18nTexts.esErrorMessage(err.statusCode ?? 0, String(err.body)));
-        }
+      if (isResponseTooLargeError(err)) {
+        // The user can fix this by exporting less data, so it is not logged as an error.
+        logger.warn(err.message, { tags: [this.jobId] });
+        warnings.push(i18nTexts.responseTooLargeError);
       } else {
-        warnings.push(i18nTexts.unknownError(err?.message ?? err));
+        logger.error(err, { tags: [this.jobId] });
+        if (err instanceof esErrors.ResponseError) {
+          if ([401, 403].includes(err.statusCode ?? 0)) {
+            reportingError = new AuthenticationExpiredError();
+            warnings.push(i18nTexts.authenticationError.partialResultsMessage);
+          } else {
+            warnings.push(i18nTexts.esErrorMessage(err.statusCode ?? 0, String(err.body)));
+          }
+        } else {
+          warnings.push(i18nTexts.unknownError(err?.message ?? err));
+        }
       }
     } finally {
       try {
@@ -506,6 +521,7 @@ export class CsvGenerator {
         warnings.push(
           i18nTexts.csvRowCountError({ expected: totalRecords, received: this.csvRowCount })
         );
+        userError = true;
       } else {
         warnings.push(i18nTexts.csvRowCountIndeterminable({ received: this.csvRowCount }));
       }
@@ -539,6 +555,7 @@ export class CsvGenerator {
         csv: { rows: this.csvRowCount },
       },
       warnings,
+      user_error: userError,
       error_code: reportingError?.code,
     };
   }

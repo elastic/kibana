@@ -14,10 +14,12 @@ import * as i18n from './translations';
 const INLINE_FILTER_POPOVER_MIN_WIDTH = 220;
 
 interface InlineFilterPopoverProps {
-  options: Array<{ label: string; value: string }>;
+  options: Array<{ label: string; value: string; prepend?: React.ReactNode }>;
   selectedValues: string[];
   singleSelect: boolean;
   onSelectionChange: (values: string[]) => void;
+  /** Custom row content (Cases-style badges). Label stays for a11y and search. */
+  renderOption?: (option: EuiSelectableOption) => React.ReactNode;
   searchable?: boolean;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
@@ -32,6 +34,7 @@ export function InlineFilterPopover({
   selectedValues,
   singleSelect,
   onSelectionChange,
+  renderOption,
   searchable = false,
   searchValue = '',
   onSearchChange,
@@ -42,12 +45,16 @@ export function InlineFilterPopover({
 }: InlineFilterPopoverProps) {
   const selectableOptions: EuiSelectableOption[] = useMemo(
     () =>
-      options.map((o) => ({
-        key: o.value,
-        label: o.label,
-        checked: selectedValues.includes(o.value) ? ('on' as const) : undefined,
-        'data-test-subj': `${dataTestSubj}-option-${o.value}`,
-      })),
+      options.map((o) => {
+        const checked = selectedValues.includes(o.value);
+        return {
+          key: o.value,
+          label: o.label,
+          prepend: o.prepend,
+          checked: checked ? ('on' as const) : undefined,
+          'data-test-subj': `${dataTestSubj}-option-${o.value}`,
+        };
+      }),
     [options, selectedValues, dataTestSubj]
   );
 
@@ -68,6 +75,7 @@ export function InlineFilterPopover({
       options={selectableOptions}
       singleSelection={singleSelect}
       isPreFiltered
+      renderOption={renderOption}
       {...(searchable &&
         onSearchChange && {
           searchable,
@@ -82,6 +90,8 @@ export function InlineFilterPopover({
       isLoading={isLoading}
       listProps={{
         onFocusBadge: false,
+        paddingSize: 's',
+        showIcons: true,
       }}
       emptyMessage={emptyMessage}
       aria-label={i18n.INLINE_FILTER_POPOVER_ARIA_LABEL}

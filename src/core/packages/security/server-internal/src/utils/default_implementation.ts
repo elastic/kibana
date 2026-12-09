@@ -8,14 +8,21 @@
  */
 
 import type { CoreSecurityDelegateContract } from '@kbn/core-security-server';
+import { createFailClosedOls, type AccessPolicyRegistry } from './fail_closed_ols';
 
 const API_KEYS_DISABLED_ERROR = new Error('API keys are disabled');
 const REJECT_WHEN_API_KEYS_DISABLED = () => Promise.reject(API_KEYS_DISABLED_ERROR);
 
-export const getDefaultSecurityImplementation = (): CoreSecurityDelegateContract => {
+const SERVICE_ACCOUNTS_DISABLED_ERROR = new Error('Service accounts are disabled');
+const REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED = () => Promise.reject(SERVICE_ACCOUNTS_DISABLED_ERROR);
+
+export const getDefaultSecurityImplementation = (
+  typeRegistry: AccessPolicyRegistry
+): CoreSecurityDelegateContract => {
   return {
     authc: {
       getCurrentUser: () => null,
+      getPrincipal: () => null,
       getRedactedSessionId: () => Promise.resolve(undefined),
       apiKeys: {
         areAPIKeysEnabled: () => Promise.resolve(false),
@@ -23,11 +30,16 @@ export const getDefaultSecurityImplementation = (): CoreSecurityDelegateContract
         create: REJECT_WHEN_API_KEYS_DISABLED,
         update: REJECT_WHEN_API_KEYS_DISABLED,
         grantAsInternalUser: REJECT_WHEN_API_KEYS_DISABLED,
+        cloneAsInternalUser: REJECT_WHEN_API_KEYS_DISABLED,
         validate: REJECT_WHEN_API_KEYS_DISABLED,
         invalidate: REJECT_WHEN_API_KEYS_DISABLED,
         invalidateAsInternalUser: REJECT_WHEN_API_KEYS_DISABLED,
         uiam: null,
       },
+    },
+    authz: {
+      uiam: null,
+      ols: createFailClosedOls(typeRegistry),
     },
     audit: {
       asScoped: () => {
@@ -39,5 +51,18 @@ export const getDefaultSecurityImplementation = (): CoreSecurityDelegateContract
         includeSavedObjectNames: false,
       },
     },
+    serviceAccounts: {
+      isEnabled: () => false,
+      create: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+      delete: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+      bindWorkload: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+      unbindWorkload: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+      bulkUpdateWorkloadBindings: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+      getWorkloadBinding: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+      getWorkloadServiceAccountSummary: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+      withScopedRequestForWorkload: REJECT_WHEN_SERVICE_ACCOUNTS_DISABLED,
+    },
+    // No security delegate registered, so there are no user profiles to bind.
+    fakeRequestEnricher: () => undefined,
   };
 };
