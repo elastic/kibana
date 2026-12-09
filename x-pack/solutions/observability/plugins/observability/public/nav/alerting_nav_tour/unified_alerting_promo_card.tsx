@@ -63,8 +63,6 @@ export const UnifiedAlertingPromoCard: React.FC<UnifiedAlertingPromoCardProps> =
 
   return (
     <EuiPanel
-      // Shadow-only elevation until the card moves into the Alerting side nav
-      // (elastic/rna-program#1274).
       hasShadow
       hasBorder={false}
       paddingSize="none"
