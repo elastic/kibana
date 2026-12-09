@@ -1,5 +1,5 @@
 {
-  "sha1": "844aac1bde1f948fdb62a8079d671b756a6a2ccf",
+  "sha1": "ca428a1ecb1aa0567201bbc64cf29dce89248521",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -184,6 +184,71 @@
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
         "line": 187,
         "column": 53
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-85c96abd01f65d5",
+      "title": "Search boost simulate API sizes each period of the data streams a rule applies to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 43,
+        "column": 29
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-3c4eb879e91bf10",
+      "title": "Search boost simulate API only sizes what the rule applies to",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 59,
+        "column": 74
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-bf027e9705b042f",
+      "title": "Search boost simulate API simulates a rule that is not saved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 69,
+        "column": 12
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-5b4b03f5fcf79a7",
+      "title": "Search boost simulate API sizes for a user without index privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 83,
+        "column": 5
+      }
+    },
+    {
+      "id": "ef43ae9f5c17039-df1964e0a92836d",
+      "title": "Search boost simulate API returns the Elasticsearch error for a definition it rejects",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_simulate.spec.ts",
+        "line": 91,
+        "column": 11
       }
     },
     {
