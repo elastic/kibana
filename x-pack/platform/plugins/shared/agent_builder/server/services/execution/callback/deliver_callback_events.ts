@@ -142,11 +142,12 @@ export const deliverFailureCallback = async ({
  * Delivers the execution's events to its configured callback URL, resolving once every
  * delivery has finished. Never rejects; a no-op when the execution has no callback.
  *
- * The terminal event, execution_terminated, is delivered as it arrives: it is emitted only after
- * the conversation has been persisted, so a failed persistence write never produces one. A stream
- * error before it sends a failure callback instead; one after it is only logged, so a run has a
- * single terminal representation. round_complete is not delivered: execution_terminated is the
- * only terminal event of a completed run.
+ * The terminal event, execution_terminated, is deferred until the stream completes. It is not the
+ * last event emitted: the conversation_created or conversation_updated event follows it, and the
+ * terminal event must be the last one delivered. Deferring also delivers it only after the
+ * conversation has been persisted. If the stream errors first (e.g. the persistence write failed),
+ * it is skipped and a failure callback is sent instead. round_complete is not delivered:
+ * execution_terminated is the only terminal event of a completed run.
  *
  * execution_terminated also carries two fields that are never stored: the response message ready
  * to post on the surface, rendered with the attachments of the stored conversation, and a summary
@@ -180,7 +181,11 @@ export const deliverCallbackEvents = ({
     return Promise.resolve();
   }
 
-  const deliverEvent = (event: ChatCallbackEvent) => {
+  const deliverEvent = (event?: ChatCallbackEvent) => {
+    if (!event) {
+      return EMPTY;
+    }
+
     const isTerminal = isExecutionTerminatedEvent(event);
 
     // Deferred so the request only starts once subscribed, after the previous delivery settled.
@@ -206,9 +211,7 @@ export const deliverCallbackEvents = ({
   };
 
   return new Promise<void>((resolve) => {
-    let terminalSent = false;
-    let streamErrored = false;
-    let streamError: unknown;
+    let executionTerminatedEvent: ExecutionTerminatedEvent | undefined;
 
     const toolCalls = new Map<string, ChatCallbackToolCall>();
 
@@ -239,66 +242,48 @@ export const deliverCallbackEvents = ({
             });
           }
         }),
-        // Ends the stream on an error without cancelling the deliveries already queued, so a
-        // terminal event that arrived before the error is still delivered.
-        catchError((error) => {
-          streamErrored = true;
-          streamError = error;
-
-          return EMPTY;
-        }),
         concatMap((event) => {
-          if (!isExecutionTerminatedEvent(event)) {
-            return deliverEvent(event);
+          // Hold the terminal event back until the stream completes (persistence succeeded).
+          if (isExecutionTerminatedEvent(event)) {
+            executionTerminatedEvent = event;
+
+            return EMPTY;
           }
 
-          terminalSent = true;
-
-          return from(
-            renderSurfacePayload({
-              event,
-              execution,
-              request,
-              conversationService,
-              surfacesService,
-              logger,
-            })
+          return deliverEvent(event);
+        }),
+        // Deliver the buffered terminal event last, only on successful completion. On a stream
+        // error concatWith propagates it to catchError below, skipping this delivery.
+        concatWith(
+          defer(() =>
+            from(
+              executionTerminatedEvent
+                ? renderSurfacePayload({
+                    event: executionTerminatedEvent,
+                    execution,
+                    request,
+                    conversationService,
+                    surfacesService,
+                    logger,
+                  })
+                : Promise.resolve(undefined)
+            )
           ).pipe(
             concatMap((surfacePayload) =>
-              deliverEvent({
-                ...event,
-                surface_payload: surfacePayload,
-                tool_calls: [...toolCalls.values()],
-              })
+              deliverEvent(
+                executionTerminatedEvent && {
+                  ...executionTerminatedEvent,
+                  surface_payload: surfacePayload,
+                  tool_calls: [...toolCalls.values()],
+                }
+              )
             )
-          );
-        }),
-        concatWith(
-          defer(() => {
-            if (!streamErrored) {
-              return EMPTY;
-            }
-
-            if (terminalSent) {
-              logger.warn(
-                `Execution ${execution.executionId} errored after its terminal callback event; not sending a failure callback: ${
-                  streamError instanceof Error ? streamError.message : String(streamError)
-                }`
-              );
-
-              return EMPTY;
-            }
-
-            return from(
-              sendFailureCallback({
-                execution,
-                error: streamError,
-                callbackUrl,
-                callbackDeliveryService,
-                logger,
-              })
-            );
-          })
+          )
+        ),
+        catchError((error) =>
+          from(
+            sendFailureCallback({ execution, error, callbackUrl, callbackDeliveryService, logger })
+          )
         )
       )
       .subscribe({

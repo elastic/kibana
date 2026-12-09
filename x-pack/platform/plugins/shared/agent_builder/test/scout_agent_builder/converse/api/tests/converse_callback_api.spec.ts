@@ -126,23 +126,13 @@ apiTest.describe(
     const isExecutionTerminatedEventPayload = (payload: ChatCallbackResponse): boolean =>
       isEventPayload(payload) && isExecutionTerminatedEvent(payload.event);
 
-    const isConversationEventPayload = (payload: ChatCallbackResponse): boolean =>
-      isEventPayload(payload) &&
-      (isConversationCreatedEvent(payload.event) || isConversationUpdatedEvent(payload.event));
-
-    /** Consumes streamed callback requests through the terminal execution_terminated event. */
-    const collectRequestsUntilTerminated = () =>
-      collectCallbackRequestsUntil(isExecutionTerminatedEventPayload);
-
     /**
-     * Consumes the streamed callback requests of a whole execution. execution_terminated is
-     * delivered as it arrives, right after the conversation write, and the conversation_created or
-     * conversation_updated event follows it, so this reads through both.
+     * Consumes streamed callback requests through the terminal execution_terminated event that ends
+     * an execution. execution_terminated is delivered last, after the conversation event, so this
+     * captures the whole execution including the conversation_created/updated payload.
      */
-    const collectCompletedExecutionRequests = async () => {
-      const requests = await collectRequestsUntilTerminated();
-      return [...requests, ...(await collectCallbackRequestsUntil(isConversationEventPayload))];
-    };
+    const collectCompletedExecutionRequests = () =>
+      collectCallbackRequestsUntil(isExecutionTerminatedEventPayload);
 
     /** Waits for the terminal failure payload, skipping streamed event payloads. */
     const waitForFailurePayload = async (): Promise<ChatCallbackFailureResponse> => {
@@ -222,8 +212,8 @@ apiTest.describe(
       const callbackRequests = await collectCompletedExecutionRequests();
       await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
-      // Events stream incrementally: progress events come before the terminal execution_terminated,
-      // and the conversation event right after it.
+      // Events stream incrementally: progress and conversation events are delivered before the
+      // terminal execution_terminated.
       expect(callbackRequests.length).toBeGreaterThan(1);
 
       for (const callbackRequest of callbackRequests) {
@@ -244,11 +234,6 @@ apiTest.describe(
 
       // round_complete is not delivered: execution_terminated is the only terminal event.
       expect(getEvents(callbackRequests).some(isRoundCompleteEvent)).toBe(false);
-
-      // execution_terminated is delivered as it arrives, right before the conversation event.
-      const [terminatedEvent, lastEvent] = getEvents(callbackRequests).slice(-2);
-      expect(isExecutionTerminatedEvent(terminatedEvent)).toBe(true);
-      expect(isConversationCreatedEvent(lastEvent)).toBe(true);
 
       const terminated = getExecutionTerminatedEvent(callbackRequests);
       expect(getResponseMessage(callbackRequests)).toBe(mockedLlmResponse);
@@ -311,19 +296,12 @@ apiTest.describe(
         const accepted = response.body as ChatCallbackAcceptedResponse;
         conversationIds.add(accepted.conversation_id);
 
-        const throttledRequests = await collectRequestsUntilTerminated();
-        const retriedRequests = await collectRequestsUntilTerminated();
-        // The conversation event waits for the terminal delivery, retry included.
-        const [conversationRequest] = await collectCallbackRequestsUntil(
-          isConversationEventPayload
-        );
+        const throttledRequests = await collectCompletedExecutionRequests();
+        const retriedRequests = await collectCompletedExecutionRequests();
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         // The retried execution_terminated is the only request after the throttled one.
         expect(retriedRequests).toHaveLength(1);
-        expect(conversationRequest.receivedAtMs).toBeGreaterThanOrEqual(
-          retriedRequests[0].receivedAtMs
-        );
 
         const throttled = throttledRequests[throttledRequests.length - 1];
         const [retried] = retriedRequests;
