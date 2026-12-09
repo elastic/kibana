@@ -663,26 +663,24 @@ export function LensEditConfigurationFlyout({
             {/* Visualization parameters accordion - grows when open to fill available space */}
             <EuiFlexItem
               grow={isReferenceLineOrAnnotationLayer || isLayerAccordionOpen ? 1 : false}
-              css={[
-                css`
-                  .euiAccordion__childWrapper {
-                    flex: ${isLayerAccordionOpen ? 1 : 'none'};
-                  }
-                `,
-                isReferenceLineOrAnnotationLayer
-                  ? css`
-                      padding: ${sizeBase} ${sizeBase} 0;
-                    `
-                  : [
-                      accordionTitleInset,
-                      css`
-                        .lnsLayerPanel__layerHeader,
-                        .lnsLayerPanel__row {
-                          padding-inline: ${sizeBase};
-                        }
-                      `,
-                    ],
-              ]}
+              css={css`
+                .euiAccordion__childWrapper {
+                  flex: ${isLayerAccordionOpen ? 1 : 'none'};
+                }
+                ${
+                  isReferenceLineOrAnnotationLayer
+                    ? `padding: ${sizeBase} ${sizeBase} 0;`
+                    : `
+                    .euiAccordion__triggerWrapper {
+                      padding-inline: ${sizeBase};
+                    }
+                    .lnsLayerPanel__layerHeader,
+                    .lnsLayerPanel__row {
+                      padding-inline: ${sizeBase};
+                    }
+                  `
+                }
+              `}
             >
               {isReferenceLineOrAnnotationLayer ? (
                 layerConfiguration
