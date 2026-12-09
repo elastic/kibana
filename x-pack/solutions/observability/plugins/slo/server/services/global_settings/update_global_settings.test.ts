@@ -18,9 +18,10 @@ describe('updateGlobalSettings', () => {
   });
 
   it('saves the SLI retention and returns the saved value as the effective setting', async () => {
-    repository.get.mockResolvedValue({
+    repository.save.mockResolvedValue({
       sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
     });
+    repository.get.mockResolvedValue({});
 
     const response = await updateGlobalSettings({
       repository,
@@ -43,9 +44,10 @@ describe('updateGlobalSettings', () => {
   });
 
   it('saves the SLI retention and keeps the kibana.yml override effective', async () => {
-    repository.get.mockResolvedValue({
+    repository.save.mockResolvedValue({
       sliRetention: { enabled: false, periodDays: 400, updatedAt: SAVED_AT },
     });
+    repository.get.mockResolvedValue({});
 
     const response = await updateGlobalSettings({
       repository,
@@ -68,9 +70,11 @@ describe('updateGlobalSettings', () => {
   });
 
   it('saves the SLI index rounding alone and returns every stored block', async () => {
+    repository.save.mockResolvedValue({
+      sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT },
+    });
     repository.get.mockResolvedValue({
       sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
-      sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT },
     });
 
     const response = await updateGlobalSettings({
@@ -88,6 +92,26 @@ describe('updateGlobalSettings', () => {
         effective: { enabled: true, periodDays: 200, source: 'settings' },
       },
       sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT.toISOString() },
+    });
+  });
+
+  it('returns the saved blocks when the stored settings cannot be read back', async () => {
+    repository.save.mockResolvedValue({
+      sliRetention: { enabled: true, periodDays: 400, updatedAt: SAVED_AT },
+    });
+    repository.get.mockResolvedValue({});
+
+    const response = await updateGlobalSettings({
+      repository,
+      override: undefined,
+      settings: { sliRetention: { enabled: true, periodDays: 400 } },
+    });
+
+    expect(response.sliRetention).toEqual({
+      enabled: true,
+      periodDays: 400,
+      updatedAt: SAVED_AT.toISOString(),
+      effective: { enabled: true, periodDays: 400, source: 'settings' },
     });
   });
 });
