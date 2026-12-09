@@ -346,6 +346,17 @@ describe('McpClient', () => {
       );
     });
 
+    it('keeps the original error as cause', async () => {
+      const client = new McpClient(mockLogger, clientDetails);
+      const error = new Error('Request timed out');
+      mockClient.connect.mockRejectedValue(error);
+
+      await expect(client.connect()).rejects.toMatchObject({
+        message: 'Error connecting to MCP server: Request timed out',
+        cause: error,
+      });
+    });
+
     it('handles non-Error objects', async () => {
       const client = new McpClient(mockLogger, clientDetails);
       mockClient.connect.mockRejectedValue('String error');
@@ -631,6 +642,19 @@ describe('McpClient', () => {
       expect(mockLogger.debug).toHaveBeenCalledWith(
         'Calling tool test-tool on MCP server test-client, 1.0.0'
       );
+    });
+
+    it('forwards _meta when provided', async () => {
+      const client = await createConnectedClient();
+      mockClient.callTool.mockResolvedValue({ isError: false, content: [] });
+
+      await client.callTool({ name: 'test-tool', arguments: {}, _meta: { user: 'alice' } });
+
+      expect(mockClient.callTool).toHaveBeenCalledWith({
+        name: 'test-tool',
+        arguments: {},
+        _meta: { user: 'alice' },
+      });
     });
 
     it('filters out non-text content parts', async () => {

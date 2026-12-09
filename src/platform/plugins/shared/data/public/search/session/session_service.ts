@@ -34,7 +34,7 @@ import { i18n } from '@kbn/i18n';
 import type { IKibanaSearchResponse, ISearchOptions } from '@kbn/search-types';
 import { LRUCache } from 'lru-cache';
 import type { Logger } from '@kbn/logging';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { ConfigSchema } from '../../../server/config';
 import type { SessionMeta, SessionStateContainer } from './search_session_state';
 import {
@@ -121,7 +121,7 @@ interface TrackSearchHandler {
    */
   beforePoll(): [
     currentSearchState: { isSearchStored: boolean },
-    afterPoll: (newSearchState: { isSearchStored: boolean }) => void
+    afterPoll: (newSearchState: { isSearchStored: boolean }) => void,
   ];
 }
 
@@ -685,6 +685,11 @@ export class SessionService {
    */
   public isCurrentSession(sessionId?: string): boolean {
     return !!sessionId && this.getSessionId() === sessionId;
+  }
+
+  /** Checks whether the session is current or has an unexpired snapshot available to continue. */
+  public hasSession(sessionId: string): boolean {
+    return this.isCurrentSession(sessionId) || this.sessionSnapshots.has(sessionId);
   }
 
   /**

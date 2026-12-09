@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 
 import { Assignees } from './assignees';
 import { TestProviders } from '../../../../common/mock';
@@ -104,7 +104,7 @@ const buildHit = (
       'kibana.alert.workflow_assignee_ids': ['uid-1'],
       ...overrides,
     },
-  } as unknown as DataTableRecord);
+  }) as unknown as DataTableRecord;
 
 const renderAssignees = (hit = buildHit(), onAttackUpdated = jest.fn()) =>
   render(

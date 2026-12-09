@@ -91,9 +91,7 @@ export const AwsEks: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // A new connector type must reach Production-NonCanary before it can declare
-    // user-facing features; 'workflows' is added in a follow-up PR.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {
@@ -198,7 +196,7 @@ export const AwsEks: ConnectorSpec = {
         const cluster =
           input.includeClusterDetails === false
             ? undefined
-            : (await request<{ cluster?: EksCluster }>(() => ctx.client.get(url))).cluster ?? {};
+            : ((await request<{ cluster?: EksCluster }>(() => ctx.client.get(url))).cluster ?? {});
         if (cluster && !cluster.endpoint) {
           throw new Error(
             `Cluster ${input.clusterName} has no Kubernetes API server endpoint (for example a cluster registered through the EKS Connector), so there is nothing to mint a token for.`

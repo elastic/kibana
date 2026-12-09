@@ -5,22 +5,31 @@
  * 2.0.
  */
 
-import type { Writable } from '@kbn/utility-types';
-import { SOURCE_TYPES } from '../constants';
-import type { ESQLSourceDescriptor, LayerDescriptor } from '../descriptor_types';
+import { transformSourceOut } from './transform_source_out';
+import { transformStyleOut } from './transform_style_out';
+import type { StoredLayer } from '../../server';
 
-export function transformLayersOut(layers: Writable<Partial<LayerDescriptor>>[]) {
+export function transformLayersOut(layers: StoredLayer[]) {
   return layers.map((layer) => {
-    if ('sourceDescriptor' in layer && layer.sourceDescriptor) {
-      const source = layer.sourceDescriptor as { type?: string };
-      if (source.type === SOURCE_TYPES.ESQL) {
-        const { columns, dataViewId, ...restOfSource } = source as ESQLSourceDescriptor & {
-          columns?: unknown;
-          dataViewId?: string;
-        };
-        layer.sourceDescriptor = restOfSource;
+    const transformed = { ...layer };
+    if ('style' in layer) {
+      const style = transformStyleOut(layer.type, layer.style);
+      if (style) {
+        (transformed as { style?: unknown }).style = style;
+      } else {
+        delete (transformed as { style?: unknown }).style;
       }
     }
-    return layer;
+    if ('sourceDescriptor' in transformed && transformed.sourceDescriptor) {
+      transformed.sourceDescriptor = transformSourceOut(
+        transformed.sourceDescriptor
+      ) as typeof transformed.sourceDescriptor;
+    }
+    if ('joins' in transformed && Array.isArray(transformed.joins)) {
+      transformed.joins = transformed.joins.map((join) =>
+        join.right ? { ...join, right: transformSourceOut(join.right) as typeof join.right } : join
+      );
+    }
+    return transformed;
   });
 }

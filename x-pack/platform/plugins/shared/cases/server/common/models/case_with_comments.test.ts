@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import type { Observable } from '../../../common/types/domain';
 import { CaseStatuses } from '../../../common/types/domain';
 import { createCasesClientMockArgs } from '../../client/mocks';
+import { mockObservablesPreviewSearchFailure } from '../../services/mocks';
 import { mockCaseComments, mockCases } from '../../mocks';
 import { CaseCommentModel } from './case_with_comments';
 import {
+  MAX_ALERTS_PER_CASE,
   MAX_PERSISTABLE_STATE_AND_EXTERNAL_REFERENCES,
   SECURITY_SOLUTION_OWNER,
 } from '../../../common/constants';
@@ -762,11 +765,13 @@ describe('CaseCommentModel', () => {
         new Set(['alert-id-1'])
       );
 
-      await model.bulkCreate({
+      const { attachments } = await model.bulkCreate({
         attachments: [{ id: 'comment-1', ...unifiedAlertComment }],
       });
 
       expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
+      // The add-to-existing-case modal reads an empty result as "nothing was added".
+      expect(attachments).toEqual([]);
     });
 
     it('remove alerts from multiple attachments', async () => {
@@ -1063,6 +1068,105 @@ describe('CaseCommentModel', () => {
   });
 
   describe('updateComment', () => {
+    const currentAlert = {
+      ...currentAttachment,
+      attributes: {
+        ...currentAttachment.attributes,
+        ...unifiedAlertComment,
+      },
+    } as unknown as typeof currentAttachment;
+
+    const replaceAlert = (
+      target: CaseCommentModel,
+      attachmentId: string | string[],
+      index: string | string[] = 'alert-index-1'
+    ) =>
+      target.updateComment({
+        updateRequest: {
+          id: 'comment-id',
+          version: 'comment-version',
+          ...unifiedAlertComment,
+          attachmentId,
+          metadata: { ...unifiedAlertComment.metadata, index },
+        },
+        updatedAt: createdDate,
+        currentAttachment: currentAlert,
+      });
+
+    beforeEach(() => {
+      clientArgs.services.caseService.getCase.mockResolvedValue(theCase);
+      clientArgs.services.attachmentService.countAlertsWithinCase.mockResolvedValue(1);
+      clientArgs.services.attachmentService.countPersistableStateAndExternalReferenceAttachments.mockResolvedValue(
+        0
+      );
+    });
+
+    it('writes the attachment with a refresh before the totals are aggregated', async () => {
+      await model.updateComment({
+        updateRequest: { id: 'comment-id', version: 'comment-version', ...unifiedComment },
+        updatedAt: createdDate,
+        currentAttachment,
+      });
+
+      const [{ options }] = clientArgs.services.attachmentService.update.mock.calls[0];
+      expect(options?.refresh).toBe(true);
+      expect(clientArgs.services.attachmentService.update.mock.invocationCallOrder[0]).toBeLessThan(
+        clientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mock
+          .invocationCallOrder[0]
+      );
+    });
+
+    it('throws if an update adds an alert to a closed case', async () => {
+      clientArgs.services.caseService.getCase.mockResolvedValue(closedCase);
+      const modelForClosedCase = await CaseCommentModel.create(closedCase.id, clientArgs);
+
+      await expect(replaceAlert(modelForClosedCase, 'alert-id-2')).rejects.toThrow(
+        'Alert cannot be attached to a closed case'
+      );
+      expect(clientArgs.services.attachmentService.update).not.toHaveBeenCalled();
+    });
+
+    it('allows updating an alert on a closed case without adding references', async () => {
+      clientArgs.services.caseService.getCase.mockResolvedValue(closedCase);
+      const modelForClosedCase = await CaseCommentModel.create(closedCase.id, clientArgs);
+
+      await expect(replaceAlert(modelForClosedCase, 'alert-id-1')).resolves.not.toThrow();
+    });
+
+    it('throws if the update would push the case over the alert limit', async () => {
+      clientArgs.services.attachmentService.countAlertsWithinCase.mockResolvedValue(
+        MAX_ALERTS_PER_CASE
+      );
+
+      await expect(
+        replaceAlert(model, ['alert-id-1', 'alert-id-2'], ['alert-index-1', 'alert-index-2'])
+      ).rejects.toThrow('Case has reached the maximum allowed number');
+      expect(clientArgs.services.attachmentService.update).not.toHaveBeenCalled();
+    });
+
+    it('does not count the replaced alerts twice when the case is at the alert limit', async () => {
+      clientArgs.services.attachmentService.countAlertsWithinCase.mockResolvedValue(
+        MAX_ALERTS_PER_CASE
+      );
+
+      await expect(replaceAlert(model, 'alert-id-2')).resolves.not.toThrow();
+    });
+
+    it('links only the newly referenced alerts to the case', async () => {
+      await replaceAlert(model, ['alert-id-1', 'alert-id-2'], ['alert-index-1', 'alert-index-2']);
+
+      expect(clientArgs.services.alertsService.bulkUpdateCases).toHaveBeenCalledWith({
+        alerts: [{ id: 'alert-id-2', index: 'alert-index-2' }],
+        caseIds: [theCase.id],
+      });
+    });
+
+    it('does not link alerts when the update adds no references', async () => {
+      await replaceAlert(model, 'alert-id-1');
+
+      expect(clientArgs.services.alertsService.bulkUpdateCases).not.toHaveBeenCalled();
+    });
+
     it('partial updates the case', async () => {
       await model.updateComment({
         updateRequest: {
@@ -1413,11 +1517,13 @@ describe('CaseCommentModel', () => {
         new Set(['attack-id-1'])
       );
 
-      await model.bulkCreate({
+      const { attachments } = await model.bulkCreate({
         attachments: [{ id: 'comment-1', ...unifiedAttackComment }],
       });
 
       expect(clientArgs.services.attachmentService.bulkCreate).not.toHaveBeenCalled();
+      // The add-to-existing-case modal reads an empty result as "nothing was added".
+      expect(attachments).toEqual([]);
     });
 
     it('drops an attack that is already attached to the case on createComment', async () => {
@@ -1552,6 +1658,43 @@ describe('CaseCommentModel', () => {
       ]);
     });
 
+    describe('updateComment', () => {
+      const currentAttack = {
+        ...currentAttachment,
+        attributes: { ...currentAttachment.attributes, ...unifiedAttackComment },
+      } as unknown as typeof currentAttachment;
+
+      const replaceAttack = (attachmentId: string) =>
+        model.updateComment({
+          updateRequest: {
+            id: 'comment-id',
+            version: 'comment-version',
+            ...unifiedAttackComment,
+            attachmentId,
+          },
+          updatedAt: createdDate,
+          currentAttachment: currentAttack,
+        });
+
+      it('syncs a newly referenced attack to the current case status', async () => {
+        await replaceAttack('attack-id-2');
+
+        expect(clientArgs.services.alertsService.updateAlertsStatus).toHaveBeenCalledWith([
+          {
+            id: 'attack-id-2',
+            index: '.alerts-security.attack.discovery.alerts-default',
+            status: model.savedObject.attributes.status,
+          },
+        ]);
+      });
+
+      it('does not sync when the update keeps the same attack', async () => {
+        await replaceAttack('attack-id-1');
+
+        expect(clientArgs.services.alertsService.updateAlertsStatus).not.toHaveBeenCalled();
+      });
+    });
+
     it('does not write the case id onto the attack document', async () => {
       await model.createComment({
         id: 'comment-1',
@@ -1587,6 +1730,90 @@ describe('CaseCommentModel', () => {
 
       clientArgs.services.caseService.getCase.mockResolvedValue(theCase);
       clientArgs.services.caseService.patchCase.mockResolvedValue(theCase);
+    });
+  });
+
+  describe('encodeWithComments', () => {
+    const fieldObservable: Observable = {
+      id: 'field-1',
+      typeKey: 'observable-type-ipv4',
+      value: '10.0.0.1',
+      description: null,
+      createdAt: '2026-11-06T09:30:00.000Z',
+      updatedAt: null,
+    };
+    const typeObservable: Observable = { ...fieldObservable, id: 'type-1', value: '10.0.0.2' };
+    const caseWithObservables = {
+      ...theCase,
+      attributes: { ...theCase.attributes, observables: [fieldObservable], total_observables: 1 },
+    };
+
+    const createModel = async (): Promise<CaseCommentModel> => {
+      clientArgs.services.caseService.getCase.mockResolvedValueOnce(caseWithObservables);
+      return CaseCommentModel.create(caseWithObservables.id, clientArgs);
+    };
+
+    beforeEach(() => {
+      clientArgs.services.caseService.getAllCaseComments.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        per_page: 10,
+        page: 1,
+      });
+      clientArgs.services.observableService.getter.getPreviews.mockResolvedValue(
+        new Map([[caseWithObservables.id, { count: 3, oldest: [typeObservable] }]])
+      );
+    });
+
+    afterAll(() => {
+      clientArgs.services.observableService.getter.getPreviews.mockResolvedValue(new Map());
+    });
+
+    it('lists the field first, then the oldest objects, and counts both stores', async () => {
+      const encoded = await (await createModel()).encodeWithComments();
+
+      expect(encoded.observables).toEqual([fieldObservable, typeObservable]);
+      expect(encoded.total_observables).toBe(4);
+      expect(clientArgs.services.observableService.getter.getPreviews).toHaveBeenCalledWith(
+        [{ id: caseWithObservables.id, observables: [fieldObservable] }],
+        { ignoreErrors: true }
+      );
+    });
+
+    it('requests the preview alongside the comments', async () => {
+      const modelWithObservables = await createModel();
+      let commentsResolved = false;
+      let previewRequestedBeforeComments = false;
+      clientArgs.services.caseService.getAllCaseComments.mockImplementation(async () => {
+        await new Promise(setImmediate);
+        commentsResolved = true;
+        return { saved_objects: [], total: 0, per_page: 10, page: 1 };
+      });
+      clientArgs.services.observableService.getter.getPreviews.mockImplementation(async () => {
+        previewRequestedBeforeComments = !commentsResolved;
+        return new Map();
+      });
+
+      await modelWithObservables.encodeWithComments();
+
+      expect(previewRequestedBeforeComments).toBe(true);
+    });
+
+    /*
+     * FAILURE SCENARIO: the preview search fails after an attachment write is saved.
+     * Symptom: the write succeeds and its response lists the case field's observables only.
+     * Log signature: `Failed to get the observables previews of 1 cases` (error, from the service).
+     * Trigger: Elasticsearch rejects or times out the search on `.kibana_alerting_cases`.
+     * Recovery: none needed; the next read lists both stores.
+     */
+    it('lists and counts the field alone when the preview fails', async () => {
+      const modelWithObservables = await createModel();
+      mockObservablesPreviewSearchFailure(clientArgs.services.observableService);
+
+      const encoded = await modelWithObservables.encodeWithComments();
+
+      expect(encoded.observables).toEqual([fieldObservable]);
+      expect(encoded.total_observables).toBe(1);
     });
   });
 });
