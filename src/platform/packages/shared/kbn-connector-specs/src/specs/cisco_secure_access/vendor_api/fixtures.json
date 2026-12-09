@@ -23,48 +23,13 @@
     ]
   },
   "removeDestination": {
-    "input": [
-      {
-        "destinationListId": 42,
-        "destinations": [
-          "bad.example.com"
-        ]
-      },
-      {
-        "destinationListId": 42,
-        "destinationIds": [
-          "11",
-          "12"
-        ]
-      }
-    ],
-    "responses": [
-      {
-        "source": "sse",
-        "method": "GET",
-        "path": "/policies/v2/destinationlists/{destinationListId}/destinations",
-        "status": 200,
-        "body": {
-          "status": {
-            "code": 200,
-            "text": "OK"
-          },
-          "meta": {
-            "page": 1,
-            "limit": 100,
-            "total": 1
-          },
-          "data": [
-            {
-              "id": "11",
-              "destination": "bad.example.com",
-              "type": "domain",
-              "createdAt": "2026-12-01T00:00:00Z"
-            }
-          ]
-        }
-      }
-    ]
+    "input": {
+      "destinationListId": 42,
+      "destinationIds": [
+        11,
+        12
+      ]
+    }
   },
   "addDestination": {
     "input": {
@@ -74,77 +39,13 @@
         "known.example.com"
       ],
       "comment": "case 12"
-    },
-    "responses": [
-      {
-        "source": "sse",
-        "method": "GET",
-        "path": "/policies/v2/destinationlists/{destinationListId}/destinations",
-        "status": 200,
-        "body": {
-          "status": {
-            "code": 200,
-            "text": "OK"
-          },
-          "meta": {
-            "page": 1,
-            "limit": 100,
-            "total": 1
-          },
-          "data": [
-            {
-              "id": "11",
-              "destination": "known.example.com",
-              "type": "domain",
-              "createdAt": "2026-12-01T00:00:00Z"
-            }
-          ]
-        }
-      }
-    ]
+    }
   },
   "createDestinationList": {
     "input": {
       "name": "soar-test-block",
       "access": "block"
-    },
-    "responses": [
-      {
-        "source": "sse",
-        "method": "GET",
-        "path": "/policies/v2/destinationlists",
-        "status": 200,
-        "body": {
-          "status": {
-            "code": 200,
-            "text": "OK"
-          },
-          "meta": {
-            "page": 1,
-            "limit": 100,
-            "total": 1
-          },
-          "data": [
-            {
-              "id": 7,
-              "name": "Other list",
-              "access": "allow",
-              "isGlobal": false,
-              "bundleTypeId": 2,
-              "createdAt": 1700000000,
-              "modifiedAt": 1700000000,
-              "organizationId": 1,
-              "meta": {
-                "destinationCount": 0
-              },
-              "isMspDefault": false,
-              "markedForDeletion": false,
-              "thirdpartyCategoryId": 0
-            }
-          ]
-        }
-      }
-    ]
+    }
   },
   "disconnectVpnUser": {
     "input": {

@@ -2,46 +2,12 @@
   "operations": {
     "addDestination": [
       {
-        "method": "get",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "pageParam": "page",
-            "sizeParam": "limit"
-          },
-          "response": {
-            "itemsPath": "data",
-            "totalPath": "meta.total"
-          },
-          "style": "page"
-        },
-        "path": "/policies/v2/destinationlists/{destinationListId}/destinations",
-        "source": "sse"
-      },
-      {
         "method": "post",
         "path": "/policies/v2/destinationlists/{destinationListId}/destinations",
         "source": "sse"
       }
     ],
     "createDestinationList": [
-      {
-        "method": "get",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "pageParam": "page",
-            "sizeParam": "limit"
-          },
-          "response": {
-            "itemsPath": "data",
-            "totalPath": "meta.total"
-          },
-          "style": "page"
-        },
-        "path": "/policies/v2/destinationlists",
-        "source": "sse"
-      },
       {
         "method": "post",
         "path": "/policies/v2/destinationlists",
@@ -67,19 +33,23 @@
         "method": "get",
         "path": "/investigate/v2/domains/categorization/{domain}",
         "source": "sse"
-      },
+      }
+    ],
+    "getDomainRisk": [
       {
         "method": "get",
         "path": "/investigate/v2/domains/risk-score/{domain}",
         "source": "sse"
       }
     ],
-    "getIpIntel": [
+    "getIpAsn": [
       {
         "method": "get",
         "path": "/investigate/v2/bgp_routes/ip/{ip}/as_for_ip.json",
         "source": "sse"
-      },
+      }
+    ],
+    "getIpIntel": [
       {
         "method": "get",
         "pagination": {
@@ -198,6 +168,11 @@
           "style": "page"
         },
         "path": "/policies/v2/destinationlists",
+        "source": "sse"
+      },
+      {
+        "method": "get",
+        "path": "/policies/v2/destinationlists/{destinationListId}",
         "source": "sse"
       }
     ],
@@ -335,23 +310,6 @@
       }
     ],
     "removeDestination": [
-      {
-        "method": "get",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "pageParam": "page",
-            "sizeParam": "limit"
-          },
-          "response": {
-            "itemsPath": "data",
-            "totalPath": "meta.total"
-          },
-          "style": "page"
-        },
-        "path": "/policies/v2/destinationlists/{destinationListId}/destinations",
-        "source": "sse"
-      },
       {
         "method": "delete",
         "path": "/policies/v2/destinationlists/{destinationListId}/destinations/remove",

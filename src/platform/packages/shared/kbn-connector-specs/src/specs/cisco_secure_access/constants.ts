@@ -37,10 +37,5 @@ export type ReportingRegion = (typeof REPORTING_REGIONS)[number];
 export const DEFAULT_REPORTING_REGION: ReportingRegion = 'us';
 export const reportsPath = (region: ReportingRegion): string => `/reports.${region}/v2`;
 
-/** Page size of the destination list APIs (the vendor maximum). */
-export const PAGE_SIZE = 100;
-/** Pages read by the connector's own scans (name search, value lookup): 100 pages of 100 entries. */
-export const MAX_SCAN_PAGES = 100;
-
 /** Largest JavaScript safe integer, the bound of numeric Secure Access ids. */
 export const MAX_ID = Number.MAX_SAFE_INTEGER;

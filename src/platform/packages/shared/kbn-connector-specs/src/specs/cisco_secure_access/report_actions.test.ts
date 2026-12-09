@@ -124,11 +124,13 @@ describe('report actions', () => {
     );
   });
 
-  it('names the reporting data region setting instead of following a report redirect', async () => {
-    mockClient.get.mockRejectedValueOnce(httpError(302));
-    await expect(run('getSummary', WINDOW)).rejects.toThrow(
-      "Cisco Secure Access redirected the report request (HTTP 302): the organization's report data is not in the us reporting data region. Set the connector's Reporting data region to the Data Storage location in Secure Access (Admin, Log Management)."
-    );
+  it('adds the reporting data region hint to a report redirect error and keeps the response', async () => {
+    mockClient.get.mockRejectedValueOnce(httpError(302, { location: 'elsewhere' }));
+    await expect(run('getSummary', WINDOW)).rejects.toMatchObject({
+      message:
+        "Cisco Secure Access redirected the report request: the organization's report data is not in the us reporting data region. Set the connector's Reporting data region to the Data Storage location in Secure Access (Admin, Log Management). Request failed with status code 302",
+      response: { status: 302, data: { location: 'elsewhere' } },
+    });
   });
 
   it('report limits stop at 5000', () => {

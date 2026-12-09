@@ -22,7 +22,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { adminActions } from './admin_actions';
-import { apiUrl, numberOrNull, objectOrEmpty } from './client';
+import { apiUrl } from './client';
 import {
   CISCO_SECURE_ACCESS_CONNECTOR_TYPE_ID,
   DEFAULT_REGION,
@@ -147,10 +147,10 @@ export const CiscoSecureAccess: ConnectorSpec = {
   skill: [
     '## Cisco Secure Access',
     '',
-    '- Destinations: `listDestinationLists` (name finds a list by its exact name) gives the list id; `listDestinations` reads its entries.',
+    '- Destinations: `listDestinationLists` gives the list id; `listDestinations` reads its entries.',
     '- Activity: `listActivity` (type dns, proxy or firewall) with from and to, such as -1days and now; `listUsers` gives identity ids for identityIds.',
     '- Summaries: `getSummary`, `listTopThreats`, `listTopDestinations`, `listTopIdentities`, `listTopCategories`.',
-    '- Intelligence: `getDomainIntel`, `getIpIntel`, `getUrlIntel` (status -1 malicious, 1 safe, 0 undetermined).',
+    '- Intelligence: `getDomainIntel` and `getUrlIntel` (status -1 malicious, 1 safe, 0 undetermined), `getDomainRisk`, `getIpIntel` (passive DNS), `getIpAsn`.',
     '- Response state: `listVpnSessions` for active VPN sessions, `listDeviceCertificates` for zero trust devices, `listAccessPolicies` for access rules.',
     '- Lists page with offset and limit (reports, VPN, rules) or page and limit (destination lists); one page per call.',
     '',
@@ -169,14 +169,9 @@ export const CiscoSecureAccess: ConnectorSpec = {
       const { data } = await ctx.client.get(apiUrl(ctx, DESTINATION_LISTS_PATH), {
         params: { page: 1, limit: 1 },
       });
-      const body = objectOrEmpty(data);
-      if (!Array.isArray(body.data)) {
-        throw new Error(`${VENDOR} answered without a destination list page; check the region`);
-      }
-      const total = numberOrNull(objectOrEmpty(body.meta).total);
       return {
         message: `Connected to ${VENDOR} (${String(ctx.config?.region ?? DEFAULT_REGION)} region, ${
-          total ?? 'unknown number of'
+          data?.meta?.total ?? 'unknown number of'
         } destination lists)`,
       };
     },

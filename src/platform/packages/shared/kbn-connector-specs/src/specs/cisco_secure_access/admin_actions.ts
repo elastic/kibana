@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../connector_spec';
-import { apiUrl, compact, objectOrEmpty } from './client';
+import { apiUrl, compact } from './client';
 import { ACTION_DESCRIPTIONS } from './descriptions';
 import type {
   DisconnectVpnUserInput,
@@ -39,7 +39,7 @@ export const adminActions: ConnectorSpec['actions'] = {
         usernames: input.usernames,
         ...compact({ profileName: input.profileName, region: input.vpnRegion }),
       });
-      return { ...objectOrEmpty(response.data), partialFailure: response.status === 207 };
+      return { ...response.data, partialFailure: response.status === 207 };
     },
   },
 

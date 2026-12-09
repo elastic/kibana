@@ -12,15 +12,15 @@ const OFFSET_PAGE = 'One page per call: pass offset plus limit for the next page
 
 export const ACTION_DESCRIPTIONS = {
   listDestinationLists:
-    'List the destination lists of the organization: id, name, access (block, allow, ...), isGlobal and meta.destinationCount. Give name to find a list by its exact name (case-insensitive; the connector reads the pages and returns count, pagesScanned and complete) or destinationListId to read one list. Use the id with listDestinations, addDestination or removeDestination.',
+    'List the destination lists of the organization, one page (up to 100) per call: id, name, access (block, allow, ...), isGlobal and meta.destinationCount. Give destinationListId to read one list. Use the id with listDestinations, addDestination or removeDestination.',
   listDestinations:
     'List the entries of one destination list, one page (up to 100) per call: id, destination, type (domain, url or ipv4), comment and createdAt. meta.total is the entry count. The ids are what removeDestination accepts as destinationIds.',
   addDestination:
-    'Add 1 to 500 destinations (domain, URL or IPv4 address) to a destination list, with an optional comment, for example to block a domain through a block list. Values already on the list are returned in alreadyPresent and not sent again. On a list with more than 10,000 entries, a value beyond the first 10,000 is not detected as already present. A list takes effect through the access rules that reference it. Undo with removeDestination.',
+    'Add 1 to 500 destinations (domain, URL or IPv4 address) to a destination list, with an optional comment, for example to block a domain through a block list. Returns the Secure Access answer. A list takes effect through the access rules that reference it. Undo with removeDestination.',
   removeDestination:
-    'Remove destinations from a destination list. Give destinations (the values; the connector finds their entry ids by reading the list) or destinationIds (from listDestinations). Returns removedIds and, for values not on the list, notFound; fails when none of the values is on the list. On a list with more than 10,000 entries, pass destinationIds instead. Undo with addDestination.',
+    'Remove entries from a destination list by their entry IDs (destinationIds, from listDestinations, passed as numbers). Returns the Secure Access answer. Undo with addDestination.',
   createDestinationList:
-    'Create an empty destination list with a name and an access type. When a list with that name and access type exists, returns it with alreadyExists true instead of creating a second one; a list with that name and another access type fails the action. When there are more than 10,000 destination lists, a list with the same name beyond the first 10,000 is not detected as already existing. A new list has no effect until an access rule references it. Returns the list id for addDestination.',
+    'Create an empty destination list with a name and an access type. Each call creates a new list; to reuse a list, find it with listDestinationLists first. A new list has no effect until an access rule references it. Returns the list id for addDestination.',
   deleteDestinationList:
     'Delete a destination list and all its entries. It cannot be undone. Returns destinationListId and the Secure Access status.',
   disconnectVpnUser:
@@ -39,9 +39,12 @@ export const ACTION_DESCRIPTIONS = {
   listUsers: `List the identities known to Secure Access reports (id, label, type, deleted), optionally by search text and identity type. Use the id as identityIds in the report actions. ${OFFSET_PAGE}`,
   listAccessPolicies: `List access rules (ruleId, ruleName, ruleAction, ruleIsEnabled, ruleIsDefault, rulePriority, modifiedAt), optionally by rule name; count is the total. Read-only: shows which rules exist. ${OFFSET_PAGE}`,
   getDomainIntel:
-    "Get a domain's verdict and risk: categorization.status (-1 malicious, 1 safe, 0 undetermined), security and content categories with labels, and risk.risk_score (0 to 100) with its indicators.",
+    "Get a domain's verdict: categorization.status (-1 malicious, 1 safe, 0 undetermined) and its security and content categories with labels.",
   getIpIntel:
-    'Get passive DNS records for an IP address (pdns: names, types, first and last seen, categories) and, for IPv4, its AS data (asn). When the AS lookup fails, asn is null and asnError says why; the passive DNS result is still returned.',
+    'Get passive DNS records for an IPv4 or IPv6 address: names, types, first and last seen, categories.',
+  getDomainRisk: "Get a domain's risk score (risk_score, 0 to 100) and the indicators behind it.",
+  getIpAsn:
+    'Get the autonomous system (AS) data of an IPv4 address: AS number, description, CIDR and creation date.',
   getUrlIntel:
     "Rate a URL by its hostname: returns host and categorization (status -1 malicious, 1 safe, 0 undetermined, with security and content categories). The URL's path and query are not rated.",
 } as const;

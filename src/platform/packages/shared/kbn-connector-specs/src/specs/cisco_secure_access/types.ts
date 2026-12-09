@@ -72,24 +72,11 @@ const destinationValues = (description: string) =>
 // Destination lists and destinations
 
 export const ListDestinationListsInputSchema = lazySchema(() =>
-  z
-    .object({
-      page: page(),
-      limit: pageLimit(),
-      name: z
-        .string()
-        .trim()
-        .min(1)
-        .max(255)
-        .optional()
-        .describe(
-          'Return only the lists whose name equals this value (case-insensitive); the connector reads the pages.'
-        ),
-      destinationListId: destinationListId().optional().describe('Read only this list (by ID).'),
-    })
-    .refine((input) => !(input.name !== undefined && input.destinationListId !== undefined), {
-      message: 'listDestinationLists takes name or destinationListId, not both',
-    })
+  z.object({
+    page: page(),
+    limit: pageLimit(),
+    destinationListId: destinationListId().optional().describe('Read only this list (by ID).'),
+  })
 );
 export type ListDestinationListsInput = z.infer<typeof ListDestinationListsInputSchema>;
 
@@ -121,29 +108,13 @@ export const RemoveDestinationInputSchema = lazySchema(() =>
   z
     .object({
       destinationListId: destinationListId(),
-      destinations: destinationValues(
-        'Values to remove (domain, URL or IP address), 1 to 500.'
-      ).optional(),
       destinationIds: z
-        .array(
-          z
-            .string()
-            .trim()
-            .regex(/^[0-9]+$/)
-            .max(20)
-        )
+        .array(z.number().int().min(1).max(MAX_ID))
         .min(1)
         .max(500)
-        .optional()
-        .describe('Entry IDs from listDestinations, 1 to 500; alternative to destinations.'),
+        .describe('Entry IDs from listDestinations, 1 to 500.'),
     })
     .strict()
-    .refine(
-      (input) => (input.destinations === undefined) !== (input.destinationIds === undefined),
-      {
-        message: 'removeDestination takes exactly one of destinations or destinationIds',
-      }
-    )
 );
 export type RemoveDestinationInput = z.infer<typeof RemoveDestinationInputSchema>;
 
@@ -300,6 +271,11 @@ export const IpIntelInputSchema = lazySchema(() =>
   })
 );
 export type IpIntelInput = z.infer<typeof IpIntelInputSchema>;
+
+export const IpAsnInputSchema = lazySchema(() =>
+  z.object({ ip: z.ipv4().max(15).describe('IPv4 address.') })
+);
+export type IpAsnInput = z.infer<typeof IpAsnInputSchema>;
 
 export const UrlIntelInputSchema = lazySchema(() =>
   z.object({

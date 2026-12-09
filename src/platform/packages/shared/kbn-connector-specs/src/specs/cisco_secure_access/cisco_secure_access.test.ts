@@ -151,13 +151,6 @@ describe('Cisco Secure Access connector', () => {
     });
   });
 
-  it('test fails on an answer that is not a destination list page', async () => {
-    mockClient.get.mockResolvedValueOnce({ data: '<html>login</html>' });
-    await expect(CiscoSecureAccess.test?.handler(ctx)).rejects.toThrow(
-      'Cisco Secure Access answered without a destination list page; check the region'
-    );
-  });
-
   it('test fails with the vendor status when the key lacks the scope', async () => {
     mockClient.get.mockRejectedValueOnce(httpError(403));
     await expect(CiscoSecureAccess.test?.handler(ctx)).rejects.toThrow('status code 403');
@@ -191,7 +184,9 @@ describe('Cisco Secure Access connector', () => {
       getSummary: 'true/read',
       listUsers: 'true/read',
       getDomainIntel: 'true/read',
+      getDomainRisk: 'true/read',
       getIpIntel: 'true/read',
+      getIpAsn: 'true/read',
       getUrlIntel: 'true/read',
     });
   });

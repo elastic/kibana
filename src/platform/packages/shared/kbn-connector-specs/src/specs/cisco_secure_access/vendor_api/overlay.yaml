@@ -124,3 +124,23 @@ actions:
         $ref: '#/components/schemas/RulesResponse'
       meta:
         type: object
+  - target: $.paths['/policies/v2/destinationlists/{destinationListId}']
+    description: >-
+      The spec documents only DELETE on this path. The live API also answers GET with the one list, in
+      the same status and data shape as the create answer (checked on the global API host, 2026-12-09).
+    update:
+      get:
+        operationId: getDestinationList
+        summary: Get a destination list
+        parameters:
+          - $ref: '#/components/parameters/destinationListId'
+        security:
+          - oauthFlow:
+              - policies.destinationLists:read
+        responses:
+          '200':
+            description: OK
+            content:
+              application/json:
+                schema:
+                  $ref: '#/components/schemas/DestinationListCreateResponse'

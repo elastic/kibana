@@ -61,10 +61,8 @@ const getReport = async (ctx: ActionContext, path: string, params: Params): Prom
     return data;
   } catch (error) {
     const status = isAxiosError(error) ? error.response?.status : undefined;
-    if (status !== undefined && status >= 300 && status < 400) {
-      throw new Error(
-        `${VENDOR} redirected the report request (HTTP ${status}): the organization's report data is not in the ${region} reporting data region. Set the connector's Reporting data region to the Data Storage location in Secure Access (Admin, Log Management).`
-      );
+    if (isAxiosError(error) && status !== undefined && status >= 300 && status < 400) {
+      error.message = `${VENDOR} redirected the report request: the organization's report data is not in the ${region} reporting data region. Set the connector's Reporting data region to the Data Storage location in Secure Access (Admin, Log Management). ${error.message}`;
     }
     throw error;
   }
