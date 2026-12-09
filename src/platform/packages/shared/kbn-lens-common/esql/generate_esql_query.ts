@@ -11,7 +11,7 @@ import { esql } from '@elastic/esql';
 import {
   UI_SETTINGS,
   convertIntervalToEsInterval,
-  getAutoDateMaxBuckets,
+  getDateHistogramMaxBuckets,
 } from '@kbn/data-plugin/common';
 import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import { TIME_SYSTEM_PARAMS, escapeEsqlColumnName } from '@kbn/esql-language';
@@ -263,7 +263,7 @@ export function generateEsqlQuery(
   // ES|QL BUCKET aligns in dateFormat:tz and picks for the same N as the form-based date histogram,
   // so intervals and time shifts are picked the same way.
   const timeZone = ianaTimeZoneOrUtc(uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ));
-  const autoMaxBuckets = getAutoDateMaxBuckets((key) => uiSettings.get(key));
+  const autoMaxBuckets = getDateHistogramMaxBuckets((key) => uiSettings.get(key));
   const absDateRange = convertToAbsoluteDateRange(dateRange, nowInstant);
 
   const hasDateHistogram = esAggEntries.some(([, col]) => col.operationType === 'date_histogram');

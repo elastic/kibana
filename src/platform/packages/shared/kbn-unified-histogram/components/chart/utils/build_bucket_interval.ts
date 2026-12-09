@@ -11,7 +11,7 @@ import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { IUiSettingsClient } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { search, tabifyAggResponse } from '@kbn/data-plugin/public';
-import { getAutoDateMaxBuckets } from '@kbn/data-plugin/common';
+import { getDateHistogramMaxBuckets } from '@kbn/data-plugin/common';
 import type { DataSource } from '@kbn/data-source';
 import type { TimeRange } from '@kbn/es-query';
 import type { UnifiedHistogramBucketInterval } from '../../../types';
@@ -52,7 +52,7 @@ export const buildBucketInterval = ({
     timeRange,
     data,
     // The chart is a Lens date histogram, which picks its auto interval with this cap.
-    autoMaxBuckets: getAutoDateMaxBuckets((key) => uiSettings.get(key)),
+    autoMaxBuckets: getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
   });
   const bucketAggConfig = chartAggConfigs.aggs[1];
 

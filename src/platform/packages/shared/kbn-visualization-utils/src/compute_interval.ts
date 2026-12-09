@@ -9,7 +9,7 @@
 
 import type { IUiSettingsClient } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import { getAutoDateMaxBuckets, UI_SETTINGS } from '@kbn/data-plugin/common';
+import { getDateHistogramMaxBuckets, UI_SETTINGS } from '@kbn/data-plugin/common';
 import { ianaTimeZoneOrUtc, pickDateRounding } from '@kbn/es-date-rounding';
 import type { TimeRange } from '@kbn/es-query';
 
@@ -44,7 +44,7 @@ export const computeInterval = (
     return FALLBACK_INTERVAL;
   }
   const { expression } = pickDateRounding(
-    getAutoDateMaxBuckets((key) => uiSettings.get(key)),
+    getDateHistogramMaxBuckets((key) => uiSettings.get(key)),
     {
       from,
       to,

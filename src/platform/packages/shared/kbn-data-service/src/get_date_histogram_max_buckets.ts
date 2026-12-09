@@ -10,18 +10,18 @@
 import { UI_SETTINGS } from './constants';
 import type { GetConfigFn } from './types';
 
-/** Fewest buckets an "at most N" auto date histogram is allowed, whatever `histogram:barTarget` says. */
-export const MIN_AUTO_DATE_MAX_BUCKETS = 100;
+/** Maximum number of buckets of an auto date histogram, unless `histogram:barTarget` is higher. */
+export const DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS = 100;
 
 /**
  * Maximum number of buckets of an "at most N" auto date histogram, the N of ES|QL `BUCKET` and
  * `TBUCKET`: `histogram:barTarget` when it is an integer above 100, otherwise 100.
  */
-export function getAutoDateMaxBuckets(getConfig: GetConfigFn): number {
+export function getDateHistogramMaxBuckets(getConfig: GetConfigFn): number {
   const barTarget = getConfig<unknown>(UI_SETTINGS.HISTOGRAM_BAR_TARGET);
   return typeof barTarget === 'number' &&
     Number.isInteger(barTarget) &&
-    barTarget > MIN_AUTO_DATE_MAX_BUCKETS
+    barTarget > DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS
     ? barTarget
-    : MIN_AUTO_DATE_MAX_BUCKETS;
+    : DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS;
 }
