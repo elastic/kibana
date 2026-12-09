@@ -70,6 +70,7 @@ export const toAnnotationClickDatum = (
     ...('endTime' in row ? { endTime: row.endTime } : {}),
     ...(isGrouped ? { isGrouped: true } : {}),
     ...(Object.keys(extras).length > 0 ? { extras } : {}),
+    ...(typeof row.skippedCount === 'number' ? { skippedCount: row.skippedCount } : {}),
   };
 };
 

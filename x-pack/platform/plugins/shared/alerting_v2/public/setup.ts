@@ -17,7 +17,10 @@ import type { LensPublicSetup, LensPublicStart } from '@kbn/lens-plugin/public';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import { DEFAULT_SPACE_ID } from '@kbn/spaces-plugin/common';
 import type { FindRulesResponse } from '@kbn/alerting-v2-schemas';
-import { ALERTING_V2_EPISODES_LOCATOR, ALERTING_V2_RULES_LOCATOR } from '@kbn/alerting-v2-constants';
+import {
+  ALERTING_V2_EPISODES_LOCATOR,
+  ALERTING_V2_RULES_LOCATOR,
+} from '@kbn/alerting-v2-constants';
 import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import { ANNOTATION_CLICK_TRIGGER } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
@@ -35,9 +38,13 @@ import { isPocSettingEnabled } from './lib/poc_settings';
 import {
   openAnnotationClickPopover,
   trackPointer,
-} from './lib/alert_episodes_overlay/annotation_click_popover';
-import { createAlertEpisodesAnnotationClickAction } from './lib/alert_episodes_overlay/annotation_click_action';
-import { createAlertEpisodesOverlayProvider } from './lib/alert_episodes_overlay/alert_episodes_overlay_provider';
+} from './lib/alert_episode_annotations/annotation_click_popover';
+import {
+  createAlertEpisodesAnnotationClickAction,
+  type EpisodeClick,
+} from './lib/alert_episode_annotations/annotation_click_action';
+import { openEpisodeDetailsFlyout } from './lib/alert_episode_annotations/episode_details_flyout';
+import { createAlertEpisodesOverlayProvider } from './lib/alert_episode_annotations/alert_episodes_overlay_provider';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
 import { registerCreateAlertEventStep } from './lib/workflow_extensions/register_create_alert_event_step';
 import { registerCreateSignalEventStep } from './lib/workflow_extensions/register_create_signal_event_step';
@@ -67,8 +74,8 @@ const OVERLAY_RULES_PAGE_SIZE = 100;
  */
 const registerAlertEpisodesOverlay = (
   lens: LensPublicSetup,
-  share: SharePluginSetup,
-  getStartServices: StartServicesAccessor
+  getStartServices: StartServicesAccessor,
+  onEpisodesClick: (click: EpisodeClick) => void
 ): void => {
   let coreStart: CoreStart | undefined;
   let spaces: SpacesPluginStart | undefined;
@@ -95,63 +102,66 @@ const registerAlertEpisodesOverlay = (
         return items;
       },
       getSpaceId: async () => (await spaces?.getActiveSpace())?.id ?? DEFAULT_SPACE_ID,
-      onEpisodesClick: ({ episodeIds, timeRange }) => {
-        const locator = share.url.locators.get<AlertingV2EpisodesLocatorParams>(
-          ALERTING_V2_EPISODES_LOCATOR
-        );
-        const host = OBSERVABILITY_ALERTING_HOST.alerts;
-        // One episode opens its page; a grouped marker opens the list filtered to its episodes.
-        void locator?.navigate(
-          episodeIds.length === 1
-            ? { host, episodeId: episodeIds[0] }
-            : { host, timeRange, filters: { queryString: getEpisodesQueryString(episodeIds) } }
-        );
-      },
+      onEpisodesClick,
     })
   );
 };
 
 /**
- * Shows a popover with the clicked alert episodes from a library annotation group marker or
- * range, with links to each episode and, for a grouped marker, to the filtered episodes list.
+ * Opens the popover of clicked alert episodes, the same for the library group and the overlay:
+ * each row links to its episode's details flyout and its rule, and a grouped marker links to the
+ * filtered episodes list.
  */
-const registerAlertEpisodesAnnotationClick = (
-  uiActions: UiActionsSetup,
+const createEpisodesClickHandler = (
   share: SharePluginSetup,
   getStartServices: StartServicesAccessor
-): void => {
+): ((click: EpisodeClick) => void) => {
   trackPointer();
-  const navigate = (params: AlertingV2EpisodesLocatorParams): void => {
-    void share.url.locators.get<AlertingV2EpisodesLocatorParams>(ALERTING_V2_EPISODES_LOCATOR)
-      ?.navigate(params);
-  };
   const host = OBSERVABILITY_ALERTING_HOST.alerts;
+  const getEpisodesLocator = () =>
+    share.url.locators.get<AlertingV2EpisodesLocatorParams>(ALERTING_V2_EPISODES_LOCATOR);
+  const getRulesLocator = () =>
+    share.url.locators.get<AlertingV2RulesLocatorParams>(ALERTING_V2_RULES_LOCATOR);
+  const getRuleParams = (ruleId: string): AlertingV2RulesLocatorParams => ({
+    host: OBSERVABILITY_ALERTING_HOST.rules,
+    ruleId,
+    page: 'details',
+  });
+  const flyoutLinks = {
+    getEpisodeDetailsHref: (episodeId: string) =>
+      getEpisodesLocator()?.getRedirectUrl({ host, episodeId }) ?? '',
+    getRuleDetailsHref: (ruleId: string) =>
+      getRulesLocator()?.getRedirectUrl(getRuleParams(ruleId)) ?? '',
+  };
 
+  return (click) => {
+    if (!isPocSettingEnabled('annotationClick')) {
+      return;
+    }
+    void getStartServices().then(([coreStart]) =>
+      openAnnotationClickPopover(coreStart, click, {
+        onViewDetails: (episodeId) => openEpisodeDetailsFlyout(coreStart, episodeId, flyoutLinks),
+        onOpenRule: (ruleId) => void getRulesLocator()?.navigate(getRuleParams(ruleId)),
+        onOpenList: () =>
+          void getEpisodesLocator()?.navigate({
+            host,
+            timeRange: click.timeRange,
+            filters: { queryString: getEpisodesQueryString(click.episodeIds) },
+          }),
+      })
+    );
+  };
+};
+
+/** Opens the episodes popover on a click on the alert episodes library group. */
+const registerAlertEpisodesAnnotationClick = (
+  uiActions: UiActionsSetup,
+  onEpisodesClick: (click: EpisodeClick) => void
+): void => {
   uiActions.addTriggerActionAsync(
     ANNOTATION_CLICK_TRIGGER,
     'alertingV2.annotationClick.openEpisodes',
-    async () =>
-      createAlertEpisodesAnnotationClickAction((click) => {
-        void getStartServices().then(([coreStart]) =>
-          openAnnotationClickPopover(coreStart, click, {
-            onOpenEpisode: (episodeId) => navigate({ host, episodeId }),
-            onOpenRule: (ruleId) =>
-              void share.url.locators
-                .get<AlertingV2RulesLocatorParams>(ALERTING_V2_RULES_LOCATOR)
-                ?.navigate({
-                  host: OBSERVABILITY_ALERTING_HOST.rules,
-                  ruleId,
-                  page: 'details',
-                }),
-            onOpenList: () =>
-              navigate({
-                host,
-                timeRange: click.timeRange,
-                filters: { queryString: getEpisodesQueryString(click.episodeIds) },
-              }),
-          })
-        );
-      })
+    async () => createAlertEpisodesAnnotationClickAction(onEpisodesClick)
   );
 };
 
@@ -262,8 +272,10 @@ export const registerOnSetup =
     uiActions: UiActionsSetup
   ) =>
   (): void => {
-    registerAlertEpisodesOverlay(lens, share, getStartServices);
-    registerAlertEpisodesAnnotationClick(uiActions, share, getStartServices);
+    // The library group and the overlay open the same popover on click
+    const onEpisodesClick = createEpisodesClickHandler(share, getStartServices);
+    registerAlertEpisodesOverlay(lens, getStartServices, onEpisodesClick);
+    registerAlertEpisodesAnnotationClick(uiActions, onEpisodesClick);
     registerTriggerDefinitions(workflowsExtensions);
     registerCreateAlertEventStep(workflowsExtensions);
     registerCreateSignalEventStep(workflowsExtensions);
@@ -282,8 +294,8 @@ export const registerOnSetup =
 
     getStartServices().then(([coreStart]) => {
       // POC: header switches for the overlay and the annotation click action.
-      void import('./lib/poc_settings_header_control').then(({ registerPocSettingsHeaderControl }) =>
-        registerPocSettingsHeaderControl(coreStart)
+      void import('./lib/poc_settings_header_control').then(
+        ({ registerPocSettingsHeaderControl }) => registerPocSettingsHeaderControl(coreStart)
       );
 
       const diContainer = coreStart.injection.getContainer();

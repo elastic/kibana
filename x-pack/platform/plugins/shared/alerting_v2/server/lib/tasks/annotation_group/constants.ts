@@ -13,9 +13,5 @@ export const ANNOTATION_GROUP_TASK_TIMEOUT = '5m';
 /** Saved object type of an annotation library group, registered by the event annotation plugin. */
 export const EVENT_ANNOTATION_GROUP_SAVED_OBJECT_TYPE = 'event-annotation-group' as const;
 
-/**
- * The group type is multi-namespace, so saved object IDs are global, not per space: creating
- * the same ID in a second space conflicts with the first. Each space therefore gets its own ID.
- */
-export const getAnnotationGroupSavedObjectId = (spaceId: string): string =>
-  `alerting-v2-alert-episodes-${spaceId}`;
+/** One group per space: saved object IDs of this multi-namespace type are global. */
+export { getAlertEpisodesGroupId as getAnnotationGroupSavedObjectId } from '../../../../common/alert_episode_annotations';

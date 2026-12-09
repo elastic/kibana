@@ -1,0 +1,278 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React, { Fragment } from 'react';
+import moment from 'moment';
+import ReactDOM from 'react-dom';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiHorizontalRule,
+  EuiIcon,
+  EuiLink,
+  EuiPopover,
+  EuiSpacer,
+  EuiTitle,
+  type UseEuiTheme,
+} from '@elastic/eui';
+import { css } from '@emotion/react';
+import { i18n } from '@kbn/i18n';
+import type { CoreStart } from '@kbn/core/public';
+import type { ClickedEpisode, EpisodeClick } from './annotation_click_action';
+
+interface Position {
+  x: number;
+  y: number;
+}
+
+let lastPointer: Position = { x: 0, y: 0 };
+let isTracking = false;
+
+/** The annotation click event carries no coordinates, so the popover anchors to the last press. */
+export const trackPointer = (): void => {
+  if (isTracking) {
+    return;
+  }
+  isTracking = true;
+  window.addEventListener(
+    'pointerdown',
+    ({ clientX, clientY }) => {
+      lastPointer = { x: clientX, y: clientY };
+    },
+    true
+  );
+};
+
+interface PopoverProps {
+  click: EpisodeClick;
+  onClose: () => void;
+  onViewDetails: (episodeId: string) => void;
+  onOpenRule: (ruleId: string) => void;
+  onOpenList: () => void;
+}
+
+const TIME_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
+/** The chart's hover shows five rows and counts the rest. */
+const DISPLAYED_COUNT_OF_ROWS = 5;
+/** The episode is opened from its row's "View details" link, so its ID is not listed. */
+const HIDDEN_EXTRAS = new Set(['episode.id']);
+/** The chart's hover shows a missing value as its field formatter does. */
+const NULL_VALUE = '(null)';
+
+/** The layout of the chart's annotation hover, so a click shows the same panel. */
+const styles = {
+  panel: css({
+    width: 383,
+    maxHeight: '70vh',
+    overflowY: 'auto',
+    fontSize: 12,
+    lineHeight: '18px',
+  }),
+  row: ({ euiTheme }: UseEuiTheme) =>
+    css({ padding: `${euiTheme.size.s} ${euiTheme.size.m} ${euiTheme.size.s} ${euiTheme.size.s}` }),
+  extras: ({ euiTheme }: UseEuiTheme) =>
+    css({ color: euiTheme.colors.darkShade, marginTop: euiTheme.size.s }),
+  extraKey: css({ overflowWrap: 'anywhere', hyphens: 'auto' }),
+  extraValue: css({ textAlign: 'right', overflowWrap: 'anywhere', hyphens: 'auto' }),
+  // A link without href renders a button, which aligns its wrapped text to the left
+  extraLink: css({ textAlign: 'right' }),
+  viewDetails: ({ euiTheme }: UseEuiTheme) => css({ marginTop: euiTheme.size.xs }),
+  footer: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      textAlign: 'right',
+      padding: `${euiTheme.size.s} ${euiTheme.size.m} ${euiTheme.size.s} ${euiTheme.size.s}`,
+    }),
+};
+
+const formatTime = (time: string): string => moment(time).format(TIME_FORMAT);
+
+const getIconType = (episode: ClickedEpisode): string => {
+  if (episode.isRange) {
+    return 'stopFill';
+  }
+  return episode.icon === 'alert' ? 'warning' : (episode.icon ?? 'empty');
+};
+
+const renderExtraValue = ({
+  name,
+  value,
+  episode,
+  onOpenRule,
+}: {
+  name: string;
+  value: unknown;
+  episode: ClickedEpisode;
+  onOpenRule: (ruleId: string) => void;
+}) => {
+  if (value === null || value === undefined) {
+    return NULL_VALUE;
+  }
+  if (name === 'rule.id' && episode.ruleId !== undefined) {
+    const { ruleId } = episode;
+    return (
+      <EuiLink
+        css={styles.extraLink}
+        onClick={() => onOpenRule(ruleId)}
+        data-test-subj="alertingV2AnnotationPopoverOpenRule"
+      >
+        {String(value)}
+      </EuiLink>
+    );
+  }
+  return String(value);
+};
+
+const Separator = () => (
+  <>
+    <EuiSpacer size="xs" />
+    <EuiHorizontalRule margin="none" />
+    <EuiSpacer size="xs" />
+  </>
+);
+
+const EpisodeRow = ({
+  episode,
+  onViewDetails,
+  onOpenRule,
+}: {
+  episode: ClickedEpisode;
+  onViewDetails: (episodeId: string) => void;
+  onOpenRule: (ruleId: string) => void;
+}) => (
+  <div css={styles.row}>
+    <EuiFlexGroup gutterSize="xs" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiIcon type={getIconType(episode)} color={episode.color} aria-hidden={true} />
+      </EuiFlexItem>
+      <EuiFlexItem>
+        <EuiTitle size="xxxs">
+          <h6>{episode.label ?? episode.episodeId}</h6>
+        </EuiTitle>
+        <EuiFlexItem>
+          {episode.isRange && episode.endTime
+            ? `${formatTime(episode.time)} — ${formatTime(episode.endTime)}`
+            : formatTime(episode.time)}
+        </EuiFlexItem>
+        {/* Every extra column, empty ones too (such as a reason the rule has no template for) */}
+        <div css={styles.extras}>
+          {Object.entries(episode.extras)
+            .filter(([name]) => !HIDDEN_EXTRAS.has(name))
+            .map(([name, value]) => (
+              <EuiFlexGroup gutterSize="s" key={name} responsive={false}>
+                <EuiFlexItem css={styles.extraKey}>{name}:</EuiFlexItem>
+                <EuiFlexItem css={styles.extraValue}>
+                  {renderExtraValue({ name, value, episode, onOpenRule })}
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            ))}
+        </div>
+        <div css={styles.viewDetails}>
+          <EuiLink
+            onClick={() => onViewDetails(episode.episodeId)}
+            data-test-subj="alertingV2AnnotationPopoverViewDetails"
+          >
+            {i18n.translate('xpack.alertingV2.annotationClickPopover.viewDetails', {
+              defaultMessage: 'View details',
+            })}
+          </EuiLink>
+        </div>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  </div>
+);
+
+const AnnotationClickPopover = ({
+  click,
+  onClose,
+  onViewDetails,
+  onOpenRule,
+  onOpenList,
+}: PopoverProps) => {
+  const shown = click.episodes.slice(0, DISPLAYED_COUNT_OF_ROWS);
+  const skipped = click.skippedCount + click.episodes.length - shown.length;
+  const showListLink = click.episodeIds.length > 1 || skipped > 0;
+  return (
+    <EuiPopover
+      isOpen
+      closePopover={onClose}
+      anchorPosition="downCenter"
+      panelPaddingSize="none"
+      button={<div style={{ width: 1, height: 1 }} />}
+    >
+      <div css={styles.panel} data-test-subj="alertingV2AnnotationPopover">
+        {shown.map((episode, index) => (
+          // Rows can share an episode: its start and end markers can fall in one bucket.
+          <Fragment key={`${episode.episodeId}-${episode.time}-${index}`}>
+            {index > 0 && <Separator />}
+            <EpisodeRow episode={episode} onViewDetails={onViewDetails} onOpenRule={onOpenRule} />
+          </Fragment>
+        ))}
+        {showListLink && (
+          <>
+            <Separator />
+            <div css={styles.footer}>
+              {skipped > 0 &&
+                i18n.translate('xpack.alertingV2.annotationClickPopover.skipped', {
+                  defaultMessage: '+{count} more… ',
+                  values: { count: skipped },
+                })}
+              <EuiLink onClick={onOpenList} data-test-subj="alertingV2AnnotationPopoverOpenList">
+                {i18n.translate('xpack.alertingV2.annotationClickPopover.openList', {
+                  defaultMessage: 'View all in the episodes list',
+                })}
+              </EuiLink>
+            </div>
+          </>
+        )}
+      </div>
+    </EuiPopover>
+  );
+};
+
+let container: HTMLElement | undefined;
+
+const close = (): void => {
+  if (container) {
+    ReactDOM.unmountComponentAtNode(container);
+    container.remove();
+    container = undefined;
+  }
+};
+
+/** Opens the popover at the last pointer position; opening another one replaces it. */
+export const openAnnotationClickPopover = (
+  coreStart: CoreStart,
+  click: EpisodeClick,
+  handlers: Pick<PopoverProps, 'onViewDetails' | 'onOpenRule' | 'onOpenList'>
+): void => {
+  close();
+  container = document.createElement('div');
+  // EuiPopover anchors to its wrapper, so the wrapper's container sits at the click.
+  container.style.cssText = `position:fixed;left:${lastPointer.x}px;top:${lastPointer.y}px;width:1px;height:1px;`;
+  document.body.appendChild(container);
+  ReactDOM.render(
+    coreStart.rendering.addContext(
+      <AnnotationClickPopover
+        click={click}
+        onClose={close}
+        onViewDetails={(episodeId) => {
+          close();
+          handlers.onViewDetails(episodeId);
+        }}
+        onOpenRule={(ruleId) => {
+          close();
+          handlers.onOpenRule(ruleId);
+        }}
+        onOpenList={() => {
+          close();
+          handlers.onOpenList();
+        }}
+      />
+    ),
+    container
+  );
+};

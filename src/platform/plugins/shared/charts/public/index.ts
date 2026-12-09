@@ -71,6 +71,8 @@ export interface AnnotationClickDatum {
   groupId?: string;
   /** Query-driven extra fields (keys are the source field names, without a `field:` prefix). */
   extras?: Record<string, unknown>;
+  /** Rows of the same bucket the query left out, as the chart's hover counts them. */
+  skippedCount?: number;
 }
 
 export interface AnnotationClickTriggerEvent {

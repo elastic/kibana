@@ -46,6 +46,8 @@ export const matchRulesBySource = (
   }
 
   return rules
-    .filter(({ query }) => [...getEsqlSources(query.base)].some((source) => chartSources.has(source)))
+    .filter(({ query }) =>
+      [...getEsqlSources(query.base)].some((source) => chartSources.has(source))
+    )
     .map(({ id }) => id);
 };
