@@ -1,242 +1,241 @@
 pageLoadAssetSize:
-  actions: 4400
-  advancedSettings: 1981
-  agentBuilder: 745
-  agentBuilderDashboards: 4468
+  actions: 4380
+  advancedSettings: 1917
+  agentBuilder: 702
+  agentBuilderDashboards: 4235
   agentBuilderPlatform: 23882
-  agentBuilderSml: 597
+  agentBuilderSml: 592
   agentBuilderVisualizations: 2566
-  agentBuilderWorkflows: 1152
-  agenticInvestigations: 54247
+  agentBuilderWorkflows: 1127
+  agenticInvestigations: 5762
   aiAnonymizationSettings: 1775
-  aiAssistantManagementSelection: 355
-  aiops: 586
+  aiAssistantManagementSelection: 350
+  aiops: 581
   alerting: 8789
-  alertingVTwo: 24358
-  alertzero: 10663
+  alertingVTwo: 23750
+  alertzero: 10588
   apm: 35746
-  apmShared: 2226
-  apmSourcesAccess: 1174
+  apmShared: 2170
+  apmSourcesAccess: 1126
   automaticImport: 13257
-  banners: 1425
-  canvas: 5965
+  banners: 1392
+  canvas: 5947
   cases: 3341
-  charts: 1188
-  clientApps: 1368
+  charts: 1183
+  clientApps: 1280
   cloud: 10666
   cloudConnect: 5886
-  cloudDataMigration: 2042
-  cloudDefend: 3030
-  cloudFullStory: 1642
-  cloudLinks: 21894
-  cloudSecurityPosture: 14802
+  cloudDataMigration: 1943
+  cloudDefend: 529
+  cloudFullStory: 1589
+  cloudLinks: 21594
+  cloudSecurityPosture: 14731
   console: 24516
-  contentConnectors: 3166
+  contentConnectors: 2916
   contentManagement: 6737
-  contextEngine: 4535
-  contextEngineAgentBuilder: 2911
-  controls: 4166
-  core: 320
+  contextEngine: 2790
+  contextEngineAgentBuilder: 2843
+  controls: 3918
+  core: 315
   cps: 6032
-  crossClusterReplication: 7691
-  customContent: 3300
-  customIntegrations: 636
-  dashboard: 536
-  dashboardMarkdown: 4012
+  crossClusterReplication: 7679
+  customContent: 2597
+  customIntegrations: 632
+  dashboard: 490
+  dashboardMarkdown: 3868
   data: 11798
   dataFederation: 6000
-  dataQuality: 5836
+  dataQuality: 5766
   datasetQuality: 41081
   dataUsage: 4123
-  dataViewEditor: 3312
-  dataViewFieldEditor: 16177
-  dataViewManagement: 1302
-  dataViews: 1697
-  dataVisualizer: 7461
-  devTools: 4281
+  dataViewEditor: 3256
+  dataViewFieldEditor: 15642
+  dataViewManagement: 1217
+  dataViews: 1576
+  dataVisualizer: 7120
+  devTools: 4258
   digitalExperience: 10586
-  discover: 21958
-  discoverEnhanced: 5265
+  discover: 20592
+  discoverEnhanced: 5206
   discoveries: 31528
-  discoverShared: 1070
+  discoverShared: 942
   elasticAssistant: 136070
-  elasticAssistantSharedState: 3369
-  elasticConsole: 1119
-  elasticsearchHome: 3770
-  embeddable: 1101
-  embeddableAlertsTable: 1536
+  elasticAssistantSharedState: 3314
+  elasticConsole: 1107
+  elasticsearchHome: 3705
+  embeddable: 1001
+  embeddableAlertsTable: 1388
   enterpriseSearch: 28188
-  entityInventoryApp: 2682
-  entityStore: 2869
+  entityInventoryApp: 2480
+  entityStore: 2798
   esql: 382
   esqlDataGrid: 215
-  esqlViews: 1652
+  esqlViews: 1392
   esUiShared: 2284
   evals: 4875
-  eventAnnotation: 11600
+  eventAnnotation: 11414
   eventAnnotationListing: 2952
   exploratoryView: 971
-  expressionGauge: 5122
-  expressionHeatmap: 12295
-  expressionLegacyMetricVis: 7937
+  expressionGauge: 5087
+  expressionHeatmap: 12254
+  expressionLegacyMetricVis: 7856
   expressionMetricVis: 13724
-  expressionPartitionVis: 21721
+  expressionPartitionVis: 21642
   expressions: 2684
-  expressionTagcloud: 6582
-  expressionXY: 800
-  features: 1481
-  feedback: 5417
-  fieldFormats: 4253
-  fieldsMetadata: 1824
+  expressionTagcloud: 6515
+  expressionXY: 650
+  features: 1376
+  feedback: 5014
+  fieldFormats: 4172
+  fieldsMetadata: 1735
   files: 3954
-  filesManagement: 940
+  filesManagement: 916
   fileUpload: 480
-  fleet: 8999
-  genAiSettings: 1795
-  globalSearch: 5447
-  globalSearchBar: 21704
-  globalSearchProviders: 2850
-  graph: 3911
-  grokdebugger: 1603
-  home: 9254
-  imageEmbeddable: 1654
-  inbox: 1580
-  indexLifecycleManagement: 32072
+  fleet: 7489
+  genAiSettings: 1771
+  globalSearch: 5308
+  globalSearchBar: 5678
+  globalSearchProviders: 2792
+  graph: 3887
+  grokdebugger: 1558
+  home: 8963
+  imageEmbeddable: 1603
+  inbox: 1541
+  indexLifecycleManagement: 31761
   indexManagement: 583
   inference: 5940
-  inferenceWorkflows: 1139
-  infra: 45553
+  inferenceWorkflows: 1098
+  infra: 45347
   ingestPipelines: 534
-  inputControlVis: 3213
+  inputControlVis: 3180
   inspector: 586
   interactiveSetup: 32694
   intercepts: 14374
-  kibanaOverview: 1863
-  kibanaReact: 1618
-  kibanaUsageCollection: 529
-  kibanaUtils: 4372
-  kql: 337
-  kubernetesSecurity: 515
-  lens: 585
+  kibanaOverview: 1783
+  kibanaReact: 1212
+  kibanaUsageCollection: 467
+  kibanaUtils: 3656
+  kql: 334
+  kubernetesSecurity: 511
+  lens: 580
   licenseManagement: 3292
   licensing: 8329
-  links: 4052
-  lists: 640
-  logsDataAccess: 576
-  logsShared: 2042
-  logstash: 11772
-  maintenanceWindows: 4338
-  management: 11778
-  maps: 1201
-  mapsEms: 3256
+  links: 3766
+  lists: 634
+  logsDataAccess: 572
+  logsShared: 2038
+  logstash: 11766
+  maintenanceWindows: 4225
+  management: 11517
+  maps: 1196
+  mapsEms: 2930
   metricsDataAccess: 2418
-  metricsExemplars: 6000
-  mitreAttack: 2022
-  ml: 950
-  monitoring: 22416
-  navigation: 14840
-  newsfeed: 10708
-  nightshift: 5665
-  nightshiftDetection: 1500
-  nightshiftInvestigations: 9405
-  nightshiftSources: 3928
-  noDataPage: 630
-  notificationCenter: 600
+  metricsExemplars: 2569
+  mitreAttack: 570
+  ml: 946
+  monitoring: 21857
+  navigation: 14518
+  newsfeed: 6396
+  nightshift: 5528
+  nightshiftDetection: 1266
+  nightshiftInvestigations: 5132
+  nightshiftSources: 745
+  noDataPage: 592
   observability: 4484
   observabilityAgentBuilder: 948
-  observabilityAIAssistant: 2236
+  observabilityAIAssistant: 2231
   observabilityAIAssistantApp: 5918
-  observabilityAiAssistantManagement: 2280
-  observabilityAlerting: 4632
-  observabilityLogsExplorer: 1351
+  observabilityAiAssistantManagement: 2171
+  observabilityAlerting: 4569
+  observabilityLogsExplorer: 1270
   observabilityOnboarding: 8873
-  observabilityShared: 8355
+  observabilityShared: 8294
   osquery: 14738
-  painlessLab: 2550
+  painlessLab: 2476
   presentationUtil: 414
   productDocBase: 4218
   productIntercept: 4738
-  profiling: 14267
-  proposals: 13459
-  queryActivity: 1149
-  reindexService: 1964
-  remoteClusters: 5794
-  reporting: 30868
+  profiling: 13953
+  proposals: 939
+  queryActivity: 1053
+  reindexService: 1852
+  remoteClusters: 5740
+  reporting: 30682
   rollup: 8005
-  runtimeFields: 569
-  sampleDataIngest: 1353
-  savedObjects: 365
-  savedObjectsFinder: 256
-  savedObjectsManagement: 18227
+  runtimeFields: 565
+  sampleDataIngest: 1262
+  savedObjects: 361
+  savedObjectsFinder: 251
+  savedObjectsManagement: 17578
   savedObjectsTagging: 18398
-  savedObjectsTaggingOss: 807
+  savedObjectsTaggingOss: 745
   savedSearch: 849
-  screenshotMode: 979
-  screenshotting: 1655
-  searchAssistant: 1887
-  searchBoost: 1580
-  searchGettingStarted: 2697
-  searchHomepage: 4290
-  searchInferenceEndpoints: 4743
-  searchNavigation: 8037
-  searchprofiler: 2549
-  searchQueryRules: 2461
-  searchSessionsManagement: 5776
-  searchSynonyms: 2233
-  security: 986
+  screenshotMode: 977
+  screenshotting: 1608
+  searchAssistant: 1735
+  searchBoost: 1367
+  searchGettingStarted: 2588
+  searchHomepage: 1160
+  searchInferenceEndpoints: 4722
+  searchNavigation: 7763
+  searchprofiler: 2406
+  searchQueryRules: 2368
+  searchSessionsManagement: 5647
+  searchSynonyms: 2137
+  security: 972
   securitySolution: 174917
   securitySolutionEss: 19938
   securitySolutionServerless: 33422
-  serverless: 1571
+  serverless: 1534
   serverlessObservability: 14136
-  serverlessSearch: 18103
-  serverlessVectordb: 10433
-  sessionView: 647
-  share: 379
-  shared-core: 343301
+  serverlessSearch: 11167
+  serverlessVectordb: 10010
+  sessionView: 643
+  share: 374
+  shared-core: 342595
   shared-misc: 155260
   shared-packages: 6693571
   shared-plugins: 13536562
-  shared-solution-packages: 386709
-  significantEvents: 4439
-  slo: 19531
+  shared-solution-packages: 266008
+  significantEvents: 3503
+  slo: 19217
   snapshotRestore: 16909
-  spaces: 25351
-  stackAlerts: 1985
-  stackConnectors: 63548
-  streams: 8350
+  spaces: 25199
+  stackAlerts: 1981
+  stackConnectors: 63365
+  streams: 8077
   streamsApp: 55882
-  subscriptionStatus: 5000
-  synthetics: 20839
+  subscriptionStatus: 3357
+  synthetics: 19070
   telemetry: 20586
-  telemetryManagementSection: 1738
-  transform: 8828
-  triggersActionsUi: 3396
-  uiActions: 454
+  telemetryManagementSection: 1631
+  transform: 8809
+  triggersActionsUi: 3359
+  uiActions: 449
   unifiedDocViewer: 726
-  unifiedSearch: 511
-  upgradeAssistant: 2091
-  uptime: 37816
-  urlDrilldown: 1535
-  urlForwarding: 1412
-  usageCollection: 223
-  ux: 3755
-  vendors: 5052492
+  unifiedSearch: 507
+  upgradeAssistant: 2004
+  uptime: 37708
+  urlDrilldown: 1448
+  urlForwarding: 1348
+  usageCollection: 220
+  ux: 3692
+  vendors: 4916787
   vendors-heavy: 2182280
-  visDefaultEditor: 738
-  visTypeGauge: 7638
-  visTypeHeatmap: 6960
-  visTypeMetric: 6931
-  visTypePie: 22755
-  visTypeTable: 13200
-  visTypeTagcloud: 3118
-  visTypeTimelion: 6660
-  visTypeTimeseries: 12718
-  visTypeVega: 4826
-  visTypeVislib: 21971
-  visTypeXy: 24402
-  visualizationListing: 1488
-  visualizations: 1147
+  visDefaultEditor: 734
+  visTypeGauge: 7537
+  visTypeHeatmap: 6871
+  visTypeMetric: 6879
+  visTypePie: 22601
+  visTypeTable: 13135
+  visTypeTagcloud: 3058
+  visTypeTimelion: 6570
+  visTypeTimeseries: 12271
+  visTypeVega: 3867
+  visTypeVislib: 21725
+  visTypeXy: 24315
+  visualizationListing: 1383
+  visualizations: 1141
   watcher: 5497
   workflowsExtensions: 38186
   workflowsManagement: 41800
