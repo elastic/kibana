@@ -6,13 +6,13 @@
  */
 
 import React from 'react';
+import { createMemoryHistory } from 'history';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
-import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
 import { HOST_TYPE_FIXTURE } from '../../../__fixtures__/inventory_data';
 import { buildScenarioListResponse } from '../../../__fixtures__/inventory_scenarios';
-import { createAppServicesMock } from '../../../mocks';
+import { createAppServicesMock, MockEntityInventoryProvider } from '../../../mocks';
 import { EntityTablePreferencesProvider } from '../../context/entity_table_preferences_context';
 import type { EntityListResult } from '../../hooks/use_entity_list';
 import { INITIAL_LIST_RESPONSE } from '../../hooks/use_entity_list';
@@ -31,16 +31,18 @@ const getHostList = (): ListResponse => {
 
 const renderTable = (listResult: Partial<EntityListResult>) => {
   const refresh = jest.fn();
+  const services = createAppServicesMock();
+  const history = createMemoryHistory();
   const buildTable = (nextListResult: Partial<EntityListResult>) => (
     <I18nProvider>
-      <KibanaContextProvider services={createAppServicesMock()}>
+      <MockEntityInventoryProvider entityCategory="hosts" services={services} history={history}>
         <EntityTablePreferencesProvider>
           <EntityTable
             entityType={HOST_TYPE_FIXTURE}
             listResult={{ data: INITIAL_LIST_RESPONSE, loading: false, refresh, ...nextListResult }}
           />
         </EntityTablePreferencesProvider>
-      </KibanaContextProvider>
+      </MockEntityInventoryProvider>
     </I18nProvider>
   );
   const { rerender } = render(buildTable(listResult));

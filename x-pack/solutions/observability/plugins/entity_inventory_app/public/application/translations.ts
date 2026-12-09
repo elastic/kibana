@@ -49,3 +49,8 @@ export const SEARCH_BAR_PLACEHOLDERS: Readonly<Record<EntityInventoryEntityCateg
     defaultMessage: 'Search resources — e.g. cluster:prod* AND namespace:payments',
   }),
 };
+
+export const SPARKLINES_LOAD_ERROR_TOAST_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.sparklinesLoadErrorToastTitle',
+  { defaultMessage: 'Unable to load the metric trends' }
+);

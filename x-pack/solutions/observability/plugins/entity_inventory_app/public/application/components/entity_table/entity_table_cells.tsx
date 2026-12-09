@@ -6,15 +6,17 @@
  */
 
 import React from 'react';
-import { EuiScreenReaderOnly, EuiText } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiScreenReaderOnly, EuiText } from '@elastic/eui';
 import moment from 'moment';
 import type {
   DynamicMetricUnit,
   ESQLValue,
+  MetricSeriesPoint,
   OutputColumnKind,
 } from '@kbn/entity-inventory-plugin/common';
 import { formatCellValue } from '../../utils/format_cell_value';
 import { formatMetricValue } from '../../utils/format_metric_value';
+import { MetricSparkline } from '../sparklines/metric_sparkline';
 import { METRIC_NOT_AVAILABLE_LABEL, NO_VALUE_LABEL } from './translations';
 
 /** Placeholder for a cell without a value; screen readers hear "No value". */
@@ -38,6 +40,10 @@ interface CellRendererProps {
   value: ESQLValue | undefined;
   dateFormat: string;
   unit?: DynamicMetricUnit;
+  /** The metric column's series for the row's entity; `undefined` when none has arrived. */
+  series?: readonly MetricSeriesPoint[];
+  /** True while the series of the visible rows are requested. */
+  isSeriesLoading?: boolean;
 }
 
 const TextCell = ({ value }: CellRendererProps) => {
@@ -52,9 +58,21 @@ const DateCell = ({ value, dateFormat }: CellRendererProps) =>
     <TextCell value={value} dateFormat={dateFormat} />
   );
 
-const MetricCell = ({ value, unit }: CellRendererProps) => {
+const MetricCell = ({ value, unit, series, isSeriesLoading = false }: CellRendererProps) => {
   const text = formatMetricValue(value, unit);
-  return text === null ? <MetricNotAvailable /> : <>{text}</>;
+  if (text === null) {
+    return <MetricNotAvailable />;
+  }
+  // The value fills the cell and the sparkline sits at its right edge, so the sparklines of all rows line up.
+  return (
+    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+      <EuiFlexItem className="eui-textTruncate">{text}</EuiFlexItem>
+      {/* Decorative: the value beside it is what screen readers announce. */}
+      <EuiFlexItem grow={false} aria-hidden={true} data-test-subj="entityInventoryMetricSparkline">
+        <MetricSparkline series={series} isLoading={isSeriesLoading} />
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
 };
 
 /** The renderer of each column kind; a kind without an entry renders as text. */
@@ -75,7 +93,17 @@ export const EntityCell = ({
   kind,
   dateFormat,
   unit,
+  series,
+  isSeriesLoading,
 }: EntityCellProps): React.ReactElement => {
   const Renderer = (kind && CELL_RENDERER_BY_KIND[kind]) ?? TextCell;
-  return <Renderer value={value} dateFormat={dateFormat} unit={unit} />;
+  return (
+    <Renderer
+      value={value}
+      dateFormat={dateFormat}
+      unit={unit}
+      series={series}
+      isSeriesLoading={isSeriesLoading}
+    />
+  );
 };

@@ -8,6 +8,7 @@
 import React from 'react';
 import type { History } from 'history';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import { coreMock } from '@kbn/core/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -38,6 +39,7 @@ export const createStartDependenciesMock = (): EntityInventoryAppStartDependenci
   } as unknown as ObservabilitySharedPluginStart;
 
   return {
+    charts: chartPluginMock.createStartContract(),
     dataViews: dataViewPluginMocks.createStartContract(),
     observabilityShared,
     share: sharePluginMock.createStartContract(),
