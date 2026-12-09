@@ -41,4 +41,35 @@ describe('buildReasonTemplateVariables', () => {
       'data["count-1"]',
     ]);
   });
+
+  it('uses bracket access for a column that sits under another column', () => {
+    // The executor nests `service.name` as a value, so `data.service.name.raw` would render empty.
+    const variables = buildReasonTemplateVariables([
+      { name: 'service.name.raw', type: 'keyword' },
+      { name: 'service.name', type: 'keyword' },
+      { name: 'service.name.raw.lower', type: 'keyword' },
+      { name: 'service.nam', type: 'keyword' },
+    ]);
+
+    expect(variables.slice(0, 4).map(({ expression }) => expression)).toEqual([
+      'data["service.name.raw"]',
+      'data.service.name',
+      'data["service.name.raw.lower"]',
+      'data.service.nam',
+    ]);
+  });
+
+  it('keeps dot access for columns that only share part of a name', () => {
+    const variables = buildReasonTemplateVariables([
+      { name: 'service.name', type: 'keyword' },
+      { name: 'service.names', type: 'keyword' },
+      { name: 'service.version', type: 'keyword' },
+    ]);
+
+    expect(variables.slice(0, 3).map(({ expression }) => expression)).toEqual([
+      'data.service.name',
+      'data.service.names',
+      'data.service.version',
+    ]);
+  });
 });
