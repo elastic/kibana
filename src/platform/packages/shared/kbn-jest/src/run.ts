@@ -96,8 +96,10 @@ export async function runJest(configName = 'jest.config.js'): Promise<void> {
   let testFiles: string[] = [];
   let resolvedConfigPath: string = parsedArguments.config ?? '';
 
-  const manageCheckpoint =
-    isInBuildkite() && Boolean(resolvedConfigPath) && process.env[SKIP_CHECKPOINT_ENV] !== 'true';
+  // Clear before spawning Jest workers so child tests (e.g. kbn-jest/src/run.test.ts) don't inherit it.
+  const skipCheckpoint = process.env[SKIP_CHECKPOINT_ENV] === 'true';
+  delete process.env[SKIP_CHECKPOINT_ENV];
+  const manageCheckpoint = isInBuildkite() && Boolean(resolvedConfigPath) && !skipCheckpoint;
 
   // Buildkite checkpoint resume: skip this config if it already passed on a previous attempt.
   // Use relative path for checkpoint key so it's stable across different CI agents.

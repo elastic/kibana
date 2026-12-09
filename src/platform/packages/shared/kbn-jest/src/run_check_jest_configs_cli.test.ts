@@ -24,12 +24,10 @@ jest.mock('./configs/get_jest_configs', () => ({
   getJestConfigs: jest.fn(),
 }));
 
-// Mock performance.now for consistent timing
-const mockPerformanceNow = jest.fn();
-
 import { runCheckJestConfigsCli } from './run_check_jest_configs_cli';
 
 describe('runCheckJestConfigsCli', () => {
+  let mockPerformanceNow: jest.SpyInstance;
   let mockRun: jest.Mock;
   let mockCreateFailError: jest.Mock;
   let mockGetJestConfigs: jest.Mock;
@@ -54,9 +52,11 @@ describe('runCheckJestConfigsCli', () => {
       success: jest.fn(),
     };
 
-    // Mock performance.now to return predictable values
-    mockPerformanceNow.mockReturnValueOnce(1000).mockReturnValueOnce(2500); // 1.5s duration
-    Object.defineProperty(performance, 'now', { value: mockPerformanceNow });
+    // Spy on performance.now and restore in afterEach so the worker's real clock isn't poisoned
+    mockPerformanceNow = jest
+      .spyOn(performance, 'now')
+      .mockReturnValueOnce(1000)
+      .mockReturnValueOnce(2500); // 1.5s duration
 
     // Mock createFailError to return an error
     mockCreateFailError.mockReturnValue(new Error('Test error'));
@@ -80,7 +80,7 @@ describe('runCheckJestConfigsCli', () => {
   });
 
   afterEach(() => {
-    mockPerformanceNow.mockReset();
+    mockPerformanceNow.mockRestore();
   });
 
   it('should call run with correct description', () => {

@@ -1097,4 +1097,8 @@ describe('run_all.ts', () => {
       });
     });
   });
+
+  afterAll(() => {
+    mockProcessExit.mockRestore();
+  });
 });

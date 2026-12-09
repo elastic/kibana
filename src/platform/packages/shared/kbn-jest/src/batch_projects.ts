@@ -71,14 +71,18 @@ export function parseBatchOptions(env: NodeJS.ProcessEnv = process.env): BatchOp
   return { enabled, maxBatchSize };
 }
 
+// Jest only reads GlobalConfig options from the root config and ignores them on projects[] entries.
+const UNSUPPORTED_BATCH_CONFIG_PATTERN =
+  /\b(?:projects|testTimeout|globalSetup|globalTeardown|testSequencer|workerIdleMemoryLimit|maxWorkers|forceExit)\s*:/;
+
 /**
- * Checks whether a Jest config file already declares `projects` (Jest does not support nested
- * `projects` inside a parent `projects` config).
+ * Checks whether a Jest config file declares `projects` or custom GlobalConfig options that
+ * Jest ignores on individual `projects[]` entries.
  */
 export async function hasNestedProjects(configPath: string): Promise<boolean> {
   try {
     const content = await fs.readFile(configPath, 'utf8');
-    return /\bprojects\s*:/.test(content);
+    return UNSUPPORTED_BATCH_CONFIG_PATTERN.test(content);
   } catch {
     return false;
   }
@@ -87,9 +91,9 @@ export async function hasNestedProjects(configPath: string): Promise<boolean> {
 /**
  * Partitions Jest configs into standalone runs and `--projects` batches.
  *
- * Sharded configs, non-unit configs (e.g. integration), and configs that already declare
- * `projects` stay standalone. Remaining unit configs are grouped into batches when at least
- * two configs are eligible and `maxParallel > 1`.
+ * Sharded configs, non-unit configs (e.g. integration), and configs that declare `projects` or
+ * custom GlobalConfig overrides stay standalone. Remaining unit configs are distributed round-robin
+ * into balanced batches when at least two configs are eligible and `maxParallel > 1`.
  */
 export async function partitionBatchableConfigs(
   configs: string[],
@@ -122,12 +126,18 @@ export async function partitionBatchableConfigs(
     return { standalone: [...configs], batches: [] };
   }
 
+  // Round-robin into balanced buckets so slow-first ordered configs spread evenly across batches.
+  const batchCount = Math.ceil(batchable.length / options.maxBatchSize);
+  const buckets: string[][] = Array.from({ length: batchCount }, () => []);
+  for (let i = 0; i < batchable.length; i++) {
+    buckets[i % batchCount].push(batchable[i]);
+  }
+
   const batches: string[][] = [];
-  for (let i = 0; i < batchable.length; i += options.maxBatchSize) {
-    const chunk = batchable.slice(i, i + options.maxBatchSize);
+  for (const chunk of buckets) {
     if (chunk.length === 1) {
       standalone.push(chunk[0]);
-    } else {
+    } else if (chunk.length > 1) {
       batches.push(chunk);
     }
   }
@@ -207,6 +217,8 @@ export async function createProjectsBatchConfig(
 module.exports = {
   rootDir: ${JSON.stringify(REPO_ROOT)},
   cacheDirectory: ${JSON.stringify(cacheDirectory)},
+  ...(preset.testTimeout !== undefined ? { testTimeout: preset.testTimeout } : {}),
+  ...(preset.testResultsProcessor ? { testResultsProcessor: preset.testResultsProcessor } : {}),
   workerIdleMemoryLimit: '1536MB',
   reporters: [
     ...(preset.reporters || ['default']),

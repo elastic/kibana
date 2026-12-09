@@ -82,7 +82,7 @@ describe('batch_projects', () => {
       ).toEqual({ standalone: [a, b], batches: [] });
     });
 
-    it('keeps sharded, integration, and nested-projects configs standalone', async () => {
+    it('keeps sharded, integration, nested-projects, and custom global-option configs standalone', async () => {
       const unitA = await createConfig('a', 'jest.config.js');
       const unitB = await createConfig('b', 'jest.config.js');
       const sharded = `${await createConfig('c', 'jest.config.js')}||shard=1/2`;
@@ -92,31 +92,50 @@ describe('batch_projects', () => {
         'jest.config.js',
         `module.exports = { projects: ['<rootDir>/sub/jest.config.dev.js'] };`
       );
+      const customTimeout = await createConfig(
+        'f',
+        'jest.config.js',
+        `module.exports = { testTimeout: 30_000 };`
+      );
 
       expect(await hasNestedProjects(nested)).toBe(true);
+      expect(await hasNestedProjects(customTimeout)).toBe(true);
       expect(await hasNestedProjects(unitA)).toBe(false);
 
       const result = await partitionBatchableConfigs(
-        [unitA, sharded, integration, nested, unitB],
+        [unitA, sharded, integration, nested, customTimeout, unitB],
         6,
         { enabled: true, maxBatchSize: 60 }
       );
 
-      expect(result.standalone).toEqual([sharded, integration, nested]);
+      expect(result.standalone).toEqual([sharded, integration, nested, customTimeout]);
       expect(result.batches).toEqual([[unitA, unitB]]);
     });
 
-    it('chunks batchable configs by maxBatchSize and avoids 1-config trailing batch', async () => {
+    it('distributes batchable configs round-robin across balanced batches and avoids 1-config batches', async () => {
       const cfgs = await Promise.all(
-        ['a', 'b', 'c', 'd', 'e'].map((name) => createConfig(name, 'jest.config.js'))
+        ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => createConfig(name, 'jest.config.js'))
       );
 
-      const result = await partitionBatchableConfigs(cfgs, 6, { enabled: true, maxBatchSize: 2 });
-      expect(result.batches).toEqual([
-        [cfgs[0], cfgs[1]],
-        [cfgs[2], cfgs[3]],
+      const balanced = await partitionBatchableConfigs(cfgs.slice(0, 5), 6, {
+        enabled: true,
+        maxBatchSize: 3,
+      });
+      expect(balanced.batches).toEqual([
+        [cfgs[0], cfgs[2], cfgs[4]],
+        [cfgs[1], cfgs[3]],
       ]);
-      expect(result.standalone).toEqual([cfgs[4]]);
+      expect(balanced.standalone).toEqual([]);
+
+      const withSingleton = await partitionBatchableConfigs(cfgs.slice(0, 5), 6, {
+        enabled: true,
+        maxBatchSize: 2,
+      });
+      expect(withSingleton.batches).toEqual([
+        [cfgs[0], cfgs[3]],
+        [cfgs[1], cfgs[4]],
+      ]);
+      expect(withSingleton.standalone).toEqual([cfgs[2]]);
     });
   });
 

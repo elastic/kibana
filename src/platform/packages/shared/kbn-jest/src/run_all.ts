@@ -637,20 +637,24 @@ async function runConfigs(
         });
       }
 
-      if (
-        standaloneIndex >= standalone.length &&
-        activeBatches === 0 &&
-        batchIndex < batches.length
-      ) {
+      while (standaloneIndex >= standalone.length && batchIndex < batches.length) {
         const freeSlots = maxParallel - activeSlots;
-        if (activeSlots === 0 || freeSlots >= minBatchWorkers) {
-          const workers = Math.max(1, freeSlots);
-          const batchConfigs = batches[batchIndex++];
-          const currentBatchNumber = batchIndex;
-          activeSlots += workers;
-          activeBatches += 1;
-          launchBatch(batchConfigs, currentBatchNumber, workers);
+        const hasQueuedBatchAfter = batchIndex + 1 < batches.length;
+        // Avoid locking a lone final batch to half the cores while standalones finish draining;
+        // when another batch is queued (or already running), concurrent batches saturate all slots.
+        const canLaunch =
+          activeSlots === 0 ||
+          (freeSlots >= minBatchWorkers &&
+            (activeBatches > 0 || hasQueuedBatchAfter || freeSlots >= maxParallel - 1));
+        if (!canLaunch) {
+          break;
         }
+        const workers = Math.max(1, freeSlots);
+        const batchConfigs = batches[batchIndex++];
+        const currentBatchNumber = batchIndex;
+        activeSlots += workers;
+        activeBatches += 1;
+        launchBatch(batchConfigs, currentBatchNumber, workers);
       }
     };
 
