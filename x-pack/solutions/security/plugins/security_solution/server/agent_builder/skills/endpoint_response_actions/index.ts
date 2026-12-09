@@ -85,7 +85,13 @@ from chat: say so and point the analyst to the Response Actions UI.
    disabled by the endpoint policy) means nothing was dispatched either —
    report the reason to the analyst, do not retry the same call.
 
-3. **Report** — always include action ID, status, and output for dispatched
+3. **Multiple hosts or actions** — one write tool call per host per action, one
+   at a time. Never batch write calls in a single turn: issue the next call only
+   after the current one has returned, so the analyst confirms each host
+   separately. A write call returned as "Not executed" was deferred, not
+   declined: re-issue it once the pending one has returned.
+
+4. **Report** — always include action ID, status, and output for dispatched
    actions. A completed \`noOp\` result has no action ID: report the host state
    it describes (e.g. already isolated) instead of an action ID. For pending
    actions, offer \`get_response_action_status\` follow-up. See \`./reference\`
