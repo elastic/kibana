@@ -12,6 +12,7 @@ import { BehaviorSubject } from 'rxjs';
 import { act, renderHook } from '@testing-library/react';
 
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
+import type { TimeSlice } from '@kbn/controls-schemas';
 import type { DefaultEmbeddableApi } from '@kbn/embeddable-plugin/public';
 import type { Filter } from '@kbn/es-query';
 
@@ -23,17 +24,34 @@ import { useApplyUnpublishedChanges } from './use_apply_unpublished_changes';
 const CONTROL_ID = 'control1';
 const region = { meta: { key: 'region' }, query: { match_phrase: { region: 'EU' } } } as Filter;
 
+const TIME_SLIDER_ID = 'timeSlider';
+const firstSlice: TimeSlice = [0, 100];
+const secondSlice: TimeSlice = [100, 200];
+
+type MockDashboard = ReturnType<typeof buildMockDashboardApi>;
+
+const getWrapper =
+  ({ api, internalApi }: MockDashboard) =>
+  ({ children }: { children: React.ReactNode }) => (
+    <DashboardContext.Provider value={api}>
+      <DashboardInternalContext.Provider value={internalApi}>
+        {children}
+      </DashboardInternalContext.Provider>
+    </DashboardContext.Provider>
+  );
+
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const flush = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 describe('useApplyUnpublishedChanges', () => {
   test('does not flash unpublished changes when a selection is made and then undone', async () => {
-    const { api, internalApi } = buildMockDashboardApi({
+    const mockDashboard = buildMockDashboardApi({
       overrides: {
         options: { auto_apply_filters: false },
         pinned_panels: [{ id: CONTROL_ID, type: 'fakeControl', config: {}, order: 0 }],
       } as unknown as Partial<DashboardState>,
     });
+    const { api, internalApi } = mockDashboard;
     const filtersLoading$ = new BehaviorSubject<boolean>(false);
     const appliedFilters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     api.registerChildApi({
@@ -50,15 +68,7 @@ describe('useApplyUnpublishedChanges', () => {
         const { hasUnpublishedChanges } = useApplyUnpublishedChanges();
         if (rendered.at(-1) !== hasUnpublishedChanges) rendered.push(hasUnpublishedChanges);
       },
-      {
-        wrapper: ({ children }: { children: React.ReactNode }) => (
-          <DashboardContext.Provider value={api}>
-            <DashboardInternalContext.Provider value={internalApi}>
-              {children}
-            </DashboardInternalContext.Provider>
-          </DashboardContext.Provider>
-        ),
-      }
+      { wrapper: getWrapper(mockDashboard) }
     );
     await act(flush);
     expect(rendered).toEqual([false]);
@@ -81,5 +91,45 @@ describe('useApplyUnpublishedChanges', () => {
 
     await select(undefined);
     expect(rendered).toEqual([false, true, false]);
+  });
+
+  test('enables Apply for a time slice change alone, and publishes it when applied', async () => {
+    const mockDashboard = buildMockDashboardApi({
+      overrides: {
+        options: { auto_apply_filters: false },
+        pinned_panels: [{ id: TIME_SLIDER_ID, type: 'fakeTimeSlider', config: {}, order: 0 }],
+      } as unknown as Partial<DashboardState>,
+    });
+    const { api } = mockDashboard;
+    const appliedTimeslice$ = new BehaviorSubject<TimeSlice | undefined>(firstSlice);
+    api.registerChildApi({
+      uuid: TIME_SLIDER_ID,
+      type: 'fakeTimeSlider',
+      appliedTimeslice$,
+    } as unknown as DefaultEmbeddableApi);
+
+    const { result } = renderHook(() => useApplyUnpublishedChanges(), {
+      wrapper: getWrapper(mockDashboard),
+    });
+    await act(flush);
+
+    // the first time slice is published on load, so there is nothing to apply yet
+    expect(api.publishedTimeslice$.value).toEqual(firstSlice);
+    expect(result.current.hasUnpublishedChanges).toBe(false);
+
+    // moving the slider only changes the unpublished time slice, and nothing else is pending
+    await act(async () => {
+      appliedTimeslice$.next(secondSlice);
+    });
+    await act(flush);
+    expect(api.unpublishedTimeslice$.value).toEqual(secondSlice);
+    expect(api.publishedTimeslice$.value).toEqual(firstSlice);
+    expect(result.current.hasUnpublishedChanges).toBe(true);
+
+    act(() => result.current.applyUnpublishedChanges());
+    await act(flush);
+
+    expect(api.publishedTimeslice$.value).toEqual(secondSlice);
+    expect(result.current.hasUnpublishedChanges).toBe(false);
   });
 });
