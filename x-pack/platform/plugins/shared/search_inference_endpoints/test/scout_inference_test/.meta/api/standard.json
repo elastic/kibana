@@ -1,5 +1,5 @@
 {
-  "sha1": "d727b769bb415d902d159c5caf9c36746f910ec8",
+  "sha1": "9b7b30f97cca7b7d036b5d7c43e942e866cb2da4",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -268,6 +268,160 @@
         "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/inference_settings_validation.spec.ts",
         "line": 68,
         "column": 21
+      }
+    },
+    {
+      "id": "408c60c63e39ccc-9f880abfc83e917",
+      "title": "Public feature settings authorization a user with read access can GET and cannot PUT",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_authorization.spec.ts",
+        "line": 36,
+        "column": 53
+      }
+    },
+    {
+      "id": "408c60c63e39ccc-aabdf4205b4e502",
+      "title": "Public feature settings authorization a user without the feature privilege cannot GET",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_authorization.spec.ts",
+        "line": 51,
+        "column": 25
+      }
+    },
+    {
+      "id": "408c60c63e39ccc-0eedc64b8a12c53",
+      "title": "Public feature settings authorization users without manage access cannot update one feature",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_authorization.spec.ts",
+        "line": 58,
+        "column": 7
+      }
+    },
+    {
+      "id": "d2fe822b8f4812f-92a512c7e6d5400",
+      "title": "Public feature settings CRUD GET returns an empty feature list when nothing is saved",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_crud.spec.ts",
+        "line": 48,
+        "column": 71
+      }
+    },
+    {
+      "id": "d2fe822b8f4812f-49da0bb0be6896d",
+      "title": "Public feature settings CRUD reads saved features with parameters and saves a replacement document",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_crud.spec.ts",
+        "line": 57,
+        "column": 79
+      }
+    },
+    {
+      "id": "d2fe822b8f4812f-2a8fc4aed00fbd3",
+      "title": "Public feature settings CRUD updates one saved feature and leaves the others unchanged",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_crud.spec.ts",
+        "line": 112,
+        "column": 14
+      }
+    },
+    {
+      "id": "6ca63d93dac049b-692d292be7b8374",
+      "title": "Public feature settings spaces settings saved in one space are visible only in that space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_spaces.spec.ts",
+        "line": 47,
+        "column": 5
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-08ae83f7ce8cef5",
+      "title": "Public feature settings validation rejects an unknown feature id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 41,
+        "column": 54
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-369f06e425ee8ef",
+      "title": "Public feature settings validation rejects an unknown feature id on the single feature route",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 54,
+        "column": 87
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-603d865633a3547",
+      "title": "Public feature settings validation rejects a document that lists the same saved feature twice",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 68,
+        "column": 29
+      }
+    },
+    {
+      "id": "3a55f8179c224f9-c5504a2cb20dda4",
+      "title": "Public feature settings validation rejects a reasoning effort that is not one of the allowed values",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/search_inference_endpoints/test/scout_inference_test/api/tests/public_feature_settings_validation.spec.ts",
+        "line": 86,
+        "column": 41
       }
     },
     {

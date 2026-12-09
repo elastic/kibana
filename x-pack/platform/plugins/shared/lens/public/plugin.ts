@@ -17,7 +17,7 @@ import type {
   UsageCollectionSetup,
   UsageCollectionStart,
 } from '@kbn/usage-collection-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginSetup, DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { EmbeddableSetup, EmbeddableStart } from '@kbn/embeddable-plugin/public';
 import type { DataViewsPublicPluginStart, DataView } from '@kbn/data-views-plugin/public';
@@ -38,7 +38,7 @@ import type { ChartsPluginSetup, ChartsPluginStart } from '@kbn/charts-plugin/pu
 import { EmbeddableStateTransfer } from '@kbn/embeddable-plugin/public';
 import type { Action, UiActionsStart, VisualizeFieldContext } from '@kbn/ui-actions-plugin/public';
 import { ACTION_VISUALIZE_FIELD, ACTION_VISUALIZE_LENS_FIELD } from '@kbn/ui-actions-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import type { SharePluginSetup, ExportShare, SharePluginStart } from '@kbn/share-plugin/public';
 import type {
   ContentManagementPublicSetup,
@@ -716,8 +716,17 @@ export class LensPlugin {
       VISUALIZE_EDITOR_TRIGGER,
       ACTION_CONVERT_TO_LENS,
       async () => {
-        const { visualizeTSVBAction } = await import('./async_services');
-        return visualizeTSVBAction(core.application);
+        const { convertToLensActionFactory } = await import('./async_services');
+        const action = convertToLensActionFactory(
+          ACTION_CONVERT_TO_LENS,
+          i18n.translate('xpack.lens.visualizeTSVBLegend', {
+            defaultMessage: 'Visualize TSVB chart',
+          }),
+          i18n.translate('xpack.lens.TSVBLabel', {
+            defaultMessage: 'TSVB',
+          })
+        );
+        return action(core.application);
       }
     );
 

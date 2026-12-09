@@ -33,7 +33,7 @@ import {
 
 const GIB = 1024 ** 3;
 
-const BOOST_LIMITS: Readonly<BoostLimits> = { minBoost: 1, maxBoost: 19 };
+const BOOST_LIMITS: Readonly<BoostLimits> = { minBoost: 1, maxBoost: 19, integersOnly: true };
 
 const INDICES_PROFILE: IndicesBoostProfile = {
   name: 'storefront-search',

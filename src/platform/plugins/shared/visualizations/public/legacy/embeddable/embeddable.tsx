@@ -12,7 +12,7 @@ import { cloneDeep } from 'lodash';
 import * as Rx from 'rxjs';
 import { merge } from 'rxjs';
 import { debounceTime, distinctUntilChanged, map, skip } from 'rxjs';
-import { RenderCompleteDispatcher } from '@kbn/kibana-utils-plugin/public';
+import { RenderCompleteDispatcher } from '@kbn/kibana-utils-browser';
 import type { Adapters } from '@kbn/inspector-plugin/public';
 import type {
   EmbeddableError,

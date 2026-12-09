@@ -17,16 +17,19 @@ jest.mock('../kibana_services', () => ({
   getCore: jest.fn(),
 }));
 
-jest.mock('../content_management', () => ({
+jest.mock('../library/has_library_item_with_title', () => ({
   hasLibraryItemWithTitle: jest.fn(),
-  getMapClient: jest.fn(),
+}));
+
+jest.mock('../library/maps_library_client', () => ({
+  mapsLibraryClient: { create: jest.fn() },
 }));
 
 import { getCore } from '../kibana_services';
-import { getMapClient } from '../content_management';
+import { mapsLibraryClient } from '../library/maps_library_client';
 
 const mockGetCore = getCore as jest.Mock;
-const mockGetMapClient = getMapClient as jest.Mock;
+const mockCreate = mapsLibraryClient.create as jest.Mock;
 
 const mockAttributes: MapAttributes = {
   title: 'test map',
@@ -177,8 +180,7 @@ describe('initializeLibraryTransforms', () => {
 
   describe('saveToLibrary', () => {
     test('creates a saved object with the given title and returns its id', async () => {
-      const mockCreate = jest.fn().mockResolvedValue({ item: { id: 'new-saved-object-id' } });
-      mockGetMapClient.mockReturnValue({ create: mockCreate });
+      mockCreate.mockResolvedValue({ id: 'new-saved-object-id' });
       mockSerializeByValue.mockReturnValue({ attributes: mockAttributes });
 
       const { saveToLibrary } = initializeLibraryTransforms(
@@ -190,10 +192,8 @@ describe('initializeLibraryTransforms', () => {
 
       expect(savedObjectId).toBe('new-saved-object-id');
       expect(mockCreate).toHaveBeenCalledWith({
-        data: {
-          ...mockAttributes,
-          title: 'my map title',
-        },
+        ...mockAttributes,
+        title: 'my map title',
       });
     });
   });
