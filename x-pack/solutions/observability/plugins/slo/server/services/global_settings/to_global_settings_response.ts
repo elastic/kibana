@@ -16,13 +16,20 @@ import { DEFAULT_SLI_RETENTION, getEffectiveSliRetention } from './get_effective
 
 export const DEFAULT_SLI_INDEX_ROUNDING: Readonly<SliIndexRounding> = { rounding: 'monthly' };
 
-const SCHEDULE_ROUNDING_NAMES: Readonly<
-  Record<ScheduleRounding, 'legacy' | 'monthly' | 'weekly' | 'daily'>
+const DATED_ROUNDING_NAMES: Readonly<
+  Record<Exclude<ScheduleRounding, 'legacy'>, SliIndexRounding['rounding']>
 > = {
-  legacy: 'legacy',
   M: 'monthly',
   w: 'weekly',
   d: 'daily',
+};
+
+/** The rounding Elastic applies when none is saved: the one the schedule currently ends with. */
+const getAutomaticRounding = (schedule?: RoundingSchedule): SliIndexRounding => {
+  const last = schedule?.[schedule.length - 1]?.rounding;
+  return last && last !== 'legacy'
+    ? { rounding: DATED_ROUNDING_NAMES[last] }
+    : DEFAULT_SLI_INDEX_ROUNDING;
 };
 
 interface Params {
@@ -54,11 +61,12 @@ export const toGlobalSettingsResponse = ({
             source: 'settings' as const,
             updatedAt: sliIndexRounding.updatedAt,
           }
-        : { ...DEFAULT_SLI_INDEX_ROUNDING, source: 'default' as const, updatedAt: null }),
+        : { ...getAutomaticRounding(schedule), source: 'default' as const, updatedAt: null }),
       schedule:
         schedule?.map((segment) => ({
           from: segment.from === null ? null : new Date(segment.from),
-          rounding: SCHEDULE_ROUNDING_NAMES[segment.rounding],
+          rounding:
+            segment.rounding === 'legacy' ? 'legacy' : DATED_ROUNDING_NAMES[segment.rounding],
         })) ?? null,
     },
   });

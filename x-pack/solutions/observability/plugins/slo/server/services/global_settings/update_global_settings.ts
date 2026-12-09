@@ -31,7 +31,9 @@ const requestRoundingScheduleUpdate = async ({
     await taskManager.runSoon(RESOURCES_RECONCILE_TASK_ID);
   } catch (err) {
     if (err instanceof TaskAlreadyRunningError) {
-      logger.debug('The SLO resources reconcile task is already running');
+      logger.info(
+        'The SLO resources reconcile task is already running, the SLI index rounding applies at its next run'
+      );
       return;
     }
     logger.warn(
