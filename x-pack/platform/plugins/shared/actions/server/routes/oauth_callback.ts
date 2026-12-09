@@ -9,6 +9,7 @@ import { schema } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, KibanaResponseFactory, Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
+import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
 import Boom from '@hapi/boom';
 import { escape } from 'lodash';
 import { OAuthAuthorizationService } from '../lib';
@@ -26,6 +27,7 @@ import { DEFAULT_ACTION_ROUTE_SECURITY } from './constants';
 import { verifyAccessAndContext } from './verify_access_and_context';
 import { OAUTH_API_TAG } from '../feature';
 import { OAuthStateClient } from '../lib/oauth_state_client';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from '../lib/outbound_actions_enabled';
 import { requestOAuthAuthorizationCodeToken } from '../lib/request_oauth_authorization_code_token';
 import { buildTokenResponseOptions } from '../lib/request_oauth_token';
 import { requestEarsToken } from '../lib/ears/request_ears_token';
@@ -618,14 +620,26 @@ export const oauthCallbackRoute = (
           const rawAction = await connectorEncryptedClient.getDecryptedAsInternalUser<{
             actionTypeId: string;
             name: string;
-            config: OAuthConnectorConfig;
+            // The index signature lets the outbound check read the reserved config key.
+            config: OAuthConnectorConfig & Record<string, unknown>;
             secrets: OAuthConnectorSecrets;
           }>('action', stateConnectorId, { namespace });
 
           const config = rawAction.attributes.config;
           const secrets = rawAction.attributes.secrets;
-          const authType = secrets.authType || config?.authType;
+          // Set before the check, so a rejection is still recorded with its connector type.
           connectorTypeId = rawAction.attributes.actionTypeId;
+          // A connector with outbound off gets no token. The check uses the connector read above,
+          // because this route has no space in its URL, so a request scoped client cannot read it.
+          if (
+            !isConnectorOutboundActionsEnabled({
+              actionTypeId: rawAction.attributes.actionTypeId,
+              config,
+            })
+          ) {
+            throw Boom.badRequest(OUTBOUND_ACTIONS_DISABLED_MESSAGE);
+          }
+          const authType = secrets.authType || config?.authType;
           connectorAuthType = getConnectorAuthType({ config, secrets });
           const provider = secrets.provider;
 

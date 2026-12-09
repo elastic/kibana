@@ -100,12 +100,12 @@ describe('WatchlistEntitySourceClient', () => {
         queryRule: 'entity.id: *',
       };
 
-      const result = await client.create(attrs);
+      const result = await client.create('so-id', attrs);
 
       expect(soClient.create).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         { ...attrs, managed: false },
-        { refresh: 'wait_for' }
+        { id: 'so-id', refresh: 'wait_for' }
       );
       expect(result.id).toBe('new-id');
     });
@@ -113,7 +113,9 @@ describe('WatchlistEntitySourceClient', () => {
     it('rejects a store source without a query and creates nothing', async () => {
       soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
 
-      await expect(client.create({ type: 'store', name: 'No query' })).rejects.toMatchObject({
+      await expect(
+        client.create('so-id', { type: 'store', name: 'No query' })
+      ).rejects.toMatchObject({
         output: { statusCode: 400 },
         message: 'queryRule is required for store-type sources',
       });
@@ -132,7 +134,7 @@ describe('WatchlistEntitySourceClient', () => {
         name: 'Duplicate',
       };
 
-      await expect(client.create(attrs)).rejects.toThrow(
+      await expect(client.create('so-id', attrs)).rejects.toThrow(
         'A watchlist entity source with the name "Duplicate" already exists.'
       );
     });
@@ -146,13 +148,13 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes, mockRequest);
+      await client.create('so-id', sourceAttributes, mockRequest);
 
       expect(mockGrantEntitySourceApiKey).toHaveBeenCalled();
       expect(soClient.create).toHaveBeenCalledWith(
         watchlistEntitySourceTypeName,
         expect.objectContaining({ apiKeyId: mockedApiKey.apiKeyId, apiKey: mockedApiKey.apiKey }),
-        { refresh: 'wait_for' }
+        { id: 'so-id', refresh: 'wait_for' }
       );
     });
 
@@ -160,7 +162,7 @@ describe('WatchlistEntitySourceClient', () => {
       const sourceAttributes = { type: 'index' as const, name: 'My Index Source' };
       soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
 
-      await expect(client.create(sourceAttributes)).rejects.toThrow(
+      await expect(client.create('so-id', sourceAttributes)).rejects.toThrow(
         'Cannot create index-type entity source without a request.'
       );
 
@@ -180,7 +182,7 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes);
+      await client.create('so-id', sourceAttributes);
 
       expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
     });
@@ -198,7 +200,7 @@ describe('WatchlistEntitySourceClient', () => {
       const mockRequest = httpServerMock.createKibanaRequest();
 
       await expect(
-        noEncryptClient.create({ type: 'index', name: 'My Index Source' }, mockRequest)
+        noEncryptClient.create('so-id', { type: 'index', name: 'My Index Source' }, mockRequest)
       ).rejects.toThrow('Index-type entity sources require encrypted saved objects');
 
       expect(mockGrantEntitySourceApiKey).not.toHaveBeenCalled();
@@ -217,7 +219,7 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes, mockRequest);
+      await client.create('so-id', sourceAttributes, mockRequest);
 
       expect(mockValidateIndexPermissions).toHaveBeenCalledWith(esClient, 'logs-*');
     });
@@ -234,7 +236,7 @@ describe('WatchlistEntitySourceClient', () => {
         attributes: { ...sourceAttributes, managed: false },
       } as never);
 
-      await client.create(sourceAttributes);
+      await client.create('so-id', sourceAttributes);
 
       expect(mockValidateIndexPermissions).not.toHaveBeenCalled();
     });
@@ -249,7 +251,7 @@ describe('WatchlistEntitySourceClient', () => {
       soClient.find.mockResolvedValue({ saved_objects: [], total: 0 } as never);
       mockValidateIndexPermissions.mockRejectedValue(new Error('Insufficient privileges'));
 
-      await expect(client.create(sourceAttributes, mockRequest)).rejects.toThrow(
+      await expect(client.create('so-id', sourceAttributes, mockRequest)).rejects.toThrow(
         'Insufficient privileges'
       );
 
@@ -328,7 +330,7 @@ describe('WatchlistEntitySourceClient', () => {
         queryRule: 'entity.id: *',
       };
 
-      const result = await client.upsert(attrs);
+      const result = await client.upsert('so-id', attrs);
 
       expect(result.action).toBe('created');
       expect(soClient.create).toHaveBeenCalled();
@@ -352,7 +354,7 @@ describe('WatchlistEntitySourceClient', () => {
         name: 'Existing',
       };
 
-      const result = await client.upsert(attrs);
+      const result = await client.upsert('so-id', attrs);
 
       expect(result.action).toBe('updated');
       expect(soClient.update).toHaveBeenCalledWith(

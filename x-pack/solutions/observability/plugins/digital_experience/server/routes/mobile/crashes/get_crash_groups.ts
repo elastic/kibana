@@ -8,7 +8,7 @@
 import { castArray, omit } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
-  CRASH_DELAY_MS,
+  crashScanEnd,
   CRASH_NEW_LOOKBACK_DAYS,
   SENT_LATE_DELAY_MS,
   crashEvents,
@@ -20,6 +20,7 @@ import {
   withCrashTypes,
   withReleaseSightings,
   type CrashGroupHistoryRow,
+  type CrashGroupKind,
   type CrashGroupRow,
   type CrashOsRow,
   type CrashReleaseRow,
@@ -44,6 +45,8 @@ export interface GetCrashGroupsParams {
   start: number;
   end: number;
   environment?: string;
+  /** Crashes by default. */
+  kind?: CrashGroupKind;
 }
 
 const toCrashGroup = (
@@ -54,6 +57,7 @@ const toCrashGroup = (
   fingerprint: row[RESULT_COLUMNS.fingerprint],
   type: row[RESULT_COLUMNS.exceptionType] ?? null,
   message: row[RESULT_COLUMNS.message] ?? null,
+  topFrame: row[RESULT_COLUMNS.topFrame] || null,
   users: row[RESULT_COLUMNS.users],
   events: row[RESULT_COLUMNS.events],
   sessions: row[RESULT_COLUMNS.sessions],
@@ -83,12 +87,16 @@ export const getCrashGroups = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupsParams): Promise<MobileCrashGroup[]> => {
   const rows = await runEsql<CrashGroupRow>(
     esClient,
     'get_mobile_crash_groups',
-    withCrashGroupStats(withCrashFingerprint(crashEvents({ ...filters, start, end }))),
-    timeFilter(start, end + CRASH_DELAY_MS, environment)
+    withCrashGroupStats(
+      withCrashFingerprint(crashEvents({ ...filters, start, end }, { kind })),
+      kind
+    ),
+    timeFilter(start, crashScanEnd(end, kind), environment)
   );
   if (rows.length === 0) {
     return [];
@@ -100,7 +108,7 @@ export const getCrashGroups = async ({
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
   const lookbackCrashes = crashEvents(
     { ...allReleases, start: lookbackStart, end },
-    { includeSentLate: true }
+    { includeSentLate: true, kind }
   );
   // Only the crashes that can be in the listed groups are fingerprinted, over 30 days, unless a
   // group has a stored fingerprint: its type need not be its computed crashes'.
@@ -119,7 +127,7 @@ export const getCrashGroups = async ({
       ),
       rows.map((row) => row[RESULT_COLUMNS.fingerprint])
     ),
-    timeFilter(lookbackStart, end + SENT_LATE_DELAY_MS, environment)
+    timeFilter(lookbackStart, crashScanEnd(end, kind, SENT_LATE_DELAY_MS), environment)
   );
   const historyByFingerprint = new Map(
     historyRows.map((row) => [row[RESULT_COLUMNS.fingerprint], row])
@@ -139,7 +147,8 @@ export const getCrashGroups = async ({
   };
 
   // The newest release reads 30 days of every document, so only when a group can be new. A crash
-  // sent after the range can be on a release it first shows, the next day's sessions never.
+  // sent after the range can be on a release it first shows, whatever `kind` groups, the next
+  // day's sessions never.
   const [latest] = rows.some((row) => onlyReleaseOf(row) !== null)
     ? await runEsql<LatestReleaseRow>(
         esClient,
@@ -148,7 +157,7 @@ export const getCrashGroups = async ({
           withReleaseSightings(mobilePanelQuery(allReleases), end),
           resultColumn('releaseSeenAt')
         ),
-        timeFilter(lookbackStart, end + CRASH_DELAY_MS, environment)
+        timeFilter(lookbackStart, crashScanEnd(end), environment)
       )
     : [];
   const latestRelease = latest?.[RESULT_COLUMNS.latestRelease] ?? null;
@@ -172,12 +181,13 @@ export const getCrashReleases = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupsParams): Promise<FacetBucket[]> => {
   const rows = await runEsql<CrashReleaseRow>(
     esClient,
     'get_mobile_crash_releases',
-    withCrashReleaseCounts(crashEvents({ ...omit(filters, 'release'), start, end })),
-    timeFilter(start, end + CRASH_DELAY_MS, environment)
+    withCrashReleaseCounts(crashEvents({ ...omit(filters, 'release'), start, end }, { kind })),
+    timeFilter(start, crashScanEnd(end, kind), environment)
   );
   return rows.flatMap((row) => {
     const release = toRelease(row[RESULT_COLUMNS.release]);
@@ -197,20 +207,21 @@ export const getCrashFilterOptions = async ({
   start,
   end,
   environment,
+  kind,
 }: GetCrashGroupsParams): Promise<Pick<MobileCrashGroupsResponse, 'osNames' | 'environments'>> => {
   const application = { serviceName: filters.serviceName, start, end };
   const [osRows, environmentRows] = await Promise.all([
     runEsql<CrashOsRow>(
       esClient,
       'get_mobile_crash_os_names',
-      withCrashOsCounts(crashEvents(application)),
-      timeFilter(start, end + CRASH_DELAY_MS, environment)
+      withCrashOsCounts(crashEvents(application, { kind })),
+      timeFilter(start, crashScanEnd(end, kind), environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_crash_environments',
-      withEnvironmentCounts(crashEvents(application)),
-      timeFilter(start, end + CRASH_DELAY_MS, undefined)
+      withEnvironmentCounts(crashEvents(application, { kind })),
+      timeFilter(start, crashScanEnd(end, kind), undefined)
     ),
   ]);
   const osNames = osRows.flatMap((row) => {

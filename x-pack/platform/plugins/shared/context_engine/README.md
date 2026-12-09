@@ -16,6 +16,7 @@ AI Indices attach a logical name to a single user index or data stream. AI Index
 | `GET`    | `/api/context_engine/ai_index/{id}/_describe`                     | Describe an AI Index for querying    |
 | `DELETE` | `/api/context_engine/ai_index/{id}`                               | Delete an AI Index                   |
 | `PUT`    | `/internal/context_engine/ai_index/{id}/feedback_analysis`        | Update the feedback analysis config  |
+| `GET`    | `/internal/context_engine/ai_index/{id}/_export`                  | Export an AI Index as one gzip file  |
 
 Notes:
 
@@ -187,6 +188,7 @@ privileges. Callers also need, on every backing index (`ai-index-*`):
 - `read` to be listed. Without it the AI Index is left out of the list; there
   is no error;
 - `read` to query, or Elasticsearch returns 403;
+- `read` to export, or the route returns 403;
 - `view_index_metadata` to describe (`_mapping` and `_field_caps`), or
   Elasticsearch returns 403. The counts aggregation also needs `read`; without
   it the two counts sections are omitted and the rest of the block is returned;
@@ -199,6 +201,52 @@ That matters for the built-in SML index (`ai-index-idx-sml-data`): anyone with
 Elasticsearch `read` on it may see knowledge indicators for dashboards, rules or
 connectors they cannot open in Kibana. This is by design; the Elastic AI Index
 is queried like any other index.
+
+## Exporting an AI Index
+
+`GET /internal/context_engine/ai_index/{id}/_export` returns every live
+knowledge indicator of one AI Index as a single gzip file. It is for a client
+that keeps a local copy and would otherwise page through `_query` to fill it.
+aifs, the CLI that mounts an AI Index as a folder of files, uses it for a
+mount's first read. The route is internal: the file is not a public contract,
+and a change to its lines is a new version of the route.
+
+Unpacked, the file is NDJSON:
+
+```
+{"snapshot":{"ai_index":"flights","as_of":"2026-12-08T09:00:00.000Z"}}
+{"id":"fact-1","type":"fact.route","title":"...","content":"...","updated_at":"..."}
+{"end":{"items":1}}
+```
+
+- The first line names the AI Index and `as_of`, a minute before the read
+  started.
+- Each line after it is one knowledge indicator with its `id`, `type`, `title`,
+  `description`, `tags`, `content` and `updated_at`, in `id` order. A field it
+  lacks is left out. `tags` is always a list.
+- There is one line per `id`. When two documents in a plain index share an
+  `id`, the most recently updated one is exported.
+- The last line counts the knowledge indicators written. Kibana cannot change
+  the status code once it has started sending, so a file without that line, or
+  with a count that does not match, was cut short and must be discarded.
+
+The export holds what `_query` returns: it runs as the current user through the
+same lifecycle pipeline, space filter and optional `user_id` filter. Kibana
+pages through the AI Index in `id` order to build it, so it is not one moment in
+time. Every change made before `as_of` is in it; one made after may or may not
+be. To catch up, query for knowledge indicators whose `updated_at` is at or
+after `as_of`. `as_of` is set a minute back so that a write that was not
+searchable yet, or one stamped by a Kibana node with a slower clock, is read
+again and not missed.
+
+A knowledge indicator is exported by its `id` field. In a plain index, a
+document without one is left out, and an AI Index where no document has one
+exports as an empty file.
+
+404 when the AI Index is not registered, 403 when the caller cannot read its
+backing index. Each export writes one `ai_index_export` audit event when its
+first page is read. A read that fails later cuts the stream, logs an error and
+writes a second audit event with a failure outcome.
 
 ## Agent Builder tools
 
@@ -229,11 +277,14 @@ only check the MCP server does. To use them, the caller also needs Context
 Engine's `read` privilege. Every tool checks this itself and returns an error
 result when it is missing.
 
-In Agent Builder chat, any agent with at least one AI Index gets these three
-tools automatically (while the `aiIndices` experimental feature is on). Its
-system prompt tells it to list, then describe, then query, and leaves space
-scoping to `query_ai_indices` rather than handing the agent a filter to copy.
-The `ki-retrieval` skill teaches the same steps with the same tools.
+In Agent Builder chat, any agent with at least one AI Index gets the
+`ki-retrieval` skill, and loading it gives the agent these three tools. When a
+run offers Agent Builder's `recall` tool, the agent searches its AI Indices with
+that, and the system prompt points it to `ki-retrieval` only to count or group
+knowledge indicators, or to filter them on exact field values. The skill takes
+each ES|QL target from an attached AI Index or from `list_ai_indices`, and
+leaves space scoping to `query_ai_indices` rather than handing the agent a
+filter to copy.
 
 The space always comes from the request; it cannot be passed as a parameter. In
 Agent Builder chat, it is the agent's space. Over MCP, it is the space in the
@@ -522,11 +573,13 @@ background write errors, `not_found`, `failed`, and Elasticsearch errors as fail
 Dreaming reads what agents saved in the two session stores, and nothing from the AI index it
 writes to or from traces.
 
-- The dreaming workflow reads **session memories** with `context-engine.readSessionMemories`.
+- The dreaming workflow reads **session memories** with `context-engine.readSessionMemoryBatches`.
   It reads the memories that list the AI index in `ai_index_ids` and were remembered or revised
   since the last run, across all users of the space. A memory revised since is read once, as its
   latest revision. A forgotten memory, or one whose latest revision no longer lists the AI index,
-  is left out.
+  is left out. The read returns the ids of the memories in batches of 100, not the memories:
+  each batch workflow loads its own with `context-engine.loadSessionMemories`, and the batches
+  run in parallel.
 - The transcript dreaming workflow reads **transcripts** with `context-engine.readSessionTranscripts`.
   It finds the events that list the AI index and were saved since the last run, then rebuilds
   each turn they belong to from all its events. A turn that continues after a run is read again,
@@ -541,6 +594,83 @@ Both steps read as the internal user once they check that the workflow user can 
 indices in the space, and the memories they return are visible to the space, not to the user
 who saved them. A fact or entity cites the memories it came from as `session-memory://<id>`
 and `session://<session id>/<turn id>`.
+
+## Dreaming progress and failures
+
+Memory dreaming and transcript dreaming each read page after page in a `drain` loop. Where the
+last page stopped is the cursor, kept on the AI index document (`dreaming_cursors.memories` and
+`dreaming_cursors.transcripts`) and never returned by the AI index API.
+
+- A run reads the cursor with `context-engine.getDreamingCursor`. With no cursor (before the first
+  save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
+  window. A cursor older than `max_hours` (720) moves forward to that age.
+- Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
+  `checkpoint` step, once the page is written. Memory dreaming saves the page's last memory and
+  its id, except that when the read was not capped, or the page's last memory is later than the
+  read time minus 30 seconds (compared in whole seconds), it saves the read time minus 30 seconds
+  with no tie-breaker. Transcript dreaming saves where a capped page stopped, and, when the read
+  was not capped, the end of the read window, which stops short of the events too recent to read.
+- A timeout or failure before that step leaves the cursor where it was, so the next run reads the
+  memories that sort after the saved cursor (by time, then id; a cursor with no tie-breaker is
+  after every memory at its time). A failure never skips a memory that was read and not written.
+  The same holds after a successful run: its saved cursor can be the read time minus 30 seconds, so
+  the next run resumes after that cutoff, so it can read again memories whose revision timestamp is
+  after it, whether or not they were already processed.
+- The 30 seconds only covers the end of the read. A memory that becomes searchable after a read
+  but sorts before the end of that page, by any lag, is not read by the next page, and once a
+  later checkpoint passes it a retry does not recover it.
+- A page read again goes to the model again. The check that skips memories a fact already cites
+  keeps an existing item from counting a source twice, but it does not stop a replay from
+  creating another fact, so a retry repeats the model calls for what it reads again and can write
+  duplicates.
+- `setDreamingCursor` never moves a cursor back: a cursor behind the saved one is not written, and
+  the saved one is returned. It rejects a time more than 5 minutes in the future, and does not save
+  during a test run, as `workflow.getLastRun` ignores test runs too.
+- Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
+  When such a run stops at a cap, the run it queues gets where it stopped as its own `since` and
+  `after` inputs (the tie-breaker within that time), so no item saved at the same time is skipped.
+  A manual run takes `after` only together with `since`. For transcripts, pass the `resume_from` and
+  `resume_after` of the same read. A malformed `after` fails the run, but a well-formed pair from
+  another read is not detected and can skip events saved at `since`.
+- History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
+  nor a saved cursor.
+- Relationships and maintenance runs still start from the last successful run.
+
+A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
+that have not started are skipped, branches in flight finish, and the step, and with it the run,
+ends failed. Memory dreaming, transcript dreaming and relationships each run their batches in a
+`parallel` step and set the mode explicitly. For the two dreaming workflows the page's `checkpoint`
+step does not run, so the cursor does not move, and `workflow.getLastRun` does not count the failed
+run. A branch already written stays written, and the next run reads the whole page again.
+Relationships has no checkpoint, so after a failed branch its next run starts again from the last
+successful run. `mode: settled` would run every branch and complete the step with the failures in
+its output; these workflows do not use it, because a completed run would look green after dropping
+a batch.
+
+The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
+so a change to the engine defaults does not change what a dreaming run can carry.
+
+## Memory smoke tests
+
+Two runs of one scenario check the whole memory path: `_remember` stores a unique project fact under one session, dreaming promotes it into an AI index, and a fresh `_recall` that names no session returns it.
+
+- **CI**: the Scout API spec `test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts`. The LLM proxy scripts only the dreaming model. Kibana runs the real remember, dreaming, knowledge indicator write and recall code. The spec checks the stored session memory, the dreaming prompt, the recalled fact and the citation from the dreamed knowledge indicator back to the remembered memory.
+
+  ```sh
+  node scripts/scout.js run-tests --arch stateful --domain classic --testFiles x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts
+  ```
+
+- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch with `pnpm es snapshot --eis` (which sets the trial license, the EIS URL and the Cloud Connected Mode key) and Kibana with `pnpm start --eis` first, so Kibana has a chat-capable EIS connector. It passes or fails only on the `_recall` response and exits 0 or 1.
+
+  | Flag | Meaning |
+  |---|---|
+  | `--kibana-url`, `--es-url` | Where the stack runs. Default: `config/kibana.dev.yml`. |
+  | `--es-username`, `--es-password` | Credentials. Default: `elastic` / `changeme`. |
+  | `--connector-id` | The dreaming connector. Default: the first chat-capable EIS connector. |
+  | `--space` | The Kibana space. Default: `default`. |
+  | `--timeout` | Seconds to wait for recall. Default: 180. |
+
+  The script turns on `contextEngine:enabled` and `contextEngine:memoryEnabled`, creates a temporary AI index, memory and API key, and removes them and restores the settings when it ends, including on Ctrl-C. Where the connecting user cannot delete from `.context-engine-session-memory`, it warns and lists the leftovers instead. Installing dreaming schedules a run straight away, so both modes first wait for that run to finish before they remember the fact. This is a readiness wait only: it does not retry anything, and in the local script a failed or inconclusive wait logs a warning and never changes the verdict. It is not part of any CI pipeline.
 
 ## Improvements
 

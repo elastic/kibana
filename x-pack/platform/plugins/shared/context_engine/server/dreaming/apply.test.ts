@@ -6,10 +6,9 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { KiConflictError, KiNotFoundError } from '../ai_indices/errors';
-import { findKiRevision, putKiRevision, type KiRevision } from '../ai_indices/ki_revision';
+import { KiConflictError } from '../ai_indices/errors';
+import { findKiRevision, type KiRevision } from '../ai_indices/ki_revision';
 import { findLinkingRelationshipIds } from '../ai_indices/ki_relationships';
-import { softDeleteKi } from '../ai_indices/ki_write';
 import { addReferences, applyOperations, type ApplyContext } from './apply';
 import type { DreamedKi } from './dreamed_ki';
 import type { DreamingOperation } from './resolve_change_set';
@@ -17,11 +16,6 @@ import type { DreamingOperation } from './resolve_change_set';
 jest.mock('../ai_indices/ki_revision', () => ({
   ...jest.requireActual('../ai_indices/ki_revision'),
   findKiRevision: jest.fn(),
-  putKiRevision: jest.fn(),
-}));
-jest.mock('../ai_indices/ki_write', () => ({
-  ...jest.requireActual('../ai_indices/ki_write'),
-  softDeleteKi: jest.fn(),
 }));
 jest.mock('../ai_indices/ki_relationships', () => ({
   findLinkingRelationshipIds: jest.fn(async () => []),
@@ -29,13 +23,19 @@ jest.mock('../ai_indices/ki_relationships', () => ({
 
 const writer = { uri: 'workflow://dreaming', metadata: { run_id: 'exec-1' } };
 
+let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
+
 const context = (
   dest: ApplyContext['dest'] = { type: 'index', value: 'ai-index-idx-a' },
   memoryPermissions: ApplyContext['memoryPermissions'] = new Map()
-): ApplyContext => {
-  const esClient = elasticsearchServiceMock.createElasticsearchClient();
-  return { esClient, aiIndexId: 'a', dest, writer, spaceId: 'team-a', memoryPermissions };
-};
+): ApplyContext => ({
+  esClient,
+  aiIndexId: 'a',
+  dest,
+  writer,
+  spaceId: 'team-a',
+  memoryPermissions,
+});
 
 const restrictedTo = (...groups: Array<{ space: string; name?: string[] }>) => ({
   kibana: { privileges: groups.map((group) => ({ ...group, count: group.name?.length ?? 0 })) },
@@ -50,8 +50,33 @@ const revisionOf = (source: DreamedKi): KiRevision => ({
 });
 
 const stored = new Map<string, DreamedKi>();
-const written = () =>
-  jest.mocked(putKiRevision).mock.calls.map(([{ document }]) => document as DreamedKi);
+
+type BulkOperation = Record<string, Record<string, unknown>>;
+
+/** The [action, document] pairs of each bulk request, in order. */
+const bulkRequests = () =>
+  esClient.bulk.mock.calls.map(([request]) => {
+    const operations = (request as unknown as { operations: unknown[] }).operations;
+    const pairs: Array<{ action: BulkOperation; document: DreamedKi }> = [];
+    for (let index = 0; index < operations.length; index += 2) {
+      pairs.push({
+        action: operations[index] as BulkOperation,
+        document: operations[index + 1] as DreamedKi,
+      });
+    }
+    return pairs;
+  });
+const written = () => bulkRequests().flatMap((pairs) => pairs.map(({ document }) => document));
+const actions = () => bulkRequests().flatMap((pairs) => pairs.map(({ action }) => action));
+const bulkResult = (...statuses: number[]) => ({
+  errors: statuses.some((status) => status >= 300),
+  items: statuses.map((status) => ({
+    index: {
+      status,
+      ...(status >= 300 && { error: { type: 'boom', reason: 'it broke' } }),
+    },
+  })),
+});
 
 describe('applyOperations', () => {
   beforeEach(() => {
@@ -61,7 +86,18 @@ describe('applyOperations', () => {
       const source = stored.get(kiId);
       return source ? revisionOf(source) : undefined;
     });
-    jest.mocked(putKiRevision).mockResolvedValue(undefined);
+    esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.bulk.mockImplementation((async ({ operations }: { operations: unknown[] }) => {
+      const statuses: number[] = [];
+      for (let index = 0; index < operations.length; index += 2) {
+        const [{ _id: id }] = Object.values(operations[index] as BulkOperation);
+        const document = operations[index + 1] as DreamedKi;
+        stored.set((id as string | undefined) ?? document.id, document);
+        statuses.push(200);
+      }
+      return bulkResult(...statuses);
+    }) as never);
+    jest.mocked(findLinkingRelationshipIds).mockResolvedValue([]);
   });
 
   it('cites turns read from session events as session://, keeping the permissions of their space', async () => {
@@ -109,14 +145,13 @@ describe('applyOperations', () => {
     ]);
 
     expect(counts).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
-    expect(putKiRevision).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kiId: 'entity-customer-825464',
-        failIfExists: true,
-        refresh: true,
-        existing: undefined,
-      })
+    expect(esClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' }),
+      expect.anything()
     );
+    expect(actions()).toEqual([
+      { create: { _index: 'ai-index-idx-a', _id: 'entity-customer-825464' } },
+    ]);
     expect(written()[0]).toEqual(
       expect.objectContaining({
         id: 'entity-customer-825464',
@@ -179,9 +214,16 @@ describe('applyOperations', () => {
       uri: 'workflow://first',
       metadata: {},
     });
-    expect(putKiRevision).toHaveBeenCalledWith(
-      expect.objectContaining({ existing: revisionOf(stored.get('entity-person-bob')!) })
-    );
+    expect(actions()).toEqual([
+      {
+        index: {
+          _index: 'ai-index-idx-a',
+          _id: 'entity-person-bob',
+          if_seq_no: 3,
+          if_primary_term: 1,
+        },
+      },
+    ]);
   });
 
   it('updates a fact, adding the new memory and rendering its access patterns', async () => {
@@ -253,7 +295,7 @@ describe('applyOperations', () => {
       },
     ]);
 
-    expect(putKiRevision).toHaveBeenCalledWith(expect.objectContaining({ existing: undefined }));
+    expect(actions()).toEqual([{ create: { _index: 'ai-index-ds-a' } }]);
   });
 
   it('keeps the first @timestamp when it rewrites a KI on an index dest, but not on a data stream', async () => {
@@ -281,47 +323,316 @@ describe('applyOperations', () => {
     expect(onDataStream['@timestamp']).not.toBe('2026-10-01T08:00:00.000Z');
   });
 
-  it('retries a write that lost to a concurrent one', async () => {
-    jest
-      .mocked(putKiRevision)
-      .mockRejectedValueOnce(new KiConflictError('a', 'entity-team-ops'))
-      .mockResolvedValue(undefined);
-
-    const counts = await applyOperations(context(), [
+  describe('when a write loses to a concurrent one', () => {
+    const upsertOps = (title: string): DreamingOperation[] => [
       {
         op: 'upsert_entity',
         id: 'entity-team-ops',
         type: 'team',
-        title: 'Ops',
+        title,
         attributes: {},
         sourceMemoryIds: ['m-1'],
       },
-    ]);
+    ];
 
-    expect(counts.created).toBe(1);
-    expect(putKiRevision).toHaveBeenCalledTimes(2);
+    it('reads the KI again, rebuilds it and sends it again', async () => {
+      esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+      jest.mocked(findKiRevision).mockImplementationOnce(async () => undefined);
+      stored.set('entity-team-ops', {
+        id: 'entity-team-ops',
+        type: 'entity.team',
+        title: 'Theirs',
+        attributes: { 'memory.number_of_occurrences': 1 },
+        references: [{ uri: 'ki://m-9', relation: 'derived_from' }],
+      });
+
+      const counts = await applyOperations(context(), upsertOps('Ops'));
+
+      expect(counts).toEqual({ created: 0, updated: 1, deleted: 0, rejected: [] });
+      expect(esClient.bulk).toHaveBeenCalledTimes(2);
+      expect(findKiRevision).toHaveBeenCalledTimes(2);
+      const [first, second] = actions();
+      expect(first).toEqual({
+        create: { _index: 'ai-index-idx-a', _id: 'entity-team-ops' },
+      });
+      expect(second).toEqual({
+        index: {
+          _index: 'ai-index-idx-a',
+          _id: 'entity-team-ops',
+          if_seq_no: 3,
+          if_primary_term: 1,
+        },
+      });
+      expect(written()[1].references).toEqual([
+        { uri: 'ki://m-9', relation: 'derived_from' },
+        { uri: 'ki://m-1', relation: 'derived_from' },
+      ]);
+    });
+
+    it('counts a rebuilt KI by its new outcome, and drops it when nothing is left to write', async () => {
+      esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+      jest.mocked(findKiRevision).mockImplementationOnce(async () => undefined);
+      stored.set('entity-team-ops', {
+        id: 'entity-team-ops',
+        type: 'entity.team',
+        title: 'Ops',
+        attributes: { 'memory.number_of_occurrences': 1 },
+        references: [{ uri: 'ki://m-1', relation: 'derived_from' }],
+        permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
+      });
+
+      const counts = await applyOperations(context(), upsertOps('Ops'));
+
+      expect(counts).toEqual({
+        created: 0,
+        updated: 0,
+        deleted: 0,
+        rejected: [
+          {
+            item: 'entity entity-team-ops',
+            reason: 'it has different permissions than its memories',
+          },
+        ],
+      });
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives up after 3 retries', async () => {
+      esClient.bulk.mockResolvedValue(bulkResult(409) as never);
+
+      await expect(applyOperations(context(), upsertOps('Ops'))).rejects.toBeInstanceOf(
+        KiConflictError
+      );
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(4);
+    });
+
+    it('fails the step on any other error, leaving the writes that succeeded', async () => {
+      esClient.bulk.mockResolvedValueOnce(bulkResult(200, 500) as never);
+
+      await expect(
+        applyOperations(context(), [
+          ...upsertOps('Ops'),
+          {
+            op: 'upsert_fact',
+            id: 'fact-2',
+            type: 'note',
+            title: 'A',
+            content: 'A.',
+            sourceMemoryIds: ['m-1'],
+          },
+        ])
+      ).rejects.toThrow("Could not write the KI 'fact-2': boom: it broke");
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    });
   });
 
-  it('soft-deletes, and does not count a KI that is already gone', async () => {
-    stored.set('fact-1', { id: 'fact-1', type: 'fact.note', title: 'Old' });
-    stored.set('fact-2', { id: 'fact-2', type: 'fact.note', title: 'Older' });
-    jest
-      .mocked(softDeleteKi)
-      .mockResolvedValueOnce({ id: 'fact-1', deletedRelationshipIds: [] })
-      .mockRejectedValueOnce(new KiNotFoundError('a', 'fact-2'));
+  describe('in one bulk request', () => {
+    const fact = (id: string): DreamingOperation => ({
+      op: 'upsert_fact',
+      id,
+      type: 'note',
+      title: id,
+      content: `${id}.`,
+      sourceMemoryIds: ['m-1'],
+    });
 
-    const counts = await applyOperations(context(), [
-      { op: 'delete', id: 'fact-1' },
-      { op: 'delete', id: 'fact-2' },
-      { op: 'delete', id: 'fact-3' },
-    ]);
+    it('stores every KI of the batch, in the order it first appears, with the mode of the revision it read', async () => {
+      stored.set('fact-b', { id: 'fact-b', type: 'fact.note', title: 'Old' });
 
-    expect(counts).toEqual({ created: 0, updated: 0, deleted: 1, rejected: [] });
-    expect(softDeleteKi).toHaveBeenCalledTimes(2);
-    expect(softDeleteKi).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ kiId: 'fact-1', writer, refresh: true })
-    );
+      await applyOperations(context(), [fact('fact-a'), fact('fact-b'), fact('fact-c')]);
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      expect(esClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ refresh: 'wait_for' }),
+        expect.anything()
+      );
+      expect(actions()).toEqual([
+        { create: { _index: 'ai-index-idx-a', _id: 'fact-a' } },
+        {
+          index: {
+            _index: 'ai-index-idx-a',
+            _id: 'fact-b',
+            if_seq_no: 3,
+            if_primary_term: 1,
+          },
+        },
+        { create: { _index: 'ai-index-idx-a', _id: 'fact-c' } },
+      ]);
+      expect(written().map(({ id }) => id)).toEqual(['fact-a', 'fact-b', 'fact-c']);
+      expect(esClient.index).not.toHaveBeenCalled();
+      expect(esClient.indices.refresh).not.toHaveBeenCalled();
+    });
+
+    it('appends to a data stream', async () => {
+      stored.set('fact-b', { id: 'fact-b', type: 'fact.note', title: 'Old' });
+
+      await applyOperations(context({ type: 'data_stream', value: 'ai-index-ds-a' }), [
+        fact('fact-a'),
+        fact('fact-b'),
+      ]);
+
+      expect(actions()).toEqual([
+        { create: { _index: 'ai-index-ds-a' } },
+        { create: { _index: 'ai-index-ds-a' } },
+      ]);
+    });
+
+    it('waits for one refresh however many KIs it stores', async () => {
+      const operations = Array.from({ length: 60 }, (_, index) => fact(`fact-${index}`));
+
+      const counts = await applyOperations(context(), operations);
+
+      expect(counts.created).toBe(60);
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      expect(bulkRequests()[0]).toHaveLength(60);
+    });
+
+    it('sends nothing when no KI changes', async () => {
+      stored.set('fact-1', { id: 'fact-1', type: 'fact.note', title: 'A' });
+
+      await applyOperations(context(), [{ op: 'delete', id: 'fact-missing' }]);
+
+      expect(esClient.bulk).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('a KI that more than one operation targets', () => {
+    const entity = (title: string, sourceMemoryIds: string[]): DreamingOperation => ({
+      op: 'upsert_entity',
+      id: 'entity-person-bob',
+      type: 'person',
+      title,
+      attributes: {},
+      sourceMemoryIds,
+    });
+    const bob: DreamedKi = {
+      id: 'entity-person-bob',
+      type: 'entity.person',
+      title: 'Bob',
+      attributes: { 'memory.number_of_occurrences': 1 },
+      references: [{ uri: 'ki://m-0', relation: 'derived_from' }],
+    };
+
+    it('is read once and stored once, with both changes', async () => {
+      stored.set(bob.id, bob);
+
+      const counts = await applyOperations(context(), [
+        entity('Bob 2', ['m-1']),
+        entity('Bob 3', ['m-2']),
+      ]);
+
+      expect(counts).toEqual({ created: 0, updated: 2, deleted: 0, rejected: [] });
+      expect(findKiRevision).toHaveBeenCalledTimes(1);
+      expect(written()).toHaveLength(1);
+      expect(written()[0]).toMatchObject({
+        title: 'Bob 3',
+        attributes: { 'memory.number_of_occurrences': 3 },
+        references: [
+          { uri: 'ki://m-0', relation: 'derived_from' },
+          { uri: 'ki://m-1', relation: 'derived_from' },
+          { uri: 'ki://m-2', relation: 'derived_from' },
+        ],
+      });
+    });
+
+    it('is overwritten, guarded by its revision, when it is deleted and written again', async () => {
+      stored.set(bob.id, bob);
+
+      const counts = await applyOperations(context(), [
+        { op: 'delete', id: bob.id },
+        entity('Bob 2', ['m-1']),
+      ]);
+
+      expect(counts).toEqual({ created: 1, updated: 0, deleted: 1, rejected: [] });
+      expect(actions()).toEqual([
+        {
+          index: {
+            _index: 'ai-index-idx-a',
+            _id: bob.id,
+            if_seq_no: 3,
+            if_primary_term: 1,
+          },
+        },
+      ]);
+      expect(written()[0]).toMatchObject({
+        title: 'Bob 2',
+        references: [{ uri: 'ki://m-1', relation: 'derived_from' }],
+        governance: { lifecycle: { status: 'active' } },
+      });
+    });
+
+    it('stores nothing when it is new and deleted in the same batch', async () => {
+      const collected = new Map();
+
+      const counts = await applyOperations({ ...context(), written: collected }, [
+        entity('Bob', ['m-1']),
+        { op: 'delete', id: bob.id },
+      ]);
+
+      expect(counts).toEqual({ created: 1, updated: 0, deleted: 1, rejected: [] });
+      expect(esClient.bulk).not.toHaveBeenCalled();
+      expect(collected.size).toBe(0);
+    });
+
+    it('is not deleted when a person edited it, on a dry run or not', async () => {
+      stored.set(bob.id, {
+        ...bob,
+        attributes: {
+          'memory.number_of_occurrences': 1,
+          'memory.edited_by': 'api://x',
+        },
+      });
+
+      for (const dryRun of [new Map(), undefined]) {
+        const counts = await applyOperations({ ...context(), dryRun }, [
+          entity('Bob 2', ['m-1']),
+          { op: 'delete', id: bob.id },
+        ]);
+
+        expect(counts).toEqual({
+          created: 0,
+          updated: 1,
+          deleted: 0,
+          rejected: [{ item: `delete ${bob.id}`, reason: 'a person edited it' }],
+        });
+      }
+      expect(written()).toHaveLength(1);
+      expect(written()[0].governance?.lifecycle?.status).toBe('active');
+    });
+
+    it("is not deleted when its permissions differ from the batch's memories, on a dry run or not", async () => {
+      const restricted = restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] });
+      const memoryPermissions = new Map([
+        ['m-1', restricted],
+        ['m-2', undefined],
+      ]);
+      const open: DreamingOperation = {
+        op: 'upsert_fact',
+        id: 'fact-new',
+        type: 'note',
+        title: 'A',
+        content: 'A.',
+        sourceMemoryIds: ['m-2'],
+      };
+
+      for (const dryRun of [new Map(), undefined]) {
+        const counts = await applyOperations({ ...context(undefined, memoryPermissions), dryRun }, [
+          open,
+          { op: 'delete', id: 'fact-new' },
+        ]);
+
+        expect(counts.created).toBe(1);
+        expect(counts.deleted).toBe(0);
+        expect(counts.rejected).toEqual([
+          {
+            item: 'delete fact-new',
+            reason: "it has different permissions than this batch's memories",
+          },
+        ]);
+      }
+    });
   });
 
   describe('a KI a person edited', () => {
@@ -418,7 +729,7 @@ describe('applyOperations', () => {
       ]);
 
       expect(counts).toEqual({ created: 0, updated: 0, deleted: 0, rejected: [] });
-      expect(putKiRevision).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
     });
 
     it('refuses to delete it', async () => {
@@ -430,7 +741,7 @@ describe('applyOperations', () => {
         deleted: 0,
         rejected: [{ item: 'delete entity-person-bob', reason: 'a person edited it' }],
       });
-      expect(softDeleteKi).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
     });
   });
 
@@ -541,7 +852,7 @@ describe('applyOperations', () => {
       });
       expect(dryRun?.size ?? 0).toBe(0);
     }
-    expect(putKiRevision).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
 
     await applyOperations(context(undefined, memoryPermissions), [update('fact-1', ['m-a'])]);
 
@@ -573,7 +884,6 @@ describe('applyOperations', () => {
 
     expect(counts).toEqual({ created: 0, updated: 2, deleted: 0, rejected: [] });
     expect(written().map(({ title, permissions }) => ({ title, permissions }))).toEqual([
-      { title: 'A2', permissions: teamA },
       { title: 'A3', permissions: teamA },
     ]);
   });
@@ -589,7 +899,6 @@ describe('applyOperations', () => {
       references: [{ uri: 'ki://m-old', relation: 'derived_from' }],
       permissions: teamB,
     });
-    jest.mocked(softDeleteKi).mockResolvedValue({ id: 'fact-a', deletedRelationshipIds: [] });
     const memoryPermissions = new Map([['m-a', teamA]]);
     const operations: DreamingOperation[] = [
       {
@@ -623,12 +932,10 @@ describe('applyOperations', () => {
         ],
       });
     }
-    expect(putKiRevision).not.toHaveBeenCalled();
-    expect(softDeleteKi).toHaveBeenCalledTimes(1);
-    expect(softDeleteKi).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ kiId: 'fact-a' })
-    );
+    expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    expect(written().map(({ id, governance }) => [id, governance?.lifecycle?.status])).toEqual([
+      ['fact-a', 'deleted'],
+    ]);
   });
 
   it('leaves alone a KI this space cannot see', async () => {
@@ -657,8 +964,7 @@ describe('applyOperations', () => {
       expect(counts).toEqual({ created: 0, updated: 0, deleted: 0, rejected: [] });
       expect(dryRun?.size ?? 0).toBe(0);
     }
-    expect(putKiRevision).not.toHaveBeenCalled();
-    expect(softDeleteKi).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
   describe('relationships', () => {
@@ -700,7 +1006,7 @@ describe('applyOperations', () => {
     it('leaves a relationship alone when nothing about it changed, and updates it otherwise', async () => {
       await applyOperations(context(), [relationship]);
       stored.set('relationship-1', written()[0]);
-      jest.mocked(putKiRevision).mockClear();
+      esClient.bulk.mockClear();
 
       const unchanged = await applyOperations(context(), [relationship]);
       const updated = await applyOperations(context(), [
@@ -734,7 +1040,7 @@ describe('applyOperations', () => {
           reason: 'it has different permissions than its memories',
         },
       ]);
-      expect(putKiRevision).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
     });
 
     it("rejects a delete of a relationship with different permissions than the batch's memories", async () => {
@@ -758,22 +1064,19 @@ describe('applyOperations', () => {
           },
         ],
       });
-      expect(softDeleteKi).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
     });
 
-    it('leaves deleting the linked relationships to softDeleteKi', async () => {
-      stored.set('entity-person--bob', {
-        id: 'entity-person--bob',
-        type: 'entity.person',
-        title: 'Bob',
+    it('does not look for linked relationships when it deletes a relationship', async () => {
+      stored.set('relationship-1', {
+        id: 'relationship-1',
+        type: 'memory.relationship',
+        title: 'Bob member of Ops',
       });
 
-      const counts = await applyOperations(context(), [{ op: 'delete', id: 'entity-person--bob' }]);
+      const counts = await applyOperations(context(), [{ op: 'delete', id: 'relationship-1' }]);
 
       expect(counts).toEqual({ created: 0, updated: 0, deleted: 1, rejected: [] });
-      expect(jest.mocked(softDeleteKi).mock.calls.map(([, { kiId }]) => kiId)).toEqual([
-        'entity-person--bob',
-      ]);
       expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
     });
 
@@ -785,7 +1088,7 @@ describe('applyOperations', () => {
 
       await applyOperations({ ...applyContext, dryRun }, [{ op: 'delete', id: 'fact-1' }]);
 
-      expect(softDeleteKi).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
       expect(findLinkingRelationshipIds).toHaveBeenCalledWith(
         expect.objectContaining({ dest: applyContext.dest, kiId: 'fact-1' })
       );
@@ -794,6 +1097,435 @@ describe('applyOperations', () => {
         ['relationship-1', { change: 'deleted' }],
       ]);
     });
+
+    describe('when it deletes a KI that relationships link', () => {
+      const bob: DreamedKi = {
+        id: 'entity-person--bob',
+        type: 'entity.person',
+        title: 'Bob',
+        attributes: { 'memory.number_of_occurrences': 1 },
+        references: [],
+      };
+      const linking = (id: string): DreamedKi => ({
+        id,
+        type: 'memory.relationship',
+        title: `Bob member of ${id}`,
+        references: [
+          {
+            uri: 'ki://entity-person--bob',
+            relation: 'relates_to',
+            description: 'from',
+          },
+        ],
+      });
+
+      beforeEach(() => {
+        stored.set(bob.id, bob);
+        stored.set('relationship-1', linking('relationship-1'));
+        jest.mocked(findLinkingRelationshipIds).mockResolvedValue(['relationship-1']);
+      });
+
+      it('tombstones them in a second request, after the KI and with its own refresh wait', async () => {
+        const counts = await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(counts).toEqual({ created: 0, updated: 0, deleted: 1, rejected: [] });
+        expect(esClient.bulk).toHaveBeenCalledTimes(2);
+        for (const [request] of esClient.bulk.mock.calls) {
+          expect(request).toEqual(expect.objectContaining({ refresh: 'wait_for' }));
+        }
+        const [owner, relationships] = bulkRequests();
+        expect(
+          owner.map(({ document }) => [document.id, document.governance?.lifecycle?.status])
+        ).toEqual([[bob.id, 'deleted']]);
+        expect(relationships).toHaveLength(1);
+        expect(relationships[0].action).toEqual({
+          index: {
+            _index: 'ai-index-idx-a',
+            _id: 'relationship-1',
+            if_seq_no: 3,
+            if_primary_term: 1,
+          },
+        });
+        expect(relationships[0].document).toMatchObject({
+          title: 'Bob member of relationship-1',
+          governance: {
+            provenance: { updated_by: writer },
+            lifecycle: { status: 'deleted' },
+          },
+        });
+      });
+
+      it('tombstones a relationship the batch wrote, as it was written', async () => {
+        stored.delete('relationship-1');
+
+        await applyOperations(context(), [
+          {
+            op: 'upsert_relationship',
+            id: 'relationship-1',
+            key: 'k',
+            relation: 'member_of',
+            from: { id: bob.id, title: 'Bob' },
+            to: { id: 'entity-team--ops', title: 'Ops' },
+            sourceMemoryIds: ['m-1'],
+          },
+          { op: 'delete', id: bob.id },
+        ]);
+
+        const [, relationships] = bulkRequests();
+        expect(relationships[0].document).toMatchObject({
+          title: 'Bob member of Ops',
+          governance: { lifecycle: { status: 'deleted' } },
+        });
+        expect(relationships[0].action.index).toEqual(
+          expect.objectContaining({ if_seq_no: 3, if_primary_term: 1 })
+        );
+      });
+
+      it('tombstones them even when the KI is already deleted, without writing the KI', async () => {
+        stored.set(bob.id, {
+          ...bob,
+          governance: { lifecycle: { status: 'deleted' } },
+        });
+
+        const counts = await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(counts.deleted).toBe(1);
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(written().map(({ id }) => id)).toEqual(['relationship-1']);
+      });
+
+      it('tombstones them when the KI is deleted and then written again', async () => {
+        const counts = await applyOperations(context(), [
+          { op: 'delete', id: bob.id },
+          {
+            op: 'upsert_entity',
+            id: bob.id,
+            type: 'person',
+            title: 'Bob',
+            attributes: {},
+            sourceMemoryIds: ['m-1'],
+          },
+        ]);
+
+        expect(counts).toEqual({ created: 1, updated: 0, deleted: 1, rejected: [] });
+        const [owner, relationships] = bulkRequests();
+        expect(owner.map(({ document }) => document.governance?.lifecycle?.status)).toEqual([
+          'active',
+        ]);
+        expect(relationships.map(({ document }) => document.id)).toEqual(['relationship-1']);
+        expect(relationships[0].document.governance?.lifecycle?.status).toBe('deleted');
+      });
+
+      it('leaves them alone when a conflict retry finds the KI edited by a person', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+        jest
+          .mocked(findKiRevision)
+          .mockImplementationOnce(async () => revisionOf(bob))
+          .mockImplementationOnce(async () =>
+            revisionOf({ ...bob, attributes: { 'memory.edited_by': 'api://x' } })
+          );
+
+        const counts = await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(counts).toEqual({
+          created: 0,
+          updated: 0,
+          deleted: 0,
+          rejected: [{ item: `delete ${bob.id}`, reason: 'a person edited it' }],
+        });
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('leaves them alone when the KI is not deleted', async () => {
+        stored.set(bob.id, {
+          ...bob,
+          attributes: { 'memory.edited_by': 'api://x' },
+        });
+
+        const counts = await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(counts.rejected).toHaveLength(1);
+        expect(esClient.bulk).not.toHaveBeenCalled();
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('sends a tombstone again when it conflicts, and drops it when the relationship changed meanwhile', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200) as never);
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+        jest
+          .mocked(findKiRevision)
+          .mockImplementationOnce(async () => revisionOf(bob))
+          .mockImplementationOnce(async () => revisionOf(linking('relationship-1')))
+          .mockImplementationOnce(async () => ({
+            ...revisionOf(linking('relationship-1')),
+            source: {
+              ...linking('relationship-1'),
+              governance: { lifecycle: { status: 'deleted' } },
+            },
+          }));
+
+        await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(2);
+      });
+
+      it('resends a tombstone that conflicts while the relationship is still active', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200) as never);
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+
+        await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(3);
+      });
+
+      it('still tombstones the relationships of KIs that were deleted when another write in the first request fails', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200, 500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(2);
+        expect(bulkRequests()[1].map(({ document }) => document.id)).toEqual(['relationship-1']);
+      });
+
+      it('keeps both errors when the cleanup fails too', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200, 500) as never);
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow(/fact-2.*cleanup.*relationship-1/s);
+      });
+
+      it('does not tombstone the relationships of a KI whose delete conflicted when another write fails', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409, 500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('rethrows the original error without cleaning up when the run was aborted', async () => {
+        const abortController = new AbortController();
+        const aborted = Object.assign(new Error('aborted'), { name: 'AbortError' });
+        esClient.bulk.mockImplementationOnce((async () => {
+          abortController.abort();
+          throw aborted;
+        }) as never);
+
+        await expect(
+          applyOperations({ ...context(), abortSignal: abortController.signal }, [
+            { op: 'delete', id: bob.id },
+          ])
+        ).rejects.toBe(aborted);
+
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('does not tombstone a relationship that no longer links a deleted KI when it is read', async () => {
+        jest
+          .mocked(findKiRevision)
+          .mockImplementationOnce(async () => revisionOf(bob))
+          .mockImplementationOnce(async () =>
+            revisionOf({ ...linking('relationship-1'), references: [] })
+          );
+
+        await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not tombstone the relationships of a KI that only existed in the batch when another write fails', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+        const fact = (id: string): DreamingOperation => ({
+          op: 'upsert_fact',
+          id,
+          type: 'note',
+          title: id,
+          content: `${id}.`,
+          sourceMemoryIds: ['m-1'],
+        });
+
+        await expect(
+          applyOperations(context(), [
+            fact('fact-new'),
+            { op: 'delete', id: 'fact-new' },
+            fact('fact-2'),
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('does not tombstone the relationships of a KI read as deleted, written and deleted again, when its write conflicts and another fails', async () => {
+        stored.set(bob.id, { ...bob, governance: { lifecycle: { status: 'deleted' } } });
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409, 500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            {
+              op: 'upsert_entity',
+              id: bob.id,
+              type: 'person',
+              title: 'Bob',
+              attributes: {},
+              sourceMemoryIds: ['m-1'],
+            },
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+        expect(findLinkingRelationshipIds).not.toHaveBeenCalled();
+      });
+
+      it('still tombstones the relationships of a KI that was already deleted when another write fails', async () => {
+        stored.set(bob.id, { ...bob, governance: { lifecycle: { status: 'deleted' } } });
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+
+        await expect(
+          applyOperations(context(), [
+            { op: 'delete', id: bob.id },
+            {
+              op: 'upsert_fact',
+              id: 'fact-2',
+              type: 'note',
+              title: 'A',
+              content: 'A.',
+              sourceMemoryIds: ['m-1'],
+            },
+          ])
+        ).rejects.toThrow("Could not write the KI 'fact-2'");
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(2);
+        expect(bulkRequests()[1].map(({ document }) => document.id)).toEqual(['relationship-1']);
+      });
+
+      it('does not tombstone the relationships of a KI whose delete did not commit', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+
+        await expect(applyOperations(context(), [{ op: 'delete', id: bob.id }])).rejects.toThrow(
+          `Could not write the KI '${bob.id}'`
+        );
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      });
+
+      it('resends a tombstone when another deleted KI is still linked after the first one was unlinked', async () => {
+        const carol: DreamedKi = { ...bob, id: 'entity-person--carol', title: 'Carol' };
+        const linksBoth: DreamedKi = {
+          ...linking('relationship-1'),
+          references: [
+            { uri: `ki://${bob.id}`, relation: 'relates_to', description: 'from' },
+            { uri: `ki://${carol.id}`, relation: 'relates_to', description: 'to' },
+          ],
+        };
+        const linksCarol: DreamedKi = { ...linksBoth, references: linksBoth.references?.slice(1) };
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200, 200) as never);
+        esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
+        jest
+          .mocked(findKiRevision)
+          .mockImplementationOnce(async () => revisionOf(bob))
+          .mockImplementationOnce(async () => revisionOf(carol))
+          .mockImplementationOnce(async () => revisionOf(linksBoth))
+          .mockImplementationOnce(async () => revisionOf(linksCarol));
+
+        await applyOperations(context(), [
+          { op: 'delete', id: bob.id },
+          { op: 'delete', id: carol.id },
+        ]);
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(3);
+        expect(bulkRequests()[2].map(({ document }) => document.id)).toEqual(['relationship-1']);
+      });
+
+      it('fails the step when a tombstone fails for another reason', async () => {
+        esClient.bulk.mockResolvedValueOnce(bulkResult(200) as never);
+        esClient.bulk.mockResolvedValueOnce(bulkResult(500) as never);
+
+        await expect(applyOperations(context(), [{ op: 'delete', id: bob.id }])).rejects.toThrow(
+          "Could not write the KI 'relationship-1'"
+        );
+      });
+    });
+  });
+
+  it('soft-deletes in the bulk request, and does not count a KI that is gone, but counts one that is already deleted', async () => {
+    stored.set('fact-1', {
+      id: 'fact-1',
+      type: 'fact.note',
+      title: 'Old',
+      content: 'Old.',
+    });
+    stored.set('fact-2', {
+      id: 'fact-2',
+      type: 'fact.note',
+      title: 'Older',
+      governance: { lifecycle: { status: 'deleted' } },
+    });
+
+    const counts = await applyOperations(context(), [
+      { op: 'delete', id: 'fact-1' },
+      { op: 'delete', id: 'fact-2' },
+      { op: 'delete', id: 'fact-3' },
+    ]);
+
+    expect(counts).toEqual({ created: 0, updated: 0, deleted: 2, rejected: [] });
+    expect(written()).toEqual([
+      expect.objectContaining({
+        id: 'fact-1',
+        title: 'Old',
+        content: 'Old.',
+        governance: {
+          provenance: { updated_by: writer },
+          lifecycle: { status: 'deleted' },
+        },
+      }),
+    ]);
   });
 
   it('collects each KI it stores', async () => {
@@ -853,15 +1585,6 @@ describe('applyOperations', () => {
         references: [{ uri: 'ki://m-1', relation: 'derived_from' }],
       });
       stored.set('fact-1', { id: 'fact-1', type: 'fact.note', title: 'Old' });
-      jest.mocked(putKiRevision).mockImplementation(async ({ kiId, document }) => {
-        stored.set(kiId, document as DreamedKi);
-      });
-      jest.mocked(softDeleteKi).mockImplementation(async (_, { aiIndexId, kiId }) => {
-        if (!stored.has(kiId)) {
-          throw new KiNotFoundError(aiIndexId, kiId);
-        }
-        return { id: kiId, deletedRelationshipIds: [] };
-      });
     });
 
     it('writes nothing, and counts what a real run would', async () => {
@@ -871,8 +1594,8 @@ describe('applyOperations', () => {
 
       expect(counts).toEqual(await applyOperations(context(), operations));
       expect(counts).toEqual({ created: 2, updated: 1, deleted: 1, rejected: [] });
-      expect(jest.mocked(putKiRevision).mock.calls).toHaveLength(3);
-      expect(jest.mocked(softDeleteKi).mock.calls).toHaveLength(1);
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      expect(bulkRequests()[0]).toHaveLength(4);
     });
 
     it('reports each KI as it would be stored', async () => {
@@ -880,8 +1603,7 @@ describe('applyOperations', () => {
 
       await applyOperations({ ...context(), dryRun }, operations);
 
-      expect(putKiRevision).not.toHaveBeenCalled();
-      expect(softDeleteKi).not.toHaveBeenCalled();
+      expect(esClient.bulk).not.toHaveBeenCalled();
       expect([...dryRun.keys()]).toEqual([
         'entity-team-ops',
         'fact-2',

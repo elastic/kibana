@@ -34,8 +34,8 @@ import {
   throwError,
   timer,
 } from 'rxjs';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
-import { AbortError, calculateObjectHash, now } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
+import { AbortError, calculateObjectHash, now } from '@kbn/kibana-utils-common';
 import type { Adapters } from '@kbn/inspector-plugin/common';
 import type { Executor } from '../executor';
 import type { ExecutionContainer } from './container';
