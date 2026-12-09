@@ -153,23 +153,37 @@ describe('mobile crash groups route', () => {
     expect(isValid({ start: END, end: START, kind: 'freezes' })).toBe(false);
   });
 
-  it("reports partial values when the user can't read both mobile summaries indices", async () => {
-    jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
+  it("reports partial values and no new group when the user can't read a summaries index", async () => {
+    jest
+      .mocked(hasPartialReadAccess)
+      .mockImplementation(async ({ getIndices }) =>
+        (await getIndices()).includes(MOBILE_CRASH_GROUPS_READ_PATTERN)
+      );
 
     const response = await runHandler();
 
-    // The groups are in the crash group summaries, the newest release in the session summaries and
-    // their messages in the logs.
     expect(response.isPartial).toBe(true);
-    // An unreadable index could hide a group's older releases, so none is new.
+    // An unreadable summaries index could hide a group's older releases, so none is new.
     expect(response.crashGroups).toEqual([{ ...GROUP, newInRelease: null }]);
-    await expect(
-      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual([
-      MOBILE_SESSIONS_READ_PATTERN,
-      MOBILE_CRASH_GROUPS_READ_PATTERN,
-      OTEL_LOGS_INDEX,
+    const indices = await Promise.all(
+      jest.mocked(hasPartialReadAccess).mock.calls.map(([{ getIndices }]) => getIndices())
+    );
+    expect(indices).toStrictEqual([
+      [MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN],
+      [OTEL_LOGS_INDEX],
     ]);
+  });
+
+  it("reports partial values but keeps the new groups when the user can't read the logs only", async () => {
+    jest
+      .mocked(hasPartialReadAccess)
+      .mockImplementation(async ({ getIndices }) => (await getIndices()).includes(OTEL_LOGS_INDEX));
+
+    const response = await runHandler();
+
+    // The logs only hold the groups' messages and frames.
+    expect(response.isPartial).toBe(true);
+    expect(response.crashGroups).toEqual([GROUP]);
   });
 });
 

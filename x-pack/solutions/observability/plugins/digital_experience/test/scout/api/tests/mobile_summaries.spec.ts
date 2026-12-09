@@ -422,7 +422,9 @@ apiTest.describe(
           events: 1,
           firstSeen: { time: crashedAt(android), release: '2.0.0' },
           lastSeen: { time: crashedAt(android), release: '2.0.0' },
-          newInRelease: '2.0.0',
+          // The summaries don't reach the lookback's start yet, so an older release's crashes
+          // could be gone and no group is new; get_crash_groups.test.ts covers new groups.
+          newInRelease: null,
         });
         expect(byType['java.lang.NullPointerException']).toMatchObject({
           message: 'missing cart',
@@ -430,7 +432,7 @@ apiTest.describe(
           sessions: 1,
           events: 1,
           firstSeen: { time: crashedAt(android) },
-          newInRelease: '2.0.0',
+          newInRelease: null,
         });
         // The iOS report was sent later, but it happened ten seconds in; an iOS report's
         // fingerprint changes with every build, so it is never new.
@@ -507,8 +509,8 @@ apiTest.describe(
           'java.lang.IllegalStateException',
           'java.lang.NullPointerException',
         ]);
-        // Still new by every release
-        expect(newest.crashGroups.every(({ newInRelease }) => newInRelease === '2.0.0')).toBe(true);
+        // The summaries don't reach the lookback's start yet, so none is new by any release
+        expect(newest.crashGroups.every(({ newInRelease }) => newInRelease === null)).toBe(true);
       }
     );
 

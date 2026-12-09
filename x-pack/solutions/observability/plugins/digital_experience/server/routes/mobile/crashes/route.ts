@@ -57,27 +57,26 @@ const listRoute = createDigitalExperienceServerRoute({
       environment,
       kind,
     };
-    const [crashGroups, releases, { osNames, environments }, isPartial] = await Promise.all([
-      getCrashGroups({ ...search, summariesFrom }),
-      getCrashReleases(search),
-      getCrashFilterOptions(search),
-      isMobilePartialRead({
-        context,
-        request,
-        logger,
+    const isPartialRead = (indices: string[]) =>
+      isMobilePartialRead({ context, request, logger, indices });
+    const [crashGroups, releases, { osNames, environments }, isSummariesPartial, isLogsPartial] =
+      await Promise.all([
+        getCrashGroups({ ...search, summariesFrom }),
+        getCrashReleases(search),
+        getCrashFilterOptions(search),
+        isPartialRead([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]),
         // The groups' messages and frames are read from the logs.
-        indices: [MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN, OTEL_LOGS_INDEX],
-      }),
-    ]);
-    // An unreadable index could hide an older release's crashes of a group, so none is new.
+        isPartialRead([OTEL_LOGS_INDEX]),
+      ]);
+    // An unreadable summaries index could hide an older release's crashes of a group, so none is new.
     return {
-      crashGroups: isPartial
+      crashGroups: isSummariesPartial
         ? crashGroups.map((group) => ({ ...group, newInRelease: null }))
         : crashGroups,
       releases,
       osNames,
       environments,
-      isPartial,
+      isPartial: isSummariesPartial || isLogsPartial,
     };
   },
 });

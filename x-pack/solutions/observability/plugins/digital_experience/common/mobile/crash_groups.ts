@@ -122,34 +122,74 @@ export interface CrashGroupLabelsRow {
   [RESULT_COLUMNS.topFrame]?: string | null;
 }
 
+/** A listed group's latest crash, as its summary has it. */
+export interface CrashGroupLatest {
+  fingerprint: string;
+  sessionId: string;
+  /** Its `crash_time`, in milliseconds. */
+  lastTime: number;
+}
+
+/** The summaries lowercase a session id; EDOT iOS sends it in uppercase. */
+const sessionIdCases = (id: string): string[] => [
+  ...new Set([id, id.toLowerCase(), id.toUpperCase()]),
+];
+
+const and = (left: ESQLAstExpression, right: ESQLAstExpression): ESQLAstExpression =>
+  Builder.expression.func.binary('and', [left, right]);
+
 /**
- * The message and top frame of each of `fingerprints`, its latest crash's in `sessionIds`. The
- * summaries keep no application text, so it is read here, with the user's access to the raw logs.
- * Only the listed groups' latest sessions are read and fingerprinted (a term filter on their ids),
- * a few records per group rather than every crash of the range.
+ * Whether a crash is `group`'s latest one, or one before it in its session: its millisecond
+ * `lastTime` bounds a `crash_time` that may have nanoseconds.
+ */
+const isUpToLatestCrashOf = (
+  crashTime: ESQLColumn,
+  { fingerprint, sessionId, lastTime }: CrashGroupLatest
+): ESQLAstExpression =>
+  and(
+    and(
+      Builder.expression.func.binary('==', [
+        resultColumn('fingerprint'),
+        Builder.expression.literal.string(fingerprint),
+      ]),
+      isOneOf(mobileColumn('sessionId'), sessionIdCases(sessionId))
+    ),
+    Builder.expression.func.binary('<', [
+      crashTime,
+      Builder.expression.func.call('TO_DATETIME', [
+        Builder.expression.literal.string(new Date(lastTime + 1).toISOString()),
+      ]),
+    ])
+  );
+
+/**
+ * The message and top frame of each of `groups`, its latest crash's, which its summary names by
+ * session and time. The summaries keep no application text, so it is read here, with the user's
+ * access to the raw logs. Only the groups' latest sessions are read and fingerprinted (a term
+ * filter on their ids), a few records per group rather than every crash of the range.
  */
 export const crashGroupLabelsQuery = ({
   serviceName,
-  sessionIds,
-  fingerprints,
+  groups,
   kind,
 }: {
   serviceName: string;
-  sessionIds: readonly string[];
-  fingerprints: readonly string[];
+  groups: readonly CrashGroupLatest[];
   kind?: CrashGroupKind;
 }): ComposerQuery => {
-  // The summaries lowercase the id; EDOT iOS sends it in uppercase.
-  const ids = [...new Set(sessionIds.flatMap((id) => [id, id.toLowerCase(), id.toUpperCase()]))];
+  const ids = [...new Set(groups.flatMap(({ sessionId }) => sessionIdCases(sessionId)))];
   const logs = crashLogs().pipe`WHERE ${mobileColumn('serviceName')} == ${{
     service_name: serviceName,
   }}`.pipe`WHERE ${isOneOf(mobileColumn('sessionId'), ids)}`;
   const crashTime = resultColumn('crashTime');
+  const isLatest = groups
+    .map((group) => isUpToLatestCrashOf(crashTime, group))
+    .reduce((left, right) => Builder.expression.func.binary('or', [left, right]));
   return withCrashFingerprint(crashesInRange(logs, undefined, (query) => query, { kind }))
-    .pipe`WHERE ${isOneOf(resultColumn('fingerprint'), fingerprints)}`.pipe`STATS
+    .pipe`WHERE ${isLatest}`.pipe`STATS
       ${resultColumn('message')} = LAST(${mobileColumn('exceptionMessage')}, ${crashTime}),
       ${resultColumn('topFrame')} = LAST(${topFrame()}, ${crashTime})
-    BY ${resultColumn('fingerprint')}`.pipe`LIMIT ${fingerprints.length}`;
+    BY ${resultColumn('fingerprint')}`.pipe`LIMIT ${groups.length}`;
 };
 
 /** Adds each crash's group as `fingerprint`. */

@@ -167,17 +167,21 @@ export const getCrashGroups = async ({
       )
     : Promise.resolve([]);
   // Each group's latest crash, sent at most `CRASH_DELAY_MS` after it happened.
-  const labelRows = runEsql<CrashGroupLabelsRow>(
-    esClient,
-    'get_mobile_crash_group_labels',
-    crashGroupLabelsQuery({
-      serviceName,
-      sessionIds: rows.flatMap((row) => row[RESULT_COLUMNS.sessionId] ?? []),
-      fingerprints,
-      kind,
-    }),
-    timeFilter(Math.min(...lastTimes), Math.max(...lastTimes) + CRASH_DELAY_MS + 1, undefined)
-  );
+  const latestCrashes = rows.flatMap((row, index) => {
+    const sessionId = row[RESULT_COLUMNS.sessionId];
+    return sessionId
+      ? [{ fingerprint: row[RESULT_COLUMNS.fingerprint], sessionId, lastTime: lastTimes[index] }]
+      : [];
+  });
+  const labelRows =
+    latestCrashes.length > 0
+      ? runEsql<CrashGroupLabelsRow>(
+          esClient,
+          'get_mobile_crash_group_labels',
+          crashGroupLabelsQuery({ serviceName, groups: latestCrashes, kind }),
+          timeFilter(Math.min(...lastTimes), Math.max(...lastTimes) + CRASH_DELAY_MS + 1, undefined)
+        )
+      : Promise.resolve([]);
   const [[latest], labels] = await Promise.all([latestRows, labelRows]);
   const labelsByFingerprint = new Map(labels.map((row) => [row[RESULT_COLUMNS.fingerprint], row]));
   const latestRelease = latest?.[RESULT_COLUMNS.latestRelease] ?? null;

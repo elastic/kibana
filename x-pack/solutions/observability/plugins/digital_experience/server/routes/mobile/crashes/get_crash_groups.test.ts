@@ -58,6 +58,13 @@ const filtersOf = (request: { filter?: unknown }): unknown[] =>
 const fromOf = ({ query }: { query: string }): string | undefined =>
   query.match(/^FROM (\S+)/)?.[1];
 
+/** The groups, their history and their labels, without the newest release's sessions. */
+const WITHOUT_LATEST_RELEASE = [
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  expect.stringContaining('logs'),
+];
+
 describe('getCrashGroups', () => {
   it('has no groups, and runs no other query, without crash group summaries', async () => {
     const { client, esClient } = createClient();
@@ -128,7 +135,13 @@ describe('getCrashGroups', () => {
     const [, , , [labelsRequest]] = client.esql.query.mock.calls;
     // Only the listed groups' latest sessions, in either case EDOT iOS may send the id in
     expect(labelsRequest.query).toContain('IN ("abc-1", "ABC-1", "def-2", "DEF-2")');
-    expect(labelsRequest.query).toContain('WHERE fingerprint IN ("npe", "oom")');
+    // Each group's crashes in its own latest session, up to its latest one
+    expect(labelsRequest.query).toContain('fingerprint == "npe"');
+    expect(labelsRequest.query).toContain('IN ("abc-1", "ABC-1")');
+    expect(labelsRequest.query).toContain('crash_time < TO_DATETIME("2026-12-08T12:30:00.001Z")');
+    expect(labelsRequest.query).toContain('fingerprint == "oom"');
+    expect(labelsRequest.query).toContain('IN ("def-2", "DEF-2")');
+    expect(labelsRequest.query).toContain('crash_time < TO_DATETIME("2026-12-08T12:55:00.001Z")');
     expect(labelsRequest.query).toContain('message = LAST(');
     // From the first latest crash to the last one's send delay
     const [range] = filtersOf(labelsRequest) as Array<{
@@ -315,8 +328,9 @@ describe('getCrashGroups', () => {
 
       // The group's crashes on an older release could be in weeks the summaries no longer hold
       expect(group.newInRelease).toBeNull();
-      // The groups, their history and their labels
-      expect(client.esql.query).toHaveBeenCalledTimes(3);
+      expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual(
+        WITHOUT_LATEST_RELEASE
+      );
     }
   );
 
@@ -440,7 +454,9 @@ describe('getCrashGroups', () => {
 
     expect(group.newInRelease).toBeNull();
     // No group can be new, so the newest release isn't looked for.
-    expect(client.esql.query).toHaveBeenCalledTimes(2);
+    expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual(
+      WITHOUT_LATEST_RELEASE
+    );
   });
 
   it('never marks new a group whose EDOT iOS reports are only in the lookback', async () => {
@@ -458,7 +474,9 @@ describe('getCrashGroups', () => {
     });
 
     expect(group.newInRelease).toBeNull();
-    expect(client.esql.query).toHaveBeenCalledTimes(2);
+    expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual(
+      WITHOUT_LATEST_RELEASE
+    );
   });
 
   it('looks for the newest release only once a group crashed on one release alone', async () => {

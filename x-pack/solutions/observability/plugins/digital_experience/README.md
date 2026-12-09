@@ -1197,13 +1197,15 @@ before the crash, each read for one session located through the summaries.
   a range with only an earlier crash of the session still shows them: they rarely change within one. The summaries keep no message or frames: application text that
   the documented `digital-experience-sessions-*` grant would expose without the logs' field-level
   security. `crashGroupLabelsQuery` reads them from the logs instead, as the user, for the listed
-  groups' latest sessions only (a term filter on their ids), so a user who can't read the logs
+  groups' latest sessions only (a term filter on their ids), each up to the latest crash its summary
+  counted, so a crash not summarized yet never relabels it; a user who can't read the logs
   gets the groups without them, as partial. "New in" and the first crash come from the same
   summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), on every release: a group is
   new when the newest release, by `withLatestReleases` over the session summaries, is its only one
   in the lookback, never one of EDOT iOS reports nor one with an unversioned crash, and never when
-  the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or the read is
-  partial: a missing older release could be one retention or an unreadable index left out. The release,
+  the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or a
+  summaries index is unreadable: a missing older release could be one retention or an unreadable
+  index left out. Unreadable logs only drop the messages and frames, so they keep "New in". The release,
   OS and environment pickers read the crash group summaries too; the list is partial when either
   summaries index is unreadable.
 - **Totals and series:** totals count the sessions that overlap the range (`sessionOverlapFilters`);
