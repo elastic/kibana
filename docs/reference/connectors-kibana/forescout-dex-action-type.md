@@ -37,7 +37,7 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 Prepare Forescout so that {{kib}} can reach the DEX web service and sign in:
 
-1. In the Forescout Console, go to **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**. Add an account with a username and password, then sign in as the username followed by `@` and the account name, for example `dex-user@soc-account`. Or note the username and account name of an existing account.
+1. In the Forescout Console, go to **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**. Add an account with a user name and password, or note an existing account. Note the values in the **User Name** and **Name** columns of the account. You need both to sign in, because DEX uses the account name to find the account.
 2. Go to **Tools** → **Options** → **Data Exchange (DEX)** → **Properties**. Make sure that every host property you want to set exists and is associated with the account.
 
    If a property isn't associated with the account, Forescout refuses the update and `updateHostFields` fails with the Forescout error code.
@@ -56,7 +56,7 @@ Forescout URL
 :   The `https` address of the Forescout Enterprise Manager, or of a standalone appliance, that runs the DEX plugin, for example `https://forescout.example.com`. Include the port only when it isn't 443, and don't include a path.
 
 Username
-:   The DEX web service user name followed by `@` and the account name, for example `dex-user@soc-account`. Use it exactly as the account appears in **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**.
+:   The DEX web service login, in the form `user name@account name`. In **Tools** → **Options** → **Data Exchange (DEX)** → **CounterACT Web Service** → **Accounts**, enter the value of the **User Name** column, then `@`, then the value of the **Name** column of the same account, for example `dex-user@soc-account`. DEX needs the account name to find the account, so a user name alone is refused.
 
 Password
 :   The password of the DEX web service account.
@@ -110,7 +110,7 @@ The Forescout DEX connector exposes the following actions.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| The action fails with `FSAPI_AUTHENTICATION_FAILED` | Forescout refused the sign-in. Check the **Username** (it must end with `@` and the account name), the **Password**, check that the {{kib}} address is on the DEX web service IP allowlist, and on Forescout 8.5.1 and later check the **Others** permission. Forescout locks the account after the number of password failures set in **Security Settings**, so fix the credentials before you try again. |
+| The action fails with `FSAPI_AUTHENTICATION_FAILED` | Forescout refused the sign-in. Check the **Username** (the account's **User Name**, then `@`, then its **Name**), the **Password**, check that the {{kib}} address is on the DEX web service IP allowlist, and on Forescout 8.5.1 and later check the **Others** permission. Forescout locks the account after the number of password failures set in **Security Settings**, so fix the credentials before you try again. |
 | A certificate error, such as `self-signed certificate` | The Forescout certificate is self-signed or issued by a private authority. Upload the certificate of that authority in **CA certificate (PEM)**. |
 | The action fails with another Forescout code | Forescout refused the request. The message names the reason, for example a property or list that doesn't exist or isn't associated with the account, or an endpoint that Forescout doesn't manage. Create or associate the property or list in Forescout, or check the endpoint address. |
 | The action fails with `Forescout returned a response the connector does not recognize` | Forescout sent an answer that isn't a DEX status, for example a login page or an error page from a proxy. Check that the **Forescout URL** points at the Enterprise Manager or appliance that runs the DEX plugin, then check in the Forescout Console whether the change was made before you run the action again. |
