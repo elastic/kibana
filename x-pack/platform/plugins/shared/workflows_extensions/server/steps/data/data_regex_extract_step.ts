@@ -6,7 +6,12 @@
  */
 
 import { yieldToEventLoop } from '@kbn/workflows/server';
-import { createRegex, validateInputLength, validateSourceInput } from './regex_utils';
+import {
+  createRegex,
+  MAX_MATCH_COUNT,
+  validateInputLength,
+  validateSourceInput,
+} from './regex_utils';
 import { dataRegexExtractStepCommonDefinition } from '../../../common/steps/data';
 import { createServerStepDefinition } from '../../step_registry/types';
 
@@ -34,11 +39,15 @@ function extractFromString(
   item: string,
   matchRegex: RegExp,
   fields: Record<string, string>,
-  all: boolean
+  all: boolean,
+  maxMatches: number
 ): { item: ExtractedItem; matchCount: number; matched: boolean } {
   if (all) {
     const extracted: Array<Record<string, unknown>> = [];
     for (const match of item.matchAll(matchRegex)) {
+      if (extracted.length >= maxMatches) {
+        throw new Error(`Pattern matched more than ${MAX_MATCH_COUNT} times`);
+      }
       extracted.push(extractFieldsFromMatch(match, fields));
     }
     return { item: extracted, matchCount: extracted.length, matched: extracted.length > 0 };
@@ -126,7 +135,13 @@ export const dataRegexExtractStepDefinition = createServerStepDefinition({
           if (!lengthValidation.valid) {
             return { error: lengthValidation.error };
           }
-          const extracted = extractFromString(item, matchRegex, fields, all);
+          const extracted = extractFromString(
+            item,
+            matchRegex,
+            fields,
+            all,
+            MAX_MATCH_COUNT - matchCount
+          );
           if (!extracted.matched && errorIfNoMatch) {
             context.logger.error(`No match found for pattern: ${pattern}`);
             return { error: noMatchError(pattern, all) };

@@ -580,6 +580,17 @@ describe('dataRegexExtractStepDefinition', () => {
       expect(result.error).toBeInstanceOf(Error);
       expect((result.error as Error).message).toContain('did not match');
     });
+
+    it('errors when the matches across all items exceed the limit', async () => {
+      const context = createMockContext(
+        { source: ['a'.repeat(6000), 'a'.repeat(6000)] },
+        { pattern: '(a)', fields: { letter: '$1' }, all: true }
+      );
+
+      const result = await dataRegexExtractStepDefinition.handler(context);
+
+      expect((result.error as Error).message).toBe('Pattern matched more than 10000 times');
+    });
   });
 
   describe('pattern length validation', () => {
