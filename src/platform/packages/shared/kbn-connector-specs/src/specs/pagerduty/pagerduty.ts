@@ -12,7 +12,8 @@
  *
  * An MCP-native v2 connector that connects to the PagerDuty MCP server.
  *
- * Auth: API Key (Authorization: Token token=<key>)
+ * Auth: API Key (Authorization: Token token=<key>). Users paste the bare token; the auth type
+ * adds the `Token token=` prefix (DEMO ONLY `valuePrefix`) and accepts a full value as is.
  */
 
 import { i18n } from '@kbn/i18n';
@@ -104,7 +105,7 @@ export const PagerdutyConnector: ConnectorSpec = {
         // DEMO ONLY, not for merge: lets the Night Shift sandbox and ownership import use the key
         // against the PagerDuty REST API (see `sandbox` below).
         supportsSandbox: true,
-        defaults: { headerField: 'Authorization' },
+        defaults: { headerField: 'Authorization', valuePrefix: 'Token token=' },
         overrides: {
           meta: {
             Authorization: {
@@ -113,9 +114,9 @@ export const PagerdutyConnector: ConnectorSpec = {
               }),
               helpText: i18n.translate('connectorSpecs.pagerduty.auth.apiKey.helpText', {
                 defaultMessage:
-                  'Enter your PagerDuty API key in the format: Token token=YOUR_API_KEY',
+                  'Paste the API token only. Nightshift adds the `Token token=` prefix.',
               }),
-              placeholder: 'Token token={{YOUR_API_KEY}}',
+              placeholder: 'u+abc123XYZ',
             },
           },
         },

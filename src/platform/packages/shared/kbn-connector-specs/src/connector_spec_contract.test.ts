@@ -70,7 +70,12 @@ describe('connector spec contracts', () => {
 
       const registeredAuthType = registeredAuthTypes.find(({ id }) => id === authType.type);
       for (const defaultField of Object.keys(authType.defaults)) {
-        const inSchema = registeredAuthType && defaultField in registeredAuthType.schema.shape;
+        // DEMO ONLY, not for merge: `valuePrefix` is an option of api_key_header, not a form field.
+        const isValuePrefixOption =
+          authType.type === 'api_key_header' && defaultField === 'valuePrefix';
+        const inSchema =
+          isValuePrefixOption ||
+          (registeredAuthType && defaultField in registeredAuthType.schema.shape);
         if (!inSchema) {
           violations.push(`${authType.type}.${defaultField} is not defined by the auth type`);
         }

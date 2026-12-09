@@ -10,6 +10,7 @@
 import { loggerMock } from '@kbn/logging-mocks';
 import type { AuthContext } from '../connector_spec';
 import { ApiKeyHeaderAuth } from './api_key_header';
+import { withValuePrefix } from './with_value_prefix';
 
 const mockAuthContext: AuthContext = {
   getCustomHostSettings: () => undefined,
@@ -34,6 +35,46 @@ describe('ApiKeyHeaderAuth', () => {
           'X-API-Key': 'abc123',
         } as never)
       ).resolves.toEqual({ 'X-API-Key': 'abc123' });
+    });
+  });
+
+  // DEMO ONLY, not for merge: `valuePrefix` default.
+  describe('valuePrefix default', () => {
+    const defaults = { headerField: 'Authorization', valuePrefix: 'Token token=' };
+    const schema = () => {
+      const normalized = ApiKeyHeaderAuth.normalizeSchema?.(defaults);
+      if (!normalized) throw new Error('normalizeSchema is not defined');
+      return normalized;
+    };
+
+    it('adds the prefix to a bare token', () => {
+      expect(schema().parse({ Authorization: 'u+abc123' })).toEqual({
+        Authorization: 'Token token=u+abc123',
+      });
+    });
+
+    it('does not double the prefix for a full value, and trims whitespace', () => {
+      expect(schema().parse({ Authorization: ' Token token=u+abc123 ' })).toEqual({
+        Authorization: 'Token token=u+abc123',
+      });
+      expect(withValuePrefix('Token token=', 'token token=abc')).toBe('token token=abc');
+    });
+
+    it('still rejects an empty key with the plain required message', () => {
+      const result = schema().safeParse({ Authorization: '' });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].message).toBe('API key is required');
+    });
+
+    it('keeps the label metadata', () => {
+      expect(schema().shape.Authorization.meta()).toEqual(
+        expect.objectContaining({ sensitive: true })
+      );
+    });
+
+    it('leaves the value alone without a valuePrefix', () => {
+      const plain = ApiKeyHeaderAuth.normalizeSchema?.({ headerField: 'X-Key' });
+      expect(plain?.parse({ 'X-Key': 'abc' })).toEqual({ 'X-Key': 'abc' });
     });
   });
 });

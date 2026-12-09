@@ -12,6 +12,7 @@ import type { AxiosInstance } from 'axios';
 import { isString } from 'lodash';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
 import * as i18n from './translations';
+import { withValuePrefix } from './with_value_prefix';
 
 const HEADER_FIELD_DEFAULT = 'Api-Key';
 const authSchema = lazySchema(() =>
@@ -52,8 +53,18 @@ export const ApiKeyHeaderAuth: AuthTypeSpec<AuthSchemaType> = {
         defaults.headerField && isString(defaults.headerField)
           ? defaults.headerField
           : HEADER_FIELD_DEFAULT;
+      // DEMO ONLY, not for merge: optional `valuePrefix` (default none). The prefix is added when
+      // the secret is validated, so what Actions stores and every header path (axios client,
+      // sandbox credentials, native execute) already carries the full header value.
+      const valuePrefix =
+        defaults.valuePrefix && isString(defaults.valuePrefix) ? defaults.valuePrefix : undefined;
+      const apiKeySchema = valuePrefix
+        ? schemaToUse.shape.apiKey
+            .overwrite((value) => withValuePrefix(valuePrefix, value))
+            .meta(schemaToUse.shape.apiKey.meta() ?? {})
+        : schemaToUse.shape.apiKey;
       return z.object({
-        [headerField]: schemaToUse.shape.apiKey,
+        [headerField]: apiKeySchema,
       });
     }
 

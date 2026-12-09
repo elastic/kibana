@@ -10,6 +10,8 @@
 import axios from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import { PagerdutyConnector } from './pagerduty';
+import { generateSecretsSchemaFromSpec } from '../../lib/generate_secrets_schema_from_spec';
+import { ApiKeyHeaderAuth } from '../../auth_types/api_key_header';
 
 const mockCallTool = jest.fn();
 const mockListTools = jest.fn();
@@ -58,6 +60,33 @@ const REST_ACTIONS = [
   'addResponders',
   'runResponsePlay',
 ];
+
+describe('PagerdutyConnector API key', () => {
+  const secretsSchema = () => generateSecretsSchemaFromSpec(PagerdutyConnector.auth);
+  const authCtx = {} as never;
+  const headersFor = async (secrets: Record<string, unknown>) => {
+    const stored = secretsSchema().parse(secrets) as Record<string, string>;
+    return ApiKeyHeaderAuth.getAuthHeaders?.(authCtx, stored as never);
+  };
+
+  it('builds the Authorization header with the Token token= prefix from a bare token', async () => {
+    await expect(
+      headersFor({ authType: 'api_key_header', Authorization: 'u+abc123' })
+    ).resolves.toEqual({ Authorization: 'Token token=u+abc123' });
+  });
+
+  it('does not double the prefix when the full value is pasted', async () => {
+    await expect(
+      headersFor({ authType: 'api_key_header', Authorization: 'Token token=u+abc123' })
+    ).resolves.toEqual({ Authorization: 'Token token=u+abc123' });
+  });
+
+  it('shows the plain required message for an empty key', () => {
+    const result = secretsSchema().safeParse({ authType: 'api_key_header', Authorization: '' });
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues)).toContain('API key is required');
+  });
+});
 
 describe('PagerdutyConnector', () => {
   const mockContext = {
