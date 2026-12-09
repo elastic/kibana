@@ -75,7 +75,7 @@ const identifierTypeToEntityType = (
  * in the entity store, we mirror the user/host details flyout layout
  * (identity header → summary grid → risk summary → resolution group),
  * rebuilt with lightweight hooks so the card stays decoupled from the
- * Security Solution Redux/expandable-flyout providers. Follow-up actions
+ * Security Solution Redux/flyout providers. Follow-up actions
  * other than "Open in Entity Analytics" are driven from the agent side.
  */
 export const EntityCard: React.FC<EntityCardProps> = ({

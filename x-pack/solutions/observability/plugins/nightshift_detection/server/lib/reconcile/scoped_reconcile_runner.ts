@@ -6,6 +6,7 @@
  */
 
 import { setTimeout as sleep } from 'timers/promises';
+import { v4 as uuidv4 } from 'uuid';
 import { inject, injectable, optional } from 'inversify';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { Logger as CoreLogger, PluginSetup } from '@kbn/core-di';
@@ -67,15 +68,16 @@ export class ScopedReconcileRunner {
     abortSignal: AbortSignal;
   }): Promise<ReconcileRulesResponse> {
     let attemptsLeft = LOCK_WAIT_ATTEMPTS;
+    const runId = uuidv4();
 
     // An attempt at a time: each one waits for the previous holder to let go.
     while (attemptsLeft > 0 && !abortSignal.aborted) {
       const outcome = await this.lock.run({
         spaceId,
-        callback: () => this.reconcile({ accountRequest, spaceId, abortSignal }),
+        callback: () => this.reconcile({ accountRequest, spaceId, runId, abortSignal }),
       });
       if (outcome.ran) {
-        return { status: 'completed', ...outcome.result };
+        return { status: 'completed', run_id: runId, ...outcome.result };
       }
 
       attemptsLeft--;
@@ -93,15 +95,18 @@ export class ScopedReconcileRunner {
   private async reconcile({
     accountRequest,
     spaceId,
+    runId,
     abortSignal,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
+    runId: string;
     abortSignal: AbortSignal;
   }): Promise<ReconcileRulesResult> {
     return this.accountScope.run({
       accountRequest,
       spaceId,
+      runId,
       fn: async (scope) => {
         // Reads the rules client bound in the fork, so it lives and dies with it.
         scope.bind(AlertingRuleReconciler).toSelf();

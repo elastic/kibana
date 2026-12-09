@@ -42,11 +42,12 @@ const K8S_DEPLOYMENT_LIST_COLUMNS: InventoryTypeColumn[] = [
   { name: 'kubernetes.namespace', kind: 'identity' },
   { name: 'kubernetes.deployment.name', kind: 'identity' },
   { name: 'k8s.cluster.name', kind: 'attribute' },
-  { name: 'k8s.deployment.available', kind: 'attribute' },
-  { name: 'k8s.deployment.desired', kind: 'attribute' },
   { name: 'k8s.deployment.paused', kind: 'attribute' },
   { name: 'k8s.deployment.label.app', kind: 'attribute' },
   { name: 'k8s.deployment.uid', kind: 'attribute' },
+  { name: 'k8s.deployment.available', kind: 'metric', agg: 'last', unit: 'count' },
+  { name: 'k8s.deployment.desired', kind: 'metric', agg: 'last', unit: 'count' },
+  { name: 'k8s.container.restarts', kind: 'metric', agg: 'max', unit: 'count' },
   { name: 'last_seen', kind: 'last_seen' },
 ];
 
@@ -69,12 +70,29 @@ export const HOST_TYPE_FIXTURE: InventoryType = {
   description:
     'A physical or virtual machine that runs workloads. Identified by host.id, falling back to host.name, then host.hostname.',
   identityFields: ['host.id', 'host.name', 'host.hostname'],
-  columns: withLabels(HOST_LIST_COLUMNS),
+  columns: withLabels(HOST_LIST_COLUMNS, {
+    'host.id': 'Host ID',
+    'host.name': 'Host name',
+    'host.hostname': 'Hostname',
+    'os.type': 'Operating system',
+    'os.name': 'OS name',
+    'os.version': 'OS version',
+    'host.os.kernel': 'Kernel',
+    'host.arch': 'Architecture',
+    'host.ip': 'IP addresses',
+    'k8s.cluster.name': 'Kubernetes cluster',
+    'cloud.provider': 'Cloud provider',
+    'cloud.platform': 'Cloud platform',
+    'cloud.region': 'Cloud region',
+    'cloud.availability_zone': 'Availability zone',
+    'cloud.account.id': 'Cloud account',
+  }),
   suggestedFilters: ['os.type', 'cloud.provider'],
   sources: [
     { indexPattern: 'metrics-system.*-*' },
     { indexPattern: 'metrics-hostmetricsreceiver.otel-*' },
   ],
+  defaultColumns: ['host.name', 'cloud.account.id', 'last_seen'],
 };
 
 export const K8S_DEPLOYMENT_TYPE_FIXTURE: InventoryType = {
@@ -84,12 +102,23 @@ export const K8S_DEPLOYMENT_TYPE_FIXTURE: InventoryType = {
   identityFields: ['kubernetes.namespace', 'kubernetes.deployment.name'],
   columns: withLabels(K8S_DEPLOYMENT_LIST_COLUMNS, {
     'kubernetes.namespace': 'Namespace',
+    'kubernetes.deployment.name': 'Deployment',
     'k8s.cluster.name': 'Cluster',
+    'k8s.deployment.paused': 'Paused',
+    'k8s.deployment.label.app': 'App',
+    'k8s.deployment.uid': 'UID',
   }),
   suggestedFilters: ['k8s.cluster.name', 'kubernetes.namespace'],
   sources: [
     { indexPattern: 'metrics-kubernetes.state_deployment-*' },
     { indexPattern: 'metrics-k8sclusterreceiver.otel-*' },
+  ],
+  defaultColumns: [
+    'kubernetes.deployment.name',
+    'kubernetes.namespace',
+    'k8s.cluster.name',
+    'k8s.deployment.available',
+    'last_seen',
   ],
 };
 
@@ -215,7 +244,7 @@ export const buildListResponseFixture = (type: string): ListResponse | undefined
       processingMs: 0,
       totalMs: 0,
     },
-    errors: [],
     unavailableColumns: [],
+    unsupportedMetrics: [],
   };
 };

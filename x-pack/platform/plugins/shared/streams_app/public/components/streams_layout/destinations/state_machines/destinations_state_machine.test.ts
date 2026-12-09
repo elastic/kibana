@@ -70,9 +70,9 @@ describe('destinationsStateMachine', () => {
     },
   };
 
-  const createS3Destination = () => {
+  const createS3Destination = (destinationName = s3FormData.destinationName) => {
     actor.send({ type: 'modal.openCreate' });
-    actor.send({ type: 'destination.create', formData: s3FormData });
+    actor.send({ type: 'destination.create', formData: { ...s3FormData, destinationName } });
   };
 
   const remoteFormData = (apiKey = REMOTE_KEY): DestinationCreationFormData => ({
@@ -318,6 +318,79 @@ describe('destinationsStateMachine', () => {
     );
     expect(JSON.stringify(node)).not.toContain('AKIA');
     expect(JSON.stringify(node)).not.toContain('shh');
+  });
+
+  describe('creating after a staged deletion', () => {
+    const persistedUnitDefinition = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        destinations: [
+          ...unitDefinition.unit.destinations,
+          {
+            id: 'archive',
+            name: 'Archive',
+            type: 'elasticsearch',
+            supported_telemetry: ['logs' as const],
+          },
+        ],
+      },
+    };
+    const loadOnMap = (staged: typeof unitDefinition, reservedIds?: string[]) =>
+      actor.send({
+        type: 'unit.loaded',
+        unitDefinition: staged,
+        persistedUnitDefinition,
+        reservedIds,
+      });
+    const expectRefused = () => {
+      expect(parentSend).not.toHaveBeenCalled();
+      expect(actor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+      actor.send({ type: 'modal.closeCreate' });
+    };
+
+    beforeEach(() => loadOnMap(unitDefinition));
+
+    it('reuses the name of the removed destination with the next id', () => {
+      createS3Destination('Archive');
+
+      expect(parentSend).toHaveBeenCalledWith(
+        expect.objectContaining({ destinationIds: ['archive-2'] })
+      );
+      const [[{ unitDefinition: sent }]] = parentSend.mock.calls;
+      expect(
+        sent.unit.destinations
+          .filter(({ name }: UnitDestination) => name === 'Archive')
+          .map(({ id }: UnitDestination) => id)
+      ).toEqual(['archive-2']);
+    });
+
+    it('takes the name back on Undo and never reuses archive-2 after Redo', () => {
+      createS3Destination('Archive');
+      const [[{ unitDefinition: recreated }]] = parentSend.mock.calls;
+      actor.send({ type: 'unit.staged' });
+      parentSend.mockClear();
+      const reservedIds = ['archive', 'archive-2'];
+
+      // Undo the create, then the removal: the saved destination is back on the Map.
+      loadOnMap(unitDefinition, reservedIds);
+      loadOnMap(persistedUnitDefinition, reservedIds);
+      createS3Destination('Archive');
+      expectRefused();
+
+      // Redo both: the re-created destination is on the Map again.
+      loadOnMap(unitDefinition, reservedIds);
+      loadOnMap(recreated, reservedIds);
+      createS3Destination('Archive');
+      expectRefused();
+
+      // Undo the create once more: the name is free, but archive-2 stays taken.
+      loadOnMap(unitDefinition, reservedIds);
+      createS3Destination('Archive');
+      expect(parentSend).toHaveBeenCalledWith(
+        expect.objectContaining({ destinationIds: ['archive-3'] })
+      );
+    });
   });
 
   it.each(['unit.persisted', 'unit.persistenceFailed'] as const)(

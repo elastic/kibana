@@ -12,10 +12,12 @@ import {
   EVENT_DEAD_CLICK,
   EVENT_ERROR_CLICK,
   EVENT_RAGE_CLICK,
+  EVENT_REPLAY_EVENT,
+  EVENT_REPLAY_START,
   FRUSTRATION_CLICK_COUNT,
 } from '../../../../common/otel_data';
 import {
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_PATTERN,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   type SessionListResponse,
@@ -31,9 +33,15 @@ const { COMMON_HEADERS, SESSIONS_ENABLE_PATH } = testData;
 const STATUS_PATH = 'internal/digital_experience/sessions/status';
 const LOGS_INDEX = 'logs-generic.otel-default';
 const TRACES_INDEX = 'traces-generic.otel-default';
+/** Where EDOT Browser's session replay writes, a match of the OTel logs pattern the task reads. */
+const REPLAY_INDEX = 'logs-rum.replay.otel-default';
+/** Separate data streams whose dynamic mappings diverge (`long` vs `float`/`keyword`). */
+const UNION_LONG_INDEX = 'logs-dx.union_long.otel-test';
+const UNION_FLOAT_INDEX = 'logs-dx.union_float.otel-test';
 
 /** An application and environment no other suite uses, so its summaries are exactly these. */
 const APP = 'dx-sessions-contract';
+const UNION_APP = 'dx-sessions-union';
 const SESSIONS_LIST_PATH = `internal/digital_experience/applications/${APP}/sessions`;
 const ENVIRONMENT = 'dx-sessions-contract-env';
 // Uppercase, as EDOT iOS writes them: the hash ranges take any id.
@@ -41,6 +49,8 @@ const SESSION = 'DX-CONTRACT-SESSION-1';
 const SESSION_AFTER_NEW_KEY = 'DX-CONTRACT-SESSION-2';
 /** In the window of `SESSION`, without its frustration signals, for the frustration filter to leave out. */
 const CALM_SESSION = 'DX-CONTRACT-SESSION-3';
+/** Spans `UNION_LONG_INDEX` and `UNION_FLOAT_INDEX` so the task must resolve conflicting field types. */
+const UNION_SESSION = 'DX-CONTRACT-SESSION-UNION';
 
 /** The element of the rage clicks; the dead click is on another one. */
 const FRUSTRATED_TARGET = '#pay';
@@ -156,6 +166,35 @@ const buildEvents = (sessionId: string, startMs: number) => {
   };
 };
 
+const REPLAY_EVENT_COUNT = 40;
+
+/**
+ * The records of a recording of the session: the start of its segment just before the first event,
+ * and a record per second to after the last. They carry the application and session of the events,
+ * as the recorder writes them, and are not activity: they must not change the counts and times.
+ */
+const buildReplayRecords = (sessionId: string, startMs: number) => {
+  const segment = `${sessionId}-segment`;
+  const record = (offsetMs: number, eventName: string, attributes: Record<string, unknown>) => ({
+    '@timestamp': new Date(startMs + offsetMs).toISOString(),
+    event_name: eventName,
+    resource,
+    attributes: { 'session.id': sessionId, 'elastic.replay.segment.id': segment, ...attributes },
+  });
+  return [
+    record(-2 * SECOND_MS, EVENT_REPLAY_START, {
+      'elastic.replay.trigger': 'sampled',
+      'elastic.replay.format': 'rrweb/2',
+    }),
+    ...Array.from({ length: REPLAY_EVENT_COUNT }, (_, sequence) =>
+      record((sequence + 1) * SECOND_MS, EVENT_REPLAY_EVENT, {
+        'elastic.replay.sequence': sequence,
+        'elastic.replay.event.type': sequence === 0 ? 2 : 3,
+      })
+    ),
+  ];
+};
+
 const FRUSTRATION_EVENT_NAMES: readonly string[] = [
   EVENT_RAGE_CLICK,
   EVENT_DEAD_CLICK,
@@ -166,7 +205,7 @@ const ingestEvents = async (
   esClient: EsClient,
   sessionId: string,
   startMs: number,
-  { frustrated = true }: { frustrated?: boolean } = {}
+  { frustrated = true, replay = false }: { frustrated?: boolean; replay?: boolean } = {}
 ) => {
   const { logs, spans } = buildEvents(sessionId, startMs);
   const logsToIngest = frustrated
@@ -177,6 +216,10 @@ const ingestEvents = async (
     operations: [
       ...logsToIngest.flatMap((document) => [{ create: { _index: LOGS_INDEX } }, document]),
       ...spans.flatMap((document) => [{ create: { _index: TRACES_INDEX } }, document]),
+      ...(replay ? buildReplayRecords(sessionId, startMs) : []).flatMap((document) => [
+        { create: { _index: REPLAY_INDEX } },
+        document,
+      ]),
     ],
   });
   if (errors) {
@@ -184,13 +227,75 @@ const ingestEvents = async (
   }
 };
 
-const deleteEvents = (esClient: EsClient) =>
-  esClient.deleteByQuery({
-    index: [LOGS_INDEX, TRACES_INDEX],
+const deleteUnionDataStreams = async (esClient: EsClient) => {
+  await Promise.all(
+    [UNION_LONG_INDEX, UNION_FLOAT_INDEX].map((name) =>
+      esClient.indices.deleteDataStream({ name }, { ignore: [404] })
+    )
+  );
+};
+
+/**
+ * Ingests one session across two `logs-*.otel-*` data streams whose dynamic mappings diverge:
+ * integers (`long`) in `UNION_LONG_INDEX`, decimals (`float`) and string `user.id` (`keyword`) in
+ * `UNION_FLOAT_INDEX`. Mirrors backing-index rollovers where ES|QL sees union-typed fields.
+ */
+const ingestUnionEvents = async (esClient: EsClient, startMs: number) => {
+  const unionResource = {
+    attributes: {
+      ...resource.attributes,
+      'service.name': UNION_APP,
+    },
+  };
+  const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
+  const doc = (offsetMs: number, eventName: string, attributes: Record<string, unknown>) => ({
+    '@timestamp': at(offsetMs),
+    event_name: eventName,
+    resource: unionResource,
+    attributes: { 'session.id': UNION_SESSION, ...attributes },
+  });
+  const { errors, items } = await esClient.bulk({
+    refresh: 'wait_for',
+    operations: [
+      { create: { _index: UNION_LONG_INDEX } },
+      doc(0, 'browser.navigation_timing', {
+        'url.full': url('/union'),
+        'browser.navigation_timing.load_event_end': 1500,
+        'user.id': 42,
+      }),
+      { create: { _index: UNION_LONG_INDEX } },
+      doc(2 * SECOND_MS, 'browser.web_vital', {
+        'browser.web_vital.name': 'LCP',
+        'browser.web_vital.value': 2000,
+      }),
+      { create: { _index: UNION_FLOAT_INDEX } },
+      doc(5 * SECOND_MS, 'browser.navigation_timing', {
+        'url.full': url('/union'),
+        'browser.navigation_timing.load_event_end': 1200.5,
+        'http.response.status_code': '200',
+        'user.id': 'user-42',
+      }),
+      { create: { _index: UNION_FLOAT_INDEX } },
+      doc(6 * SECOND_MS, 'browser.web_vital', {
+        'browser.web_vital.name': 'cls',
+        'browser.web_vital.value': 0.1,
+      }),
+    ],
+  });
+  if (errors) {
+    throw new Error(`Could not ingest union events: ${JSON.stringify(items)}`);
+  }
+};
+
+const deleteEvents = async (esClient: EsClient) => {
+  await deleteUnionDataStreams(esClient);
+  await esClient.deleteByQuery({
+    index: [LOGS_INDEX, TRACES_INDEX, REPLAY_INDEX],
     query: { term: { 'resource.attributes.service.name': APP } },
     refresh: true,
     ignore_unavailable: true,
   });
+};
 
 /** Runs the summaries task now instead of at its next interval. */
 const runSessionsTask = (kbnClient: KbnClient) =>
@@ -202,7 +307,7 @@ const runSessionsTask = (kbnClient: KbnClient) =>
 
 const getSummary = async (esClient: EsClient, sessionId: string) => {
   const { hits } = await esClient.search({
-    index: SESSIONS_INDEX,
+    index: SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
     query: { term: { 'session.id': sessionId } },
   });
@@ -266,14 +371,17 @@ apiTest.describe(
     // One test, as the stages build on each other: a retry in a fresh worker runs `beforeAll` again.
     apiTest(
       'summarizes the OTel events of a session, and recovers from an invalidated key',
-      async ({ apiClient, esClient, kbnClient }) => {
+      async ({ apiClient, config, esClient, kbnClient }) => {
         apiTest.setTimeout(TEST_TIMEOUT_MS);
         // Far enough back for the task's sync delay.
         const startMs = Date.now() - 20 * MINUTE_MS;
 
         await apiTest.step('builds the expected summary from the events', async () => {
-          await ingestEvents(esClient, SESSION, startMs);
+          // The recording has more records than the session has events, from before its first
+          // event to after its last: only that a replay exists reaches the summary.
+          await ingestEvents(esClient, SESSION, startMs, { replay: true });
           await ingestEvents(esClient, CALM_SESSION, startMs, { frustrated: false });
+          await ingestUnionEvents(esClient, startMs);
           const status = await enable(apiClient);
           expect(status).toMatchObject({ installed: true, apiKeyInvalid: false });
 
@@ -282,7 +390,9 @@ apiTest.describe(
               async () => {
                 await runSessionsTask(kbnClient);
                 const summaries = await Promise.all(
-                  [SESSION, CALM_SESSION].map((sessionId) => getSummary(esClient, sessionId))
+                  [SESSION, CALM_SESSION, UNION_SESSION].map((sessionId) =>
+                    getSummary(esClient, sessionId)
+                  )
                 );
                 return summaries.every((summary) => summary !== undefined);
               },
@@ -293,7 +403,8 @@ apiTest.describe(
           const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
           const noSamples = { count: 0, good: 0, needs_improvement: 0, poor: 0 };
           expect(await getSummary(esClient, SESSION)).toStrictEqual({
-            session: { id: SESSION },
+            // The test events report no sampling rate: the session counts as recorded in full.
+            session: { id: SESSION, sampling_rate: 1 },
             service: { name: APP, version: null },
             start_time: at(0),
             end_time: at(30 * SECOND_MS),
@@ -312,7 +423,10 @@ apiTest.describe(
             frustration_pages: ['/home'],
             http_request_count: 3,
             http_failed_request_count: 2,
+            // All three requests report 10 ms, one with no response.
+            http_request_duration: { sum_ms: 30, count: 3 },
             bounced: false,
+            has_replay: true,
             // Pages in first-view order, once each, without their query string.
             journey: ['/home', '/cart'],
             entry_page: '/home',
@@ -330,7 +444,12 @@ apiTest.describe(
               fcp: noSamples,
               ttfb: noSamples,
             },
-            load_time: { p75: 1500, count: 1 },
+            // Each sample as its 2% bucket, to 4 significant digits.
+            web_vital_histograms: {
+              lcp: { values: [2007], counts: [1] },
+              cls: { values: [0.1005], counts: [1] },
+            },
+            load_time: { p75: 1500, count: 1, histogram: { values: [1491], counts: [1] } },
             search: [
               SESSION.toLowerCase(),
               'jane@example.com',
@@ -341,6 +460,18 @@ apiTest.describe(
               '/home',
               '/cart',
             ],
+          });
+
+          expect(await getSummary(esClient, CALM_SESSION)).toMatchObject({ has_replay: false });
+          expect(await getSummary(esClient, UNION_SESSION)).toMatchObject({
+            service: { name: UNION_APP, version: null },
+            user: { key: 'user-42' },
+            web_vitals: { lcp: 2000, inp: null, cls: Math.fround(0.1), fcp: null, ttfb: null },
+            web_vital_samples: {
+              lcp: { count: 1, good: 1, needs_improvement: 0, poor: 0 },
+              cls: { count: 1, good: 1, needs_improvement: 0, poor: 0 },
+            },
+            load_time: { count: 2 },
           });
 
           await expect
@@ -392,7 +523,10 @@ apiTest.describe(
           expect(onOtherTarget.sessions).toStrictEqual([]);
         });
 
-        await apiTest.step('reports an invalidated key, and stops summarizing', async () => {
+        await apiTest.step('reports an invalidated key, and stops summarizing', async (step) => {
+          // With UIAM the task runs with its UIAM API key, which this suite's server cannot
+          // invalidate: invalidating the Elasticsearch key leaves the task working.
+          step.skip(config.uiam === true, 'The task runs with a UIAM API key');
           const keyIds = await activeTaskApiKeyIds(esClient);
           expect(keyIds.length).toBeGreaterThan(0);
           await esClient.security.invalidateApiKey({ ids: keyIds });
