@@ -24,11 +24,12 @@ import {
   MAX_AI_INDEX_ID_LENGTH,
   MAX_MEMORY_AI_INDEX_IDS,
   MAX_MEMORY_USER_ID_LENGTH,
+  MAX_SESSION_EVENT_TIMESTAMP_LENGTH,
   SESSION_MEMORY_FORGET_PATH,
   SESSION_MEMORY_REMEMBER_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
-import { validateAiIndexId, validateNonBlank } from '../../common/validation';
+import { validateAiIndexId, validateDate, validateNonBlank } from '../../common/validation';
 import type { SessionMemoryClient } from '../session_memory_client/client';
 import { CONTEXT_ENGINE_DOCS_NOTE } from './constants';
 import { MEMORY_WRITE_SECURITY, toMemoryErrorResponse } from './memory_write';
@@ -91,6 +92,16 @@ const rememberBodySchema = schema.object({
       description: 'The memory text. Elasticsearch indexes this field for semantic search.',
     },
   }),
+  occurred_at: schema.maybe(
+    schema.string({
+      maxLength: MAX_SESSION_EVENT_TIMESTAMP_LENGTH,
+      validate: validateDate,
+      meta: {
+        description:
+          'When the memory happened, as an ISO 8601 date and time such as `2026-11-16T09:58:00.000Z`. Omitted: dreaming treats the memory as having happened when it was saved, and a revision keeps the date of the memory it revises. Set it when you import a memory from the past, so dreaming works relative dates out from it. Once a memory has a date, a revision can replace it but not clear it.',
+      },
+    })
+  ),
   attributes: schema.maybe(
     schema.recordOf(
       schema.string({
@@ -261,6 +272,7 @@ export const registerSessionMemoryRoutes = ({
           ai_index_ids: aiIndexIds,
           content,
           attributes,
+          occurred_at: occurredAt,
         } = request.body;
         try {
           const client = await getSessionMemoryClient(request);
@@ -271,6 +283,7 @@ export const registerSessionMemoryRoutes = ({
             aiIndexIds,
             content,
             attributes,
+            occurredAt,
           });
           return response.accepted({ body });
         } catch (error) {

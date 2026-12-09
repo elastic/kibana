@@ -208,6 +208,14 @@ describe('session memory routes', () => {
       expect(response.accepted).toHaveBeenCalledWith({ body: { id: 'm1' } });
     });
 
+    it('passes when the memory happened to the client', async () => {
+      await callRoute({ ...body, occurred_at: '2023-01-08T10:00:00+01:00' });
+
+      expect(client.remember).toHaveBeenCalledWith(
+        expect.objectContaining({ occurredAt: '2023-01-08T10:00:00+01:00' })
+      );
+    });
+
     it('returns 404 when the memory to revise does not exist', async () => {
       client.remember.mockRejectedValueOnce(new SessionMemoryNotFoundError('missing-id'));
 
@@ -238,6 +246,12 @@ describe('session memory routes', () => {
 
       it('accepts a valid body', () => {
         expect(() => validateBody(body)).not.toThrow();
+      });
+
+      it('accepts an occurred_at date with an offset', () => {
+        expect(() =>
+          validateBody({ ...body, occurred_at: '2023-01-08T10:00:00+01:00' })
+        ).not.toThrow();
       });
 
       it('accepts the largest number of attributes', () => {
@@ -278,6 +292,8 @@ describe('session memory routes', () => {
           { ...body, attributes: { incident: tooLong(MAX_SESSION_MEMORY_ATTRIBUTE_VALUE_LENGTH) } },
         ],
         ['a missing session_id', { content: 'c' }],
+        ['an occurred_at that is not a date', { ...body, occurred_at: 'yesterday' }],
+        ['an occurred_at over the limit', { ...body, occurred_at: tooLong(65) }],
       ])('rejects %s', (_name, invalid) => {
         expect(() => validateBody(invalid)).toThrow();
       });
