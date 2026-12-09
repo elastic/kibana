@@ -361,6 +361,29 @@ describe('SshHostConnector', () => {
       ).toBe('hostname -f');
     });
 
+    it('offers only the host-key type encoded in the pin', async () => {
+      const blobFor = (type: string) => {
+        const typeBytes = Buffer.from(type, 'ascii');
+        const body = Buffer.alloc(4 + typeBytes.length + 8);
+        body.writeUInt32BE(typeBytes.length, 0);
+        typeBytes.copy(body, 4);
+        return body.toString('base64');
+      };
+
+      await createConnector({ hostKey: blobFor('ssh-ed25519') }).exec({ script: 'true' });
+      expect(connectConfig()?.algorithms?.serverHostKey).toEqual(['ssh-ed25519']);
+
+      await createConnector({ hostKey: blobFor('ssh-rsa') }).exec({ script: 'true' });
+      expect(connectConfig()?.algorithms?.serverHostKey).toEqual(['rsa-sha2-512', 'rsa-sha2-256']);
+
+      await createConnector({ hostKey: blobFor('ssh-rsa'), allowLegacyAlgorithms: true }).exec({
+        script: 'true',
+      });
+      expect(connectConfig()?.algorithms).toEqual({
+        serverHostKey: ['rsa-sha2-512', 'rsa-sha2-256'],
+      });
+    });
+
     it('skips host key verification only when explicitly enabled', async () => {
       await createConnector({ skipHostKeyVerification: true }).exec({ script: 'true' });
 

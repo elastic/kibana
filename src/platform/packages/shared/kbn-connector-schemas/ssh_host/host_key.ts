@@ -32,3 +32,28 @@ export const parsePinnedHostKey = (value: string | undefined | null): string | u
   }
   return blob;
 };
+
+const PINNED_HOST_KEY_TYPES = new Set([
+  'ssh-ed25519',
+  'ecdsa-sha2-nistp256',
+  'ecdsa-sha2-nistp384',
+  'ecdsa-sha2-nistp521',
+  'ssh-rsa',
+]);
+
+/** The key type encoded as the first SSH string in a pinned public-key blob. */
+export const pinnedHostKeyType = (blob: string | undefined | null): string | undefined => {
+  if (!blob) {
+    return undefined;
+  }
+  const bytes = Buffer.from(blob, 'base64');
+  if (bytes.length < 5) {
+    return undefined;
+  }
+  const length = bytes.readUInt32BE(0);
+  if (length < 1 || length > 64 || 4 + length > bytes.length) {
+    return undefined;
+  }
+  const type = bytes.subarray(4, 4 + length).toString('ascii');
+  return PINNED_HOST_KEY_TYPES.has(type) ? type : undefined;
+};

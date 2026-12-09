@@ -8,7 +8,7 @@
 import { createHash, timingSafeEqual } from 'crypto';
 import { Client, utils } from 'ssh2';
 import type { ConnectConfig, ExecStream, SFTPWrapper } from 'ssh2';
-import { AUTH_TYPE } from '@kbn/connector-schemas/ssh_host';
+import { AUTH_TYPE, pinnedHostKeyType } from '@kbn/connector-schemas/ssh_host';
 import type { AuthType } from '@kbn/connector-schemas/ssh_host';
 
 const MAX_BUFFER_BYTES = 100 * 1024 * 1024;
@@ -220,6 +220,18 @@ const pinnedHostKeyMatches = (target: SshTarget, key: Buffer): boolean => {
 
 const normalizePrivateKey = (key: string): string => `${key.replace(/\r/g, '').trimEnd()}\n`;
 
+/** Host-key algorithms that present the pinned key. RSA uses the SHA-2 signature names. */
+const serverHostKeyForPin = (hostKey: string | undefined): string[] | undefined => {
+  const type = pinnedHostKeyType(hostKey);
+  if (!type) {
+    return undefined;
+  }
+  if (type === 'ssh-rsa') {
+    return ['rsa-sha2-512', 'rsa-sha2-256'];
+  }
+  return [type];
+};
+
 const connectConfig = (target: SshTarget): ConnectConfig => {
   const config: ConnectConfig = {
     host: target.hostname,
@@ -230,8 +242,15 @@ const connectConfig = (target: SshTarget): ConnectConfig => {
     keepaliveCountMax: KEEPALIVE_COUNT_MAX,
   };
 
+  const serverHostKey = target.skipHostKeyVerification
+    ? undefined
+    : serverHostKeyForPin(target.hostKey);
   if (!target.allowLegacyAlgorithms) {
-    config.algorithms = MODERN_SSH_ALGORITHMS;
+    config.algorithms = serverHostKey
+      ? { ...MODERN_SSH_ALGORITHMS, serverHostKey }
+      : MODERN_SSH_ALGORITHMS;
+  } else if (serverHostKey) {
+    config.algorithms = { serverHostKey };
   }
 
   if (!target.skipHostKeyVerification) {
