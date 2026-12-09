@@ -102,7 +102,7 @@ export const getESQLControlFactory = <
         anyStateChange$: merge(labelManager.anyStateChange$, selections.anyStateChange$),
         getComparators: () => {
           return {
-            ...getSelectionComparators(state.control_type),
+            ...getSelectionComparators(),
             ...defaultControlLabelComparators,
             display_settings: 'skip',
           } as StateComparators<typeof initialState>;

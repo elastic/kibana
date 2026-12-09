@@ -28,12 +28,7 @@ import type {
 } from '@kbn/controls-schemas';
 import type { AggregateQuery, TimeRange } from '@kbn/es-query';
 import type { ESQLControlVariable, QueryESQLControl } from '@kbn/esql-types';
-import {
-  EsqlControlType,
-  ESQLVariableType,
-  isQueryESQLControl,
-  isStaticESQLControl,
-} from '@kbn/esql-types';
+import { EsqlControlType, ESQLVariableType, isStaticESQLControl } from '@kbn/esql-types';
 import { castESQLValue, getESQLQueryVariables, hasStartEndParams } from '@kbn/esql-utils';
 import {
   apiHasSections,
@@ -55,38 +50,40 @@ function selectedOptionsComparatorFunction(a?: OptionsListSelection[], b?: Optio
   return deepEqual(a ?? [], b ?? []);
 }
 
-type ComparatorsReturnType<ControlType = ESQLOptionsListRuntimeState['control_type']> =
-  StateComparators<
-    Pick<
-      ESQLOptionsListRuntimeState,
-      | 'selected_options'
-      | 'variable_name'
-      | 'single_select'
-      | 'variable_type'
-      | 'control_type'
-      | 'title'
-      | 'available_options'
-    > &
-      (ControlType extends EsqlControlType.STATIC_VALUES
-        ? {}
-        : Pick<QueryESQLControl, 'esql_query'>)
-  >;
+/**
+ * Single derivation of the control type from a state object, used both at creation and on
+ * reinitialization so the two never disagree. Both type guards return false when control_type
+ * is missing; treating that as a query control matches the previous creation-time behavior.
+ */
+const getControlType = (state?: object): EsqlControlType =>
+  isStaticESQLControl(state) ? EsqlControlType.STATIC_VALUES : EsqlControlType.VALUES_FROM_QUERY;
 
-export const getSelectionComparators = <Type = ESQLOptionsListRuntimeState['control_type']>(
-  controlType: Type
-): ComparatorsReturnType<Type> => {
+type SelectionComparators = StateComparators<
+  Pick<
+    ESQLOptionsListRuntimeState,
+    | 'selected_options'
+    | 'variable_name'
+    | 'single_select'
+    | 'variable_type'
+    | 'control_type'
+    | 'title'
+    | 'available_options'
+  > &
+    Partial<Pick<QueryESQLControl, 'esql_query'>>
+>;
+
+export const getSelectionComparators = (): SelectionComparators => {
   return {
     selected_options: selectedOptionsComparatorFunction,
     variable_name: 'referenceEquality',
     variable_type: 'referenceEquality',
     title: 'referenceEquality',
     single_select: 'referenceEquality',
-    control_type: 'skip', // static
+    control_type: 'referenceEquality',
     available_options: 'deepEquality',
-    ...(controlType === EsqlControlType.VALUES_FROM_QUERY
-      ? { esql_query: 'referenceEquality' }
-      : {}),
-  } as ComparatorsReturnType<Type>;
+    // static controls never serialize esql_query, so this comparator only sees undefined there
+    esql_query: 'referenceEquality',
+  };
 };
 
 export function initializeESQLControlManager(
@@ -96,9 +93,10 @@ export function initializeESQLControlManager(
   setDataLoading: (loading: boolean) => void
 ) {
   const sectionId$ = apiHasSections(parentApi) ? parentApi.panelSection$(uuid) : of(undefined);
-  /** The control_type does not change during runtime, so it is safe to declare the type based on initial state */
-  const isStaticControl = isStaticESQLControl(initialState);
-  const isEsqlQueryControl = !isStaticControl;
+  /** The control type can change at runtime when the control is edited, so track it as a subject */
+  const controlType$ = new BehaviorSubject<EsqlControlType>(getControlType(initialState));
+  const isQueryControl = () => controlType$.getValue() === EsqlControlType.VALUES_FROM_QUERY;
+  const isStaticControl = controlType$.getValue() === EsqlControlType.STATIC_VALUES;
 
   const availableOptions$ = new BehaviorSubject<string[]>(
     isStaticControl ? (initialState.available_options ?? []) : []
@@ -110,7 +108,9 @@ export function initializeESQLControlManager(
   const variableType$ = new BehaviorSubject<ESQLVariableType>(
     initialState.variable_type as ESQLVariableType
   );
-  const esqlQuery$ = new BehaviorSubject<string>(isEsqlQueryControl ? initialState.esql_query : '');
+  const esqlQuery$ = new BehaviorSubject<string>(
+    isStaticControl ? '' : initialState.esql_query
+  );
   let valuesColumnType: string | undefined;
   const totalCardinality$ = new BehaviorSubject<number>(
     isStaticControl ? initialState.available_options.length : 0
@@ -160,86 +160,86 @@ export function initializeESQLControlManager(
   let previousTimeRange: TimeRange | undefined;
   let hasInitialFetch = false;
   let fetchAbortController = new AbortController();
-  const fetchSubscription = isStaticControl
-    ? undefined
-    : fetch$({ uuid, parentApi })
-        .pipe(
-          filter(({ esqlVariables, timeRange }) => {
-            if (hasStartEndParams(esqlQuery$.getValue()) && !timeRange) {
-              return false;
-            }
-            const variablesInQuery = getESQLQueryVariables(esqlQuery$.getValue());
-            const variablesInParent = esqlVariables || [];
+  // only query controls fetch; combining with controlType$ re-runs this pipeline when the type
+  // changes, so switching a control from static to query in the edit flyout fetches the new query
+  const fetchSubscription = combineLatest([fetch$({ uuid, parentApi }), controlType$])
+    .pipe(
+      filter(([, controlType]) => controlType === EsqlControlType.VALUES_FROM_QUERY),
+      map(([fetchContext]) => fetchContext),
+      filter(({ esqlVariables, timeRange }) => {
+        if (hasStartEndParams(esqlQuery$.getValue()) && !timeRange) {
+          return false;
+        }
+        const variablesInQuery = getESQLQueryVariables(esqlQuery$.getValue());
+        const variablesInParent = esqlVariables || [];
 
-            // Filter out this control's own variable
-            const currentVariableName = variableName$.getValue();
-            const externalVariables = variablesInParent.filter(
-              (variable) => variable.key !== currentVariableName
-            );
+        // Filter out this control's own variable
+        const currentVariableName = variableName$.getValue();
+        const externalVariables = variablesInParent.filter(
+          (variable) => variable.key !== currentVariableName
+        );
 
-            // Check if timeRange has changed
-            const timeRangeChanged = !deepEqual(previousTimeRange, timeRange);
+        // Check if timeRange has changed
+        const timeRangeChanged = !deepEqual(previousTimeRange, timeRange);
 
-            const shouldFetch =
-              !hasInitialFetch ||
-              timeRangeChanged ||
-              haveVariablesValuesChanged(
-                externalVariables,
-                previousESQLVariables,
-                variablesInQuery
-              );
+        const shouldFetch =
+          !hasInitialFetch ||
+          timeRangeChanged ||
+          haveVariablesValuesChanged(externalVariables, previousESQLVariables, variablesInQuery);
 
-            if (shouldFetch) {
-              previousESQLVariables = [...externalVariables];
-              previousTimeRange = timeRange ? { ...timeRange } : undefined;
-              hasInitialFetch = true;
-            }
+        if (shouldFetch) {
+          previousESQLVariables = [...externalVariables];
+          previousTimeRange = timeRange ? { ...timeRange } : undefined;
+          hasInitialFetch = true;
+        }
 
-            return shouldFetch;
-          }),
-          switchMap(({ timeRange, esqlVariables }) => {
-            fetchAbortController.abort();
-            fetchAbortController = new AbortController();
-            const { signal } = fetchAbortController;
+        return shouldFetch;
+      }),
+      switchMap(({ timeRange, esqlVariables }) => {
+        fetchAbortController.abort();
+        fetchAbortController = new AbortController();
+        const { signal } = fetchAbortController;
 
-            setDataLoading(true);
-            const variablesInParent = esqlVariables || [];
-            return from(
-              getESQLSingleColumnValues({
-                query: esqlQuery$.getValue(),
-                search: dataService.search,
-                signal,
-                timeRange,
-                esqlVariables: variablesInParent,
-                timezone: getControlsTimezone(),
-              })
-            );
+        setDataLoading(true);
+        const variablesInParent = esqlVariables || [];
+        return from(
+          getESQLSingleColumnValues({
+            query: esqlQuery$.getValue(),
+            search: dataService.search,
+            signal,
+            timeRange,
+            esqlVariables: variablesInParent,
+            timezone: getControlsTimezone(),
           })
-        )
-        .subscribe((result) => {
-          setDataLoading(false);
-          if (getESQLSingleColumnValues.isSuccess(result)) {
-            valuesColumnType = result.column.type;
-            const newAvailableOptions = result.values.map(
-              // Coerce numeric columns into strings
-              (value) => String(value)
-            );
-            availableOptions$.next(newAvailableOptions);
+        );
+      })
+    )
+    .subscribe((result) => {
+      setDataLoading(false);
+      // ignore a result that resolved just before the control was switched to static
+      if (!isQueryControl()) return;
+      if (getESQLSingleColumnValues.isSuccess(result)) {
+        valuesColumnType = result.column.type;
+        const newAvailableOptions = result.values.map(
+          // Coerce numeric columns into strings
+          (value) => String(value)
+        );
+        availableOptions$.next(newAvailableOptions);
 
-            // Check if current selections are still compatible
-            const currentSelections = selectedOptions$.getValue() ?? [];
-            const incompatibleSelections = new Set<string>();
+        // Check if current selections are still compatible
+        const currentSelections = selectedOptions$.getValue() ?? [];
+        const incompatibleSelections = new Set<string>();
 
-            currentSelections.forEach((selection) => {
-              if (!newAvailableOptions.includes(selection)) {
-                incompatibleSelections.add(selection);
-              }
-            });
-
-            // Update incompatible selections
-            temporaryStateManager.api.setInvalidSelections(incompatibleSelections);
+        currentSelections.forEach((selection) => {
+          if (!newAvailableOptions.includes(selection)) {
+            incompatibleSelections.add(selection);
           }
         });
+
+        // Update incompatible selections
+        temporaryStateManager.api.setInvalidSelections(incompatibleSelections);
+      }
+    });
 
   // Filter the displayed available options by the current search string
   // TODO: Run this filtering server-side instead of client side; this just replicates the basic behavior
@@ -259,7 +259,7 @@ export function initializeESQLControlManager(
   const getEsqlVariable = (sectionId?: string) => {
     const isSingleSelect = singleSelect$.value;
     const selectedValues = selectedOptions$.value;
-    const columnType = isEsqlQueryControl ? valuesColumnType : undefined;
+    const columnType = isQueryControl() ? valuesColumnType : undefined;
 
     // For single select, return the first value; for multi-select, return the array
     let value: ESQLControlVariable['value'];
@@ -306,7 +306,7 @@ export function initializeESQLControlManager(
     });
 
   const query$ = new BehaviorSubject<AggregateQuery>({
-    esql: isEsqlQueryControl ? (initialState.esql_query ?? '') : '',
+    esql: isStaticControl ? '' : (initialState.esql_query ?? ''),
   });
   const publishQuerySubscription = esqlQuery$.subscribe((esql) => {
     query$.next({ esql });
@@ -316,7 +316,7 @@ export function initializeESQLControlManager(
     cleanup: () => {
       fetchAbortController.abort();
       variableSubscriptions.unsubscribe();
-      fetchSubscription?.unsubscribe();
+      fetchSubscription.unsubscribe();
       availableOptionsSearchSubscription.unsubscribe();
       publishQuerySubscription.unsubscribe();
     },
@@ -354,20 +354,42 @@ export function initializeESQLControlManager(
       esqlQuery$.pipe(
         skip(1),
         map(() => undefined)
+      ),
+      controlType$.pipe(
+        skip(1),
+        map(() => undefined)
       )
     ),
     reinitializeState: (lastSaved?: ESQLOptionsListRuntimeState) => {
-      setSelectedOptions(lastSaved?.selected_options ?? []);
-      variableName$.next(lastSaved?.variable_name ?? '');
-      singleSelect$.next(lastSaved?.single_select ?? true);
-      variableType$.next((lastSaved?.variable_type as ESQLVariableType) ?? ESQLVariableType.VALUES);
       valuesColumnType = undefined;
       temporaryStateManager.api.setInvalidSelections(new Set());
       previousESQLVariables = [];
       previousTimeRange = undefined;
       hasInitialFetch = false;
+      // the type can be switched in the edit flyout; derive it from the incoming state and apply
+      // it after the other updates so the fetch it triggers sees the new query and variable name
+      const nextControlType = lastSaved ? getControlType(lastSaved) : undefined;
+      const isTypeSwitch =
+        nextControlType !== undefined && controlType$.getValue() !== nextControlType;
+      if (isTypeSwitch) {
+        // abort any in-flight suggestions fetch before the type changes so a stale result
+        // cannot overwrite the switched-in state
+        fetchAbortController.abort();
+        fetchAbortController = new AbortController();
+      }
+      setSelectedOptions(lastSaved?.selected_options ?? []);
+      variableName$.next(lastSaved?.variable_name ?? '');
+      singleSelect$.next(lastSaved?.single_select ?? true);
+      variableType$.next((lastSaved?.variable_type as ESQLVariableType) ?? ESQLVariableType.VALUES);
       availableOptions$.next(lastSaved?.available_options ?? []);
-      esqlQuery$.next(isQueryESQLControl(lastSaved) ? lastSaved.esql_query : '');
+      esqlQuery$.next(
+        nextControlType === EsqlControlType.VALUES_FROM_QUERY
+          ? ((lastSaved as QueryESQLControl | undefined)?.esql_query ?? '')
+          : ''
+      );
+      if (isTypeSwitch) {
+        controlType$.next(nextControlType);
+      }
     },
     getLatestState: (): OptionsListESQLControlState => {
       return {
@@ -375,13 +397,12 @@ export function initializeESQLControlManager(
         variable_name: variableName$.getValue(),
         single_select: singleSelect$.getValue(),
         variable_type: variableType$.getValue(),
-        /** The control_type is static from creation */
-        ...(isStaticControl
-          ? {
+        ...(isQueryControl()
+          ? { control_type: EsqlControlType.VALUES_FROM_QUERY, esql_query: esqlQuery$.getValue() }
+          : {
               control_type: EsqlControlType.STATIC_VALUES,
               available_options: availableOptions$.getValue(),
-            }
-          : { control_type: EsqlControlType.VALUES_FROM_QUERY, esql_query: esqlQuery$.getValue() }),
+            }),
       };
     },
     internalApi: {

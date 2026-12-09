@@ -257,6 +257,82 @@ describe('ESQLControlApi', () => {
     });
   });
 
+  describe('switching the control type', () => {
+    test('reports unsaved changes when the type differs from the saved type and resets it', async () => {
+      const lastSavedState = optionsListESQLControlSchema.parse({
+        control_type: 'STATIC_VALUES',
+        selected_options: ['osx'],
+        available_options: ['osx'],
+        variable_name: 'machineOs',
+        variable_type: 'values',
+      });
+      // the user switched the saved static control to a query control in the edit flyout
+      const initialState = optionsListESQLControlSchema.parse({
+        control_type: 'VALUES_FROM_QUERY',
+        selected_options: ['osx'],
+        variable_name: 'machineOs',
+        variable_type: 'values',
+        esql_query: 'from kibana_sample_data_logs | KEEP machine.os.keyword',
+      });
+      const embeddable = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          lastSavedStateForChild$: () => of(lastSavedState),
+          getLastSavedStateForChild: lastSavedState,
+        },
+      });
+      const hasUnsavedChanges = await firstValueFrom(embeddable.api.hasUnsavedChanges$);
+      expect(hasUnsavedChanges).toBe(true);
+
+      embeddable.api.applySerializedState(lastSavedState);
+      await waitFor(() => {
+        const serialized = embeddable.api.serializeState();
+        expect(serialized.control_type).toBe('STATIC_VALUES');
+        expect((serialized as { available_options?: string[] }).available_options).toEqual(['osx']);
+      });
+    });
+
+    test('serializeState carries the new control_type after a switch', async () => {
+      const lastSavedState = optionsListESQLControlSchema.parse({
+        control_type: 'VALUES_FROM_QUERY',
+        selected_options: ['osx'],
+        variable_name: 'machineOs',
+        variable_type: 'values',
+        esql_query: 'from kibana_sample_data_logs | KEEP machine.os.keyword',
+      });
+      const initialState = optionsListESQLControlSchema.parse({
+        control_type: 'STATIC_VALUES',
+        selected_options: ['osx'],
+        available_options: ['osx'],
+        variable_name: 'machineOs',
+        variable_type: 'values',
+      });
+      const embeddable = await factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState,
+        finalizeApi,
+        uuid,
+        parentApi: {
+          lastSavedStateForChild$: () => of(lastSavedState),
+          getLastSavedStateForChild: lastSavedState,
+        },
+      });
+      expect(embeddable.api.serializeState().control_type).toBe('STATIC_VALUES');
+
+      embeddable.api.applySerializedState(lastSavedState);
+      await waitFor(() => {
+        const serialized = embeddable.api.serializeState();
+        expect(serialized.control_type).toBe('VALUES_FROM_QUERY');
+        expect((serialized as { esql_query?: string }).esql_query).toBe(
+          'from kibana_sample_data_logs | KEEP machine.os.keyword'
+        );
+      });
+    });
+  });
+
   describe('anyStateChange$', () => {
     let embeddableApi: ESQLControlApi<OptionsListESQLControlState>;
     beforeEach((done) => {
