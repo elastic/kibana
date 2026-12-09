@@ -7,10 +7,10 @@
 
 import {
   EventActorType,
+  type Thread,
   type ThreadCreatedEvent,
   TimelineEventType,
 } from '@kbn/agent-builder-common';
-import type { ThreadSummary } from '../../../../../../common/http_api/conversations';
 import { createUserMessageEvent } from './user_message_event.factory';
 
 export const createThreadCreatedEvent = (
@@ -27,11 +27,13 @@ export const createThreadCreatedEvent = (
   ...overrides,
 });
 
-export const createThreadSummary = (overrides?: Partial<ThreadSummary>): ThreadSummary => ({
+export const createThreadSummary = (overrides?: Partial<Thread>): Thread => ({
   id: 'thread-1',
+  user: { id: 'user-1', username: 'jdoe', type: 'user' },
   title: 'Spike at the end of the window',
   created_at: '2025-01-01T11:50:00.000Z',
   updated_at: '2025-01-01T11:55:00.000Z',
+  read: true,
   user_message: createUserMessageEvent({
     id: 'thread-user-message-1',
     created_at: '2025-01-01T11:50:05.000Z',

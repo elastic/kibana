@@ -24,9 +24,11 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { ThreadCreatedEvent as ThreadCreatedEventData } from '@kbn/agent-builder-common';
+import type {
+  Thread,
+  ThreadCreatedEvent as ThreadCreatedEventData,
+} from '@kbn/agent-builder-common';
 import moment from 'moment';
-import type { ThreadSummary } from '../../../../../../common/http_api/conversations';
 import { AB_PANEL_RADIUS } from '../../../../../common.styles';
 import { useAgentId, useIsSharedConversation } from '../../../../hooks/use_conversation';
 import {
@@ -138,7 +140,7 @@ const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
 };
 
 interface ThreadHeaderTitleProps {
-  summary?: ThreadSummary;
+  summary?: Thread;
   link?: ConversationLink;
 }
 
@@ -176,53 +178,58 @@ const ThreadHeaderTitle = ({ summary, link }: ThreadHeaderTitleProps) => {
 };
 
 interface ThreadFooterProps {
-  summary: ThreadSummary;
+  summary: Thread;
   showParticipants: boolean;
 }
 
-const ThreadFooter = ({ summary, showParticipants }: ThreadFooterProps) => (
-  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-    {showParticipants && (
+const ThreadFooter = ({ summary, showParticipants }: ThreadFooterProps) => {
+  const participantCount = summary.participant_count;
+  const messageCount = summary.message_count ?? 0;
+
+  return (
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+      {showParticipants && participantCount !== undefined && (
+        <EuiFlexItem grow={false}>
+          <EuiBadge
+            color="hollow"
+            iconType="users"
+            aria-hidden={true}
+            data-test-subj="agentBuilderThreadCreatedParticipants"
+          >
+            {String(participantCount)}
+          </EuiBadge>
+          <EuiScreenReaderOnly>
+            <span>{labels.participants(participantCount)}</span>
+          </EuiScreenReaderOnly>
+        </EuiFlexItem>
+      )}
       <EuiFlexItem grow={false}>
-        <EuiBadge
-          color="hollow"
-          iconType="users"
-          aria-hidden={true}
-          data-test-subj="agentBuilderThreadCreatedParticipants"
-        >
-          {String(summary.participant_count)}
-        </EuiBadge>
-        <EuiScreenReaderOnly>
-          <span>{labels.participants(summary.participant_count)}</span>
-        </EuiScreenReaderOnly>
+        <EuiText size="xs" color="subdued">
+          <FormattedMessage
+            id="xpack.agentBuilder.timeline.threadCreated.activity"
+            defaultMessage="{messages} · Last update {time}"
+            values={{
+              messages: (
+                <strong data-test-subj="agentBuilderThreadCreatedMessageCount">
+                  <FormattedMessage
+                    id="xpack.agentBuilder.timeline.threadCreated.messageCount"
+                    defaultMessage="{count, plural, one {# message} other {# messages}}"
+                    values={{ count: messageCount }}
+                  />
+                </strong>
+              ),
+              time: <ThreadLastUpdate updatedAt={summary.updated_at} />,
+            }}
+          />
+        </EuiText>
       </EuiFlexItem>
-    )}
-    <EuiFlexItem grow={false}>
-      <EuiText size="xs" color="subdued">
-        <FormattedMessage
-          id="xpack.agentBuilder.timeline.threadCreated.activity"
-          defaultMessage="{messages} · Last update {time}"
-          values={{
-            messages: (
-              <strong data-test-subj="agentBuilderThreadCreatedMessageCount">
-                <FormattedMessage
-                  id="xpack.agentBuilder.timeline.threadCreated.messageCount"
-                  defaultMessage="{count, plural, one {# message} other {# messages}}"
-                  values={{ count: summary.message_count }}
-                />
-              </strong>
-            ),
-            time: <ThreadLastUpdate updatedAt={summary.updated_at} />,
-          }}
-        />
-      </EuiText>
-    </EuiFlexItem>
-  </EuiFlexGroup>
-);
+    </EuiFlexGroup>
+  );
+};
 
 export interface ThreadCreatedEventProps {
   event: ThreadCreatedEventData;
-  summary?: ThreadSummary;
+  summary?: Thread;
   isSummaryLoading?: boolean;
 }
 

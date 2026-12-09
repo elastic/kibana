@@ -60,9 +60,11 @@ describe('ConversationsService', () => {
       results: [
         {
           id: 'thread-1',
+          user: { id: 'user-1', username: 'jdoe', type: 'user' },
           title: 'Log volume spike',
           created_at: '2026-12-07T10:00:00.000Z',
           updated_at: '2026-12-07T10:05:00.000Z',
+          read: true,
           message_count: 2,
           participant_count: 1,
         },

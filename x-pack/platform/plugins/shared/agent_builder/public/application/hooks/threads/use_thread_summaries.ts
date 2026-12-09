@@ -7,7 +7,8 @@
 
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import type { ListThreadsResponse, ThreadSummary } from '../../../../common/http_api/conversations';
+import type { Thread } from '@kbn/agent-builder-common';
+import type { ListThreadsResponse } from '../../../../common/http_api/conversations';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
@@ -20,18 +21,16 @@ const isAccessOrNotFoundError = (httpError: IHttpFetchError | null): boolean => 
   return status === 403 || status === 404;
 };
 
-const indexThreadSummaries = ({
-  results,
-}: ListThreadsResponse): ReadonlyMap<string, ThreadSummary> =>
+const indexThreadSummaries = ({ results }: ListThreadsResponse): ReadonlyMap<string, Thread> =>
   new Map(results.map((summary) => [summary.id, summary]));
 
-const hasPendingTitle = (summaries?: ReadonlyMap<string, ThreadSummary>): boolean => {
+const hasPendingTitle = (summaries?: ReadonlyMap<string, Thread>): boolean => {
   if (!summaries) {
     return false;
   }
   const now = Date.now();
   for (const summary of summaries.values()) {
-    if (summary.message_count > 0 && !summary.title.trim()) {
+    if ((summary.message_count ?? 0) > 0 && !summary.title.trim()) {
       const updatedAt = Date.parse(summary.updated_at);
       if (!Number.isNaN(updatedAt) && now - updatedAt < PENDING_TITLE_POLL_WINDOW_MS) {
         return true;
@@ -48,7 +47,7 @@ export interface UseThreadSummariesParams {
 }
 
 export interface UseThreadSummariesResult {
-  summariesById?: ReadonlyMap<string, ThreadSummary>;
+  summariesById?: ReadonlyMap<string, Thread>;
   isLoading: boolean;
 }
 
@@ -63,7 +62,7 @@ export const useThreadSummaries = ({
   const { data: summariesById, isInitialLoading } = useQuery<
     ListThreadsResponse,
     IHttpFetchError,
-    ReadonlyMap<string, ThreadSummary>
+    ReadonlyMap<string, Thread>
   >({
     queryKey: queryKeys.conversations.threads(parentConversationId ?? ''),
     enabled: isThreadsEnabled && enabled && Boolean(parentConversationId),
