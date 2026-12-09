@@ -13,6 +13,7 @@ import { useQuery } from '@kbn/react-query';
 import { agentStatusesToSummary } from '../../../../../../../common/services';
 
 import type { AgentPolicy } from '../../../../types';
+import type { RequestError } from '../../../../hooks';
 import {
   useGetAgentPolicies,
   sendGetAgentStatus,
@@ -43,6 +44,15 @@ import { useSessionAgentListState, defaultAgentListState } from './use_session_a
 
 const REFRESH_INTERVAL_MS = 30000;
 const MAX_AGENT_ACTIONS = 100;
+const MAX_QUERY_RETRIES = 3;
+
+// Do not retry user errors (e.g. an invalid KQL query): retrying cannot succeed and toasts repeatedly
+const shouldRetryAgentsRequest = (failureCount: number, error: unknown) => {
+  const statusCode = (error as RequestError | undefined)?.statusCode;
+  const isUserError = statusCode !== undefined && statusCode >= 400 && statusCode < 500;
+  return !isUserError && failureCount < MAX_QUERY_RETRIES;
+};
+
 /** Allow to fetch full agent policy using a cache */
 function useFullAgentPolicyFetcher() {
   const authz = useAuthz();
@@ -424,6 +434,7 @@ export function useFetchAgentsData() {
         throw error;
       }
     },
+    retry: shouldRetryAgentsRequest,
     refetchInterval: REFRESH_INTERVAL_MS,
   });
 

@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import React from 'react';
 import { act, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 
 import { useStartServices } from '../../../../hooks';
 
@@ -244,6 +246,65 @@ describe('useFetchAgentsData', () => {
     });
 
     expect(result.current.allTags).toEqual(['tag1', 'tag2']);
+  });
+
+  describe('request retries', () => {
+    // The default test query client disables retries, enable them (without delay) to exercise the hook's own retry policy
+    const RetryingQueryClientWrapper: React.FC<React.PropsWithChildren<unknown>> = ({
+      children,
+    }) => {
+      const [queryClient] = React.useState(
+        () => new QueryClient({ defaultOptions: { queries: { retry: 3, retryDelay: 0 } } })
+      );
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    };
+
+    let defaultImplementation: ((...args: unknown[]) => unknown) | undefined;
+
+    beforeEach(() => {
+      const { sendGetAgentsForRq } = jest.requireMock('../../../../hooks');
+      defaultImplementation = sendGetAgentsForRq.getMockImplementation();
+    });
+
+    afterEach(() => {
+      const { sendGetAgentsForRq } = jest.requireMock('../../../../hooks');
+      sendGetAgentsForRq.mockImplementation(defaultImplementation);
+    });
+
+    it('does not retry and shows a single error toast when the request is a 400', async () => {
+      const { sendGetAgentsForRq } = jest.requireMock('../../../../hooks');
+      sendGetAgentsForRq.mockClear();
+      sendGetAgentsForRq.mockRejectedValue(
+        Object.assign(new Error('Invalid KQL query'), { statusCode: 400 })
+      );
+
+      const renderer = createFleetTestRendererMock();
+      renderer.renderHook(() => useFetchAgentsData(), RetryingQueryClientWrapper);
+
+      await waitFor(() => {
+        expect(mockErrorToast).toHaveBeenCalledTimes(1);
+      });
+      // leave room for any (unexpected) retry to happen
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      expect(sendGetAgentsForRq).toHaveBeenCalledTimes(1);
+      expect(mockErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps retrying transient server errors', async () => {
+      const { sendGetAgentsForRq } = jest.requireMock('../../../../hooks');
+      sendGetAgentsForRq.mockClear();
+      sendGetAgentsForRq.mockRejectedValue(
+        Object.assign(new Error('Server error'), { statusCode: 500 })
+      );
+
+      const renderer = createFleetTestRendererMock();
+      renderer.renderHook(() => useFetchAgentsData(), RetryingQueryClientWrapper);
+
+      await waitFor(() => {
+        expect(sendGetAgentsForRq).toHaveBeenCalledTimes(4);
+      });
+    });
   });
 
   describe('allTags', () => {
