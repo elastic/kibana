@@ -16,7 +16,7 @@ export const useWorkflowUrlState = () => {
   }, []);
   return {
     activeTab,
-    editorView: 'graph' as const,
+    editorView: 'yaml' as const,
     graphDirection: 'TB' as const,
     selectedExecutionId: undefined,
     isViewingExecution: false,
