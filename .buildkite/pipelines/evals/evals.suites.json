@@ -113,6 +113,23 @@
       ]
     },
     {
+      "id": "memory-longmemeval-dreaming-events",
+      "name": "Memory LongMemEval-S Dreaming Events",
+      "slackChannel": "#context-engine-alerts-poc",
+      "configPath": "x-pack/platform/packages/shared/context-engine/kbn-evals-suite-context-engine-memory/longmemeval_dreaming_events.playwright.config.ts",
+      "serverConfigSet": "evals_agent_builder",
+      "defaultJudge": "eis-zai-glm-5-2",
+      "description": "Spike: ten LongMemEval-S histories, each saved as session events, dreamed with a real model and asked its question, scoring the dates, the answer and the cost (search-team#17382).",
+      "tags": [
+        "platform",
+        "context-engine",
+        "memory"
+      ],
+      "ciLabels": [
+        "evals:memory-longmemeval-dreaming-events"
+      ]
+    },
+    {
       "id": "ml",
       "name": "ML Agent Builder Skills",
       "slackChannel": "#agent-builder-alerts",
