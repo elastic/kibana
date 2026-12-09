@@ -91,6 +91,35 @@ ships that channel (relay-service `feat/slack-stub-ui` or later); with an older 
 connects and the script warns about the missing channel. `--remove` disconnects the workspace
 first.
 
+### Drive the Slack stub
+
+The stub's UI is `http://localhost:3100/_stub/`. To act as a Slack user (`U0HUMAN`), post to it:
+
+```bash
+# A mention starts a conversation in a new thread; pass thread_ts to follow up in it
+curl -s -XPOST localhost:3100/_stub/events -H 'content-type: application/json' \
+  -d '{"channel":"C0GENERAL","mention":true,"text":"Is checkout healthy?"}'   # -> {"ts":"<thread ts>"}
+```
+
+- Pass the channel id, `C0GENERAL` for `#general`. A name creates a new, unbound channel, and the
+  bot answers that it isn't connected.
+- Without `mention`, the message is only forwarded as a `slack2.message` event, which is what
+  Slack-triggered automations (a `kind: slack` trigger row) listen to.
+- `GET :3100/_stub/messages` lists every message (`channel`, `ts`, `thread_ts`, `text`, `blocks`;
+  `chat.update` edits in place) and `GET :3100/_stub/calls` lists the Slack API calls the Relay
+  made. Answers take 20 to 90 s; poll for a `U0RELAYBOT` message with your `thread_ts`.
+- To add a channel: `POST :3100/_stub/channels` with `{"name":"alerts"}` (returns its `id`),
+  `POST :3100/_stub/channels/<id>/members` (the bot joins), then
+  `POST /internal/elastic_apps/slack/bindings/<id>/bind` on Kibana.
+- Also available: `POST /_stub/dm`, `/_stub/app-home`, `/_stub/uninstall`,
+  `/_stub/channels/<id>/archive`.
+- When an investigation posts nothing to Slack, read the `nightshift.notification_routing`
+  attachment of its conversation (`GET /api/agent_builder/conversations/<investigation id>`): every
+  delivery attempt is recorded there with its error.
+
+Limits: the Relay doesn't act on button clicks yet, so the stub can't click (link buttons work).
+The stub doesn't validate Block Kit, so check new layouts once in real Slack.
+
 On a local Serverless observability project with UIAM, the same script works:
 
 ```bash
