@@ -123,7 +123,7 @@ export const runScriptedReviewCase = async (
       scenario,
       setUpModel: async (space) => {
         await pinModelToProxy({ ...space, proxyPort: proxy.getPort() });
-        return scripted.start(proposal);
+        return scripted.start(() => proposal);
       },
       onPoll: scripted.onPoll,
       // The entry gate comes before the diagnosis, so the agent must not have been asked yet.

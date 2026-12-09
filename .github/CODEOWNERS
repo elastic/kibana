@@ -3624,6 +3624,8 @@ x-pack/platform/plugins/shared/actions/server/lib/token_tracking @elastic/securi
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_* @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/review_harness @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/rule_coverage @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_coverage_* @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_gaps @elastic/security-detection-engineering

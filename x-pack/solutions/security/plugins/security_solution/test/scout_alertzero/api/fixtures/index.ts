@@ -86,3 +86,9 @@ export {
   type RuleState,
   type SeededRule,
 } from './rule_tuning';
+export {
+  COVERAGE_TEST_TIMEOUT_MS,
+  readGapStatus,
+  runScriptedCoverageCase,
+  type CoverageCaseResult,
+} from './rule_coverage';

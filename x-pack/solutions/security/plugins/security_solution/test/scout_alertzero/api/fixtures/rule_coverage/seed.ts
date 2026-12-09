@@ -1,0 +1,109 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { EsClient } from '@kbn/scout-security';
+import { pollFor } from '../helpers';
+import { GAP_INDICATOR_INDEX } from './common';
+
+/** The process the gap reports. The drafted rule alerts on it. */
+export const GAP_PROCESS_NAME = 'ncat';
+export const GAP_EVENT_COUNT = 2;
+const ELSER_DOWNLOADING = 'Model download task is currently running';
+/** Budget of the ELSER download on a fresh cluster. */
+export const ELSER_DOWNLOAD_TIMEOUT_MS = 300_000;
+
+/** The id of the gap indicator seeded under `name`. Known before seeding, so cleanup can use it. */
+export const gapIndicatorId = (name: string): string => `${name}-gap`;
+
+/**
+ * The data stream with the events the drafted rule queries. It matches the `logs-*-*` template, so
+ * ES creates a data stream with ECS mappings, and the worker's role can read `logs-*`, so the
+ * backtest can run.
+ */
+export const gapEventsIndex = (name: string): string => `logs-${name}-events`;
+
+/**
+ * Writes a pending coverage gap indicator for the space, as Hunt Watch does, and the events behind
+ * it. The coverage worker reviews every pending gap of its space, so a space with one gap gets
+ * exactly one review.
+ */
+export const seedCoverageGap = async ({
+  esClient,
+  spaceId,
+  name,
+}: {
+  esClient: EsClient;
+  spaceId: string;
+  name: string;
+}): Promise<{ indicatorId: string; eventsIndex: string }> => {
+  const indicatorId = gapIndicatorId(name);
+  const eventsIndex = gapEventsIndex(name);
+
+  const eventsBulk = await esClient.bulk({
+    index: eventsIndex,
+    refresh: 'wait_for',
+    operations: Array.from({ length: GAP_EVENT_COUNT }, (_, i) => [
+      { create: {} },
+      {
+        '@timestamp': new Date(Date.now() - (i + 1) * 60_000).toISOString(),
+        'event.kind': 'event',
+        'event.category': ['process'],
+        'event.type': ['start'],
+        'host.name': `db-${i}`,
+        'user.name': `svc_${i}`,
+        'process.name': GAP_PROCESS_NAME,
+      },
+    ]).flat(),
+  });
+  if (eventsBulk.errors) {
+    const failed = eventsBulk.items.filter((item) => item.create?.error).slice(0, 3);
+    throw new Error(`Seeding the gap events failed: ${JSON.stringify(failed)}`);
+  }
+
+  // The fields the coverage sweep and review read, in the shape `write_coverage_kis.ts` writes.
+  const now = new Date().toISOString();
+  const writeIndicator = () =>
+    esClient.index({
+      index: GAP_INDICATOR_INDEX,
+      id: indicatorId,
+      refresh: 'wait_for',
+      document: {
+        '@timestamp': now,
+        id: indicatorId,
+        updated_at: now,
+        type: 'security.coverage',
+        title: `No rule detects ${GAP_PROCESS_NAME} reverse shells`,
+        description: `Scout rule coverage review gap ${name}.`,
+        content: `Hunt found ${GAP_PROCESS_NAME} opening outbound shells on database hosts. No rule alerts on it.`,
+        tags: ['consumer:detection', 'status:pending', 'watch:hunt'],
+        attributes: {
+          status: 'pending',
+          technique: 'T1059',
+          watch_id: 'hunt',
+          space_id: spaceId,
+        },
+      },
+    });
+  // The title, description and content embed with ELSER. On a fresh cluster the first write
+  // starts the model download, and Elasticsearch rejects writes until it ends.
+  await pollFor(
+    'ELSER to embed the gap indicator',
+    async () => {
+      try {
+        await writeIndicator();
+        return true;
+      } catch (error) {
+        if (String(error).includes(ELSER_DOWNLOADING)) {
+          return undefined;
+        }
+        throw error;
+      }
+    },
+    { timeoutMs: ELSER_DOWNLOAD_TIMEOUT_MS, intervalMs: 5_000 }
+  );
+  return { indicatorId, eventsIndex };
+};

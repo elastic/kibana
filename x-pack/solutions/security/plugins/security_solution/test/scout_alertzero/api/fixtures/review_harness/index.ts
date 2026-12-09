@@ -38,6 +38,7 @@ export {
   startScriptedModel,
   type ScriptedModel,
   type ScriptedReview,
+  type StructuredAnswerPicker,
 } from './scripted_model';
 export {
   createWorkerServiceAccount,

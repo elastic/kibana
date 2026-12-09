@@ -58,6 +58,8 @@ export interface WorkerReviewCase<TSeeded> {
   workerId: WorkerId;
   /** The review workflow the worker starts. */
   reviewWorkflowId: string;
+  /** Workflows the review starts, cancelled with it. */
+  childWorkflowIds?: readonly string[];
   /** The title the review gives its entry proposal, which the other proposals do not have. */
   entryProposalTitle: string;
   scenario: ReviewScenario;
@@ -108,6 +110,7 @@ export const runWorkerReviewCase = async <TSeeded>(
     adminHeaders,
     workerId,
     reviewWorkflowId,
+    childWorkflowIds = [],
     entryProposalTitle,
     scenario: { autonomy, decisions },
     decisionTimeoutMs,
@@ -172,6 +175,11 @@ export const runWorkerReviewCase = async <TSeeded>(
         name: 'cancel the reviews',
         run: () => cancelReviews({ ...space, workflowId: reviewWorkflowId, executionIds }),
       },
+      ...childWorkflowIds.map((workflowId) => ({
+        // A review parked at a gate of a workflow it started waits in that workflow's run.
+        name: `cancel the ${workflowId} runs`,
+        run: () => cancelReviews({ ...space, workflowId }),
+      })),
       {
         name: `disable the ${workerId} worker`,
         run: () => setWorker({ ...space, workerId, enabled: false }),
