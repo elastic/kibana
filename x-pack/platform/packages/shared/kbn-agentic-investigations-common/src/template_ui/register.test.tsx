@@ -215,6 +215,10 @@ describe('registerAgenticInvestigationTemplateUI', () => {
     const row = screen.getByTestId('investigationBelowBlocks');
     expect(row).toHaveTextContent('below blocks for conversation-1');
     expect(row.parentElement?.firstElementChild).toBe(row);
+    expect(renderBelowBlocks).toHaveBeenCalledWith({
+      conversationId: 'conversation-1',
+      conversation,
+    });
     await screen.findByText('A second sign-in replayed the same session cookie.');
   });
 

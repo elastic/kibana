@@ -14,6 +14,7 @@ import type {
 } from '@kbn/agent-builder-browser';
 import { getCopyLinkFlyoutAction } from '../components/actions/copy_link_action';
 import { DETAILS_FLYOUT_LABELS } from '../components/details/translations';
+import type { Conversation } from '@kbn/agent-builder-common';
 import type { EscalationModalRenderProps } from '../components/modals/investigation_action_modals';
 import type { FlyoutGroupedAttachmentsRegistry } from '../components/grouped_attachments';
 import type {
@@ -114,7 +115,11 @@ export interface RegisterAgenticInvestigationTemplateUIOptions {
    * A full-width row at the top of the overview tab, for content that needs more room than the
    * header offers.
    */
-  renderBelowBlocks?: (props: { conversationId: string }) => React.ReactNode;
+  renderBelowBlocks?: (props: {
+    conversationId: string;
+    /** The conversation as Agent Builder has it, to render from without waiting for a request. */
+    conversation: Conversation;
+  }) => React.ReactNode;
   /**
    * Card Agent Builder renders for conversations on this template. Must be self-contained; see
    * `ConversationTemplateUIDefinition.briefCard`.
@@ -161,7 +166,7 @@ export const registerAgenticInvestigationTemplateUI = ({
   conversationTemplates.registerTab(overviewTabId, () => ({
     label: DETAILS_FLYOUT_LABELS.tabs.overview,
     content: function OverviewTabContent({ conversation }) {
-      const below = renderBelowBlocks?.({ conversationId: conversation.id });
+      const below = renderBelowBlocks?.({ conversationId: conversation.id, conversation });
       return (
         <>
           {below ? <div data-test-subj="investigationBelowBlocks">{below}</div> : null}

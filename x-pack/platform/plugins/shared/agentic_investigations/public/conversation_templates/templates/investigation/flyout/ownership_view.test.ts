@@ -1,0 +1,159 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { serializeTeamRoles, type InvestigationTeamRole } from '../../../../../common';
+import { affectedPatch, handoverPatch, readOwnership, responsiblePatch } from './ownership_view';
+
+const role = (overrides: Partial<InvestigationTeamRole>): InvestigationTeamRole => ({
+  team_id: 'kibana',
+  name: 'Kibana',
+  role: 'responsible',
+  reason: 'alerted_on',
+  set_by: 'rule',
+  set_at: '2026-12-09T10:00:00.000Z',
+  service: 'kibana',
+  ...overrides,
+});
+const AT = '2026-12-09T11:00:00.000Z';
+
+describe('readOwnership', () => {
+  it('reads conversation metadata, where roles are JSON text', () => {
+    const view = readOwnership({
+      team: 'kibana',
+      teams: ['kibana'],
+      routing: 'routed',
+      services: ['kibana', 'elasticsearch'],
+      team_roles: serializeTeamRoles([
+        role({}),
+        role({
+          team_id: 'es',
+          name: 'Elasticsearch',
+          role: 'affected',
+          reason: 'impact',
+          service: 'elasticsearch',
+        }),
+      ]),
+    });
+
+    expect(view).toMatchObject({
+      state: 'routed',
+      service: 'kibana',
+      responsible: [expect.objectContaining({ team_id: 'kibana', name: 'Kibana' })],
+      affected: [expect.objectContaining({ team_id: 'es' })],
+      alertedServices: ['kibana'],
+      impactedServices: ['elasticsearch'],
+    });
+  });
+
+  it('reads investigation metadata, where roles are already objects', () => {
+    const view = readOwnership({ team: 'kibana', team_roles: [role({ set_by: 'person' })] });
+    expect(view.state).toBe('person');
+    expect(view.responsible[0].name).toBe('Kibana');
+  });
+
+  it.each([
+    [{ suggested_owners: ['billing'], services: ['frontend'] }, 'owner_not_confirmed'],
+    [{ suggested_owners: ['billing', 'web'], services: ['frontend'] }, 'several_suggested'],
+    [{ services: ['frontend'], routing: 'not_recorded' }, 'not_recorded'],
+    [{ services: ['frontend'] }, 'no_owner'],
+    [{}, 'no_subject'],
+    [
+      {
+        team: 'ops',
+        services: ['frontend'],
+        team_roles: serializeTeamRoles([role({ team_id: 'ops', name: 'Ops', reason: 'fallback' })]),
+      },
+      'fallback',
+    ],
+  ])('derives the state with no request: %j is %s', (metadata, state) => {
+    expect(readOwnership(metadata).state).toBe(state);
+  });
+
+  it('offers the hand-off only to a team that is not already responsible', () => {
+    const base = { team: 'kibana', team_roles: [role({})], handover_service: 'payment-service' };
+    expect(readOwnership({ ...base, handover_team: 'payments' }).handover).toEqual({
+      team: 'payments',
+      name: 'payments',
+      service: 'payment-service',
+    });
+    expect(readOwnership({ ...base, handover_team: 'kibana' }).handover).toBeUndefined();
+  });
+
+  it('keeps a fallback team and the owners a person can still confirm', () => {
+    const view = readOwnership({
+      team: 'ops',
+      services: ['frontend'],
+      suggested_owners: ['billing'],
+      team_roles: [role({ team_id: 'ops', name: 'Ops', reason: 'fallback', service: 'frontend' })],
+    });
+    expect(view.fallback).toEqual({ team: 'ops', name: 'Ops' });
+    expect(view.suggested).toEqual([{ team: 'billing', name: 'billing' }]);
+  });
+});
+
+describe('optimistic patches', () => {
+  it('makes a team responsible and drops it from affected', () => {
+    const metadata = {
+      team: 'kibana',
+      team_roles: [
+        role({}),
+        role({ team_id: 'es', name: 'ES', role: 'affected', reason: 'impact' }),
+      ],
+      handover_team: 'pay',
+      handover_service: 'payment-service',
+    };
+    const next = readOwnership({
+      ...metadata,
+      ...responsiblePatch(
+        metadata,
+        role({ team_id: 'es', name: 'ES', reason: 'person', set_by: 'person', service: undefined })
+      ),
+    });
+    expect(next.responsible.map(({ team_id: id }) => id)).toEqual(['es']);
+    expect(next.affected).toEqual([]);
+    expect(next.handover).toBeUndefined();
+    expect(next.state).toBe('person');
+  });
+
+  it('accepts a hand-off, keeping the previous team as affected', () => {
+    const metadata = {
+      team: 'kibana',
+      team_roles: [role({})],
+      handover_team: 'pay',
+      handover_service: 'payment-service',
+    };
+    const next = readOwnership({ ...metadata, ...handoverPatch(metadata, true, AT) });
+    expect(next.responsible).toEqual([
+      expect.objectContaining({ team_id: 'pay', reason: 'likely_cause' }),
+    ]);
+    expect(next.affected).toEqual([
+      expect.objectContaining({ team_id: 'kibana', was_responsible_until: AT }),
+    ]);
+    expect(handoverPatch(metadata, false, AT)).toEqual({ handover_team: '', handover_service: '' });
+  });
+
+  it('adds and removes affected teams, never a responsible one', () => {
+    const metadata = { team: 'kibana', team_roles: [role({})] };
+    const added = {
+      ...metadata,
+      ...affectedPatch(
+        metadata,
+        {
+          add: [
+            { team: 'es', name: 'ES' },
+            { team: 'kibana', name: 'Kibana' },
+          ],
+        },
+        AT
+      ),
+    };
+    expect(readOwnership(added).affected.map(({ team_id: id }) => id)).toEqual(['es']);
+    const removed = { ...added, ...affectedPatch(added, { remove: ['es'] }, AT) };
+    expect(readOwnership(removed).affected).toEqual([]);
+    expect((removed as Record<string, unknown>).removed_teams).toEqual(['es']);
+  });
+});

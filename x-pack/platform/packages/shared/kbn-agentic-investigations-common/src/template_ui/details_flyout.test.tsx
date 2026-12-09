@@ -112,6 +112,41 @@ describe('useInvestigationDetailsFlyout', () => {
     ]);
   });
 
+  it('puts the context header blocks between severity and assignees, built from the conversation', () => {
+    const useHeaderBlocks = jest.fn(({ conversation: shown }: { conversation: Conversation }) => [
+      {
+        id: 'responsible',
+        title: 'Responsible',
+        titleTooltip: 'The team that takes action.',
+        value: <span>{shown.id} team</span>,
+      },
+      { id: 'affected', title: 'Affected (FYI)', value: 'None' },
+      { id: 'services', title: 'Services', value: 'frontend' },
+    ]);
+    const descriptor = renderInvestigation({
+      renderSeverity: () => <div>Severity picker</div>,
+      context: { useHeaderBlocks },
+    });
+
+    expect(descriptor.header.infoBlocks?.map(({ id }) => id)).toEqual([
+      'status',
+      'severity',
+      'responsible',
+      'affected',
+      'services',
+      'assignees',
+    ]);
+    expect(descriptor.header.infoBlocks?.[2]).toMatchObject({
+      titleTooltip: 'The team that takes action.',
+    });
+    expect(descriptor.header.infoBlocks?.[3]).not.toHaveProperty('titleTooltip');
+    renderBlocks(descriptor);
+    expect(screen.getByTestId('block-responsible')).toHaveTextContent('investigation-1 team');
+    expect(useHeaderBlocks).toHaveBeenCalledWith(
+      expect.objectContaining({ conversation: expect.objectContaining({ id: 'investigation-1' }) })
+    );
+  });
+
   it('renders the header meta row in the header description, with the conversation id', () => {
     const renderHeaderMeta = jest.fn(({ conversationId }: { conversationId: string }) => (
       <span>meta for {conversationId}</span>

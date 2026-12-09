@@ -28,6 +28,7 @@ import {
 import { TEMPLATE_UI_LABELS } from './translations';
 import type {
   EscalationDetailsFlyoutContext,
+  HeaderBlockDescriptor,
   InvestigationDetailsFlyoutContext,
   RenderAssignees,
   RenderLiveState,
@@ -112,6 +113,29 @@ const useConversationTitle = ({ title }: TitleSlotRenderProps) => title;
 
 const useNoEscalationGate = () => true;
 
+const NO_HEADER_BLOCKS: HeaderBlockDescriptor[] = [];
+const useNoHeaderBlocks = (): HeaderBlockDescriptor[] => NO_HEADER_BLOCKS;
+
+/** The plugin's blocks go before assignees, which stays last. */
+const withBlocksBeforeAssignees = (
+  blocks: InfoBlocks,
+  extra: readonly HeaderBlockDescriptor[]
+): InfoBlocks => {
+  if (extra.length === 0) {
+    return blocks;
+  }
+  const items = extra.map(({ id, title, titleTooltip, value }) => ({
+    id,
+    title,
+    ...(titleTooltip && { titleTooltip }),
+    children: value,
+  }));
+  const at = blocks.findIndex(({ id }) => id === 'assignees');
+  return at === -1
+    ? [...blocks, ...items]
+    : [...blocks.slice(0, at), ...items, ...blocks.slice(at)];
+};
+
 interface EscalationModalControls {
   open: (mode: EscalationModalMode) => void;
   showInvestigation: (investigation: Investigation) => void;
@@ -193,6 +217,8 @@ export const useInvestigationDetailsFlyout = (
   const canOpenEscalation = useCanOpenEscalation();
   const useTitle = context?.useTitle ?? useConversationTitle;
   const title = useTitle({ conversationId: conversation.id, title: conversation.title });
+  const useHeaderBlocks = context?.useHeaderBlocks ?? useNoHeaderBlocks;
+  const headerBlocks = useHeaderBlocks({ conversation, refetchConversation });
   const escalationModal = useContext(EscalationModalContext);
 
   const investigation = useMemo(() => conversationToInvestigation(conversation), [conversation]);
@@ -237,13 +263,16 @@ export const useInvestigationDetailsFlyout = (
           ? getSeverityBadges(investigation.severity)
           : [],
       infoBlocks: [
-        ...toInfoBlocks({
-          status: investigation.status,
-          statusNode,
-          severityNode,
-          assigneesNode,
-          assigneeUids: investigation.assignees,
-        }),
+        ...withBlocksBeforeAssignees(
+          toInfoBlocks({
+            status: investigation.status,
+            statusNode,
+            severityNode,
+            assigneesNode,
+            assigneeUids: investigation.assignees,
+          }),
+          headerBlocks
+        ),
         ...(renderExtraBlocks?.({ conversationId }) ?? []).map(({ id, title, value }) => ({
           id,
           title,

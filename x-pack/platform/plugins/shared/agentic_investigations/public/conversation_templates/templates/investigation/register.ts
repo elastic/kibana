@@ -140,15 +140,20 @@ export const investigationTemplate: TemplateDefinition = {
       return ConnectedSeverityPicker;
     });
 
-    const LazyOwnershipMeta = makeLazyWithSharedClient<{ conversationId: string }>(async () => {
-      const { InvestigationOwnershipMeta } = await import('./flyout/header_blocks');
-      return InvestigationOwnershipMeta;
-    });
-
-    const LazyWhoIsInvolved = makeLazyWithSharedClient<{ conversationId: string }>(async () => {
-      const { WhoIsInvolved } = await import('./flyout/responsible_blocks');
-      return WhoIsInvolved;
-    });
+    // Who is responsible, affected and the services: the header blocks and the top of the Overview
+    // tab. Loaded with the flyout's module, before its first render, so both show straight away
+    // from the conversation rather than after a chunk or a request.
+    let ownershipModule: typeof import('./flyout/ownership_fields') | undefined;
+    const loadOwnership = async () => {
+      ownershipModule = await import('./flyout/ownership_fields');
+      return ownershipModule;
+    };
+    type OverviewOwnershipProps = React.ComponentProps<
+      typeof import('./flyout/ownership_fields').OverviewOwnership
+    >;
+    const LazyOverviewOwnership = makeLazyWithSharedClient<OverviewOwnershipProps>(
+      async () => (await loadOwnership()).OverviewOwnership
+    );
 
     const LazyInvestigationBriefCard =
       makeLazyWithSharedClient<ConversationTemplateBriefCardRenderProps>(async () => {
@@ -200,20 +205,16 @@ export const investigationTemplate: TemplateDefinition = {
           { fallback: null },
           React.createElement(LazyInvestigationLiveState, props)
         ),
-      // Teams and services sit in one compact row in the header, under the title.
-      renderHeaderMeta: ({ conversationId }) =>
-        React.createElement(
-          React.Suspense,
-          { fallback: null },
-          React.createElement(LazyOwnershipMeta, { conversationId })
-        ),
-      // "Who's involved" opens the Overview tab: who is responsible and affected, and why.
-      renderBelowBlocks: ({ conversationId }) =>
-        React.createElement(
-          React.Suspense,
-          { fallback: null },
-          React.createElement(LazyWhoIsInvolved, { conversationId })
-        ),
+      // The hand-off offer and "Who's involved" open the Overview tab. Inside the flyout the module
+      // is loaded and the flyout's provider is around the tab, so it renders at once.
+      renderBelowBlocks: ({ conversationId, conversation }) =>
+        ownershipModule
+          ? React.createElement(ownershipModule.OverviewOwnership, { conversationId, conversation })
+          : React.createElement(
+              React.Suspense,
+              { fallback: null },
+              React.createElement(LazyOverviewOwnership, { conversationId, conversation })
+            ),
       briefCard: InvestigationBriefCardWithFallback,
       // The flyout's Copy link button confirms success itself; only a failure needs a toast.
       onCopyLink: (url) => copyLink(core.notifications.toasts, url),
@@ -229,16 +230,20 @@ export const investigationTemplate: TemplateDefinition = {
       // The header's title, read from the investigation it polls with the overview; and, with
       // escalations, whether the user may open one.
       loadDetailsFlyoutContext: async () => {
-        const [Provider, { useInvestigationTitle }, escalationPrivileges] = await Promise.all([
-          loadFlyoutProvider({ getQueryClient: getSharedInvestigationsQueryClient }),
-          import('./flyout/use_investigation_title'),
-          escalationsEnabled
-            ? import('../../../escalations/hooks/use_escalation_privileges')
-            : undefined,
-        ]);
+        const [Provider, { useInvestigationTitle }, ownership, escalationPrivileges] =
+          await Promise.all([
+            loadFlyoutProvider({ getQueryClient: getSharedInvestigationsQueryClient }),
+            import('./flyout/use_investigation_title'),
+            loadOwnership(),
+            escalationsEnabled
+              ? import('../../../escalations/hooks/use_escalation_privileges')
+              : undefined,
+          ]);
         return {
           Provider,
           useTitle: useInvestigationTitle,
+          // Responsible, Affected and Services, in the panel with Status, Severity and Assignees.
+          useHeaderBlocks: ownership.useOwnershipHeaderBlocks,
           ...(escalationPrivileges && {
             useCanOpenEscalation: escalationPrivileges.useCanManageEscalations,
           }),

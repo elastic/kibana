@@ -179,6 +179,27 @@ export interface InvestigationDetailsFlyoutContext extends DetailsFlyoutContext 
    * header shows the conversation's title.
    */
   useTitle?: (props: TitleSlotRenderProps) => string;
+  /**
+   * Header blocks placed between severity and assignees, such as who is responsible, who is
+   * affected and the services. Built from the conversation it is given, so they show on the
+   * flyout's first render without waiting for a request. Called on every render of the flyout.
+   */
+  useHeaderBlocks?: (props: HeaderBlocksRenderProps) => HeaderBlockDescriptor[];
+}
+
+/** Props passed to `InvestigationDetailsFlyoutContext.useHeaderBlocks`. */
+export interface HeaderBlocksRenderProps {
+  conversation: Conversation;
+  refetchConversation?: () => Promise<void>;
+}
+
+/** One header block a plugin adds: a title over a value, in the same panel as status. */
+export interface HeaderBlockDescriptor {
+  id: string;
+  title: string;
+  /** Short help for the title, shown from a small question icon right after it. */
+  titleTooltip?: string;
+  value: React.ReactNode;
 }
 
 export interface EscalationDetailsFlyoutContext extends DetailsFlyoutContext {

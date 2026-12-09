@@ -102,6 +102,8 @@ export {
   type RenderLiveState,
   type LiveStateSlotRenderProps,
   type TitleSlotRenderProps,
+  type HeaderBlocksRenderProps,
+  type HeaderBlockDescriptor,
 } from './src/template_ui/types';
 export {
   LinkedInvestigationsList,

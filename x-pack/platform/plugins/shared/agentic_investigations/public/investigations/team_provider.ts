@@ -81,6 +81,14 @@ export interface TeamProvider {
     conversationId: string,
     choice: { team: string; service?: string; confirmLink?: boolean }
   ) => Promise<void>;
+  /**
+   * A person adds or removes teams the investigation affects: told for their information, never
+   * routed to. A removed team is not added back by the findings.
+   */
+  setAffected?: (
+    conversationId: string,
+    change: { add?: string[]; remove?: string[] }
+  ) => Promise<void>;
   /** Accepts or declines the hand-off to the team that owns the cause. */
   decideHandover?: (conversationId: string, accept: boolean) => Promise<void>;
   /** Records a service that is not known yet. */
@@ -121,11 +129,17 @@ export const refreshTeams = (): void => {
   cache = undefined;
 };
 
-/** Teams from the provider; empty without one. Works without any React provider around it. */
-export const useTeamList = () => {
+/**
+ * Teams from the provider; empty without one. Works without any React provider around it. With
+ * `enabled: false` nothing is requested until it turns true, such as when a picker opens.
+ */
+export const useTeamList = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [isLoading, setIsLoading] = useState(provider !== undefined);
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     let isActive = true;
     void loadTeams().then((loaded) => {
       if (isActive) {
@@ -136,7 +150,7 @@ export const useTeamList = () => {
     return () => {
       isActive = false;
     };
-  }, []);
+  }, [enabled]);
   return { teams, isLoading };
 };
 
