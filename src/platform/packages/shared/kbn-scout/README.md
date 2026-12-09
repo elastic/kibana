@@ -754,7 +754,8 @@ It opens with the entry points you are most likely to want:
   pick the config yourself.
 - **A pinned config** -- the configs you marked as yours on first use.
 - **Find another config** -- search all Scout configs by group, module and path.
-- **Edit pins** -- unpin configs you no longer use. Configs are pinned when you pick them.
+- **Remove pinned configs** -- unpin the ones you no longer use. Configs are pinned when you
+  pick them.
 
 Then it asks what to run from that config (changed specs, the whole config, or specs you pick), on
 which test target, and how to get the servers.

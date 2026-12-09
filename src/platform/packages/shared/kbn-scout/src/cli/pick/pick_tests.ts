@@ -220,7 +220,7 @@ export const pickTests = async (log: ToolingLog): Promise<Selection> => {
           hint: `pinned · ${serversHint(pinned, running)}`,
         })),
         { label: 'Find another config', value: 'find' },
-        ...(pins.length ? [{ label: 'Edit pins', value: 'edit' }] : []),
+        ...(pins.length ? [{ label: 'Remove pinned configs', value: 'edit' }] : []),
       ]);
 
       pin = false;
