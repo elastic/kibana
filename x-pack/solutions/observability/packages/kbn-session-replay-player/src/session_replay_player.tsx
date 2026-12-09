@@ -18,9 +18,12 @@ import { css } from '@emotion/react';
 import { EuiProgress } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+import { useStableCallback } from '@kbn/react-hooks';
 import { DEFAULT_PLAYBACK_SPEED, DEFAULT_REWIND_MS } from './components/playback_speeds';
 import { noticeForPhase, promptForPhase } from './components/phase_prompts';
 import { PlayerControlsBar } from './components/player_controls_bar';
+import { PlaybackFeedback } from './components/playback_feedback';
+import type { PlaybackFeedbackKind } from './components/playback_feedback';
 import { PlayerStage } from './components/player_stage';
 import { LoadingNoticeCallout, StatePrompt } from './components/state_prompt';
 import type { StagePrompt } from './components/state_prompt';
@@ -97,6 +100,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       fullscreenTarget,
       hasBorder = false,
       borderRadius = 'none',
+      togglePlaybackOnClick = true,
       onTimeUpdate,
       internals,
       onRestart,
@@ -116,6 +120,8 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     const [skipIdle, setSkipIdle] = useState(false);
     const [, setLoadedBatches] = useState(0);
     const [rendererError, setRendererError] = useState<Error>();
+    /** What the last click on the recording did; `id` restarts the feedback for a repeated click. */
+    const [feedback, setFeedback] = useState<{ kind: PlaybackFeedbackKind; id: number }>();
 
     const updateOffset = useCallback((offset: number) => {
       lastOffsetRef.current = offset;
@@ -138,51 +144,42 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       },
     });
 
-    const latest = useRef({ phase, onTimeUpdate, skipIdle, getTimelineIndex });
-    latest.current = { phase, onTimeUpdate, skipIdle, getTimelineIndex };
-
-    const report = useCallback(
+    const report = useStableCallback(
       (offset: number, reason: Parameters<NonNullable<typeof onTimeUpdate>>[1]) => {
-        latest.current.onTimeUpdate?.(offset, reason);
-      },
-      []
+        onTimeUpdate?.(offset, reason);
+      }
     );
 
-    const loadedEndMs = (): number | undefined => {
-      const index = latest.current.getTimelineIndex();
+    const loadedEndMs = useStableCallback((): number | undefined => {
+      const index = getTimelineIndex();
       return index && index.size > 0 ? index.durationMs : undefined;
-    };
+    });
 
-    const isLoadingMore = (): boolean => {
-      const { phase: current } = latest.current;
-      return (
-        current.kind === 'ready' &&
-        (current.loading === 'more' || current.loading === 'awaitingContinue')
-      );
-    };
+    const isLoadingMore = useStableCallback(
+      (): boolean =>
+        phase.kind === 'ready' && (phase.loading === 'more' || phase.loading === 'awaitingContinue')
+    );
+
+    const onFinish = useStableCallback(() => {
+      if (phase.kind !== 'ready') {
+        return;
+      }
+      const loadedEnd = loadedEndMs();
+      if (isLoadingMore()) {
+        const target = (loadedEnd ?? 0) + 1;
+        bufferedSeekRef.current = target;
+        dispatch({ type: 'seek', offsetMs: target, loadedEndMs: loadedEnd });
+        return;
+      }
+      const end = loadedEnd ?? 0;
+      dispatch({ type: 'finished' });
+      updateOffset(end);
+      report(end, 'ended');
+    });
 
     const callbacks = useMemo<ReplayerSessionCallbacks>(
-      () => ({
-        onViewportChange: setViewport,
-        onFinish: () => {
-          if (latest.current.phase.kind !== 'ready') {
-            return;
-          }
-          const loadedEnd = loadedEndMs();
-          if (isLoadingMore()) {
-            const target = (loadedEnd ?? 0) + 1;
-            bufferedSeekRef.current = target;
-            dispatch({ type: 'seek', offsetMs: target, loadedEndMs: loadedEnd });
-            return;
-          }
-          const end = loadedEnd ?? 0;
-          dispatch({ type: 'finished' });
-          updateOffset(end);
-          report(end, 'ended');
-        },
-      }),
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- every dependency is stable or read from refs
-      [dispatch, report]
+      () => ({ onViewportChange: setViewport, onFinish }),
+      [onFinish]
     );
 
     const { sink } = useReplayerSession({
@@ -217,24 +214,20 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       offsetMs,
     });
 
-    const durationMsRef = useRef(durationMs);
-    durationMsRef.current = durationMs;
-
-    const play = useCallback(() => {
-      const current = latest.current.phase;
+    const play = useStableCallback(() => {
       const activeSession = sessionRef.current;
-      if (!activeSession || current.kind !== 'ready' || current.playback === 'buffering') {
+      if (!activeSession || phase.kind !== 'ready' || phase.playback === 'buffering') {
         return;
       }
-      const from = current.playback === 'ended' ? 0 : activeSession.getCurrentOffsetMs();
+      const from = phase.playback === 'ended' ? 0 : activeSession.getCurrentOffsetMs();
       activeSession.play(from);
       updateOffset(from);
       dispatch({ type: 'play' });
-    }, [dispatch, updateOffset]);
+    });
 
-    const pause = useCallback(() => {
+    const pause = useStableCallback(() => {
       const activeSession = sessionRef.current;
-      if (!activeSession || latest.current.phase.kind !== 'ready') {
+      if (!activeSession || phase.kind !== 'ready') {
         return;
       }
       bufferedSeekRef.current = undefined;
@@ -243,52 +236,57 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       updateOffset(at);
       dispatch({ type: 'pause' });
       report(at, 'paused');
-    }, [dispatch, report, updateOffset]);
+    });
 
-    const seek = useCallback(
-      (target: number) => {
-        const current = latest.current.phase;
-        const activeSession = sessionRef.current;
-        if (!activeSession || current.kind !== 'ready' || !Number.isFinite(target)) {
-          return;
-        }
-        const loadedTo = loadedEndMs();
-        const loading = isLoadingMore();
-        const total = Math.max(
-          latest.current.getTimelineIndex()?.durationMs ?? 0,
-          loading ? durationMsRef.current : 0
-        );
-        const offset = clamp(Math.round(target), 0, loading ? total : (loadedTo ?? 0));
-        const beyondLoaded = loadedTo === undefined || offset > loadedTo;
-        const wasPlaying = current.playback === 'playing';
+    const toggleFromStage = useStableCallback(() => {
+      if (phase.kind !== 'ready' || phase.playback === 'buffering') {
+        return;
+      }
+      const kind: PlaybackFeedbackKind = phase.playback === 'playing' ? 'pause' : 'play';
+      if (kind === 'pause') {
+        pause();
+      } else {
+        play();
+      }
+      setFeedback((previous) => ({ kind, id: (previous?.id ?? 0) + 1 }));
+    });
+    const clearFeedback = useCallback(() => setFeedback(undefined), []);
 
-        dispatch({ type: 'seek', offsetMs: offset, loadedEndMs: loadedTo });
-        updateOffset(offset);
-        report(offset, 'seeked');
+    const seek = useStableCallback((target: number) => {
+      const activeSession = sessionRef.current;
+      if (!activeSession || phase.kind !== 'ready' || !Number.isFinite(target)) {
+        return;
+      }
+      const loadedTo = loadedEndMs();
+      const loading = isLoadingMore();
+      const total = Math.max(getTimelineIndex()?.durationMs ?? 0, loading ? durationMs : 0);
+      const offset = clamp(Math.round(target), 0, loading ? total : (loadedTo ?? 0));
+      const beyondLoaded = loadedTo === undefined || offset > loadedTo;
+      const wasPlaying = phase.playback === 'playing';
 
-        if (beyondLoaded && loading) {
-          bufferedSeekRef.current = offset;
-          activeSession.pause(activeSession.getCurrentOffsetMs());
-          return;
-        }
-        bufferedSeekRef.current = undefined;
-        activeSession.pause(offset);
-        if (wasPlaying) {
-          activeSession.play(offset);
-        }
-      },
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- reads live values through refs
-      [dispatch, report]
-    );
+      dispatch({ type: 'seek', offsetMs: offset, loadedEndMs: loadedTo });
+      updateOffset(offset);
+      report(offset, 'seeked');
+
+      if (beyondLoaded && loading) {
+        bufferedSeekRef.current = offset;
+        activeSession.pause(activeSession.getCurrentOffsetMs());
+        return;
+      }
+      bufferedSeekRef.current = undefined;
+      activeSession.pause(offset);
+      if (wasPlaying) {
+        activeSession.play(offset);
+      }
+    });
     /**
      * Retries loading. When playback had stopped at the end of what was loaded because a page
      * failed, it waits for the next page and continues from there, since that is not the end of the
      * recording.
      */
-    const retryLoading = useCallback(() => {
-      const current = latest.current.phase;
+    const retryLoading = useStableCallback(() => {
       const resumeFrom =
-        current.kind === 'ready' && current.playback === 'ended' && current.loading === 'failed'
+        phase.kind === 'ready' && phase.playback === 'ended' && phase.loading === 'failed'
           ? (loadedEndMs() ?? 0) + 1
           : undefined;
       retry();
@@ -296,16 +294,16 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
         bufferedSeekRef.current = resumeFrom;
         dispatch({ type: 'seek', offsetMs: resumeFrom, loadedEndMs: loadedEndMs() });
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- reads live values through refs
-    }, [dispatch, retry]);
-    const restart = useCallback(() => {
+    });
+
+    const restart = useStableCallback(() => {
       seek(0);
       play();
-    }, [seek, play]);
+    });
 
-    const rewind = useCallback(() => {
+    const rewind = useStableCallback(() => {
       seek((sessionRef.current?.getCurrentOffsetMs() ?? lastOffsetRef.current) - rewindMs);
-    }, [seek, rewindMs]);
+    });
 
     // Playback continues at a seek target that had not loaded once it has.
     useEffect(() => {
@@ -323,8 +321,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       } else {
         activeSession.pause(Math.min(target, loadedEndMs() ?? target));
       }
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- `loadedEndMs` reads refs
-    }, [phase]);
+    }, [phase, loadedEndMs]);
 
     useEffect(() => {
       session?.setSpeed(speed);
@@ -335,30 +332,29 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       session?.getWrapper()?.querySelector('iframe')?.setAttribute('title', STAGE_ARIA_LABEL);
     }, [session]);
 
-    const jumpOverIdle = useCallback((offset: number): number => {
-      const timeline = latest.current.getTimelineIndex();
+    const jumpOverIdle = useStableCallback((offset: number): number => {
+      const timeline = getTimelineIndex();
       const activeSession = sessionRef.current;
       if (!timeline || !activeSession) {
         return offset;
       }
-      const { phase: current } = latest.current;
       const next = skipIdleTargetMs({
         ranges: timeline.idleRanges(),
         offsetMs: offset,
         durationMs: timeline.durationMs,
-        isLoadingComplete: current.kind === 'ready' && current.loading === 'complete',
+        isLoadingComplete: phase.kind === 'ready' && phase.loading === 'complete',
       });
       if (next === undefined) {
         return offset;
       }
       activeSession.play(next);
       return next;
-    }, []);
+    });
 
     usePlayingClock(phase.kind === 'ready' && phase.playback === 'playing' && !!session, {
       onFrame: () => {
         const activeSession = sessionRef.current;
-        if (activeSession && latest.current.skipIdle) {
+        if (activeSession && skipIdle) {
           jumpOverIdle(activeSession.getCurrentOffsetMs());
         }
       },
@@ -376,19 +372,13 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       },
     });
 
-    const onSkipIdleChange = useCallback(
-      (next: boolean) => {
-        setSkipIdle(next);
-        const activeSession = sessionRef.current;
-        if (next && activeSession && latest.current.phase.kind === 'ready') {
-          const { playback } = latest.current.phase;
-          if (playback === 'playing') {
-            updateOffset(jumpOverIdle(activeSession.getCurrentOffsetMs()));
-          }
-        }
-      },
-      [jumpOverIdle, updateOffset]
-    );
+    const onSkipIdleChange = useStableCallback((next: boolean) => {
+      setSkipIdle(next);
+      const activeSession = sessionRef.current;
+      if (next && activeSession && phase.kind === 'ready' && phase.playback === 'playing') {
+        updateOffset(jumpOverIdle(activeSession.getCurrentOffsetMs()));
+      }
+    });
 
     useImperativeHandle(
       ref,
@@ -423,7 +413,22 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
           <>
             {notice && <LoadingNoticeCallout notice={notice} borderRadius={borderRadius} />}
             {!session && <EuiProgress size="xs" color="primary" />}
-            <PlayerStage viewport={viewport} onRootChange={setRoot} />
+            <PlayerStage
+              viewport={viewport}
+              onRootChange={setRoot}
+              onClick={
+                session &&
+                togglePlaybackOnClick &&
+                phase.kind === 'ready' &&
+                phase.playback !== 'buffering'
+                  ? toggleFromStage
+                  : undefined
+              }
+            >
+              {feedback && (
+                <PlaybackFeedback key={feedback.id} kind={feedback.kind} onDone={clearFeedback} />
+              )}
+            </PlayerStage>
             {session && (
               <PlayerControlsBar
                 timeline={{

@@ -12,6 +12,12 @@ inputs. The
 upstream task additionally excludes test files and snapshots, so changes to a
 project's own tests do not invalidate its dependents' test tasks. Shared test support, including fixtures,
 can affect downstream projects that import it.
+Jest config files are runner inputs for their owning project only; they do not
+enter the upstream source hash or select other runners' tasks.
+
+The integration task excludes unit Jest test files from its broad project inputs.
+It hashes `integration_tests*` test files through a separate internal task, so
+integration test edits still select their owning project.
 
 Unit Jest composes these inputs:
 
@@ -38,7 +44,7 @@ ignores their hashes. Affected task selection needs `--downstream deep` to inclu
 transitive consumers; the CI queries and PR validation profile request it.
 
 The Jest task excludes `test/functional`, `test/ftr`, Scout specs and configs,
-and `.spec` files. Scout support files remain inputs because Jest tests can
+`integration_tests*`, and `.spec` files. Scout support files remain inputs because Jest tests can
 import their fixtures.
 The broad project input favors correctness over the precision of an extension
 allowlist. Jest's resolver mocks ordinary style and image imports, but tests can

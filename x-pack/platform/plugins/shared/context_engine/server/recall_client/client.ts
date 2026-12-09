@@ -6,6 +6,7 @@
  */
 
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
+import { isResponseError } from '@kbn/es-errors';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
@@ -15,7 +16,8 @@ import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { apiPrivileges } from '../../common/features';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
-import { needsMemoryEnabled } from '../recall/include';
+import { memoryRecallAuditEvent } from '../audit/audit_events';
+import { extractRecallSessionStores, hasRecallSessionStores } from '../recall/include';
 import type { RecallService } from '../recall/service';
 import {
   ContextEngineDisabledError,
@@ -38,14 +40,15 @@ export interface RecallInput {
   include: readonly RecallIncludeEntry[];
   /** Narrows `session_events` and `session_memory` results to these sessions. */
   sessionIds?: readonly string[];
-  /** Approximate token budget for the returned context. */
+  /** Approximate token budget for the returned context. Defaults to 6000; token counts are estimates. */
   tokenBudget?: number;
 }
 
 /**
  * Recalls context on behalf of one request. It checks that Context Engine is on, that memory is on
  * when a session store is included, and that the caller may read and may recall for the target
- * user. AI indices are searched as the caller.
+ * user. AI indices are searched as the caller, and reading `session_events` or `session_memory` is
+ * audit logged.
  */
 export interface RecallClient {
   /** Returns the recalled results, most relevant first. */
@@ -63,11 +66,24 @@ export interface RecallClientDeps {
   getAiIndexDataReadService: (params: GetAiIndexDataReadServiceParams) => AiIndexDataReadServiceApi;
 }
 
+const toSafeAuditError = (error: unknown): Error => {
+  if (error instanceof MemoryForbiddenError) {
+    return error;
+  }
+  const name = error instanceof Error && error.name ? error.name : 'Error';
+  const message =
+    isResponseError(error) && error.statusCode !== undefined
+      ? `${name} (status ${error.statusCode})`
+      : name;
+  return Object.assign(new Error(message), { name });
+};
+
 /** Creates the recall client for one request. */
 export const createRecallClient = (
   { core, authz, spaces, recallService, getAiIndexDataReadService }: RecallClientDeps,
   request: KibanaRequest
 ): RecallClient => {
+  const auditLogger = core.security.audit.asScoped(request);
   const readAction = authz.actions.api.get(apiPrivileges.readContextEngine);
   const manageMemoryAction = authz.actions.api.get(apiPrivileges.manageMemory);
   // Checks the request's space, or globally without Spaces, like route authorization does.
@@ -118,24 +134,51 @@ export const createRecallClient = (
 
   return {
     async recall({ query, userId: requestedUserId, include, sessionIds, tokenBudget }) {
-      await assertEnabled({ memory: needsMemoryEnabled(include) });
-      const userId = await resolveTargetUser(requestedUserId);
+      const memoryStores = extractRecallSessionStores(include);
+      await assertEnabled({ memory: memoryStores.length > 0 });
 
-      const aiIndexDataReadService = getAiIndexDataReadService({
-        esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
-        request,
-      });
-      const spaceId = resolveSpaceId(spaces, request);
-      return recallService.recall(
-        { aiIndexDataReadService, spaceId },
-        {
-          query,
-          user_id: userId,
-          include: [...include],
-          ...(sessionIds !== undefined ? { session_ids: [...sessionIds] } : {}),
-          ...(tokenBudget !== undefined ? { token_budget: tokenBudget } : {}),
-        }
-      );
+      const runRecall = (userId: string): Promise<RecallJsonResponse> => {
+        const aiIndexDataReadService = getAiIndexDataReadService({
+          esClient: core.elasticsearch.client.asScoped(request).asCurrentUser,
+          request,
+        });
+        const spaceId = resolveSpaceId(spaces, request);
+        return recallService.recall(
+          { aiIndexDataReadService, spaceId },
+          {
+            query,
+            user_id: userId,
+            include: [...include],
+            ...(sessionIds !== undefined ? { session_ids: [...sessionIds] } : {}),
+            ...(tokenBudget !== undefined ? { token_budget: tokenBudget } : {}),
+          }
+        );
+      };
+
+      // AI index reads are already audited as ai_index_query
+      if (!hasRecallSessionStores(memoryStores)) {
+        const userId = await resolveTargetUser(requestedUserId);
+        return runRecall(userId);
+      }
+
+      let targetUserId = requestedUserId;
+      let response: RecallJsonResponse;
+      try {
+        targetUserId = await resolveTargetUser(requestedUserId);
+        response = await runRecall(targetUserId);
+      } catch (error) {
+        auditLogger.log(
+          memoryRecallAuditEvent({
+            stores: memoryStores,
+            targetUserId,
+            error: toSafeAuditError(error),
+          })
+        );
+        throw error;
+      }
+
+      auditLogger.log(memoryRecallAuditEvent({ stores: memoryStores, targetUserId }));
+      return response;
     },
   };
 };

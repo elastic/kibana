@@ -547,6 +547,83 @@ indices in the space, and the memories they return are visible to the space, not
 who saved them. A fact or entity cites the memories it came from as `session-memory://<id>`
 and `session://<session id>/<turn id>`.
 
+## Dreaming progress and failures
+
+Memory dreaming and transcript dreaming each read page after page in a `drain` loop. Where the
+last page stopped is the cursor, kept on the AI index document (`dreaming_cursors.memories` and
+`dreaming_cursors.transcripts`) and never returned by the AI index API.
+
+- A run reads the cursor with `context-engine.getDreamingCursor`. With no cursor (before the first
+  save) it falls back to the output of the last successful run, then to the `workflow.getLastRun`
+  window. A cursor older than `max_hours` (720) moves forward to that age.
+- Each pass of the loop saves the cursor with `context-engine.setDreamingCursor` in its
+  `checkpoint` step, once the page is written. Memory dreaming saves the page's last memory and
+  its id, except that when the read was not capped, or the page's last memory is later than the
+  read time minus 30 seconds (compared in whole seconds), it saves the read time minus 30 seconds
+  with no tie-breaker. Transcript dreaming saves where a capped page stopped, and, when the read
+  was not capped, the end of the read window, which stops short of the events too recent to read.
+- A timeout or failure before that step leaves the cursor where it was, so the next run reads the
+  memories that sort after the saved cursor (by time, then id; a cursor with no tie-breaker is
+  after every memory at its time). A failure never skips a memory that was read and not written.
+  The same holds after a successful run: its saved cursor can be the read time minus 30 seconds, so
+  the next run resumes after that cutoff, so it can read again memories whose revision timestamp is
+  after it, whether or not they were already processed.
+- The 30 seconds only covers the end of the read. A memory that becomes searchable after a read
+  but sorts before the end of that page, by any lag, is not read by the next page, and once a
+  later checkpoint passes it a retry does not recover it.
+- A page read again goes to the model again. The check that skips memories a fact already cites
+  keeps an existing item from counting a source twice, but it does not stop a replay from
+  creating another fact, so a retry repeats the model calls for what it reads again and can write
+  duplicates.
+- `setDreamingCursor` never moves a cursor back: a cursor behind the saved one is not written, and
+  the saved one is returned. It rejects a time more than 5 minutes in the future, and does not save
+  during a test run, as `workflow.getLastRun` ignores test runs too.
+- Dry runs and runs with `since` set never save the cursor, and a run with `since` set ignores it.
+  When such a run stops at a cap, the run it queues gets where it stopped as its own `since` and
+  `after` inputs (the tie-breaker within that time), so no item saved at the same time is skipped.
+  A manual run takes `after` only together with `since`. For transcripts, pass the `resume_from` and
+  `resume_after` of the same read. A malformed `after` fails the run, but a well-formed pair from
+  another read is not detected and can skip events saved at `since`.
+- History (`workflow.getLastRun` and the last output) is read only when there is neither a `since`
+  nor a saved cursor.
+- Relationships and maintenance runs still start from the last successful run.
+
+A failed branch of a `parallel` step fails the whole step by default (`mode: fail-fast`): branches
+that have not started are skipped, branches in flight finish, and the step, and with it the run,
+ends failed. Memory dreaming, transcript dreaming and relationships each run their batches in a
+`parallel` step and set the mode explicitly. For the two dreaming workflows the page's `checkpoint`
+step does not run, so the cursor does not move, and `workflow.getLastRun` does not count the failed
+run. A branch already written stays written, and the next run reads the whole page again.
+Relationships has no checkpoint, so after a failed branch its next run starts again from the last
+successful run. `mode: settled` would run every branch and complete the step with the failures in
+its output; these workflows do not use it, because a completed run would look green after dropping
+a batch.
+
+The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
+so a change to the engine defaults does not change what a dreaming run can carry.
+
+## Memory smoke tests
+
+Two runs of one scenario check the whole memory path: `_remember` stores a unique project fact under one session, dreaming promotes it into an AI index, and a fresh `_recall` that names no session returns it.
+
+- **CI**: the Scout API spec `test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts`. The LLM proxy scripts only the dreaming model. Kibana runs the real remember, dreaming, knowledge indicator write and recall code. The spec checks the stored session memory, the dreaming prompt, the recalled fact and the citation from the dreamed knowledge indicator back to the remembered memory.
+
+  ```sh
+  node scripts/scout.js run-tests --arch stateful --domain classic --testFiles x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts
+  ```
+
+- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch with `pnpm es snapshot --eis` (which sets the trial license, the EIS URL and the Cloud Connected Mode key) and Kibana with `pnpm start --eis` first, so Kibana has a chat-capable EIS connector. It passes or fails only on the `_recall` response and exits 0 or 1.
+
+  | Flag | Meaning |
+  |---|---|
+  | `--kibana-url`, `--es-url` | Where the stack runs. Default: `config/kibana.dev.yml`. |
+  | `--es-username`, `--es-password` | Credentials. Default: `elastic` / `changeme`. |
+  | `--connector-id` | The dreaming connector. Default: the first chat-capable EIS connector. |
+  | `--space` | The Kibana space. Default: `default`. |
+  | `--timeout` | Seconds to wait for recall. Default: 180. |
+
+  The script turns on `contextEngine:enabled` and `contextEngine:memoryEnabled`, creates a temporary AI index, memory and API key, and removes them and restores the settings when it ends, including on Ctrl-C. Where the connecting user cannot delete from `.context-engine-session-memory`, it warns and lists the leftovers instead. Installing dreaming schedules a run straight away, so both modes first wait for that run to finish before they remember the fact. This is a readiness wait only: it does not retry anything, and in the local script a failed or inconclusive wait logs a warning and never changes the verdict. It is not part of any CI pipeline.
+
 ## Improvements
 
 An **improvement** is a proposed change to one AI Index's KI pipeline, derived

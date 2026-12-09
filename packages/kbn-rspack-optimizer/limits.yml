@@ -63,7 +63,7 @@ pageLoadAssetSize:
   elasticAssistantSharedState: 3369
   elasticConsole: 1119
   elasticsearchHome: 3770
-  embeddable: 990
+  embeddable: 1101
   embeddableAlertsTable: 1536
   enterpriseSearch: 28188
   entityInventoryApp: 2682
@@ -161,7 +161,7 @@ pageLoadAssetSize:
   queryActivity: 1149
   reindexService: 1964
   remoteClusters: 5794
-  reporting: 27953
+  reporting: 30868
   rollup: 8005
   runtimeFields: 569
   sampleDataIngest: 1353
@@ -174,7 +174,7 @@ pageLoadAssetSize:
   screenshotMode: 979
   screenshotting: 1655
   searchAssistant: 1887
-  searchBoost: 1331
+  searchBoost: 1580
   searchGettingStarted: 2697
   searchHomepage: 4290
   searchInferenceEndpoints: 4743
