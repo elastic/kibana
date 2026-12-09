@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { GetAiIndexResponse } from "../../../common/http_api/ai_indices";
+import type { GetAiIndexResponse } from '../../../common/http_api/ai_indices';
 
 interface UseAiIndexOverviewSectionsParams {
   aiIndex: GetAiIndexResponse | undefined;
@@ -39,13 +39,9 @@ export const useAiIndexOverviewSections = ({
   const hasSources = (aiIndex?.sources.length ?? 0) > 0;
   const hasAutomations = (aiIndex?.automations.length ?? 0) > 0;
   const showNoDocsOverview =
-    !isManaged &&
-    !isLoading &&
-    !isKnowledgeIndicatorsLoading &&
-    !hasKnowledgeIndicators;
+    !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators;
 
-  const showAutomationsPanel =
-    isManaged || isLoading || hasSources || hasAutomations;
+  const showAutomationsPanel = isManaged || isLoading || hasSources || hasAutomations;
 
   return {
     hideEditControls: isLoading || isManaged,

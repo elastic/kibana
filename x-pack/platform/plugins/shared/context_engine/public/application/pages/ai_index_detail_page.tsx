@@ -11,24 +11,15 @@ import {
   EuiFlexItem,
   EuiLoadingSpinner,
   EuiSpacer,
-} from "@elastic/eui";
-import type {
-  AppHeaderBadge,
-  AppHeaderMenu,
-  AppHeaderTab,
-} from "@kbn/app-header";
-import { i18n } from "@kbn/i18n";
-import { FormattedMessage } from "@kbn/i18n-react";
-import { Route, Routes } from "@kbn/shared-ux-router";
-import { css } from "@emotion/react";
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  useHistory,
-  useLocation,
-  useParams,
-  useRouteMatch,
-} from "react-router-dom";
-import { CONTEXT_ENGINE_UI_EBT } from "../../../common/telemetry";
+} from '@elastic/eui';
+import type { AppHeaderBadge, AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
+import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
+import { Route, Routes } from '@kbn/shared-ux-router';
+import { css } from '@emotion/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useHistory, useLocation, useParams, useRouteMatch } from 'react-router-dom';
+import { CONTEXT_ENGINE_UI_EBT } from '../../../common/telemetry';
 import {
   AiIndexCreatedCallout,
   AutomationsSection,
@@ -41,108 +32,84 @@ import {
   RECENT_KNOWLEDGE_DOCUMENTS_QUERY,
   RecentKnowledgeDocumentsPanel,
   SourcesPanel,
-} from "../components/ai_index_detail";
-import { buildAiIndexOnboardingPrompt } from "../components/ai_index_detail/onboarding_prompt";
-import { SettingsTab } from "../components/ai_index_detail/settings";
-import {
-  SETUP_WIZARD_STEPS,
-  SetupWizard,
-} from "../components/ai_index_detail/setup_wizard";
-import { ListKiPanel } from "../components/ki";
-import { useAiIndex } from "../hooks/use_ai_index";
-import { useAgentConnection } from "../hooks/use_agent_connection";
-import { useSetupPoll } from "../hooks/use_setup_poll";
-import { useAiIndexDestLinks } from "../hooks/use_ai_index_dest_links";
-import { useAiIndexSpend } from "../hooks/use_ai_index_spend";
-import { useAiIndexOverviewSections } from "../hooks/use_ai_index_overview_sections";
-import { useContextEngineBreadcrumbs } from "../hooks/use_context_engine_breadcrumbs";
-import { useKibanaUrl } from "../hooks/use_kibana_url";
-import { useListKi } from "../hooks/use_list_ki";
-import { useMemoryEnabled } from "../hooks/use_memory_enabled";
-import { useNavigation } from "../hooks/use_navigation";
-import { useSetupWizard } from "../hooks/use_setup_wizard";
-import { useSetupWizardEnabled } from "../hooks/use_setup_wizard_enabled";
-import { useSetupWizardProgress } from "../hooks/use_setup_wizard_progress";
-import {
-  getVisibleAutomations,
-  getVisibleWorkflowIds,
-} from "../utils/visible_automations";
+} from '../components/ai_index_detail';
+import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
+import { SettingsTab } from '../components/ai_index_detail/settings';
+import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
+import { ListKiPanel } from '../components/ki';
+import { useAiIndex } from '../hooks/use_ai_index';
+import { useAgentConnection } from '../hooks/use_agent_connection';
+import { useSetupPoll } from '../hooks/use_setup_poll';
+import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
+import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
+import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
+import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
+import { useKibanaUrl } from '../hooks/use_kibana_url';
+import { useListKi } from '../hooks/use_list_ki';
+import { useMemoryEnabled } from '../hooks/use_memory_enabled';
+import { useNavigation } from '../hooks/use_navigation';
+import { useSetupWizard } from '../hooks/use_setup_wizard';
+import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
+import { useSetupWizardProgress } from '../hooks/use_setup_wizard_progress';
+import { getVisibleAutomations, getVisibleWorkflowIds } from '../utils/visible_automations';
 import {
   ContextEngineSubPageHeader,
   contextEngineBackDestinationLabel,
-} from "../layout/context_engine_page_header";
+} from '../layout/context_engine_page_header';
 import {
   ContextEnginePageSection,
   ContextEnginePageTemplate,
-} from "../layout/context_engine_page_template";
+} from '../layout/context_engine_page_template';
 import {
   CONTEXT_ENGINE_PATHS,
   getAiIndexDetailPath,
   getAiIndexSourcesPath,
   getAiIndexKnowledgeDocumentsPath,
   getAiIndexSettingsPath,
-} from "../paths";
-import type { AiIndexCreatedLocationState } from "../ai_index_created_location_state";
+} from '../paths';
+import type { AiIndexCreatedLocationState } from '../ai_index_created_location_state';
 
 // Flex items don't shrink below their content, so a long title or type name would push the
 // chart off screen.
 const shrinkableFlexItemStyle = css({ minWidth: 0 });
 
-const managedBadgeLabel = i18n.translate(
-  "xpack.contextEngine.aiIndexDetail.managedBadge",
-  {
-    defaultMessage: "Managed",
-  }
-);
+const managedBadgeLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.managedBadge', {
+  defaultMessage: 'Managed',
+});
 
-const overviewTabLabel = i18n.translate(
-  "xpack.contextEngine.aiIndexDetail.tabs.overview",
-  {
-    defaultMessage: "Overview",
-  }
-);
+const overviewTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.overview', {
+  defaultMessage: 'Overview',
+});
 
-const sourcesTabLabel = i18n.translate(
-  "xpack.contextEngine.aiIndexDetail.tabs.sources",
-  {
-    defaultMessage: "Sources",
-  }
-);
+const sourcesTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.sources', {
+  defaultMessage: 'Sources',
+});
 
 const knowledgeIndicatorsTabLabel = i18n.translate(
-  "xpack.contextEngine.aiIndexDetail.tabs.knowledgeIndicators",
+  'xpack.contextEngine.aiIndexDetail.tabs.knowledgeIndicators',
   {
-    defaultMessage: "Knowledge documents",
+    defaultMessage: 'Knowledge documents',
   }
 );
 
-const settingsTabLabel = i18n.translate(
-  "xpack.contextEngine.aiIndexDetail.tabs.settings",
-  {
-    defaultMessage: "Settings",
-  }
-);
+const settingsTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.settings', {
+  defaultMessage: 'Settings',
+});
 
-const discoverLinkLabel = i18n.translate(
-  "xpack.contextEngine.aiIndexDetail.listKi.discoverLink",
-  {
-    defaultMessage: "Open in Discover",
-  }
-);
+const discoverLinkLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.discoverLink', {
+  defaultMessage: 'Open in Discover',
+});
 
 export const AiIndexDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation<AiIndexCreatedLocationState | undefined>();
   const history = useHistory<AiIndexCreatedLocationState | undefined>();
   const { aiIndex, isLoading, error, refetch } = useAiIndex(id);
-  const { discoverHref, indexManagementHref } = useAiIndexDestLinks(
-    aiIndex?.dest
-  );
+  const { discoverHref, indexManagementHref } = useAiIndexDestLinks(aiIndex?.dest);
   const { createContextEngineUrl, navigateToContextEngine } = useNavigation();
   const isMemoryEnabled = useMemoryEnabled();
   const isSourcesTab =
-    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailSources, exact: true }) !==
-    null;
+    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailSources, exact: true }) !== null;
   const isKnowledgeIndicatorsTab =
     useRouteMatch({
       path: [
@@ -156,9 +123,8 @@ export const AiIndexDetailPage = () => {
       path: CONTEXT_ENGINE_PATHS.detailSettings,
       exact: true,
     }) !== null;
-  const isOverviewTab =
-    !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
-  const resolvedAiIndexId = aiIndex?.id ?? id ?? "";
+  const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
+  const resolvedAiIndexId = aiIndex?.id ?? id ?? '';
 
   const [showCreatedCallout, setShowCreatedCallout] = useState(
     () => location.state?.aiIndexCreated === true
@@ -194,13 +160,10 @@ export const AiIndexDetailPage = () => {
   });
 
   // `useListKi` keeps the previous AI index's response while this one loads.
-  const isKiSummaryPending =
-    isKiSummaryLoading || (isKiSummaryPreviousData && !kiSummaryError);
+  const isKiSummaryPending = isKiSummaryLoading || (isKiSummaryPreviousData && !kiSummaryError);
   const hasLoadedKiSummary = aiIndex !== undefined && !isKiSummaryPending;
-  const hasKnowledgeIndicators =
-    hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
-  const showKnowledgeIndicatorsTabInHeader =
-    isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
+  const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
+  const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
   // Only the Settings tab shows the spend panel, so no other tab keeps the spend query polling.
   const { spend } = useAiIndexSpend(aiIndex?.id, { enabled: isSettingsTab });
@@ -219,15 +182,11 @@ export const AiIndexDetailPage = () => {
     isActive: isOverviewTab,
     isWaitingForAgent:
       aiIndex !== undefined &&
-      (agentConnection.status === "not_connected" ||
-        agentConnection.status === "unknown"),
+      (agentConnection.status === 'not_connected' || agentConnection.status === 'unknown'),
     refetchAgentConnection: agentConnection.refetch,
     // Not after a failed count: each new try would show the error toast again.
     isWaitingForDocuments:
-      hasLoadedKiSummary &&
-      !kiSummaryError &&
-      aiIndex?.managed !== true &&
-      summary.total === 0,
+      hasLoadedKiSummary && !kiSummaryError && aiIndex?.managed !== true && summary.total === 0,
     refetchDocumentCount: refetchKiSummary,
   });
 
@@ -243,16 +202,12 @@ export const AiIndexDetailPage = () => {
     isLoading,
     hasKnowledgeIndicators,
     // A failed count does not mean the AI index is empty.
-    isKnowledgeIndicatorsLoading:
-      isKiSummaryPending || kiSummaryError !== undefined,
+    isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
   });
-  const pageTitle = aiIndex?.id ?? id ?? "";
+  const pageTitle = aiIndex?.id ?? id ?? '';
   const backHref = createContextEngineUrl(CONTEXT_ENGINE_PATHS.landing);
   const sources = useMemo(() => aiIndex?.sources ?? [], [aiIndex?.sources]);
-  const automations = useMemo(
-    () => aiIndex?.automations ?? [],
-    [aiIndex?.automations]
-  );
+  const automations = useMemo(() => aiIndex?.automations ?? [], [aiIndex?.automations]);
   const visibleAutomationsCount = useMemo(
     () => getVisibleAutomations(automations, isMemoryEnabled).length,
     [automations, isMemoryEnabled]
@@ -278,7 +233,7 @@ export const AiIndexDetailPage = () => {
     isEnabled: isSetupWizardEnabled,
   });
   // The setup wizard replaces the "AI index created" callout.
-  const isSetupWizardShown = setupWizard.status === "shown";
+  const isSetupWizardShown = setupWizard.status === 'shown';
   useEffect(() => {
     if (isSetupWizardShown) {
       setShowCreatedCallout(false);
@@ -288,11 +243,11 @@ export const AiIndexDetailPage = () => {
   const { kibanaUrl } = useKibanaUrl();
   const onboardingPrompt = useMemo(() => {
     if (!showNoDocsOverview && !showOnboardingPanel) {
-      return "";
+      return '';
     }
     return buildAiIndexOnboardingPrompt({
       aiIndexId: resolvedAiIndexId,
-      aiIndexDest: aiIndex?.dest.value ?? "",
+      aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
       isMemoryEnabled,
     });
@@ -314,8 +269,8 @@ export const AiIndexDetailPage = () => {
     return [
       {
         label: managedBadgeLabel,
-        color: "hollow",
-        "data-test-subj": "contextAiIndexDetailManagedBadge",
+        color: 'hollow',
+        'data-test-subj': 'contextAiIndexDetailManagedBadge',
       },
     ];
   }, [aiIndex?.managed]);
@@ -329,11 +284,11 @@ export const AiIndexDetailPage = () => {
       discoverHref === undefined
         ? undefined
         : {
-            id: "contextListKiDiscover",
+            id: 'contextListKiDiscover',
             label: discoverLinkLabel,
-            iconType: "discoverApp",
+            iconType: 'discoverApp',
             href: discoverHref,
-            testId: "contextListKiDiscoverLink",
+            testId: 'contextListKiDiscoverLink',
             ebt: { action: CONTEXT_ENGINE_UI_EBT.action.listKi.DISCOVER_LINK },
           };
 
@@ -352,48 +307,42 @@ export const AiIndexDetailPage = () => {
     }
 
     const overviewTab: AppHeaderTab = {
-      id: "overview",
+      id: 'overview',
       label: overviewTabLabel,
       isSelected: isOverviewTab,
-      onClick: () =>
-        navigateToContextEngine(getAiIndexDetailPath(resolvedAiIndexId)),
-      "data-test-subj": "contextAiIndexDetailTab-overview",
+      onClick: () => navigateToContextEngine(getAiIndexDetailPath(resolvedAiIndexId)),
+      'data-test-subj': 'contextAiIndexDetailTab-overview',
     };
 
     const tabs: AppHeaderTab[] = [
       overviewTab,
       {
-        id: "sources",
+        id: 'sources',
         label: sourcesTabLabel,
         isSelected: isSourcesTab,
-        onClick: () =>
-          navigateToContextEngine(getAiIndexSourcesPath(resolvedAiIndexId)),
+        onClick: () => navigateToContextEngine(getAiIndexSourcesPath(resolvedAiIndexId)),
         badge: sourcesTabBadge,
-        "data-test-subj": "contextAiIndexDetailTab-sources",
+        'data-test-subj': 'contextAiIndexDetailTab-sources',
       },
     ];
 
     if (showKnowledgeIndicatorsTabInHeader) {
       tabs.push({
-        id: "knowledge_indicators",
+        id: 'knowledge_indicators',
         label: knowledgeIndicatorsTabLabel,
         isSelected: isKnowledgeIndicatorsTab,
-        onClick: () =>
-          navigateToContextEngine(
-            getAiIndexKnowledgeDocumentsPath(resolvedAiIndexId)
-          ),
+        onClick: () => navigateToContextEngine(getAiIndexKnowledgeDocumentsPath(resolvedAiIndexId)),
         badge: hasKnowledgeIndicators ? summary.total : undefined,
-        "data-test-subj": "contextAiIndexDetailTab-knowledge_indicators",
+        'data-test-subj': 'contextAiIndexDetailTab-knowledge_indicators',
       });
     }
 
     tabs.push({
-      id: "settings",
+      id: 'settings',
       label: settingsTabLabel,
       isSelected: isSettingsTab,
-      onClick: () =>
-        navigateToContextEngine(getAiIndexSettingsPath(resolvedAiIndexId)),
-      "data-test-subj": "contextAiIndexDetailTab-settings",
+      onClick: () => navigateToContextEngine(getAiIndexSettingsPath(resolvedAiIndexId)),
+      'data-test-subj': 'contextAiIndexDetailTab-settings',
     });
 
     return tabs;
@@ -431,9 +380,7 @@ export const AiIndexDetailPage = () => {
     <ConnectAgentPanel
       prompt={onboardingPrompt}
       hasMemory={
-        agentConnection.status === "loading"
-          ? undefined
-          : agentConnection.status === "connected"
+        agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
       }
     />
   );
@@ -443,10 +390,7 @@ export const AiIndexDetailPage = () => {
     <>
       {createdCallout}
       {aiIndex && (
-        <FailedAutomationRunsCallout
-          aiIndexId={aiIndex.id}
-          workflowIds={visibleWorkflowIds}
-        />
+        <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
       {connectAgentPanel}
     </>
@@ -488,10 +432,7 @@ export const AiIndexDetailPage = () => {
         </>
       )}
       {aiIndex && !isManaged && (
-        <FailedAutomationRunsCallout
-          aiIndexId={aiIndex.id}
-          workflowIds={visibleWorkflowIds}
-        />
+        <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
       <AutomationsSection
         isLoading={isLoading}
@@ -500,9 +441,7 @@ export const AiIndexDetailPage = () => {
         onSaved={refetch}
         isUnlocked={showAutomationsPanel}
         headerAction={
-          hideEditControls ? undefined : (
-            <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
-          )
+          hideEditControls ? undefined : <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
         }
       />
       {aiIndex && !isManaged && (
@@ -515,21 +454,18 @@ export const AiIndexDetailPage = () => {
   );
 
   const overviewRouteContent = (() => {
-    if (setupWizard.status === "loading") {
+    if (setupWizard.status === 'loading') {
       // Wait for the wizard decision, so the normal Overview doesn't flash first. A closed wizard
       // is known from the URL id, so it skips this and shows the Overview skeleton right away.
       return (
-        <EuiFlexGroup
-          justifyContent="center"
-          data-test-subj="contextAiIndexOverviewLoading"
-        >
+        <EuiFlexGroup justifyContent="center" data-test-subj="contextAiIndexOverviewLoading">
           <EuiFlexItem grow={false}>
             <EuiLoadingSpinner size="xl" />
           </EuiFlexItem>
         </EuiFlexGroup>
       );
     }
-    if (aiIndex && setupWizard.status === "shown") {
+    if (aiIndex && setupWizard.status === 'shown') {
       return (
         <SetupWizard
           key={aiIndex.id}
@@ -573,9 +509,7 @@ export const AiIndexDetailPage = () => {
         ]}
         exact
       >
-        {aiIndex ? (
-          <ListKiPanel aiIndex={aiIndex} discoverHref={discoverHref} />
-        ) : null}
+        {aiIndex ? <ListKiPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>
         <SettingsTab
