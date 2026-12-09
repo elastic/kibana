@@ -80,6 +80,7 @@ enabled:
   - x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/rule_update/trial_license_complete_tier/configs/serverless.config.ts
   - x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/rule_update/basic_license_essentials_tier/configs/serverless.config.ts
   - x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/prebuilt_rules/common/configs/serverless_essentials_tier.config.ts
+  - x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/prebuilt_rules/common/configs/edge_cases/serverless_epr.config.ts
   - x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/prebuilt_rules/customization_disabled/configs/serverless_essentials_tier.config.ts
   - x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/prebuilt_rules/customization_enabled/customization/configs/serverless.config.ts
   - x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/detections_response/rules_management/prebuilt_rules/customization_enabled/upgrade_prebuilt_rules/configs/serverless.config.ts
