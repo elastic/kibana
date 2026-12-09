@@ -154,6 +154,13 @@ EVAL_FANOUT="${EVAL_FANOUT:-}"
 EVAL_PROJECT="${EVAL_PROJECT:-}"
 EVAL_FANOUT_CONCURRENCY="${EVAL_FANOUT_CONCURRENCY:-${EVAL_SUITE_FANOUT_CONCURRENCY:-4}}"
 
+# True when the run names no models and the suite's defaultModelGroups (the fallback) include eis/*.
+suite_defaults_need_eis() {
+  [[ -z "${EVAL_MODEL_GROUPS:-}" ]] &&
+    printf '%s' "${EVAL_SUITE_INFO:-}" |
+      jq -e '[.defaultModelGroups[]? | select(startswith("eis/"))] | length > 0' >/dev/null 2>&1
+}
+
 # Optional: extend eval connectors with EIS models (Elastic Inference Service).
 # This is intentionally done here (post-bootstrap) so Node scripts can import repo packages if needed.
 if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
@@ -161,10 +168,9 @@ if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
   if [[ "${EVAL_INCLUDE_EIS_MODELS:-}" =~ ^(1|true)$ ]]; then
     NEED_EIS_CONNECTORS="true"
   fi
-  # A suite pinning eis/* requiredModelGroups needs those connectors provisioned even when the
-  # request named none (the on-demand pipeline forwards only the operator's EVAL_MODEL_GROUPS).
-  if printf '%s' "${EVAL_SUITE_INFO:-}" \
-    | jq -e '[.requiredModelGroups[]? | select(startswith("eis/"))] | length > 0' >/dev/null 2>&1; then
+  # A run that names no models falls back to the suite's defaultModelGroups in get_fanout_matrix.js,
+  # so eis/* defaults need their connectors provisioned.
+  if suite_defaults_need_eis; then
     NEED_EIS_CONNECTORS="true"
   fi
   # Fanout child steps only need EIS connectors when running an EIS project.
@@ -658,6 +664,9 @@ if [[ "${FTR_EIS_CCM:-}" =~ ^(1|true)$ ]]; then
     NEED_EIS_RUNTIME="true"
   fi
   if [[ "${EVAL_MODEL_GROUPS:-}" == *"eis/"* ]]; then
+    NEED_EIS_RUNTIME="true"
+  fi
+  if suite_defaults_need_eis; then
     NEED_EIS_RUNTIME="true"
   fi
 

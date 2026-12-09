@@ -20,6 +20,9 @@
 //
 // Otherwise (PR, on-demand, grep, or no `specModelGroups` overrides): every requested connector runs
 // every spec, batched by `shards` when present, else the whole suite.
+//
+// An empty EVAL_MODEL_GROUPS (an on-demand run that named no models) falls back to the suite's
+// `defaultModelGroups`, the same models a label-only PR run gets from `eval_pipeline.ts`.
 
 const { parseMaybeBase64Json } = require('./ai_connectors');
 const {
@@ -37,39 +40,16 @@ const noConnectorMatchError = (groups, connectors) =>
       `Available models: ${describeAvailableModels(connectors).join(',')}`
   );
 
-const noRequiredConnectorError = (group, connectors, suiteId) =>
-  new Error(
-    `No connectors matched requiredModelGroups entry "${group}" of suite "${
-      suiteId || 'unknown'
-    }". ` + `Available models: ${describeAvailableModels(connectors).join(',')}`
-  );
-
-// `requiredModelGroups` fail per group: a required model with no connector would otherwise
-// silently drop out of the matrix. Operator-requested groups (EVAL_MODEL_GROUPS) keep the
-// list-level rule: partly matched requests run on the connectors that did match, and only a
-// request that matched nothing fails.
-const assertRequestedConnectors = (
-  connectors,
-  operatorModelGroups,
-  requiredModelGroups,
-  suiteId
-) => {
-  for (const group of requiredModelGroups) {
-    if (group === 'all') continue;
-    if (selectConnectorIds(connectors, [group]).length === 0) {
-      throw noRequiredConnectorError(group, connectors, suiteId);
-    }
-  }
+const assertRequestedConnectors = (connectors, requestedModelGroups) => {
+  const connectorIds = selectConnectorIds(connectors, requestedModelGroups);
   if (
-    operatorModelGroups.length > 0 &&
-    !operatorModelGroups.includes('all') &&
-    selectConnectorIds(connectors, operatorModelGroups).length === 0
+    requestedModelGroups.length > 0 &&
+    !requestedModelGroups.includes('all') &&
+    connectorIds.length === 0
   ) {
-    throw noConnectorMatchError(operatorModelGroups, connectors);
+    throw noConnectorMatchError(requestedModelGroups, connectors);
   }
-  return selectConnectorIds(connectors, [
-    ...new Set([...operatorModelGroups, ...requiredModelGroups]),
-  ]);
+  return connectorIds;
 };
 
 // `specModelGroups[].files` -> `models`, for entries that set a non-empty model list.
@@ -89,14 +69,12 @@ const modelsByFileFromSpecs = (specModelGroups) => {
 };
 
 // Resolve every batch file's model list once: its own `specModelGroups` entry, else `fallback`
-// (the suite weekly list, or the requested universe when the suite has none). The suite's required
-// groups join an override too, so a spec with its own list still runs on the tier models.
-const resolveBatchModels = (batches, overrides, fallback, requiredModelGroups) => {
+// (the suite weekly list, or the requested universe when the suite has none).
+const resolveBatchModels = (batches, overrides, fallback) => {
   const modelsByFile = new Map();
   for (const batch of batches) {
     for (const file of Array.isArray(batch.specFiles) ? batch.specFiles : []) {
-      const own = overrides.get(file);
-      modelsByFile.set(file, own ? [...new Set([...own, ...requiredModelGroups])] : fallback);
+      modelsByFile.set(file, overrides.get(file) ?? fallback);
     }
   }
   return modelsByFile;
@@ -147,16 +125,9 @@ function buildConnectorShardMatrix({
   connectors,
   shards,
   requestedModelGroups,
-  requiredModelGroups,
-  suiteId,
   concurrencyGroups,
 }) {
-  const connectorIds = assertRequestedConnectors(
-    connectors,
-    requestedModelGroups,
-    requiredModelGroups,
-    suiteId
-  );
+  const connectorIds = assertRequestedConnectors(connectors, requestedModelGroups);
   const effectiveShards = shards.length === 0 ? [{ id: '', specFiles: [] }] : shards;
   const rows = [];
   for (const shard of effectiveShards) {
@@ -175,8 +146,8 @@ function buildConnectorShardMatrix({
  *
  * @param {object} params
  * @param {object} params.connectors           parsed KIBANA_TESTING_INFERENCE_ENDPOINTS map
- * @param {object} params.suiteInfo            get_suite_info.js output (shards, specModelGroups, weeklyEisModelGroups, requiredModelGroups)
- * @param {string[]} params.requestedModelGroups  EVAL_MODEL_GROUPS (the provisioned universe)
+ * @param {object} params.suiteInfo            get_suite_info.js output (shards, specModelGroups, weeklyEisModelGroups, defaultModelGroups)
+ * @param {string[]} params.requestedModelGroups  EVAL_MODEL_GROUPS (the provisioned universe); empty falls back to defaultModelGroups
  * @param {boolean} params.perSpec            weekly run (`KBN_EVALS_WEEKLY`); apply `specModelGroups` overrides
  * @param {boolean} params.grepOverride       whether EVAL_GREP / EVAL_GREP_INVERT is set
  * @returns {Array<{connectorId: string, shardId: string, specFiles: string[], judge?: string, concurrencyGroup?: string}>}
@@ -184,18 +155,18 @@ function buildConnectorShardMatrix({
 function buildFanoutMatrix({
   connectors,
   suiteInfo,
-  requestedModelGroups,
+  requestedModelGroups: operatorModelGroups,
   perSpec: perSpecFlag,
   grepOverride,
 }) {
+  const suiteDefaultModelGroups = Array.isArray(suiteInfo.defaultModelGroups)
+    ? suiteInfo.defaultModelGroups
+    : [];
+  const requestedModelGroups =
+    operatorModelGroups.length > 0 ? operatorModelGroups : suiteDefaultModelGroups;
   const specModelGroups = Array.isArray(suiteInfo.specModelGroups) ? suiteInfo.specModelGroups : [];
   const suiteWeeklyModelGroups = Array.isArray(suiteInfo.weeklyEisModelGroups)
     ? suiteInfo.weeklyEisModelGroups
-    : [];
-  // `requiredModelGroups` is always unioned into the request; see `assertRequestedConnectors`
-  // for the required-group vs operator-request rule.
-  const requiredModelGroups = Array.isArray(suiteInfo.requiredModelGroups)
-    ? suiteInfo.requiredModelGroups
     : [];
   const configuredShards = Array.isArray(suiteInfo.shards) ? suiteInfo.shards : [];
 
@@ -208,18 +179,11 @@ function buildFanoutMatrix({
       connectors,
       shards,
       requestedModelGroups,
-      requiredModelGroups,
-      suiteId: suiteInfo.id,
       concurrencyGroups: suiteInfo.concurrencyGroups,
     });
   }
 
-  const connectorIds = assertRequestedConnectors(
-    connectors,
-    requestedModelGroups,
-    requiredModelGroups,
-    suiteInfo.id
-  );
+  const connectorIds = assertRequestedConnectors(connectors, requestedModelGroups);
   const batches =
     configuredShards.length > 0
       ? configuredShards
@@ -232,19 +196,10 @@ function buildFanoutMatrix({
           },
         ];
 
-  // Required groups join the fallback: their connectors are in `connectorIds`, so a spec without
-  // its own model list must still run on them.
-  const fallbackModelGroups = [
-    ...new Set([
-      ...(suiteWeeklyModelGroups.length > 0 ? suiteWeeklyModelGroups : requestedModelGroups),
-      ...requiredModelGroups,
-    ]),
-  ];
   const modelsByFile = resolveBatchModels(
     batches,
     overrides,
-    fallbackModelGroups,
-    requiredModelGroups
+    suiteWeeklyModelGroups.length > 0 ? suiteWeeklyModelGroups : requestedModelGroups
   );
   assertListedModelsHaveConnectors(connectors, [...new Set([...modelsByFile.values()].flat())]);
 

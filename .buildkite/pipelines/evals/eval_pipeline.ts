@@ -48,7 +48,6 @@ export interface EvalsSuiteMetadataEntry {
   scoutDomain?: string;
   weeklyEisModelGroups?: string[];
   defaultModelGroups?: string[] | null;
-  requiredModelGroups?: string[];
   defaultJudge?: string;
   shards?: EvalsSuiteShard[];
   stepTimeoutInMinutes?: number;
@@ -341,18 +340,13 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
   // Run eval suite(s) when their GH label(s) are present (see `evals.suites.json`).
   const evalSuites = readEvalsSuiteMetadata();
   const runAllEvals = parsedLabels.includes(EVALS_ALL_LABEL);
-  const isSelectedByOwnLabel = (suite: EvalsSuiteMetadataEntry): boolean => {
-    const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
-    return labels.some((label) => parsedLabels.includes(label));
-  };
-  // A suite that only pins `requiredModelGroups` runs expensive tier models, so `evals:all` never
-  // expands to it, with or without a `models:*` label: its own ciLabel must select it.
-  const isRequiredOnly = (suite: EvalsSuiteMetadataEntry): boolean =>
-    !!suite.requiredModelGroups?.length && !suite.defaultModelGroups?.length;
   const selectedEvalSuites = (
     runAllEvals
-      ? evalSuites.filter((suite) => !isRequiredOnly(suite) || isSelectedByOwnLabel(suite))
-      : evalSuites.filter(isSelectedByOwnLabel)
+      ? evalSuites
+      : evalSuites.filter((suite) => {
+          const labels = suite.ciLabels?.length ? suite.ciLabels : [`evals:${suite.id}`];
+          return labels.some((label) => parsedLabels.includes(label));
+        })
   ).filter((suite) => !isSuiteSkipped(parsedLabels, suite));
   // Model filtering (models:* labels): none => skip (explicit selection required);
   // `models:<group>` => run those groups; aliases (e.g. `models:weekly-eis-models`) expand.
@@ -385,17 +379,12 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
       : [];
     const defaultModels = suite.defaultModelGroups ?? [];
     const resolved = [...new Set([...explicitModelGroups, ...weeklyModels])];
-    const requiredModels = suite.requiredModelGroups ?? [];
     if (resolved.length === 0) {
-      return [...new Set([...defaultModels, ...requiredModels])];
+      return defaultModels;
     }
     // A gated suite's verdict comes from its default model, so `models:*` labels add to it rather
     // than replace it; otherwise a model label would bypass the regression gate.
-    // `requiredModelGroups` is always unioned in: the worker suite must run the AZ tier models it
-    // uses even when the requester asked for one specific model.
-    return [
-      ...new Set([...(suite.regressionGate ? defaultModels : []), ...resolved, ...requiredModels]),
-    ];
+    return suite.regressionGate ? [...new Set([...defaultModels, ...resolved])] : resolved;
   };
 
   const resolveJudge = (suite: EvalsSuiteMetadataEntry): EvalJudge => {
@@ -417,15 +406,10 @@ function resolveEvalSelection(githubPrLabels: string): EvalSelection | null {
     return null;
   }
 
-  // Without models:* labels, skip (running all models is expensive) — except suites that pin a
-  // cheap `defaultModelGroups`. A suite with only `requiredModelGroups` pins expensive tier models,
-  // so it runs unlabelled only when its own ciLabel selected it, never through a bare `evals:all`.
+  // Without models:* labels, skip (running all models is expensive) — except suites with
+  // `defaultModelGroups`, which use their pinned defaults.
   const suitesWithDefaults = selectedEvalSuites.filter(
-    (suite) =>
-      (suite.defaultModelGroups && suite.defaultModelGroups.length > 0) ||
-      (suite.requiredModelGroups &&
-        suite.requiredModelGroups.length > 0 &&
-        isSelectedByOwnLabel(suite))
+    (suite) => suite.defaultModelGroups && suite.defaultModelGroups.length > 0
   );
   if (!hasGlobalModelSelection && suitesWithDefaults.length === 0) {
     return null;

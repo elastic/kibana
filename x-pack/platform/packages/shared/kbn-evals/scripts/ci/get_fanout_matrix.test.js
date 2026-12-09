@@ -103,49 +103,6 @@ describe('buildFanoutMatrix - weekly per-spec filter loop', () => {
     ]);
   });
 
-  it('runs a spec with no specModelGroups[] entry on a required-only connector', () => {
-    const rows = buildFanoutMatrix({
-      connectors: CONNECTORS,
-      suiteInfo: {
-        shards: [{ id: 's2', specFiles: [OTHER] }],
-        specModelGroups: [{ files: [DISCOVERY], models: ['eis/a'] }],
-        weeklyEisModelGroups: ['eis/a'],
-        requiredModelGroups: ['eis/c'],
-      },
-      requestedModelGroups: ['eis/a'],
-      perSpec: true,
-      grepOverride: false,
-    });
-
-    expect(rows).toEqual([
-      { connectorId: 'eis-a', shardId: 's2', specFiles: [OTHER] },
-      { connectorId: 'eis-c', shardId: 's2', specFiles: [OTHER] },
-    ]);
-  });
-
-  it('runs a spec with its own model list on the required connectors too, without duplicates', () => {
-    const rows = buildFanoutMatrix({
-      connectors: CONNECTORS,
-      suiteInfo: {
-        shards: [{ id: 's1', specFiles: [DISCOVERY, OTHER] }],
-        specModelGroups: [
-          { files: [DISCOVERY], models: ['eis/a'] },
-          { files: [OTHER], models: ['eis/a', 'eis/c'] },
-        ],
-        weeklyEisModelGroups: ['eis/a'],
-        requiredModelGroups: ['eis/c'],
-      },
-      requestedModelGroups: ['eis/a'],
-      perSpec: true,
-      grepOverride: false,
-    });
-
-    expect(rows).toEqual([
-      { connectorId: 'eis-a', shardId: 's1', specFiles: [DISCOVERY, OTHER] },
-      { connectorId: 'eis-c', shardId: 's1', specFiles: [DISCOVERY, OTHER] },
-    ]);
-  });
-
   it('keeps shards as batching boundaries', () => {
     const rows = buildFanoutMatrix({
       connectors: CONNECTORS,
@@ -230,82 +187,6 @@ describe('buildFanoutMatrix - fail-fast', () => {
     ).toThrow(/does-not-exist/);
   });
 
-  it('throws when a required group unions in a model with no connector, even though another requested model matched', () => {
-    expect(() =>
-      buildFanoutMatrix({
-        connectors: CONNECTORS,
-        suiteInfo: {
-          requiredModelGroups: ['eis/not-provisioned'],
-        },
-        requestedModelGroups: ['eis/a'],
-        perSpec: false,
-        grepOverride: false,
-      })
-    ).toThrow(/not-provisioned/);
-  });
-
-  it('names requiredModelGroups and the suite when a required group has no connector', () => {
-    const build = () =>
-      buildFanoutMatrix({
-        connectors: CONNECTORS,
-        suiteInfo: { id: 'tier-suite', requiredModelGroups: ['eis/not-provisioned'] },
-        requestedModelGroups: ['eis/a'],
-        perSpec: false,
-        grepOverride: false,
-      });
-
-    expect(build).toThrow(/requiredModelGroups entry "eis\/not-provisioned" of suite "tier-suite"/);
-    expect(build).not.toThrow(/EVAL_MODEL_GROUPS/);
-  });
-
-  it('throws naming the operator groups when they match no connector, even though a required group matches', () => {
-    const build = () =>
-      buildFanoutMatrix({
-        connectors: CONNECTORS,
-        suiteInfo: { requiredModelGroups: ['eis/a'] },
-        requestedModelGroups: ['eis/typo-one', 'eis/typo-two'],
-        perSpec: false,
-        grepOverride: false,
-      });
-
-    expect(build).toThrow(/EVAL_MODEL_GROUPS="eis\/typo-one,eis\/typo-two"/);
-  });
-
-  it('runs the matched connectors when only part of an operator-requested list is provisioned', () => {
-    const rows = buildFanoutMatrix({
-      connectors: CONNECTORS,
-      suiteInfo: {},
-      requestedModelGroups: ['eis/a', 'eis/not-provisioned'],
-      perSpec: false,
-      grepOverride: false,
-    });
-
-    expect(rows).toEqual([{ connectorId: 'eis-a', shardId: '', specFiles: [] }]);
-  });
-
-  it('runs the matched connectors for a partly provisioned operator list in a weekly per-spec run', () => {
-    const rows = run({
-      requestedModelGroups: ['eis/a', 'eis/not-provisioned'],
-      suiteInfo: {
-        ...SHARDED_SUITE,
-        weeklyEisModelGroups: ['eis/a'],
-        specModelGroups: [{ files: [DISCOVERY, QUERY_GEN], models: ['eis/a'] }],
-      },
-    });
-
-    expect(rows).toEqual([
-      { connectorId: 'eis-a', shardId: 's1', specFiles: [DISCOVERY, QUERY_GEN] },
-    ]);
-  });
-
-  it('throws for a missing required group in a weekly per-spec run', () => {
-    expect(() =>
-      run({
-        suiteInfo: { ...SHARDED_SUITE, requiredModelGroups: ['eis/not-provisioned'] },
-      })
-    ).toThrow(/not-provisioned/);
-  });
-
   it('throws when per-spec resolution leaves no step for the requested models', () => {
     expect(() =>
       run({
@@ -333,31 +214,10 @@ describe('buildFanoutMatrix - override / no-config parity', () => {
     ]);
   });
 
-  it('unions requiredModelGroups into the request so tier coverage survives a one-model ask', () => {
-    // On-demand runs pass EVAL_MODEL_GROUPS straight here (no eval_pipeline.ts label resolution),
-    // so this is the only place the "always include the AZ tier models" guarantee holds for them.
+  it('falls back to the suite defaultModelGroups when EVAL_MODEL_GROUPS is empty', () => {
     const rows = buildFanoutMatrix({
       connectors: CONNECTORS,
-      suiteInfo: {
-        shards: [{ id: 's1', specFiles: [DISCOVERY] }],
-        requiredModelGroups: ['eis/a', 'eis/c'],
-      },
-      requestedModelGroups: ['eis/b'],
-      perSpec: false,
-      grepOverride: false,
-    });
-
-    expect(rows).toEqual([
-      { connectorId: 'eis-a', shardId: 's1', specFiles: [DISCOVERY] },
-      { connectorId: 'eis-b', shardId: 's1', specFiles: [DISCOVERY] },
-      { connectorId: 'eis-c', shardId: 's1', specFiles: [DISCOVERY] },
-    ]);
-  });
-
-  it('runs the required tier models alone when EVAL_MODEL_GROUPS is empty', () => {
-    const rows = buildFanoutMatrix({
-      connectors: CONNECTORS,
-      suiteInfo: { requiredModelGroups: ['eis/a', 'eis/c'] },
+      suiteInfo: { defaultModelGroups: ['eis/a', 'eis/c'] },
       requestedModelGroups: [],
       perSpec: false,
       grepOverride: false,
@@ -367,6 +227,42 @@ describe('buildFanoutMatrix - override / no-config parity', () => {
       { connectorId: 'eis-a', shardId: '', specFiles: [] },
       { connectorId: 'eis-c', shardId: '', specFiles: [] },
     ]);
+  });
+
+  it('keeps an explicit EVAL_MODEL_GROUPS as the request, without widening it to the defaults', () => {
+    const rows = buildFanoutMatrix({
+      connectors: CONNECTORS,
+      suiteInfo: { defaultModelGroups: ['eis/a', 'eis/c'] },
+      requestedModelGroups: ['eis/b'],
+      perSpec: false,
+      grepOverride: false,
+    });
+
+    expect(rows).toEqual([{ connectorId: 'eis-b', shardId: '', specFiles: [] }]);
+  });
+
+  it('runs every connector when EVAL_MODEL_GROUPS is empty and the suite has no defaults', () => {
+    const rows = buildFanoutMatrix({
+      connectors: CONNECTORS,
+      suiteInfo: {},
+      requestedModelGroups: [],
+      perSpec: false,
+      grepOverride: false,
+    });
+
+    expect(rows.map(({ connectorId }) => connectorId)).toEqual(['eis-a', 'eis-b', 'eis-c']);
+  });
+
+  it('throws naming the defaults when none of them has a connector', () => {
+    expect(() =>
+      buildFanoutMatrix({
+        connectors: CONNECTORS,
+        suiteInfo: { defaultModelGroups: ['eis/not-provisioned'] },
+        requestedModelGroups: [],
+        perSpec: false,
+        grepOverride: false,
+      })
+    ).toThrow(/EVAL_MODEL_GROUPS="eis\/not-provisioned"/);
   });
 
   it('uses the plain connector x shard fanout for a sharded suite with no model overrides', () => {
