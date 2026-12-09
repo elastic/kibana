@@ -23,6 +23,7 @@ import {
   type FreezeReportsRow,
 } from '../../../common/mobile/freezes';
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
+import { OTHER_RELEASE_KEY } from '../../../common/mobile/releases';
 import { MAX_SERIES_ROWS, toEsqlDuration } from '../../../common/mobile/series';
 import {
   MOBILE_SESSIONS_INDEX_PATTERN,
@@ -187,6 +188,65 @@ export const mobileCrashRateSeriesQuery = (interval: HistogramInterval): Compose
       BY ${bucket} = TBUCKET(${toEsqlDuration(interval)})`
     .pipe`SORT ${bucket} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
 };
+
+const NON_EMPTY_RELEASE = 'WHERE app.version IS NOT NULL AND app.version != ""';
+
+/** Rows the release markers read: one per release the application ever had. */
+const MAX_RELEASE_FIRST_SEEN_ROWS = 10000;
+
+const releaseIn = (releases: readonly string[]) =>
+  Builder.expression.func.binary('in', [
+    esql.exp`app.version`,
+    Builder.expression.list.tuple({
+      values: releases.map((release) => Builder.expression.literal.string(release)),
+    }),
+  ]);
+
+const releaseStats = (reports: FreezeReports): string =>
+  `STATS ${[...mobileSummaryKpiStats(), ...mobileSummaryFreezeStats(reports)].join(', ')}`;
+
+/** The KPIs and freeze sessions of each release, most sessions first, up to `limit`. */
+export const mobileReleaseStatsQuery = (limit: number, reports: FreezeReports): ComposerQuery =>
+  sessionSummaries()
+    .pipe(NON_EMPTY_RELEASE)
+    .pipe(`${releaseStats(reports)} BY ${col('release')} = app.version`)
+    .pipe(`SORT ${col('sessions')} DESC, ${col('release')} DESC`)
+    .pipe(`LIMIT ${limit}`);
+
+/** The KPIs and freeze sessions of every release but `releases` together: the "Other" group. */
+export const mobileOtherReleaseStatsQuery = (
+  releases: readonly string[],
+  reports: FreezeReports
+): ComposerQuery =>
+  sessionSummaries()
+    .pipe(NON_EMPTY_RELEASE)
+    .pipe`WHERE NOT (${releaseIn(releases)})`.pipe(releaseStats(reports));
+
+/** Sessions, exceptions and crashed sessions per bucket and release group, at each session's start. */
+export const mobileReleaseSeriesQuery = (
+  releases: readonly string[],
+  interval: HistogramInterval
+): ComposerQuery =>
+  sessionSummaries()
+    .pipe(NON_EMPTY_RELEASE)
+    .pipe('EVAL @timestamp = start_time')
+    .pipe`EVAL ${resultColumn('releaseGroup')} = CASE(${releaseIn(releases)}, app.version, ${OTHER_RELEASE_KEY})`
+    .pipe`STATS ${resultColumn('sessions')} = COUNT(*),
+        ${resultColumn('exceptions')} = SUM(exception_count),
+        ${resultColumn('crashedSessions')} = COUNT(*) WHERE native_crash_count > 0
+      BY ${resultColumn('bucket')} = TBUCKET(${toEsqlDuration(interval)}), ${resultColumn('releaseGroup')}`
+    .pipe`SORT ${resultColumn('bucket')} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
+
+/** The start of each release's first session, and of the application's first, across its summaries. */
+export const mobileReleaseFirstSeenQuery = (): ComposerQuery =>
+  sessionSummaries()
+    .pipe(`INLINE STATS ${col('appFirstSeen')} = MIN(start_time)`)
+    .pipe(NON_EMPTY_RELEASE)
+    .pipe(
+      `STATS ${col('firstSeen')} = MIN(start_time), ${col('appFirstSeen')} = MIN(${col('appFirstSeen')}) BY ${col('release')} = app.version`
+    )
+    .pipe(`SORT ${col('firstSeen')} ASC`)
+    .pipe(`LIMIT ${MAX_RELEASE_FIRST_SEEN_ROWS}`);
 
 /** Per kind of freeze: the platform whose SDK reports it, and the columns of their sessions. */
 const FREEZE_STATS = {

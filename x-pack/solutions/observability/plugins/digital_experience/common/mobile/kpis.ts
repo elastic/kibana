@@ -43,13 +43,6 @@ export const kpiStats = (): ESQLSingleAstItem[] => [
   crashedUsersStat(),
 ];
 
-/** The sessions, exceptions and crashed sessions of `kpiStats`, for bucketed rate charts. */
-export const releaseSeriesStats = (): ESQLSingleAstItem[] => [
-  sessionsStat(),
-  exceptionsStat(),
-  crashedSessionsStat(),
-];
-
 /** The KPI row of the mobile session summaries. A column every row has null for is dropped, so any can be missing. */
 export interface KpiRow extends AppStartStats {
   [RESULT_COLUMNS.docs]: number;

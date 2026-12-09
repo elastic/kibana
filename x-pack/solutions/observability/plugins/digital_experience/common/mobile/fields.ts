@@ -130,6 +130,7 @@ export const RESULT_COLUMNS = {
   numericRelease: 'numeric_release',
   newestRelease: 'newest_release',
   firstSeen: 'first_seen',
+  appFirstSeen: 'app_first_seen',
   lastFirstSeen: 'last_first_seen',
   releaseGroup: 'release_group',
   bucket: 'bucket',

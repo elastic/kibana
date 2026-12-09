@@ -11,7 +11,11 @@ import {
   MOBILE_CRASH_GROUPS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_PATTERN,
 } from '../../../../common/sessions';
-import type { MobileCrashRateResponse, MobileKpisResponse } from '../../../../common/types/mobile';
+import type {
+  MobileCrashRateResponse,
+  MobileKpisResponse,
+  MobileReleasesResponse,
+} from '../../../../common/types/mobile';
 import {
   deleteMobileSummariesFixture,
   indexMobileSummariesFixture,
@@ -23,7 +27,7 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
-const { COMMON_HEADERS, mobileCrashRatePath, mobileKpisPath } = testData;
+const { COMMON_HEADERS, mobileCrashRatePath, mobileKpisPath, mobileReleasesPath } = testData;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SUMMARIZE_TEST_TIMEOUT_MS = 240_000;
@@ -74,6 +78,19 @@ apiTest.describe(
       });
       expect(response).toHaveStatusCode(200);
       return response.body as MobileCrashRateResponse;
+    };
+
+    const getReleases = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileReleasesPath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileReleasesResponse;
     };
 
     apiTest(
@@ -174,6 +191,43 @@ apiTest.describe(
     );
 
     apiTest(
+      'answers the sessions of each release of the last 24 hours from the summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { releases, series, markers } = await getReleases(
+          apiClient,
+          cookieHeader,
+          rangeQuery(1)
+        );
+
+        expect(
+          releases.map(({ release, sessions }) => ({ key: release, count: sessions }))
+        ).toStrictEqual(SUMMARIES_EXPECTED.releases);
+        expect(releases.every(({ isOther }) => !isOther)).toBe(true);
+        series.forEach(({ release, points }) => {
+          const expected = SUMMARIES_EXPECTED.releases.find(({ key }) => key === release);
+          expect(points.reduce((total, { sessions }) => total + sessions, 0)).toBe(expected?.count);
+        });
+        // Both releases first showed up within a day of the first summary
+        expect(markers).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'answers the releases of the last 20 days, whose previous period is out of the summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { releases } = await getReleases(apiClient, cookieHeader, rangeQuery(20));
+
+        expect(
+          releases.map(({ release, sessions }) => ({ key: release, count: sessions }))
+        ).toStrictEqual(SUMMARIES_EXPECTED.releases);
+      }
+    );
+
+    apiTest(
       'answers no crash rate points with status 200 when the summaries are not set up',
       async ({ apiClient, esClient, kbnClient, samlAuth }) => {
         await deleteMobileSummariesFixture(esClient, kbnClient);
@@ -182,6 +236,24 @@ apiTest.describe(
         const { points } = await getCrashRate(apiClient, cookieHeader, rangeQuery(1));
 
         expect(points).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'answers no releases with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const { releases, series, markers } = await getReleases(
+          apiClient,
+          cookieHeader,
+          rangeQuery(1)
+        );
+
+        expect(releases).toStrictEqual([]);
+        expect(series).toStrictEqual([]);
+        expect(markers).toStrictEqual([]);
       }
     );
 
