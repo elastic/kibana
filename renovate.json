@@ -140,8 +140,7 @@
         "@huggingface/hub",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:appex-ai-infra"],
       "matchBaseBranches": ["main"],
