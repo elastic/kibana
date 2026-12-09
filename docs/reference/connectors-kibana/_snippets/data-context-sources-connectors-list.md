@@ -81,6 +81,7 @@
 **Identity management**
 
 - [1Password](/reference/connectors-kibana/one-password-action-type.md): Manage users in 1Password Enterprise Password Manager — list, get, suspend, and reactivate users.
+- [Active Directory](/reference/connectors-kibana/active-directory-action-type.md): Search directory entries, disable and enable accounts, reset passwords, and manage group membership in Active Directory.
 - [Cisco Duo](/reference/connectors-kibana/cisco-duo-action-type.md): Manage users, groups, phones, and bypass codes, and investigate authentication, administrator, and telephony logs via the Duo Admin and Auth APIs.
 - [Microsoft Entra ID](/reference/connectors-kibana/microsoft-entra-id-action-type.md): Look up users, groups, sign-in methods and Identity Protection risk in Microsoft Entra ID.
 - [Okta](/reference/connectors-kibana/okta-action-type.md): Contain compromised identities — suspend users, revoke sessions, reset MFA, manage group membership, and query System Log events.
