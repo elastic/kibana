@@ -130,8 +130,7 @@
         "table",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:search-ml-ux"],
       "matchBaseBranches": ["main"],
@@ -1911,8 +1910,6 @@
     {
       "groupName": "ftr",
       "matchDepNames": [
-        "chromedriver",
-        "@types/chromedriver",
         "@types/selenium-webdriver",
         "geckodriver",
         "selenium-webdriver"
@@ -2571,8 +2568,26 @@
       "enabled": true
     },
     {
+      "groupName": "ldapts",
+      "matchDepNames": ["ldapts"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "mssql",
       "matchDepNames": ["mssql", "@types/mssql"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "oracledb",
+      "matchDepNames": ["oracledb", "@types/oracledb"],
       "reviewers": ["team:response-ops"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:ResponseOps"],

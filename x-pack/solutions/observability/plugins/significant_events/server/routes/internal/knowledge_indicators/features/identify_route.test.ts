@@ -18,6 +18,7 @@ import {
   MAX_INFERENCE_DOCUMENT_FIELDS,
   MAX_INFERENCE_FIELD_NAME_LENGTH,
 } from '../../../../lib/significant_events/features';
+import { SourceWriteConflictError } from '../../../../lib/errors/source_write_conflict_error';
 import { assertSignificantEventsAccess } from '../../../utils/assert_significant_events_access';
 import { internalIdentifyKIFeaturesRoutes } from './identify_route';
 
@@ -672,6 +673,22 @@ describe('computed feature identification route', () => {
         signal: expect.any(AbortSignal),
       })
     );
+  });
+
+  it('logs a refused source write as a warning and answers 409', async () => {
+    const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    mockIdentifyComputedFeatures.mockRejectedValueOnce(
+      new SourceWriteConflictError('lease_held', 'Source knowledge is being updated')
+    );
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+
+    expect(routeLogger.warn).toHaveBeenCalledWith(
+      'Computed feature identification failed for source [logs.test]: Source knowledge is being updated'
+    );
+    expect(routeLogger.error).not.toHaveBeenCalled();
   });
 });
 

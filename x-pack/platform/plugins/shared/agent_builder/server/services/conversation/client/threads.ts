@@ -5,36 +5,96 @@
  * 2.0.
  */
 
-import { v4 as uuidv4 } from 'uuid';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type {
   CompactionSummary,
   Conversation,
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
+  CurrentUser,
   EventActor,
-  ExecutionTerminatedEvent,
+  Thread,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
   ThreadStartedEvent,
 } from '@kbn/agent-builder-common';
 import {
+  ConversationParentRelation,
   TimelineEventType,
+  canStartThreadAt,
   createBadRequestError,
-  isExecutionTerminalEvent,
-  isMessageEvent,
-  isSteerMessageEvent,
+  isExecutionTerminatedEvent,
   isThreadStartedEvent,
-  isTimelineEvent,
-  parseExecutionId,
-  pendingPromptRequest,
-  threadCutAt,
+  isUserMessageEvent,
 } from '@kbn/agent-builder-common';
-import {
-  coveredRoundIds,
-  legacyEligibleRoundIds,
-} from '../../execution/run_agent/utils/compaction_coverage';
 import { eventsToRounds } from './events_to_rounds';
+import type { ConversationProperties } from './storage';
+import { isReadBy } from './read_by';
+
+/** When and by whom a thread event was written. */
+export interface ThreadEventEnvelope {
+  created_at: string;
+  actor: EventActor;
+}
+
+/** The event that starts a thread's own history, after the events copied from its parent. */
+export const threadStartedEvent = (
+  threadId: string,
+  envelope: ThreadEventEnvelope
+): ThreadStartedEvent => ({
+  id: `thread_started::${threadId}`,
+  type: TimelineEventType.threadStarted,
+  data: {},
+  ...envelope,
+});
+
+/** The event that records a thread on its parent, one per thread. */
+export const threadCreatedEvent = (
+  data: ThreadCreatedEventData,
+  envelope: ThreadEventEnvelope
+): ThreadCreatedEvent => ({
+  id: `thread_created::${data.conversation_id}`,
+  type: TimelineEventType.threadCreated,
+  data,
+  ...envelope,
+});
+
+/** Threads store no access control of their own: their parent's decides. */
+export const threadAccessControlError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} is a thread: its access control follows its parent`
+  );
+
+/** Threads store no template or metadata of their own: their parent's apply. */
+export const threadMetadataError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
+  );
+
+/** Threads are one level deep: a thread cannot have threads. */
+export const nestedThreadError = (conversationId: string) =>
+  createBadRequestError(`Conversation ${conversationId} is a thread and cannot have threads`);
+
+/** The most threads a parent lists, and so the most it can have. */
+export const THREADS_PER_PARENT_MAX = 100;
+
+/** How many of its threads a conversation list row carries: the newest ones, newest first. */
+export const THREADS_PER_LIST_ROW_MAX = 5;
+
+/** Matches the threads of parent conversations the caller has already checked access to. */
+export const buildThreadsOfParentConversationsFilter = (
+  parentConversationIds: string[]
+): QueryDslQueryContainer[] => [
+  { terms: { 'parent_conversation.id': parentConversationIds } },
+  { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+];
+
+/** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
+export const threadLimitError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} already has ${THREADS_PER_PARENT_MAX} threads`
+  );
 
 export interface ThreadCopy {
   events: ConversationEvent[];
@@ -44,107 +104,39 @@ export interface ThreadCopy {
   cutEventId?: string;
 }
 
-const roundIdOf = (executionId: string): string =>
-  parseExecutionId(executionId)?.roundId ?? executionId;
-
-const defaultCutIndex = (events: ConversationEvent[]): number => {
-  // Messages a run started from. An attachment event also points at its message, but starts nothing.
-  const runTriggerIds = new Set(
-    events.flatMap((event) =>
-      event.execution_id && event.trigger_event_id ? [event.trigger_event_id] : []
-    )
-  );
-
-  for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index];
-
-    if (isExecutionTerminalEvent(event)) {
-      return index + 1;
-    }
-
-    // No run owns it, started from it or received it as a steer.
-    const isMessageOutsideRuns =
-      !event.execution_id &&
-      !runTriggerIds.has(event.id) &&
-      isMessageEvent(event) &&
-      !isSteerMessageEvent(event);
-
-    if (isMessageOutsideRuns) {
-      // Its attachment events are stored right after it, pointing back to it.
-      let end = index + 1;
-      while (events[end]?.trigger_event_id === event.id) {
-        end++;
-      }
-
-      return end;
-    }
-  }
-
-  return 0;
-};
-
-const pausedRoundStart = (events: ConversationEvent[], pause: ExecutionTerminatedEvent): number => {
-  const roundId = roundIdOf(pause.execution_id ?? pause.id);
-
-  return events.findIndex(
-    (event) =>
-      event.id === pause.trigger_event_id ||
-      (event.execution_id !== undefined && roundIdOf(event.execution_id) === roundId)
-  );
-};
-
 /**
- * The number of parent events a thread copies. Without an id: everything up to the last terminal
- * event or trailing message outside runs, leaving out a round paused on a prompt. With an id: see
- * `threadCutAt`; an id a thread cannot start at is a bad request.
+ * The number of parent events a thread copies: everything up to and including the event it
+ * starts at, or the last event a thread can start at when none is given.
  */
 export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: string): number => {
   if (cutEventId === undefined) {
-    const cut = defaultCutIndex(events);
-    const pause = pendingPromptRequest(events.slice(0, cut));
-
-    return pause ? pausedRoundStart(events, pause) : cut;
+    return events.findLastIndex(canStartThreadAt) + 1;
   }
 
-  const cut = threadCutAt(events, cutEventId);
+  const index = events.findIndex(({ id }) => id === cutEventId);
 
-  if (cut === undefined) {
+  if (index === -1 || !canStartThreadAt(events[index])) {
     throw createBadRequestError(`Starting a thread at event ${cutEventId} is not supported`);
   }
 
-  return cut;
+  return index + 1;
 };
 
-const summaryFitsCopy = ({
-  summary,
-  parent,
-  copiedEventIds,
-  copiedRoundIds,
-}: {
-  summary: CompactionSummary;
-  parent: Conversation;
-  copiedEventIds: ReadonlySet<string>;
-  copiedRoundIds: ReadonlySet<string>;
-}): boolean => {
-  const covered = coveredRoundIds({
-    summary,
-    rounds: parent.rounds,
-    legacyEligibleIds: legacyEligibleRoundIds((parent.events ?? []).filter(isTimelineEvent)),
-  });
-
-  if (![...covered].every((roundId) => copiedRoundIds.has(roundId))) {
-    return false;
-  }
-
+/** Whether the summary covers only copied history: its cursor is in the copy. A legacy summary without one is dropped. */
+const summaryFitsCopy = (
+  summary: CompactionSummary,
+  events: ConversationEvent[],
+  rounds: ConversationRound[]
+): boolean => {
   const cursor = summary.summarized_up_to;
 
   if (!cursor) {
-    return true;
+    return false;
   }
 
   return 'event_id' in cursor
-    ? copiedEventIds.has(cursor.event_id)
-    : copiedRoundIds.has(cursor.round_id);
+    ? events.some(({ id }) => id === cursor.event_id)
+    : rounds.some(({ id }) => id === cursor.round_id);
 };
 
 /** The part of the parent a thread starts with: its events up to the cut, their rounds and, when it fits, its compaction summary. */
@@ -154,17 +146,9 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
 
   // Built from the copied events, so a round never carries steps past the cut.
   const rounds = eventsToRounds(events);
-  const copiedRoundIds = new Set(rounds.map(({ id }) => id));
 
   const summary = parent.state?.compaction_summary;
-  const keepSummary =
-    summary !== undefined &&
-    summaryFitsCopy({
-      summary,
-      parent,
-      copiedEventIds: new Set(events.map(({ id }) => id)),
-      copiedRoundIds,
-    });
+  const keepSummary = summary !== undefined && summaryFitsCopy(summary, events, rounds);
 
   return {
     events,
@@ -174,6 +158,10 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
   };
 };
 
+/** A thread's own events, from `thread_started` on, without those copied from its parent. */
+const ownThreadEvents = (events: ConversationEvent[]): ConversationEvent[] =>
+  events.slice(Math.max(events.findIndex(isThreadStartedEvent), 0));
+
 /**
  * A thread as its readers see it: its own history from `thread_started` on, without the events
  * copied from the parent, their rounds or the compaction summary of them.
@@ -182,13 +170,12 @@ export const threadWithoutParentHistory = (
   thread: ConversationWithPermissions
 ): ConversationWithPermissions => {
   const events = thread.events ?? [];
-  const start = events.findIndex(isThreadStartedEvent);
+  const ownEvents = ownThreadEvents(events);
 
-  if (start <= 0) {
+  if (ownEvents.length === events.length) {
     return thread;
   }
 
-  const ownEvents = events.slice(start);
   const ownRoundIds = new Set(eventsToRounds(ownEvents).map(({ id }) => id));
   const { compaction_summary: _compactionSummary, ...state } = thread.state ?? {};
 
@@ -200,33 +187,73 @@ export const threadWithoutParentHistory = (
   };
 };
 
-/** When and by whom a thread event was written. */
-export interface ThreadEventEnvelope {
-  created_at: string;
-  actor: EventActor;
-}
+/** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
+export const THREAD_SOURCE_FIELDS = [
+  'title',
+  'created_at',
+  'updated_at',
+  'status',
+  'read_by',
+  'user_id',
+  'user_name',
+  'user_type',
+];
 
-/** The event that starts a thread's own history, after the events copied from its parent. */
-export const threadStartedEvent = (envelope: ThreadEventEnvelope): ThreadStartedEvent => ({
-  id: uuidv4(),
-  type: TimelineEventType.threadStarted,
-  data: {},
-  ...envelope,
+export const THREAD_SUMMARY_SOURCE_FIELDS = [
+  ...THREAD_SOURCE_FIELDS,
+  'events.id',
+  'events.type',
+  'events.created_at',
+  'events.actor',
+  'events.data.message',
+  'events.data.outcome.type',
+];
+
+const isMessage = (event: ConversationEvent): boolean =>
+  isUserMessageEvent(event) ||
+  (isExecutionTerminatedEvent(event) && event.data.outcome.type === 'responded');
+
+/** The number of distinct users who wrote a message among the given events. */
+const countParticipants = (events: ConversationEvent[]): number =>
+  new Set(
+    events.filter(({ type }) => type === TimelineEventType.userMessage).map(({ actor }) => actor.id)
+  ).size;
+
+export const toThread = ({
+  id,
+  source,
+  user,
+}: {
+  id: string;
+  source: ConversationProperties;
+  user: CurrentUser;
+}): Thread => ({
+  id,
+  user: { id: source.user_id, username: source.user_name, type: source.user_type },
+  title: source.title,
+  created_at: source.created_at,
+  updated_at: source.updated_at,
+  read: isReadBy({ source, user }),
+  ...(source.status ? { status: source.status } : {}),
 });
 
-/** The event that records a thread on its parent, one per thread. */
-export const threadCreatedEvent = (
-  data: ThreadCreatedEventData,
-  envelope: ThreadEventEnvelope
-): ThreadCreatedEvent => ({
-  id: `thread_created-${data.conversation_id}`,
-  type: TimelineEventType.threadCreated,
-  data,
-  ...envelope,
-});
+/** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
+export const toThreadSummary = ({
+  id,
+  source,
+  user,
+}: {
+  id: string;
+  source: ConversationProperties;
+  user: CurrentUser;
+}): Thread => {
+  const ownEvents = ownThreadEvents(source.events ?? []);
+  const firstMessage = ownEvents.find(isUserMessageEvent);
 
-/** Threads store no access control of their own: their parent's decides. */
-export const threadAccessControlError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: its access control follows its parent`
-  );
+  return {
+    ...toThread({ id, source, user }),
+    ...(firstMessage ? { user_message: firstMessage } : {}),
+    message_count: ownEvents.filter(isMessage).length,
+    participant_count: countParticipants(ownEvents),
+  };
+};

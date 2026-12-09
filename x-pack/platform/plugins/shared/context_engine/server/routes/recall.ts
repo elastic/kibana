@@ -5,11 +5,13 @@
  * 2.0.
  */
 
+import path from 'node:path';
 import { schema, type Type } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
 import {
+  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_MEMORY_ID_LENGTH,
   MAX_RECALL_QUERY_LENGTH,
   MAX_RECALL_TOKEN_BUDGET,
@@ -22,6 +24,7 @@ import {
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
+  MAX_RECALL_RESULTS,
   MAX_RECALL_SESSION_IDS,
   RECALL_PATH,
 } from '../../common/constants';
@@ -99,7 +102,7 @@ const recallBodySchema = schema.object({
       max: MAX_RECALL_TOKEN_BUDGET,
       validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
       meta: {
-        description: `Approximate token budget for the returned context (${MIN_RECALL_TOKEN_BUDGET} to ${MAX_RECALL_TOKEN_BUDGET}).`,
+        description: `Approximate token budget for the returned context (${MIN_RECALL_TOKEN_BUDGET} to ${MAX_RECALL_TOKEN_BUDGET}, defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}). Token counts are estimates.`,
       },
     })
   ),
@@ -141,7 +144,9 @@ const sessionMemoryRecallResultSchema = schema.object(
     source: schema.oneOf([schema.literal('session_memory')], {
       meta: { description: 'Always `session_memory`.' },
     }),
-    date: schema.string({ meta: { description: 'When the memory was last revised.' } }),
+    date: schema.string({
+      meta: { description: 'When the memory was last revised, as an ISO 8601 timestamp.' },
+    }),
     content: schema.string({ meta: { description: 'The remembered text.' } }),
     attributes: schema.maybe(
       schema.recordOf(schema.string(), schema.string(), {
@@ -187,11 +192,10 @@ const recallResultSchema = schema.oneOf([
 const recallResponseSchema = () =>
   schema.object(
     {
-      // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
       results: schema.arrayOf(recallResultSchema, {
+        maxSize: MAX_RECALL_RESULTS,
         meta: {
-          description:
-            'The recalled results: AI index results, then session memories, then session events, each most relevant first.',
+          description: 'The recalled results from all included stores, most relevant first.',
         },
       }),
       took_ms: schema.number({
@@ -217,8 +221,10 @@ export const registerRecallRoutes = ({
       access: 'public',
       summary: 'Recall context',
       description: [
-        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from each store are most relevant first: AI index results, then session memories, then session events.',
+        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.',
+        `Whole results are packed in relevance order up to approximately \`token_budget\` (defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}). Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds \`token_budget\`.`,
         'The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.',
+        'After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), or when memory is turned off (`contextEngine:memoryEnabled`) and `include` names `session_events` or `session_memory`.',
         CONTEXT_ENGINE_DOCS_NOTE,
@@ -254,6 +260,9 @@ export const registerRecallRoutes = ({
                 'Elasticsearch rejected the request because it is overloaded; retry with backoff.',
             },
           },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/recall.yaml'),
         },
       },
       async (_ctx, request, response) => {

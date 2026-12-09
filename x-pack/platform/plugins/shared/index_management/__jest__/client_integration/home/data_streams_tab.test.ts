@@ -12,6 +12,7 @@ import {
   waitFor,
   waitForElementToBeRemoved,
 } from '@testing-library/react';
+import moment from 'moment-timezone';
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import { EuiTableTestHarness } from '@kbn/test-eui-helpers';
 import { httpService } from '../../../public/application/services/http';
@@ -62,6 +63,11 @@ const urlServiceMock = {
 describe('Data Streams tab', () => {
   let httpSetup: ReturnType<typeof setupEnvironment>['httpSetup'];
   let httpRequestsMockHelpers: ReturnType<typeof setupEnvironment>['httpRequestsMockHelpers'];
+
+  beforeAll(() => {
+    // The expected timestamps are New York times.
+    moment.tz.setDefault('America/New_York');
+  });
 
   beforeEach(() => {
     jest.restoreAllMocks();

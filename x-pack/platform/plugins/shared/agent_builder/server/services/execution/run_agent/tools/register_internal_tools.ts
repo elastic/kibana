@@ -68,6 +68,8 @@ export interface RegisterInternalToolsParams {
    * creations, and `remember` saves memories against it.
    */
   parentConversationId?: string;
+  /** Whether the run is on a thread, which cannot spawn sub-agents. */
+  isThread?: boolean;
   /** Round-local persistent sub-agent tracker. */
   subagentTracker: SubagentTracker;
   /** Existence probe for stale-entry recovery in persistent `run_subagent`. */
@@ -106,6 +108,7 @@ export const registerInternalTools = async ({
   filteredSkills,
   relevantSkillsEnabled,
   parentConversationId,
+  isThread = false,
   subagentTracker,
   conversationExists,
   agentConfiguration,
@@ -134,8 +137,9 @@ export const registerInternalTools = async ({
     contextEngine,
   } = context;
 
-  // Sub-agent spawning is reserved for top-level, non-standalone runs
-  const canSpawnSubagents = executionMode !== AgentExecutionMode.standalone && !parentExecutionId;
+  // Sub-agent spawning is reserved for top-level, non-standalone runs outside threads
+  const canSpawnSubagents =
+    executionMode !== AgentExecutionMode.standalone && !parentExecutionId && !isThread;
   const interactive = interactivity.enabled;
 
   const tools: Array<InternalBuiltinToolDefinition<any>> = [];
@@ -251,7 +255,8 @@ export const registerInternalTools = async ({
     );
   }
 
-  // recall — searches the AI indices the prompt lists: the agent's own that resolved for the caller.
+  // recall — searches the AI indices the prompt lists (the agent's own that resolved for the
+  // caller) and the user's saved memories.
   const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
   if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
     tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));
