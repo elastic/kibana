@@ -14,13 +14,15 @@ import { getRenderedNodes } from './get_rendered_nodes';
 
 const layout = packTypeLayout([
   { type: `${FACT_TYPE_PREFIX}query`, count: 6 },
+  { type: `${FACT_TYPE_PREFIX}policy`, count: 2 },
   { type: `${ENTITY_TYPE_PREFIX}user`, count: 4 },
 ]);
 
 const factGroupId = getNodeId('group', 'fact');
 const entityGroupId = getNodeId('group', 'entity');
-const factTypeId = getNodeId('type', 'fact.query');
-const entityTypeId = getNodeId('type', 'entity.user');
+const factTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}query`);
+const factPolicyTypeId = getNodeId('type', `${FACT_TYPE_PREFIX}policy`);
+const entityTypeId = getNodeId('type', `${ENTITY_TYPE_PREFIX}user`);
 
 const factGroup = layout.byId.get(factGroupId);
 const entityGroup = layout.byId.get(entityGroupId);
@@ -49,13 +51,15 @@ describe('getRenderedNodes', () => {
     expect(rendered.every(({ node }) => node.level === 'group')).toBe(true);
     expect(rendered.every(({ isSelected }) => isSelected === false)).toBe(true);
     expect(rendered.every(({ isContainer }) => isContainer === false)).toBe(true);
+    expect(rendered.every(({ isDimmed }) => isDimmed === false)).toBe(true);
+    expect(rendered.every(({ isLabelVisible }) => isLabelVisible === true)).toBe(true);
   });
 
   it('with group focus renders groups and that group’s types only', () => {
     const rendered = getRenderedNodes({ layout, kiNodes: [], focus: factGroupId });
 
     const ids = rendered.map(({ node }) => node.id).sort();
-    expect(ids).toEqual([factGroupId, entityGroupId, factTypeId].sort());
+    expect(ids).toEqual([factGroupId, entityGroupId, factTypeId, factPolicyTypeId].sort());
     expect(ids).not.toContain(entityTypeId);
 
     const focusedGroup = findRendered(rendered, factGroupId);
@@ -68,6 +72,12 @@ describe('getRenderedNodes', () => {
     expect(otherGroup?.isSelected).toBe(false);
     expect(inGroupType?.isContainer).toBe(false);
     expect(inGroupType?.isSelected).toBe(false);
+    expect(focusedGroup?.isDimmed).toBe(false);
+    expect(focusedGroup?.isLabelVisible).toBe(false);
+    expect(otherGroup?.isDimmed).toBe(true);
+    expect(otherGroup?.isLabelVisible).toBe(false);
+    expect(inGroupType?.isDimmed).toBe(false);
+    expect(inGroupType?.isLabelVisible).toBe(true);
   });
 
   it('with type focus adds KIs whose parent is on the path and flags containers', () => {
@@ -93,6 +103,18 @@ describe('getRenderedNodes', () => {
     expect(siblingGroup?.isContainer).toBe(false);
     expect(firstKi?.isContainer).toBe(false);
     expect(firstKi?.isSelected).toBe(false);
+    expect(focusedType?.isDimmed).toBe(false);
+    expect(focusedType?.isLabelVisible).toBe(true);
+    expect(ancestorGroup?.isDimmed).toBe(false);
+    expect(ancestorGroup?.isLabelVisible).toBe(false);
+    expect(siblingGroup?.isDimmed).toBe(true);
+    expect(siblingGroup?.isLabelVisible).toBe(false);
+    expect(firstKi?.isDimmed).toBe(false);
+    expect(firstKi?.isLabelVisible).toBe(true);
+
+    const siblingFactType = findRendered(rendered, factPolicyTypeId);
+    expect(siblingFactType?.isDimmed).toBe(true);
+    expect(siblingFactType?.isLabelVisible).toBe(false);
   });
 
   it('excludes KIs whose type is not on the focus path', () => {

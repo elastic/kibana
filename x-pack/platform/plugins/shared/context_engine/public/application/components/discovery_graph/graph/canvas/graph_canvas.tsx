@@ -15,26 +15,24 @@ import {
   type IconType,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import {
-  Background,
-  BackgroundVariant,
-  Panel,
-  ReactFlow,
-  useReactFlow,
-  type Edge,
-} from '@xyflow/react';
+import { Panel, ReactFlow, useReactFlow, type Edge } from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
 import React, { useCallback, useMemo } from 'react';
 import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP_DURATION_MS } from '../../constants';
 import type { DiscoveryFocus, RenderedNode } from '../../types';
 import { LEVELS } from '../levels';
-import { CircleNode } from './circle_node';
 import { DiscoveryGraphFrame } from './discovery_graph_frame';
-import { DotNode } from './dot_node';
+import { CircleNode } from './shapes/circle_node';
+import { DiamondNode } from './shapes/diamond_node';
+import { DotNode } from './shapes/dot_node';
 import { toFlowNode, type DiscoveryFlowNode } from './to_flow_node';
+import { useCanvasColors } from './use_canvas_colors';
 import { useIsAtHome } from './use_is_at_home';
-const NODE_TYPES = { circle: CircleNode, dot: DotNode };
+import { useZoomCssVariable } from './use_zoom_css_variable';
+
+const NODE_TYPES = { circle: CircleNode, diamond: DiamondNode, dot: DotNode };
+const GRID_GAP_PX = 20;
 const NO_EDGES: Edge[] = [];
 
 const zoomInLabel = i18n.translate('xpack.contextEngine.discoveryGraph.zoomInLabel', {
@@ -87,9 +85,11 @@ export const DiscoveryGraphCanvas = ({
   onFocusUp,
   notices,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
-  const { colorMode, euiTheme } = useEuiTheme();
+  const { colorMode } = useEuiTheme();
   const { zoomIn, zoomOut } = useReactFlow();
   const isAtHome = useIsAtHome();
+  const zoomCssVariableRef = useZoomCssVariable();
+  const canvasColors = useCanvasColors();
   const zoomOptions = { duration: ZOOM_STEP_DURATION_MS };
 
   const handlePaneClick = useCallback(
@@ -131,6 +131,7 @@ export const DiscoveryGraphCanvas = ({
         />
       ) : null}
       <ReactFlow
+        ref={zoomCssVariableRef}
         nodes={flowNodes}
         edges={NO_EDGES}
         nodeTypes={NODE_TYPES}
@@ -148,12 +149,13 @@ export const DiscoveryGraphCanvas = ({
         onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
         proOptions={{ hideAttribution: true }}
+        // A static grid, unlike React Flow's `Background`, whose dots shrink out of sight when zoomed out.
+        css={{
+          '--xy-background-color': canvasColors.background,
+          backgroundImage: `radial-gradient(${canvasColors.grid} 1px, transparent 1px)`,
+          backgroundSize: `${GRID_GAP_PX}px ${GRID_GAP_PX}px`,
+        }}
       >
-        <Background
-          variant={BackgroundVariant.Dots}
-          bgColor={euiTheme.colors.backgroundBaseSubdued}
-          color={euiTheme.colors.borderBasePlain}
-        />
         <Panel position="top-center">{notices}</Panel>
         <Panel position="bottom-right">
           <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>

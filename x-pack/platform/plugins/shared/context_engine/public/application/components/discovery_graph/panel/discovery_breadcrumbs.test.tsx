@@ -54,6 +54,13 @@ describe('DiscoveryBreadcrumbs', () => {
     expect(screen.queryByRole('button', { name: 'query' })).not.toBeInTheDocument();
   });
 
+  it('capitalizes the group and type crumbs like the list view', () => {
+    renderBreadcrumbs({ focus: factQueryTypeId });
+
+    expect(screen.getByText('Facts')).toHaveStyle({ textTransform: 'capitalize' });
+    expect(screen.getByText('query')).toHaveStyle({ textTransform: 'capitalize' });
+  });
+
   it('calls onFocusChange with undefined when All is clicked', () => {
     const onFocusChange = jest.fn();
     renderBreadcrumbs({ focus: factQueryTypeId, onFocusChange });

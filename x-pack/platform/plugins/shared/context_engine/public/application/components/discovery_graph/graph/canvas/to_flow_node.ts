@@ -8,21 +8,31 @@
 import type { Node } from '@xyflow/react';
 import { getBoundingBoxOrigin } from '../../helpers';
 import type { RenderedNode } from '../../types';
-import { LEVELS, type LevelId, type NodeShape } from '../levels';
+import { LEVELS, type GroupId, type LevelId, type NodeShape } from '../levels';
 
 // React Flow requires node data to extend `Record<string, unknown>`.
 export interface DiscoveryNodeData extends Record<string, unknown> {
   level: LevelId;
+  groupId: GroupId;
   label: string;
   count?: number;
   r: number;
+  dotR?: number;
   isContainer: boolean;
+  isDimmed: boolean;
+  isLabelVisible: boolean;
 }
 
 export type DiscoveryFlowNode = Node<DiscoveryNodeData, NodeShape>;
 
-export const toFlowNode = ({ node, isContainer, isSelected }: RenderedNode): DiscoveryFlowNode => {
-  const { id, level, cx, cy, r, label, count } = node;
+export const toFlowNode = ({
+  node,
+  isContainer,
+  isSelected,
+  isDimmed,
+  isLabelVisible,
+}: RenderedNode): DiscoveryFlowNode => {
+  const { id, level, groupId, cx, cy, r, dotR, label, count } = node;
   const diameter = 2 * r;
   return {
     id,
@@ -31,7 +41,7 @@ export const toFlowNode = ({ node, isContainer, isSelected }: RenderedNode): Dis
     position: getBoundingBoxOrigin({ cx, cy, r }),
     width: diameter,
     height: diameter,
-    zIndex: LEVELS[level].zIndex,
+    zIndex: LEVELS[level].depth,
     focusable: false,
     selectable: false,
     draggable: false,
@@ -39,6 +49,6 @@ export const toFlowNode = ({ node, isContainer, isSelected }: RenderedNode): Dis
     style: { pointerEvents: 'none' },
     // The app's drill-down focus; React Flow's own selection is never applied.
     selected: isSelected,
-    data: { level, label, count, r, isContainer },
+    data: { level, groupId, label, count, r, dotR, isContainer, isDimmed, isLabelVisible },
   };
 };

@@ -5,7 +5,10 @@
  * 2.0.
  */
 
+import { mathWithUnits } from '@elastic/eui';
 import murmurhash from 'murmurhash';
+import type { CSSProperties } from 'react';
+import { ZOOM_CSS_VARIABLE } from './constants';
 import type { LevelId } from './graph/levels';
 import type { DiscoveryNode } from './types';
 
@@ -15,6 +18,10 @@ const UINT32_RANGE = 2 ** 32;
 
 /** Deterministic pseudo-random number in [0, 1) derived from a string. */
 export const hashToUnit = (text: string): number => murmurhash.v3(text) / UINT32_RANGE;
+
+/** Keeps an EUI length, such as `1px` or `0.875rem`, the same size on screen at every zoom. */
+export const toScreenLength = (length: CSSProperties['width']): string =>
+  `calc(${mathWithUnits(length, (value) => value)} / var(${ZOOM_CSS_VARIABLE}))`;
 
 /** Top-left corner of the circle's bounding box. */
 export const getBoundingBoxOrigin = ({

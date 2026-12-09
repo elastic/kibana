@@ -10,9 +10,9 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
 import React from 'react';
+import { LEVELS } from '../../levels';
+import type { DiscoveryFlowNode, DiscoveryNodeData } from '../to_flow_node';
 import { CircleNode } from './circle_node';
-import type { DiscoveryFlowNode } from './to_flow_node';
-import type { DiscoveryNodeData } from './to_flow_node';
 
 const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 'type' | 'id'> = {
   dragging: false,
@@ -25,13 +25,21 @@ const baseNodeProps: Omit<NodeProps<DiscoveryFlowNode>, 'data' | 'selected' | 't
   positionAbsoluteY: 0,
 };
 
-const createCircleNodeProps = (
+const baseData = {
+  groupId: 'fact' as const,
+  isDimmed: false,
+  isLabelVisible: true,
+  isContainer: false,
+};
+
+const createNodeProps = (
+  type: 'circle' | 'diamond',
   data: DiscoveryNodeData,
   options: { id?: string; selected?: boolean } = {}
 ): NodeProps<DiscoveryFlowNode> => ({
   ...baseNodeProps,
   id: options.id ?? 'test-node',
-  type: 'circle',
+  type,
   selected: options.selected ?? false,
   data,
 });
@@ -51,28 +59,31 @@ describe('CircleNode', () => {
   it('renders a focusable non-container node as a button with an accessible name', () => {
     const label = 'Facts';
     renderCircleNode(
-      createCircleNodeProps({
+      createNodeProps('circle', {
+        ...baseData,
         level: 'group',
         label,
         count: 12,
         r: 80,
-        isContainer: false,
       })
     );
 
     const button = screen.getByRole('button', { name: 'Facts, 12' });
     expect(button).toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.getByText('Facts')).toHaveStyle({ textTransform: 'capitalize' });
   });
 
   it('renders a container without a button, hidden from assistive tech, and no visible label', () => {
     renderCircleNode(
-      createCircleNodeProps({
+      createNodeProps('circle', {
+        ...baseData,
         level: 'group',
         label: 'Facts',
         count: 5,
         r: 80,
         isContainer: true,
+        isLabelVisible: false,
       })
     );
 
@@ -85,12 +96,15 @@ describe('CircleNode', () => {
 
   it('gives a selected container pointer-events auto', () => {
     renderCircleNode(
-      createCircleNodeProps(
+      createNodeProps(
+        'circle',
         {
+          ...baseData,
           level: 'type',
           label: 'Playbooks',
           r: 60,
           isContainer: true,
+          isLabelVisible: false,
         },
         { selected: true }
       )
@@ -100,17 +114,37 @@ describe('CircleNode', () => {
     expect(shell).toHaveStyle({ pointerEvents: 'auto' });
   });
 
-  it('does not render a button for a non-focusable KI-level node', () => {
+  it('hides the label when isLabelVisible is false', () => {
     renderCircleNode(
-      createCircleNodeProps({
-        level: 'ki',
-        label: 'doc:1',
-        r: 20,
-        isContainer: false,
+      createNodeProps('circle', {
+        ...baseData,
+        level: 'group',
+        label: 'Facts',
+        count: 3,
+        r: 80,
+        isLabelVisible: false,
       })
     );
 
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.getByText('doc:1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Facts, 3' })).toBeInTheDocument();
+    expect(screen.queryByText('Facts')).not.toBeInTheDocument();
+  });
+
+  it('applies the level dimmed opacity on the wrapper when isDimmed', () => {
+    renderCircleNode(
+      createNodeProps('circle', {
+        ...baseData,
+        level: 'group',
+        label: 'Facts',
+        r: 80,
+        isDimmed: true,
+      })
+    );
+
+    const wrapper = screen.getByRole('button', { name: 'Facts' }).parentElement;
+    expect(wrapper).not.toBeNull();
+    if (wrapper instanceof HTMLElement) {
+      expect(window.getComputedStyle(wrapper).opacity).toBe(String(LEVELS.group.dimmedOpacity));
+    }
   });
 });

@@ -38,13 +38,23 @@ export const FIT_PADDING = 0.12;
 /** Gap between packed groups and types, in world units. */
 export const PACK_PADDING = 170;
 
-/** Label width as a fraction of the circle radius. */
-export const LABEL_WIDTH_RATIO = 1.7;
-/** Label font size as a fraction of the circle radius. */
-export const LABEL_FONT_RATIO = 0.22;
+/**
+ * CSS variable on the canvas that holds the current zoom. Labels and borders divide by it to keep
+ * the same size on screen at every zoom, without re-rendering the nodes.
+ */
+export const ZOOM_CSS_VARIABLE = '--discoveryGraphZoom';
 
-/** Largest KI node radius, as a fraction of its type's radius. Keeps dots the same size on screen. */
-export const KI_MAX_RADIUS_RATIO = 0.18;
+/** Smallest on-screen radius, in px, of a KI cell with room for its label. */
+export const KI_LABEL_MIN_RADIUS_PX = 44;
+
+/** KIs are packed inside this fraction of their type's radius, so they stay inside the diamond. */
+export const KI_AREA_RATIO = 0.6;
+
+/**
+ * KI dot radius, as a fraction of its type's radius. It doesn't depend on the KI count, so dots
+ * look the same size whenever a type is focused. Small enough for `MAX_KI_PAGE_SIZE` dots to fit.
+ */
+export const KI_DOT_RADIUS_RATIO = 0.02;
 
 /**
  * Pack weight of a KI is `KI_PACK_WEIGHT_MIN + KI_PACK_WEIGHT_SPREAD * hash`, so it falls in
@@ -52,10 +62,6 @@ export const KI_MAX_RADIUS_RATIO = 0.18;
  */
 export const KI_PACK_WEIGHT_MIN = 0.3;
 export const KI_PACK_WEIGHT_SPREAD = 1.4;
-
-/** Diameter of a KI dot, as a fraction of its packed circle. */
-export const DOT_SIZE_RATIO = 0.15;
-
 /** The canvas needs an explicit height; it fills the viewport minus the page chrome above it. */
 const CANVAS_HEIGHT_OFFSET_PX = 400;
 const CANVAS_MIN_HEIGHT_PX = 360;
