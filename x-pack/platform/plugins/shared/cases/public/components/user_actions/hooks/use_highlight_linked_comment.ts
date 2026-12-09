@@ -8,19 +8,46 @@
 import { useEffect, useState } from 'react';
 
 import { useCaseViewParams } from '../../../common/navigation';
+import type { EuiCommentPropsWithActionId } from '../types';
+
+interface UseHighlightLinkedCommentArgs {
+  comments: EuiCommentPropsWithActionId[];
+  hasHiddenActivities: boolean;
+  handleOutlineComment: (id: string) => void;
+  onShowAllActivities: () => void;
+}
 
 /**
- * Highlights a comment when navigating to a deep-link URL containing a commentId.
- * Fires once on initial load to outline the linked comment.
+ * Outlines the comment that a deep-link URL points to, once, when that comment is loaded.
+ * A comment hidden behind "show more" is loaded first.
  */
-export const useHighlightLinkedComment = (handleOutlineComment: (id: string) => void) => {
+export const useHighlightLinkedComment = ({
+  comments,
+  hasHiddenActivities,
+  handleOutlineComment,
+  onShowAllActivities,
+}: UseHighlightLinkedCommentArgs) => {
   const { commentId } = useCaseViewParams();
   const [hasHighlighted, setHasHighlighted] = useState(false);
+  const isLoaded = commentId != null && comments.some(({ linkId }) => linkId === commentId);
 
   useEffect(() => {
-    if (commentId != null && !hasHighlighted) {
+    if (commentId == null || hasHighlighted) {
+      return;
+    }
+
+    if (isLoaded) {
       setHasHighlighted(true);
       handleOutlineComment(commentId);
+    } else if (hasHiddenActivities) {
+      onShowAllActivities();
     }
-  }, [commentId, hasHighlighted, handleOutlineComment]);
+  }, [
+    commentId,
+    hasHighlighted,
+    isLoaded,
+    hasHiddenActivities,
+    handleOutlineComment,
+    onShowAllActivities,
+  ]);
 };

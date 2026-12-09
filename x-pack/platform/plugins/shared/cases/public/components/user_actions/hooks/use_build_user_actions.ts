@@ -21,6 +21,7 @@ import type { UnifiedAttachmentTypeRegistry } from '../../../client/attachment_f
 import type { RelatedRemovalOptions } from '../../../client/attachment_framework/types';
 import type { CasesPermissions } from '../../../../common/ui/types';
 import type { EuiCommentPropsWithActionId } from '../types';
+import { UserActionActions, UserActionTypes } from '../../../../common/types/domain';
 import { isUserActionTypeSupported } from '../helpers';
 import { builderMap } from '../builder';
 
@@ -101,9 +102,16 @@ export const useBuildUserActions = ({
           handleOutlineComment,
           handleDeleteComment,
         });
+        // A created comment is linked by the comment's id, every other row by its user action's id.
+        const linkId =
+          userAction.type === UserActionTypes.comment &&
+          userAction.action === UserActionActions.create
+            ? (userAction.commentId ?? userAction.id)
+            : userAction.id;
         const rows = userActionBuilder.build().map((row, rowIndex) => ({
           ...row,
           actionId: `${userAction.id}-${rowIndex}`,
+          linkId,
         }));
         return [...userActions, ...rows];
       },
