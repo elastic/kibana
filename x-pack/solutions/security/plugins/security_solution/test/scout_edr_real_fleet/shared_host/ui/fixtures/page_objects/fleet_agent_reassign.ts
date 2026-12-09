@@ -23,7 +23,6 @@ export class FleetAgentReassignModal {
     this.policySearchInput = this.modal.getByTestId('comboBoxSearchInput');
   }
 
-  /** Replaces the selected agent policy with the one named `policyName`. */
   async selectAgentPolicy(policyName: string): Promise<void> {
     await this.policyClearButton.click();
     await this.policySearchInput.fill(policyName);

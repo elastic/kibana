@@ -114,7 +114,6 @@ export class EndpointListPage {
     return this.rowFor(hostname).getByTestId('policyNameCellLink-revision');
   }
 
-  /** The policy status (for example "Success") in the row for `hostname`. */
   policyStatusFor(hostname: string): Locator {
     return this.rowFor(hostname).getByTestId('policyStatusCellLink');
   }
