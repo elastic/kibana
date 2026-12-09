@@ -8,6 +8,7 @@
 import { esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { OTEL_LOGS_INDEX } from '../otel_data';
+import { SESSIONS_LOOKBACK_DAYS } from '../sessions';
 import { crashFingerprint, reportOsVersion, reportRelease } from './crash_fingerprint';
 import { CRASH_DELAY_MS, CRASH_TIME, inDiscoverRange } from './crash_time';
 import { isCrashEvent } from './crash_rate';
@@ -22,9 +23,9 @@ export { CRASH_DELAY_MS };
 
 /**
  * How far back from the end of the range, at least, a group's first crash is looked for, and the
- * older releases it crashed on.
+ * older releases it crashed on: the days the summaries keep.
  */
-export const CRASH_NEW_LOOKBACK_DAYS = 30;
+export const CRASH_NEW_LOOKBACK_DAYS = SESSIONS_LOOKBACK_DAYS;
 
 const crashTimeOf = (): ESQLAstExpression => esql.exp(CRASH_TIME);
 

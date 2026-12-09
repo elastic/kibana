@@ -59,15 +59,23 @@ const enable = jest.fn();
 
 const renderCallout = (
   status: SessionsStatus | undefined,
-  { rangeStart = Date.now() - 7 * DAY_MS, compare = false } = {}
+  { rangeStart = Date.now() - 7 * DAY_MS, rangeEnd = Date.now(), compare = false } = {}
 ) =>
-  render(<MobileSummariesCallout status={status} rangeStart={rangeStart} compare={compare} />, {
-    wrapper: ({ children }) => (
-      <I18nProvider>
-        <EuiProvider>{children}</EuiProvider>
-      </I18nProvider>
-    ),
-  });
+  render(
+    <MobileSummariesCallout
+      status={status}
+      rangeStart={rangeStart}
+      rangeEnd={rangeEnd}
+      compare={compare}
+    />,
+    {
+      wrapper: ({ children }) => (
+        <I18nProvider>
+          <EuiProvider>{children}</EuiProvider>
+        </I18nProvider>
+      ),
+    }
+  );
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -137,8 +145,8 @@ describe('MobileSummariesCallout', () => {
   it('says the sessions before the retention are missing when the range reaches back past it', () => {
     renderCallout(HEALTHY, { rangeStart: Date.now() - 60 * DAY_MS });
 
-    expect(screen.getByTestId('digitalExperienceMobileSummariesRetention')).toHaveTextContent(
-      'sessions before'
+    expect(screen.getByTestId('digitalExperienceSessionsRetention')).toHaveTextContent(
+      'missing sessions before'
     );
     expect(
       screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
@@ -149,9 +157,7 @@ describe('MobileSummariesCallout', () => {
     renderCallout(HEALTHY, { rangeStart: Date.now() - 20 * DAY_MS, compare: true });
 
     expect(screen.getByTestId('digitalExperienceMobileSummariesNoComparison')).toBeVisible();
-    expect(
-      screen.queryByTestId('digitalExperienceMobileSummariesRetention')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('digitalExperienceSessionsRetention')).not.toBeInTheDocument();
   });
 
   it('says nothing about a comparison that is off or within the retention', () => {
@@ -164,9 +170,23 @@ describe('MobileSummariesCallout', () => {
       <MobileSummariesCallout
         status={HEALTHY}
         rangeStart={Date.now() - 10 * DAY_MS}
+        rangeEnd={Date.now()}
         compare={true}
       />
     );
+    expect(
+      screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
+    ).not.toBeInTheDocument();
+  });
+
+  it('measures the previous period from the range, not from now, for a range that ends in the past', () => {
+    // From 20 to 10 days ago: the previous period is 30 to 20 days ago, within the retention.
+    renderCallout(HEALTHY, {
+      rangeStart: Date.now() - 20 * DAY_MS,
+      rangeEnd: Date.now() - 10 * DAY_MS,
+      compare: true,
+    });
+
     expect(
       screen.queryByTestId('digitalExperienceMobileSummariesNoComparison')
     ).not.toBeInTheDocument();

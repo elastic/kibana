@@ -45,7 +45,7 @@ import { useFormatters } from '../../hooks/use_formatters';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { usePlatformFilter } from '../../hooks/use_platform_filter';
 import { useSourceFilter } from '../../hooks/use_source_filter';
-import { useRangeStart } from '../../hooks/use_range_start';
+import { useDateRange } from '../../hooks/use_date_range';
 import { useTimeRange } from '../../hooks/use_time_range';
 import {
   APPLICATIONS_LABEL,
@@ -251,7 +251,7 @@ const APPLICATION_TYPE_LABELS: Record<ApplicationType, string> = {
 export function ApplicationsListPage() {
   const { ux } = useKibanaServices();
   const { timeRange, setTimeRange } = useTimeRange();
-  const rangeStart = useRangeStart();
+  const { start: rangeStart, end: rangeEnd } = useDateRange();
   const formatters = useFormatters();
   const { timeZone } = formatters;
   const { environment, setEnvironment } = useEnvironment();
@@ -599,6 +599,7 @@ export function ApplicationsListPage() {
           <MobileSummariesCallout
             status={sessionsStatus?.mobile}
             rangeStart={rangeStart}
+            rangeEnd={rangeEnd}
             compare={false}
           />
         )}

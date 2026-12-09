@@ -17,7 +17,7 @@ import {
   MOBILE_CRASHES_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { useQueryParam } from '../../../hooks/use_query_param';
-import { useRangeStart } from '../../../hooks/use_range_start';
+import { useDateRange } from '../../../hooks/use_date_range';
 import { MobileSummariesCallout } from '../mobile_overview/mobile_summaries_callout';
 import { MobileToolbar, useMobileFilters } from '../mobile_overview/mobile_toolbar';
 import { useMobileSummariesReady } from '../mobile_overview/use_mobile_summaries_ready';
@@ -78,7 +78,7 @@ export function MobileCrashesTab({
   );
   const { isFiltered, clearFiltersButton } = useMobileFilters();
   const { status: summariesStatus } = useMobileSummariesReady();
-  const rangeStart = useRangeStart();
+  const { start: rangeStart, end: rangeEnd } = useDateRange();
   // In the URL, so a reload or a shared link reopens the group's detail.
   const { value: crashGroup, setValue: setCrashGroup } = useQueryParam('crashGroup');
   const refreshAll = () => {
@@ -133,7 +133,12 @@ export function MobileCrashesTab({
         onRefresh={refreshAll}
       />
       <EuiSpacer size="m" />
-      <MobileSummariesCallout status={summariesStatus} rangeStart={rangeStart} compare={false} />
+      <MobileSummariesCallout
+        status={summariesStatus}
+        rangeStart={rangeStart}
+        rangeEnd={rangeEnd}
+        compare={false}
+      />
       {!error && response?.isPartial && (
         <>
           <KbnWarningCallout

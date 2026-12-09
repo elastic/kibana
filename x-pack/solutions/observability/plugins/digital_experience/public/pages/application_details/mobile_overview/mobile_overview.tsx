@@ -28,7 +28,7 @@ import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadabl
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
 import { useQueryParam } from '../../../hooks/use_query_param';
-import { useRangeStart } from '../../../hooks/use_range_start';
+import { useDateRange } from '../../../hooks/use_date_range';
 import {
   COMPARE_LABEL,
   MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
@@ -260,7 +260,7 @@ export function MobileOverview({
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
   const { status: summariesStatus } = useMobileSummariesReady();
-  const rangeStart = useRangeStart();
+  const { start: rangeStart, end: rangeEnd } = useDateRange();
   const healthSummaryTitleId = useGeneratedHtmlId({ prefix: 'healthSummaryTitle' });
   // Every release of the OS whatever the release filter, so colours don't change when filtering
   const rankedReleases = useMemo(
@@ -288,6 +288,7 @@ export function MobileOverview({
       <MobileSummariesCallout
         status={summariesStatus}
         rangeStart={rangeStart}
+        rangeEnd={rangeEnd}
         compare={isComparing}
       />
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (

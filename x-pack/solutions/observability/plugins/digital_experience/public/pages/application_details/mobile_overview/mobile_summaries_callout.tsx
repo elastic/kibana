@@ -9,6 +9,7 @@ import React from 'react';
 import { EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
+import { getPreviousPeriod } from '../../../../common/mobile/kpis';
 import {
   SESSIONS_LOOKBACK_DAYS,
   isWithinSessionsRetention,
@@ -19,6 +20,7 @@ import { useFormatters } from '../../../hooks/use_formatters';
 import {
   EnableSessionsPrompt,
   SessionsFreshness,
+  SessionsRetentionCallout,
   SessionsStatusCallout,
   setUpByOthersText,
 } from '../../sessions/components/sessions_status_prompts';
@@ -30,10 +32,12 @@ import {
 export function MobileSummariesCallout({
   status,
   rangeStart,
+  rangeEnd,
   compare,
 }: {
   status: SessionsStatus | undefined;
   rangeStart: number;
+  rangeEnd: number;
   compare: boolean;
 }) {
   const formatters = useFormatters();
@@ -43,12 +47,14 @@ export function MobileSummariesCallout({
   }
 
   const { installed, rebuilding, retentionDays, canEnable, canManage, autoEnable } = status;
-  const now = Date.now();
-  const isBeyondRetention = installed && !isWithinSessionsRetention(rangeStart, retentionDays, now);
-  // The previous period is as long as the range, and ends where it starts.
-  const previousStart = rangeStart - (now - rangeStart);
+  // The routes' rule (`previousPeriodInRetention`), so the note shows exactly when they compare nothing.
   const hasNoComparison =
-    installed && compare && !isWithinSessionsRetention(previousStart, retentionDays, now);
+    installed &&
+    compare &&
+    !isWithinSessionsRetention(
+      getPreviousPeriod(rangeStart, rangeEnd).start,
+      SESSIONS_LOOKBACK_DAYS
+    );
   const isBuilt = installed && !rebuilding;
   const isHealthy =
     isBuilt && status.health === 'healthy' && !status.disabled && !status.apiKeyInvalid;
@@ -121,22 +127,12 @@ export function MobileSummariesCallout({
   return (
     <>
       {renderState()}
-      {isBeyondRetention && (
-        <>
-          <KbnInfoCallout
-            data-test-subj="digitalExperienceMobileSummariesRetention"
-            size="s"
-            title={i18n.translate('xpack.digitalExperience.mobile.summaries.retentionTitle', {
-              defaultMessage:
-                'Mobile sessions are kept for {days} days, so sessions before {earliest} are missing from this time range.',
-              values: {
-                days: retentionDays,
-                earliest: formatters.formatDate(now - retentionDays * 24 * 60 * 60 * 1000),
-              },
-            })}
-          />
-          <EuiSpacer size="m" />
-        </>
+      {installed && (
+        <SessionsRetentionCallout
+          retentionDays={retentionDays}
+          rangeStart={rangeStart}
+          formatters={formatters}
+        />
       )}
       {hasNoComparison && (
         <>
@@ -146,7 +142,7 @@ export function MobileSummariesCallout({
             title={i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonTitle', {
               defaultMessage:
                 'The previous period starts before the {days} days mobile sessions are kept, so there is nothing to compare with.',
-              values: { days: retentionDays },
+              values: { days: SESSIONS_LOOKBACK_DAYS },
             })}
           />
           <EuiSpacer size="m" />

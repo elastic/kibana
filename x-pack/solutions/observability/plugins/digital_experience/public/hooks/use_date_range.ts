@@ -8,12 +8,17 @@
 import { getDateRange } from '@kbn/timerange';
 import { useTimeRange } from './use_time_range';
 
-/** When the time range starts, in milliseconds; now for a range that isn't valid. */
-export const useRangeStart = (): number => {
+/** When the time range starts and ends, in milliseconds; now for a range that isn't valid. */
+export const useDateRange = (): { start: number; end: number } => {
   const { timeRange } = useTimeRange();
   try {
-    return getDateRange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).startDate;
+    const { startDate, endDate } = getDateRange({
+      from: timeRange.rangeFrom,
+      to: timeRange.rangeTo,
+    });
+    return { start: startDate, end: endDate };
   } catch {
-    return Date.now();
+    const now = Date.now();
+    return { start: now, end: now };
   }
 };

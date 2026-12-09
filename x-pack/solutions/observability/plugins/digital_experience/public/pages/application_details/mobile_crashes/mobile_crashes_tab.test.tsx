@@ -21,7 +21,9 @@ import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups, type MobileCrashGroupsState } from './use_mobile_crash_groups';
 
 jest.mock('../../../hooks/use_query_param');
-jest.mock('../../../hooks/use_range_start', () => ({ useRangeStart: () => 1_700_000_000_000 }));
+jest.mock('../../../hooks/use_date_range', () => ({
+  useDateRange: () => ({ start: 1_700_000_000_000, end: 1_700_086_400_000 }),
+}));
 jest.mock('../mobile_overview/use_mobile_summaries_ready');
 jest.mock('../mobile_overview/mobile_summaries_callout', () => ({
   MobileSummariesCallout: ({
