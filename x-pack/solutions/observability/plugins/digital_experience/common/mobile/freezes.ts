@@ -6,19 +6,11 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type {
-  ESQLAstExpression,
-  ESQLBinaryExpression,
-  ESQLFunction,
-} from '@elastic/esql/types';
+import type { ESQLAstExpression, ESQLBinaryExpression, ESQLFunction } from '@elastic/esql/types';
 import { MOBILE_PLATFORM } from '../application_source';
 import { startOfDayIn } from '../time_zone';
 import type { HistogramInterval } from '../types/applications';
-import {
-  FREEZE_KINDS,
-  RESULT_COLUMNS,
-  mobileColumn,
-} from './fields';
+import { FREEZE_KINDS, RESULT_COLUMNS, mobileColumn } from './fields';
 import type { FreezeKind } from './fields';
 
 /** Google Play's bad behavior threshold: the share of daily users with a user-perceived ANR. */

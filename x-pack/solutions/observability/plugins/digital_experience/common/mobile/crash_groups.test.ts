@@ -44,7 +44,11 @@ describe('crashEventsInDiscoverRange', () => {
       'EVAL crash_time = LEAST(@timestamp, CASE(TO_DATETIME(observed_timestamp) + 24 hours >= @timestamp, TO_DATETIME(observed_timestamp), @timestamp))'
     );
     expect(query).toContain('AND crash_time >= ?_tstart');
-    expect(params).toEqual([{ service_name: 'ride-ios' }, { os_name: 'iOS' }, { release: '8.5.0' }]);
+    expect(params).toEqual([
+      { service_name: 'ride-ios' },
+      { os_name: 'iOS' },
+      { release: '8.5.0' },
+    ]);
   });
 
   it("filters by the release that crashed, and reads the OS that crashed: an iOS report's own, else the resource's", () => {
