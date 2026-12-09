@@ -21,7 +21,7 @@ import { buildAiIndexReadFilter } from '../../common/space_filter';
 import { validateQueryAiIndicesRequest } from '../../common/validation';
 import { applyLimit } from './apply_limit';
 import { AiIndexQueryResponseTooLargeError, InvalidAiIndexQueryError } from './errors';
-import { applyKiLifecycle } from './ki_lifecycle';
+import { applyKiLifecycle, applyPrefilter } from './ki_lifecycle';
 
 export interface QueryAiIndicesParams extends QueryAiIndicesRequest {
   esClient: ElasticsearchClient;
@@ -32,6 +32,8 @@ export interface QueryAiIndicesParams extends QueryAiIndicesRequest {
 
 export interface ExecuteAiIndexQueryParams extends QueryAiIndicesParams {
   allowPartialResults?: boolean;
+  /** A `WHERE` condition that runs before the lifecycle pipeline. See `applyPrefilter`. */
+  prefilter?: string;
 }
 
 /**
@@ -47,16 +49,18 @@ export const executeAiIndexQuery = async ({
   user_id: userId,
   aiIndexDests = [],
   allowPartialResults = true,
+  prefilter,
 }: ExecuteAiIndexQueryParams): Promise<QueryAiIndicesResponse> => {
   const namedParams: EsqlNamedValue[] = Object.entries(params ?? {}).map(([name, value]) => ({
     [name]: value,
   }));
+  const withLifecycle = applyKiLifecycle(query, aiIndexDests);
 
   try {
     const { columns, values } = await esClient.esql.query(
       {
         query: applyLimit(
-          applyKiLifecycle(query, aiIndexDests),
+          prefilter ? applyPrefilter(withLifecycle, prefilter) : withLifecycle,
           limit ?? DEFAULT_AI_INDEX_QUERY_LIMIT
         ),
         filter: buildAiIndexReadFilter({ spaceId, userId }),

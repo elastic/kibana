@@ -114,3 +114,15 @@ export const applyKiLifecycle = (query: string, dests: AiIndexDest[]): string =>
   root.commands.splice(1, 0, ...lifecycle.commands.slice(1));
   return WrappingPrettyPrinter.print(root, { wrap: 80, pipeTab: '' });
 };
+
+/**
+ * Puts a `WHERE` straight after `FROM`, ahead of the lifecycle pipeline, so the revision collapse
+ * only reads the documents it lets through. The condition sees the documents as stored, and has to
+ * keep or drop every revision of a Knowledge Indicator together.
+ */
+export const applyPrefilter = (query: string, condition: string): string => {
+  const { root } = Parser.parse(query);
+  const { root: filter } = Parser.parse(`FROM x | WHERE ${condition}`);
+  root.commands.splice(1, 0, ...filter.commands.slice(1));
+  return WrappingPrettyPrinter.print(root, { wrap: 80, pipeTab: '' });
+};

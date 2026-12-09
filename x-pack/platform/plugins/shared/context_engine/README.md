@@ -233,15 +233,18 @@ Unpacked, the file is NDJSON:
 The export holds what `_query` returns: it runs as the current user through the
 same lifecycle pipeline, space filter and optional `user_id` filter. Kibana
 pages through the AI Index in `id` order to build it, so it is not one moment in
-time. Every change made before `as_of` is in it; one made after may or may not
+time. For a data stream, each page first finds the `id` it ends at and then runs
+the lifecycle pipeline over the documents up to that `id` only, so a page does
+not read every revision in the data stream. Every change made before `as_of` is in it; one made after may or may not
 be. To catch up, query for knowledge indicators whose `updated_at` is at or
 after `as_of`. `as_of` is set a minute back so that a write that was not
 searchable yet, or one stamped by a Kibana node with a slower clock, is read
 again and not missed.
 
-A knowledge indicator is exported by its `id` field. In a plain index, a
-document without one is left out, and an AI Index where no document has one
-exports as an empty file.
+A knowledge indicator is exported by its `id` field. A document without one is
+left out, and an AI Index where no document has one exports as an empty file.
+This is the one place the export differs from `_query`, which returns such a
+document from a data stream under its `_id`.
 
 404 when the AI Index is not registered, 403 when the caller cannot read its
 backing index. Each export writes one `ai_index_export` audit event when its

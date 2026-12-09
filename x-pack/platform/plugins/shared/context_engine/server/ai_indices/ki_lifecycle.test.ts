@@ -7,7 +7,7 @@
 
 import { Parser } from '@elastic/esql';
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
-import { applyKiLifecycle } from './ki_lifecycle';
+import { applyKiLifecycle, applyPrefilter } from './ki_lifecycle';
 
 const index = (value: string): AiIndexDest => ({ type: 'index', value });
 const dataStream = (value: string): AiIndexDest => ({ type: 'data_stream', value });
@@ -222,6 +222,31 @@ describe('applyKiLifecycle', () => {
   it('leaves a query the parser rejects untouched', () => {
     expect(applyKiLifecycle('FROM ai-index-idx-support | WHERE', dests)).toBe(
       'FROM ai-index-idx-support | WHERE'
+    );
+  });
+});
+
+describe('applyPrefilter', () => {
+  it('filters the documents before the revision collapse reads them', () => {
+    const dests = [dataStream('ai-index-ds-support')];
+    const result = flat(
+      applyPrefilter(
+        applyKiLifecycle('FROM ai-index-ds-support | KEEP title | SORT id ASC', dests),
+        'id > ?after AND id <= ?up_to'
+      )
+    );
+
+    expect(result).toBe(
+      `FROM ai-index-ds-support METADATA _id, _index | WHERE id > ?after AND id <= ?up_to | ${latestRevision(
+        'ai-index-ds-support'
+      )} | ${LIFECYCLE} | KEEP title | SORT id ASC`
+    );
+    expect(Parser.parse(result).errors).toEqual([]);
+  });
+
+  it('filters a query that has no lifecycle pipeline', () => {
+    expect(flat(applyPrefilter('FROM ai-index-idx-other | KEEP title', 'id <= ?up_to'))).toBe(
+      'FROM ai-index-idx-other | WHERE id <= ?up_to | KEEP title'
     );
   });
 });

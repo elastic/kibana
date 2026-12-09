@@ -224,6 +224,23 @@ describe('queryAiIndices', () => {
     ).rejects.toThrow('boom');
   });
 
+  it('executeAiIndexQuery puts a prefilter ahead of the lifecycle pipeline', async () => {
+    await executeAiIndexQuery({
+      esClient,
+      spaceId: 'default',
+      query: 'FROM ai-index-idx-a | KEEP title',
+      prefilter: 'id > ?after AND id <= ?up_to',
+      params: { after: 'a', up_to: 'm' },
+      limit: 5,
+      aiIndexDests: [{ type: 'index', value: 'ai-index-idx-a' }],
+    });
+
+    expect(lastRequest().query.replace(/\s+/g, ' ')).toBe(
+      'FROM ai-index-idx-a | WHERE id > ?after AND id <= ?up_to | WHERE governance.lifecycle.status IS NULL OR governance.lifecycle.status == "active" | WHERE expires_at IS NULL OR expires_at > NOW() | DROP governance.* | KEEP title | LIMIT 5'
+    );
+    expect(lastRequest().params).toEqual([{ after: 'a' }, { up_to: 'm' }]);
+  });
+
   it('executeAiIndexQuery skips public _query length bounds and forwards allowPartialResults', async () => {
     const longQuery = `FROM "${'a'.repeat(MAX_AI_INDEX_QUERY_LENGTH)}"`;
     const longUserId = 'u'.repeat(MAX_AI_INDEX_USER_ID_LENGTH + 1);
