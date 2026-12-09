@@ -34,6 +34,8 @@ const defaultProps = {
   caseData: basicCase,
   userProfiles: new Map(),
   actionsHandler: actionsHandlerMock,
+  hasHiddenActivities: false,
+  onShowAllActivities: jest.fn(),
 };
 
 jest.mock('react-router-dom', () => ({

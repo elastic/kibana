@@ -49,6 +49,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     attachActionButton,
     userActivityQueryParams,
     userActionsStats,
+    onShowAllActivities,
   } = props;
   const { detailName: caseId } = useCaseViewParams();
 
@@ -219,6 +220,8 @@ export const UserActions = React.memo((props: UserActionsProps) => {
           commentRefs={commentRefs}
           handleManageQuote={handleManageQuote}
           actionsHandler={actionsHandler}
+          hasHiddenActivities={Boolean(hasNextPage)}
+          onShowAllActivities={onShowAllActivities}
         />
       </EuiFlexItem>
     </EuiSkeletonText>
