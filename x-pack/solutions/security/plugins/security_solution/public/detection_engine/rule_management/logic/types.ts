@@ -104,7 +104,6 @@ export const SortingOptions = lazySchema(() =>
 );
 
 export interface FilterOptions {
-  /** The search text ranks rules by words and meaning (AI search of installed rules). */
   aiSearch?: boolean;
   filter: string;
   showCustomRules: boolean;

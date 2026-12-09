@@ -16,7 +16,7 @@ const RULE_AI_SEARCH_STATUS_QUERY_KEY = ['GET', RULE_AI_SEARCH_STATUS_URL];
 const SYNC_POLL_INTERVAL_MS = 3_000;
 
 export const useRuleAiSearchStatusQuery = () => {
-  const isFeatureEnabled = useIsExperimentalFeatureEnabled('installedRulesAiSearchEnabled');
+  const isFeatureEnabled = useIsExperimentalFeatureEnabled('rulesAiSearchEnabled');
   return useQuery(RULE_AI_SEARCH_STATUS_QUERY_KEY, fetchRuleAiSearchStatus, {
     enabled: isFeatureEnabled,
     retry: false,
@@ -25,7 +25,6 @@ export const useRuleAiSearchStatusQuery = () => {
   });
 };
 
-/** The Rules table offers AI search only when it can run: gate open, on, first sync complete. */
 export const useIsRuleAiSearchAvailable = (): boolean => {
   const { data } = useRuleAiSearchStatusQuery();
   return data?.gate.open === true && data.enabled && data.first_sync_complete;

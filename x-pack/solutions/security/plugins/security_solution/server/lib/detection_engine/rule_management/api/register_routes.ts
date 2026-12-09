@@ -53,8 +53,8 @@ export const registerRuleManagementRoutes = (
   findRulesRoute(router, logger);
   searchRulesRoute(router, logger, ruleAiSearch);
 
-  // AI search for installed rules
-  if (config.experimentalFeatures.installedRulesAiSearchEnabled) {
+  // Rules AI search
+  if (config.experimentalFeatures.rulesAiSearchEnabled) {
     ruleAiSearchRoutes(router, ruleAiSearch);
   }
 

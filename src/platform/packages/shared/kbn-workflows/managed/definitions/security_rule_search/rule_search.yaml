@@ -1,0 +1,31 @@
+version: "1"
+name: "AI search: sync"
+description: "Keeps the AI search index of the detection rules of this space up to date."
+enabled: false
+tags:
+  - security
+  - detection-rules
+settings:
+  run_as: __SERVICE_ACCOUNT_ID__
+  timeout: "30m"
+  concurrency:
+    key: "rule-search-{{ workflow.spaceId }}"
+    strategy: queue
+    max: 1
+triggers:
+  - type: scheduled
+    with:
+      every: "10m"
+  - type: manual
+    inputs:
+      additionalProperties: false
+      properties:
+        rebuild:
+          type: boolean
+          description: >
+            Deletes the documents of the space first, so the run embeds every rule again.
+steps:
+  - name: sync_rule_search
+    type: security.syncRuleSearch
+    with:
+      rebuild: "${{ inputs.rebuild == true }}"

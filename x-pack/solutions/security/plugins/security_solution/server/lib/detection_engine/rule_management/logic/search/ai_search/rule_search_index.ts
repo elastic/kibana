@@ -9,28 +9,22 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 
 /**
- * One index for all spaces. Kibana writes and reads it as `kibana_system`. It gives only the order
- * of the rules: the rules client decides which rules exist, the filters and the permissions.
+ * The index gives only the order of the rules. The rules client decides which rules exist and
+ * which ones the user can see.
  */
 export const RULE_SEARCH_INDEX = '.kibana_security_rule_search';
 
-/**
- * The embedding model on the Elastic Inference Service. A change of the model needs a Rebuild of
- * each space, because the model of `text.semantic` cannot change in an existing index.
- */
+/** The model of `text.semantic` cannot change in an existing index: a new model needs a Rebuild. */
 export const RULE_SEARCH_EMBEDDING_MODEL = '.jina-embeddings-v5-text-small';
 /** A new rerank model needs a new minimum best score in `rule_search_query.ts`. */
 export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
 
-/** One document for each rule in each space, `_id` = `rule:<space id>:<rule id>`. */
 export interface RuleSearchRuleDocument {
   type: 'rule';
   space_id: string;
   /** The saved object id of the rule. */
   rule_id: string;
-  /** The `updatedAt` of the rule at the last sync. */
   source_updated_at: string;
-  /** Full-text search reads `text`, vector search reads its `text.semantic` subfield. */
   text: string;
   text_hash: string;
 }
@@ -66,7 +60,6 @@ const MAPPINGS: MappingTypeMapping = {
   },
 };
 
-/** Creates the index when it does not exist. Two runs in two spaces can create it at once. */
 export const ensureRuleSearchIndex = async (esClient: ElasticsearchClient): Promise<void> => {
   if (await esClient.indices.exists({ index: RULE_SEARCH_INDEX })) {
     return;
@@ -84,7 +77,6 @@ export const ensureRuleSearchIndex = async (esClient: ElasticsearchClient): Prom
   }
 };
 
-/** The version of a marker document. `null` means that the space has no marker. */
 export type RuleSearchMarkerVersion = { seqNo: number; primaryTerm: number } | null;
 
 export const readRuleSearchMarker = async (
@@ -112,10 +104,6 @@ export const readRuleSearchMarker = async (
   }
 };
 
-/**
- * Writes the marker of the space. With `expected`, the write happens only when the marker still
- * has that version, and returns false when another write changed it first.
- */
 export const writeRuleSearchMarker = async (
   esClient: ElasticsearchClient,
   marker: RuleSearchMarkerDocument,
@@ -151,7 +139,6 @@ export const countRuleSearchDocuments = async (
   return result.count;
 };
 
-/** Deletes every document of the space, the marker too, in one request. */
 export const deleteRuleSearchSpace = async (
   esClient: ElasticsearchClient,
   spaceId: string
@@ -164,7 +151,6 @@ export const deleteRuleSearchSpace = async (
   });
 };
 
-/** Deletes the rule documents of the space whose rule is not in `ruleIds`. */
 export const deleteRuleSearchDocumentsNotIn = async (
   esClient: ElasticsearchClient,
   spaceId: string,

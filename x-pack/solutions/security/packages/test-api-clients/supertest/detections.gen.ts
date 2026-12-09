@@ -299,11 +299,6 @@ finishes and then call this operation once.
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
       .query(props.query);
   },
-  /**
-      * Whether AI search can run, whether it is on in the space, and the progress of the first
-sync or of a Rebuild.
-
-      */
   getRuleAiSearchStatus(kibanaSpace: string = 'default') {
     return supertest
       .get(getRouteUrlForSpace('/internal/detection_engine/rules/ai_search', kibanaSpace))

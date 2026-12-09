@@ -30,7 +30,6 @@ import {
   type RuleAiSearchService,
 } from '../../../logic/search/ai_search';
 
-/** Turning AI search on or off, and starting a sync, are rule settings. */
 const MANAGE_PRIVILEGES = [RULES_API_READ, RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE];
 
 export const ruleAiSearchRoutes = (

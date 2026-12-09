@@ -13,8 +13,7 @@ import type {
 import { convertRuleSearchTermToKQL } from '../../../../../../common/detection_engine/rule_management/rule_filtering';
 
 /**
- * Combines the KQL filter with search into a unified query. An `ai` search term is not part of the
- * query: AI search ranks the rules that the filter keeps.
+ * Combines the KQL filter with search into a unified query.
  */
 export const buildGranularRulesKql = ({
   filter,

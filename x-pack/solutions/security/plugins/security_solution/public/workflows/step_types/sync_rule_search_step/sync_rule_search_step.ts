@@ -7,10 +7,10 @@
 
 import React from 'react';
 import { createPublicStepDefinition } from '@kbn/workflows-extensions/public';
-import { syncInstalledRuleSearchStepCommonDefinition } from '../../../../common/workflows/step_types/sync_installed_rule_search_step/sync_installed_rule_search_step_common';
+import { syncRuleSearchStepCommonDefinition } from '../../../../common/workflows/step_types/sync_rule_search_step/sync_rule_search_step_common';
 
-export const syncInstalledRuleSearchStepDefinition = createPublicStepDefinition({
-  ...syncInstalledRuleSearchStepCommonDefinition,
+export const syncRuleSearchStepDefinition = createPublicStepDefinition({
+  ...syncRuleSearchStepCommonDefinition,
   icon: React.lazy(() =>
     import('@elastic/eui/es/components/icon/assets/refresh').then(({ icon }) => ({
       default: icon,

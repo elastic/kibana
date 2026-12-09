@@ -61,7 +61,7 @@ export const PLI_PRODUCT_FEATURES: PliProductFeatures = {
       ProductFeatureKey.aiValueReport,
       ProductFeatureKey.graphVisualization,
       ProductFeatureKey.ruleGapsAutoFill,
-      ProductFeatureKey.installedRulesAiSearch,
+      ProductFeatureKey.rulesAiSearch,
       ProductFeatureKey.workflows,
     ],
   },

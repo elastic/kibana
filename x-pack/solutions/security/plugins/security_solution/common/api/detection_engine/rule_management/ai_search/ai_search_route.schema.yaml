@@ -1,6 +1,6 @@
 openapi: 3.0.0
 info:
-  title: AI search for installed rules API endpoints
+  title: AI search API endpoints
   version: '1'
 paths:
   /internal/detection_engine/rules/ai_search:
@@ -9,10 +9,7 @@ paths:
       x-internal: true
       x-codegen-enabled: true
       operationId: GetRuleAiSearchStatus
-      summary: Get the status of AI search for installed rules in the space
-      description: |
-        Whether AI search can run, whether it is on in the space, and the progress of the first
-        sync or of a Rebuild.
+      summary: Get the status of AI search in the space
       tags:
         - Rules API
       responses:
@@ -36,14 +33,12 @@ paths:
                     description: The workflow of the space is installed, on and able to run.
                   workflow_id:
                     type: string
-                    description: The id of the workflow of the space, for its run history in the Workflows UI.
                   first_sync_complete:
                     type: boolean
                     description: The first full sync of the space, or the last Rebuild, ended with no error.
                   last_sync_at:
                     type: string
                     format: date-time
-                    description: The time of the last full sync that ended with no error.
                   progress:
                     type: object
                     additionalProperties: false
@@ -65,7 +60,7 @@ paths:
       x-internal: true
       x-codegen-enabled: true
       operationId: EnableRuleAiSearch
-      summary: Turn on AI search for installed rules in the space
+      summary: Turn on AI search in the space
       description: |
         Creates the service account if it does not exist, installs or turns on the workflow of the
         space, and starts the first sync. Requires the `manage_security` cluster privilege and a Kibana
@@ -103,7 +98,7 @@ paths:
       x-internal: true
       x-codegen-enabled: true
       operationId: DisableRuleAiSearch
-      summary: Turn off AI search for installed rules in the space
+      summary: Turn off AI search in the space
       description: |
         Turns off the workflow of the space. The rule documents of the space stay in the index.
         Requires the `manage_security` cluster privilege and a Kibana privilege in all spaces.
@@ -127,7 +122,7 @@ paths:
       x-internal: true
       x-codegen-enabled: true
       operationId: RunRuleAiSearch
-      summary: Start a sync of AI search for installed rules in the space
+      summary: Start a sync of AI search in the space
       description: |
         Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
         space, and the status shows progress until the run ends.

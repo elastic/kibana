@@ -21,9 +21,9 @@ export enum ProductFeatureSecurityKey {
   ruleGapsAutoFill = 'rule_gaps_auto_fill',
 
   /**
-   * Enables AI search for installed detection rules
+   * Enables AI search of detection rules
    */
-  installedRulesAiSearch = 'installed_rules_ai_search',
+  rulesAiSearch = 'rules_ai_search',
 
   /** Elastic endpoint detections, includes CSP rules which remain provisionally within siem */
   detections = 'detections',

@@ -144,14 +144,7 @@ export interface RulesTableState {
    * Warning, such as when the number of rules with gaps is greater than the limit.
    */
   warnings?: WarningSchema[];
-  /**
-   * The current results come from AI search: at most 20 rules, best first, with no paging, no
-   * sort and no "select all".
-   */
   isAiSearch: boolean;
-  /**
-   * Why the last AI search failed. The table shows it with a button that turns AI search off.
-   */
   aiSearchError?: RuleAiSearchErrorInfo;
 }
 
@@ -362,13 +355,12 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     refetchOnReconnect: isRefreshOn && !isActionInProgress,
     refetchInterval: isRefreshOn && !isActionInProgress && autoRefreshSettings.value,
     keepPreviousData: true, // Use this option so that the state doesn't jump between "success" and "loading" on page change
-    // The table shows a failed AI search with its reason at once, with no toast and no retry.
     ...(isAiSearch ? { onError: noop, retry: false } : {}),
   });
 
   const aiSearchError =
     isAiSearch && findRulesError ? getRuleAiSearchErrorInfo(findRulesError) : undefined;
-  // After a failed AI search, the previous results do not belong to the current search.
+  // `keepPreviousData` keeps the rows of the previous search after a failed AI search.
   const rules = aiSearchError ? NO_RULES : fetchedRules;
   const total = aiSearchError ? 0 : fetchedTotal;
 

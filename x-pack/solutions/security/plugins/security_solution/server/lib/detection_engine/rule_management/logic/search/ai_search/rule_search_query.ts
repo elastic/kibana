@@ -12,13 +12,11 @@ import { RULE_SEARCH_INDEX, RULE_SEARCH_RERANK_MODEL } from './rule_search_index
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
 /**
- * When the best reranker score is below this, the query matches no rule. A new reranker needs a new
- * value. With `.jina-reranker-v3.5` on 30 test queries, the best score was at most 0.049 for a query
- * with no relevant rule, and at least 0.131 for the others.
+ * A new reranker needs a new value. With `.jina-reranker-v3.5` on 30 test queries, the best score
+ * was at most 0.049 for a query with no relevant rule, and at least 0.131 for the others.
  */
 const RULE_SEARCH_MIN_BEST_SCORE = 0.1;
 export const RULE_SEARCH_MAX_RESULTS = 20;
-/** The rules that the reranker scores. */
 const RULE_SEARCH_CANDIDATES = 50;
 
 export interface RankedRule {
@@ -31,11 +29,6 @@ export interface ScoredRule {
   score: number;
 }
 
-/**
- * One request on the index, limited to the space and, with a filter, to the filtered rules.
- * Full-text search on `text` and vector search on `text.semantic`, merged by rank (RRF). Returns
- * the best 50 in order.
- */
 export const rankRules = async ({
   esClient,
   spaceId,
@@ -91,7 +84,6 @@ export const rankRules = async ({
   );
 };
 
-/** The reranker scores the rules. Returns them best first. */
 export const rerankRules = async ({
   esClient,
   term,
@@ -115,7 +107,6 @@ export const rerankRules = async ({
     .sort((a, b) => b.score - a.score);
 };
 
-/** Input best first. */
 export const topRules = (scored: readonly ScoredRule[]): ScoredRule[] =>
   scored.length > 0 && scored[0].score >= RULE_SEARCH_MIN_BEST_SCORE
     ? scored.slice(0, RULE_SEARCH_MAX_RESULTS)

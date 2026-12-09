@@ -6,24 +6,24 @@
  */
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { getSecurityInstalledRuleSearchWorkflowId } from '@kbn/workflows/managed';
+import { getSecurityRuleSearchWorkflowId } from '@kbn/workflows/managed';
 import { ExecutionError } from '@kbn/workflows/server';
-import { syncInstalledRuleSearchStepCommonDefinition } from '../../../../common/workflows/step_types/sync_installed_rule_search_step/sync_installed_rule_search_step_common';
+import { syncRuleSearchStepCommonDefinition } from '../../../../common/workflows/step_types/sync_rule_search_step/sync_rule_search_step_common';
 import {
   RuleAiSearchError,
   type RuleAiSearchService,
 } from '../../../lib/detection_engine/rule_management/logic/search/ai_search';
 
-/** Must match `settings.timeout` of the managed workflow `installed_rule_search.yaml`. */
+// Must match `settings.timeout` in `rule_search.yaml`.
 const WORKFLOW_TIMEOUT_MS = 30 * 60 * 1000;
 
-export const createSyncInstalledRuleSearchStepDefinition = (ruleAiSearch: RuleAiSearchService) =>
+export const createSyncRuleSearchStepDefinition = (ruleAiSearch: RuleAiSearchService) =>
   createServerStepDefinition({
-    ...syncInstalledRuleSearchStepCommonDefinition,
+    ...syncRuleSearchStepCommonDefinition,
     handler: async (context) => {
       const { workflow, execution } = context.contextManager.getContext();
       const { spaceId } = workflow;
-      if (workflow.id !== getSecurityInstalledRuleSearchWorkflowId(spaceId)) {
+      if (workflow.id !== getSecurityRuleSearchWorkflowId(spaceId)) {
         throw new ExecutionError({
           type: 'RuleSearchWrongWorkflow',
           message: 'This step runs only in the AI search workflow of the space.',

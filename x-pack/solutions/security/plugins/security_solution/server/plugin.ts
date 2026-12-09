@@ -188,7 +188,7 @@ import type { TrialCompanionRoutesDeps } from './lib/trial_companion/types';
 import { setupAlertsCapabilitiesSwitcher } from './lib/capabilities/alerts_capabilities_switcher';
 import { securityAlertsProfileInitializer } from './lib/anonymization';
 import { registerWorkflowSteps } from './workflows/step_types';
-import { createSyncInstalledRuleSearchStepDefinition } from './workflows/step_types/sync_installed_rule_search_step/sync_installed_rule_search_step';
+import { createSyncRuleSearchStepDefinition } from './workflows/step_types/sync_rule_search_step/sync_rule_search_step';
 import { RuleAiSearchService } from './lib/detection_engine/rule_management/logic/search/ai_search';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
 import { setFingerprintCreateAllowed } from './workflows/step_types/match_attack_fingerprints/match_attack_fingerprints';
@@ -281,7 +281,7 @@ export class Plugin implements ISecuritySolutionPlugin {
     this.ruleMonitoringService = createRuleMonitoringService(this.config, this.logger);
     this.ruleAiSearch = new RuleAiSearchService({
       logger: this.logger.get('ruleAiSearch'),
-      isFeatureFlagEnabled: this.config.experimentalFeatures.installedRulesAiSearchEnabled,
+      isFeatureFlagEnabled: this.config.experimentalFeatures.rulesAiSearchEnabled,
       productFeaturesService: this.productFeaturesService,
     });
     this.telemetryEventsSender = new TelemetryEventsSender(
@@ -935,9 +935,9 @@ export class Plugin implements ISecuritySolutionPlugin {
       });
       registerSecurityWorkflowTriggers(plugins.workflowsExtensions);
       registerSecurityManagedWorkflowOwner(plugins.workflowsExtensions);
-      if (experimentalFeatures.installedRulesAiSearchEnabled) {
+      if (experimentalFeatures.rulesAiSearchEnabled) {
         plugins.workflowsExtensions.registerStepDefinition(
-          createSyncInstalledRuleSearchStepDefinition(this.ruleAiSearch)
+          createSyncRuleSearchStepDefinition(this.ruleAiSearch)
         );
       }
     }

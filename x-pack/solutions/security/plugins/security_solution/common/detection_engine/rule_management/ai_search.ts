@@ -5,9 +5,6 @@
  * 2.0.
  */
 
-/** An AI search with a Rules table filter that keeps more rules than this fails. */
 export const RULE_AI_SEARCH_MAX_FILTERED_RULES = 10_000;
-/** Each Elasticsearch request of an AI search fails after this time. */
 export const RULE_AI_SEARCH_TIMEOUT_MS = 5_000;
-/** Rule settings warns when the last full sync is older than this. */
 export const RULE_AI_SEARCH_STALE_SYNC_MS = 60 * 60 * 1000;

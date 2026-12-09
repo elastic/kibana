@@ -10,9 +10,9 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
 
-export const SyncInstalledRuleSearchStepId = 'security.syncInstalledRuleSearch' as const;
+export const SyncRuleSearchStepId = 'security.syncRuleSearch' as const;
 
-export const syncInstalledRuleSearchInputSchema = lazySchema(() =>
+export const syncRuleSearchInputSchema = lazySchema(() =>
   z.object({
     rebuild: z
       .boolean()
@@ -21,7 +21,7 @@ export const syncInstalledRuleSearchInputSchema = lazySchema(() =>
   })
 );
 
-export const syncInstalledRuleSearchOutputSchema = lazySchema(() =>
+export const syncRuleSearchOutputSchema = lazySchema(() =>
   z.object({
     rulesCompared: z.number().describe('The rules of the space that the run compared.'),
     documentsWritten: z.number().describe('Rules with a new text, written and embedded again.'),
@@ -37,23 +37,20 @@ export const syncInstalledRuleSearchOutputSchema = lazySchema(() =>
   })
 );
 
-export const syncInstalledRuleSearchStepCommonDefinition: CommonStepDefinition<
-  typeof syncInstalledRuleSearchInputSchema,
-  typeof syncInstalledRuleSearchOutputSchema
+export const syncRuleSearchStepCommonDefinition: CommonStepDefinition<
+  typeof syncRuleSearchInputSchema,
+  typeof syncRuleSearchOutputSchema
 > = {
-  id: SyncInstalledRuleSearchStepId,
-  label: i18n.translate('xpack.securitySolution.workflows.steps.syncInstalledRuleSearch.label', {
-    defaultMessage: 'Sync AI search for installed rules',
+  id: SyncRuleSearchStepId,
+  label: i18n.translate('xpack.securitySolution.workflows.steps.syncRuleSearch.label', {
+    defaultMessage: 'Sync AI search',
   }),
-  description: i18n.translate(
-    'xpack.securitySolution.workflows.steps.syncInstalledRuleSearch.description',
-    {
-      defaultMessage:
-        'Compares the detection rules of the space with the AI search index, and writes the changed, new and deleted rules.',
-    }
-  ),
+  description: i18n.translate('xpack.securitySolution.workflows.steps.syncRuleSearch.description', {
+    defaultMessage:
+      'Compares the detection rules of the space with the AI search index, and writes the changed, new and deleted rules.',
+  }),
   category: StepCategory.KibanaSecurity,
   exposure: 'managed_only',
-  inputSchema: syncInstalledRuleSearchInputSchema,
-  outputSchema: syncInstalledRuleSearchOutputSchema,
+  inputSchema: syncRuleSearchInputSchema,
+  outputSchema: syncRuleSearchOutputSchema,
 };

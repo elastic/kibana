@@ -39,7 +39,7 @@ describe('registerWorkflowSteps (public)', () => {
     const workflowsExtensions = createWorkflowsExtensionsMock();
 
     registerWorkflowSteps(workflowsExtensions, {
-      experimentalFeatures: { installedRulesAiSearchEnabled: false },
+      experimentalFeatures: { rulesAiSearchEnabled: false },
     });
 
     expect(workflowsExtensions.registerStepDefinition).toHaveBeenCalledTimes(21);
@@ -50,7 +50,7 @@ describe('registerWorkflowSteps (public)', () => {
     const workflowsExtensions = createWorkflowsExtensionsMock();
 
     registerWorkflowSteps(workflowsExtensions, {
-      experimentalFeatures: { installedRulesAiSearchEnabled: false },
+      experimentalFeatures: { rulesAiSearchEnabled: false },
     });
 
     const [

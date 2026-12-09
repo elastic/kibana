@@ -139,7 +139,7 @@ const RulesTableFiltersComponent = ({ selectedTab }: RulesTableFiltersProps) => 
             label={aiSearchI18n.AI_SEARCH_SWITCH}
             checked={filterOptions.aiSearch === true}
             onChange={(event) => setFilterOptions({ aiSearch: event.target.checked })}
-            data-test-subj="installedRulesAiSearchSwitch"
+            data-test-subj="rulesAiSearchSwitch"
           />
         </EuiFlexItem>
       )}

@@ -9,7 +9,7 @@ import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extens
 import type { ExperimentalFeatures } from '../../../common/experimental_features';
 
 export interface RegisterWorkflowStepsDeps {
-  experimentalFeatures: Pick<ExperimentalFeatures, 'installedRulesAiSearchEnabled'>;
+  experimentalFeatures: Pick<ExperimentalFeatures, 'rulesAiSearchEnabled'>;
 }
 
 /**
@@ -115,10 +115,10 @@ export const registerWorkflowSteps = (
     )
   );
 
-  if (deps.experimentalFeatures.installedRulesAiSearchEnabled) {
+  if (deps.experimentalFeatures.rulesAiSearchEnabled) {
     workflowsExtensions.registerStepDefinition(() =>
-      import('./sync_installed_rule_search_step/sync_installed_rule_search_step').then(
-        (m) => m.syncInstalledRuleSearchStepDefinition
+      import('./sync_rule_search_step/sync_rule_search_step').then(
+        (m) => m.syncRuleSearchStepDefinition
       )
     );
   }

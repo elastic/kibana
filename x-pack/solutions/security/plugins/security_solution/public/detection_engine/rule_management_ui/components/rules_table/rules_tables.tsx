@@ -187,7 +187,6 @@ export const RulesTables = React.memo<RulesTableProps>(({ selectedTab }) => {
   });
 
   const paginationMemo = useMemo(() => {
-    // AI search shows all its results, best first, on one page with no page controls.
     if (isAiSearch) {
       return {
         pageIndex: 0,

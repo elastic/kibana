@@ -107,8 +107,6 @@ export const searchRulesRoute = (
           const ruleIdsWithGaps: string[] = [];
           const warnings: WarningSchema[] = [];
 
-          // AI search: the term ranks the rules that the filter keeps. At most 20 rules, best
-          // first, with no paging and no sort. An empty term returns the same rules as `legacy`.
           const aiSearchTerm = search?.mode === 'ai' ? search.term.trim() : '';
 
           if (hasGapFilters) {

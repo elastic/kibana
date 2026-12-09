@@ -14,7 +14,7 @@ export const SETTINGS_TITLE = i18n.translate(
 
 export const SETTINGS_SWITCH_LABEL = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.switchLabel',
-  { defaultMessage: 'Search installed rules with AI in this space' }
+  { defaultMessage: 'Search rules with AI in this space' }
 );
 
 export const SETTINGS_DESCRIPTION = i18n.translate(

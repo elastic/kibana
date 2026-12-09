@@ -554,11 +554,6 @@ finishes and then call this operation once.
       }
     );
   },
-  /**
-      * Whether AI search can run, whether it is on in the space, and the progress of the first
-sync or of a Rebuild.
-
-      */
   async getRuleAiSearchStatus<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetRuleAiSearchStatusResponse>>> {

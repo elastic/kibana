@@ -83,7 +83,6 @@ const StatusDetails = ({ status }: { status: GetRuleAiSearchStatusResponse }) =>
   );
 };
 
-/** The AI search section of Rule settings. Its switch and button apply immediately. */
 export const RuleAiSearchSettings = () => {
   const {
     services: { application },

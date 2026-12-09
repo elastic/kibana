@@ -2172,11 +2172,6 @@ Requires the **Timeline and Notes** read privilege (`notes_read`).
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
-  /**
-    * Whether AI search can run, whether it is on in the space, and the progress of the first
-sync or of a Rebuild.
-
-    */
   async getRuleAiSearchStatus() {
     this.log.info(`${new Date().toISOString()} Calling API GetRuleAiSearchStatus`);
     return this.kbnClient

@@ -16,20 +16,16 @@ import { rankRules, rerankRules, topRules } from './rule_search_query';
 import type { RankedRule, ScoredRule } from './rule_search_query';
 
 export interface SearchRulesWithAiParams {
-  /** Reads the index and calls the reranker as `kibana_system`. */
   esClient: ElasticsearchClient;
-  /** The rules client of the user: it decides which rules exist, the filters and permissions. */
   rulesClient: RulesClient;
   spaceId: string;
   term: string;
   filter?: string;
-  /** Rule ids that another filter selected, such as the gap filter of the Rules table. */
   filterRuleIds?: string[];
   fields?: string[];
   logger: Logger;
 }
 
-/** Returns the rules, best first. Throws a `RuleAiSearchError` when the search cannot run. */
 export const searchRulesWithAi = async ({
   esClient,
   rulesClient,

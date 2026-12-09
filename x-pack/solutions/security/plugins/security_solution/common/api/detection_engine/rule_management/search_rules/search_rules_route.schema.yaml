@@ -190,9 +190,8 @@ components:
     SearchRulesSearchMode:
       type: string
       description: |
-        How `search.term` is used. `legacy` is the keyword search. `ai` is AI search for installed
-        rules: it compares the term with the rule texts by words and meaning, and returns at most 20
-        rules, best first. It ignores `page`, `per_page`, `sort_field`, `sort_order` and
+        How `search.term` is used. `legacy` is the keyword search. `ai` is AI search: it compares
+        the term with the rule texts by words and meaning, and returns at most 20 rules, best first. It ignores `page`, `per_page`, `sort_field`, `sort_order` and
         `search_after`. When it cannot run, the response is a 400 or 503 error with a `reason`.
         With an empty term, `ai` returns the same rules as `legacy`. The default is `legacy`.
       enum:

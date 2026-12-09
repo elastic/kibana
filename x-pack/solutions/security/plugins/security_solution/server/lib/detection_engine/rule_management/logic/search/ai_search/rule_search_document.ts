@@ -9,17 +9,13 @@ import { createHash } from 'crypto';
 import type { RuleAlertType } from '../../../../rule_schema';
 import type { RuleSearchRuleDocument } from './rule_search_index';
 
-/** The format of the rule text. A new value changes every hash, so every rule is embedded again. */
+/** A new value changes every hash, so every rule is embedded again. */
 const RULE_TEXT_VERSION = '1';
 
 const unique = (values: ReadonlyArray<string | undefined>): string[] => [
   ...new Set(values.filter((value): value is string => Boolean(value?.trim()))),
 ];
 
-/**
- * The text of a rule: name, description, MITRE ATT&CK tactic and technique names, related
- * integrations and index patterns.
- */
 const buildRuleSearchText = (rule: RuleAlertType): string => {
   const { params } = rule;
   const threat = params.threat ?? [];

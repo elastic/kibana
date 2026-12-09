@@ -20,15 +20,14 @@ import { buildSiemResponse } from '../../../../routes/utils';
 const MAX_FILTERED_RULES = RULE_AI_SEARCH_MAX_FILTERED_RULES.toLocaleString('en-US');
 const TIMEOUT_SECONDS = RULE_AI_SEARCH_TIMEOUT_MS / 1000;
 
-/** 503 means try again later. 400 means a setting or the request must change. */
 const ERRORS: Record<RuleAiSearchErrorReason, { statusCode: 400 | 503; message: string }> = {
   feature_flag_off: {
     statusCode: 400,
-    message: 'AI search for installed rules is not available.',
+    message: 'AI search is not available.',
   },
   license: {
     statusCode: 400,
-    message: 'AI search for installed rules needs an Enterprise license.',
+    message: 'AI search needs an Enterprise license.',
   },
   ai_features_off: { statusCode: 400, message: 'AI features are off in this space.' },
   service_accounts_off: {
@@ -37,9 +36,9 @@ const ERRORS: Record<RuleAiSearchErrorReason, { statusCode: 400 | 503; message: 
   },
   models_missing: {
     statusCode: 400,
-    message: 'The models of AI search for installed rules are not available.',
+    message: 'The models of AI search are not available.',
   },
-  not_enabled: { statusCode: 400, message: 'AI search for installed rules is off in this space.' },
+  not_enabled: { statusCode: 400, message: 'AI search is off in this space.' },
   too_many_filtered_rules: {
     statusCode: 400,
     message: `The filter keeps more than ${MAX_FILTERED_RULES} rules. Make the filter narrower.`,
@@ -67,7 +66,6 @@ export class RuleAiSearchError extends Error {
   }
 }
 
-/** A `RuleAiSearchError` keeps its status code and gets its reason in the body. */
 export const buildRuleAiSearchErrorResponse = (
   response: KibanaResponseFactory,
   error: unknown

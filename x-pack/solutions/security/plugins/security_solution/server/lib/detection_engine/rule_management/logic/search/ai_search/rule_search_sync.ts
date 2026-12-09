@@ -24,7 +24,6 @@ import {
 import type { RuleSearchMarkerVersion, RuleSearchRuleDocument } from './rule_search_index';
 
 const SYNC_PAGE_SIZE = 200;
-/** Rules with the same `updatedAt` that one run can read. A larger group fails the run. */
 const MAX_SAME_TIME_RULES = 10_000;
 const RATE_LIMIT_RETRIES = 3;
 const RETRY_BASE_DELAY_MS = 1_000;
@@ -32,17 +31,12 @@ const RETRY_MAX_DELAY_MS = 60_000;
 
 export interface SyncRuleSearchParams {
   spaceId: string;
-  /** Reads the rules as the service account of the workflow. */
   rulesClient: RulesClient;
-  /** Writes the index as `kibana_system`. */
   esClient: ElasticsearchClient;
-  /** Delete the documents and the marker of the space first, so every rule is embedded again. */
   rebuild: boolean;
   abortSignal?: AbortSignal;
-  /** When the run times out. A retry that would wait past it stops the run instead. */
   deadline?: Date;
   logger: Logger;
-  /** Waits before a retry, and ends early when the signal aborts. Tests replace it. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
@@ -51,11 +45,9 @@ export interface SyncRuleSearchResult {
   documentsWritten: number;
   documentsTimeUpdated: number;
   documentsDeleted: number;
-  /** False when the run stopped before the end: no delete and no marker write happened. */
   completed: boolean;
 }
 
-/** The cause of an error that stops the run. The documents written so far stay, and the next run continues. */
 const SYNC_STOPPED = Symbol('syncStopped');
 
 type DocumentVersion = Pick<RuleSearchRuleDocument, 'text_hash' | 'source_updated_at'>;
@@ -77,7 +69,6 @@ const toIsoString = (value: Date | string | number): string => new Date(value).t
 const getStatusCode = (error: unknown): number | undefined =>
   (error as { meta?: { statusCode?: number } })?.meta?.statusCode;
 
-/** `Retry-After` in seconds or as an HTTP date, in milliseconds. */
 const parseRetryAfterMs = (error: unknown): number | undefined => {
   const headers = (error as { meta?: { headers?: Record<string, string | string[]> } })?.meta
     ?.headers;
@@ -94,7 +85,6 @@ const parseRetryAfterMs = (error: unknown): number | undefined => {
   return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 };
 
-/** Exponential backoff with full jitter, capped at 60 seconds, and never shorter than `Retry-After`. */
 const getRetryDelayMs = (attempt: number, retryAfterMs: number | undefined): number => {
   const backoff = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** attempt);
   const jittered = backoff / 2 + Math.random() * (backoff / 2);
@@ -182,10 +172,9 @@ class RuleSearchSync {
   }
 
   /**
-   * The next page of rule ids and update times, oldest update first. The rules client has no
-   * point in time, so the order has no tiebreaker: when a full page ends at the time `t`, the page
-   * also reads every rule updated at `t`, and the next page starts after `t`. A rule that changes
-   * during the run gets a later time, so a later page reads it again.
+   * The rules client has no point in time, so the sort by `updatedAt` has no tiebreaker. When a
+   * full page ends at the time `t`, the page also reads every rule updated at `t`, and the next
+   * page starts after `t`.
    */
   private async readPage(
     searchAfter: SortResults | undefined
@@ -292,7 +281,6 @@ class RuleSearchSync {
     await this.writeWithRetries(entries);
   }
 
-  /** Retries only the 429 items. The text hash lets the next run continue after a failure. */
   private async writeWithRetries(entries: BulkEntry[]): Promise<void> {
     let pending = entries;
     for (let attempt = 0; pending.length > 0; attempt++) {
@@ -309,7 +297,6 @@ class RuleSearchSync {
     }
   }
 
-  /** One `_bulk`. Returns the entries that got a 429 error. Any other error fails the run. */
   private async write(
     batch: BulkEntry[]
   ): Promise<{ rateLimited: BulkEntry[]; retryAfterMs?: number }> {
