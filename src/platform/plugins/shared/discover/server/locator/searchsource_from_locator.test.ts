@@ -14,7 +14,7 @@ import type { ISearchStartSearchSource, SearchSource, TimeRange } from '@kbn/dat
 import type { Filter } from '@kbn/es-query';
 import { createSearchSourceMock } from '@kbn/data-plugin/common/search/search_source/mocks';
 import { dataPluginMock } from '@kbn/data-plugin/server/mocks';
-import type { DataView, DataViewsService } from '@kbn/data-views-plugin/common';
+import type { DataView, DataViewSpec, DataViewsService } from '@kbn/data-views-plugin/common';
 import { createStubDataView } from '@kbn/data-views-plugin/common/stubs';
 import type { SavedSearchAttributes } from '@kbn/saved-search-plugin/common';
 import type { DiscoverSessionTabAttributes } from '@kbn/saved-search-plugin/server';
@@ -64,7 +64,7 @@ let searchSourceStart: ISearchStartSearchSource;
 let mockServices: Services;
 let mockSavedSearch: SavedObject<SavedSearchAttributes>;
 let mockDataView: DataView;
-let dataViewsService: jest.Mocked<Pick<DataViewsService, 'get'>>;
+let dataViewsService: jest.Mocked<Pick<DataViewsService, 'get' | 'create'>>;
 
 // mock search source belonging to the saved search
 let mockSearchSource: SearchSource;
@@ -79,7 +79,7 @@ beforeAll(async () => {
   uiSettingsClient = coreMock.createStart().uiSettings.asScopedToClient(soClient);
   searchSourceStart = await dataStartMock.search.searchSource.asScoped(request);
 
-  dataViewsService = { get: jest.fn() };
+  dataViewsService = { get: jest.fn(), create: jest.fn() };
 
   mockServices = {
     searchSourceStart,
@@ -110,15 +110,23 @@ beforeEach(() => {
   mockSearchSource = createSearchSourceMock();
   mockSearchSource.setField('index', mockDataView);
   dataViewsService.get.mockReset();
+  dataViewsService.create.mockReset();
 
-  // like the real one, the index is loaded from its id (the data views that are not mocked are ignored)
-  searchSourceStart.create = jest.fn().mockImplementation(async (fields?: { index?: string }) => {
-    const dataView = fields?.index ? await dataViewsService.get(fields.index) : undefined;
-    if (dataView) {
-      mockSearchSource.setField('index', dataView);
-    }
-    return mockSearchSource;
-  });
+  // like the real one, the index is loaded from its id, or created from its spec (the data views that are not
+  // mocked are ignored)
+  searchSourceStart.create = jest
+    .fn()
+    .mockImplementation(async (fields?: { index?: string | DataViewSpec }) => {
+      const index = fields?.index;
+      const dataView =
+        typeof index === 'string'
+          ? await dataViewsService.get(index)
+          : index && (await dataViewsService.create(index));
+      if (dataView) {
+        mockSearchSource.setField('index', dataView);
+      }
+      return mockSearchSource;
+    });
 
   const uiSettingsGet = uiSettingsClient.get;
   uiSettingsClient.get = jest.fn().mockImplementation((key: string) => {
@@ -815,5 +823,75 @@ describe('fields', () => {
     expect(searchSource.getSerializedFields().fields).toEqual([
       { field: '*', include_unmapped: true },
     ]);
+  });
+});
+
+describe('ad hoc data view (dataViewSpec)', () => {
+  const dataViewSpec = {
+    id: 'ad-hoc-data-view',
+    title: 'logs-*',
+    name: 'logs',
+    timeFieldName: '@timestamp',
+  };
+  let adHocDataView: DataView;
+
+  beforeEach(() => {
+    adHocDataView = createStubDataView({ spec: dataViewSpec });
+    dataViewsService.create.mockResolvedValue(adHocDataView);
+  });
+
+  test('creates the data view from the spec and uses it', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({
+      dataViewSpec,
+      columns: ['message'],
+      timeRange: { from: 'now-15m', to: 'now' },
+    });
+
+    expect(dataViewsService.create).toHaveBeenCalledTimes(1);
+    expect(dataViewsService.create).toHaveBeenCalledWith(dataViewSpec);
+    expect(dataViewsService.get).not.toHaveBeenCalled();
+
+    expect(searchSource.getField('index')).toBe(adHocDataView);
+    expect(searchSource.getSerializedFields().fields).toEqual([
+      { field: '@timestamp', include_unmapped: true },
+      { field: 'message', include_unmapped: true },
+    ]);
+    expect(searchSource.getSerializedFields().filter).toEqual([
+      expect.objectContaining({ meta: expect.objectContaining({ field: '@timestamp' }) }),
+    ]);
+  });
+
+  test('replaces the data view of the saved search, which is not loaded', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({ savedSearchId: mockSavedSearchId, dataViewSpec });
+
+    expect(searchSource.getField('index')).toBe(adHocDataView);
+    expect(dataViewsService.get).not.toHaveBeenCalled();
+  });
+
+  test('its filters replace the ones of the saved search', async () => {
+    mockSearchSource.setField('filter', {
+      meta: { index: 'logstash-*' },
+      query: { term: { host: 'elastic.co' } },
+    });
+
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    const searchSource = await provider({
+      savedSearchId: mockSavedSearchId,
+      dataViewSpec,
+      filters: [],
+    });
+
+    expect(searchSource.getSerializedFields().filter).toBeUndefined();
+  });
+
+  test('throws if it is used together with a data view id', async () => {
+    const provider = searchSourceFromLocatorFactory(mockServices);
+    await expect(provider({ dataViewId: 'data-view-id', dataViewSpec })).rejects.toThrow(
+      '"dataViewId" and "dataViewSpec" can not be used together'
+    );
+    expect(dataViewsService.create).not.toHaveBeenCalled();
+    expect(dataViewsService.get).not.toHaveBeenCalled();
   });
 });

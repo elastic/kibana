@@ -27,7 +27,7 @@ Enterprise license.
 
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
-- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries (once each per run, up to a cap) and builds the judge's case from them, within a size budget.
+- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` runs a signal's evidence queries and builds the case the judge reads, within a size budget. A query that returned rows is a pointer, its `id` and `query`, which the judge reads by id. The case never holds row values or column names.
 - `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
 - `server/setup/bind_<feature>.ts`: the DI bindings of one feature, loaded from `server/index.ts`.
@@ -111,6 +111,12 @@ delay), failures in a row, last error and signals in the last hour. The space re
 strategy lags more than three cadences or failed three runs in a row, `stalled` when no run ended in
 the last 7 minutes (busy ticks don't count, so a run that never ends and keeps the lock reads
 `stalled`), and `not_set_up` without a service account; `reasons` says why in words.
+
+`GET /internal/nightshift/detection/strategies` (`read_nightshift`) lists every registered strategy
+with its description, cadence and settle delay, the alerting rules it owns (read as the space's
+detection service account, so the reader needs no Alerting privilege) and its health, including what
+its last run noted. In a space that is not set up, every strategy has `rules: null` and the response
+says `rules_unavailable_reason: 'not_set_up'`.
 
 ## Running it locally
 

@@ -14,22 +14,30 @@ import {
 } from '@kbn/management-settings-ids';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import type {
   ForgetSessionMemoryResult,
   RememberSessionMemoryResponse,
-} from '../../common/http_api/session_memory';
+} from '@kbn/context-engine-common';
+import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
+import { MAX_SESSION_MEMORY_LIST_SIZE } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
 import {
   sessionEventsSaveAuditEvent,
   sessionMemoryForgetAuditEvent,
+  sessionMemoryListAuditEvent,
   sessionMemoryRememberAuditEvent,
 } from '../audit/audit_events';
 import type { SessionEventInput, SessionEventsService } from '../session_events/types';
 import type { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
-import type { SessionMemoryScope, SessionMemoryService } from '../session_memory/types';
+import type {
+  SessionMemory,
+  SessionMemoryScope,
+  SessionMemoryService,
+} from '../session_memory/types';
+import type { ContextEngineAnalyticsService } from '../telemetry';
+import { errorTypeForTelemetry } from '../telemetry';
 import { resolveCallerMemoryId } from '../utils/resolve_caller_memory_id';
 import { resolveSpaceId } from '../utils/resolve_space_id';
 import {
@@ -70,6 +78,13 @@ export interface HasSessionMemoriesInput {
   aiIndexId: string;
 }
 
+export interface ListSessionMemoriesInput {
+  /** The user the memories belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
+  userId?: string;
+  /** Only memories of this session. */
+  sessionId?: string;
+}
+
 export interface ForgetSessionMemoriesInput {
   /** The user the memories belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
   userId?: string;
@@ -97,6 +112,12 @@ export interface SessionMemoryClient {
    * `read` and audits nothing.
    */
   hasMemories(input: HasSessionMemoriesInput): Promise<boolean>;
+  /**
+   * Lists the target user's live memories in this space, most recently revised first, up to
+   * `MAX_SESSION_MEMORY_LIST_SIZE`. Needs `read`, and `manage_memory` to read another user's.
+   * Writes one `memory_list` audit event.
+   */
+  listMemories(input?: ListSessionMemoriesInput): Promise<SessionMemory[]>;
 }
 
 export interface SessionMemoryClientDeps {
@@ -105,8 +126,12 @@ export interface SessionMemoryClientDeps {
   spaces?: SpacesPluginStart;
   aiIndexService: Pick<AiIndexService, 'get'>;
   sessionEvents: Pick<SessionEventsService, 'saveEvents'>;
-  sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>;
+  sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny' | 'list'>;
   backgroundWrites: BackgroundWriteTracker;
+  analyticsService: Pick<
+    ContextEngineAnalyticsService,
+    'reportRemember' | 'reportSaveEvent' | 'reportForget'
+  >;
   logger: Logger;
 }
 
@@ -124,6 +149,10 @@ const toSafeWriteError = (error: unknown): Error => {
       : name;
   return Object.assign(new Error(message), { name });
 };
+
+/** A refusal is the caller's to read in full; anything else is cut down like a failed write. */
+const toSafeReadError = (error: unknown): Error =>
+  error instanceof MemoryForbiddenError ? error : toSafeWriteError(error);
 
 const auditFailureForResult = (
   result: ForgetSessionMemoryResult
@@ -153,6 +182,7 @@ export const createSessionMemoryClient = (
     sessionEvents,
     sessionMemory,
     backgroundWrites,
+    analyticsService,
     logger,
   }: SessionMemoryClientDeps,
   request: KibanaRequest
@@ -208,16 +238,52 @@ export const createSessionMemoryClient = (
     return userId;
   };
 
+  /** Returns the user to read for: `requestedUserId`, else the caller. The same rules as recall. */
+  const resolveReadUser = async (requestedUserId: string | undefined): Promise<string> => {
+    const { privileges } = await checkPrivileges({ kibana: [readAction, manageMemoryAction] });
+    const hasPrivilege = (action: string) =>
+      privileges.kibana.some(({ privilege, authorized }) => privilege === action && authorized);
+    if (!hasPrivilege(readAction)) {
+      throw new MemoryForbiddenError(READ_MEMORY_REQUIRED_MESSAGE);
+    }
+    if (requestedUserId !== undefined && hasPrivilege(manageMemoryAction)) {
+      return requestedUserId;
+    }
+    const callerUserId = await resolveCallerMemoryId({
+      principal: core.security.authc.getPrincipal(request),
+      getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+    });
+    const userId = requestedUserId ?? callerUserId;
+    if (userId === undefined) {
+      throw new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE);
+    }
+    if (userId !== callerUserId) {
+      throw new MemoryForbiddenError(MANAGE_MEMORY_REQUIRED_MESSAGE);
+    }
+    return userId;
+  };
+
   /**
    * Throws `AiIndexNotFoundError` for an AI index missing from the space, and
-   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index. Run it
+   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index, or, with
+   * `rejectManaged`, when an AI index is managed. Run it
    * only for an authorized caller: looking up a managed AI index can create it.
    */
-  const assertAiIndicesWritable = async (aiIndexIds: readonly string[]): Promise<void> => {
+  const assertAiIndicesWritable = async (
+    aiIndexIds: readonly string[],
+    { rejectManaged = false }: { rejectManaged?: boolean } = {}
+  ): Promise<void> => {
     if (aiIndexIds.length === 0) {
       return;
     }
     const aiIndices = await Promise.all(aiIndexIds.map((id) => aiIndexService.get(id, space)));
+    const managed = rejectManaged ? aiIndices.find((aiIndex) => aiIndex.managed) : undefined;
+    if (managed) {
+      throw new AiIndexWriteForbiddenError(
+        managed.id,
+        'It is managed, and managed AI indices do not take memories.'
+      );
+    }
     const dests = unique(aiIndices.map(({ dest }) => dest.value));
     const { privileges } = await checkPrivileges({
       elasticsearch: {
@@ -238,6 +304,7 @@ export const createSessionMemoryClient = (
 
   return {
     async saveEvents({ sessionId, userId: requestedUserId, aiIndexIds = [], events }) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: true });
       const uniqueAiIndexIds = unique(aiIndexIds);
       let targetUserId = requestedUserId;
@@ -254,11 +321,23 @@ export const createSessionMemoryClient = (
         );
       } catch (error) {
         audit({ error: toError(error) });
+        analyticsService.reportSaveEvent({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          errorType: errorTypeForTelemetry(error),
+        });
         throw error;
       }
 
       const failed = response.results.filter(({ status }) => status === 'failed').length;
-      audit({ saved: response.results.length - failed, failed });
+      const saved = response.results.length - failed;
+      audit({ saved, failed });
+      analyticsService.reportSaveEvent({
+        outcome: 'success',
+        totalMs: Date.now() - startedAt,
+        eventsSaved: saved,
+        eventsFailed: failed,
+      });
       return response;
     },
 
@@ -270,6 +349,7 @@ export const createSessionMemoryClient = (
       content,
       attributes,
     }) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: true });
       const uniqueAiIndexIds = unique(aiIndexIds);
       let targetUserId = requestedUserId;
@@ -282,17 +362,26 @@ export const createSessionMemoryClient = (
             ...outcome,
           })
         );
+      const operation = id !== undefined ? 'revise' : 'create';
+      const reportFailure = (error: unknown) =>
+        analyticsService.reportRemember({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          operation,
+          errorType: errorTypeForTelemetry(error),
+        });
 
       let scope: SessionMemoryScope;
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
-        await assertAiIndicesWritable(uniqueAiIndexIds);
+        await assertAiIndicesWritable(uniqueAiIndexIds, { rejectManaged: true });
         scope = { space, userId: targetUserId };
         if (id !== undefined && !(await sessionMemory.get(scope, id))) {
           throw new SessionMemoryNotFoundError(id);
         }
       } catch (error) {
         audit({ memoryId: id, error: toError(error) });
+        reportFailure(error);
         throw error;
       }
 
@@ -307,21 +396,29 @@ export const createSessionMemoryClient = (
             attributes,
           });
           audit({ memoryId });
+          analyticsService.reportRemember({
+            outcome: 'success',
+            totalMs: Date.now() - startedAt,
+            operation,
+          });
         } catch (error) {
           const safeError = toSafeWriteError(error);
           logger.error(`Failed to remember session memory [id=${memoryId}]: ${safeError.message}`);
           audit({ memoryId, error: safeError });
+          reportFailure(error);
         }
       };
       if (!backgroundWrites.tryStart(writeInBackground)) {
         const error = new RememberCapacityError();
         audit({ memoryId: id, error });
+        reportFailure(error);
         throw error;
       }
       return { id: memoryId };
     },
 
     async forget({ userId: requestedUserId, ids }) {
+      const startedAt = Date.now();
       await assertEnabled({ memory: false });
       const uniqueIds = unique(ids);
       let targetUserId = requestedUserId;
@@ -335,10 +432,25 @@ export const createSessionMemoryClient = (
       } catch (error) {
         const failure = toError(error);
         uniqueIds.forEach((memoryId) => audit(memoryId, failure));
+        analyticsService.reportForget({
+          outcome: 'failure',
+          totalMs: Date.now() - startedAt,
+          errorType: errorTypeForTelemetry(error),
+        });
         throw error;
       }
 
       results.forEach((result) => audit(result.id, auditFailureForResult(result)));
+      const countOf = (outcome: ForgetSessionMemoryResult['outcome']) =>
+        results.filter((result) => result.outcome === outcome).length;
+      analyticsService.reportForget({
+        outcome: 'success',
+        totalMs: Date.now() - startedAt,
+        memoriesForgotten: countOf('forgotten'),
+        memoriesAlreadyForgotten: countOf('already_forgotten'),
+        memoriesNotFound: countOf('not_found'),
+        memoriesFailed: countOf('failed'),
+      });
       return results;
     },
 
@@ -359,6 +471,25 @@ export const createSessionMemoryClient = (
         throw new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE);
       }
       return sessionMemory.hasAny({ space, userId }, aiIndexId);
+    },
+
+    async listMemories({ userId: requestedUserId, sessionId } = {}) {
+      await assertEnabled({ memory: true });
+      let targetUserId = requestedUserId;
+      try {
+        targetUserId = await resolveReadUser(requestedUserId);
+        const memories = await sessionMemory.list(
+          { space, userId: targetUserId },
+          { size: MAX_SESSION_MEMORY_LIST_SIZE, ...(sessionId !== undefined && { sessionId }) }
+        );
+        auditLogger.log(sessionMemoryListAuditEvent({ sessionId, targetUserId }));
+        return memories;
+      } catch (error) {
+        auditLogger.log(
+          sessionMemoryListAuditEvent({ sessionId, targetUserId, error: toSafeReadError(error) })
+        );
+        throw error;
+      }
     },
   };
 };

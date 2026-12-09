@@ -22,7 +22,7 @@ import type {
 } from '@kbn/core/server';
 import { LockManagerService } from '@kbn/lock-manager';
 import type { TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
-import { throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
+import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
   ExecutionStatus,
   isTerminalStatus,
@@ -159,6 +159,7 @@ import {
   getTaskPriority,
   getWorkflowImmediateResumeTaskId,
   getWorkflowWakeTaskId,
+  isFastResume,
   WORKFLOW_PARKED_RUNNER_DELAY_MS,
   WORKFLOW_WAKE_POLL_INTERVAL_MS,
   WorkflowTaskManager,
@@ -806,6 +807,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               if (taskInstance.id !== getWorkflowImmediateResumeTaskId(workflowRunId)) {
                 const retainedWake = taskInstance.id === getWorkflowWakeTaskId(workflowRunId);
                 let isUserInteractive = false;
+                let requestImmediateClaim = false;
                 if (retainedWake) {
                   const execution = await workflowExecutionRepository.getWorkflowExecutionById(
                     workflowRunId,
@@ -818,9 +820,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     );
                     return;
                   }
+                  requestImmediateClaim = isFastResume(execution.context);
                   isUserInteractive =
-                    execution.context?.pendingInteractiveResume === true &&
-                    execution.context?.resumeInput != null;
+                    requestImmediateClaim ||
+                    (execution.context?.pendingInteractiveResume === true &&
+                      execution.context?.resumeInput != null);
                 }
                 const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
                 const accepted = await workflowTaskManager.tryRunImmediateResume({
@@ -828,6 +832,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   spaceId,
                   fakeRequest,
                   isUserInteractive,
+                  requestImmediateClaim,
                   // This task's identity is the one the execution's other tasks have.
                   runAs: getWorkflowTaskRunAs(fakeRequest),
                 });
@@ -920,7 +925,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
                 });
 
-                if (retryAt) return { runAt: retryAt, state: {} };
+                // A parked runner rests at Standard; interactive wake-ups raise it through runSoon.
+                if (retryAt) return { runAt: retryAt, state: {}, priority: TaskPriority.Standard };
 
                 if (taskAbortController.signal.aborted) {
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
@@ -953,6 +959,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   return {
                     runAt: new Date(Date.now() + WORKFLOW_PARKED_RUNNER_DELAY_MS),
                     state: {},
+                    priority: TaskPriority.Standard,
                   };
                 }
               } catch (error) {
@@ -1852,7 +1859,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       } else {
         // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
         const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
-        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest);
+        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest, {
+          requestImmediateClaim:
+            isWorkflowStepTriggered(workflowExecution.triggeredBy) &&
+            isFastResume(workflowExecution.context),
+        });
         this.logger.debug(
           `Scheduling workflow task for workflow ${workflow.id}, execution ${workflowExecution.id}${
             isChildExecution ? ' (child execution)' : ''
@@ -2407,7 +2418,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               : UNKNOWN_EXECUTION_IDENTITY,
           logger: this.logger,
         },
-        { executionId, spaceId, input, request, resumedBy: options?.resumedBy }
+        {
+          executionId,
+          spaceId,
+          input,
+          request,
+          resumedBy: options?.resumedBy,
+          fastResume: options?.fastResume,
+        }
       );
 
     const internalResumeWorkflowExecution: InternalResumeWorkflowExecution = async (
@@ -2428,7 +2446,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         // External resume: wake the idle-timeout task created when entering WAITING_FOR_INPUT.
         // That task retains the workflow runner API key; ad-hoc tasks scheduled without a
         // request cannot be executed by workflow:resume (no fakeRequest at run time).
-        await workflowTaskManager.runExistingResumeTask(executionId);
+        if (options?.requestImmediateClaim) {
+          await workflowTaskManager.runExistingResumeTask(executionId, {
+            requestImmediateClaim: true,
+          });
+        } else {
+          await workflowTaskManager.runExistingResumeTask(executionId);
+        }
         return;
       }
 
@@ -2439,6 +2463,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         spaceId,
         fakeRequest: request,
         isUserInteractive: options?.isUserInteractive,
+        requestImmediateClaim: options?.requestImmediateClaim,
         // Only a person's approval replaces the parked key. Wake and timer polls
         // resume this task without the flag and keep the stored key.
         regenerateApiKey: options?.isUserInteractive === true,
@@ -2490,6 +2515,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       __internalStorage: {
         workflowExecutionsDataClient: this.dataClientBundle.createWorkflowDataClient(),
         stepExecutionsDataClient: this.dataClientBundle.createStepDataClient(),
+        executionsIoDataClient: this.dataClientBundle.createIoDataClient(),
       },
     };
   }

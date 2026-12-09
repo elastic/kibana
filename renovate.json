@@ -130,8 +130,7 @@
         "table",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:search-ml-ux"],
       "matchBaseBranches": ["main"],
@@ -540,16 +539,19 @@
     },
     {
       "groupName": "@elastic/contextual-security-apps dependencies",
-      "matchDepNames": [
-        "@msw/serve",
-        "@types/byte-size",
-        "byte-size",
-        "msw",
-        "@xterm/xterm"
-      ],
+      "matchDepNames": ["@types/byte-size", "byte-size", "@xterm/xterm"],
       "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Cloud Security"],
+      "enabled": true,
+      "minimumReleaseAge": "14 days"
+    },
+    {
+      "groupName": "msw",
+      "matchDepNames": ["@msw/serve", "msw"],
+      "reviewers": ["team:contextual-security-apps", "team:siem-beacon"],
+      "matchBaseBranches": ["main"],
+      "labels": ["release_note:skip", "backport:skip", "Team:Cloud Security"],
       "enabled": true,
       "minimumReleaseAge": "14 days"
     },
@@ -697,7 +699,7 @@
     },
     {
       "groupName": "react-virtualized",
-      "matchDepNames": ["react-virtualized", "@types/react-virtualized"],
+      "matchDepNames": ["react-virtualized"],
       "reviewers": ["team:kibana-management", "team:streams-ui"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:Kibana Management", "Team:Monitoring"],
@@ -1908,8 +1910,6 @@
     {
       "groupName": "ftr",
       "matchDepNames": [
-        "chromedriver",
-        "@types/chromedriver",
         "@types/selenium-webdriver",
         "geckodriver",
         "selenium-webdriver"
@@ -2045,6 +2045,15 @@
       "reviewers": ["team:nightshift-sre-agent-team"],
       "matchBaseBranches": ["main"],
       "addLabels": ["ci:all-cypress-suites", "Team:obs-signals-logs"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "rrweb",
+      "matchDepNames": ["rrweb", "rrweb-snapshot", "@rrweb/types"],
+      "reviewers": ["team:obs-signals-rum-team"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:obs-signals-rum"],
       "minimumReleaseAge": "14 days",
       "enabled": true
     },
@@ -2559,8 +2568,26 @@
       "enabled": true
     },
     {
+      "groupName": "ldapts",
+      "matchDepNames": ["ldapts"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "mssql",
       "matchDepNames": ["mssql", "@types/mssql"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "oracledb",
+      "matchDepNames": ["oracledb", "@types/oracledb"],
       "reviewers": ["team:response-ops"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:ResponseOps"],

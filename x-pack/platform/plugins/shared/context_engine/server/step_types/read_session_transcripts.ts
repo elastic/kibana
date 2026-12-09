@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
@@ -13,9 +14,11 @@ import {
 } from '../../common/step_types/dreaming_memory';
 import {
   DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE,
+  MAX_SESSION_TRANSCRIPTS_BATCHES,
+  validateTranscriptsBudget,
   readSessionTranscriptsStepCommonDefinition,
 } from '../../common/step_types/read_session_transcripts';
-import { batchByConversation } from '../dreaming/transcript_batches';
+import { batchRefsByConversation } from '../dreaming/transcript_batches';
 import { readSessionTranscripts } from '../dreaming/session_transcripts';
 import type { DreamingStepDependencies } from './helpers';
 import { assertAiIndexReadable } from './read_session_helpers';
@@ -43,21 +46,35 @@ export const getReadSessionTranscriptsStepDefinition = (
         batch_tokens: batchTokens = DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
         settle_minutes: settleMinutes = DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
       } = context.input;
+      const budgetIssue = validateTranscriptsBudget({ maxTokens, batchTokens });
+      if (budgetIssue) {
+        throw new ExecutionError({
+          type: 'ValidationError',
+          message: budgetIssue,
+          retryable: false,
+        });
+      }
       if (!(await assertAiIndexReadable(deps, context, aiIndexId, spaceId))) {
-        return { output: { memories: [], batches: [], resume_from: since, skipped: 0 } };
+        return { output: { turns: 0, batches: [], resume_from: since, skipped: 0 } };
       }
 
       const until = new Date(getCurrentDate().getTime() - settleMinutes * MINUTE_MS).toISOString();
-      const output = await readSessionTranscripts({
-        sessionEvents: await deps.getSessionEventsService(),
-        spaceId,
-        aiIndexId,
-        since,
-        ...(after && { after }),
-        until,
-        size,
-        maxTokens,
-      });
-      return { output: { ...output, batches: batchByConversation(output.memories, batchTokens) } };
+      const sessionEvents = await deps.getSessionEventsService();
+      for (let readTokens = maxTokens; ; readTokens = Math.max(1, Math.floor(readTokens / 2))) {
+        const { memories, ...rest } = await readSessionTranscripts({
+          sessionEvents,
+          spaceId,
+          aiIndexId,
+          since,
+          ...(after && { after }),
+          until,
+          size,
+          maxTokens: readTokens,
+        });
+        const batches = batchRefsByConversation(memories, batchTokens);
+        if (batches.length <= MAX_SESSION_TRANSCRIPTS_BATCHES || memories.length <= 1) {
+          return { output: { ...rest, turns: memories.length, batches } };
+        }
+      }
     },
   });

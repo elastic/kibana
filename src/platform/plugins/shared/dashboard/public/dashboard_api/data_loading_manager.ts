@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Observable } from 'rxjs';
 import { BehaviorSubject, debounceTime, first, map } from 'rxjs';
 import type { PublishesDataLoading, PublishingSubject } from '@kbn/presentation-publishing';
 import {
@@ -14,11 +15,13 @@ import {
   apiPublishesDataLoading,
   combineCompatibleChildrenApis,
 } from '@kbn/presentation-publishing';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { DefaultEmbeddableApi } from '@kbn/embeddable-plugin/public';
 
 export function initializeDataLoadingManager(
-  children$: PublishingSubject<{ [key: string]: DefaultEmbeddableApi }>
+  children$: PublishingSubject<{ [key: string]: DefaultEmbeddableApi }>,
+  /** only rendered children count as loading */
+  renderedChildren$: Observable<{ [key: string]: DefaultEmbeddableApi }>
 ) {
   const dataLoading$ = new BehaviorSubject<boolean | undefined>(undefined);
 
@@ -26,7 +29,7 @@ export function initializeDataLoadingManager(
     PublishesDataLoading,
     boolean | undefined
   >(
-    { children$ },
+    { children$: renderedChildren$ },
     'dataLoading$',
     apiPublishesDataLoading,
     undefined,

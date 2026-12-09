@@ -14,6 +14,7 @@ import {
   CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
+import { MAX_SESSION_MEMORY_LIST_SIZE } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexNotFoundError, AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import { BackgroundWriteTracker } from '../session_memory/background_write_tracker';
@@ -37,7 +38,11 @@ const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
 const actionOf = (privilege: string) => `api:${privilege}`;
 
-const aiIndex = (id: string) => ({ id, dest: { type: 'data_stream', value: `ai-index-ds-${id}` } });
+const aiIndex = (id: string, managed = false) => ({
+  id,
+  managed,
+  dest: { type: 'data_stream', value: `ai-index-ds-${id}` },
+});
 
 type AuthenticatedPrincipal = ReturnType<
   SessionMemoryClientDeps['core']['security']['authc']['getPrincipal']
@@ -69,11 +74,12 @@ describe('session memory client', () => {
   let aiIndexService: { get: jest.Mock };
   let sessionEvents: jest.Mocked<Pick<SessionEventsService, 'saveEvents'>>;
   let sessionMemory: jest.Mocked<
-    Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>
+    Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny' | 'list'>
   >;
   let backgroundWrites: BackgroundWriteTracker;
   let logger: ReturnType<typeof loggerMock.create>;
   let auditLog: jest.Mock;
+  let analyticsService: jest.Mocked<SessionMemoryClientDeps['analyticsService']>;
 
   const createClient = () => {
     const uiSettingsClient = {
@@ -106,6 +112,7 @@ describe('session memory client', () => {
       sessionEvents,
       sessionMemory,
       backgroundWrites,
+      analyticsService,
       logger,
     } as unknown as SessionMemoryClientDeps;
     return createSessionMemoryClient(deps, httpServerMock.createKibanaRequest());
@@ -163,10 +170,16 @@ describe('session memory client', () => {
       remember: jest.fn(async (_scope, { id }) => ({ id: id ?? 'unused' })),
       forget: jest.fn(),
       hasAny: jest.fn().mockResolvedValue(true),
+      list: jest.fn().mockResolvedValue([]),
     };
     logger = loggerMock.create();
     backgroundWrites = new BackgroundWriteTracker({ logger });
     auditLog = jest.fn();
+    analyticsService = {
+      reportRemember: jest.fn(),
+      reportSaveEvent: jest.fn(),
+      reportForget: jest.fn(),
+    };
   });
 
   describe('saveEvents', () => {
@@ -386,6 +399,23 @@ describe('session memory client', () => {
         expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
       });
 
+      it('accepts managed AI indices, alone or mixed with unmanaged ones', async () => {
+        aiIndexService.get.mockImplementation(async (id: string) => aiIndex(id, id === 'shared'));
+
+        await expect(save({ aiIndexIds: ['shared'] })).resolves.toBeDefined();
+        await expect(save({ aiIndexIds: ['ops', 'shared'] })).resolves.toBeDefined();
+        expect(sessionEvents.saveEvents).toHaveBeenCalledTimes(2);
+      });
+
+      it('accepts an AI index whose dreaming is turned off', async () => {
+        aiIndexService.get.mockImplementation(async (id: string) => ({
+          ...aiIndex(id),
+          dreaming: { enabled: false, facts: [{ type: 'preference' }] },
+        }));
+
+        await expect(save({ aiIndexIds: ['ops'] })).resolves.toBeDefined();
+      });
+
       it('reports a missing AI index before an unwritable one', async () => {
         notWritableDests.add('ai-index-ds-ops');
         aiIndexService.get.mockImplementation(async (id: string) => {
@@ -478,6 +508,45 @@ describe('session memory client', () => {
         ]);
       });
     });
+
+    describe('telemetry', () => {
+      it('reports the saved and failed counts', async () => {
+        sessionEvents.saveEvents.mockResolvedValueOnce({
+          results: [
+            { id: 'evt-1', status: 'created' },
+            { id: 'evt-2', status: 'failed', error: 'inference failed' },
+          ],
+        });
+
+        await save({});
+
+        expect(analyticsService.reportSaveEvent.mock.calls).toEqual([
+          [{ outcome: 'success', totalMs: expect.any(Number), eventsSaved: 1, eventsFailed: 1 }],
+        ]);
+      });
+
+      it('reports a failed call with the error type', async () => {
+        sessionEvents.saveEvents.mockRejectedValueOnce(
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({ statusCode: 429, body: {} })
+          )
+        );
+
+        await expect(save({})).rejects.toThrow();
+
+        expect(analyticsService.reportSaveEvent.mock.calls).toEqual([
+          [{ outcome: 'failure', totalMs: expect.any(Number), errorType: 'ResponseError' }],
+        ]);
+      });
+
+      it('reports nothing while Context Engine is turned off', async () => {
+        settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+
+        await expect(save({})).rejects.toThrow(ContextEngineDisabledError);
+
+        expect(analyticsService.reportSaveEvent).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe('remember', () => {
@@ -489,6 +558,15 @@ describe('session memory client', () => {
     const remember = (overrides: Record<string, unknown> = {}) =>
       createClient().remember({ ...input, ...overrides });
     const remembered = () => sessionMemory.remember.mock.calls[0];
+
+    it('rejects a managed AI index without writing the memory', async () => {
+      aiIndexService.get.mockImplementation(async (id: string) => aiIndex(id, true));
+
+      await expect(remember({ aiIndexIds: ['shared'] })).rejects.toThrow(
+        "AI index 'shared' is not writable. It is managed, and managed AI indices do not take memories."
+      );
+      expect(sessionMemory.remember).not.toHaveBeenCalled();
+    });
 
     it('remembers in the background under a generated id with deduplicated AI indices', async () => {
       const { id } = await remember({ aiIndexIds: ['ops-memory', 'ops-memory'] });
@@ -761,6 +839,91 @@ describe('session memory client', () => {
         await drainPromise;
       });
     });
+
+    describe('telemetry', () => {
+      it('reports success only once the write has finished', async () => {
+        let finishWrite!: () => void;
+        sessionMemory.remember.mockReturnValueOnce(
+          new Promise((resolve) => {
+            finishWrite = () => resolve({ id: 'unused' });
+          })
+        );
+
+        await remember();
+        await flushPromises();
+
+        expect(analyticsService.reportRemember).not.toHaveBeenCalled();
+
+        finishWrite();
+        await flushPromises();
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [{ outcome: 'success', totalMs: expect.any(Number), operation: 'create' }],
+        ]);
+      });
+
+      it('reports a failed write with the error type', async () => {
+        sessionMemory.remember.mockRejectedValueOnce(
+          Object.assign(new Error('contains secret memory content'), { name: 'TimeoutError' })
+        );
+
+        await remember({ id: 'm1' });
+        await flushPromises();
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              operation: 'revise',
+              errorType: 'TimeoutError',
+            },
+          ],
+        ]);
+      });
+
+      it('reports a rejected call', async () => {
+        sessionMemory.get.mockResolvedValueOnce(undefined);
+
+        await expect(remember({ id: 'missing-id' })).rejects.toThrow(SessionMemoryNotFoundError);
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              operation: 'revise',
+              errorType: 'NotFound',
+            },
+          ],
+        ]);
+      });
+
+      it('reports nothing while memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+        await expect(remember()).rejects.toThrow(MemoryDisabledError);
+
+        expect(analyticsService.reportRemember).not.toHaveBeenCalled();
+      });
+
+      it('reports a call rejected at the in-flight limit', async () => {
+        backgroundWrites = new BackgroundWriteTracker({ maxInFlight: 0, logger });
+
+        await expect(remember()).rejects.toThrow(RememberCapacityError);
+
+        expect(analyticsService.reportRemember.mock.calls).toEqual([
+          [
+            {
+              outcome: 'failure',
+              totalMs: expect.any(Number),
+              operation: 'create',
+              errorType: 'TooManyRequests',
+            },
+          ],
+        ]);
+      });
+    });
   });
 
   describe('forget', () => {
@@ -896,6 +1059,160 @@ describe('session memory client', () => {
           kibana: { saved_object: { type: 'session_memory', id: 'b' } },
         }),
       ]);
+    });
+
+    describe('telemetry', () => {
+      it('reports the count of each outcome', async () => {
+        sessionMemory.forget.mockResolvedValue([
+          { id: 'a', outcome: 'forgotten' },
+          { id: 'b', outcome: 'forgotten' },
+          { id: 'c', outcome: 'already_forgotten' },
+          { id: 'd', outcome: 'not_found' },
+          { id: 'e', outcome: 'failed', error: 'tombstone rejected' },
+        ]);
+
+        await forget({ ids: ['a', 'b', 'c', 'd', 'e'] });
+
+        expect(analyticsService.reportForget.mock.calls).toEqual([
+          [
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              memoriesForgotten: 2,
+              memoriesAlreadyForgotten: 1,
+              memoriesNotFound: 1,
+              memoriesFailed: 1,
+            },
+          ],
+        ]);
+      });
+
+      it('reports a failed call with the error type', async () => {
+        sessionMemory.forget.mockRejectedValue(new Error('shard unavailable'));
+
+        await expect(forget({ ids: ['a'] })).rejects.toThrow('shard unavailable');
+
+        expect(analyticsService.reportForget.mock.calls).toEqual([
+          [{ outcome: 'failure', totalMs: expect.any(Number), errorType: 'Error' }],
+        ]);
+      });
+
+      it('reports nothing while Context Engine is turned off', async () => {
+        settings[CONTEXT_ENGINE_ENABLED_SETTING_ID] = false;
+
+        await expect(forget({ ids: ['a'] })).rejects.toThrow(ContextEngineDisabledError);
+
+        expect(analyticsService.reportForget).not.toHaveBeenCalled();
+      });
+
+      it('still reports while memory is turned off', async () => {
+        settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+        sessionMemory.forget.mockResolvedValue([{ id: 'a', outcome: 'forgotten' }]);
+
+        await forget({ ids: ['a'] });
+
+        expect(analyticsService.reportForget.mock.calls).toEqual([
+          [
+            {
+              outcome: 'success',
+              totalMs: expect.any(Number),
+              memoriesForgotten: 1,
+              memoriesAlreadyForgotten: 0,
+              memoriesNotFound: 0,
+              memoriesFailed: 0,
+            },
+          ],
+        ]);
+      });
+    });
+  });
+
+  describe('listMemories', () => {
+    beforeEach(() => {
+      grantedPrivileges = new Set([actionOf(apiPrivileges.readContextEngine)]);
+    });
+
+    it("lists the caller's memories in the request space, with only the read privilege", async () => {
+      await createClient().listMemories({ sessionId: 's-1' });
+
+      expect(sessionMemory.list).toHaveBeenCalledWith(
+        { space: 'marketing', userId: 'jdoe' },
+        { size: MAX_SESSION_MEMORY_LIST_SIZE, sessionId: 's-1' }
+      );
+      expect(auditLog).toHaveBeenCalledTimes(1);
+      expect(auditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'User has listed the session memories of session [id=s-1]',
+          event: expect.objectContaining({
+            action: 'memory_list',
+            type: ['access'],
+            outcome: 'success',
+          }),
+          user: { target: { id: 'jdoe' } },
+        })
+      );
+    });
+
+    it('audits a list that was refused or failed, without the reason Elasticsearch gave', async () => {
+      await expect(createClient().listMemories({ userId: 'u_other' })).rejects.toThrow(
+        apiPrivileges.manageMemory
+      );
+      expect(auditLog).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          message: 'Failed attempt to list session memories',
+          event: expect.objectContaining({ action: 'memory_list', outcome: 'failure' }),
+          user: { target: { id: 'u_other' } },
+          error: expect.objectContaining({
+            code: 'Forbidden',
+            message: expect.stringContaining(apiPrivileges.manageMemory),
+          }),
+        })
+      );
+
+      sessionMemory.list.mockRejectedValueOnce(new Error('shard [3] of a hidden index failed'));
+      await expect(createClient().listMemories()).rejects.toThrow('shard [3]');
+      expect(auditLog).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          event: expect.objectContaining({ action: 'memory_list', outcome: 'failure' }),
+          error: { code: 'Error', message: 'Error' },
+        })
+      );
+    });
+
+    it('lists for another user only with manage_memory', async () => {
+      await expect(createClient().listMemories({ userId: 'u_other' })).rejects.toThrow(
+        apiPrivileges.manageMemory
+      );
+      expect(sessionMemory.list).not.toHaveBeenCalled();
+
+      grantedPrivileges.add(actionOf(apiPrivileges.manageMemory));
+      await createClient().listMemories({ userId: 'u_other' });
+      expect(sessionMemory.list).toHaveBeenCalledWith(
+        { space: 'marketing', userId: 'u_other' },
+        { size: MAX_SESSION_MEMORY_LIST_SIZE }
+      );
+    });
+
+    it('throws Forbidden without the read privilege, or for a caller without a profile', async () => {
+      grantedPrivileges.clear();
+      await expect(createClient().listMemories()).rejects.toThrow(
+        new MemoryForbiddenError(READ_MEMORY_REQUIRED_MESSAGE)
+      );
+
+      grantedPrivileges.add(actionOf(apiPrivileges.readContextEngine));
+      callerUserId = null;
+      await expect(createClient().listMemories({ sessionId: 's-1' })).rejects.toThrow(
+        new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE)
+      );
+      expect(sessionMemory.list).not.toHaveBeenCalled();
+    });
+
+    it('throws while memory is turned off, and audits nothing', async () => {
+      settings[CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID] = false;
+
+      await expect(createClient().listMemories()).rejects.toThrow(MemoryDisabledError);
+      expect(sessionMemory.list).not.toHaveBeenCalled();
+      expect(auditLog).not.toHaveBeenCalled();
     });
   });
 
