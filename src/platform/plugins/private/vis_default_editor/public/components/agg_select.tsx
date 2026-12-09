@@ -96,6 +96,26 @@ function DefaultEditorAggSelect({
     );
   }
 
+  // `errors` drives setTouched() below, so the descriptive messages for the empty / partially typed
+  // states are kept in a display-only list to avoid showing validation before user interaction.
+  const errorMessages = [...errors];
+
+  if (!errors.length) {
+    if (isDirty) {
+      errorMessages.push(
+        i18n.translate('visDefaultEditor.aggSelect.selectValidAggError', {
+          defaultMessage: 'Please select a valid aggregation.',
+        })
+      );
+    } else if (!value) {
+      errorMessages.push(
+        i18n.translate('visDefaultEditor.aggSelect.selectAggError', {
+          defaultMessage: 'Please select an aggregation.',
+        })
+      );
+    }
+  }
+
   const isValid = !!value && !errors.length && !isDirty;
 
   const onChange = useCallback(
@@ -132,7 +152,7 @@ function DefaultEditorAggSelect({
     <EuiFormRow
       label={label}
       labelAppend={helpLink}
-      error={errors}
+      error={errorMessages}
       isInvalid={showValidation ? !isValid : false}
       fullWidth={true}
       display="rowCompressed"
