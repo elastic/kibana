@@ -2531,7 +2531,7 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
 
     expect(permissions).toMatchObject({
       'package-policy-uuid-test-123': {
-        cluster: ['cluster:monitor/main'],
+        cluster: ['monitor'],
         indices: [
           {
             names: ['traces-*', 'logs-*', 'metrics-*'],
