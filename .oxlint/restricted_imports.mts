@@ -167,6 +167,13 @@ const RESTRICTED_IMPORTS = [
     message:
       'rrweb-snapshot is wrapped by @kbn/session-replay-player, the only package allowed to import it. Use that package instead.',
   },
+  ...['@elastic/charts/headless', '@elastic/isomer-charts-elastic', '@elastic/isomer-charts-elastic/node'].map(
+    (name) => ({
+      name,
+      message:
+        "The `isomer` plugin's render process is the only code that may load the chart engine, so it stays out of Kibana's process. Draw through `getDrawing()` instead.",
+    })
+  ),
 ];
 
 /**
@@ -620,6 +627,16 @@ export const restrictedImportsOverrides: OxlintOverride[] = [
       'no-restricted-imports': [
         'error',
         ...RESTRICTED_IMPORTS.filter(({ name }) => name !== 'rrweb' && name !== 'rrweb-snapshot'),
+      ],
+    },
+  },
+  {
+    // The render process is the only code that may import the chart engine.
+    files: ['x-pack/platform/plugins/shared/isomer/server/render_host/child/**/*.{js,ts}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        ...RESTRICTED_IMPORTS.filter(({ name }) => !name.startsWith('@elastic/charts/headless') && !name.startsWith('@elastic/isomer-charts-elastic')),
       ],
     },
   },
