@@ -2715,9 +2715,10 @@ describe('detection rule workflows', () => {
         it('never stops the sweep', () => {
           const names = [
             'list_pending_coverage_proposals',
-            'fetch_proposal_rule',
-            'find_installed_rule',
-            'review_prebuilt_rule',
+            'find_enable_rules',
+            'find_installed_rules',
+            'review_prebuilt_rules',
+            'fetch_missing_rule',
             ...expireSteps.map(({ name }) => name),
           ];
 
@@ -2727,83 +2728,180 @@ describe('detection rule workflows', () => {
           }
         });
 
+        describe('batched lookups', () => {
+          const second = {
+            ...enable,
+            id: 'proposal-5',
+            actionInput: { id: 'rule-2"', expected_revision: 0 },
+          };
+          const render = async (proposals: unknown[]) => {
+            const lookups = withOf('resolve_coverage_lookups') as Record<string, string>;
+            const context = {
+              consts,
+              steps: { list_pending_coverage_proposals: { output: { proposals } } },
+            };
+            const engine = createWorkflowLiquidEngine();
+            const [enableFilter, installFilter, packageFilter] = await Promise.all(
+              ['enable_filter', 'install_filter', 'package_filter'].map((key) =>
+                engine.parseAndRender(lookups[key], context)
+              )
+            );
+            return { enableFilter, installFilter, packageFilter };
+          };
+
+          // A quote would end the KQL string early, so it is dropped from the id.
+          it('joins every target into one filter per lookup', async () => {
+            expect(await render([enable, second, install, edit])).toEqual({
+              enableFilter: 'alert.id: "alert:rule-1" or alert.id: "alert:rule-2"',
+              installFilter: 'alert.attributes.params.ruleId: "prebuilt-1"',
+              packageFilter: 'security-rule.rule_id: "prebuilt-1"',
+            });
+          });
+
+          it('skips each lookup that has no targets', async () => {
+            const filters = await render([edit, confirm]);
+            const output = {
+              enable_filter: filters.enableFilter,
+              install_filter: filters.installFilter,
+              package_filter: filters.packageFilter,
+            };
+
+            for (const name of ['find_enable_rules', 'find_installed_rules', 'review_prebuilt_rules']) {
+              expect(
+                resolveExpression(step(name).if, {
+                  steps: { resolve_coverage_lookups: { output } },
+                })
+              ).toBe(false);
+            }
+          });
+
+          it('fetches at most one page of as many rules as it lists proposals', () => {
+            const size = (withOf('list_pending_coverage_proposals').query as { size: number }).size;
+
+            for (const name of ['find_enable_rules', 'find_installed_rules']) {
+              expect(String(withOf(name).path)).toContain(`per_page=${size}&`);
+            }
+            expect((withOf('review_prebuilt_rules').body as { per_page: number }).per_page).toBe(size);
+          });
+        });
+
+        const enableContext = (found: unknown, missing?: unknown) => {
+          const rule = resolveExpression(withOf('match_enable_rule').rule, {
+            consts,
+            foreach: { item: enable },
+            steps: { find_enable_rules: found },
+          });
+          return {
+            foreach: { item: enable },
+            steps: {
+              find_enable_rules: found,
+              match_enable_rule: { output: { rule } },
+              fetch_missing_rule: missing,
+            },
+          };
+        };
+        const foundRules = (...rules: Array<Record<string, unknown>>) => ({
+          output: { data: rules },
+        });
+
         it.each([
-          ['a deleted rule', notFound, ['expire_deleted_rule_proposal']],
-          ['a failed rule read', serverError, []],
+          ['a deleted rule', foundRules(), notFound, ['expire_deleted_rule_proposal']],
+          ['a missing rule that reads fine on its own', foundRules(), { output: {} }, []],
+          ['a missing rule whose read failed', foundRules(), serverError, []],
+          ['a failed batch read', serverError, undefined, []],
           [
             'an edited rule',
-            { output: { revision: 1, enabled: false } },
+            foundRules({ id: 'other' }, { id: 'rule-1', revision: 1, enabled: false }),
+            undefined,
             ['expire_changed_rule_proposal'],
           ],
-          ['an unchanged rule', { output: { revision: 0, enabled: false } }, []],
+          [
+            'an unchanged rule',
+            foundRules({ id: 'rule-1', revision: 0, enabled: false }),
+            undefined,
+            [],
+          ],
           // Enabling bumps the revision. The action succeeds with a note on approval.
-          ['a rule enabled by hand', { output: { revision: 1, enabled: true } }, []],
-        ])('handles an enable proposal for %s', (_, rule, expected) => {
-          expect(fired({ foreach: { item: enable }, steps: { fetch_proposal_rule: rule } })).toEqual(
+          [
+            'a rule enabled by hand',
+            foundRules({ id: 'rule-1', revision: 1, enabled: true }),
+            undefined,
+            [],
+          ],
+        ])('handles an enable proposal for %s', (_, found, missing, expected) => {
+          expect(fired(enableContext(found, missing))).toEqual(expected);
+        });
+
+        it.each([
+          ['missing from the batch', foundRules(), true],
+          ['in the batch', foundRules({ id: 'rule-1', revision: 0 }), false],
+          ['after a failed batch read', serverError, false],
+        ])('reads a rule on its own only when it is %s', (_, found, expected) => {
+          expect(resolveExpression(step('fetch_missing_rule').if, enableContext(found))).toBe(
             expected
           );
         });
 
         it('leaves an enable proposal without a revision alone', () => {
-          const context = {
-            foreach: { item: { ...enable, actionInput: { id: 'rule-1' } } },
-            steps: { fetch_proposal_rule: { output: { revision: 3, enabled: false } } },
+          const context = enableContext(foundRules({ id: 'rule-1', revision: 3, enabled: false }));
+
+          expect(
+            fired({ ...context, foreach: { item: { ...enable, actionInput: { id: 'rule-1' } } } })
+          ).toEqual([]);
+        });
+
+        const installContext = (installed: unknown, packaged: unknown) => {
+          const match = withOf('match_install_rule') as Record<string, string>;
+          const steps = { find_installed_rules: installed, review_prebuilt_rules: packaged };
+          const resolve = (key: string) =>
+            resolveExpression(match[key], { consts, foreach: { item: install }, steps });
+          return {
+            foreach: { item: install },
+            steps: {
+              ...steps,
+              match_install_rule: {
+                output: { installed: resolve('installed'), packaged: resolve('packaged') },
+              },
+            },
           };
-
-          expect(fired(context)).toEqual([]);
-        });
-
-        const reviewed = (rule?: Record<string, unknown>) => ({
-          output: { rules: rule ? [rule] : [] },
-        });
+        };
+        const reviewed = (...rules: Array<Record<string, unknown>>) => ({ output: { rules } });
 
         it.each([
           [
             'a rule installed since',
-            { output: { id: 'rule-9', name: 'Rule' } },
-            undefined,
+            foundRules({ rule_id: 'prebuilt-1', name: 'Rule' }),
+            reviewed(),
             ['expire_installed_rule_proposal'],
           ],
-          ['a failed rule lookup', serverError, undefined, []],
-          ['a rule still at its version', notFound, reviewed({ rule_id: 'prebuilt-1', version: 3 }), []],
+          ['a failed rule lookup', serverError, reviewed(), []],
+          [
+            'a rule still at its version',
+            foundRules(),
+            reviewed({ rule_id: 'prebuilt-1', version: 3 }),
+            [],
+          ],
           [
             'a newer package version',
-            notFound,
-            reviewed({ rule_id: 'prebuilt-1', version: 4 }),
+            foundRules(),
+            reviewed({ rule_id: 'x', version: 9 }, { rule_id: 'prebuilt-1', version: 4 }),
             ['expire_version_changed_proposal'],
           ],
           // Machine learning rules are hidden without machine learning privileges.
-          ['a rule missing from the review', notFound, reviewed(), []],
-          ['another rule matched by the filter', notFound, reviewed({ rule_id: 'x', version: 4 }), []],
-          ['a failed review', notFound, serverError, []],
+          ['a rule missing from the review', foundRules(), reviewed(), []],
+          ['a failed review', foundRules(), serverError, []],
         ])('handles an install proposal for %s', (_, installed, packaged, expected) => {
-          const context = {
-            foreach: { item: install },
-            steps: { find_installed_rule: installed, review_prebuilt_rule: packaged },
-          };
-
-          expect(fired(context)).toEqual(expected);
-        });
-
-        it.each([
-          ['a rule that is not installed', notFound, true],
-          ['an installed rule', { output: { id: 'rule-9' } }, false],
-          ['a failed rule lookup', serverError, false],
-        ])('reads the package only for %s', (_, installed, expected) => {
-          const condition = step('review_prebuilt_rule').if;
-
-          expect(
-            resolveExpression(condition, { steps: { find_installed_rule: installed } }) === true
-          ).toBe(expected);
+          expect(fired(installContext(installed, packaged))).toEqual(expected);
         });
 
         it('explains why in plain text', async () => {
           const context = {
             foreach: { item: install },
             steps: {
-              fetch_proposal_rule: { output: { name: 'Rule A', updated_by: 'jane' } },
-              find_installed_rule: { output: { name: 'Rule B' } },
-              review_prebuilt_rule: reviewed({ name: 'Rule B', version: 4 }),
+              match_enable_rule: { output: { rule: { name: 'Rule A', updated_by: 'jane' } } },
+              match_install_rule: {
+                output: { installed: { name: 'Rule B' }, packaged: { name: 'Rule B', version: 4 } },
+              },
             },
           };
           const engine = createWorkflowLiquidEngine();

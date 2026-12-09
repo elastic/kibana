@@ -167,12 +167,78 @@ steps:
     on-failure:
       continue: true
 
+  # One lookup per kind for the whole batch. Ids are joined with `or` term by term: the
+  # saved-objects filter matches `alert.id` only on a single value, not a value list.
+  - name: resolve_coverage_lookups
+    type: data.set
+    with:
+      enable_filter: >-
+        {%- assign proposals = steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.enable_action -%}
+        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}alert.id: "alert:{{ proposal.actionInput.id | remove: '"' }}"{%- endfor -%}
+      install_filter: >-
+        {%- assign proposals = steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.install_action -%}
+        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}alert.attributes.params.ruleId: "{{ proposal.actionInput.rule_id | remove: '"' }}"{%- endfor -%}
+      package_filter: >-
+        {%- assign proposals = steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.install_action -%}
+        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}security-rule.rule_id: "{{ proposal.actionInput.rule_id | remove: '"' }}"{%- endfor -%}
+
+  # `per_page` matches the proposal list size, so every target fits on one page.
+  - name: find_enable_rules
+    type: kibana.request
+    if: "${{ steps.resolve_coverage_lookups.output.enable_filter != blank }}"
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules/_find?per_page=100&filter={{ steps.resolve_coverage_lookups.output.enable_filter | url_encode }}"
+      headers:
+        elastic-api-version: "2023-10-31"
+    on-failure:
+      continue: true
+
+  - name: find_installed_rules
+    type: kibana.request
+    if: "${{ steps.resolve_coverage_lookups.output.install_filter != blank }}"
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules/_find?per_page=100&filter={{ steps.resolve_coverage_lookups.output.install_filter | url_encode }}"
+      headers:
+        elastic-api-version: "2023-10-31"
+    on-failure:
+      continue: true
+
+  # The installation review lists only the latest version of each rule not yet
+  # installed.
+  - name: review_prebuilt_rules
+    type: kibana.request
+    if: "${{ steps.resolve_coverage_lookups.output.package_filter != blank }}"
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/prebuilt_rules/installation/_review"
+      headers:
+        kbn-xsrf: "true"
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        page: 1
+        per_page: 100
+        filter:
+          term: "{{ steps.resolve_coverage_lookups.output.package_filter }}"
+        fields: [rule_id, version, name]
+    on-failure:
+      continue: true
+
   - name: expire_stale_enable_proposals
     type: foreach
     foreach: "${{ steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.enable_action }}"
     steps:
-      - name: fetch_proposal_rule
+      - name: match_enable_rule
+        type: data.set
+        with:
+          rule: "${{ steps.find_enable_rules.output.data | default: consts.no_rows | where: 'id', foreach.item.actionInput.id | first }}"
+
+      # A rule missing from the batch is read once more, so only a real 404 expires it.
+      - name: fetch_missing_rule
         type: kibana.request
+        if: "${{ steps.find_enable_rules.error == nil and steps.match_enable_rule.output.rule == nil }}"
         with:
           method: GET
           path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ foreach.item.actionInput.id | url_encode }}"
@@ -183,7 +249,10 @@ steps:
 
       - name: expire_deleted_rule_proposal
         type: proposals.updateProposal
-        if: "${{ steps.fetch_proposal_rule.error != nil and steps.fetch_proposal_rule.error.message contains 'HTTP 404' }}"
+        if: >-
+          ${{ steps.find_enable_rules.error == nil
+            and steps.match_enable_rule.output.rule == nil
+            and steps.fetch_missing_rule.error.message contains 'HTTP 404' }}
         with:
           proposalId: "{{ foreach.item.id }}"
           status: expired
@@ -197,16 +266,16 @@ steps:
       - name: expire_changed_rule_proposal
         type: proposals.updateProposal
         if: >-
-          ${{ steps.fetch_proposal_rule.error == nil
-            and steps.fetch_proposal_rule.output.enabled != true
+          ${{ steps.match_enable_rule.output.rule != nil
+            and steps.match_enable_rule.output.rule.enabled != true
             and foreach.item.actionInput.expected_revision != nil
-            and steps.fetch_proposal_rule.output.revision != foreach.item.actionInput.expected_revision }}
+            and steps.match_enable_rule.output.rule.revision != foreach.item.actionInput.expected_revision }}
         with:
           proposalId: "{{ foreach.item.id }}"
           status: expired
           rationale: >-
-            The rule "{{ steps.fetch_proposal_rule.output.name }}" was changed by
-            "{{ steps.fetch_proposal_rule.output.updated_by }}" after this proposal was
+            The rule "{{ steps.match_enable_rule.output.rule.name }}" was changed by
+            "{{ steps.match_enable_rule.output.rule.updated_by }}" after this proposal was
             created, so it can't be enabled.
         on-failure:
           continue: true
@@ -215,47 +284,21 @@ steps:
     type: foreach
     foreach: "${{ steps.list_pending_coverage_proposals.output.proposals | default: consts.no_rows | where: 'actionWorkflowId', consts.install_action }}"
     steps:
-      # The lookup is by exact signature id; only a 404 means not installed.
-      - name: find_installed_rule
-        type: kibana.request
+      - name: match_install_rule
+        type: data.set
         with:
-          method: GET
-          path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?rule_id={{ foreach.item.actionInput.rule_id | url_encode }}"
-          headers:
-            elastic-api-version: "2023-10-31"
-        on-failure:
-          continue: true
+          installed: "${{ steps.find_installed_rules.output.data | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first }}"
+          packaged: "${{ steps.review_prebuilt_rules.output.rules | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first }}"
 
       - name: expire_installed_rule_proposal
         type: proposals.updateProposal
-        if: "${{ steps.find_installed_rule.error == nil and steps.find_installed_rule.output.id != nil }}"
+        if: "${{ steps.match_install_rule.output.installed != nil }}"
         with:
           proposalId: "{{ foreach.item.id }}"
           status: expired
           rationale: >-
-            The rule "{{ steps.find_installed_rule.output.name }}" was installed after this
-            proposal was created.
-        on-failure:
-          continue: true
-
-      # The installation review lists only the latest version of each rule not yet
-      # installed.
-      - name: review_prebuilt_rule
-        type: kibana.request
-        if: "${{ steps.find_installed_rule.error != nil and steps.find_installed_rule.error.message contains 'HTTP 404' }}"
-        with:
-          method: POST
-          path: "/s/{{ workflow.spaceId }}/internal/detection_engine/prebuilt_rules/installation/_review"
-          headers:
-            kbn-xsrf: "true"
-            elastic-api-version: "1"
-            Content-Type: application/json
-          body:
-            page: 1
-            per_page: 1
-            filter:
-              term: 'security-rule.rule_id: "{{ foreach.item.actionInput.rule_id }}"'
-            fields: [rule_id, version, name]
+            The rule "{{ steps.match_install_rule.output.installed.name }}" was installed
+            after this proposal was created.
         on-failure:
           continue: true
 
@@ -264,15 +307,14 @@ steps:
       - name: expire_version_changed_proposal
         type: proposals.updateProposal
         if: >-
-          ${{ steps.review_prebuilt_rule.error == nil
-            and steps.review_prebuilt_rule.output.rules[0].rule_id == foreach.item.actionInput.rule_id
-            and steps.review_prebuilt_rule.output.rules[0].version != foreach.item.actionInput.version }}
+          ${{ steps.match_install_rule.output.packaged != nil
+            and steps.match_install_rule.output.packaged.version != foreach.item.actionInput.version }}
         with:
           proposalId: "{{ foreach.item.id }}"
           status: expired
           rationale: >-
-            The rule "{{ steps.review_prebuilt_rule.output.rules[0].name }}" is now at version
-            {{ steps.review_prebuilt_rule.output.rules[0].version }}, but this proposal was for
+            The rule "{{ steps.match_install_rule.output.packaged.name }}" is now at version
+            {{ steps.match_install_rule.output.packaged.version }}, but this proposal was for
             version {{ foreach.item.actionInput.version }}.
         on-failure:
           continue: true
