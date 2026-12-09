@@ -32230,6 +32230,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
+                  disable: '#/components/schemas/Security_Detections_API_BulkDisableRules'
+                  duplicate: '#/components/schemas/Security_Detections_API_BulkDuplicateRules'
+                  edit: '#/components/schemas/Security_Detections_API_BulkEditRules'
+                  enable: '#/components/schemas/Security_Detections_API_BulkEnableRules'
+                  export: '#/components/schemas/Security_Detections_API_BulkExportRules'
+                  fill_gaps: '#/components/schemas/Security_Detections_API_BulkManualRuleFillGaps'
+                  run: '#/components/schemas/Security_Detections_API_BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDisableRules'
@@ -205539,12 +205550,28 @@ components:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadAlertSuppression'
-    Security_Detections_API_BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
+        propertyName: type
     Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:

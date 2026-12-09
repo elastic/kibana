@@ -22,6 +22,7 @@ export enum AiIndexAuditAction {
   DELETE_RESOURCES = 'ai_index_delete_resources',
   QUERY = 'ai_index_query',
   DESCRIBE = 'ai_index_describe',
+  EXPORT = 'ai_index_export',
 }
 
 type VerbsTuple = [string, string, string];
@@ -43,6 +44,7 @@ const eventVerbs: Record<AiIndexAuditAction, VerbsTuple> = {
   ],
   ai_index_query: ['query', 'querying', 'queried'],
   ai_index_describe: ['describe', 'describing', 'described'],
+  ai_index_export: ['export', 'exporting', 'exported'],
 };
 
 const eventTypes: Record<AiIndexAuditAction, string> = {
@@ -58,6 +60,7 @@ const eventTypes: Record<AiIndexAuditAction, string> = {
   ai_index_delete_resources: 'deletion',
   ai_index_query: 'access',
   ai_index_describe: 'access',
+  ai_index_export: 'access',
 };
 
 type AiIndexOnlyAuditAction = Exclude<
