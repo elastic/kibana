@@ -12,7 +12,7 @@ import { EuiPortal } from '@elastic/eui';
 import type { History } from 'history';
 import { Redirect, useRouteMatch } from 'react-router-dom';
 import { Router, Routes, Route } from '@kbn/shared-ux-router';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { QueryClientProvider } from '@kbn/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
 import { EuiThemeProvider } from '@kbn/kibana-react-plugin/common';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
@@ -46,17 +46,8 @@ import { PackageInstallProvider, UIExtensionsContext, FlyoutContextProvider } fr
 import { IntegrationsHeader } from './components/header';
 import { AgentEnrollmentFlyout } from './components';
 import { ReadOnlyContextProvider } from './hooks/use_read_only_context';
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      networkMode: 'always',
-    },
-    mutations: {
-      networkMode: 'always',
-    },
-  },
-});
+import { integrationsQueryClient } from './query_client';
+import { canAccessIntegrations } from './can_access_integrations';
 
 const EmptyContext = () => <></>;
 
@@ -115,7 +106,7 @@ export const IntegrationsAppContext: React.FC<{
                 {/* TODO: This should be removed since theme is passed to `KibanaRenderContextProvider`,
                 however, removing this breaks usages of `props.theme.eui` in styled components */}
                 <EuiThemeProvider darkMode={isDarkMode}>
-                  <QueryClientProvider client={queryClient}>
+                  <QueryClientProvider client={integrationsQueryClient}>
                     <ReactQueryDevtools initialIsOpen={false} />
                     <UIExtensionsContext.Provider value={extensions}>
                       <FleetStatusProvider defaultFleetStatus={fleetStatus}>
@@ -159,8 +150,7 @@ export const AppRoutes = memo(() => {
   const isAddIntegrationsPath = !!useRouteMatch(
     INTEGRATIONS_ROUTING_PATHS.add_integration_to_policy
   );
-  const allowedToAccess =
-    authz.integrations.readIntegrationPolicies || authz.integrations.all || authz.fleet.all;
+  const allowedToAccess = canAccessIntegrations(authz);
   const missingPrivilegesString = 'MISSING_PRIVILEGES';
 
   if (!allowedToAccess) {

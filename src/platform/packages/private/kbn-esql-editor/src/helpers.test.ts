@@ -25,7 +25,7 @@ describe('helpers', function () {
         '[essql] > Unexpected error from Elasticsearch: verification_exception - Found 1 problem\nline 1:8: Unknown column [miaou]'
       );
       const errors = [error];
-      expect(parseErrors(errors, 'SELECT miaou from test')).toEqual([
+      expect(parseErrors(errors)).toEqual([
         {
           endColumn: 14,
           endLineNumber: 1,
@@ -43,14 +43,7 @@ describe('helpers', function () {
         '[essql] > Unexpected error from Elasticsearch: verification_exception - Found 1 problem line 3:7: Condition expression needs to be boolean, found [TEXT]'
       );
       const errors = [error];
-      expect(
-        parseErrors(
-          errors,
-          `SELECT * 
-      FROM "kibana_sample_data_ecommerce" 
-      WHERE category`
-        )
-      ).toEqual([
+      expect(parseErrors(errors)).toEqual([
         {
           endColumn: 12,
           endLineNumber: 3,
@@ -66,7 +59,7 @@ describe('helpers', function () {
     it('should return the generic error object for an error of unknown format', function () {
       const error = new Error('I am an unknown error');
       const errors = [error];
-      expect(parseErrors(errors, `FROM "kibana_sample_data_ecommerce"`)).toEqual([
+      expect(parseErrors(errors)).toEqual([
         {
           endColumn: 10,
           endLineNumber: 1,
@@ -83,7 +76,7 @@ describe('helpers', function () {
       const error = new Error(
         '[esql] > Unexpected error from Elasticsearch: verification_exception - Found 2 problems\nline 3:19: Cannot use field [fields.varnish_cache_hit_rate] due to ambiguities being mapped as [2] incompatible types: [float] in [smops_tv_bmbg10:tv-poc_metrics_cdn-2026.04.03-000716] and [102] other indices, [long] in [smops_tv_bmbg10:tv-poc_metrics_cdn-2026.04.04-000720] and [25] other indices\nline 3:64: Cannot use field [fields.varnish_cache_miss_rate] due to ambiguities being mapped as [2] incompatible types: [float] in [smops_tv_bmbg10:tv-poc_metrics_cdn-2026.04.03-000716] and [106] other indices, [long] in [smops_tv_bmbg10:tv-poc_metrics_cdn-2026.04.06-000730] and [21] other indices'
       );
-      expect(parseErrors([error], 'FROM smops_tv_bmbg10:tv-poc_metrics_cdn-*')).toEqual([
+      expect(parseErrors([error])).toEqual([
         {
           message:
             ' Cannot use field [fields.varnish_cache_hit_rate] due to ambiguities being mapped as [2] incompatible types: [float] in [smops_tv_bmbg10:tv-poc_metrics_cdn-2026.04.03-000716] and [102] other indices, [long] in [smops_tv_bmbg10:tv-poc_metrics_cdn-2026.04.04-000720] and [25] other indices',
@@ -112,7 +105,7 @@ describe('helpers', function () {
         '[esql] > Unexpected error from Elasticsearch: verification_exception - Found ambiguous reference to [user_id]; matches any of [line 3:15 [user_id], line 4:15 [user_id]]'
       );
       const errors = [error];
-      expect(parseErrors(errors, `FROM "kibana_sample_data_ecommerce"`)).toEqual([
+      expect(parseErrors(errors)).toEqual([
         {
           endColumn: 10,
           endLineNumber: 1,
@@ -130,7 +123,7 @@ describe('helpers', function () {
       const error = new Error('placeholder');
       (error as unknown as { message: unknown }).message = domException;
 
-      const result = parseErrors([error], 'FROM logs-*');
+      const result = parseErrors([error]);
 
       expect(result).toHaveLength(1);
       expect(typeof result[0].message).toBe('string');

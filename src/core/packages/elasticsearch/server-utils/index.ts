@@ -8,3 +8,7 @@
  */
 
 export { isRetryableEsClientError } from './src/is_retryable_es_client_error';
+export {
+  retryTransientEsErrors,
+  type RetryTransientEsErrorsOptions,
+} from './src/retry_transient_es_errors';

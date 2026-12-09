@@ -27,7 +27,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/charts-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/management-plugin'
   - '@kbn/spaces-plugin'
   - '@kbn/unified-search-plugin'
@@ -113,6 +112,7 @@ dependsOn:
   - '@kbn/alerting-v2-utils'
   - '@kbn/user-profile-components'
   - '@kbn/alerting-v2-constants'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

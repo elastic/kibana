@@ -53,7 +53,6 @@ function makeOptions(
   overrides: Partial<
     IEnvOptions & {
       services: readonly string[];
-      maxNumberOfServices: number;
       savedServiceGroups?: SavedServiceGroup[];
       source: ServiceStatsSource;
     }
@@ -66,7 +65,6 @@ function makeOptions(
     end: END,
     logger: makeLogger(),
     services: DRAWN_SERVICES,
-    maxNumberOfServices: 5000,
     searchAggregatedTransactions: true,
     config: {} as IEnvOptions['config'],
     source: defaultSource,
@@ -251,7 +249,11 @@ describe('getServiceGroupingAttributes', () => {
     const search: SearchMock = jest.fn();
 
     const attributes = await getServiceGroupingAttributes(
-      makeOptions({ apmEventClient: { search } as unknown as APMEventClient, services: [] })
+      makeOptions({
+        apmEventClient: { search } as unknown as APMEventClient,
+        services: [],
+        savedServiceGroups: [savedGroup('g-frontend', 'Frontend', 'service.name: checkout')],
+      })
     );
 
     expect(search).not.toHaveBeenCalled();
@@ -343,10 +345,6 @@ describe('getServiceGroupingAttributes', () => {
         },
       ],
     });
-    expect(savedCall.params.query.bool.filter).toEqual([
-      ...rangeQuery(START, END),
-      ...environmentQuery('production'),
-    ]);
     expect(savedCall.params.aggs).toEqual({
       service_groups: {
         filters: {
@@ -357,11 +355,55 @@ describe('getServiceGroupingAttributes', () => {
         },
         aggs: {
           services: {
-            terms: { field: 'service.name', size: 5000 },
+            terms: { field: 'service.name', size: DRAWN_SERVICES.length },
           },
         },
       },
     });
+  });
+
+  it('reads saved groups for the drawn services in the selected environment, without the kuery or filters', async () => {
+    const frontend = savedGroup('g-frontend', 'Frontend', 'service.name: checkout');
+    const search: SearchMock = jest.fn().mockImplementation(async (operationName: string) => {
+      if (operationName === 'get_service_grouping_attributes_for_service_map') {
+        return namespacesPage([bucket('checkout', 'shop')]);
+      }
+      return savedGroupsPage({ 'g-frontend': { services: { buckets: [] } } });
+    });
+
+    const attributes = await getServiceGroupingAttributes(
+      makeOptions({
+        apmEventClient: { search } as unknown as APMEventClient,
+        kuery: 'transaction.name: "POST /pay"',
+        esQuery: {
+          bool: {
+            must: [],
+            should: [],
+            filter: [{ term: { 'agent.name': 'java' } }],
+            must_not: [{ term: { 'service.name': 'cart' } }],
+          },
+        },
+        services: ['cart', 'checkout'],
+        savedServiceGroups: [frontend],
+      })
+    );
+
+    // one search for the namespaces and one for the saved groups, even when no service matches
+    expect(search).toHaveBeenCalledTimes(2);
+    const savedCall = findSearchCall(search, 'get_service_grouping_saved_groups_for_service_map');
+    expect(savedCall.params.query).toEqual({
+      bool: {
+        filter: [
+          ...rangeQuery(START, END),
+          ...environmentQuery('production'),
+          { terms: { 'service.name': ['cart', 'checkout'] } },
+        ],
+      },
+    });
+    expect(savedCall.params.aggs).toMatchObject({
+      service_groups: { aggs: { services: { terms: { field: 'service.name', size: 2 } } } },
+    });
+    expect(attributes).toEqual({ checkout: { serviceNamespace: 'shop' } });
   });
 
   it('reads saved groups from transaction events when the source is transaction events', async () => {
@@ -389,47 +431,6 @@ describe('getServiceGroupingAttributes', () => {
 
     const savedCall = findSearchCall(search, 'get_service_grouping_saved_groups_for_service_map');
     expect(savedCall.params.apm.events).toEqual([ProcessorEvent.transaction]);
-  });
-
-  it('retries saved groups on transaction metrics when the primary source is empty', async () => {
-    const frontend = savedGroup('g-frontend', 'Frontend', 'service.name: checkout');
-    const search: SearchMock = jest.fn().mockImplementation(async (operationName: string) => {
-      if (operationName === 'get_service_grouping_attributes_for_service_map') {
-        return namespacesPage([bucket('checkout', 'shop')]);
-      }
-      if (operationName === 'get_service_grouping_saved_groups_for_service_map') {
-        return savedGroupsPage({
-          'g-frontend': { services: { buckets: [] } },
-        });
-      }
-      return savedGroupsPage({
-        'g-frontend': { services: { buckets: [{ key: 'checkout' }] } },
-      });
-    });
-
-    const attributes = await getServiceGroupingAttributes(
-      makeOptions({
-        apmEventClient: { search } as unknown as APMEventClient,
-        kuery: 'transaction.name: "POST /pay"',
-        savedServiceGroups: [frontend],
-      })
-    );
-
-    expect(
-      findSearchCall(search, 'get_service_grouping_saved_groups_for_service_map_fallback').params
-        .apm
-    ).toEqual({
-      sources: [
-        {
-          documentType: ApmDocumentType.TransactionMetric,
-          rollupInterval: RollupInterval.TenMinutes,
-        },
-      ],
-    });
-    expect(attributes.checkout).toEqual({
-      serviceNamespace: 'shop',
-      savedGroups: [{ id: 'g-frontend', name: 'Frontend' }],
-    });
   });
 
   it('does not query saved groups when none are passed', async () => {
@@ -563,39 +564,5 @@ describe('getServiceGroupingAttributes', () => {
       'Unable to retrieve saved group membership for service maps.',
       { error: expect.any(Error) }
     );
-  });
-
-  it('drops saved group members that the map does not draw', async () => {
-    const frontend = savedGroup(
-      'g-frontend',
-      'Frontend',
-      'service.name: elsewhere or service.name: checkout'
-    );
-    const search: SearchMock = jest.fn().mockImplementation(async (operationName: string) => {
-      if (operationName === 'get_service_grouping_attributes_for_service_map') {
-        return namespacesPage([bucket('checkout', 'shop'), bucket('cart', 'shop')]);
-      }
-      return savedGroupsPage({
-        'g-frontend': {
-          services: { buckets: [{ key: 'checkout' }, { key: 'elsewhere' }] },
-        },
-      });
-    });
-
-    const attributes = await getServiceGroupingAttributes(
-      makeOptions({
-        apmEventClient: { search } as unknown as APMEventClient,
-        services: ['cart', 'checkout'],
-        savedServiceGroups: [frontend],
-      })
-    );
-
-    expect(attributes).toEqual({
-      checkout: {
-        serviceNamespace: 'shop',
-        savedGroups: [{ id: 'g-frontend', name: 'Frontend' }],
-      },
-      cart: { serviceNamespace: 'shop' },
-    });
   });
 });

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ExecutionError } from '@kbn/workflows/server';
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
 import type {
   SessionEventPosition,
@@ -23,10 +24,10 @@ import {
 
 export const SESSION_TURN_TYPE = 'session.turn';
 
-const TURN_LOAD_CONCURRENCY = 10;
-const MAX_TURN_EVENTS = 1000;
+export const TURN_LOAD_CONCURRENCY = 10;
+export const MAX_TURN_EVENTS = 1000;
 
-interface SessionTurn {
+export interface SessionTurn {
   sessionId: string;
   turnId: string;
   endedAt: string;
@@ -81,7 +82,7 @@ export const buildTurnTranscript = (events: readonly StoredSessionEvent[]): stri
   return spoken && lines.length > 0 ? capRound(lines.join('\n')) : undefined;
 };
 
-const toMemory = (
+export const toMemory = (
   { sessionId, turnId, endedAt }: SessionTurn,
   transcript: string,
   spaceId: string
@@ -199,6 +200,14 @@ export const readSessionTranscripts = async ({
   skipped: number;
 }> => {
   const afterEvent = after ? decodeAfter(after) : undefined;
+  if (after && !afterEvent) {
+    throw new ExecutionError({
+      type: 'ValidationError',
+      message:
+        "'after' must be the resume_after of an earlier read: a JSON pair of session id and event id",
+      retryable: false,
+    });
+  }
   if (Date.parse(until) <= Date.parse(since)) {
     return { memories: [], resume_from: since, ...(after && { resume_after: after }), skipped: 0 };
   }
