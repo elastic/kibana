@@ -966,6 +966,45 @@ describe('ConversationClient', () => {
       });
     });
 
+    describe('feedback', () => {
+      const EXECUTION_ID = 'round-1::execution';
+      const feedback = {
+        [EXECUTION_ID]: { vote: 'up', submitted_at: '2026-01-01T00:00:00.000Z' },
+      };
+
+      /** Retracting a vote needs no terminal event, so it shows whether the write was allowed. */
+      const retractVote = (conversationClient: ConversationClient) =>
+        conversationClient.updateRoundFeedback(THREAD_ID, EXECUTION_ID, { vote: null });
+
+      it("lets the thread's creator vote on its answers", async () => {
+        serveDocuments(
+          threadDocument({ feedback }),
+          parentDocument({ entries: sharedWith('user-1') })
+        );
+
+        await retractVote(client);
+
+        expect(mockEsClient.index).toHaveBeenCalledWith(expect.objectContaining({ id: THREAD_ID }));
+      });
+
+      it('refuses the owner of the parent on a thread someone else started', async () => {
+        serveDocuments(
+          threadDocument({ ...OTHER_USER, feedback }),
+          parentDocument({ userId: 'user-1', username: 'test-user' })
+        );
+
+        await expect(retractVote(client)).rejects.toThrow(/not found/i);
+        expect(mockEsClient.index).not.toHaveBeenCalled();
+      });
+
+      it("refuses the thread's creator once they lose access to the parent", async () => {
+        serveDocuments(threadDocument({ feedback }), parentDocument());
+
+        await expect(retractVote(client)).rejects.toThrow(/not found/i);
+        expect(mockEsClient.index).not.toHaveBeenCalled();
+      });
+    });
+
     describe('delete', () => {
       const serveChildren = (childIdsByParent: Record<string, string[]>) => {
         mockEsClient.search.mockImplementation(
@@ -1126,7 +1165,7 @@ describe('ConversationClient', () => {
         expectParticipantPermissions(thread);
       });
 
-      it('shows the feedback to the owner of the parent only', async () => {
+      it("shows the feedback to the thread's creator only", async () => {
         const feedback = {
           'round-1::execution': { vote: 'up', submitted_at: '2026-01-01T00:00:00.000Z' },
         };
@@ -1135,13 +1174,13 @@ describe('ConversationClient', () => {
           threadDocument({ feedback }),
           parentDocument({ entries: sharedWith('user-1') })
         );
-        await expect(client.get(THREAD_ID)).resolves.not.toHaveProperty('feedback');
+        await expect(client.get(THREAD_ID)).resolves.toHaveProperty('feedback', feedback);
 
         serveDocuments(
           threadDocument({ ...OTHER_USER, feedback }),
           parentDocument({ userId: 'user-1', username: 'test-user' })
         );
-        await expect(client.get(THREAD_ID)).resolves.toHaveProperty('feedback', feedback);
+        await expect(client.get(THREAD_ID)).resolves.not.toHaveProperty('feedback');
       });
     });
   });

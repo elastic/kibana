@@ -878,7 +878,7 @@ class ConversationClientImpl implements ConversationClient {
       accessSubject,
     });
     const isOwner = hasConversationOwnerAccess({
-      conversation: accessSubject,
+      conversation: fromEsWithoutRounds(document, this.getUser()),
       user: this.getUser(),
     });
     if (!isOwner) {
@@ -1027,7 +1027,7 @@ class ConversationClientImpl implements ConversationClient {
   ): Promise<void> {
     await this.writeConversation({
       conversationId,
-      access: 'owner',
+      access: 'feedback',
       emit: false,
       fields: (current) => {
         const existing = current.feedback ?? {};
@@ -2134,11 +2134,8 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   /**
-   * Fetches a conversation and applies the requested access gate. Converse access
-   * requires current use access to the underlying agent even for conversation
-   * owners; all denials are masked as not-found responses so callers cannot
-   * distinguish inaccessible conversations. A thread's access is decided by its parent, returned
-   * as `accessSubject`; for any other conversation it is the conversation itself.
+   * Fetches a conversation and checks the requested access, masking every denial as not found.
+   * A thread's access follows its parent, returned as `accessSubject`.
    */
   private async getDocumentWithAccess({
     conversationId,
@@ -2192,6 +2189,12 @@ class ConversationClientImpl implements ConversationClient {
 
       case 'owner':
         allowed = hasConversationOwnerAccess({ conversation: accessSubject, user });
+        break;
+
+      case 'feedback':
+        allowed =
+          hasConversationOwnerAccess({ conversation, user }) &&
+          hasConversationConverseAccess({ conversation: accessSubject, user });
         break;
 
       case 'rename':
