@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Fragment, useEffect, useState } from 'react';
+import React, { Fragment, useEffect, useLayoutEffect, useState } from 'react';
 import moment from 'moment';
 import ReactDOM from 'react-dom';
 import {
@@ -17,6 +17,7 @@ import {
   EuiPopover,
   EuiSpacer,
   EuiTitle,
+  EuiToolTip,
   type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -80,10 +81,21 @@ const styles = {
     css({ padding: `${euiTheme.size.s} ${euiTheme.size.m} ${euiTheme.size.s} ${euiTheme.size.s}` }),
   extras: ({ euiTheme }: UseEuiTheme) =>
     css({ color: euiTheme.colors.darkShade, marginTop: euiTheme.size.s }),
-  extraKey: css({ overflowWrap: 'anywhere', hyphens: 'auto' }),
-  extraValue: css({ textAlign: 'right', overflowWrap: 'anywhere', hyphens: 'auto' }),
-  // A link without href renders a button, which aligns its wrapped text to the left
-  extraLink: css({ textAlign: 'right' }),
+  // Names take the room they need, up to half the row; values take the rest. Both stay on one
+  // line, and `minWidth: 0` lets a flex item shrink below its text so it can be cut.
+  // The row's column too, or one long field would widen the whole row past the panel
+  rowContent: css({ minWidth: 0 }),
+  extraKey: css({ maxWidth: '50%', minWidth: 0 }),
+  extraValue: css({ minWidth: 0, textAlign: 'right' }),
+  truncate: css({
+    display: 'block',
+    maxWidth: '100%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    // A link without href renders a button, which aligns its text to the left
+    textAlign: 'inherit',
+  }),
   viewDetails: ({ euiTheme }: UseEuiTheme) => css({ marginTop: euiTheme.size.xs }),
   footer: ({ euiTheme }: UseEuiTheme) =>
     css({
@@ -101,6 +113,53 @@ const getIconType = (episode: ClickedEpisode): string => {
   return episode.icon === 'alert' ? 'warning' : (episode.icon ?? 'empty');
 };
 
+/**
+ * Text on one line, cut with an ellipsis when it does not fit; the full text then shows in a
+ * tooltip. With `onClick`, it renders as a link.
+ */
+const TruncatedText = ({
+  text,
+  onClick,
+  'data-test-subj': dataTestSubj,
+}: {
+  text: string;
+  onClick?: () => void;
+  'data-test-subj'?: string;
+}) => {
+  // State, not a ref: the element is replaced when it moves into the tooltip, and is observed again
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const [isTruncated, setIsTruncated] = useState(false);
+  // Measured after layout, when the text changes (a rule name replacing its ID), and when the
+  // field's width changes
+  useLayoutEffect(() => {
+    if (!node) {
+      return;
+    }
+    const measure = () => setIsTruncated(node.scrollWidth > node.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [node, text]);
+
+  const content = onClick ? (
+    <EuiLink ref={setNode} css={styles.truncate} onClick={onClick} data-test-subj={dataTestSubj}>
+      {text}
+    </EuiLink>
+  ) : (
+    <span ref={setNode} css={styles.truncate} data-test-subj={dataTestSubj}>
+      {text}
+    </span>
+  );
+  return isTruncated ? (
+    <EuiToolTip content={text} display="block">
+      {content}
+    </EuiToolTip>
+  ) : (
+    content
+  );
+};
+
 const renderExtraValue = ({
   name,
   value,
@@ -115,22 +174,20 @@ const renderExtraValue = ({
   onOpenRule: (ruleId: string) => void;
 }) => {
   if (value === null || value === undefined) {
-    return NULL_VALUE;
+    return <TruncatedText text={NULL_VALUE} />;
   }
   if (name === 'rule.id' && episode.ruleId !== undefined) {
     const { ruleId } = episode;
     return (
-      <EuiLink
-        css={styles.extraLink}
+      <TruncatedText
+        // The ID until the name loads, or when the rule cannot be read
+        text={ruleNames[ruleId] ?? ruleId}
         onClick={() => onOpenRule(ruleId)}
         data-test-subj="alertingV2AnnotationPopoverOpenRule"
-      >
-        {/* The ID until the name loads, or when the rule cannot be read */}
-        {ruleNames[ruleId] ?? ruleId}
-      </EuiLink>
+      />
     );
   }
-  return String(value);
+  return <TruncatedText text={String(value)} />;
 };
 
 const Separator = () => (
@@ -157,7 +214,7 @@ const EpisodeRow = ({
       <EuiFlexItem grow={false}>
         <EuiIcon type={getIconType(episode)} color={episode.color} aria-hidden={true} />
       </EuiFlexItem>
-      <EuiFlexItem>
+      <EuiFlexItem css={styles.rowContent}>
         <EuiTitle size="xxxs">
           <h6>{episode.label ?? episode.episodeId}</h6>
         </EuiTitle>
@@ -172,7 +229,9 @@ const EpisodeRow = ({
             .filter(([name]) => !HIDDEN_EXTRAS.has(name))
             .map(([name, value]) => (
               <EuiFlexGroup gutterSize="s" key={name} responsive={false}>
-                <EuiFlexItem css={styles.extraKey}>{EXTRA_LABELS[name] ?? name}:</EuiFlexItem>
+                <EuiFlexItem grow={false} css={styles.extraKey}>
+                  <TruncatedText text={`${EXTRA_LABELS[name] ?? name}:`} />
+                </EuiFlexItem>
                 <EuiFlexItem css={styles.extraValue}>
                   {renderExtraValue({ name, value, episode, ruleNames, onOpenRule })}
                 </EuiFlexItem>
