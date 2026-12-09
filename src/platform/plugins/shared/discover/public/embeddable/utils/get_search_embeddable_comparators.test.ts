@@ -86,7 +86,7 @@ describe('getDiscoverSessionEmbeddableComparators', () => {
 
     it('treats missing and empty table settings as equal', () => {
       const cmp = getTabsComparator();
-      const { sort, column_order: columnOrder, ...tabWithoutTableSettings } = baseTab;
+      const { column_order: columnOrder, ...tabWithoutTableSettings } = baseTab;
       expect(
         runComparator(
           cmp,

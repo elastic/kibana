@@ -87,7 +87,7 @@ describe('saved search embeddable', () => {
       ...fromStoredTabTypeState(tabTypeState),
       sort: [],
       data_source: { type: AS_CODE_ESQL_DATA_SOURCE_TYPE, query: 'TS metrics-*' },
-    } satisfies DiscoverSessionApiEmbeddableTab);
+    }) satisfies DiscoverSessionApiEmbeddableTab;
 
   const getInitialRuntimeState = ({
     searchMock,

@@ -75,8 +75,7 @@ const createStateManager = (): SearchEmbeddableStateManager => ({
 
 // Publishes the table settings to the state manager, as the panel does after updating its tab
 const createUpdateTableSettings =
-  (stateManager: SearchEmbeddableStateManager) =>
-  (tableSettings: StoredTableSettings) => {
+  (stateManager: SearchEmbeddableStateManager) => (tableSettings: StoredTableSettings) => {
     Object.entries(tableSettings).forEach(([key, value]) => {
       const subject = stateManager[key as keyof StoredTableSettings];
       (subject as BehaviorSubject<unknown>).next(value);
