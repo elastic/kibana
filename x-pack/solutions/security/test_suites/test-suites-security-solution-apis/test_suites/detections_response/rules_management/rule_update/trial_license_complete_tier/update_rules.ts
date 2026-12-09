@@ -467,7 +467,7 @@ export default ({ getService }: FtrProviderContext) => {
           expect(body).to.eql({
             error: 'Bad Request',
             message:
-              '[request body]: Invalid input: expected string, received array, Too big: expected array to have <=5 items',
+              '[request body]: threshold.field: Invalid input: expected string, received array, threshold.field: Too big: expected array to have <=5 items',
             statusCode: 400,
           });
         });

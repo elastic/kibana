@@ -513,20 +513,6 @@ export type BulkActionEditPayloadDeleteAlertSuppression = z.infer<
   typeof BulkActionEditPayloadDeleteAlertSuppression
 >;
 
-export const BulkActionEditPayloadAlertSuppressionInternal = lazySchema(() =>
-  z.discriminatedUnion('type', [
-    BulkActionEditPayloadSetAlertSuppression,
-    BulkActionEditPayloadSetAlertSuppressionForThreshold,
-    BulkActionEditPayloadDeleteAlertSuppression,
-  ])
-);
-
-export type BulkActionEditPayloadAlertSuppression = z.infer<
-  typeof BulkActionEditPayloadAlertSuppressionInternal
->;
-export const BulkActionEditPayloadAlertSuppression =
-  BulkActionEditPayloadAlertSuppressionInternal as z.ZodType<BulkActionEditPayloadAlertSuppression>;
-
 export const BulkActionEditPayloadInternal = lazySchema(() =>
   z.discriminatedUnion('type', [
     BulkActionEditPayloadTags,

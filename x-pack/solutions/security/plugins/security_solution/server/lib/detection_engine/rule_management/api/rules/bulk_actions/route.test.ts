@@ -932,7 +932,7 @@ describe('Perform bulk action route', () => {
       const result = server.validate(request);
       expect(result.badRequest).toHaveBeenCalledWith(
         expect.stringContaining(
-          'Invalid option: expected one of "true"|"false", Invalid input: expected boolean, received string'
+          'dry_run: Invalid option: expected one of "true"|"false", dry_run: Invalid input: expected boolean, received string'
         )
       );
     });
