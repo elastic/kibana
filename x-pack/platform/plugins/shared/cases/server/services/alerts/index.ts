@@ -452,9 +452,9 @@ export class AlertService {
   }
 
   /**
-   * Authorizes alert attachments through alerting RBAC and rejects alerts that are not visible in
+   * Authorizes alert attachments through alerting RBAC and rejects alerts whose space ids exclude
    * the case's space, which the case's alerts table would never show even though they count
-   * towards its total.
+   * towards its total. Alerts the caller cannot read are left to the alerting RBAC check.
    */
   public async ensureAlertsAuthorized({
     alerts,
