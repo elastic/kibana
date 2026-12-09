@@ -16,14 +16,25 @@ jest.mock('react-router-dom', () => ({
   useLocation: () => ({ search: '' }),
 }));
 
-jest.mock('../../../../..', () => ({
+jest.mock('../../../../lazy_fleet_components', () => ({
+  ...jest.requireActual('../../../../lazy_fleet_components'),
   LazyAgentEnrollmentFlyout: () => null,
   LazyAwsStaticKeysForm: () => null,
   LazyAwsTemporaryKeysForm: () => null,
-  useGetAgentPoliciesQuery: () => ({ data: undefined, isLoading: false, isError: false }),
-  agentPolicyFormValidation: () => ({}),
-  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE: 'ingest-agent-policies',
 }));
+jest.mock('../../../../../hooks/use_request/agent_policy', () => ({
+  ...jest.requireActual('../../../../../hooks/use_request/agent_policy'),
+  useGetAgentPoliciesQuery: () => ({ data: undefined, isLoading: false, isError: false }),
+}));
+jest.mock(
+  '../../../../../applications/fleet/sections/agent_policy/components/agent_policy_validation',
+  () => ({
+    ...jest.requireActual(
+      '../../../../../applications/fleet/sections/agent_policy/components/agent_policy_validation'
+    ),
+    agentPolicyFormValidation: () => ({}),
+  })
+);
 
 jest.mock('../../../onboarding_flow_context', () => ({
   useOnboardingFlow: jest.fn(),

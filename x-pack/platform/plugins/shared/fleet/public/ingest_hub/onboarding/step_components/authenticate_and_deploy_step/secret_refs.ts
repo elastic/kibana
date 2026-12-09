@@ -6,7 +6,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { sendGetAgentlessPolicy, sendGetOnePackagePolicy } from '../../../..';
+import { sendGetAgentlessPolicy } from '../../../../hooks/use_request/agentless_policy';
+import { sendGetOnePackagePolicy } from '../../../../hooks/use_request/package_policy';
 
 /** A var value that points at a secret already stored by Fleet. */
 export interface SecretRefValue {

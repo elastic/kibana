@@ -6,10 +6,12 @@
  */
 
 import type { ComposerQuery } from '@elastic/esql';
+import type { ESQLSingleAstItem } from '@elastic/esql/types';
 import type { HistogramInterval } from '../types/applications';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
 import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
+import { freezeSessionStats, type FreezeReports, type FreezeSessionsRow } from './freezes';
 import { kpiStats, releaseSeriesStats } from './kpis';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
@@ -37,25 +39,40 @@ const withReleaseGroup = (query: ComposerQuery, releases: readonly string[]): Co
     ${OTHER_RELEASE_KEY}
   )`;
 
+const releaseStats = (reports: FreezeReports): ESQLSingleAstItem[] => [
+  ...kpiStats(),
+  ...appStartStats(),
+  ...freezeSessionStats(reports),
+];
+
 /**
- * The KPIs, app starts and first sighting of each release in a `withCrashEventsInRange` query, most
- * sessions first; no first sighting for a release only reports without a `Version:` line attribute to.
+ * The KPIs, app starts, `freezeSessionStats` of `reports` and first sighting of each release in a
+ * `withCrashEventsInRange` query, most sessions first; no first sighting for a release only
+ * reports without a `Version:` line attribute to.
  */
-export const withReleaseStats = (query: ComposerQuery, limit: number): ComposerQuery =>
-  withAppStartDurations(withRelease(query)).pipe`STATS ${kpiStats()}, ${appStartStats()},
+export const withReleaseStats = (
+  query: ComposerQuery,
+  limit: number,
+  reports: FreezeReports
+): ComposerQuery =>
+  withAppStartDurations(withRelease(query)).pipe`STATS ${releaseStats(reports)},
       ${resultColumn('firstSeen')} = MIN(@timestamp) WHERE ${resultColumn('releaseSighting')}
       BY ${resultColumn('release')} = ${mobileColumn('serviceVersion')}`.pipe`SORT ${resultColumn(
     'sessions'
   )} DESC, ${resultColumn('release')} DESC`.pipe`LIMIT ${limit}`;
 
-/** The KPIs and app starts of every release but `releases` together: the "Other" group. */
+/**
+ * The KPIs, app starts and `freezeSessionStats` of `reports` of every release but `releases`
+ * together: the "Other" group.
+ */
 export const withOtherReleaseStats = (
   query: ComposerQuery,
-  releases: readonly string[]
+  releases: readonly string[],
+  reports: FreezeReports
 ): ComposerQuery =>
   withAppStartDurations(
     withRelease(query).pipe`WHERE NOT (${inValues('serviceVersion', releases)})`
-  ).pipe`STATS ${kpiStats()}, ${appStartStats()}`;
+  ).pipe`STATS ${releaseStats(reports)}`;
 
 /** Sessions, exceptions and crashed sessions per time bucket and group, in the request's `time_zone`. */
 export const withReleaseSeries = (
@@ -85,12 +102,12 @@ interface ReleaseKpis {
   [RESULT_COLUMNS.crashedUsers]?: number;
 }
 
-export interface ReleaseStatsRow extends ReleaseKpis, AppStartStats {
+export interface ReleaseStatsRow extends ReleaseKpis, AppStartStats, FreezeSessionsRow {
   [RESULT_COLUMNS.release]: string;
   [RESULT_COLUMNS.firstSeen]?: string;
 }
 
-export type OtherReleaseStatsRow = ReleaseKpis & AppStartStats;
+export type OtherReleaseStatsRow = ReleaseKpis & AppStartStats & FreezeSessionsRow;
 
 export interface ReleaseSeriesRow extends Omit<
   ReleaseKpis,

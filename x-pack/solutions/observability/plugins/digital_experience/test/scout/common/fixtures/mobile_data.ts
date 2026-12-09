@@ -74,6 +74,14 @@ interface MobileDocument {
   appStart?: { type?: string; durationMs?: number };
   /** A freeze, an ERROR log with its exception and `elastic.error.kind`, and no event name. */
   freeze?: 'anr' | 'hang';
+  /** Of an ANR, `elastic.error.user_perceived`; none unless set. */
+  userPerceived?: boolean;
+  /** Of a freeze, `elastic.error.duration`, `.threshold` and `.fatal`; none unless set. */
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
+  freezeFatal?: boolean;
+  /** The resource `device.model.identifier`; none unless set. */
+  deviceModel?: string;
   /** A span in the traces index; a log event otherwise. */
   isSpan?: boolean;
   /** `TIMESTAMP` unless set. */
@@ -174,11 +182,15 @@ export const SECOND_ANR_TIMESTAMP = '2021-01-18T12:30:20.000Z';
 /** The release and environment of the freezes of `MOBILE_APPS.freezesMobile` at `LATER_TIMESTAMP`. */
 export const FREEZE_LATER_RELEASE = '1.1.0';
 export const FREEZE_ENVIRONMENT = 'staging';
+/** The ANR at `LATER_TIMESTAMP`, the latest freeze of its group, which killed the app. */
+export const LATEST_ANR = { sessionId: 'freeze-a-3', durationMs: 7500, thresholdMs: 5000 };
 
 /**
  * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
- * a second ANR 20 seconds later in the same bucket, and an ANR at `LATER_TIMESTAMP` on
- * `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. A handled exception of the same app is no freeze.
+ * a second ANR 20 seconds later in the same bucket, in the background, and `LATEST_ANR`, which the
+ * user saw, at `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. The first ANR
+ * doesn't say whether the user saw it; the hang lasted 1.5 s past a 250 ms threshold. A handled
+ * exception of the same app is no freeze.
  */
 const FREEZES: Array<{
   freeze: 'anr' | 'hang';
@@ -186,18 +198,34 @@ const FREEZES: Array<{
   timestamp?: string;
   version?: string;
   environment?: string;
+  userPerceived?: boolean;
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
+  freezeFatal?: boolean;
 }> = [
   { freeze: 'anr', sessionId: 'freeze-a-1' },
-  { freeze: 'anr', sessionId: 'freeze-a-2', timestamp: SECOND_ANR_TIMESTAMP },
-  { freeze: 'hang', sessionId: 'FREEZE-I-1' },
   {
     freeze: 'anr',
-    sessionId: 'freeze-a-3',
+    sessionId: 'freeze-a-2',
+    timestamp: SECOND_ANR_TIMESTAMP,
+    userPerceived: false,
+  },
+  { freeze: 'hang', sessionId: 'FREEZE-I-1', freezeDurationMs: 1500, freezeThresholdMs: 250 },
+  {
+    freeze: 'anr',
+    sessionId: LATEST_ANR.sessionId,
     timestamp: LATER_TIMESTAMP,
     version: FREEZE_LATER_RELEASE,
     environment: FREEZE_ENVIRONMENT,
+    userPerceived: true,
+    freezeDurationMs: LATEST_ANR.durationMs,
+    freezeThresholdMs: LATEST_ANR.thresholdMs,
+    freezeFatal: true,
   },
 ];
+
+/** The device model of the ANRs of `MOBILE_APPS.freezesMobile`. */
+export const FREEZE_DEVICE_MODEL = 'SM-A145F';
 
 /** The freezes the routes answer for `FREEZES`, in all and in the bucket of each timestamp. */
 export const FREEZE_TOTALS = { anr: 3, hang: 1 };
@@ -370,6 +398,7 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     version: version ?? EDOT_MOBILE.version,
     installationId: `installation-${doc.sessionId}`,
     freeze,
+    ...(freeze === 'anr' ? { deviceModel: FREEZE_DEVICE_MODEL } : {}),
     ...doc,
   })),
   {
@@ -381,6 +410,17 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     sessionId: 'freeze-a-1',
     exception: true,
   },
+  // The hang's session again, in lowercase, still one session, and an iOS session without a hang.
+  ...[
+    { sessionId: 'freeze-i-1', installationId: 'installation-FREEZE-I-1' },
+    { sessionId: 'FREEZE-I-2', installationId: 'installation-FREEZE-I-2' },
+  ].map((doc) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: 'swift',
+    osName: 'iOS',
+    ...doc,
+  })),
   // A second event of a session without an exception: the error rate still counts it once.
   {
     ...EDOT_MOBILE,
@@ -484,6 +524,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         ...(doc.osName ? { 'os.name': doc.osName } : {}),
         ...(doc.installationId ? { 'app.installation.id': doc.installationId } : {}),
         ...(doc.environment ? { 'deployment.environment.name': doc.environment } : {}),
+        ...(doc.deviceModel ? { 'device.model.identifier': doc.deviceModel } : {}),
       },
     },
     attributes: {
@@ -493,6 +534,16 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         ? {
             'exception.type': FREEZE_EXCEPTION_TYPES[doc.freeze],
             'elastic.error.kind': doc.freeze,
+            ...(doc.userPerceived !== undefined
+              ? { 'elastic.error.user_perceived': doc.userPerceived }
+              : {}),
+            ...(doc.freezeDurationMs !== undefined
+              ? { 'elastic.error.duration': doc.freezeDurationMs }
+              : {}),
+            ...(doc.freezeThresholdMs !== undefined
+              ? { 'elastic.error.threshold': doc.freezeThresholdMs }
+              : {}),
+            ...(doc.freezeFatal !== undefined ? { 'elastic.error.fatal': doc.freezeFatal } : {}),
           }
         : {}),
       ...(doc.appStart
