@@ -34,6 +34,8 @@ export function ConnectPopover({
   onDelete,
   createDisabledReason,
   onCreate,
+  onCheckedIn,
+  onUncheckedOut,
   ebtElement,
 }: {
   typeId: string;
@@ -45,6 +47,8 @@ export function ConnectPopover({
   onDelete: (connector: SandboxConnector) => void;
   createDisabledReason?: string;
   onCreate: () => void;
+  onCheckedIn?: (connector: SandboxConnector) => void;
+  onUncheckedOut?: (connector: SandboxConnector) => void;
   ebtElement: string;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
@@ -100,6 +104,8 @@ export function ConnectPopover({
             close();
             onDelete(connector);
           }}
+          onCheckedIn={onCheckedIn}
+          onUncheckedOut={onUncheckedOut}
           data-test-subj={`${typeId}-connectors`}
         />
         <EuiHorizontalRule margin="xs" />

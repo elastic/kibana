@@ -32,6 +32,8 @@ export function ConnectorList({
   onOpenDetails,
   canDelete,
   onDelete,
+  onCheckedIn,
+  onUncheckedOut,
   ebtElement,
   'data-test-subj': dataTestSubj,
 }: {
@@ -40,6 +42,9 @@ export function ConnectorList({
   onOpenDetails: (connector: SandboxConnector) => void;
   canDelete: boolean;
   onDelete: (connector: SandboxConnector) => void;
+  /** Called after a connector is ticked (assigned) / unticked (unassigned). */
+  onCheckedIn?: (connector: SandboxConnector) => void;
+  onUncheckedOut?: (connector: SandboxConnector) => void;
   ebtElement: string;
   'data-test-subj'?: string;
 }): React.ReactElement {
@@ -52,7 +57,15 @@ export function ConnectorList({
           key={connector.id}
           connector={connector}
           isAssigned={assignedIds.includes(connector.id)}
-          onToggle={(isAssigned) => (isAssigned ? assign(connector) : unassign(connector))}
+          onToggle={(isAssigned) => {
+            if (isAssigned) {
+              assign(connector);
+              onCheckedIn?.(connector);
+            } else {
+              unassign(connector);
+              onUncheckedOut?.(connector);
+            }
+          }}
           isUpdating={updatingId === connector.id}
           toggleDisabledReason={canEditAgent ? undefined : noAgentPermissionReason}
           onOpenDetails={() => onOpenDetails(connector)}

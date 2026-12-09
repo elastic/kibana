@@ -13,6 +13,7 @@ import { useKibana } from '../../../hooks/use_kibana';
 import type { ConnectorTypeGroup } from '../../../data/sandbox_connectors/use_connectors_by_type';
 import { useAgentConnectors } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { useAddConnectorFlyout } from './use_add_connector_flyout';
+import { useCheckAndScan, useCheckInScan } from './use_check_and_scan';
 import { useHttpPresetFlyout } from './http_preset_flyout';
 import { ConnectorScanLine } from './connector_scan_line';
 import { getImportSource } from './http_presets';
@@ -45,6 +46,10 @@ export function ConnectTypeCard({
   const { openPreset, presetFlyout } = useHttpPresetFlyout();
   const { canEdit, openEdit, editFlyout } = useEditConnector();
   const { requestDelete, confirmModal } = useDeleteConnector(ebtElement);
+  // GitHub, PagerDuty and Rootly scan as soon as they are connected; the card shows how it goes.
+  const importer = getImportSource(group);
+  const { checkAndScan, editFlyout: checkEditFlyout } = useCheckAndScan();
+  const { onCheckedIn, onUncheckedOut } = useCheckInScan({ source: importer, checkAndScan });
 
   if (!triggersActionsUi) return null;
   const item = getSourceCardItem({
@@ -52,8 +57,6 @@ export function ConnectTypeCard({
     actionTypeRegistry: triggersActionsUi.actionTypeRegistry,
     preset,
   });
-  // GitHub, PagerDuty and Rootly scan as soon as they are connected; the card shows how it goes.
-  const importer = getImportSource(group);
   const startCreate = () => (preset ? openPreset(preset) : openAdd(actionType));
   const enabledCheck = checkActionTypeEnabled(actionType);
   const canCreate = application.capabilities.actions?.save === true && canEditAgent;
@@ -105,6 +108,8 @@ export function ConnectTypeCard({
               onDelete={requestDelete}
               createDisabledReason={createDisabledReason}
               onCreate={startCreate}
+              onCheckedIn={importer ? (connector) => onCheckedIn(connector) : undefined}
+              onUncheckedOut={importer ? (connector) => onUncheckedOut(connector) : undefined}
               ebtElement={ebtElement}
             />
           ) : undefined
@@ -123,6 +128,7 @@ export function ConnectTypeCard({
       {addFlyout}
       {presetFlyout}
       {editFlyout}
+      {checkEditFlyout}
       {confirmModal}
     </>
   );

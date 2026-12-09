@@ -45,6 +45,8 @@ export interface StartScanOptions {
    */
   checkFirst?: boolean;
   onRejected?: (hint: string) => void;
+  /** Called when the request has settled (accepted, rejected or failed), to release a guard. */
+  onSettled?: () => void;
 }
 
 type StartScanOutcome = { rejected: string } | { started: boolean; status: SourceScanStatus };
@@ -108,6 +110,7 @@ export const useStartSourceScan = () => {
           onSuccess: (outcome) => {
             if ('rejected' in outcome) options.onRejected?.(outcome.rejected);
           },
+          onSettled: () => options.onSettled?.(),
         }
       );
     },
