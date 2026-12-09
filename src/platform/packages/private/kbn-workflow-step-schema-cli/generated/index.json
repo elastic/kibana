@@ -40,6 +40,7 @@
     ".email",
     ".figma",
     ".firecrawl",
+    ".forescout_dex",
     ".forescout_eyesight",
     ".fortigate",
     ".gcp_cloud_functions",
@@ -686,6 +687,9 @@
     "firecrawl.scrape",
     "firecrawl.search",
     "foreach",
+    "forescout_dex.addHostsToList",
+    "forescout_dex.removeHostsFromList",
+    "forescout_dex.updateHostFields",
     "forescout_eyesight.getHost",
     "forescout_eyesight.listHostFields",
     "forescout_eyesight.listHosts",
@@ -1901,11 +1905,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "7ecb4112a75baa3fbfa23887229c1850ccea9641b41f2608d911ecdcf7da1636"
+      "sha256": "1251566fcf7566305186b2ab3fe16abe819c7962e1092e981eba720dfacac1d2"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "bc039dae3fb46c869243fffd610e8ff14b157127754fbfcf5cec8e807c714c65"
+      "sha256": "ab9dca4c01594caa6d1b38f64a6ed1526abbfaa9e170983c1131fe8f4c7b5087"
     }
   }
 }

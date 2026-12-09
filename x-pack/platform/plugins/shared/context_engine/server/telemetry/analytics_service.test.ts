@@ -161,4 +161,114 @@ describe('ContextEngineAnalyticsService', () => {
       expect(logger.debug).toHaveBeenCalled();
     });
   });
+
+  describe('reportRemember', () => {
+    it('reports a remember event with the expected fields', () => {
+      service.reportRemember({ outcome: 'success', totalMs: 42, operation: 'revise' });
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith(CONTEXT_ENGINE_EVENT_TYPES.Remember, {
+        outcome: 'success',
+        total_ms: 42,
+        operation: 'revise',
+      });
+    });
+
+    it('reports the error type on failure', () => {
+      service.reportRemember({
+        outcome: 'failure',
+        totalMs: 42,
+        operation: 'create',
+        errorType: 'Forbidden',
+      });
+
+      const [, payload] = analytics.reportEvent.mock.calls[0];
+      expect(payload).toEqual({
+        outcome: 'failure',
+        total_ms: 42,
+        operation: 'create',
+        error_type: 'Forbidden',
+      });
+    });
+
+    it('does not propagate a throwing reportEvent', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('EBT unavailable');
+      });
+
+      expect(() =>
+        service.reportRemember({ outcome: 'success', totalMs: 42, operation: 'create' })
+      ).not.toThrow();
+      expect(logger.debug).toHaveBeenCalled();
+    });
+  });
+
+  describe('reportSaveEvent', () => {
+    it('reports a save event with the expected fields', () => {
+      service.reportSaveEvent({ outcome: 'success', totalMs: 42, eventsSaved: 3, eventsFailed: 1 });
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith(CONTEXT_ENGINE_EVENT_TYPES.SaveEvent, {
+        outcome: 'success',
+        total_ms: 42,
+        events_saved: 3,
+        events_failed: 1,
+      });
+    });
+
+    it('omits the counts on failure', () => {
+      service.reportSaveEvent({ outcome: 'failure', totalMs: 42, errorType: 'ResponseError' });
+
+      const [, payload] = analytics.reportEvent.mock.calls[0];
+      expect(payload).toEqual({ outcome: 'failure', total_ms: 42, error_type: 'ResponseError' });
+    });
+
+    it('does not propagate a throwing reportEvent', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('EBT unavailable');
+      });
+
+      expect(() => service.reportSaveEvent({ outcome: 'success', totalMs: 42 })).not.toThrow();
+      expect(logger.debug).toHaveBeenCalled();
+    });
+  });
+
+  describe('reportForget', () => {
+    it('reports a forget event with the expected fields', () => {
+      service.reportForget({
+        outcome: 'success',
+        totalMs: 42,
+        memoriesForgotten: 2,
+        memoriesAlreadyForgotten: 1,
+        memoriesNotFound: 0,
+        memoriesFailed: 0,
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+      expect(analytics.reportEvent).toHaveBeenCalledWith(CONTEXT_ENGINE_EVENT_TYPES.Forget, {
+        outcome: 'success',
+        total_ms: 42,
+        memories_forgotten: 2,
+        memories_already_forgotten: 1,
+        memories_not_found: 0,
+        memories_failed: 0,
+      });
+    });
+
+    it('omits the counts on failure', () => {
+      service.reportForget({ outcome: 'failure', totalMs: 42, errorType: 'Forbidden' });
+
+      const [, payload] = analytics.reportEvent.mock.calls[0];
+      expect(payload).toEqual({ outcome: 'failure', total_ms: 42, error_type: 'Forbidden' });
+    });
+
+    it('does not propagate a throwing reportEvent', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('EBT unavailable');
+      });
+
+      expect(() => service.reportForget({ outcome: 'success', totalMs: 42 })).not.toThrow();
+      expect(logger.debug).toHaveBeenCalled();
+    });
+  });
 });

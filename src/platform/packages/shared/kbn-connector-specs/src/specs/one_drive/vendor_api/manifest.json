@@ -130,7 +130,7 @@
   "sources": {
     "v1": {
       "apiVersion": "v1.0",
-      "fetchedAt": "2026-11-23T11:12:32.616Z",
+      "fetchedAt": "2026-12-07T11:16:11.340Z",
       "format": "openapi",
       "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml"
     }

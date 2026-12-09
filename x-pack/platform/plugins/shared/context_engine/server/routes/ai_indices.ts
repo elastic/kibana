@@ -152,7 +152,7 @@ import { CONTEXT_ENGINE_DOCS_NOTE, SOURCE_AUTOMATIONS_NOTE } from './constants';
 import { MEMORY_DISABLED_MESSAGE } from '../session_memory_client/errors';
 import { withContextEngineFeatureFlag } from './with_feature_flag';
 
-const READ_SECURITY: RouteSecurity = {
+export const READ_SECURITY: RouteSecurity = {
   authz: { requiredPrivileges: [apiPrivileges.readContextEngine] },
 };
 
@@ -251,7 +251,11 @@ const handleAiIndexError = (error: unknown, response: KibanaResponseFactory, log
 };
 
 /** Current-user reads: ES 4xx (bad ES|QL, missing privilege) is caller's error. */
-const handleReadError = (error: unknown, response: KibanaResponseFactory, logger: Logger) => {
+export const handleReadError = (
+  error: unknown,
+  response: KibanaResponseFactory,
+  logger: Logger
+) => {
   if (isResponseError(error)) {
     const { statusCode, message } = error;
     if (statusCode !== undefined && statusCode >= 400 && statusCode < 500) {

@@ -15,6 +15,9 @@ export const CONTEXT_ENGINE_EVENT_TYPES = {
   KiDelete: `${TELEMETRY_PREFIX}_ki_delete`,
   KiRestore: `${TELEMETRY_PREFIX}_ki_restore`,
   KiVerification: `${TELEMETRY_PREFIX}_ki_verification`,
+  Remember: `${TELEMETRY_PREFIX}_remember`,
+  SaveEvent: `${TELEMETRY_PREFIX}_save_event`,
+  Forget: `${TELEMETRY_PREFIX}_forget`,
 } as const;
 
 export type ContextEngineOutcome = 'success' | 'failure' | 'aborted';
@@ -166,10 +169,141 @@ const KI_VERIFICATION_EVENT: EventTypeOpts<ReportKiVerificationEventParams> = {
   schema: kiVerificationEventSchema,
 };
 
+export type MemoryCallOutcome = Exclude<ContextEngineOutcome, 'aborted'>;
+
+interface MemoryCallEventParams {
+  outcome: MemoryCallOutcome;
+  total_ms: number;
+  error_type?: string;
+}
+
+const memoryCallEventSchema: RootSchema<MemoryCallEventParams> = {
+  outcome: {
+    type: 'keyword',
+    _meta: {
+      description: 'The call outcome: "success" or "failure".',
+      optional: false,
+    },
+  },
+  total_ms: {
+    type: 'long',
+    _meta: {
+      description: 'Milliseconds from the start of the call until its outcome was known.',
+      optional: false,
+    },
+  },
+  error_type: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Error type on failure: the error name, e.g. "Forbidden" or "ResponseError"; "unknown" otherwise.',
+      optional: true,
+    },
+  },
+};
+
+export type RememberOperation = 'create' | 'revise';
+
+export interface ReportRememberEventParams extends MemoryCallEventParams {
+  operation: RememberOperation;
+}
+
+const rememberEventSchema: RootSchema<ReportRememberEventParams> = {
+  ...memoryCallEventSchema,
+  operation: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'What the call attempted: "create" for a new memory, "revise" for an existing one.',
+      optional: false,
+    },
+  },
+};
+
+const REMEMBER_EVENT: EventTypeOpts<ReportRememberEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.Remember,
+  schema: rememberEventSchema,
+};
+
+export interface ReportSaveEventParams extends MemoryCallEventParams {
+  events_saved?: number;
+  events_failed?: number;
+}
+
+const saveEventSchema: RootSchema<ReportSaveEventParams> = {
+  ...memoryCallEventSchema,
+  events_saved: {
+    type: 'long',
+    _meta: {
+      description: 'Number of session events stored. Present on success.',
+      optional: true,
+    },
+  },
+  events_failed: {
+    type: 'long',
+    _meta: {
+      description: 'Number of session events Elasticsearch rejected. Present on success.',
+      optional: true,
+    },
+  },
+};
+
+const SAVE_EVENT_EVENT: EventTypeOpts<ReportSaveEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.SaveEvent,
+  schema: saveEventSchema,
+};
+
+export interface ReportForgetEventParams extends MemoryCallEventParams {
+  memories_forgotten?: number;
+  memories_already_forgotten?: number;
+  memories_not_found?: number;
+  memories_failed?: number;
+}
+
+const forgetEventSchema: RootSchema<ReportForgetEventParams> = {
+  ...memoryCallEventSchema,
+  memories_forgotten: {
+    type: 'long',
+    _meta: {
+      description: 'Number of memories a tombstone was written for. Present on success.',
+      optional: true,
+    },
+  },
+  memories_already_forgotten: {
+    type: 'long',
+    _meta: {
+      description: 'Number of requested memories that were already forgotten. Present on success.',
+      optional: true,
+    },
+  },
+  memories_not_found: {
+    type: 'long',
+    _meta: {
+      description: 'Number of requested memories that were not found. Present on success.',
+      optional: true,
+    },
+  },
+  memories_failed: {
+    type: 'long',
+    _meta: {
+      description: 'Number of memories whose tombstone Elasticsearch rejected. Present on success.',
+      optional: true,
+    },
+  },
+};
+
+const FORGET_EVENT: EventTypeOpts<ReportForgetEventParams> = {
+  eventType: CONTEXT_ENGINE_EVENT_TYPES.Forget,
+  schema: forgetEventSchema,
+};
+
 export const contextEngineServerEbtEvents: Array<EventTypeOpts<Record<string, unknown>>> = [
   KI_CREATE_EVENT,
   KI_UPDATE_EVENT,
   KI_DELETE_EVENT,
   KI_RESTORE_EVENT,
   KI_VERIFICATION_EVENT,
+  REMEMBER_EVENT,
+  SAVE_EVENT_EVENT,
+  FORGET_EVENT,
 ];

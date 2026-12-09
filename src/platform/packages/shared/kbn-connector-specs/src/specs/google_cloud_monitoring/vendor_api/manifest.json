@@ -165,7 +165,7 @@
   "sources": {
     "v3": {
       "apiVersion": "v3",
-      "fetchedAt": "2026-11-23T11:13:28.066Z",
+      "fetchedAt": "2026-12-07T11:16:57.311Z",
       "format": "discovery",
       "url": "https://monitoring.googleapis.com/$discovery/rest?version=v3"
     }
