@@ -183,7 +183,7 @@ describe('registerSkills', () => {
     );
     expect(overridesRef).toBeDefined();
     expect(overridesRef!.content).toContain('ES|QL Data Federation — dashboard overrides');
-    expect(overridesRef!.content).toContain('Do not add controls');
+    expect(overridesRef!.content).not.toContain('Do not add controls');
     expect(overridesRef!.content).toContain('collapsed: true');
   });
 
