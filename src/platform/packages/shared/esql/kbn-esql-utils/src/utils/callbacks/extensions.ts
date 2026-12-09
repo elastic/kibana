@@ -57,15 +57,19 @@ export const analyzeSourceQuery = (
 const getEditorExtensionsFromRegistry = async (
   http: HttpStart,
   queryString: string,
-  activeSolutionId: ESQLRegistrySolutionId,
+  activeSolutionId: string,
   signal?: AbortSignal
 ): Promise<EditorExtensions> => {
-  const encodedQuery = encodeURIComponent(queryString);
-  const result = await http.get<EditorExtensions>(
-    `${REGISTRY_EXTENSIONS_ROUTE}${activeSolutionId}/${encodedQuery}`,
+  if (!activeSolutionId || activeSolutionId === '.' || activeSolutionId === '..') {
+    throw new Error('Invalid ES|QL registry solution ID');
+  }
+
+  return http.get<EditorExtensions>(
+    REGISTRY_EXTENSIONS_ROUTE.concat(
+      `${encodeURIComponent(activeSolutionId)}/${encodeURIComponent(queryString)}`
+    ),
     { signal }
   );
-  return result;
 };
 
 const cachedGetEditorExtensions = cacheParametrizedAsyncFunction(
