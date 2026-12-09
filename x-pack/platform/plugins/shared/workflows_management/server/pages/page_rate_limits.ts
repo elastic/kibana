@@ -1,0 +1,69 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { InboundAdmission, InboundRateLimiter } from '@kbn/inbound-rate-limiter';
+import type { WorkflowPageRef } from './page_secret';
+import type { PageResponse } from './page_submission';
+import { notFoundPage, rateLimitedPage } from './page_submission';
+import type { WorkflowsManagementConfig } from '../config';
+
+// Each budget keeps at most this many keys. A full map refuses a new key until old windows end.
+const MAX_KEYS = 10_000;
+
+/** The limits of the public page routes. One instance per Kibana process. */
+export interface PageRateLimits {
+  limiter: InboundRateLimiter<'submissions'>;
+  admission: InboundAdmission;
+}
+
+export const createPageRateLimits = ({
+  rateLimit,
+  admission,
+}: Pick<WorkflowsManagementConfig['pages'], 'rateLimit' | 'admission'>): PageRateLimits => ({
+  limiter: new InboundRateLimiter({
+    enabled: rateLimit.enabled,
+    maxKeys: MAX_KEYS,
+    budgets: {
+      submissions: {
+        limit: rateLimit.submissions.limit,
+        windowMs: rateLimit.submissions.window.asMilliseconds(),
+      },
+    },
+  }),
+  admission: new InboundAdmission({
+    enabled: admission.enabled,
+    maxInFlight: admission.maxInFlight,
+    maxInFlightPerKey: admission.maxInFlightPerPage,
+  }),
+});
+
+/** One key per page. The ids are what the URL claims until the secret matches. */
+export const getPageKey = ({ spaceId, workflowId, pageId }: WorkflowPageRef): string =>
+  `${spaceId}\0${workflowId}\0${pageId}`;
+
+/** Runs one page request inside the in-flight cap. A thrown error answers the same 404 as a miss. */
+export const limitPageRequest = async ({
+  limits: { admission },
+  ref,
+  run,
+}: {
+  limits: PageRateLimits;
+  ref: WorkflowPageRef;
+  run: () => Promise<PageResponse>;
+}): Promise<PageResponse> => {
+  const admitted = admission.tryAdmit(getPageKey(ref));
+  if (!admitted.allowed) {
+    return rateLimitedPage('in_flight_limit', admitted.retryAfterSeconds);
+  }
+  try {
+    return await run();
+  } catch (error) {
+    return { ...notFoundPage('unexpected_error'), outcome: 'error', error };
+  } finally {
+    admitted.release();
+  }
+};

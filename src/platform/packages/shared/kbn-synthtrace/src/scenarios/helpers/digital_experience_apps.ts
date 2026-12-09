@@ -92,6 +92,11 @@ export interface DigitalExperienceApp {
    * each. Without it, all of it happens in the scenario's single environment.
    */
   environments?: readonly DigitalExperienceEnvironment[];
+  /**
+   * Overrides the default `typical` page-view range (`[1, 5]`) for apps whose sessions should
+   * span more pages by default.
+   */
+  typicalPageViews?: readonly [min: number, max: number];
   site: EdotBrowserSite;
   browserWeights?: Partial<Record<BrowserProfileId, number>>;
   /**
@@ -141,6 +146,14 @@ export interface DigitalExperienceScenarioOpts {
    * `scale` of 3 for an hour, or run for several hours.
    */
   edgeCases: boolean;
+  /**
+   * Give the apps a backend that continues the trace of their own requests, for the traces of the
+   * Network tab and of the session's requests: most requests to an app's origin get a server span of
+   * `<app>-api` in their trace, in `traces-generic.otel-default`, and about one in five does not,
+   * as when the browser did not send the trace context to the service. Requests to other origins
+   * and requests that got no response have none. The browser data is the same with or without it.
+   */
+  backendSpans: boolean;
   /**
    * Share of sessions (0 to 1) recorded for session replay from the start of every page load, like
    * `replay.sampleRate` of EDOT Browser. A session's replay records carry its `session.id`.
@@ -207,6 +220,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   environments: false,
   geo: true,
   edgeCases: false,
+  backendSpans: false,
   replayRate: 0,
   errorReplayRate: 0,
   replaySize: 'typical',
@@ -236,6 +250,7 @@ const CHECKOUT_ORIGIN = 'https://checkout.example-store.com';
 const MEDIA_ORIGIN = 'https://www.example-news.com';
 const SUPPORT_ORIGIN = 'https://support.example-saas.com';
 const DOCS_ORIGIN = 'https://docs.example-saas.com';
+const ELASTIC_ORIGIN = 'https://www.elastic.example';
 
 // The organizations that use the SaaS apps
 const SAAS_ACCOUNTS = ['acme', 'globex', 'initech', 'umbrella', 'hooli', 'stark-industries'];
@@ -1434,6 +1449,147 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       ],
     },
   },
+  {
+    serviceName: 'elastic-co-web',
+    versions: [{ version: '2026.12.0', weight: 1 }],
+    health: 'healthy',
+    sessionsPerMinute: 2,
+    // Public marketing site with some returning Elastic Cloud users
+    signedInRate: 0.15,
+    typicalPageViews: [5, 10],
+    localPeakHour: 13,
+    accounts: SAAS_ACCOUNTS,
+    environments: [
+      { name: PRODUCTION_ENVIRONMENT, weight: 85 },
+      {
+        name: STAGING_ENVIRONMENT,
+        weight: 15,
+        exceptions: [stagingExperiment('pricing-calculator-v2')],
+      },
+    ],
+    browserWeights: {
+      chromeMacos: 40,
+      edgeWindows: 20,
+      firefoxLinux: 15,
+      safariIos: 15,
+      chromeAndroid: 10,
+    },
+    site: {
+      origin: ELASTIC_ORIGIN,
+      resources: [
+        {
+          path: '/_next/static/chunks/main-a4f1c9.js',
+          initiatorType: 'script',
+          sizeBytes: 105_000,
+        },
+        {
+          path: '/_next/static/css/elastic-global.css',
+          initiatorType: 'link',
+          sizeBytes: 42_000,
+          renderBlocking: true,
+        },
+        {
+          path: '/_next/static/chunks/framework-8b21e4.js',
+          initiatorType: 'script',
+          sizeBytes: 138_000,
+        },
+        {
+          path: '/_next/static/chunks/pages/_app-7d3e92.js',
+          initiatorType: 'script',
+          sizeBytes: 74_000,
+        },
+        {
+          path: '/_next/static/chunks/nav-search-5c11a0.js',
+          initiatorType: 'script',
+          sizeBytes: 36_000,
+          probability: 0.5,
+        },
+        {
+          path: '/_next/static/media/inter-var.woff2',
+          initiatorType: 'css',
+          sizeBytes: 48_000,
+        },
+        {
+          path: '/_next/static/media/geist-mono.woff2',
+          initiatorType: 'css',
+          sizeBytes: 39_000,
+        },
+        { path: ANALYTICS_SCRIPT, initiatorType: 'script', sizeBytes: 38_000, probability: 0.85 },
+      ],
+      pages: [
+        {
+          path: '/',
+          weight: 3,
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="cloud"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'header nav a[href="/pricing"]', weight: 2 },
+            { tagName: 'BUTTON', cssSelector: 'header button.search-trigger', weight: 1 },
+          ],
+        },
+        {
+          path: '/observability',
+          weight: 3,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/observability/capabilities` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'main a[href*="tour"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/pricing',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/pricing/tiers` }],
+          clickTargets: [
+            {
+              tagName: 'BUTTON',
+              cssSelector: 'main button[data-tier="serverless"]',
+              weight: 3,
+              request: { method: 'GET', url: `${ELASTIC_ORIGIN}/api/pricing/serverless` },
+            },
+            { tagName: 'A', cssSelector: 'header a[href*="contact"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/security',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/security/capabilities` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'main a[href*="demo"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/elasticsearch',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/elasticsearch/features` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'main a[href*="webinar"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/cloud',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/cloud/regions` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'header a[href*="serverless"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/search?q=observability',
+          weight: 1,
+          requests: [
+            {
+              method: 'GET',
+              url: `${ELASTIC_ORIGIN}/api/search?q=observability`,
+              latencyFactor: 1.5,
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 type BooleanOptKey =
@@ -1443,6 +1599,7 @@ type BooleanOptKey =
   | 'environments'
   | 'geo'
   | 'edgeCases'
+  | 'backendSpans'
   | 'ongoingSessions'
   | 'frustration'
   | 'idleRequests';
@@ -1587,6 +1744,7 @@ export const parseDigitalExperienceScenarioOpts = (
     environments: parseBooleanOpt(opts, 'environments'),
     geo: parseBooleanOpt(opts, 'geo'),
     edgeCases: parseBooleanOpt(opts, 'edgeCases'),
+    backendSpans: parseBooleanOpt(opts, 'backendSpans'),
     replayRate: parseRate('replayRate', opts?.replayRate, DEFAULT_SCENARIO_OPTS.replayRate),
     errorReplayRate: parseRate(
       'errorReplayRate',
@@ -1970,6 +2128,7 @@ export const generateEdotBrowserSessions = (
     environments: withEnvironments,
     geo: withGeo,
     edgeCases: withEdgeCases,
+    backendSpans: withBackendSpans,
     replayRate,
     errorReplayRate,
     replaySize,
@@ -1999,8 +2158,13 @@ export const generateEdotBrowserSessions = (
       countryWeights,
       localPeakHour,
       signedInRate: appSignedInRate,
+      typicalPageViews,
       accounts,
     }) => {
+      const [appMinPageViews, appMaxPageViews] =
+        sessionLength === 'typical' && typicalPageViews
+          ? typicalPageViews
+          : [minPageViews, maxPageViews];
       const userCount = Math.max(
         MIN_USERS,
         Math.round(sessionsPerMinute * scale * USERS_PER_SESSION_PER_MINUTE)
@@ -2073,6 +2237,7 @@ export const generateEdotBrowserSessions = (
           reportExceptions: !withoutExceptions,
           reportResourceTimings: !withoutResourceTimings,
           reportPageRoutes: withPageRoute && !withoutPageRoutes,
+          backendSpans: withBackendSpans,
         };
         const perMinute =
           ((sessionsPerMinute * scale * weight) / totalWeight) * PEAK_TRAFFIC_FACTOR;
@@ -2095,7 +2260,8 @@ export const generateEdotBrowserSessions = (
             (release) => release.weight
           );
           const random = createSeededRandom(`${seed}:${sessionKey}:${index}`);
-          const pageViews = minPageViews + Math.floor(random() * (maxPageViews - minPageViews + 1));
+          const pageViews =
+            appMinPageViews + Math.floor(random() * (appMaxPageViews - appMinPageViews + 1));
           // The visitor's country, drawn apart from the session so that it doesn't change its other
           // draws: it decides the language and the devices, how fast the app is, and when the
           // visitor is online. A few have no location, like an address that GeoIP doesn't know.
