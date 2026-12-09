@@ -314,6 +314,37 @@ const describeSearch = (result: HuntCoordinatorCoreResult): string[] => {
   return lines;
 };
 
+/** Every gap the run recorded, wherever it sits, with repeats dropped. */
+const distinctGaps = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] => {
+  const seen = new Set<string>();
+  return [
+    ...(result.incomplete ?? []),
+    ...(result.tier1.incomplete ?? []),
+    ...(result.tier2?.incomplete ?? []),
+  ].filter(({ reason, detail }) => {
+    const key = `${reason}:${detail}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
+
+// A match nothing ties to the report is recorded as a gap so the run is not read as clean, but
+// the query behind it did run.
+const isUnlinkedMatch = ({ reason }: HuntIncompleteness): boolean =>
+  reason === 'unlinked_to_report';
+
+const unlinkedMatches = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] =>
+  distinctGaps(result).filter(isUnlinkedMatch);
+
+/** Whether the only thing the run left open is matches it could not tie to the report. */
+const everySearchRan = (result: HuntCoordinatorCoreResult): boolean => {
+  const gaps = distinctGaps(result);
+  return (
+    result.completeness === 'incomplete_final' && gaps.length > 0 && gaps.every(isUnlinkedMatch)
+  );
+};
+
 /**
  * The coverage gaps the coordinator recorded (main's `completeness` model): a
  * zero-hit run is only a statement about the environment when every requested
@@ -321,18 +352,16 @@ const describeSearch = (result: HuntCoordinatorCoreResult): string[] => {
  */
 const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
   if (result.completeness === 'complete') return [];
-  const gaps = [
-    ...(result.incomplete ?? []),
-    ...(result.tier1.incomplete ?? []),
-    ...(result.tier2?.incomplete ?? []),
-  ];
-  const seen = new Set<string>();
-  const distinct = gaps.filter(({ reason, detail }) => {
-    const key = `${reason}:${detail}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const unlinked = unlinkedMatches(result);
+  const unlinkedLines =
+    unlinked.length > 0
+      ? [
+          '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They are final for this report, so a later sweep does not repeat them.',
+          ...unlinked.map(({ detail }) => `- ${detail}`),
+        ]
+      : [];
+  if (everySearchRan(result)) return unlinkedLines;
+  const distinct = distinctGaps(result).filter((gap) => !isUnlinkedMatch(gap));
   // A retryable run can carry final gaps too. Only the ones a later run picks up belong under the
   // heading that calls them transient: a final reason, or a technique the run gave up on, is not
   // searched again.
@@ -375,6 +404,7 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
       ...notRetried.map(bullet)
     );
   }
+  if (unlinkedLines.length > 0) lines.push('', ...unlinkedLines);
   return lines;
 };
 
@@ -445,7 +475,7 @@ const describeOutcome = (
       summary: `Hunt Watch did not hunt ${report}: the report has not been enriched yet, so nothing was searched. It is not marked as hunted, so a later sweep can pick it up once enrichment finishes.`,
     };
   }
-  if (!result.completed_successfully && !result.has_confirmed_hit) {
+  if (!result.completed_successfully && !result.has_confirmed_hit && !everySearchRan(result)) {
     return {
       heading: 'Hunt Watch did not complete the hunt',
       summary: `Hunt Watch did not complete the hunt for ${report}: ${describeTier1Outcome(
@@ -495,19 +525,23 @@ const describeOutcome = (
       )} derived from the report text.`,
     };
   }
+  const unlinked = unlinkedMatches(result).length;
   return {
     heading: 'Hunt Watch found no confirmed hits',
-    summary: `Hunt Watch found no confirmed hits for ${report}.`,
+    summary: `Hunt Watch found no confirmed hits for ${report}.${
+      unlinked > 0
+        ? ` Behavior Hunt matched rows for ${plural(
+            unlinked,
+            'technique'
+          )}, but nothing ties them to this report.`
+        : ''
+    }`,
   };
 };
 
 /** Whether the run recorded that nothing reached the environment, in any of the places a gap can sit. */
 const hasNothingSearchedGap = (result: HuntCoordinatorCoreResult): boolean =>
-  [
-    ...(result.incomplete ?? []),
-    ...(result.tier1.incomplete ?? []),
-    ...(result.tier2?.incomplete ?? []),
-  ].some(({ reason }) => reason === 'nothing_searched');
+  distinctGaps(result).some(({ reason }) => reason === 'nothing_searched');
 
 const describeNothingSearchedIocs = (result: HuntCoordinatorCoreResult): string => {
   const excluded = result.excluded_report_iocs?.count ?? 0;
@@ -612,7 +646,12 @@ export const buildHuntHeadline = (
     return 'hunt skipped, the report has not been enriched yet';
   }
   const outcome = result.has_confirmed_hit ? 'confirmed hit' : 'no confirmed hits';
-  const coverage = result.completeness === 'complete' ? '' : '; coverage incomplete';
+  const coverage =
+    result.completeness === 'complete'
+      ? ''
+      : everySearchRan(result)
+        ? `; ${plural(unlinkedMatches(result).length, 'match', 'matches')} not tied to the report`
+        : '; coverage incomplete';
   return `${outcome}: ${describeTier1Outcome(result.tier1)}; ${describeTier2Outcome(
     result
   )}${coverage}`;

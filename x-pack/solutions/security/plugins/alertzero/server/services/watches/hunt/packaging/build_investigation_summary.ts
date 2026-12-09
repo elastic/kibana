@@ -6,7 +6,13 @@
  */
 
 import { techniqueLabel } from './coverage_text';
-import { describeGaps, gapCountPhrase, type DedupedCoverageGaps } from './dedupe_coverage_gaps';
+import {
+  describeGaps,
+  gapConsequencePhrase,
+  gapListLabel,
+  retiredPhrase,
+  type DedupedCoverageGaps,
+} from './dedupe_coverage_gaps';
 import type { ReportHuntContext } from './load_report_hunt_context';
 import { toCoverageBehaviors } from './select_coverage_behavior';
 import type { CoordinatorInputs, CurrentRunState, DecidePackageReportResult } from './types';
@@ -181,9 +187,7 @@ export const buildInvestigationSummary = ({
   const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
   const retiredNote =
     unsearched && unsearched.gaps.length > 0
-      ? ` ${gapCountPhrase(
-          unsearched
-        )} left part of the report unsearched; the report is retired without a full search.`
+      ? ` ${gapConsequencePhrase(unsearched)}; ${retiredPhrase(unsearched)}.`
       : '';
   const outcome = state.hasConfirmedHit
     ? `Outcome: confirmed hit${
@@ -207,7 +211,7 @@ export const buildInvestigationSummary = ({
     ...(state.users.length > 0 ? [`Users: ${state.users.join(', ')}`] : []),
     ...(state.services.length > 0 ? [`Services: ${state.services.join(', ')}`] : []),
     ...(state.hasConfirmedHit && identities.length > 0 ? [ASSET_CRITICALITY_NOTE] : []),
-    ...(notSearched ? [`Not searched: ${notSearched}`] : []),
+    ...(unsearched && notSearched ? [`${gapListLabel(unsearched)}: ${notSearched}`] : []),
     packagingLine({
       decided,
       mintSuppression,
@@ -245,9 +249,9 @@ export const buildCleanInvestigationSummary = ({
   const outcome = retired
     ? `Outcome: no confirmed hits, but ${
         unsearched && unsearched.gaps.length > 0
-          ? `${gapCountPhrase(unsearched)} left part of the report unsearched`
+          ? gapConsequencePhrase(unsearched)
           : 'part of the report could not be searched'
-      }; the report is retired without a full search.`
+      }; ${retiredPhrase(unsearched)}.`
     : 'Outcome: no confirmed hits. Nothing in this environment matched the report at the confirming-index bar.';
   const sections = [
     outcome,
@@ -266,7 +270,9 @@ export const buildCleanInvestigationSummary = ({
             .join(', ')}`,
         ]
       : []),
-    ...(retired && notSearched ? [`Not searched: ${notSearched}`] : []),
+    ...(retired && unsearched && notSearched
+      ? [`${gapListLabel(unsearched)}: ${notSearched}`]
+      : []),
     packagingLine({
       decided: { dismiss: true, proposals: [] },
       mintSuppression: 'none',

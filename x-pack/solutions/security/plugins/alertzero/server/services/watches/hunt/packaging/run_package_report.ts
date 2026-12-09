@@ -27,7 +27,15 @@ import {
   buildCleanInvestigationSummary,
   buildInvestigationSummary,
 } from './build_investigation_summary';
-import { dedupeCoverageGaps, describeGaps, gapCountPhrase } from './dedupe_coverage_gaps';
+import type { DedupedCoverageGaps } from './dedupe_coverage_gaps';
+import {
+  dedupeCoverageGaps,
+  describeGaps,
+  everySearchRan,
+  gapConsequencePhrase,
+  gapListLabel,
+  retiredPhrase,
+} from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
 import type { EsReportContextClient } from './load_report_hunt_context';
@@ -123,20 +131,18 @@ const buildNoHitClosureSummary = ({
   reportId,
   dismissHold,
   retired,
-  nothingSearched,
-  gapPhrase,
-  gapDescription,
+  unsearched,
 }: {
   reportId: string;
   dismissHold: DismissHold;
   retired: boolean;
-  /** The run recorded that no search ran at all, whatever else it also could not search. */
-  nothingSearched: boolean;
-  gapPhrase?: string;
-  /** What was not searched, bounded; this closure summary is the Investigation's own summary. */
-  gapDescription?: string;
+  /** The gaps of a retired run; this closure summary is the Investigation's own, so it names them. */
+  unsearched?: DedupedCoverageGaps;
 }): string => {
   const found = `Hunt for report ${reportId} found no confirmed hits`;
+  const gaps = unsearched && unsearched.gaps.length > 0 ? unsearched : undefined;
+  // The run recorded that no search ran at all, whatever else it also could not search.
+  const nothingSearched = gaps?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false;
   if (dismissHold !== 'none') {
     const held =
       dismissHold === 'open_proposal'
@@ -145,7 +151,11 @@ const buildNoHitClosureSummary = ({
     const unsearchedClause = nothingSearched
       ? ', but no search ran'
       : retired
-        ? ', but part of the report could not be searched'
+        ? `, but ${
+            gaps && everySearchRan(gaps)
+              ? gapConsequencePhrase(gaps)
+              : 'part of the report could not be searched'
+          }`
         : '';
     return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;
   }
@@ -155,11 +165,11 @@ const buildNoHitClosureSummary = ({
   if (nothingSearched) {
     return 'Hunt Watch searched nothing for this report. This is not a statement that the environment is clean.';
   }
-  const unsearched = gapPhrase
-    ? `${gapPhrase} left part of the report unsearched`
+  const consequence = gaps
+    ? gapConsequencePhrase(gaps)
     : 'part of the report could not be searched';
-  const named = gapDescription ? ` Not searched: ${gapDescription}.` : '';
-  return `${found}, but ${unsearched}.${named} Closing: the report is retired without a full search.`;
+  const named = gaps ? ` ${gapListLabel(gaps)}: ${describeGaps(gaps, MAX_CLOSURE_GAP_CHARS)}.` : '';
+  return `${found}, but ${consequence}.${named} Closing: ${retiredPhrase(gaps)}.`;
 };
 
 /**
@@ -263,7 +273,6 @@ export const runPackageReport = async ({
         investigationConversationId
       );
       const unsearched = retired ? dedupeCoverageGaps(coordinator.coverageGaps) : undefined;
-      const hasGaps = unsearched !== undefined && unsearched.gaps.length > 0;
       const subjects = deriveCleanCoverageSubjects({
         spaceId,
         reportId,
@@ -295,10 +304,7 @@ export const runPackageReport = async ({
           reportId,
           dismissHold,
           retired,
-          nothingSearched:
-            unsearched?.gaps.some(({ reason }) => reason === 'nothing_searched') ?? false,
-          gapPhrase: hasGaps ? gapCountPhrase(unsearched) : undefined,
-          gapDescription: hasGaps ? describeGaps(unsearched, MAX_CLOSURE_GAP_CHARS) : undefined,
+          unsearched,
         }),
         expectedProposalCount: 0,
         mintSuppression: 'none',
@@ -429,12 +435,9 @@ export const runPackageReport = async ({
     // too, the way the no-hit closure does, or the closed Investigation reads as a full search.
     closureSummary:
       unsearched && unsearched.gaps.length > 0
-        ? `${decided.closureSummary} ${gapCountPhrase(
+        ? `${decided.closureSummary} ${gapConsequencePhrase(unsearched)}, so ${retiredPhrase(
             unsearched
-          )} left part of the report unsearched, so the report is retired without a full search. Not searched: ${describeGaps(
-            unsearched,
-            MAX_CLOSURE_GAP_CHARS
-          )}.`
+          )}. ${gapListLabel(unsearched)}: ${describeGaps(unsearched, MAX_CLOSURE_GAP_CHARS)}.`
         : decided.closureSummary,
     expectedProposalCount,
     mintSuppression,

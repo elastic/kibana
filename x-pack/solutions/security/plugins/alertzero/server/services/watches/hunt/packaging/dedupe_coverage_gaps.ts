@@ -83,9 +83,40 @@ export const dedupeCoverageGaps = (
   return { gaps: deduped, atLeast: input.length >= MAX_HUNT_TECHNIQUE_IDS };
 };
 
-/** `3 gaps`, `1 gap`, or `at least 100 gaps`. Counts gaps, not techniques. */
-export const gapCountPhrase = ({ gaps, atLeast }: DedupedCoverageGaps): string =>
-  `${atLeast ? 'at least ' : ''}${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'}`;
+/**
+ * Whether every gap is a match the hunt could not tie to the report. Those queries ran, so the
+ * run left nothing unsearched and the prose must not say it did.
+ */
+export const everySearchRan = ({ gaps }: DedupedCoverageGaps): boolean =>
+  gaps.length > 0 && gaps.every(({ reason }) => reason === 'unlinked_to_report');
+
+/**
+ * `3 gaps`, `1 gap`, or `at least 100 gaps`. Counts gaps, not techniques. When every search ran
+ * the gaps are matches, and it counts them as that.
+ */
+export const gapCountPhrase = (deduped: DedupedCoverageGaps): string => {
+  const { gaps, atLeast } = deduped;
+  const [one, many] = everySearchRan(deduped) ? ['match', 'matches'] : ['gap', 'gaps'];
+  return `${atLeast ? 'at least ' : ''}${gaps.length} ${gaps.length === 1 ? one : many}`;
+};
+
+/** What the gaps cost the run, e.g. `2 gaps left part of the report unsearched`. */
+export const gapConsequencePhrase = (deduped: DedupedCoverageGaps): string =>
+  `${gapCountPhrase(deduped)} ${
+    everySearchRan(deduped)
+      ? 'could not be tied to the report'
+      : 'left part of the report unsearched'
+  }`;
+
+/** The label for the list `describeGaps` returns. */
+export const gapListLabel = (deduped: DedupedCoverageGaps): string =>
+  everySearchRan(deduped) ? 'Not tied to the report' : 'Not searched';
+
+/** How a retired run says so. Only a run that left a search undone retired without a full one. */
+export const retiredPhrase = (deduped?: DedupedCoverageGaps): string =>
+  deduped && everySearchRan(deduped)
+    ? 'the report is retired'
+    : 'the report is retired without a full search';
 
 /**
  * One gap as prose. `detail` is shown when it is the only thing that names what was missed:
@@ -120,7 +151,12 @@ export const describeGaps = (
     ...deduped.gaps.filter(isIndexGap),
     ...deduped.gaps.filter((gap) => !isIndexGap(gap)),
   ];
-  const items = [...new Set(ordered.map(describeGap))];
+  // Under the "Not tied to the report" label the technique id says it all.
+  const describe = everySearchRan(deduped)
+    ? ({ technique_id: techniqueId, reason }: PackageReportCoverageGap) =>
+        techniqueId ?? reasonPhrase(reason)
+    : describeGap;
+  const items = [...new Set(ordered.map(describe))];
   if (items.length === 0) return undefined;
   if (maxChars === undefined) return items.join(', ');
   const kept: string[] = [];
