@@ -11,6 +11,7 @@ import {
 } from '@kbn/actions-plugin/common';
 import type { SubActionConnectorType } from '@kbn/actions-plugin/server/sub_action_framework/types';
 import {
+  AUTH_TYPE,
   CONNECTOR_ID,
   CONNECTOR_NAME,
   ConfigSchema,
@@ -30,6 +31,11 @@ export const getSshHostConnectorType = ({
   schema: {
     config: ConfigSchema,
     secrets: SecretsSchema,
+  },
+  preSaveHook: async ({ config }) => {
+    if (config.authType === AUTH_TYPE.Password && config.skipHostKeyVerification) {
+      throw new Error('Password authentication requires a pinned host key');
+    }
   },
   supportedFeatureIds: [WorkflowsConnectorFeatureId, AgentBuilderConnectorFeatureId],
   minimumLicenseRequired: 'basic' as const,

@@ -9,8 +9,16 @@
 
 import { parsePinnedHostKey, pinnedHostKeyType } from './host_key';
 
+const blobFor = (type: string) => {
+  const typeBytes = Buffer.from(type, 'ascii');
+  const body = Buffer.alloc(4 + typeBytes.length + 4);
+  body.writeUInt32BE(typeBytes.length, 0);
+  typeBytes.copy(body, 4);
+  return body.toString('base64');
+};
+
 describe('parsePinnedHostKey', () => {
-  const blob = Buffer.from('host-key-a').toString('base64');
+  const blob = blobFor('ssh-ed25519');
 
   it('accepts a bare blob and an OpenSSH line', () => {
     expect(parsePinnedHostKey(blob)).toBe(blob);
@@ -19,18 +27,10 @@ describe('parsePinnedHostKey', () => {
   });
 
   it('reads a known key type from the blob and ignores other prefixes', () => {
-    const blobFor = (type: string) => {
-      const typeBytes = Buffer.from(type, 'ascii');
-      const body = Buffer.alloc(4 + typeBytes.length + 4);
-      body.writeUInt32BE(typeBytes.length, 0);
-      typeBytes.copy(body, 4);
-      return body.toString('base64');
-    };
-
     expect(pinnedHostKeyType(blobFor('ssh-ed25519'))).toBe('ssh-ed25519');
     expect(pinnedHostKeyType(blobFor('ssh-rsa'))).toBe('ssh-rsa');
     expect(pinnedHostKeyType(blobFor('ssh-dss'))).toBeUndefined();
-    expect(pinnedHostKeyType(blob)).toBeUndefined();
+    expect(pinnedHostKeyType(Buffer.from('host-key-a').toString('base64'))).toBeUndefined();
   });
 
   it('rejects empty, short, and non-key text', () => {
@@ -39,5 +39,7 @@ describe('parsePinnedHostKey', () => {
     expect(parsePinnedHostKey('   ')).toBeUndefined();
     expect(parsePinnedHostKey('not-a-key')).toBeUndefined();
     expect(parsePinnedHostKey('ssh-ed25519 not-base64')).toBeUndefined();
+    expect(parsePinnedHostKey(Buffer.from('host-key-a').toString('base64'))).toBeUndefined();
+    expect(parsePinnedHostKey(blobFor('ssh-dss'))).toBeUndefined();
   });
 });

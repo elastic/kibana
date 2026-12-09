@@ -60,7 +60,10 @@ export async function executeSubAction<T>(params: {
   if (result.status === 'error') {
     throw new ExecutionError({
       type: 'ConnectorExecutionError',
-      message: result.message ?? 'Unknown error executing sub-action in connector',
+      message:
+        result.serviceMessage ??
+        result.message ??
+        'Unknown error executing sub-action in connector',
       details: { ...result },
     });
   }

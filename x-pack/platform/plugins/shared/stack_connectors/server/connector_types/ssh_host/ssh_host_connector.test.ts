@@ -208,7 +208,10 @@ jest.mock('ssh2', () => {
 
   MockSshClient.reset = () => {
     MockSshClient.instances = [];
-    MockSshClient.hostKey = Buffer.from('host-key-a');
+    MockSshClient.hostKey = Buffer.from(
+      'AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ',
+      'base64'
+    );
     MockSshClient.connectError = null;
     MockSshClient.nextExecResult = { stdout: '', stderr: '', code: 0 };
     MockSshClient.sftp = createSftp();
@@ -263,7 +266,8 @@ const MockClient = Client as unknown as {
 
 describe('SshHostConnector', () => {
   const privateKey = '-----BEGIN OPENSSH PRIVATE KEY-----\ntest\n-----END OPENSSH PRIVATE KEY-----';
-  const pinnedHostKey = Buffer.from('host-key-a').toString('base64');
+  const pinnedHostKey =
+    'AAAAC3NzaC1lZDI1NTE5AAAAIAkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJ';
 
   const createConnector = (
     overrides: {
@@ -395,9 +399,9 @@ describe('SshHostConnector', () => {
         script: 'true',
       });
 
-      expect(connectConfig()?.hostVerifier?.(Buffer.from('host-key-a'), () => undefined)).toBe(
-        true
-      );
+      expect(
+        connectConfig()?.hostVerifier?.(Buffer.from(pinnedHostKey, 'base64'), () => undefined)
+      ).toBe(true);
     });
 
     it('rejects a server key that does not match the pin before authentication', async () => {

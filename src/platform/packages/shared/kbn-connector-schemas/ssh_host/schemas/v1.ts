@@ -8,6 +8,10 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { parsePinnedHostKey } from '../host_key';
+
+const BASE64_CONTENT =
+  /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$/;
 
 export const ConfigSchema = lazySchema(() =>
   z
@@ -19,6 +23,18 @@ export const ConfigSchema = lazySchema(() =>
       hostKey: z.string().max(4096).optional(),
     })
     .strict()
+    .superRefine((config, ctx) => {
+      if (config.skipHostKeyVerification) {
+        return;
+      }
+      if (!parsePinnedHostKey(config.hostKey)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['hostKey'],
+          message: 'A pinned SSH public host key is required unless verification is skipped',
+        });
+      }
+    })
 );
 
 export const SecretsSchema = lazySchema(() =>
@@ -72,7 +88,9 @@ export const DownloadFileParamsSchema = lazySchema(() =>
 export const UploadFileParamsSchema = lazySchema(() =>
   z.object({
     remotePath: absoluteRemotePath(),
-    content: z.string().min(1).max(104857600),
+    content: z.string().min(1).max(104857600).regex(BASE64_CONTENT, {
+      message: 'Content must be base64',
+    }),
     encoding: z.literal('base64'),
     expectIdentity,
   })

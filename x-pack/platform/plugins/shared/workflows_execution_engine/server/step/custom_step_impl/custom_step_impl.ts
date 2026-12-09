@@ -71,8 +71,20 @@ export class CustomStepImpl
    * Get and validate the input for this step
    */
   public override getInput(): Promise<Record<string, unknown>> {
-    const withData = this.node.configuration.with || {};
-    return this.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync(withData);
+    const withData = { ...(this.node.configuration.with || {}) };
+    // ssh.run sends the command to a remote shell. Literal template syntax in that
+    // script is data, so the engine must not render `command`.
+    if (
+      this.node.stepType !== 'ssh.run' ||
+      !Object.prototype.hasOwnProperty.call(withData, 'command')
+    ) {
+      return this.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync(withData);
+    }
+    const command = withData.command;
+    delete withData.command;
+    return this.stepExecutionRuntime.contextManager
+      .renderObjectAccordingToContextAsync(withData)
+      .then((rendered) => ({ ...rendered, command }));
   }
 
   /**

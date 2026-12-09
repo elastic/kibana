@@ -162,6 +162,23 @@ describe('parseJobStatus', () => {
     expect(result.output).toBeUndefined();
   });
 
+  it('holds back a split multibyte character and the bytes it occupies', () => {
+    const result = parseJobStatus(
+      JSON.stringify({
+        status: 'running',
+        exitCode: 0,
+        stdout: Buffer.from([0xc3]).toString('base64'),
+        stderr: '',
+        stdoutOffset: 1,
+        stderrOffset: 0,
+        output: '',
+      })
+    );
+
+    expect(result.stdout).toBe('');
+    expect(result.stdoutOffset).toBe(0);
+  });
+
   it('throws when stdout is empty', () => {
     expect(() => parseJobStatus('')).toThrow('empty stdout');
   });
@@ -256,7 +273,7 @@ describe('startJob', () => {
     );
     expect(mockedExecScript).toHaveBeenCalledWith(
       ctx,
-      expect.stringContaining(`head -c ${REMOTE_STREAM_CAP_BYTES}`),
+      expect.stringContaining('exec 3<'),
       identity
     );
     expect(mockedExecScript).toHaveBeenCalledWith(
@@ -266,14 +283,14 @@ describe('startJob', () => {
     );
   });
 
-  it('checks the recorded PID before reading the exit code', async () => {
+  it('treats a written exit code as finished even when the pid still answers kill', async () => {
     const result = await startJob(ctx, 'echo hi', { jobId: 'job-1' });
     const script = launcherScript();
-    const pidCheck = script.indexOf('kill -0 "$PID"');
-    const exitCodeCheck = script.indexOf(`elif [ -f "${REMOTE_ROOT}/${result.jobId}/code.txt" ]`);
+    const exitCodeCheck = script.indexOf(`if [ -f "${REMOTE_ROOT}/${result.jobId}/code.txt" ]`);
+    const pidCheck = script.indexOf('elif [ -n "$PID" ] && kill -0 "$PID"');
 
-    expect(pidCheck).toBeGreaterThan(-1);
-    expect(exitCodeCheck).toBeGreaterThan(pidCheck);
+    expect(exitCodeCheck).toBeGreaterThan(-1);
+    expect(pidCheck).toBeGreaterThan(exitCodeCheck);
     expect(script).toContain('"status":"lost"');
   });
 
@@ -466,13 +483,13 @@ describe('pollJob', () => {
     expect(result.stdout).toBe('out');
     expect(result.stdoutOffset).toBe(3);
     const script = mockedExecScript.mock.calls[0][1];
-    const pidCheck = script.indexOf('kill -0 "$PID"');
-    const exitCodeCheck = script.indexOf(`elif [ -f "${getWorkdir('job-1')}/code.txt" ]`);
+    const exitCodeCheck = script.indexOf(`if [ -f "${getWorkdir('job-1')}/code.txt" ]`);
+    const pidCheck = script.indexOf('elif [ -n "$PID" ] && kill -0 "$PID"');
 
     expect(script).toContain(`${getWorkdir('job-1')}/code.txt`);
     expect(script).toContain('"status":"lost"');
-    expect(pidCheck).toBeGreaterThan(-1);
-    expect(exitCodeCheck).toBeGreaterThan(pidCheck);
+    expect(exitCodeCheck).toBeGreaterThan(-1);
+    expect(pidCheck).toBeGreaterThan(exitCodeCheck);
   });
 
   it('parses a lost status when the PID is gone', async () => {

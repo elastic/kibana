@@ -365,5 +365,30 @@ describe('CustomStepImpl', () => {
         mocks.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync
       ).toHaveBeenCalledWith({ foo: 'bar' });
     });
+
+    it('does not render the ssh.run command', async () => {
+      const mocks = createMocks();
+      const command = "printf '%s\\n' '{% include \"config.j2\" %}'";
+      mocks.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync.mockImplementation(
+        async (value: Record<string, unknown>) => {
+          if (typeof value.command === 'string' && value.command.includes('{%')) {
+            throw new Error('Template contains unsupported tags');
+          }
+          return value;
+        }
+      );
+      const node = {
+        ...defaultNode,
+        stepType: 'ssh.run',
+        configuration: { with: { command, env: { A: 'b' } }, 'max-step-size': undefined },
+      };
+
+      const impl = buildImpl({ handler: jest.fn() }, mocks, node);
+
+      await expect(impl.getInput()).resolves.toEqual({ env: { A: 'b' }, command });
+      expect(
+        mocks.stepExecutionRuntime.contextManager.renderObjectAccordingToContextAsync
+      ).toHaveBeenCalledWith({ env: { A: 'b' } });
+    });
   });
 });

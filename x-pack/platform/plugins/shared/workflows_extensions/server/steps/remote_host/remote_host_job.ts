@@ -136,11 +136,39 @@ export const parseJobStatus = (stdout: string): RemoteHostJobStatus => {
   const decode = (value: string): string =>
     value ? Buffer.from(value, 'base64').toString('utf-8') : '';
 
+  // A poll can split a multibyte character. Keep the incomplete tail for the next read.
+  const decodeChunk = (value: string, reportedEnd: number): { text: string; end: number } => {
+    if (!value) {
+      return { text: '', end: reportedEnd };
+    }
+    const buf = Buffer.from(value, 'base64');
+    let index = buf.length;
+    let continuations = 0;
+    while (index > 0 && continuations < 3 && (buf[index - 1] & 0xc0) === 0x80) {
+      index--;
+      continuations++;
+    }
+    let consumed = buf.length;
+    if (index > 0) {
+      const lead = buf[index - 1];
+      const expected = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+      if (expected > 1 && continuations + 1 < expected) {
+        consumed = index - 1;
+      }
+    }
+    return {
+      text: buf.subarray(0, consumed).toString('utf8'),
+      end: reportedEnd - (buf.length - consumed),
+    };
+  };
+
   if (payload.status === 'unknown' || payload.probe === 'unknown') {
     throw new RemoteJobOutcomeUnknownError(MISSING_DIRECTORY_MESSAGE);
   }
 
   const output = decode(payload.output);
+  const stdoutChunk = decodeChunk(payload.stdout, payload.stdoutOffset);
+  const stderrChunk = decodeChunk(payload.stderr, payload.stderrOffset);
   const status =
     payload.status === 'terminated' || payload.status === 'lost' ? payload.status : 'running';
   const pid =
@@ -150,10 +178,10 @@ export const parseJobStatus = (stdout: string): RemoteHostJobStatus => {
 
   return {
     status,
-    stdout: decode(payload.stdout),
-    stderr: decode(payload.stderr),
-    stdoutOffset: payload.stdoutOffset,
-    stderrOffset: payload.stderrOffset,
+    stdout: stdoutChunk.text,
+    stderr: stderrChunk.text,
+    stdoutOffset: stdoutChunk.end,
+    stderrOffset: stderrChunk.end,
     exitCode: payload.exitCode,
     output: output === '' ? undefined : output,
     ...(pid != null ? { pid } : {}),
@@ -181,8 +209,8 @@ _take() {
 
 /**
  * Reads from a size snapshot, so the returned offset matches the bytes read.
- * A running job reads at most one chunk per stream and the next poll picks up the rest.
- * Terminated and lost jobs are final and never polled again, so they read everything that is left.
+ * Each call reads at most one chunk per stream. A finished job that still has a backlog
+ * reports running so the next poll continues, instead of base64-encoding the whole file.
  */
 const readStreamsScript = (
   stdoutFile: string,
@@ -225,14 +253,19 @@ const printTerminatedStatus = (
       : '';
 
   return `EXIT_CODE=$(cat "${codeFile}" 2>/dev/null || echo '0')
-${readStreamsScript(stdoutFile, stderrFile, stdoutOffset, stderrOffset, 0)}
+${readStreamsScript(stdoutFile, stderrFile, stdoutOffset, stderrOffset)}
+${truncationFlags(workdir)}
+if [ "$STDOUT_END" -lt "$STDOUT_SIZE" ] || [ "$STDERR_END" -lt "$STDERR_SIZE" ]; then
+printf '{"status":"running","exitCode":0,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"","stdoutTruncated":%s,"stderrTruncated":%s}\\n' \\
+  "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"
+else
 OUTPUT=''
 if [ -f "${outputFile}" ]; then
   ${sizeGuard}OUTPUT=$(_b64_from 0 "$(_fsize "${outputFile}")" "${outputFile}")
 fi
-${truncationFlags(workdir)}
 printf '{"status":"terminated","exitCode":%s,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"%s","stdoutTruncated":%s,"stderrTruncated":%s}\\n' \\
-  "$EXIT_CODE" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$OUTPUT" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"`;
+  "$EXIT_CODE" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$OUTPUT" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"
+fi`;
 };
 
 const printRunningStatus = (
@@ -253,8 +286,12 @@ const printLostStatus = (workdir: string, stdoutOffset: number, stderrOffset: nu
   const stdoutFile = `${workdir}/stdout.txt`;
   const stderrFile = `${workdir}/stderr.txt`;
 
-  return `${readStreamsScript(stdoutFile, stderrFile, stdoutOffset, stderrOffset, 0)}
+  return `${readStreamsScript(stdoutFile, stderrFile, stdoutOffset, stderrOffset)}
 ${truncationFlags(workdir)}
+if [ "$STDOUT_END" -lt "$STDOUT_SIZE" ] || [ "$STDERR_END" -lt "$STDERR_SIZE" ]; then
+printf '{"status":"running","exitCode":0,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"","stdoutTruncated":%s,"stderrTruncated":%s}\\n' \\
+  "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"
+else
 case "$PID" in
   ''|*[!0-9]*) LOST_PID=null ;;
   *) LOST_PID=$PID ;;
@@ -264,10 +301,11 @@ if [ "$LOST_PID" != null ]; then
 fi
 rm -f "${workdir}/env.sh" "${workdir}/script.sh"
 printf '{"status":"lost","exitCode":0,"pid":%s,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"","stdoutTruncated":%s,"stderrTruncated":%s}\\n' \\
-  "$LOST_PID" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"`;
+  "$LOST_PID" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"
+fi`;
 };
 
-/** PID still alive reports running. A gone PID reads code.txt: present is a normal exit, missing is lost. */
+/** A written exit code wins over kill -0, which still succeeds for a zombie. */
 const buildStatusDecision = (
   workdir: string,
   stdoutOffset: number,
@@ -278,10 +316,10 @@ const buildStatusDecision = (
   const codeFile = `${workdir}/code.txt`;
 
   return `PID=$(cat "${pidFile}" 2>/dev/null || echo '')
-if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
-${printRunningStatus(workdir, stdoutOffset, stderrOffset)}
-elif [ -f "${codeFile}" ]; then
+if [ -f "${codeFile}" ]; then
 ${printTerminatedStatus(workdir, stdoutOffset, stderrOffset, maxBytes)}
+elif [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+${printRunningStatus(workdir, stdoutOffset, stderrOffset)}
 else
 ${printLostStatus(workdir, stdoutOffset, stderrOffset)}
 fi`;
@@ -294,17 +332,27 @@ const buildLauncherScript = (workdir: string, scriptFile: string, maxBytes: numb
   const pidFile = `${workdir}/pid.txt`;
   // $$ is the wrapper that writes code.txt. $! is the setsid parent, which exits when setsid forks.
   const cap = REMOTE_STREAM_CAP_BYTES;
+  const block = 65536;
+  const blocks = Math.floor(cap / block);
+  const remainder = cap % block;
+  // One reader holds the fifo open past the cap so the command does not get SIGPIPE.
+  const drainFifo = (fifo: string, file: string) =>
+    `( exec 3< "${fifo}"
+dd bs=${block} count=${blocks} <&3 > "${file}" 2>/dev/null || true
+${
+  remainder > 0 ? `dd bs=${remainder} count=1 <&3 >> "${file}" 2>/dev/null || true\n` : ''
+}cat <&3 >/dev/null || true ) &`;
   const jobCmd = [
     `echo $$ > "${pidFile}"`,
-    `( sleep ${REMOTE_JOB_MAX_RUNTIME_SEC}; kill -9 -$$ >/dev/null 2>&1 || kill -9 $$ >/dev/null 2>&1 || true ) &`,
+    `( exec sleep ${REMOTE_JOB_MAX_RUNTIME_SEC} ) &`,
     `echo $! > "${workdir}/watchdog.pid"`,
     `mkfifo "${workdir}/stdout.fifo" "${workdir}/stderr.fifo"`,
-    `head -c ${cap} < "${workdir}/stdout.fifo" > "${stdoutFile}" &`,
-    `head -c ${cap} < "${workdir}/stderr.fifo" > "${stderrFile}" &`,
+    drainFifo(`${workdir}/stdout.fifo`, stdoutFile),
+    drainFifo(`${workdir}/stderr.fifo`, stderrFile),
     `WORKDIR="${workdir}" bash "${scriptFile}" < /dev/null > "${workdir}/stdout.fifo" 2> "${workdir}/stderr.fifo"`,
     `echo $? > "${codeFile}"`,
-    `kill $(cat "${workdir}/watchdog.pid") >/dev/null 2>&1 || true`,
     `wait || true`,
+    `kill $(cat "${workdir}/watchdog.pid") >/dev/null 2>&1 || true`,
     `if [ $(wc -c < "${stdoutFile}" | tr -d " ") -ge ${cap} ]; then echo 1 > "${workdir}/stdout.truncated"; fi`,
     `if [ $(wc -c < "${stderrFile}" | tr -d " ") -ge ${cap} ]; then echo 1 > "${workdir}/stderr.truncated"; fi`,
     `rm -f "${workdir}/env.sh" "${scriptFile}" "${workdir}/stdout.fifo" "${workdir}/stderr.fifo"`,
@@ -361,9 +409,24 @@ if [ -z "$PID" ]; then
   exit 0
 fi
 kill -9 -$PID 2>/dev/null || kill -9 $PID 2>/dev/null || true
+i=0
+while [ $i -lt 10 ]; do
+  if ! kill -0 "$PID" 2>/dev/null; then
+    break
+  fi
+  stat=$(ps -o stat= -p "$PID" 2>/dev/null || echo Z)
+  case "$stat" in
+    *Z*) break ;;
+  esac
+  sleep 0.2
+  i=$((i + 1))
+done
 if kill -0 "$PID" 2>/dev/null; then
-  printf '{"confirmed":false}\\n'
-  exit 0
+  stat=$(ps -o stat= -p "$PID" 2>/dev/null || echo Z)
+  case "$stat" in
+    *Z*) ;;
+    *) printf '{"confirmed":false}\\n'; exit 0 ;;
+  esac
 fi
 if [ -f "${workdir}/watchdog.pid" ]; then
   kill -9 "$(cat "${workdir}/watchdog.pid")" 2>/dev/null || true
@@ -396,7 +459,7 @@ ${variable}=$(printf '%s' '${encoded}' | base64 -d; echo x)
 ${variable}=\${${variable}%x}`;
 };
 
-const buildProbeScript = (jobId: string): string => `#!/bin/bash
+const buildProbeScript = (jobId: string, maxBytes: number): string => `#!/bin/bash
 umask 077
 ROOT="${REMOTE_HOST_JOB_ROOT_EXPRESSION}"
 JOB="$ROOT/${jobId}"
@@ -406,7 +469,15 @@ if [ -L "$ROOT" ] || [ ! -O "$ROOT" ]; then
   exit 1
 fi
 chmod 700 "$ROOT" || exit 1
-find "$ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +${STALE_JOB_DIR_DAYS} -exec rm -rf {} + 2>/dev/null || true
+find "$ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +${STALE_JOB_DIR_DAYS} -print 2>/dev/null | while IFS= read -r stale; do
+  if [ -f "$stale/pid.txt" ]; then
+    stale_pid=$(cat "$stale/pid.txt" 2>/dev/null || echo '')
+    if [ -n "$stale_pid" ] && kill -0 "$stale_pid" 2>/dev/null; then
+      continue
+    fi
+  fi
+  rm -rf "$stale"
+done
 if [ ! -d "$JOB" ]; then
   if mkdir -m 700 "$JOB" 2>/dev/null; then
     printf '{"probe":"prepare","root":"%s"}\\n' "$ROOT"
@@ -415,7 +486,7 @@ if [ ! -d "$JOB" ]; then
 fi
 if [ -f "$JOB/pid.txt" ] || [ -f "$JOB/code.txt" ]; then
 ${BASH_STATUS_HELPERS}
-${buildStatusDecision('$JOB', 0, 0, 0)}
+${buildStatusDecision('$JOB', 0, 0, maxBytes)}
   exit 0
 fi
 printf '{"probe":"unknown"}\\n'
@@ -491,7 +562,7 @@ export async function startJob(
     throw new RemoteJobOutcomeUnknownError(MISSING_PIN_MESSAGE);
   }
 
-  const probe = await execScript(ctx, buildProbeScript(jobId), identity);
+  const probe = await execScript(ctx, buildProbeScript(jobId, outputLimit), identity);
   throwIfUnknown(probe.outcome);
   if (probe.code !== 0) {
     throw new Error(`Failed to prepare remote job directory: ${probe.stderr}`);

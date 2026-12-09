@@ -46,6 +46,9 @@ Host key
 Skip host key verification
 :   Turn this on to connect without checking the server key. This is insecure because {{kib}} then trusts any server, so use it only for lab hosts that change keys often. You can't turn it on with password authentication.
 
+Legacy algorithms
+:   `xpack.stack_connectors.sshHost.allowLegacyAlgorithms` defaults to `false`. Leave it off. `false` offers only current key exchange, host key, and MAC algorithms, and it does not offer SHA-1 or `ssh-rsa`. Set it to `true` only when a host still requires those algorithms and you cannot update the server. The host key pin still has to match the key the server presents.
+
 ## Connector networking [ssh-connector-networking]
 
 Each destination has to pass the allowlist, and the network where {{kib}} runs has to allow the connection.

@@ -340,6 +340,13 @@ const openClient = (target: SshTarget, key: string, signal?: AbortSignal): Promi
     }
     // One listener for the life of the client. A second error before ready must not crash the process.
     let session: PooledSession | undefined;
+    const onDisconnect = () => {
+      if (session) {
+        markDead(session);
+        return;
+      }
+      fail(new Error('SSH connection closed'));
+    };
     client.on('error', (error: Error) => {
       if (session) {
         markDead(session);
@@ -347,6 +354,8 @@ const openClient = (target: SshTarget, key: string, signal?: AbortSignal): Promi
       }
       fail(error);
     });
+    client.on('close', onDisconnect);
+    client.on('end', onDisconnect);
     client.once('ready', () => {
       if (settled) {
         return;
@@ -532,7 +541,7 @@ const withSession = async <T>(
 
 const remoteCommand = (): string =>
   "sh -c 'f=$(mktemp) || exit 1; " +
-  'if command -v base64 >/dev/null 2>&1; then base64 -d > "$f"; else openssl base64 -d -A > "$f"; fi; ' +
+  'if command -v base64 >/dev/null 2>&1; then base64 -d > "$f" || exit 1; else openssl base64 -d -A > "$f" || exit 1; fi; ' +
   'bash "$f"; rc=$?; rm -f "$f"; exit $rc\'';
 
 const execOnClient = (
@@ -579,6 +588,9 @@ const execOnClient = (
     }
 
     const take = (chunks: Buffer[], bytes: number, chunk: Buffer): number => {
+      if (settled) {
+        return bytes;
+      }
       const next = bytes + chunk.length;
       if (next > MAX_BUFFER_BYTES) {
         fail(new SshLocalFailure('output-limit', `ssh output exceeded ${MAX_BUFFER_BYTES} bytes`));
@@ -628,8 +640,8 @@ const execOnClient = (
         }
         finish(() =>
           resolve({
-            stdout: Buffer.concat(stdoutChunks).toString('utf8').trim(),
-            stderr: Buffer.concat(stderrChunks).toString('utf8').trim(),
+            stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+            stderr: Buffer.concat(stderrChunks).toString('utf8'),
             code: typeof code === 'number' ? code : SSH_CLIENT_FAILURE_CODE,
           })
         );
