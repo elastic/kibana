@@ -49,60 +49,17 @@ export const WHY_THIS_VERDICT = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.whyThisVerdict',
   { defaultMessage: 'Why this verdict' }
 );
-export const NETWORK_ACTIVITY = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.networkActivity',
-  { defaultMessage: 'Network activity' }
-);
-export const FILE_AND_SYSTEM_ACTIVITY = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.fileAndSystemActivity',
-  { defaultMessage: 'File and system activity' }
-);
-export const SURICATA_AND_YARA = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.suricataAndYara',
-  { defaultMessage: 'Suricata and YARA matches' }
-);
 export const FILE_CONTEXT = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.fileContext',
   { defaultMessage: 'File context' }
 );
-export const ENRICHMENT = i18n.translate('xpack.securitySolution.flyoutV2.detonation.enrichment', {
-  defaultMessage: 'Enrichment',
-});
-export const OPTIONAL = i18n.translate('xpack.securitySolution.flyoutV2.detonation.optional', {
-  defaultMessage: 'Optional',
-});
-export const DOMAIN_OR_IP = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.domainOrIp',
-  { defaultMessage: 'Domain / IP' }
-);
-export const PORT = i18n.translate('xpack.securitySolution.flyoutV2.detonation.port', {
-  defaultMessage: 'Port',
-});
-export const FLAG = i18n.translate('xpack.securitySolution.flyoutV2.detonation.flag', {
-  defaultMessage: 'Flag',
-});
-export const ACTION = i18n.translate('xpack.securitySolution.flyoutV2.detonation.action', {
-  defaultMessage: 'Action',
-});
-export const PATH = i18n.translate('xpack.securitySolution.flyoutV2.detonation.path', {
-  defaultMessage: 'Path',
-});
 export const FILE = i18n.translate('xpack.securitySolution.flyoutV2.detonation.file', {
   defaultMessage: 'File',
-});
-export const RELATION = i18n.translate('xpack.securitySolution.flyoutV2.detonation.relation', {
-  defaultMessage: 'Relation',
-});
-export const VERDICT = i18n.translate('xpack.securitySolution.flyoutV2.detonation.verdict', {
-  defaultMessage: 'Verdict',
 });
 export const RELATED_FILES = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.relatedFiles',
   { defaultMessage: 'Related files' }
 );
-export const SURICATA = i18n.translate('xpack.securitySolution.flyoutV2.detonation.suricata', {
-  defaultMessage: 'Suricata',
-});
 export const YARA = i18n.translate('xpack.securitySolution.flyoutV2.detonation.yara', {
   defaultMessage: 'YARA',
 });
@@ -122,24 +79,6 @@ export const COPY_PERMALINK = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.copyPermalink',
   { defaultMessage: 'Copy permalink' }
 );
-export const OPEN_FULL_REPORT = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.openFullReport',
-  { defaultMessage: 'Open full report' }
-);
-export const TAB_FILES = i18n.translate('xpack.securitySolution.flyoutV2.detonation.tabFiles', {
-  defaultMessage: 'Files',
-});
-export const TAB_PROCESSES = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.tabProcesses',
-  { defaultMessage: 'Processes' }
-);
-export const TAB_REGISTRY = i18n.translate(
-  'xpack.securitySolution.flyoutV2.detonation.tabRegistry',
-  { defaultMessage: 'Registry' }
-);
-export const TAB_ALL = i18n.translate('xpack.securitySolution.flyoutV2.detonation.tabAll', {
-  defaultMessage: 'All',
-});
 export const COPY_TO_CLIPBOARD = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.copyToClipboard',
   { defaultMessage: 'Copy to clipboard' }
@@ -216,9 +155,6 @@ export const TAB_OVERVIEW = i18n.translate(
     defaultMessage: 'Overview',
   }
 );
-export const TAB_DETAILS = i18n.translate('xpack.securitySolution.flyoutV2.detonation.tabDetails', {
-  defaultMessage: 'Details',
-});
 export const TURN_ON_RULE = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.turnOnRule',
   {
@@ -309,7 +245,7 @@ export const DETONATED_FILE = i18n.translate(
 
 export const STATUS_QUEUED = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.statusQueued',
-  { defaultMessage: 'Queued' }
+  { defaultMessage: 'Pending' }
 );
 export const STATUS_ERROR = i18n.translate('xpack.securitySolution.flyoutV2.detonation.statusError', {
   defaultMessage: 'Error',
@@ -320,7 +256,7 @@ export const STATUS_IN_PROGRESS = i18n.translate(
 );
 export const DETONATION_QUEUED_TITLE = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.queuedTitle',
-  { defaultMessage: 'Queued' }
+  { defaultMessage: 'Pending' }
 );
 export const DETONATION_QUEUED_TEXT = i18n.translate(
   'xpack.securitySolution.flyoutV2.detonation.queuedText',

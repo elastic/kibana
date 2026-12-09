@@ -61,7 +61,7 @@ export const DELETE_CONFIRM_CANCEL = t('deleteConfirmCancel', 'Cancel');
 export const COLUMN_HASH = t('columnHash', 'Hash');
 export const COLUMN_STATUS = t('columnStatus', 'Status');
 export const COLUMN_ENVIRONMENT = t('columnEnvironment', 'Environment');
-export const STATUS_QUEUED = t('statusQueued', 'Queued');
+export const STATUS_QUEUED = t('statusQueued', 'Pending');
 export const STATUS_COMPLETE = t('statusComplete', 'Complete');
 export const STATUS_ERROR = t('statusError', 'Error');
 export const STATUS_IN_PROGRESS = t('statusInProgress', 'In progress');
@@ -91,3 +91,70 @@ export const FILTER_SUBMITTED_BY = t('filterSubmittedBy', 'Submitted by');
 export const FILTER_STATUS = t('filterStatus', 'Status');
 export const WIDGET_TREND = t('widgetTrend', 'Detonations by day');
 export const WIDGET_DETONATIONS = t('widgetDetonations', 'Detonations');
+
+export const TOOLBAR_COLUMNS = t('toolbarColumns', 'Columns');
+export const TOOLBAR_SORT_FIELDS = t('toolbarSortFields', 'Sort fields');
+export const TOOLBAR_SORT_DIRECTION = t('toolbarSortDirection', 'Sort direction');
+export const SORT_ASCENDING = t('sortAscending', 'Ascending');
+export const SORT_DESCENDING = t('sortDescending', 'Descending');
+export const CLEAR_SORT = (field: string) =>
+  i18n.translate('xpack.securitySolution.detonate.clearSort', {
+    defaultMessage: 'Clear sort by {field}',
+    values: { field },
+  });
+export const TOOLBAR_FIELDS = t('toolbarFields', 'Fields');
+export const TOOLBAR_FIND_FIELD = t('toolbarFindField', 'Find a field');
+export const TOOLBAR_INSPECT = t('toolbarInspect', 'Inspect');
+export const TOOLBAR_EXPORT = t('toolbarExport', 'Export detonations');
+export const TOOLBAR_SHORTCUTS = t('toolbarShortcuts', 'Keyboard shortcuts');
+export const TOOLBAR_DISPLAY = t('toolbarDisplay', 'Display settings');
+export const TOOLBAR_FULL_SCREEN = t('toolbarFullScreen', 'Full screen');
+export const TOOLBAR_EXIT_FULL_SCREEN = t('toolbarExitFullScreen', 'Exit full screen');
+export const SHORTCUT_SEARCH = t('shortcutSearch', 'Focus the search');
+export const SHORTCUT_EXIT_FULL_SCREEN = t('shortcutExitFullScreen', 'Exit full screen');
+export const ROW_HEIGHT = t('rowHeight', 'Row height');
+export const DENSITY_NORMAL = t('densityNormal', 'Normal');
+export const DENSITY_COMPACT = t('densityCompact', 'Compact');
+export const GROUP_NONE = t('groupNone', 'None');
+export const GROUP_BY = (group: string) =>
+  i18n.translate('xpack.securitySolution.detonate.groupBy', {
+    defaultMessage: 'Group detonations by: {group}',
+    values: { group },
+  });
+export const GROUP_NO_VERDICT = t('groupNoVerdict', 'No verdict yet');
+export const DETONATIONS_COUNT = (count: number) =>
+  i18n.translate('xpack.securitySolution.detonate.detonationsCount', {
+    defaultMessage: '{count, plural, one {# detonation} other {# detonations}}',
+    values: { count },
+  });
+export const UPDATED_JUST_NOW = t('updatedJustNow', 'Updated just now');
+export const UPDATED_SECONDS_AGO = (seconds: number) =>
+  i18n.translate('xpack.securitySolution.detonate.updatedSecondsAgo', {
+    defaultMessage: 'Updated {seconds} seconds ago',
+    values: { seconds },
+  });
+export const UPDATED_MINUTES_AGO = (minutes: number) =>
+  i18n.translate('xpack.securitySolution.detonate.updatedMinutesAgo', {
+    defaultMessage: 'Updated {minutes, plural, one {# minute} other {# minutes}} ago',
+    values: { minutes },
+  });
+
+export const RANGE_TODAY = t('rangeToday', 'Today');
+export const RANGE_LAST_7_DAYS = t('rangeLast7Days', 'Last 7 days');
+export const RANGE_LAST_30_DAYS = t('rangeLast30Days', 'Last 30 days');
+export const RANGE_LAST_90_DAYS = t('rangeLast90Days', 'Last 90 days');
+
+export const FILTER_TIME = t('filterTime', 'Time');
+export const RANGE_LAST_24_HOURS = t('rangeLast24Hours', 'Last 24 hours');
+export const RANGE_CUSTOM = t('rangeCustom', 'Custom range');
+export const RANGE_START = t('rangeStart', 'Start date');
+export const RANGE_END = t('rangeEnd', 'End date');
+
+export const GROUP_SELECT_UP_TO = (count: number) =>
+  i18n.translate('xpack.securitySolution.detonate.groupSelectUpTo', {
+    defaultMessage: 'Select up to {count} groupings',
+    values: { count },
+  });
+export const GROUP_CUSTOM_FIELD = t('groupCustomField', 'Custom field');
+export const GROUP_FILE_TYPE = t('groupFileType', 'File type');
+export const GROUP_SUBMITTED_DAY = t('groupSubmittedDay', 'Submitted day');

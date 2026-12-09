@@ -31,15 +31,5 @@ export const createAlertDetectionsNavigationTree = (): RootNodePanelOpenerDefini
         },
       ],
     },
-    {
-      title: i18nStrings.alertDetections.sandbox.title,
-      breadcrumbStatus: 'hidden',
-      children: [
-        {
-          id: SecurityPageName.detonate,
-          link: securityLink(SecurityPageName.detonate),
-        },
-      ],
-    },
   ],
 });

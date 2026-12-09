@@ -18,7 +18,6 @@ import {
 import { useKibana } from '../../../common/lib/kibana';
 import { SecurityAgentBuilderAttachments } from '../../../../common/constants';
 import { REPORT, VERDICT_REASONS, AI_SUMMARY_HIGHLIGHTS } from '../report_data';
-import { useFlowVariant } from '../flow_variant';
 import * as i18n from '../translations';
 
 const getAgentPrompt = (verdict: string, ruleName: string) =>
@@ -137,12 +136,9 @@ const TakeAction = memo(() => {
 TakeAction.displayName = 'TakeAction';
 
 /**
- * Footer of the detonation report flyout. Flow modal shows a "Take action" menu; Flow toast keeps
- * the "Open full report" button.
+ * Footer of the detonation report flyout: copy permalink and the "Take action" menu.
  */
 export const Footer = memo(() => {
-  const flowVariant = useFlowVariant();
-
   return (
     <EuiFlexGroup
       justifyContent="spaceBetween"
@@ -160,13 +156,7 @@ export const Footer = memo(() => {
         </EuiCopy>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        {flowVariant === 'modal' ? (
-          <TakeAction />
-        ) : (
-          <EuiButton fill data-test-subj="detonationReportOpenFull">
-            {i18n.OPEN_FULL_REPORT}
-          </EuiButton>
-        )}
+        <TakeAction />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

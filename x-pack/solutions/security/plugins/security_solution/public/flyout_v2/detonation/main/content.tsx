@@ -8,10 +8,8 @@
 import React, { memo, useMemo, useState } from 'react';
 import {
   EuiBadge,
-  EuiBasicTable,
   EuiButton,
   EuiCallOut,
-  EuiCode,
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
@@ -25,26 +23,19 @@ import {
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
-import type { EuiBasicTableColumn } from '@elastic/eui';
 import { ExpandableSection } from '../../shared/components/expandable_section';
 import { HighlightedFields } from './highlighted_fields';
 import { useKibana } from '../../../common/lib/kibana';
-import type { ActivityAction, ActivityKind, NetworkFlag, Severity } from '../report_data';
+import type { Severity } from '../report_data';
 import {
-  ACTIVITY_COUNTS,
-  ACTIVITY_ROWS,
   AI_SUMMARY_HIGHLIGHTS,
   FILE_CONTEXT_ROWS,
-  NETWORK_ROWS,
   RELATED_FILES,
   REPORT,
-  SURICATA_MATCHES,
   VERDICT_REASONS,
-  YARA_MATCHES,
 } from '../report_data';
 import * as i18n from '../translations';
 import { toTitleCase } from '../title_case';
-import { useFlowVariant } from '../flow_variant';
 import { SandboxAlertsSection } from '../sandbox_alerts/mini_section';
 import { ActivityTimeline } from './activity_timeline';
 import { APP_UI_ID, SecurityPageName } from '../../../../common/constants';
@@ -53,22 +44,6 @@ import { getEditRuleUrl } from '../../../common/components/link_to/redirect_to_d
 export const DETONATION_CONTENT_TEST_ID = 'detonationReportContent';
 
 const SEVERITY_COLOR: Record<Severity, string> = { High: 'danger', Med: 'warning' };
-const FLAG_COLOR: Record<NetworkFlag, string> = {
-  C2: 'danger',
-  Recon: 'warning',
-  Benign: 'default',
-};
-const ACTION_COLOR: Record<ActivityAction, string> = {
-  Dropped: 'danger',
-  Written: 'warning',
-  Modified: 'warning',
-  Created: 'default',
-  Deleted: 'default',
-  Started: 'default',
-};
-
-const CountBadge = ({ count }: { count: number }) => <EuiBadge color="hollow">{count}</EuiBadge>;
-
 interface SectionProps {
   title: string;
   /** Optional element shown after the title, e.g. a count. */
@@ -156,7 +131,6 @@ ScoreRing.displayName = 'ScoreRing';
 const VerdictPanel = memo(({ noAiSummary }: { noAiSummary: boolean }) => {
   const { euiTheme } = useEuiTheme();
   const [isGenerated, setIsGenerated] = useState(!noAiSummary);
-  const flowVariant = useFlowVariant();
   return (
     <EuiPanel
       color="plain"
@@ -259,12 +233,8 @@ const VerdictPanel = memo(({ noAiSummary }: { noAiSummary: boolean }) => {
           </EuiFlexGroup>
         </React.Fragment>
       ))}
-      {flowVariant === 'modal' && (
-        <>
-          <EuiSpacer size="m" />
-          <SandboxAlertsSection />
-        </>
-      )}
+      <EuiSpacer size="m" />
+      <SandboxAlertsSection />
     </EuiPanel>
   );
 });
@@ -368,163 +338,6 @@ const RecommendedActions = memo(() => {
 });
 RecommendedActions.displayName = 'RecommendedActions';
 
-const NetworkActivity = memo(() => {
-  const columns: Array<EuiBasicTableColumn<(typeof NETWORK_ROWS)[number]>> = [
-    {
-      field: 'host',
-      name: i18n.DOMAIN_OR_IP,
-      render: (host: string, row) => (
-        <div>
-          <EuiText
-            size="s"
-            color={row.isMalicious ? 'danger' : 'default'}
-            css={{ wordBreak: 'break-all' }}
-          >
-            {row.isMalicious ? <strong>{host}</strong> : host}
-          </EuiText>
-          <EuiText size="xs" color="subdued" css={{ wordBreak: 'break-all' }}>
-            {row.detail}
-          </EuiText>
-        </div>
-      ),
-    },
-    { field: 'port', name: i18n.PORT, width: '70px' },
-    {
-      field: 'flag',
-      name: i18n.FLAG,
-      width: '90px',
-      render: (flag: NetworkFlag) => <EuiBadge color={FLAG_COLOR[flag]}>{flag}</EuiBadge>,
-    },
-  ];
-  return (
-    <Section
-      title={i18n.NETWORK_ACTIVITY}
-      badge={<CountBadge count={NETWORK_ROWS.length} />}
-      expanded={true}
-      data-test-subj="detonationNetworkActivity"
-    >
-      <EuiBasicTable
-        tableCaption={i18n.NETWORK_ACTIVITY}
-        items={NETWORK_ROWS}
-        columns={columns}
-        itemId="id"
-      />
-    </Section>
-  );
-});
-NetworkActivity.displayName = 'NetworkActivity';
-
-const FileAndSystemActivity = memo(() => {
-  const [selectedTab, setSelectedTab] = useState<ActivityKind | 'all'>('files');
-  const tabs: Array<{ id: ActivityKind | 'all'; label: string; count: number }> = [
-    { id: 'files', label: i18n.TAB_FILES, count: ACTIVITY_COUNTS.files },
-    { id: 'processes', label: i18n.TAB_PROCESSES, count: ACTIVITY_COUNTS.processes },
-    { id: 'registry', label: i18n.TAB_REGISTRY, count: ACTIVITY_COUNTS.registry },
-    { id: 'all', label: i18n.TAB_ALL, count: ACTIVITY_COUNTS.all },
-  ];
-  const items = useMemo(
-    () =>
-      selectedTab === 'all'
-        ? ACTIVITY_ROWS
-        : ACTIVITY_ROWS.filter((row) => row.kind === selectedTab),
-    [selectedTab]
-  );
-  const columns: Array<EuiBasicTableColumn<(typeof ACTIVITY_ROWS)[number]>> = [
-    {
-      field: 'action',
-      name: i18n.ACTION,
-      width: '100px',
-      render: (action: ActivityAction) => (
-        <EuiBadge color={ACTION_COLOR[action]}>{action}</EuiBadge>
-      ),
-    },
-    {
-      field: 'path',
-      name: i18n.PATH,
-      render: (path: string) => <EuiCode transparentBackground>{path}</EuiCode>,
-    },
-  ];
-  return (
-    <Section
-      title={i18n.FILE_AND_SYSTEM_ACTIVITY}
-      badge={<CountBadge count={ACTIVITY_COUNTS.all} />}
-      expanded={true}
-      data-test-subj="detonationFileAndSystemActivity"
-    >
-      <EuiTabs size="s" bottomBorder={false}>
-        {tabs.map((tab) => (
-          <EuiTab
-            key={tab.id}
-            isSelected={tab.id === selectedTab}
-            onClick={() => setSelectedTab(tab.id)}
-          >
-            {`${tab.label} (${tab.count})`}
-          </EuiTab>
-        ))}
-      </EuiTabs>
-      <EuiSpacer size="s" />
-      <EuiBasicTable
-        tableCaption={i18n.FILE_AND_SYSTEM_ACTIVITY}
-        items={items}
-        columns={columns}
-        itemId="id"
-      />
-    </Section>
-  );
-});
-FileAndSystemActivity.displayName = 'FileAndSystemActivity';
-
-const SuricataAndYara = memo(() => (
-  <Section
-    title={i18n.SURICATA_AND_YARA}
-    badge={<CountBadge count={SURICATA_MATCHES.length + YARA_MATCHES.length} />}
-    expanded={true}
-    data-test-subj="detonationSuricataAndYara"
-  >
-    <Eyebrow>{`${i18n.SURICATA} (${SURICATA_MATCHES.length})`}</Eyebrow>
-    <EuiSpacer size="s" />
-    {SURICATA_MATCHES.map((match) => (
-      <div key={match.id}>
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={SEVERITY_COLOR[match.severity]}>{match.severity}</EuiBadge>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiCode transparentBackground>{match.sid}</EuiCode>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-        <EuiText size="s">{match.name}</EuiText>
-        <EuiText size="xs" color="subdued">{`→ ${match.target}`}</EuiText>
-      </div>
-    ))}
-    <EuiHorizontalRule margin="s" />
-    <Eyebrow>{`${i18n.YARA} (${YARA_MATCHES.length})`}</Eyebrow>
-    <EuiSpacer size="s" />
-    {YARA_MATCHES.map((match, index) => (
-      <div key={match.id}>
-        {index > 0 && <EuiSpacer size="s" />}
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiBadge color={SEVERITY_COLOR[match.severity]}>{match.severity}</EuiBadge>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiCode transparentBackground>{match.rule}</EuiCode>
-          </EuiFlexItem>
-          {match.tag && (
-            <EuiFlexItem grow={false}>
-              <EuiBadge color="primary">{match.tag}</EuiBadge>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-        <EuiText size="xs" color="subdued">
-          {match.detail}
-        </EuiText>
-      </div>
-    ))}
-  </Section>
-));
-SuricataAndYara.displayName = 'SuricataAndYara';
-
 const FileContext = memo(() => {
   return (
     <Section title={i18n.FILE_CONTEXT} expanded={true} data-test-subj="detonationFileContext">
@@ -545,20 +358,6 @@ const FileContext = memo(() => {
   );
 });
 FileContext.displayName = 'FileContext';
-
-const Enrichment = memo(() => (
-  <Section
-    title={i18n.ENRICHMENT}
-    badge={<EuiBadge color="hollow">{i18n.OPTIONAL}</EuiBadge>}
-    expanded={false}
-    data-test-subj="detonationEnrichment"
-  >
-    <EuiText size="s" color="subdued">
-      {'—'}
-    </EuiText>
-  </Section>
-));
-Enrichment.displayName = 'Enrichment';
 
 const VisualizationNode = ({
   title,
@@ -724,25 +523,19 @@ const Visualizations = memo(() => {
 });
 Visualizations.displayName = 'Visualizations';
 
-type DetonationTab = 'overview' | 'details';
+type DetonationTab = 'overview' | 'activity';
 
 const TABS: Array<{ id: DetonationTab; name: string }> = [
   { id: 'overview', name: i18n.TAB_OVERVIEW },
-  { id: 'details', name: i18n.TAB_DETAILS },
+  { id: 'activity', name: i18n.TAB_ACTIVITY },
 ];
 
 /**
- * Body of the detonation report flyout: an Overview tab (verdict, highlighted fields) and a
- * Details tab (the rest of the report).
+ * Body of the detonation report flyout: an Overview tab (verdict, highlighted fields,
+ * visualizations and file context) and an Activity tab (a timeline of everything the sandbox saw).
  */
 export const Content = memo(({ noAiSummary = false }: { noAiSummary?: boolean }) => {
   const [selectedTab, setSelectedTab] = useState<DetonationTab>('overview');
-  // In the Activity timeline flow the Details tab becomes a timeline named Activity, and the file
-  // context moves to the bottom of the Overview tab.
-  const isTimelineFlow = useFlowVariant() === 'chat';
-  const tabs = isTimelineFlow
-    ? TABS.map((tab) => (tab.id === 'details' ? { ...tab, name: i18n.TAB_ACTIVITY } : tab))
-    : TABS;
   return (
     <EuiFlexGroup
       direction="column"
@@ -752,7 +545,7 @@ export const Content = memo(({ noAiSummary = false }: { noAiSummary?: boolean })
     >
       <EuiFlexItem grow={false}>
         <EuiTabs size="m" data-test-subj="detonationTabs">
-          {tabs.map((tab) => (
+          {TABS.map((tab) => (
             <EuiTab
               key={tab.id}
               isSelected={tab.id === selectedTab}
@@ -778,34 +571,14 @@ export const Content = memo(({ noAiSummary = false }: { noAiSummary?: boolean })
           <EuiFlexItem>
             <Visualizations />
           </EuiFlexItem>
-          {isTimelineFlow && (
-            <EuiFlexItem>
-              <FileContext />
-            </EuiFlexItem>
-          )}
-        </>
-      ) : isTimelineFlow ? (
-        <EuiFlexItem>
-          <ActivityTimeline />
-        </EuiFlexItem>
-      ) : (
-        <>
-          <EuiFlexItem>
-            <NetworkActivity />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <FileAndSystemActivity />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <SuricataAndYara />
-          </EuiFlexItem>
           <EuiFlexItem>
             <FileContext />
           </EuiFlexItem>
-          <EuiFlexItem>
-            <Enrichment />
-          </EuiFlexItem>
         </>
+      ) : (
+        <EuiFlexItem>
+          <ActivityTimeline />
+        </EuiFlexItem>
       )}
     </EuiFlexGroup>
   );

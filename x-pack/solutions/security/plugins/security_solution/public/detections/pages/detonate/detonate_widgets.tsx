@@ -31,7 +31,7 @@ import type { DetonationRow, DetonationVerdict } from './detonation_rows';
 import * as i18n from './translations';
 
 const CHART_HEIGHT = 180;
-const DONUT_SIZE = 170;
+const DONUT_SIZE = 160;
 /** Color of the Malicious verdict, also used for the indicator and coverage gap bars. */
 const MALICIOUS_COLOR = '#d76d55';
 const VERDICTS: DetonationVerdict[] = ['Malicious', 'Suspicious', 'Benign'];
@@ -77,13 +77,15 @@ const Donut = memo(
     const colorByLabel = useMemo(() => new Map(data.map((d) => [d.label, d.color])), [data]);
     return (
       <EuiFlexGroup
-        gutterSize="l"
-        alignItems="center"
+        direction="column"
+        gutterSize="s"
+        alignItems="flexStart"
+        justifyContent="center"
         responsive={false}
         css={{ minHeight: CHART_HEIGHT }}
         data-test-subj={testId}
       >
-        <EuiFlexItem grow={false}>
+        <EuiFlexItem grow={false} css={{ alignSelf: 'center' }}>
           <div css={{ position: 'relative', width: DONUT_SIZE, height: DONUT_SIZE }}>
             <Chart size={{ width: DONUT_SIZE, height: DONUT_SIZE }}>
               <Settings

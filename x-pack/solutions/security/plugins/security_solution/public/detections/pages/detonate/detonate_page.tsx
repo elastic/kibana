@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiAvatar,
   EuiBadge,
@@ -23,7 +23,9 @@ import {
   EuiSpacer,
   EuiText,
   EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
+import dateMath from '@kbn/datemath';
 import type { AppHeaderProps } from '@kbn/app-header';
 import { FormattedDate } from '@kbn/i18n-react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
@@ -40,9 +42,11 @@ import {
 } from '../../../flyout_v2/detonation/pending_detonations';
 import type { DetonationRow, DetonationStatus, DetonationVerdict } from './detonation_rows';
 import { CURRENT_USER, DETONATION_ROWS } from './detonation_rows';
-import { DetonateWidgets } from './detonate_widgets';
+import { DetonateWidgets, getFileType } from './detonate_widgets';
 import type { DetonateFiltersValue } from './detonate_filters';
 import { DetonateFilters } from './detonate_filters';
+import type { Density, GroupField, ToolbarSort } from './detonate_table_toolbar';
+import { DetonateTableToolbar } from './detonate_table_toolbar';
 import * as i18n from './translations';
 
 export const DETONATE_PAGE_TEST_ID = 'detonatePage';
@@ -58,6 +62,14 @@ const STATUS_LABEL: Record<DetonationStatus, string> = {
   in_progress: i18n.STATUS_IN_PROGRESS,
   complete: i18n.STATUS_COMPLETE,
   error: i18n.STATUS_ERROR,
+};
+
+/** Color of the health dot of each status. */
+const STATUS_COLOR: Record<DetonationStatus, string> = {
+  queued: 'subdued',
+  in_progress: 'primary',
+  complete: 'success',
+  error: 'danger',
 };
 
 const isRunning = (row: DetonationRow) => row.status === 'queued' || row.status === 'in_progress';
@@ -145,6 +157,57 @@ const StatusCell = memo(({ row }: { row: DetonationRow }) => {
 });
 StatusCell.displayName = 'StatusCell';
 
+const TOGGLEABLE_FIELDS = [
+  { id: 'fileName', label: i18n.COLUMN_FILE },
+  { id: 'sha256', label: i18n.COLUMN_HASH },
+  { id: 'verdict', label: i18n.COLUMN_VERDICT },
+  { id: 'status', label: i18n.COLUMN_STATUS },
+  { id: 'submittedBy', label: i18n.COLUMN_DETONATION },
+  { id: 'environment', label: i18n.COLUMN_ENVIRONMENT },
+  { id: 'submitted', label: i18n.COLUMN_SUBMITTED },
+];
+const SORT_FIELDS = TOGGLEABLE_FIELDS;
+
+const VERDICT_RANK: Record<string, number> = { Malicious: 0, Suspicious: 1, Benign: 2 };
+
+const sortValue = (row: DetonationRow, field: string): string | number => {
+  switch (field) {
+    case 'verdict':
+      return row.verdict ? VERDICT_RANK[row.verdict] : 3;
+    case 'status':
+      return STATUS_LABEL[row.status];
+    case 'submitted':
+      return new Date(row.submitted).getTime();
+    default:
+      return String((row as unknown as Record<string, unknown>)[field] ?? '').toLowerCase();
+  }
+};
+
+const groupValue = (row: DetonationRow, field: GroupField): string => {
+  switch (field) {
+    case 'verdict':
+      return row.verdict ?? i18n.GROUP_NO_VERDICT;
+    case 'status':
+      return STATUS_LABEL[row.status];
+    case 'submittedBy':
+      return row.submittedBy;
+    case 'environment':
+      return row.environment;
+    case 'fileType':
+      return getFileType(row.fileName);
+    case 'fileName':
+      return row.fileName;
+    case 'sha256':
+      return row.sha256;
+    case 'submitted':
+      return new Date(row.submitted).toISOString().slice(0, 10);
+    default:
+      return '';
+  }
+};
+
+const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
 export const DetonatePage = memo(() => {
   const { openDetonationFlyout } = useFlyoutApi();
   const { application } = useKibana().services;
@@ -155,11 +218,46 @@ export const DetonatePage = memo(() => {
     submitters: [],
     statuses: [],
   });
+  // Time filter on the submission date. Wide by default so the demo data is visible.
+  const [timeRange, setTimeRange] = useState({ start: 'now-90d', end: 'now' });
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
   const [rowsToDelete, setRowsToDelete] = useState<DetonationRow[]>([]);
   const [selectedRows, setSelectedRows] = useState<DetonationRow[]>([]);
+  const { euiTheme } = useEuiTheme();
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const [visibleIds, setVisibleIds] = useState<string[]>(TOGGLEABLE_FIELDS.map((f) => f.id));
+  const [sort, setSort] = useState<ToolbarSort | null>({ field: 'submitted', direction: 'desc' });
+  const [groupBy, setGroupBy] = useState<GroupField[]>([]);
+  const [density, setDensity] = useState<Density>('normal');
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const [lastUpdated] = useState(() => Date.now());
+  const [updatedTick, setUpdatedTick] = useState(() => Date.now());
   const pendingDetonations = usePendingDetonations();
   const [now, setNow] = useState(() => Date.now());
+
+  // Keep the "Updated ... ago" text of the toolbar moving.
+  useEffect(() => {
+    const interval = setInterval(() => setUpdatedTick(Date.now()), 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Keyboard shortcuts: "/" focuses the search, Esc leaves full screen.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const isTyping =
+        !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (event.key === '/' && !isTyping) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === 'Escape') {
+        setIsFullScreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Keep the progress bars of running detonations moving.
   const hasRunning = pendingDetonations.some((d) => !isDetonationDone(d, now));
@@ -205,6 +303,7 @@ export const DetonatePage = memo(() => {
       (Object.keys(STATUS_LABEL) as DetonationStatus[]).map((v) => ({
         value: v,
         label: STATUS_LABEL[v],
+        color: STATUS_COLOR[v],
       })),
     []
   );
@@ -216,9 +315,17 @@ export const DetonatePage = memo(() => {
 
   const filteredRows = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
+    const from = dateMath.parse(timeRange.start)?.valueOf();
+    const to = dateMath.parse(timeRange.end, { roundUp: true })?.valueOf();
     return rows.filter((row) => {
       if (deletedIds.includes(row.id)) {
         return false;
+      }
+      if (from !== undefined && to !== undefined) {
+        const submitted = new Date(row.submitted).getTime();
+        if (submitted < from || submitted > to) {
+          return false;
+        }
       }
       if (filters.verdicts.length > 0 && !filters.verdicts.includes(row.verdict ?? '')) {
         return false;
@@ -241,7 +348,59 @@ export const DetonatePage = memo(() => {
         row.submittedBy,
       ].some((value) => value.toLowerCase().includes(term));
     });
-  }, [rows, searchTerm, filters]);
+  }, [rows, searchTerm, filters, timeRange, deletedIds]);
+
+  const sortedRows = useMemo(() => {
+    if (!sort) {
+      return filteredRows;
+    }
+    const direction = sort.direction === 'asc' ? 1 : -1;
+    return [...filteredRows].sort((a, b) => {
+      const left = sortValue(a, sort.field);
+      const right = sortValue(b, sort.field);
+      return (left < right ? -1 : left > right ? 1 : 0) * direction;
+    });
+  }, [filteredRows, sort]);
+
+  // With several groupings, every combination of values is a group, titled "A › B › C".
+  const groups = useMemo(() => {
+    if (groupBy.length === 0) {
+      return [{ key: 'all', title: '', rows: sortedRows }];
+    }
+    const byKey = new Map<string, DetonationRow[]>();
+    sortedRows.forEach((row) => {
+      const key = groupBy.map((field) => groupValue(row, field)).join(' › ');
+      byKey.set(key, [...(byKey.get(key) ?? []), row]);
+    });
+    return [...byKey.entries()].map(([title, groupRows]) => ({ key: title, title, rows: groupRows }));
+  }, [sortedRows, groupBy]);
+
+  const exportRows = useCallback(() => {
+    const header = ['File', 'SHA-256', 'Environment', 'Verdict', 'Score', 'Status', 'Submitted by', 'Submitted'];
+    const lines = sortedRows.map((row) =>
+      [
+        row.fileName,
+        row.sha256,
+        row.environment,
+        row.verdict ?? '',
+        row.score ?? '',
+        STATUS_LABEL[row.status],
+        row.submittedBy,
+        row.submitted,
+      ]
+        .map(csvCell)
+        .join(',')
+    );
+    const blob = new Blob([[header.map(csvCell).join(','), ...lines].join('\n')], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'detonations.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  }, [sortedRows]);
 
   const deleteRows = useCallback((toDelete: DetonationRow[]) => {
     const ids = toDelete.map((row) => row.id);
@@ -395,6 +554,20 @@ export const DetonatePage = memo(() => {
     [openDetonationFlyout, application]
   );
 
+  // Columns picked in the toolbar. The actions column is always shown. The data columns that can
+  // be sorted get sortable headers.
+  const visibleColumns = useMemo(
+    () =>
+      columns
+        .filter((column) => !('field' in column) || visibleIds.includes(String(column.field)))
+        .map((column) =>
+          'field' in column && SORT_FIELDS.some((f) => f.id === String(column.field))
+            ? { ...column, sortable: true }
+            : column
+        ),
+    [columns, visibleIds]
+  );
+
   return (
     <SecuritySolutionPageWrapper
       data-test-subj={DETONATE_PAGE_TEST_ID}
@@ -410,6 +583,9 @@ export const DetonatePage = memo(() => {
             placeholder={i18n.SEARCH_PLACEHOLDER}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
+            inputRef={(node) => {
+              searchRef.current = node;
+            }}
             aria-label={i18n.SEARCH_PLACEHOLDER}
             data-test-subj="detonateSearch"
           />
@@ -418,6 +594,8 @@ export const DetonatePage = memo(() => {
           <DetonateFilters
             value={filters}
             onChange={setFilters}
+            timeRange={timeRange}
+            onTimeRangeChange={setTimeRange}
             verdictOptions={verdictOptions}
             submitterOptions={submitterOptions}
             statusOptions={statusOptions}
@@ -467,18 +645,98 @@ export const DetonatePage = memo(() => {
           <EuiSpacer size="s" />
         </>
       )}
-      <EuiBasicTable
-        tableCaption={i18n.TABLE_CAPTION}
-        items={filteredRows}
-        columns={columns}
-        itemId="id"
-        tableLayout="auto"
-        selection={{
-          onSelectionChange: setSelectedRows,
-          selectable: () => true,
-          selectableMessage: () => '',
-        }}
-      />
+      <div
+        css={
+          isFullScreen
+            ? {
+                position: 'fixed',
+                inset: 0,
+                zIndex: 6000,
+                overflow: 'auto',
+                padding: euiTheme.size.l,
+                background: euiTheme.colors.emptyShade,
+              }
+            : undefined
+        }
+        data-test-subj="detonateTableSection"
+      >
+        <DetonateTableToolbar
+          fields={TOGGLEABLE_FIELDS}
+          visibleIds={visibleIds}
+          onVisibleIdsChange={setVisibleIds}
+          sortFields={SORT_FIELDS}
+          sort={sort}
+          onSortChange={setSort}
+          count={filteredRows.length}
+          lastUpdated={lastUpdated}
+          now={updatedTick}
+          groupBy={groupBy}
+          onGroupByChange={setGroupBy}
+          density={density}
+          onDensityChange={setDensity}
+          isFullScreen={isFullScreen}
+          onToggleFullScreen={() => setIsFullScreen((current) => !current)}
+          onExport={exportRows}
+          inspectContent={{
+            search: searchTerm,
+            timeRange,
+            filters,
+            sort,
+            groupBy,
+            columns: visibleIds,
+            total: filteredRows.length,
+          }}
+        />
+        {groups.map((group) => {
+          const groupIds = new Set(group.rows.map((row) => row.id));
+          return (
+            <React.Fragment key={group.key}>
+              {groupBy.length > 0 && (
+                <>
+                  <EuiSpacer size="m" />
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                    <EuiFlexItem grow={false}>
+                      <EuiText size="s">
+                        <strong>{group.title}</strong>
+                      </EuiText>
+                    </EuiFlexItem>
+                    <EuiFlexItem grow={false}>
+                      <EuiBadge color="hollow">{group.rows.length}</EuiBadge>
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                  <EuiSpacer size="xs" />
+                </>
+              )}
+              <EuiBasicTable
+                tableCaption={i18n.TABLE_CAPTION}
+                items={group.rows}
+                columns={visibleColumns}
+                itemId="id"
+                tableLayout="auto"
+                compressed={density === 'compact'}
+                sorting={{
+                  sort: sort
+                    ? { field: sort.field as keyof DetonationRow, direction: sort.direction }
+                    : undefined,
+                }}
+                onChange={({ sort: nextSort }) =>
+                  setSort(nextSort ? { field: String(nextSort.field), direction: nextSort.direction } : null)
+                }
+                selection={{
+                  selected: selectedRows.filter((row) => groupIds.has(row.id)),
+                  onSelectionChange: (selection) =>
+                    setSelectedRows((current) => [
+                      ...current.filter((row) => !groupIds.has(row.id)),
+                      ...selection,
+                    ]),
+                  selectable: () => true,
+                  selectableMessage: () => '',
+                }}
+              />
+            </React.Fragment>
+          );
+        })}
+      </div>
       {rowsToDelete.length > 0 && (
         <EuiConfirmModal
           title={i18n.DELETE_CONFIRM_TITLE(rowsToDelete.length)}

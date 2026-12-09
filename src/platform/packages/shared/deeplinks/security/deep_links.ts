@@ -12,6 +12,8 @@ export enum SecurityPageName {
   alerts = 'alerts',
   attacks = 'attacks',
   detonate = 'detonate',
+  threatHunts = 'threat_hunts',
+  threatCommands = 'threat_commands',
   aiValue = 'ai_value',
   artifacts = 'artifacts',
   assetInventory = 'asset_inventory',

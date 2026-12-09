@@ -28,10 +28,6 @@ export interface DetonateFileOption extends DetonateSample {
 interface DetonateSelectFilePanelProps {
   files: DetonateFileOption[];
   onContinue: (file: DetonateFileOption) => void;
-  /** Shows a spinner on the Continue button and disables the panel while submitting. */
-  isSubmitting?: boolean;
-  /** Label of the primary button. Defaults to "Continue". */
-  submitLabel?: string;
   /** Called when the badge of an already detonated file is clicked, to open its results. */
   onViewResults?: (file: DetonateFileOption) => void;
 }
@@ -83,8 +79,6 @@ export const DetonateSelectFilePanel = memo(
   ({
     files,
     onContinue,
-    isSubmitting = false,
-    submitLabel,
     onViewResults,
   }: DetonateSelectFilePanelProps) => {
     const onViewResultsRef = useRef(onViewResults);
@@ -145,12 +139,11 @@ export const DetonateSelectFilePanel = memo(
           <EuiButton
             fill
             fullWidth
-            isDisabled={!selected || isSubmitting}
-            isLoading={isSubmitting}
+            isDisabled={!selected}
             onClick={handleContinue}
             data-test-subj="detonateSelectFileContinue"
           >
-            {submitLabel ?? i18n.CONTINUE}
+            {i18n.CONTINUE}
           </EuiButton>
         </EuiPanel>
       </div>

@@ -10,6 +10,7 @@ import type { RouteComponentProps, RouteProps } from 'react-router-dom';
 import { Redirect } from 'react-router-dom';
 import { AlertSummaryContainer } from './pages/alert_summary';
 import { DetonateContainer } from './pages/detonate';
+import { ThreatCommandsContainer, ThreatHuntsContainer } from './pages/threat_intel';
 import {
   ALERT_DETECTIONS,
   ALERT_SUMMARY_PATH,
@@ -17,6 +18,8 @@ import {
   ATTACKS_PATH,
   DETECTIONS_PATH,
   DETONATE_PATH,
+  THREAT_COMMANDS_PATH,
+  THREAT_HUNTS_PATH,
   SecurityPageName,
 } from '../../common/constants';
 import { PluginTemplateWrapper } from '../common/components/plugin_template_wrapper';
@@ -68,6 +71,17 @@ export const routes: RouteProps[] = [
   {
     path: DETONATE_PATH,
     component: withSecurityRoutePageWrapper(DetonateContainer, SecurityPageName.detonate),
+  },
+  {
+    path: THREAT_HUNTS_PATH,
+    component: withSecurityRoutePageWrapper(ThreatHuntsContainer, SecurityPageName.threatHunts),
+  },
+  {
+    path: THREAT_COMMANDS_PATH,
+    component: withSecurityRoutePageWrapper(
+      ThreatCommandsContainer,
+      SecurityPageName.threatCommands
+    ),
   },
   {
     path: ALERT_DETECTIONS,

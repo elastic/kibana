@@ -115,6 +115,8 @@ export const DETECTIONS_PATH = '/detections' as const;
 export const ALERTS_PATH = '/alerts' as const;
 export const ATTACKS_PATH = '/attacks' as const;
 export const DETONATE_PATH = '/detonate' as const;
+export const THREAT_HUNTS_PATH = '/threat_hunts' as const;
+export const THREAT_COMMANDS_PATH = '/threat_commands' as const;
 export const ALERT_DETECTIONS = '/alert_detections' as const;
 
 export const ALERT_DETAILS_REDIRECT_PATH = `${ALERTS_PATH}/redirect` as const;

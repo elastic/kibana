@@ -22,11 +22,15 @@ export const i18nStrings = {
         defaultMessage: 'Views',
       }),
     },
-    sandbox: {
-      title: i18n.translate('securitySolutionPackages.navLinks.alertDetections.sandbox', {
-        defaultMessage: 'Sandbox',
-      }),
-    },
+  },
+  threatIntel: {
+    title: i18n.translate('securitySolutionPackages.navLinks.threatIntel', {
+      defaultMessage: 'Threat Intelligence',
+    }),
+    indicatorsAndEnrichment: i18n.translate(
+      'securitySolutionPackages.navLinks.threatIntel.indicatorsAndEnrichment',
+      { defaultMessage: 'Indicators and Enrichment' }
+    ),
   },
   rules: {
     title: i18n.translate('securitySolutionPackages.navLinks.rules', {

@@ -18,6 +18,8 @@ import {
   ATTACK_DISCOVERY_FEATURE_ID,
   ATTACKS_PATH,
   DETONATE_PATH,
+  THREAT_COMMANDS_PATH,
+  THREAT_HUNTS_PATH,
   SecurityPageName,
 } from '../../common/constants';
 import { ALERT_SUMMARY, ALERTS, ATTACKS, DETONATE } from '../app/translations';
@@ -82,6 +84,44 @@ const detonateSubLink: LinkItem = {
       'Run suspicious files in an isolated sandbox and review their behavior reports.',
   }),
 };
+
+const placeholderThreatIntelLink = (
+  id: SecurityPageName.threatHunts | SecurityPageName.threatCommands,
+  path: string,
+  title: string,
+  description: string
+): LinkItem => ({
+  capabilities: [[ALERTS_UI_READ_PRIVILEGE, ALERTS_UI_DETECTIONS_PRIVILEGE]],
+  globalSearchKeywords: [title],
+  hideTimeline: true,
+  id,
+  path,
+  title,
+  description,
+});
+
+/** Prototype pages of the Threat Intel menu. They only show a placeholder. */
+export const threatHuntsLink: LinkItem = placeholderThreatIntelLink(
+  SecurityPageName.threatHunts,
+  THREAT_HUNTS_PATH,
+  i18n.translate('xpack.securitySolution.appLinks.threatHunts', {
+    defaultMessage: 'Threat Intelligence Hunts',
+  }),
+  i18n.translate('xpack.securitySolution.appLinks.threatHunts.description', {
+    defaultMessage: 'Hunt for threats in your data using the latest threat intelligence.',
+  })
+);
+
+export const threatCommandsLink: LinkItem = placeholderThreatIntelLink(
+  SecurityPageName.threatCommands,
+  THREAT_COMMANDS_PATH,
+  i18n.translate('xpack.securitySolution.appLinks.threatCommands', {
+    defaultMessage: 'Threat Commands',
+  }),
+  i18n.translate('xpack.securitySolution.appLinks.threatCommands.description', {
+    defaultMessage: 'Run commands to act on threats found with threat intelligence.',
+  })
+);
 
 export const alertDetectionsLinks: LinkItem = {
   id: SecurityPageName.alertDetections,

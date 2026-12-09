@@ -20,6 +20,7 @@ import { ThreatIntelligenceOverview } from './threat_intelligence_overview';
 import { CorrelationsOverview } from './correlations_overview';
 import { PrevalenceOverview } from './prevalence_overview';
 import { EntitiesOverview } from './entities_overview';
+import { DetonationsOverview } from './detonations_overview';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { INSIGHTS_SECTION_TITLE } from '../../../shared/constants/flyout_titles';
 
@@ -145,6 +146,7 @@ export const InsightsSection = memo(
           showIcon={false}
           onShowEntitiesDetails={onShowEntitiesDetails}
         />
+        {isAlert && <DetonationsOverview hit={hit} />}
         {isAlert && (
           <ThreatIntelligenceOverview
             hit={hit}
