@@ -428,6 +428,16 @@ describe('elastic v1 alerts adapter', () => {
       ).toEqual({ status: 'firing', updated_at: '2026-11-24T10:25:00.000Z' });
       expect(toCheckResult(undefined, NOW)).toEqual({ status: 'unknown' });
     });
+
+    it.each([
+      ['unreadable', undefined],
+      ['unrecognized', 'delayed'],
+    ])('never reports an alert with an %s status as firing', (_, status) => {
+      expect(toCheckResult({ status, timestamp: '2026-11-24T10:25:00.000Z' }, NOW)).toEqual({
+        status: 'unknown',
+        updated_at: '2026-11-24T10:25:00.000Z',
+      });
+    });
   });
 
   describe('check', () => {
@@ -457,9 +467,11 @@ describe('elastic v1 alerts adapter', () => {
       expect(actionsClient.execute.mock.calls[0][0].params.subActionParams.query).toEqual({
         bool: { filter: [{ terms: { 'kibana.alert.uuid': ['alert-1', 'alert-2', 'alert-3'] } }] },
       });
-      expect(results.get('alert-1')).toMatchObject({ status: 'recovered' });
-      expect(results.get('alert-2')).toMatchObject({ status: 'firing' });
-      expect(results.get('alert-3')).toEqual({ status: 'unknown' });
+      expect(results).toEqual([
+        expect.objectContaining({ status: 'recovered' }),
+        expect.objectContaining({ status: 'firing' }),
+        { status: 'unknown' },
+      ]);
     });
 
     it('searches each connector separately and isolates their errors', async () => {
@@ -475,8 +487,37 @@ describe('elastic v1 alerts adapter', () => {
         NOW
       );
       expect(execute).toHaveBeenCalledTimes(2);
-      expect(results.get('alert-1')).toMatchObject({ status: 'firing' });
-      expect(results.get('alert-9')).toEqual({ status: 'error', message: 'access denied' });
+      expect(results).toEqual([
+        expect.objectContaining({ status: 'firing' }),
+        { status: 'error', kind: 'access_denied', message: 'access denied' },
+      ]);
+    });
+
+    it('keeps the results of one alert tracked through two connectors apart', async () => {
+      const execute = jest.fn(async ({ actionId }: { actionId: string }) =>
+        actionId === 'broken'
+          ? { status: 'error', message: 'connect ECONNREFUSED' }
+          : {
+              status: 'ok',
+              data: { hits: { hits: [alertDoc({ 'kibana.alert.status': 'recovered' })] } },
+            }
+      );
+      const { context } = createContext({ execute });
+      const results = await elasticV1AlertsAdapter.check(
+        [ref('alert-1'), ref('alert-1', 'broken')],
+        context,
+        NOW
+      );
+      expect(results).toEqual([
+        expect.objectContaining({ status: 'recovered' }),
+        { status: 'error', kind: 'transient', message: 'connect ECONNREFUSED' },
+      ]);
+    });
+
+    it('reports partial results as a transient error', async () => {
+      const { context } = createContext({ responseExtras: { _shards: { failed: 1 } } });
+      const [result] = await elasticV1AlertsAdapter.check([ref('alert-1')], context, NOW);
+      expect(result).toMatchObject({ status: 'error', kind: 'transient' });
     });
 
     it('chunks large batches', async () => {

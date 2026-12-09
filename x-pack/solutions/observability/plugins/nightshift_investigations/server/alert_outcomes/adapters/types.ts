@@ -30,6 +30,9 @@ export interface ProviderAdapter {
     timing: { postReceivedAt: string },
     context: AdapterContext
   ): Promise<ResolveResult>;
-  /** Checks refs in as few source calls as possible; results are keyed by `alert_uuid`. */
-  check(refs: AlertRef[], context: AdapterContext, now: number): Promise<Map<string, CheckResult>>;
+  /**
+   * Checks refs in as few source calls as possible. Resolves to one result per ref, in the same
+   * order, so two refs naming the same alert through different connectors keep their own results.
+   */
+  check(refs: AlertRef[], context: AdapterContext, now: number): Promise<CheckResult[]>;
 }

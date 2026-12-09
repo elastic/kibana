@@ -5,26 +5,23 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   sweepInvestigationFailures,
   type InvestigationFailureSweepDeps,
 } from '../lib/investigation_failure_sweep';
 import { sweepInvestigationFailuresStepCommonDefinition } from '../../common/workflows/steps/sweep_investigation_failures';
-import {
-  pollAlertOutcomes,
-  type PollAlertOutcomesDeps,
-  type PollAlertOutcomesResult,
-} from '../alert_outcomes/poll';
+import type { AlertOutcomeServices } from '../alert_outcomes/deps';
+import { pollAlertOutcomes, type PollAlertOutcomesResult } from '../alert_outcomes/poll';
 
 /** Alert outcome checks share the sweep's run, so they get a slice of it after reconciliation. */
 export const ALERT_OUTCOME_POLL_BUDGET_MS = 60_000;
 /** Leaves room in the sweep workflow's 4m timeout to save the checkpoint. */
-const SWEEP_STEP_BUDGET_MS = 3.5 * 60_000;
+export const SWEEP_STEP_BUDGET_MS = 3.5 * 60_000;
 
 export type SweepStepDeps = InvestigationFailureSweepDeps & {
-  getAlertOutcomePollDeps?: (request: KibanaRequest) => Promise<PollAlertOutcomesDeps>;
+  alertOutcomes?: Pick<AlertOutcomeServices, 'isEnabled' | 'getPollDeps'>;
 };
 
 /** Adapts the authenticated workflow step context to the failure sweep. */
@@ -54,17 +51,18 @@ export const sweepInvestigationFailuresStepDefinition = (deps: SweepStepDeps) =>
         abortSignal: context.abortSignal,
         logger: context.logger,
       });
-      if (alertOutcomes && !alertOutcomes.skipped) {
+      if (alertOutcomes) {
         context.logger.debug(
           `Alert outcome poll in space ${workflow.spaceId}: ${JSON.stringify(alertOutcomes)}`
         );
       }
+      // The poll summary is logged, not returned: the step's output schema is the checkpoint's.
       return { output };
     },
   });
 
 const pollWithinBudget = async (
-  deps: SweepStepDeps,
+  { alertOutcomes }: SweepStepDeps,
   {
     request,
     spaceId,
@@ -76,13 +74,32 @@ const pollWithinBudget = async (
     spaceId: string;
     deadline: number;
     abortSignal: AbortSignal;
-    logger: Pick<PollAlertOutcomesDeps['logger'], 'warn'>;
+    logger: Pick<Logger, 'warn'>;
   }
 ): Promise<PollAlertOutcomesResult | undefined> => {
-  if (!deps.getAlertOutcomePollDeps) return undefined;
+  if (!alertOutcomes?.isEnabled()) return undefined;
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  abortSignal.addEventListener('abort', abort, { once: true });
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<PollAlertOutcomesResult>((resolve) => {
+    timer = setTimeout(
+      () => {
+        controller.abort();
+        resolve({ checked: 0, recovered: 0, stopped: 0, errors: 0, timed_out: true });
+      },
+      Math.max(0, deadline - Date.now())
+    );
+  });
+  const poll = (async () => {
+    const pollDeps = await alertOutcomes.getPollDeps(request);
+    return pollAlertOutcomes(pollDeps, { spaceId, deadline, abortSignal: controller.signal });
+  })();
+  // Settles the losing promise of the race, so a late failure is never unhandled.
+  poll.catch(() => {});
   try {
-    const pollDeps = await deps.getAlertOutcomePollDeps(request);
-    return await pollAlertOutcomes(pollDeps, { spaceId, deadline, abortSignal });
+    // A source call that ignores the deadline must not hold the sweep past its checkpoint save.
+    return await Promise.race([poll, timedOut]);
   } catch (error) {
     // Polling never fails failure reconciliation, whose checkpoint the sweep must save.
     logger.warn(
@@ -91,5 +108,9 @@ const pollWithinBudget = async (
       }`
     );
     return { checked: 0, recovered: 0, stopped: 0, errors: 1, timed_out: false };
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+    abortSignal.removeEventListener('abort', abort);
   }
 };

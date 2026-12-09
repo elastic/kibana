@@ -280,31 +280,45 @@ const toAlertRef = (connectorId: string, doc: AlertDoc): AlertRef => ({
   },
 });
 
-/** Maps one alert document to a check result. */
+/**
+ * Maps one alert document to a check result. Only a readable `active` status counts as firing,
+ * so a connector that cannot read `kibana.alert.status` never advances the recovery window.
+ */
 export const toCheckResult = (doc: AlertDoc | undefined, now: number): CheckResult => {
   if (!doc) return { status: 'unknown' };
   const updatedAt = doc.timestamp;
-  if (doc.status === 'recovered') {
-    return {
-      status: 'recovered',
-      ...(doc.end ? { recovered_at: doc.end } : {}),
-      ...(updatedAt ? { updated_at: updatedAt } : {}),
-    };
+  switch (doc.status) {
+    case 'recovered':
+      return {
+        status: 'recovered',
+        ...(doc.end ? { recovered_at: doc.end } : {}),
+        ...(updatedAt ? { updated_at: updatedAt } : {}),
+      };
+    case 'untracked':
+      return { status: 'unknown', stop: 'untracked_by_source' };
+    case 'active': {
+      const updated = updatedAt ? Date.parse(updatedAt) : NaN;
+      if (!Number.isNaN(updated) && now - updated > STALE_AFTER_MS) {
+        return { status: 'stale', updated_at: updatedAt };
+      }
+      return { status: 'firing', ...(updatedAt ? { updated_at: updatedAt } : {}) };
+    }
+    default:
+      return { status: 'unknown', ...(updatedAt ? { updated_at: updatedAt } : {}) };
   }
-  if (doc.status === 'untracked') {
-    return { status: 'unknown', stop: 'untracked_by_source' };
-  }
-  const updated = updatedAt ? Date.parse(updatedAt) : NaN;
-  if (!Number.isNaN(updated) && now - updated > STALE_AFTER_MS) {
-    return { status: 'stale', updated_at: updatedAt };
-  }
-  return { status: 'firing', ...(updatedAt ? { updated_at: updatedAt } : {}) };
 };
 
 const alertUuidOf = (ref: AlertRef): string | undefined => {
   const uuid = ref.metadata.alert_uuid;
   return typeof uuid === 'string' && uuid ? uuid : undefined;
 };
+
+const checkErrorOf = (error: unknown): CheckResult => ({
+  status: 'error',
+  kind:
+    error instanceof SearchError && error.kind === 'access_denied' ? 'access_denied' : 'transient',
+  message: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+});
 
 /**
  * Kibana Alerting v1 alerts (`.alerts-*`) on a remote cluster, read through an External
@@ -417,16 +431,20 @@ export const elasticV1AlertsAdapter: ProviderAdapter = {
   },
 
   async check(refs, context, now) {
-    const results = new Map<string, CheckResult>();
-    const byConnector = new Map<string, string[]>();
-    for (const ref of refs) {
+    const results: CheckResult[] = refs.map(() => ({ status: 'unknown' }));
+    const byConnector = new Map<string, Array<{ index: number; uuid: string }>>();
+    refs.forEach((ref, index) => {
       const uuid = alertUuidOf(ref);
-      if (!ref.connector_id || !uuid) continue;
-      byConnector.set(ref.connector_id, [...(byConnector.get(ref.connector_id) ?? []), uuid]);
-    }
-    for (const [connectorId, connectorUuids] of byConnector) {
-      for (let i = 0; i < connectorUuids.length; i += CHECK_CHUNK_SIZE) {
-        const uuids = connectorUuids.slice(i, i + CHECK_CHUNK_SIZE);
+      if (!ref.connector_id || !uuid) return;
+      byConnector.set(ref.connector_id, [
+        ...(byConnector.get(ref.connector_id) ?? []),
+        { index, uuid },
+      ]);
+    });
+    for (const [connectorId, entries] of byConnector) {
+      for (let i = 0; i < entries.length; i += CHECK_CHUNK_SIZE) {
+        const chunk = entries.slice(i, i + CHECK_CHUNK_SIZE);
+        const uuids = [...new Set(chunk.map(({ uuid }) => uuid))];
         try {
           const docs = await searchAlerts(
             context,
@@ -439,10 +457,12 @@ export const elasticV1AlertsAdapter: ProviderAdapter = {
           for (const doc of docs) {
             if (doc.uuid && !latest.has(doc.uuid)) latest.set(doc.uuid, doc);
           }
-          for (const uuid of uuids) results.set(uuid, toCheckResult(latest.get(uuid), now));
+          for (const { index, uuid } of chunk) {
+            results[index] = toCheckResult(latest.get(uuid), now);
+          }
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          for (const uuid of uuids) results.set(uuid, { status: 'error', message });
+          const result = checkErrorOf(error);
+          for (const { index } of chunk) results[index] = result;
         }
       }
     }

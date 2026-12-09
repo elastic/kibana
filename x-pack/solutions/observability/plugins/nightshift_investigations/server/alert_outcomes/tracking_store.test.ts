@@ -70,7 +70,7 @@ describe('AlertOutcomeTrackingStore', () => {
       primaryTerm: 1,
     });
     expect(client.index).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'inv-1', if_seq_no: 7, if_primary_term: 1 })
+      expect.objectContaining({ id: 'inv-1', if_seq_no: 7, if_primary_term: 1, refresh: false })
     );
     await expect(store.update(stored, { state: 'recovering' })).resolves.toBeUndefined();
   });

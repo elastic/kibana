@@ -113,7 +113,8 @@ export class AlertOutcomeTrackingStore {
 
   /**
    * Applies `patch` only if nobody wrote the record since it was read. Resolves to the new stored
-   * record, or undefined when another writer got there first.
+   * record, or undefined when another writer got there first. Does not wait for a refresh: the
+   * sequence number guards concurrent writers, and the next poll reads minutes later.
    */
   async update(
     stored: StoredTrackingRecord,
@@ -126,6 +127,7 @@ export class AlertOutcomeTrackingStore {
         document: record,
         if_seq_no: stored.seqNo,
         if_primary_term: stored.primaryTerm,
+        refresh: false,
       });
       if (response._seq_no === undefined || response._primary_term === undefined) {
         throw new Error('The tracking record write returned no sequence number');

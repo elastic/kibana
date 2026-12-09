@@ -127,7 +127,12 @@ export type CheckResult =
       recovered_at?: string;
       updated_at?: string;
     }
-  | { status: 'error'; message: string };
+  | {
+      status: 'error';
+      /** Only confirmed access failures count toward stopping; transient ones retry until the cap. */
+      kind: 'access_denied' | 'transient';
+      message: string;
+    };
 
 /** One tracking record per investigation; its document id is the investigation id. */
 export interface TrackingRecord {
