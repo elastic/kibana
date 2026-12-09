@@ -970,11 +970,15 @@ describe('ConversationClient', () => {
       const serveChildren = (childIdsByParent: Record<string, string[]>) => {
         mockEsClient.search.mockImplementation(
           async ({ query }: { query: { bool: { filter: QueryDslQueryContainer[] } } }) => {
-            const parentId = query.bool.filter
+            const parentConversationId = query.bool.filter
               .map((clause) => clause?.term?.['parent_conversation.id'])
               .find(Boolean) as string;
 
-            return { hits: { hits: (childIdsByParent[parentId] ?? []).map((_id) => ({ _id })) } };
+            return {
+              hits: {
+                hits: (childIdsByParent[parentConversationId] ?? []).map((_id) => ({ _id })),
+              },
+            };
           }
         );
         mockEsClient.delete.mockResolvedValue({ result: 'deleted' });

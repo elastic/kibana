@@ -325,9 +325,6 @@ export const fromEs = (
   return { ...conversation, events };
 };
 
-/** A stored conversation without its rounds, as the access checks read it. */
-export type StoredConversation = ReturnType<typeof fromEsWithoutRounds>;
-
 const withPermissions = <T extends ConversationWithoutRounds>({
   conversation,
   user,
@@ -335,7 +332,7 @@ const withPermissions = <T extends ConversationWithoutRounds>({
 }: {
   conversation: T;
   user: CurrentUser;
-  accessSubject?: StoredConversation;
+  accessSubject?: ConversationWithoutRounds;
 }): T & { permissions: ConversationPermissions } => {
   const thread = isThread(conversation);
 
@@ -413,7 +410,7 @@ export const toResponseConversation = ({
   document: Document;
   user: CurrentUser;
   resolveTemplate: ConversationTemplateResolver;
-  accessSubject?: StoredConversation;
+  accessSubject?: ConversationWithoutRounds;
 }): ConversationWithPermissions => {
   const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
 

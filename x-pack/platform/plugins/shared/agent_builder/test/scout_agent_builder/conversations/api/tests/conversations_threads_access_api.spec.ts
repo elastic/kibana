@@ -70,7 +70,7 @@ apiTest.describe(
     let adminCookie: Record<string, string>;
     let llmProxy: LlmProxy;
     let connectorId: string;
-    let parentId: string;
+    let parentConversationId: string;
     let threadId: string;
 
     const headersFor = (user: TestUser) => ({
@@ -205,12 +205,12 @@ apiTest.describe(
       });
       expect(parent).toHaveStatusCode(200);
       await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
-      parentId = (parent.body as ChatConverseResponse).id;
+      parentConversationId = (parent.body as ChatConverseResponse).id;
 
       // The stable user id of the shared user is only observable as the owner of a conversation.
       const { user: sharedUser } = await createConversationAs(apiClient, shared);
 
-      const share = await apiClient.put(`${conversationUrl(parentId)}/access_control`, {
+      const share = await apiClient.put(`${conversationUrl(parentConversationId)}/access_control`, {
         headers: headersFor(owner),
         body: {
           access_mode: ConversationAccessControlMode.Private,
@@ -222,7 +222,7 @@ apiTest.describe(
       });
       expect(share).toHaveStatusCode(200);
 
-      threadId = await createThreadAs(apiClient, shared, parentId);
+      threadId = await createThreadAs(apiClient, shared, parentConversationId);
     });
 
     apiTest.afterAll(async ({ apiClient, esClient, kbnClient }) => {
@@ -268,7 +268,9 @@ apiTest.describe(
             (id: string) => conversationUrl(id),
             (id: string) => `${conversationUrl(id)}/attachments`,
           ]) {
-            const parent = await apiClient.get(url(parentId), { headers: headersFor(user) });
+            const parent = await apiClient.get(url(parentConversationId), {
+              headers: headersFor(user),
+            });
             const thread = await apiClient.get(url(threadId), { headers: headersFor(user) });
 
             expect(parent).toHaveStatusCode(expectedStatus);

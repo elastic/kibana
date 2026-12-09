@@ -70,6 +70,7 @@ import {
 import type { ConversationInternalState } from '@kbn/agent-builder-common/chat';
 import type {
   ConversationSearchOptions,
+  ConversationWithoutRounds,
   SerializedMetadataValue,
   MetadataFieldValue,
 } from '@kbn/agent-builder-common';
@@ -151,7 +152,6 @@ import { buildSearchSort, compileConversationFilter } from '../search';
 import {
   fromEs,
   fromEsWithoutRounds,
-  type StoredConversation,
   toEs,
   toConversationResponse,
   toConversationResponseFromDocument,
@@ -1248,13 +1248,13 @@ class ConversationClientImpl implements ConversationClient {
     { parentConversationId, threadId, cutEventId, title }: CreateThreadRequest,
     { source }: ConversationWriteOptions
   ): Promise<ConversationWithPermissions> {
-    const { document: parentDocument } = await this.getDocumentWithAccess({
+    const { document } = await this.getDocumentWithAccess({
       conversationId: parentConversationId,
       access: 'converse',
     });
-    const parent = fromEs(parentDocument, this.getUser());
+    const parentConversation = fromEs(document, this.getUser());
 
-    assertIsNotThread(parent);
+    assertIsNotThread(parentConversation);
 
     const { total } = (await this.searchThreads(parentConversationId, 0)).hits;
     const threadCount = typeof total === 'number' ? total : (total?.value ?? 0);
@@ -1263,12 +1263,12 @@ class ConversationClientImpl implements ConversationClient {
       throw threadLimitError(parentConversationId);
     }
 
-    const copy = copyForThread(parent, cutEventId);
+    const copy = copyForThread(parentConversation, cutEventId);
 
     const thread = await this.create(
       {
         id: threadId,
-        agent_id: parent.agent_id,
+        agent_id: parentConversation.agent_id,
         title: title ?? '',
         rounds: copy.rounds,
         events: copy.events,
@@ -1597,10 +1597,10 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async delete(conversationId: string): Promise<boolean> {
-    const { conversation } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
+    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
 
     // Only a direct delete: a parent's cascade deletes its threads.
-    assertIsNotThread(conversation);
+    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
 
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
@@ -2011,12 +2011,12 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async listThreads(parentConversationId: string): Promise<ListThreadsResponse> {
-    const { conversation: parent } = await this.getDocumentWithAccess({
+    const { document } = await this.getDocumentWithAccess({
       conversationId: parentConversationId,
       access: 'converse',
     });
 
-    assertIsNotThread(parent);
+    assertIsNotThread(fromEsWithoutRounds(document, this.getUser()));
 
     const response = await this.searchThreads(parentConversationId);
 
@@ -2148,8 +2148,7 @@ class ConversationClientImpl implements ConversationClient {
     access: ConversationAccess;
   }): Promise<{
     document: Document;
-    conversation: StoredConversation;
-    accessSubject: StoredConversation;
+    accessSubject: ConversationWithoutRounds;
   }> {
     const document = await this.getDocument(conversationId);
 
@@ -2212,21 +2211,30 @@ class ConversationClientImpl implements ConversationClient {
       throw createConversationNotFoundError({ conversationId });
     }
 
-    return { document, conversation, accessSubject };
+    return { document, accessSubject };
   }
 
   /** The conversation whose owner and access control decide: the parent of a thread, undefined when it is gone. */
   private async getAccessSubject(
-    conversation: StoredConversation
-  ): Promise<StoredConversation | undefined> {
+    conversation: ConversationWithoutRounds
+  ): Promise<ConversationWithoutRounds | undefined> {
     if (!isThread(conversation)) {
       return conversation;
     }
 
-    const parentId = conversation.parent_conversation?.id;
-    const parent = parentId ? await this.getDocument(parentId) : undefined;
+    const parentConversationId = conversation.parent_conversation?.id;
 
-    return parent ? fromEsWithoutRounds(parent, this.getUser()) : undefined;
+    if (!parentConversationId) {
+      return undefined;
+    }
+
+    const parent = await this.getDocument(parentConversationId);
+
+    if (!parent) {
+      return undefined;
+    }
+
+    return fromEsWithoutRounds(parent, this.getUser());
   }
 
   /** Writes that only change per-user fields (read, pinned, feedback) keep `updated_at`. */
