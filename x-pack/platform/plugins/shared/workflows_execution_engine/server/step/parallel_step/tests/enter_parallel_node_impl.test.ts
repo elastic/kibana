@@ -200,9 +200,9 @@ describe('EnterParallelNodeImpl', () => {
   it('does not start the next branch node after the workflow has failed', async () => {
     node = makeNode({ foreach: JSON.stringify(['a']) });
     workflowGraph.getDirectSuccessors.mockImplementation((nodeId: string) => {
-      if (nodeId === 'branchStep') return [{ id: 'nextStep' }];
-      if (nodeId === 'nextStep') return [{ id: 'exitParallel_fanOut' }];
-      return [];
+      if (nodeId === 'branchStep') return [{ id: 'nextStep' }] as never;
+      if (nodeId === 'nextStep') return [{ id: 'exitParallel_fanOut' }] as never;
+      return [] as never;
     });
     workflowRuntime.getWorkflowExecutionStatus.mockImplementation(() =>
       branchRunCalls.length > 0 ? ExecutionStatus.FAILED : ExecutionStatus.RUNNING
