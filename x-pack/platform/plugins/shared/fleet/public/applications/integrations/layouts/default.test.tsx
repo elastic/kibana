@@ -124,7 +124,10 @@ describe('DefaultLayout Add integration button', () => {
       'integrations',
       expect.objectContaining({
         path: '/detail/apache-1.0.0/add-integration/logs',
-        state: expect.objectContaining({ onCancelUrl: '/mock/installed' }),
+        state: expect.objectContaining({
+          onCancelUrl: '/mock/installed',
+          onCancelNavigateTo: ['integrations', { path: '/installed' }],
+        }),
       })
     );
   });

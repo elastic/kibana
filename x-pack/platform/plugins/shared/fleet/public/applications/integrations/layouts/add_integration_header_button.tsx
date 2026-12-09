@@ -17,6 +17,7 @@ import type {
 import { useAddIntegrationModal, useStartServices } from '../hooks';
 import { pkgKeyFromPackageInfo } from '../services';
 import { getInstallPkgRouteOptions } from '../sections/epm/screens/detail/utils';
+import { INTEGRATIONS_PLUGIN_ID } from '../constants';
 
 const HeaderButtonWithModal: React.FC<{
   addIntegrationModal: AddIntegrationModalStart;
@@ -32,13 +33,20 @@ const HeaderButtonWithModal: React.FC<{
   const onSelect = useCallback(
     ({ pkgName, pkgVersion, integration }: AddIntegrationModalSelection) => {
       setIsOpen(false);
-      application.navigateToApp(
-        ...getInstallPkgRouteOptions({
-          currentPath: history.createHref(history.location),
-          pkgkey: pkgKeyFromPackageInfo({ name: pkgName, version: pkgVersion }),
-          integration: integration ?? null,
-        })
-      );
+      const [appId, { path, state }] = getInstallPkgRouteOptions({
+        currentPath: history.createHref(history.location),
+        pkgkey: pkgKeyFromPackageInfo({ name: pkgName, version: pkgVersion }),
+        integration: integration ?? null,
+      });
+      const { pathname, search } = history.location;
+      application.navigateToApp(appId, {
+        path,
+        // Cancel returns to the Integrations page the user opened the modal from.
+        state: {
+          ...state,
+          onCancelNavigateTo: [INTEGRATIONS_PLUGIN_ID, { path: `${pathname}${search}` }],
+        },
+      });
     },
     [application, history]
   );
