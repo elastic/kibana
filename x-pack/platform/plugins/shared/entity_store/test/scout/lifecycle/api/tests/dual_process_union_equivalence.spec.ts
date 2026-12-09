@@ -32,6 +32,7 @@ import {
   stopAllEntityTypes,
   teardownLogsTestDataStream,
   uninstallAllEntityTypes,
+  waitForDualProcessFlag,
   waitForStoreNotInstalled,
   type ApiClientFixture,
 } from '../../../common/fixtures/helpers';
@@ -50,6 +51,8 @@ import {
   samplingCorpus,
   unexpectedDualProcessUserIds,
 } from '../../../common/fixtures/dual_process_corpus';
+
+const SCENARIO_TIMEOUT_MS = 300_000;
 
 type SettingsFn = (settings: Record<string, unknown>) => Promise<unknown>;
 type Process = 'single' | 'priority' | 'nonPriority';
@@ -192,8 +195,7 @@ const bulkIndex = async (esClient: EsClient, docs: Array<Record<string, unknown>
   expect(response.errors).toBe(false);
 };
 
-// Failing: See https://github.com/elastic/kibana/issues/296315
-apiTest.describe.skip(
+apiTest.describe(
   'Entity Store dual-process union equivalence',
   { tag: ENTITY_STORE_TAGS },
   () => {
@@ -203,10 +205,9 @@ apiTest.describe.skip(
     // Built once by the single-process run and compared against by every dual-process one.
     let baseline: { users: EntitySet; hosts: EntitySet } | undefined;
 
-    const setDualProcess = (apiServices: { core: { settings: SettingsFn } }, enabled: boolean) =>
-      apiServices.core.settings({
-        'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: enabled },
-      });
+    // The value every Kibana instance was last confirmed to hold, so that a scenario asking for
+    // the value already in place does not pay for another wait.
+    let confirmedDualProcess: boolean | undefined;
 
     const userEngine = async (apiClient: ApiClientFixture) => {
       const status = await getStatus(apiClient, publicHeaders);
@@ -244,6 +245,29 @@ apiTest.describe.skip(
         { ignore: [404] }
       );
       expect(remaining.count ?? 0).toBe(0);
+    };
+
+    /**
+     * Sets the flag and waits for it on every instance. Install reads the flag once and stores
+     * the non-priority status it implies, so an install served by an instance still holding the
+     * old value would start from the wrong state. Call this with the store uninstalled only.
+     */
+    const setDualProcess = async (
+      apiClient: ApiClientFixture,
+      apiServices: { core: { settings: SettingsFn } },
+      esClient: EsClient,
+      enabled: boolean
+    ) => {
+      if (confirmedDualProcess === enabled) return;
+      await apiServices.core.settings({
+        'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: enabled },
+      });
+      // The flag can only be read from the status of an installed store, so install one to wait
+      // on and remove it again: the scenario's own install has to come after every instance agrees.
+      expect((await installAllEntityTypes(apiClient, publicHeaders)).statusCode).toBe(201);
+      await waitForDualProcessFlag(apiClient, publicHeaders, enabled);
+      await uninstall(apiClient, esClient);
+      confirmedDualProcess = enabled;
     };
 
     const setProcess = async (
@@ -298,7 +322,7 @@ apiTest.describe.skip(
     ) => {
       if (baseline) return baseline;
 
-      await setDualProcess(apiServices, false);
+      await setDualProcess(apiClient, apiServices, esClient, false);
       await install(apiClient, false);
 
       // No `process` lets the server pick, and with the flag off that has to be `single`.
@@ -355,6 +379,12 @@ apiTest.describe.skip(
       await bulkIndex(esClient, [...dualProcessCorpus, ...runOrderCorpus, ...samplingCorpus]);
     });
 
+    // A flag flip installs, waits up to 40s for every Kibana instance and uninstalls, and a scenario
+    // can need two: one to build the baseline with the flag off and one for its own run with it on.
+    apiTest.beforeEach(() => {
+      apiTest.setTimeout(SCENARIO_TIMEOUT_MS);
+    });
+
     apiTest.afterAll(async ({ apiClient, apiServices, esClient, kbnClient }) => {
       await uninstallAllEntityTypes(apiClient, publicHeaders).catch(() => {});
       await waitForStoreNotInstalled(apiClient, publicHeaders);
@@ -389,7 +419,7 @@ apiTest.describe.skip(
       'flag on: priority then non-priority matches single-process output',
       async ({ apiClient, apiServices, esClient }) => {
         const expected = await getBaseline(apiClient, apiServices, esClient);
-        await setDualProcess(apiServices, true);
+        await setDualProcess(apiClient, apiServices, esClient, true);
         await install(apiClient, true);
 
         await extract(apiClient, 'user', 'priority');
@@ -415,7 +445,7 @@ apiTest.describe.skip(
       'flag on: non-priority then priority gives the same entities and levels as single-process',
       async ({ apiClient, apiServices, esClient }) => {
         const expected = await getBaseline(apiClient, apiServices, esClient);
-        await setDualProcess(apiServices, true);
+        await setDualProcess(apiClient, apiServices, esClient, true);
         await install(apiClient, true);
 
         await setProcess(apiClient, 'STOP', 'priority');
@@ -442,7 +472,7 @@ apiTest.describe.skip(
       'flag on: public stop and start act on both processes',
       async ({ apiClient, apiServices, esClient }) => {
         const expected = await getBaseline(apiClient, apiServices, esClient);
-        await setDualProcess(apiServices, true);
+        await setDualProcess(apiClient, apiServices, esClient, true);
         await install(apiClient, true);
 
         expect((await stopAllEntityTypes(apiClient, publicHeaders)).statusCode).toBe(200);
@@ -462,12 +492,10 @@ apiTest.describe.skip(
     // first run, not of the newest and oldest log. Priority then non-priority over an activity log
     // older than the asset log swaps this user's lifecycle and takes the older name. Accepted in
     // https://github.com/elastic/kibana/issues/294432; this pins it so a merge change shows up here.
-    // Failing: See https://github.com/elastic/kibana/issues/296316
-    // eslint-disable-next-line playwright/no-skipped-test
-    apiTest.skip(
+    apiTest(
       'dual-process: run order decides newest and oldest values',
       async ({ apiClient, apiServices, esClient }) => {
-        await setDualProcess(apiServices, false);
+        await setDualProcess(apiClient, apiServices, esClient, false);
         await install(apiClient, false);
         await extract(apiClient, 'user', undefined, RUN_ORDER_WINDOW);
         expect((await readEntities(esClient, 'user')).get(RUN_ORDER_USER_ID)).toMatchObject({
@@ -482,7 +510,7 @@ apiTest.describe.skip(
         });
         await uninstall(apiClient, esClient);
 
-        await setDualProcess(apiServices, true);
+        await setDualProcess(apiClient, apiServices, esClient, true);
         await install(apiClient, true);
         await extract(apiClient, 'user', 'priority', RUN_ORDER_WINDOW);
         await extract(apiClient, 'user', 'nonPriority', RUN_ORDER_WINDOW);
@@ -503,7 +531,7 @@ apiTest.describe.skip(
     apiTest(
       'flag on: a forced sampling rate samples non-priority only',
       async ({ apiClient, apiServices, esClient }) => {
-        await setDualProcess(apiServices, true);
+        await setDualProcess(apiClient, apiServices, esClient, true);
         await install(apiClient, true);
 
         expect(
@@ -544,7 +572,7 @@ apiTest.describe.skip(
     apiTest(
       'flag on: a lowered maxLogsPerWindow engages sampling dynamically, without an override',
       async ({ apiClient, apiServices, esClient }) => {
-        await setDualProcess(apiServices, true);
+        await setDualProcess(apiClient, apiServices, esClient, true);
         await install(apiClient, true);
 
         expect(
