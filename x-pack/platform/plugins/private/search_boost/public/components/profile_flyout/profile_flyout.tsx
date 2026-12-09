@@ -149,7 +149,7 @@ export const ProfileFlyoutContent = ({
   const [savingButtonId, setSavingButtonId] = useState<string>();
 
   const { control, handleSubmit, setError, watch } = useForm<ProfileFormValues>({
-    mode: 'onBlur',
+    mode: 'onTouched',
     defaultValues: initialValues,
   });
 
