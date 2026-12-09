@@ -228,7 +228,7 @@ export const DataStreamListPage: React.FunctionComponent<{}> = () => {
                       .join(', '),
                     learnMoreLink: (
                       <EuiLink
-                        href={docLinks.links.management.ilmCustomizeBuiltInPolicies}
+                        href={docLinks.links.elasticsearch.ilmCustomizeBuiltInPolicies}
                         target="_blank"
                         external
                       >
