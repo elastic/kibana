@@ -50,6 +50,7 @@ export interface EventAnnotationGroupSavedObject {
   references: Reference[];
   namespaces?: string[];
   originId?: string;
+  managed?: boolean;
   error?: {
     error: string;
     message: string;

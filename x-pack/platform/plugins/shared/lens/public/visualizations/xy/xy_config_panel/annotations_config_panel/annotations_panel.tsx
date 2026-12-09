@@ -6,6 +6,8 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { EuiCallOut, EuiSpacer } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import type { DatatableUtilitiesService } from '@kbn/data-plugin/common';
 import { AnnotationEditorControls } from '@kbn/event-annotation-components';
 import { isEsqlAnnotationConfig, type EventAnnotationConfig } from '@kbn/event-annotation-common';
@@ -39,7 +41,7 @@ export const AnnotationsPanel = (
     dataViewsService: DataViewsPublicPluginStart;
   }
 ) => {
-  const { state, setState, layerId, accessor, frame } = props;
+  const { state, setState, layerId, accessor, frame, isReadOnly = false } = props;
 
   // we don't listen to the state prop after the initial render, because we don't want to
   // slow the annotation settings UI updates down on a full Redux state update
@@ -54,7 +56,7 @@ export const AnnotationsPanel = (
 
   const setAnnotation = useCallback(
     (annotation: EventAnnotationConfig) => {
-      if (annotation == null) {
+      if (annotation == null || isReadOnly) {
         return;
       }
       const newConfigs = [...(localLayer.annotations || [])];
@@ -72,7 +74,7 @@ export const AnnotationsPanel = (
       setLocalState(newState); // keep track up updates for controls state
       setState(newState); // notify the rest of the world, but don't wait
     },
-    [localLayer, localState, index, setState, accessor]
+    [localLayer, localState, index, setState, accessor, isReadOnly]
   );
 
   const hideQueryBasedControls = isEsqlChart(frame.datasourceLayers);
@@ -161,39 +163,60 @@ export const AnnotationsPanel = (
   // An ES|QL annotation needs no data view, so it does not wait for one to load.
   return currentDataView || hideQueryBasedControls || isEsqlAnnotationConfig(currentAnnotation) ? (
     <div className="lnsIndexPatternDimensionEditor--padded">
-      <AnnotationEditorControls
-        annotation={currentAnnotation}
-        onAnnotationChange={(newAnnotation) => setAnnotation(newAnnotation)}
-        dataView={currentDataView}
-        hideQueryBasedControls={hideQueryBasedControls}
-        // ES|QL annotations work on any chart, and library groups hold them too
-        esql={{
-          columns: esqlColumns ?? [],
-          isLoadingColumns: esqlColumns === undefined,
-          renderControls: (annotation, onChange) => (
-            <EsqlAnnotationControls
-              key={annotation.id}
-              annotation={annotation}
-              onChange={onChange}
-              fetchColumns={fetchColumns}
-              onColumnsChange={setEsqlColumns}
-              fetchResults={fetchResults}
-              isApproximate={isApproximate}
-            />
-          ),
-        }}
-        getDefaultRangeEnd={(rangeStart) =>
-          getEndTimestamp(
-            props.datatableUtilities,
-            rangeStart,
-            frame,
-            localState.layers.filter(isDataLayer)
-          )
-        }
-        queryInputServices={queryInputServices}
-        calendarClassName={DONT_CLOSE_DIMENSION_CONTAINER_ON_CLICK_CLASS}
-        appName={LENS_APP_NAME}
-      />
+      {isReadOnly && (
+        <>
+          <EuiCallOut
+            size="s"
+            iconType="lock"
+            data-test-subj="lnsXY-annotation-managed-callout"
+            title={i18n.translate('xpack.lens.xyChart.annotation.managedGroupTitle', {
+              defaultMessage: 'Elastic manages this annotation',
+            })}
+          >
+            {i18n.translate('xpack.lens.xyChart.annotation.managedGroupDescription', {
+              defaultMessage: 'Unlink the layer from the library to make an editable copy.',
+            })}
+          </EuiCallOut>
+          <EuiSpacer size="m" />
+        </>
+      )}
+      {/* A disabled fieldset turns off every control of the editor at once */}
+      <fieldset disabled={isReadOnly} css={{ border: 'none', margin: 0, padding: 0, minWidth: 0 }}>
+        <AnnotationEditorControls
+          annotation={currentAnnotation}
+          onAnnotationChange={(newAnnotation) => setAnnotation(newAnnotation)}
+          dataView={currentDataView}
+          hideQueryBasedControls={hideQueryBasedControls}
+          // ES|QL annotations work on any chart, and library groups hold them too
+          esql={{
+            columns: esqlColumns ?? [],
+            isLoadingColumns: esqlColumns === undefined,
+            renderControls: (annotation, onChange) => (
+              <EsqlAnnotationControls
+                key={annotation.id}
+                annotation={annotation}
+                onChange={onChange}
+                fetchColumns={fetchColumns}
+                onColumnsChange={setEsqlColumns}
+                fetchResults={fetchResults}
+                isApproximate={isApproximate}
+                isReadOnly={isReadOnly}
+              />
+            ),
+          }}
+          getDefaultRangeEnd={(rangeStart) =>
+            getEndTimestamp(
+              props.datatableUtilities,
+              rangeStart,
+              frame,
+              localState.layers.filter(isDataLayer)
+            )
+          }
+          queryInputServices={queryInputServices}
+          calendarClassName={DONT_CLOSE_DIMENSION_CONTAINER_ON_CLICK_CLASS}
+          appName={LENS_APP_NAME}
+        />
+      </fieldset>
     </div>
   ) : null;
 };

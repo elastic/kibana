@@ -6,7 +6,7 @@
  */
 
 export const ANNOTATION_GROUP_TASK_TYPE = 'alerting_v2:annotation_group' as const;
-export const ANNOTATION_GROUP_TASK_ID = 'alerting_v2:annotation_group:1.0.7' as const;
+export const ANNOTATION_GROUP_TASK_ID = 'alerting_v2:annotation_group:1.0.8' as const;
 export const ANNOTATION_GROUP_TASK_INTERVAL = '30m';
 export const ANNOTATION_GROUP_TASK_TIMEOUT = '5m';
 

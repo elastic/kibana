@@ -124,6 +124,7 @@ import {
   isBucketed,
   isByReferenceAnnotationsLayer,
   isDataLayer,
+  isManagedAnnotationsLayer,
   isNumericDynamicMetric,
   isReferenceLayer,
   newLayerState,
@@ -417,7 +418,8 @@ export const getXyVisualization = ({
   hasLayerSettings({ state, layerId: currentLayerId }) {
     const layer = state.layers?.find(({ layerId }) => layerId === currentLayerId);
     return {
-      data: Boolean(layer && isAnnotationsLayer(layer)),
+      // A managed group's settings (ignore global filters) are not the user's to change
+      data: Boolean(layer && isAnnotationsLayer(layer) && !isManagedAnnotationsLayer(layer)),
       appearance: false,
     };
   },

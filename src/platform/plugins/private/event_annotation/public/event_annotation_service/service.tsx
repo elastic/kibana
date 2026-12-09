@@ -76,6 +76,8 @@ export function getEventAnnotationService(
         savedObject.references.find((ref) => ref.type === 'index-pattern')?.id,
       annotations: savedObject.attributes.annotations,
       dataViewSpec: adHocDataViewSpec,
+      // Only set when true, so groups users made compare equal to the layers that hold them
+      ...(savedObject.managed ? { managed: true } : {}),
     };
   };
 
@@ -88,6 +90,7 @@ export function getEventAnnotationService(
       id: savedObject.id,
       references: savedObject.references,
       type: savedObject.type,
+      managed: groupConfig.managed,
       updatedAt: savedObject.updatedAt ? savedObject.updatedAt : '',
       attributes: {
         title: groupConfig.title,

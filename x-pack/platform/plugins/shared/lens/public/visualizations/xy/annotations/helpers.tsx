@@ -30,6 +30,7 @@ import {
   getAxisName,
   getDataLayers,
   isAnnotationsLayer,
+  isManagedAnnotationsLayer,
   isTimeChart,
 } from '../visualization_helpers';
 import { generateId } from '../../../id_generator';
@@ -405,6 +406,8 @@ export const getAnnotationsConfiguration = ({
   isDarkMode?: boolean;
 }) => {
   const groupLabel = getAxisName('x', { isHorizontal: isHorizontalChart(state.layers) });
+  // A managed group's annotations can be opened but not added, changed, removed or moved
+  const isReadOnly = isManagedAnnotationsLayer(layer);
 
   return {
     groups: [
@@ -424,9 +427,10 @@ export const getAnnotationsConfiguration = ({
         // Adding another annotation opens an empty editor when any data layer lacks a time
         // dimension. Existing annotations stay visible so users can diagnose or remove them,
         // but no new annotations can be configured until the chart is time-based again.
-        supportsMoreColumns: isTimeChart(getDataLayers(state.layers), frame),
+        supportsMoreColumns: !isReadOnly && isTimeChart(getDataLayers(state.layers), frame),
         supportFieldFormat: false,
         enableDimensionEditor: true,
+        isReadOnly,
         filterOperations: () => false,
       },
     ],

@@ -102,6 +102,8 @@ export interface EventAnnotationGroupConfig {
   description: string;
   tags: string[];
   dataViewSpec?: DataViewSpec;
+  /** Set on groups that Kibana creates and keeps up to date: they are shown read-only. */
+  managed?: boolean;
 }
 
 export type EventAnnotationGroupContent = UserContentCommonSchema & {

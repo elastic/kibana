@@ -20,6 +20,7 @@ import { ChangeIndexPattern, StaticHeader } from '../../../shared_components';
 import {
   getAnnotationLayerTitle,
   isAnnotationsLayer,
+  isManagedAnnotationsLayer,
   isReferenceLayer,
 } from '../visualization_helpers';
 
@@ -45,7 +46,9 @@ export function LayerHeaderContent(
     layer &&
     isAnnotationsLayer(layer) &&
     // ES|QL charts do not expose data views, so the data view switcher is hidden
-    !isEsqlChart(props.frame.datasourceLayers)
+    !isEsqlChart(props.frame.datasourceLayers) &&
+    // A managed group's data view is not the user's to change
+    !isManagedAnnotationsLayer(layer)
   ) {
     return <AnnotationLayerHeaderContent {...props} />;
   }

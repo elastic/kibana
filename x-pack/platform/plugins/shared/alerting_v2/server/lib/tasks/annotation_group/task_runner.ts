@@ -99,7 +99,8 @@ export class AnnotationGroupTaskRunner implements AlertingTaskRunner {
 
   /**
    * Creates the group, or overwrites it with the current definition, so a change to the query
-   * reaches spaces that already have it. Its ES|QL annotations need no data view.
+   * reaches spaces that already have it. Its ES|QL annotations need no data view. The group is
+   * managed, so users cannot edit it.
    */
   private async upsertAnnotationGroup(spaceId: string): Promise<void> {
     const { attributes, references } = buildAnnotationGroup(spaceId);
@@ -109,6 +110,8 @@ export class AnnotationGroupTaskRunner implements AlertingTaskRunner {
       overwrite: true,
       namespace: spaceId,
       references,
+      // Shown read-only in the annotation library and in Lens: this task owns its content.
+      managed: true,
     });
   }
 }
