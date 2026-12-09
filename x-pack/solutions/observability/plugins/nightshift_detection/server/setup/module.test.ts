@@ -23,6 +23,7 @@ import { ScopedTickRunner } from '../lib/engine/scoped_tick_runner';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
 import { getStrategyTag, MANAGED_RULE_TAG } from '../lib/rules/rule_identity';
+import { MaxRunsPerMinute } from '../lib/rules/tokens';
 import { EngineHealthService } from '../lib/health/engine_health_service';
 import { DetectionAccountService } from '../lib/service_account/detection_account';
 import { DetectionSetupService } from '../lib/service_account/setup_service';
@@ -53,9 +54,12 @@ function createContainer() {
   container.bind(CoreStart('pricing')).toConstantValue(core.pricing);
   container.bind(CoreStart('security')).toConstantValue(core.security);
   container.bind(CoreSetup('security')).toConstantValue(coreSetup.security);
-  container
-    .bind(PluginInitializer('env'))
-    .toConstantValue(coreMock.createPluginInitializerContext().env);
+  const initializerContext = coreMock.createPluginInitializerContext({
+    enabled: true,
+    rules: { maxRunsPerMinute: 123 },
+  });
+  container.bind(PluginInitializer('env')).toConstantValue(initializerContext.env);
+  container.bind(PluginInitializer('config')).toConstantValue(initializerContext.config);
   container.bind(Request).toConstantValue(httpServerMock.createKibanaRequest());
   const createSignalEvent = jest.fn().mockResolvedValue({ group_hash: 'hash' });
   const alerting = {
@@ -108,6 +112,8 @@ describe('module', () => {
   it('resolves every token the module binds and registers the pricing feature', () => {
     const { container, core, coreSetup } = createContainer();
 
+    // The rule budget comes from the plugin config, not from a constant in the binding.
+    expect(container.get(MaxRunsPerMinute)).toBe(123);
     container.get(AvailabilityService);
     container.get(StrategyCatalog);
     container.get(DetectionSignalStore);
@@ -236,6 +242,7 @@ describe('module', () => {
           {
             id: 'orphan',
             enabled: true,
+            schedule: { every: '5m' },
             created_at: '2026-11-13T10:00:00.000Z',
             metadata: { name: 'Gone: orphan', tags: [MANAGED_RULE_TAG, getStrategyTag('gone')] },
           },

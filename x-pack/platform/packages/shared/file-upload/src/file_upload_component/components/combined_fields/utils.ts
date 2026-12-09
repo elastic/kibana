@@ -8,12 +8,58 @@
 import { i18n } from '@kbn/i18n';
 import { cloneDeep } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
-import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
+import type {
+  InferenceInferenceEndpointInfo,
+  MappingTypeMapping,
+} from '@elastic/elasticsearch/lib/api/types';
 import type { FindFileStructureResponse, IngestPipeline } from '@kbn/file-upload-common';
+import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import type { CombinedField } from './types';
 
 const COMMON_LAT_NAMES = ['latitude', 'lat'];
 const COMMON_LON_NAMES = ['longitude', 'long', 'lon'];
+
+const DEFAULT_INFERENCE_ENDPOINTS_PRIORITY: readonly string[] = [
+  defaultInferenceEndpoints.JINAv5,
+  defaultInferenceEndpoints.ELSER_IN_EIS_INFERENCE_ID,
+  defaultInferenceEndpoints.ELSER,
+  defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL,
+];
+
+const EIS_SERVICE = 'elastic';
+const ML_NODE_SERVICE = 'elasticsearch';
+
+const hasEisEndpoint = (endpoints: readonly InferenceInferenceEndpointInfo[]): boolean =>
+  endpoints.some(({ service }) => service === EIS_SERVICE);
+
+/** Hides endpoints running on ML nodes when any Elastic Inference Service endpoint is available. */
+export function filterInferenceEndpoints(
+  endpoints: readonly InferenceInferenceEndpointInfo[]
+): InferenceInferenceEndpointInfo[] {
+  return hasEisEndpoint(endpoints)
+    ? endpoints.filter(({ service }) => service !== ML_NODE_SERVICE)
+    : [...endpoints];
+}
+
+/**
+ * Picks the default endpoint: without EIS, the first external endpoint wins, otherwise the highest
+ * priority preconfigured endpoint, falling back to the first available one.
+ */
+export function getDefaultInferenceEndpoint(
+  endpoints: readonly InferenceInferenceEndpointInfo[]
+): string | undefined {
+  const externalEndpoint = hasEisEndpoint(endpoints)
+    ? undefined
+    : endpoints.find(({ service }) => service !== ML_NODE_SERVICE);
+
+  return (
+    externalEndpoint?.inference_id ??
+    DEFAULT_INFERENCE_ENDPOINTS_PRIORITY.find((id) =>
+      endpoints.some(({ inference_id: inferenceId }) => inferenceId === id)
+    ) ??
+    endpoints[0]?.inference_id
+  );
+}
 
 export function getDefaultCombinedFields(results: FindFileStructureResponse) {
   const combinedFields: CombinedField[] = [];
