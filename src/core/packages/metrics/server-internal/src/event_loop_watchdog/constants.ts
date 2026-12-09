@@ -24,6 +24,22 @@ export const ONGOING_SLOW_REPEAT_MS = 60_000;
 /** CPU profiler sampling interval in microseconds: about 99 Hz. */
 export const SAMPLING_INTERVAL_US = 10_101;
 
+/** A block's execution context is first sampled once the block has lasted this long... */
+export const CONTEXT_SAMPLE_AFTER_MS = 1_000;
+/** ...then this often... */
+export const CONTEXT_SAMPLE_INTERVAL_MS = 500;
+/** ...up to this many samples, which covers the first 20 seconds of a block. */
+export const MAX_CONTEXT_SAMPLES = 40;
+/** Execution contexts kept per block, the most sampled ones: few enough for one log line. */
+export const MAX_REPORTED_CONTEXTS = 3;
+/** Longest `type`, `name` or `id` kept from an execution context. */
+export const MAX_CONTEXT_FIELD_LENGTH = 80;
+/**
+ * Key of the global function that returns the running code's execution context. The main thread
+ * installs it under `Symbol.for(key)`; the worker calls it there through the inspector.
+ */
+export const CONTEXT_READER_KEY = 'kbn.core.eventLoopWatchdog.readExecutionContext';
+
 export const HOUR_MS = 60 * 60_000;
 /**
  * A file is only saved if it has a different top frame to the previous ones seen within the same
@@ -54,8 +70,10 @@ export const Slot = {
   startAfterStarting: 3,
   /** `startAfter` in milliseconds for blocks in the `running` phase. */
   startAfterRunning: 4,
+  /** 1 while execution context sampling is on and the main thread has a reader, 0 otherwise. */
+  contextSampling: 5,
 } as const;
-export const SLOT_COUNT = 5;
+export const SLOT_COUNT = 6;
 
 /** Slot holding each phase's `startAfter`. */
 export const START_AFTER_SLOTS = {

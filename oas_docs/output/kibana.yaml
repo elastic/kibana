@@ -24238,6 +24238,8 @@ paths:
 
         Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
+        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000). Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+
         The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
         After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.
@@ -24318,7 +24320,7 @@ paths:
                   maxItems: 100
                   type: array
                 token_budget:
-                  description: Approximate token budget for the returned context (1000 to 25000).
+                  description: Approximate token budget for the returned context (1000 to 25000, defaults to 6000). Token counts are estimates.
                   maximum: 25000
                   minimum: 1000
                   type: number
@@ -52949,6 +52951,23 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              examples:
+                notFoundExample:
+                  description: No cloud connector has the given ID
+                  value:
+                    message: Error getting cloud connectors in Fleet, cloud connector cloud-connector-id-1 not found
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Get cloud connector
       tags:
         - Fleet cloud connectors
@@ -57160,6 +57179,14 @@ paths:
           schema:
             default: false
             type: boolean
+        - description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          in: query
+          name: skipAssetVerification
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Generally available; added in 9.7.0
       requestBody:
         content:
           application/gzip:
@@ -169724,6 +169751,11 @@ components:
           maxItems: 1000
           minItems: 1
           type: array
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available; added in 9.7.0
       required:
         - packages
       title: bulk_install_packages_from_registry_request
@@ -170374,6 +170406,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: Added in 9.7.0
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -170424,6 +170460,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: Added in 9.7.0
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -170561,6 +170601,7 @@ components:
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_memory_result'
               - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_event_result'
+          maxItems: 100
           type: array
         took_ms:
           description: How long the recall took, in milliseconds.
@@ -176779,6 +176820,11 @@ components:
         ignore_constraints:
           default: false
           type: boolean
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available; added in 9.7.0
       title: install_package_from_registry_request
       type: object
     Kibana_HTTP_APIs_install_package_response:
@@ -182802,7 +182848,6 @@ components:
             value:
               description: The Vega or Vega-Lite specification in HJSON format. Comments and unquoted keys are preserved.
               maxLength: 1000000
-              minLength: 1
               type: string
           required:
             - format
@@ -186907,6 +186952,10 @@ components:
         is_inbound_events_enabled:
           description: When true, this connector can receive inbound events. Only valid for connectors that both send and receive. Defaults to false. Generate the webhook token after create.
           type: boolean
+        is_outbound_actions_enabled:
+          description: When false, this connector does not run actions, and its credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on. Defaults to true.
+          type: boolean
+          x-state: Added in 9.7.0
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -197777,6 +197826,10 @@ components:
         is_inbound_events_enabled:
           description: Turn receiving inbound events on or off. Omit to keep the current setting. Only valid for connectors that both send and receive.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Turn running outbound actions on or off. Omit to keep the current setting. When false, credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on.
+          type: boolean
+          x-state: Added in 9.7.0
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -218173,6 +218226,7 @@ components:
         * `endpoint_event_filters`: Event filters list
         * `endpoint_host_isolation_exceptions`: Host isolation exceptions list
         * `endpoint_blocklists`: Blocklist
+        * `endpoint_custom_yara_signatures`: Custom YARA signatures list
       example: simple_list
       format: nonempty
       minLength: 1
@@ -222186,6 +222240,7 @@ components:
         * `endpoint_event_filters`: Event filters list
         * `endpoint_host_isolation_exceptions`: Host isolation exceptions list
         * `endpoint_blocklists`: Blocklist
+        * `endpoint_custom_yara_signatures`: Custom YARA signatures list
       example: simple_list
       format: nonempty
       minLength: 1

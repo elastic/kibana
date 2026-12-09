@@ -40,7 +40,7 @@ export interface RecallInput {
   include: readonly RecallIncludeEntry[];
   /** Narrows `session_events` and `session_memory` results to these sessions. */
   sessionIds?: readonly string[];
-  /** Approximate token budget for the returned context. */
+  /** Approximate token budget for the returned context. Defaults to 6000; token counts are estimates. */
   tokenBudget?: number;
 }
 

@@ -20,23 +20,24 @@ import type {
   CreateConversationResponse,
   CreateThreadResponse,
   GetConversationResponse,
+  ListThreadsResponse,
 } from '../../../../../common/http_api/conversations';
 import { chatApiPath } from '../../../../../common/constants';
 import { apiTest, API_AGENT_BUILDER, COMMON_HEADERS, INTERNAL_AGENT_BUILDER } from '../fixtures';
 
 const CONVERSATIONS_PATH = `${API_AGENT_BUILDER}/conversations`;
 const CONVERSATION_PATH = (id: string) => `${CONVERSATIONS_PATH}/${encodeURIComponent(id)}`;
-const THREAD_PATH = (parentId: string) =>
-  `${INTERNAL_AGENT_BUILDER}/conversations/${encodeURIComponent(parentId)}/threads`;
+const THREAD_PATH = (parentConversationId: string) =>
+  `${INTERNAL_AGENT_BUILDER}/conversations/${encodeURIComponent(parentConversationId)}/threads`;
 const PARENT_INPUT = 'What is wrong with host-1?';
 
 apiTest.describe(
-  'Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads',
+  'Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads',
   { tag: [...tags.stateful.classic, ...tags.serverless.search] },
   () => {
     let llmProxy: LlmProxy;
     let connectorId: string | undefined;
-    let parentId: string;
+    let parentConversationId: string;
     let originalThreadsSetting: unknown;
 
     /** Conversations this suite creates, deleted in reverse order after it. */
@@ -64,7 +65,7 @@ apiTest.describe(
         responseType: 'json',
       });
       expect(converse).toHaveStatusCode(200);
-      parentId = track((converse.body as GetConversationResponse).id);
+      parentConversationId = track((converse.body as GetConversationResponse).id);
 
       await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
     });
@@ -102,7 +103,7 @@ apiTest.describe(
     apiTest(
       'creates an empty thread with the parent history, and records it on the parent',
       async ({ asAdmin }) => {
-        const created = await asAdmin.post(THREAD_PATH(parentId), {
+        const created = await asAdmin.post(THREAD_PATH(parentConversationId), {
           body: { title: 'Side question' },
           responseType: 'json',
         });
@@ -122,9 +123,11 @@ apiTest.describe(
         expect(title).toBe('Side question');
         expect(events?.[0].type).toBe(TimelineEventType.threadStarted);
         expect(events?.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
-        expect(parentLink).toStrictEqual({ id: parentId, relation: 'thread' });
+        expect(parentLink).toStrictEqual({ id: parentConversationId, relation: 'thread' });
 
-        const parent = await asAdmin.get(CONVERSATION_PATH(parentId), { responseType: 'json' });
+        const parent = await asAdmin.get(CONVERSATION_PATH(parentConversationId), {
+          responseType: 'json',
+        });
         const threadCreated = (parent.body as GetConversationResponse).events?.find(
           ({ type, data }) =>
             type === TimelineEventType.threadCreated &&
@@ -138,11 +141,13 @@ apiTest.describe(
       const threadId = uuidv4();
       const body = { conversation_id: threadId };
 
-      expect(await asAdmin.post(THREAD_PATH(parentId), { body })).toHaveStatusCode(200);
+      expect(await asAdmin.post(THREAD_PATH(parentConversationId), { body })).toHaveStatusCode(200);
       track(threadId);
-      expect(await asAdmin.post(THREAD_PATH(parentId), { body })).toHaveStatusCode(409);
+      expect(await asAdmin.post(THREAD_PATH(parentConversationId), { body })).toHaveStatusCode(409);
 
-      const parent = await asAdmin.get(CONVERSATION_PATH(parentId), { responseType: 'json' });
+      const parent = await asAdmin.get(CONVERSATION_PATH(parentConversationId), {
+        responseType: 'json',
+      });
       const recorded = (parent.body as GetConversationResponse).events?.filter(
         ({ type, data }) =>
           type === TimelineEventType.threadCreated &&
@@ -157,7 +162,7 @@ apiTest.describe(
         const threadId = uuidv4();
         const threadInput = 'Why is the disk full?';
 
-        const created = await asAdmin.post(THREAD_PATH(parentId), {
+        const created = await asAdmin.post(THREAD_PATH(parentConversationId), {
           body: { conversation_id: threadId },
           responseType: 'json',
         });
@@ -194,6 +199,45 @@ apiTest.describe(
       }
     );
 
+    apiTest(
+      'lists a thread with its first message, its message count and its status',
+      async ({ asAdmin }) => {
+        const threadId = uuidv4();
+        const threadInput = 'Is the disk full?';
+
+        expect(
+          await asAdmin.post(THREAD_PATH(parentConversationId), {
+            body: { conversation_id: threadId },
+          })
+        ).toHaveStatusCode(200);
+        track(threadId);
+
+        await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'It is' });
+        const converse = await asAdmin.post(`${chatApiPath}/converse`, {
+          body: { conversation_id: threadId, input: threadInput, connector_id: connectorId },
+        });
+        expect(converse).toHaveStatusCode(200);
+        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
+
+        const summaryOfThread = async () => {
+          const listed = await asAdmin.get(THREAD_PATH(parentConversationId), {
+            responseType: 'json',
+          });
+
+          return (listed.body as ListThreadsResponse).results?.find(({ id }) => id === threadId);
+        };
+
+        await expect.poll(async () => (await summaryOfThread())?.message_count).toBe(2);
+
+        const summary = await summaryOfThread();
+        expect(summary?.user_message).toMatchObject({
+          type: TimelineEventType.userMessage,
+          data: { message: threadInput },
+        });
+        expect(summary?.participant_count).toBe(1);
+      }
+    );
+
     apiTest('creates a thread of a parent without events', async ({ asAdmin }) => {
       const empty = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });
       const emptyId = track((empty.body as CreateConversationResponse).id);
@@ -223,13 +267,16 @@ apiTest.describe(
 
     apiTest('refuses to start a thread from a thread', async ({ asAdmin }) => {
       const threadId = uuidv4();
-      await asAdmin.post(THREAD_PATH(parentId), { body: { conversation_id: threadId } });
+      await asAdmin.post(THREAD_PATH(parentConversationId), {
+        body: { conversation_id: threadId },
+      });
       track(threadId);
 
       const nested = await asAdmin.post(THREAD_PATH(threadId), {
         body: { conversation_id: uuidv4() },
       });
       expect(nested).toHaveStatusCode(400);
+      expect(await asAdmin.get(THREAD_PATH(threadId))).toHaveStatusCode(400);
     });
 
     apiTest('answers 404 for a missing parent', async ({ asAdmin }) => {
@@ -244,18 +291,23 @@ apiTest.describe(
       async ({ apiClient, samlAuth }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
 
-        const forbidden = await apiClient.post(THREAD_PATH(parentId), {
+        const forbidden = await apiClient.post(THREAD_PATH(parentConversationId), {
           headers: { ...COMMON_HEADERS, ...cookieHeader },
           body: { conversation_id: uuidv4() },
         });
         expect(forbidden).toHaveStatusCode(404);
+
+        const hidden = await apiClient.get(THREAD_PATH(parentConversationId), {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+        });
+        expect(hidden).toHaveStatusCode(404);
       }
     );
 
     apiTest(
       'answers 400 for a cut at an event that is not an agent response',
       async ({ asAdmin }) => {
-        const badCut = await asAdmin.post(THREAD_PATH(parentId), {
+        const badCut = await asAdmin.post(THREAD_PATH(parentConversationId), {
           body: { conversation_id: uuidv4(), cut_event_id: 'not-an-event' },
         });
         expect(badCut).toHaveStatusCode(400);
@@ -267,10 +319,11 @@ apiTest.describe(
       await kbnClient.uiSettings.waitForEventualCacheRefresh();
 
       try {
-        const off = await asAdmin.post(THREAD_PATH(parentId), {
+        const off = await asAdmin.post(THREAD_PATH(parentConversationId), {
           body: { conversation_id: uuidv4() },
         });
         expect(off).toHaveStatusCode(404);
+        expect(await asAdmin.get(THREAD_PATH(parentConversationId))).toHaveStatusCode(404);
       } finally {
         await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: true });
         await kbnClient.uiSettings.waitForEventualCacheRefresh();
