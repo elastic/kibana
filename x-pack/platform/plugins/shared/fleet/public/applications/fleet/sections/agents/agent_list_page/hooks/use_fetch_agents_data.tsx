@@ -46,12 +46,15 @@ const REFRESH_INTERVAL_MS = 30000;
 const MAX_AGENT_ACTIONS = 100;
 const MAX_QUERY_RETRIES = 3;
 
-// Do not retry user errors (e.g. an invalid KQL query): retrying cannot succeed and toasts repeatedly
-const shouldRetryAgentsRequest = (failureCount: number, error: unknown) => {
-  const statusCode = (error as RequestError | undefined)?.statusCode;
-  const isUserError = statusCode !== undefined && statusCode >= 400 && statusCode < 500;
-  return !isUserError && failureCount < MAX_QUERY_RETRIES;
+// A 4xx response is a user error (e.g. an invalid KQL query): repeating the same request cannot succeed
+const isUserRequestError = (error: unknown) => {
+  const statusCode = (error as RequestError | null | undefined)?.statusCode;
+  return statusCode !== undefined && statusCode >= 400 && statusCode < 500;
 };
+
+// Do not retry user errors: retrying cannot succeed and toasts repeatedly
+const shouldRetryAgentsRequest = (failureCount: number, error: unknown) =>
+  !isUserRequestError(error) && failureCount < MAX_QUERY_RETRIES;
 
 /** Allow to fetch full agent policy using a cache */
 function useFullAgentPolicyFetcher() {
@@ -435,7 +438,11 @@ export function useFetchAgentsData() {
       }
     },
     retry: shouldRetryAgentsRequest,
-    refetchInterval: REFRESH_INTERVAL_MS,
+    // Stop polling while the last fetch failed with a user error, otherwise an invalid query left in the
+    // search bar would show a new error toast every interval. Changing the query uses a new query key
+    // (fresh state without error), and a successful refetch clears the error, so polling then resumes.
+    refetchInterval: (_data, query) =>
+      isUserRequestError(query.state.error) ? false : REFRESH_INTERVAL_MS,
   });
 
   const agentsStatus = data?.agentsStatus;
