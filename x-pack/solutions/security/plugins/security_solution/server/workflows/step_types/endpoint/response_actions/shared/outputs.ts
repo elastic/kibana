@@ -13,8 +13,12 @@ import type {
   ResponseActionStepEndpointResult,
   ResponseActionStepOutput,
 } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
-import { toEndpointResults } from '../../../../../../common/workflows/step_types/endpoint/response_actions/helpers';
+import {
+  deriveStepStatus,
+  toEndpointResults,
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/helpers';
 import type { ResponseActionStepState } from './dispatch';
+import type { ResponseActionStatusUnreadableCode } from './preflight';
 
 export const buildFallbackResults = ({
   endpoint_ids: endpointIds,
@@ -66,3 +70,17 @@ export const buildUnconfirmedOutput = (
       status: 'pending',
     })),
   });
+
+export const buildStatusUnreadableOutput = (
+  state: ResponseActionStepState,
+  errorCode: ResponseActionStatusUnreadableCode
+): ResponseActionStepOutput => {
+  const results = buildFallbackResults(state);
+  return buildTerminalOutput({
+    status: deriveStepStatus(results, true) ?? 'failed',
+    errorCode,
+    actionIds: [state.action_id],
+    startedAt: state.started_at,
+    results,
+  });
+};

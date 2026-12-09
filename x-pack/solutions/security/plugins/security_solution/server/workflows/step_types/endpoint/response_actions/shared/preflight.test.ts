@@ -13,6 +13,7 @@ import { runResponseActionPreflight } from './preflight';
 import type { ResponseActionRequirements } from './preflight';
 
 const requirements = {
+  license: 'platinum',
   privileges: [
     'canReadSecuritySolution',
     'canIsolateHost',
@@ -48,7 +49,9 @@ describe('response action preflight', () => {
         order.push('privileges');
         return getEndpointAuthzInitialStateMock();
       });
-      expect(await runResponseActionPreflight(service, request, requirements)).toBeUndefined();
+      expect(await runResponseActionPreflight(service, request, requirements)).toEqual({
+        kind: 'ready',
+      });
       expect(order).toEqual(['license', 'tier', 'privileges']);
       expect(service.getEndpointAuthz).toHaveBeenCalledWith(request);
       expect(service.getProductFeaturesService().isEnabled).toHaveBeenCalledWith(
@@ -59,11 +62,14 @@ describe('response action preflight', () => {
     it('should reject a license below Platinum before checking tier or privileges', async () => {
       jest.mocked(service.getLicenseService().isPlatinumPlus).mockReturnValue(false);
       expect(await runResponseActionPreflight(service, request, requirements)).toMatchObject({
-        type: 'PermissionError',
-        retryable: false,
-        details: { code: 'LICENSE_INSUFFICIENT' },
-        message:
-          'This action requires an active Platinum or higher license. No action was created.',
+        kind: 'refused',
+        error: {
+          type: 'PermissionError',
+          retryable: false,
+          details: { code: 'LICENSE_INSUFFICIENT' },
+          message:
+            'This action requires an active Platinum or higher license. No action was created.',
+        },
       });
       expect(service.getProductFeaturesService).not.toHaveBeenCalled();
       expect(service.getEndpointAuthz).not.toHaveBeenCalled();
@@ -72,11 +78,14 @@ describe('response action preflight', () => {
     it('should reject an unavailable tier before checking privileges', async () => {
       jest.mocked(service.getProductFeaturesService().isEnabled).mockReturnValue(false);
       expect(await runResponseActionPreflight(service, request, requirements)).toMatchObject({
-        type: 'PermissionError',
-        retryable: false,
-        details: { code: 'TIER_UNAVAILABLE' },
-        message:
-          "Response actions are not included in this deployment's product tier. No action was created.",
+        kind: 'refused',
+        error: {
+          type: 'PermissionError',
+          retryable: false,
+          details: { code: 'TIER_UNAVAILABLE' },
+          message:
+            "Response actions are not included in this deployment's product tier. No action was created.",
+        },
       });
       expect(service.getEndpointAuthz).not.toHaveBeenCalled();
     });
@@ -92,10 +101,13 @@ describe('response action preflight', () => {
           getEndpointAuthzInitialStateMock({ [privilege]: false })
         );
         expect(await runResponseActionPreflight(service, request, requirements)).toMatchObject({
-          type: 'PermissionError',
-          retryable: false,
-          details: { code: 'MISSING_PRIVILEGE', privilege },
-          message: `The workflow run's user is missing the ${label} privilege. No action was created.`,
+          kind: 'refused',
+          error: {
+            type: 'PermissionError',
+            retryable: false,
+            details: { code: 'MISSING_PRIVILEGE', privilege },
+            message: `The workflow run's user is missing the ${label} privilege. No action was created.`,
+          },
         });
       }
     );
@@ -109,7 +121,10 @@ describe('response action preflight', () => {
         })
       );
       expect(await runResponseActionPreflight(service, request, requirements)).toMatchObject({
-        details: { privilege: 'canReadSecuritySolution' },
+        kind: 'refused',
+        error: {
+          details: { privilege: 'canReadSecuritySolution' },
+        },
       });
     });
 
@@ -123,9 +138,12 @@ describe('response action preflight', () => {
           privileges: ['canAccessFleet'],
         })
       ).toMatchObject({
-        details: { privilege: 'canAccessFleet' },
-        message:
-          "The workflow run's user is missing the canAccessFleet privilege. No action was created.",
+        kind: 'refused',
+        error: {
+          details: { privilege: 'canAccessFleet' },
+          message:
+            "The workflow run's user is missing the canAccessFleet privilege. No action was created.",
+        },
       });
     });
 
@@ -141,7 +159,7 @@ describe('response action preflight', () => {
     it('should skip the tier check with no product feature requirements', async () => {
       expect(
         await runResponseActionPreflight(service, request, { ...requirements, productFeatures: [] })
-      ).toBeUndefined();
+      ).toEqual({ kind: 'ready' });
       expect(service.getProductFeaturesService).not.toHaveBeenCalled();
     });
 
@@ -158,7 +176,66 @@ describe('response action preflight', () => {
             ProductFeatureSecurityKey.endpointResponseActions,
           ],
         })
-      ).toBeUndefined();
+      ).toEqual({ kind: 'ready' });
+    });
+
+    describe('steps with no license requirement', () => {
+      const releaseRequirements = {
+        license: 'none',
+        privileges: ['canReadSecuritySolution', 'canUnIsolateHost'],
+        productFeatures: [ProductFeatureSecurityKey.endpointHostIsolation],
+      } as const satisfies ResponseActionRequirements;
+
+      it('should report the license as unreadable before the missing history privilege', async () => {
+        jest.mocked(service.getLicenseService().isPlatinumPlus).mockReturnValue(false);
+        service.getEndpointAuthz.mockResolvedValue(
+          getEndpointAuthzInitialStateMock({ canAccessEndpointActionsLogManagement: false })
+        );
+        expect(await runResponseActionPreflight(service, request, releaseRequirements)).toEqual({
+          kind: 'ready',
+          statusUnreadable: 'STATUS_UNREADABLE_LICENSE',
+        });
+        expect(service.getLicenseService().isPlatinumPlus).toHaveBeenCalledTimes(1);
+        expect(service.getEndpointAuthz).toHaveBeenCalledTimes(1);
+        expect(service.getProductFeaturesService().isEnabled).toHaveBeenCalledWith(
+          ProductFeatureSecurityKey.endpointHostIsolation
+        );
+      });
+
+      it('should report unreadable status without the history privilege on Platinum+', async () => {
+        service.getEndpointAuthz.mockResolvedValue(
+          getEndpointAuthzInitialStateMock({ canAccessEndpointActionsLogManagement: false })
+        );
+        expect(await runResponseActionPreflight(service, request, releaseRequirements)).toEqual({
+          kind: 'ready',
+          statusUnreadable: 'STATUS_UNREADABLE_FORBIDDEN',
+        });
+      });
+
+      it('should be ready with no unreadable status when history is readable', async () => {
+        expect(await runResponseActionPreflight(service, request, releaseRequirements)).toEqual({
+          kind: 'ready',
+        });
+      });
+
+      it('should still reject missing release privileges below Platinum with the isolation label', async () => {
+        jest.mocked(service.getLicenseService().isPlatinumPlus).mockReturnValue(false);
+        service.getEndpointAuthz.mockResolvedValue(
+          getEndpointAuthzInitialStateMock({ canUnIsolateHost: false })
+        );
+        expect(
+          await runResponseActionPreflight(service, request, releaseRequirements)
+        ).toMatchObject({
+          kind: 'refused',
+          error: {
+            type: 'PermissionError',
+            retryable: false,
+            details: { code: 'MISSING_PRIVILEGE', privilege: 'canUnIsolateHost' },
+            message:
+              "The workflow run's user is missing the Host Isolation (All) privilege. No action was created.",
+          },
+        });
+      });
     });
 
     it('should propagate an authz exception before dispatch', async () => {

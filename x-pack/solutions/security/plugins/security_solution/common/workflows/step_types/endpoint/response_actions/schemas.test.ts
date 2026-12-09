@@ -127,6 +127,16 @@ describe('response action step schemas', () => {
       ],
     };
 
+    it('should parse STATUS_UNREADABLE_LICENSE', () => {
+      expect(
+        responseActionStepOutputSchema.safeParse({
+          ...output,
+          status: 'timed_out',
+          error_code: 'STATUS_UNREADABLE_LICENSE',
+        }).success
+      ).toBe(true);
+    });
+
     it('should parse a full output', () => {
       expect(responseActionStepOutputSchema.safeParse(output).success).toBe(true);
     });
@@ -178,6 +188,7 @@ describe('response action step schemas', () => {
         'DISPATCH_UNCONFIRMED',
         'ACTION_NOT_VISIBLE',
         'STATUS_UNREADABLE_FORBIDDEN',
+        'STATUS_UNREADABLE_LICENSE',
       ]);
       expect(RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES).toEqual([
         'INVALID_INPUT',

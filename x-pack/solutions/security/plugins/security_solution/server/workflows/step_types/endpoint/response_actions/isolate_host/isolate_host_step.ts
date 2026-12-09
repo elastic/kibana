@@ -25,6 +25,7 @@ import { firstPollDelayMs, pollResponseAction } from '../shared/poll';
 
 const ISOLATE_STEP_KIND = 'confirm';
 const ISOLATE_REQUIREMENTS = {
+  license: 'platinum',
   privileges: [
     'canReadSecuritySolution',
     'canIsolateHost',
@@ -57,12 +58,12 @@ export const createIsolateHostStepDefinition = ({
           stepId: isolateHostStepCommonDefinition.id,
         });
         if (input instanceof ExecutionError) return { error: input };
-        const error = await runResponseActionPreflight(
+        const preflight = await runResponseActionPreflight(
           endpointAppContextService,
           context.contextManager.getFakeRequest(),
           ISOLATE_REQUIREMENTS
         );
-        if (error) return { error };
+        if (preflight.kind === 'refused') return { error: preflight.error };
       } catch (error) {
         // Deliberately uncoded and retryable (design D5): it happens before dispatch, so a retry cannot
         // create a second action, unlike the coded pre-flight refusals above.
