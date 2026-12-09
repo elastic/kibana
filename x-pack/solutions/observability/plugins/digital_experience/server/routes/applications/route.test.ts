@@ -72,6 +72,8 @@ const runHandler = ({
     isServerless,
     isUxEnabled,
     logger: loggingSystemMock.createLogger(),
+    // No task manager, so no summaries coverage: the mobile comparisons are left out
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
   return { result, getApmIndices };
 };

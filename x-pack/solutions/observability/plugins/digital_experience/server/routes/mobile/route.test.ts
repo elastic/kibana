@@ -73,6 +73,7 @@ const createResources = (query: Record<string, string>) => ({
   isServerless: false,
   isUxEnabled: true,
   logger: loggingSystemMock.createLogger(),
+  getSessionsServices: async () => ({ taskManager: undefined }),
 });
 
 const runKpisHandler = ({
