@@ -17,6 +17,7 @@ import {
   CheckboxWidget,
   EmailWidget,
   HiddenWidget,
+  PasswordWidget,
   RadioWidget,
   SelectWidget,
   TextareaWidget,
@@ -89,6 +90,20 @@ describe('toFormSchema', () => {
   });
 });
 
+describe('toFormSchema password fields', () => {
+  it('does not put a password default in the form', () => {
+    const schema = toFormSchema({
+      type: 'object',
+      properties: {
+        secret: { type: 'string', format: 'password', default: 'fallback' },
+        name: { type: 'string', default: 'Ada' },
+      },
+    } as PageInputs);
+    expect(schema.properties?.secret).not.toHaveProperty('default');
+    expect(schema.properties?.name).toHaveProperty('default', 'Ada');
+  });
+});
+
 describe('toFormUiSchema', () => {
   it('picks a date, time, or URL widget from the string format', () => {
     const formats: PageInputs = {
@@ -99,9 +114,13 @@ describe('toFormUiSchema', () => {
         start: { type: 'string', format: 'time' },
         site: { type: 'string', format: 'uri' },
         id: { type: 'string', format: 'uuid' },
+        secret: { type: 'string', format: 'password' },
+        pin: { type: 'string', format: 'password', enum: ['1234', '5678'] },
       },
     } as PageInputs;
     const ui = toFormUiSchema(formats, undefined);
+    expect(ui.secret['ui:widget']).toBe(PasswordWidget);
+    expect(ui.pin['ui:widget']).toBe(PasswordWidget);
     expect(ui.day['ui:widget']).toBe(DateWidget);
     expect(ui.slot['ui:widget']).toBe(DateTimeWidget);
     expect(ui.start['ui:widget']).toBe(TimeWidget);

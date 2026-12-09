@@ -10,6 +10,7 @@ import {
   EuiCheckboxGroup,
   EuiDatePicker,
   EuiFieldNumber,
+  EuiFieldPassword,
   EuiFieldText,
   EuiFormErrorText,
   EuiRange,
@@ -79,6 +80,37 @@ const TextField = ({
 export const TextWidget = (props: WidgetProps) => <TextField {...props} type="text" />;
 
 export const EmailWidget = (props: WidgetProps) => <TextField {...props} type="email" />;
+
+/** A masked input for `format: password`. The browser does not fill in a saved password. */
+export const PasswordWidget = ({
+  id,
+  value,
+  placeholder,
+  disabled,
+  readonly,
+  autofocus,
+  rawErrors,
+  options,
+  onChange,
+  onBlur,
+  onFocus,
+}: WidgetProps) => (
+  <EuiFieldPassword
+    id={id}
+    value={toText(value)}
+    placeholder={placeholder}
+    disabled={disabled || readonly}
+    autoFocus={autofocus}
+    autoComplete="new-password"
+    isInvalid={isInvalid(rawErrors)}
+    fullWidth
+    onChange={(event) =>
+      onChange(event.target.value === '' ? options.emptyValue : event.target.value)
+    }
+    onBlur={(event) => onBlur(id, event.target.value)}
+    onFocus={(event) => onFocus(id, event.target.value)}
+  />
+);
 
 /** A URL input: the browser shows its URL keyboard. The page inputs check the value. */
 export const UrlWidget = (props: WidgetProps) => <TextField {...props} type="url" />;
