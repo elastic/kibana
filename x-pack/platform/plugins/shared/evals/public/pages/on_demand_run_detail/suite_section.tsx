@@ -152,7 +152,7 @@ const ShardCard: React.FC<{ shard: CiRunShard; cellRef: CellRef }> = ({ shard, c
         {shard.judge && (
           <EuiFlexItem grow={false}>
             <EuiToolTip content={runDetailStrings.getJudgeTooltip(shard.judge, shard.judge_source)}>
-              <EuiBadge color="hollow" iconType="scale" tabIndex={0}>
+              <EuiBadge color="hollow" tabIndex={0}>
                 {runDetailStrings.getJudgeBadge(shard.judge.replace(/^eis-/, ''))}
               </EuiBadge>
             </EuiToolTip>
@@ -529,6 +529,14 @@ export const SuiteSection: React.FC<{
           itemId="connector_id"
           itemIdToExpandedRowMap={itemIdToExpandedRowMap}
           columns={columns}
+          rowProps={({ connector_id: connectorId }: CiRunCell) => ({
+            // Links and buttons in the row (results, the expander) keep their own behavior.
+            onClick: (event: React.MouseEvent<HTMLElement>) => {
+              if ((event.target as HTMLElement).closest('a, button')) return;
+              toggle(connectorId);
+            },
+            style: { cursor: 'pointer' },
+          })}
         />
       )}
     </EuiPanel>
