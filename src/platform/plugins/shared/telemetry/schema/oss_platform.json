@@ -10316,7 +10316,7 @@
                         "multipleReportTo": {
                           "type": "boolean",
                           "_meta": {
-                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting sends reports to more than one endpoint. The permissionsPolicy.report_to setting that replaces it accepts one endpoint."
+                            "description": "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy and permissionsPolicyReportOnly settings, together, send reports to more than one endpoint. The permissionsPolicy.report_to setting that replaces them accepts one endpoint for both."
                           }
                         }
                       }

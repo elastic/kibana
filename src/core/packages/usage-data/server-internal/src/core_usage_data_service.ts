@@ -135,6 +135,12 @@ export class CoreUsageDataService implements CoreService<
     const analyses = [enforced, reportOnly].flatMap((analysis) =>
       analysis?.parsed ? [analysis] : []
     );
+    // Both headers share the one `permissionsPolicy.report_to`, so endpoints are counted across both
+    // policies. Kibana sends the report-only header only when `report_to` is set.
+    const reportToEndpoints = new Set([
+      ...(enforced?.parsed ? enforced.reportToEndpoints : []),
+      ...(reportOnly?.parsed && reportTo ? reportOnly.reportToEndpoints : []),
+    ]);
 
     return {
       // Counts `null` as well as a policy string, because `null` is how the header is disabled, and
@@ -152,7 +158,7 @@ export class CoreUsageDataService implements CoreService<
           )
         ),
       ],
-      multipleReportTo: analyses.some(({ reportToEndpoints }) => reportToEndpoints.length > 1),
+      multipleReportTo: reportToEndpoints.size > 1,
     };
   }
 

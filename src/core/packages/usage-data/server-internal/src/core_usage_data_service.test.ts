@@ -818,6 +818,25 @@ describe('CoreUsageDataService', () => {
           });
         });
 
+        // Both headers share the one `permissionsPolicy.report_to`.
+        it('reports policies that each send reports to a different endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=a',
+            permissionsPolicyReportOnly: 'microphone=();report-to=b',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: true },
+          });
+        });
+
+        // Kibana sends no report-only header without `permissionsPolicy.report_to`.
+        it('ignores the endpoints of a report-only policy that Kibana does not send', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=a',
+            permissionsPolicyReportOnly: 'microphone=();report-to=b',
+            expected: { multipleReportTo: false },
+          });
+        });
+
         it('reports one endpoint as a single endpoint', async () => {
           return doTest({
             permissionsPolicy: 'camera=();report-to=violations, microphone=()',
