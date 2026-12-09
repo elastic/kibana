@@ -12,7 +12,7 @@ import {
   type ScanFeedResponse,
   type ScanState,
 } from '@kbn/nightshift-investigations-plugin/common';
-import { FEED_GRACE_MS, FEED_POLL_MS, useScanFeed } from './use_scan_feed';
+import { FEED_GRACE_MS, FEED_MAX_PAGES_PER_TICK, FEED_POLL_MS, useScanFeed } from './use_scan_feed';
 
 const mockFetch = jest.fn();
 let mockConnectors: ConnectorScans[] = [];
@@ -105,6 +105,44 @@ describe('useScanFeed', () => {
     expect(mockFetch.mock.calls[1][1].params.query.since).toBe('2');
     expect([...result.current.feed.nodes.keys()]).toEqual(['service:a', 'service:b']);
     expect([...result.current.entering]).toEqual(['service:b']);
+  });
+
+  it('pages the feed with the cursor in one tick until has_more is false', async () => {
+    mockConnectors = [connector('scan-1', 'running', '2020-01-01T00:00:00.000Z')];
+    mockFetch
+      .mockResolvedValueOnce({ ...feed('running', '2', ['service:a']), has_more: true })
+      .mockResolvedValueOnce({ ...feed('running', '3', ['service:b']), has_more: true })
+      .mockResolvedValueOnce(feed('running', '4', ['service:c']))
+      .mockResolvedValue(feed('running', '4', []));
+    const { result } = renderHook(() => useScanFeed());
+    await flush();
+    await flush();
+    await flush();
+    await flush();
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(mockFetch.mock.calls.map((call) => call[1].params.query.since)).toEqual([
+      undefined,
+      '2',
+      '3',
+    ]);
+    expect([...result.current.feed.nodes.keys()]).toEqual(['service:a', 'service:b', 'service:c']);
+  });
+
+  it('stops paging at the cap, and at the page budget of a tick', async () => {
+    mockConnectors = [connector('scan-1', 'running', '2020-01-01T00:00:00.000Z')];
+    let page = 0;
+    mockFetch.mockImplementation(async () => {
+      page += 1;
+      const ids = Array.from({ length: 100 }, (_, i) => `service:p${page}-${i}`);
+      return { ...feed('running', String(page), ids), has_more: true };
+    });
+    renderHook(() => useScanFeed());
+    for (let i = 0; i < 15; i++) {
+      await flush();
+    }
+    // One scan keeps 300 nodes: three full pages fill the map, so the tick stops there.
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(FEED_MAX_PAGES_PER_TICK).toBeGreaterThanOrEqual(3);
   });
 
   it('stops 5 seconds after the last scan is done', async () => {

@@ -171,11 +171,55 @@ describe('summarizeFeed', () => {
   it('counts sources, teams (and those more than one source found), services and the unowned', () => {
     const summary = summarizeFeed(state);
     expect(summary.sources.map(({ source }) => source)).toEqual(['github', 'pagerduty', 'rootly']);
-    expect(summary.teams).toBe(2);
+    // Totals are the scans' own counts, not the nodes drawn.
+    expect(summary.teams).toBe(3);
     expect(summary.teamsInSeveralSources).toBe(1);
-    expect(summary.services).toBe(2);
-    expect(summary.needOwner).toBe(1);
+    expect(summary.services).toBe(7);
+    expect(summary.needOwner).toBe(0);
+    expect(summary.mapNodes).toBe(4);
+    expect(summary.mapCapped).toBe(false);
     expect(summary.scanning).toBe(1);
+  });
+
+  it('adds up the scans own owner and incident counts', () => {
+    const counted = mergeFeed(
+      emptyFeed(),
+      response(
+        [],
+        [
+          scanOf('scan-pd', 'pagerduty', 'running', {
+            teams: 141,
+            services: 519,
+            services_needing_owner: 12,
+            incidents: 3,
+          }),
+        ]
+      )
+    ).state;
+    expect(summarizeFeed(counted)).toMatchObject({
+      teams: 141,
+      services: 519,
+      needOwner: 12,
+      incidents: 3,
+      mapTotal: 663,
+    });
+  });
+
+  it('says the map is capped only when found things are left off it', () => {
+    const cap = feedCap(1);
+    const nodes = Array.from({ length: cap }, (_, i) =>
+      node({ id: `service:s${i}`, kind: 'service' })
+    );
+    const full = mergeFeed(
+      emptyFeed(),
+      response(nodes, [scanOf('scan-pd', 'pagerduty', 'running', { services: 660 })])
+    ).state;
+    expect(summarizeFeed(full)).toMatchObject({ mapNodes: cap, mapTotal: 660, mapCapped: true });
+    const all = mergeFeed(
+      emptyFeed(),
+      response(nodes, [scanOf('scan-pd', 'pagerduty', 'running', { services: cap })])
+    ).state;
+    expect(summarizeFeed(all).mapCapped).toBe(false);
   });
 
   it('gives each source its state and the counts its scans saved', () => {

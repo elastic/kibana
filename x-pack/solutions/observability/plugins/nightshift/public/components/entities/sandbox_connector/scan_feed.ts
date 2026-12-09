@@ -139,13 +139,33 @@ export interface FeedSummary {
   needOwner: number;
   /** Scans still running. */
   scanning: number;
+  /** Incidents the scans found (their own counts). */
+  incidents: number;
+  /** Nodes the map draws. */
+  mapNodes: number;
+  /** What the scans found of the kinds the map draws (teams, services, incidents). */
+  mapTotal: number;
+  /** The feed's cap left found things off the map. */
+  mapCapped: boolean;
 }
 
-/** The numbers under the map: per source from the scans' own counts, the rest from the nodes. */
+/**
+ * The numbers above the map. Totals come from the scans' own counts (the same as the cards say);
+ * only "found in more than one source" is read off the nodes, and the map's own size is kept apart
+ * so the panel can say when the cap left things off it.
+ */
 export const summarizeFeed = (state: FeedState): FeedSummary => {
   const bySource = new Map<ScanSource, SourceLegend>();
   let scanning = 0;
+  let teamTotal = 0;
+  let serviceTotal = 0;
+  let needOwner = 0;
+  let incidents = 0;
   for (const scan of state.scans.values()) {
+    teamTotal += scan.counts.teams;
+    serviceTotal += scan.counts.services;
+    needOwner += scan.counts.services_needing_owner;
+    incidents += scan.counts.incidents;
     if (scan.state === 'running') {
       scanning += 1;
     }
@@ -166,15 +186,19 @@ export const summarizeFeed = (state: FeedState): FeedSummary => {
     bySource.set(scan.source, legend);
   }
   const all = [...state.nodes.values()];
-  const teams = all.filter(({ kind }) => kind === 'team');
-  const services = all.filter(({ kind }) => kind === 'service');
+  const mapTotal = teamTotal + serviceTotal + incidents;
+  const scanCount = Math.max(1, state.scans.size);
   return {
     sources: [...bySource.values()].sort((a, b) => a.source.localeCompare(b.source)),
-    teams: teams.length,
-    teamsInSeveralSources: teams.filter(({ multi }) => multi).length,
-    services: services.length,
-    needOwner: services.filter(({ owner_team_id: owner }) => !owner).length,
+    teams: teamTotal,
+    teamsInSeveralSources: all.filter(({ kind, multi }) => kind === 'team' && multi).length,
+    services: serviceTotal,
+    needOwner,
     scanning,
+    incidents,
+    mapNodes: all.length,
+    mapTotal,
+    mapCapped: mapTotal > all.length && (state.truncated || all.length >= feedCap(scanCount)),
   };
 };
 

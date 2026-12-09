@@ -9,12 +9,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SCAN_FEED_PAGE_SIZE } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useScans } from '../../../data/source_scan/use_scans';
-import { emptyFeed, mergeFeed, type FeedState } from './scan_feed';
+import { emptyFeed, feedCap, mergeFeed, type FeedState } from './scan_feed';
 
 /** The feed is asked every 2 seconds while a scan runs. */
 export const FEED_POLL_MS = 2000;
 /** After the last scan ends the feed is asked for this long more, to catch the final nodes. */
 export const FEED_GRACE_MS = 5000;
+/** One tick pages through at most this many pages, so a huge scan cannot hold the tab. */
+export const FEED_MAX_PAGES_PER_TICK = 10;
 
 /**
  * The scans of this visit: one running now, or seen running since the page opened, or started
@@ -74,8 +76,11 @@ export const useScanFeed = (): ScanFeed => {
 
     const pull = async () => {
       let more = true;
-      // A full page means more waits: ask again at once.
-      while (more && !cancelled) {
+      let pages = 0;
+      // A full page means more waits: ask again at once, until the map is full or the tick's
+      // page budget is spent (the next tick carries on from the cursor).
+      while (more && !cancelled && pages < FEED_MAX_PAGES_PER_TICK) {
+        pages += 1;
         const response = await client.fetch('GET /internal/nightshift/scans/_feed', {
           signal: null,
           params: {
@@ -96,7 +101,10 @@ export const useScanFeed = (): ScanFeed => {
           entering: new Set(merged.added),
           pulsing: new Set(merged.becameMulti),
         });
-        more = response.has_more;
+        more =
+          response.has_more &&
+          merged.state.nodes.size <
+            feedCap(Math.max(response.scans.length, merged.state.scans.size));
       }
     };
 

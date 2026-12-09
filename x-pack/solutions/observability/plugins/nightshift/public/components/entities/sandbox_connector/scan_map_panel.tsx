@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
@@ -16,6 +16,7 @@ import {
   EuiPanel,
   EuiSpacer,
   EuiText,
+  useIsWithinMinBreakpoint,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useHistory } from 'react-router-dom';
@@ -37,7 +38,15 @@ import {
 } from './scan_feed';
 import { useScanFeed } from './use_scan_feed';
 
-const MAP_HEIGHT = 380;
+/** The map is the hero of the step: tall, and taller on wide screens. */
+const MAP_HEIGHT = 440;
+const MAP_HEIGHT_WIDE = 520;
+
+/** Collapsed or open, kept for the visit so leaving the step and coming back does not reopen it. */
+let panelOpen = true;
+export const resetScanMapPanelState = () => {
+  panelOpen = true;
+};
 const NO_HIDDEN = new Set<string>();
 
 const stateLabel = (state: SourceState): string =>
@@ -83,6 +92,12 @@ export const summaryText = (summary: FeedSummary): string =>
       defaultMessage: '{count, plural, one {# service} other {# services}}',
       values: { count: summary.services },
     }),
+    summary.incidents > 0
+      ? i18n.translate('xpack.nightshift.scanMap.summaryIncidents', {
+          defaultMessage: '{count, plural, one {# incident} other {# incidents}}',
+          values: { count: summary.incidents },
+        })
+      : undefined,
     summary.needOwner > 0
       ? i18n.translate('xpack.nightshift.scanMap.summaryNeedOwner', {
           defaultMessage: '{count} need an owner',
@@ -102,13 +117,14 @@ export const summaryText = (summary: FeedSummary): string =>
 const LiveMap = ({ graph, colors, nodeSources, entering, pulsing }: MapProps) => {
   const open = useOpenObject();
   const layout = useMemo(() => layoutKnowledgeGraph(graph), [graph]);
+  const wide = useIsWithinMinBreakpoint('xl');
   return (
     <KnowledgeMap
       compact
       graph={graph}
       layout={layout}
       hidden={NO_HIDDEN}
-      height={MAP_HEIGHT}
+      height={wide ? MAP_HEIGHT_WIDE : MAP_HEIGHT}
       colorBy="source"
       sourceColors={colors}
       nodeSources={nodeSources}
@@ -141,8 +157,9 @@ interface MapProps {
 }
 
 /**
- * "What we're finding": one live map of everything the scans of this visit have found, under the
- * connector cards. Hidden until a scan runs or finishes. It only reads the feed, never blocks the
+ * "What we're finding": one live map of everything the scans of this visit have found, at the top
+ * of the step above the connector cards. Hidden until a scan runs or finishes. The numbers are the
+ * scans' own counts, the same as the cards say; the map's size is a quiet note when the cap bites. It only reads the feed, never blocks the
  * page, and collapses out of the way.
  */
 export const ScanMapPanel = (): React.ReactElement | null => {
@@ -152,6 +169,7 @@ export const ScanMapPanel = (): React.ReactElement | null => {
   const summary = useMemo(() => summarizeFeed(feed), [feed]);
   const sources = useMemo(() => sourcesOf(feed), [feed]);
   const colors = useSourceColors(sources);
+  const [isOpen, setIsOpen] = useState(panelOpen);
   const nodeSources = useMemo(
     () => new Map([...feed.nodes.values()].map((node) => [node.id, [...node.sources]])),
     [feed]
@@ -165,11 +183,14 @@ export const ScanMapPanel = (): React.ReactElement | null => {
   });
   return (
     <>
-      <EuiSpacer size="m" />
       <EuiPanel hasBorder paddingSize="m" data-test-subj="nightshiftScanMapPanel">
         <EuiAccordion
           id="nightshiftScanMapAccordion"
-          initialIsOpen
+          forceState={isOpen ? 'open' : 'closed'}
+          onToggle={(open) => {
+            panelOpen = open;
+            setIsOpen(open);
+          }}
           paddingSize="s"
           data-test-subj="nightshiftScanMapAccordion"
           buttonContent={
@@ -248,11 +269,12 @@ export const ScanMapPanel = (): React.ReactElement | null => {
                 })}
               </EuiLink>
             </EuiFlexItem>
-            {feed.truncated ? (
+            {summary.mapCapped ? (
               <EuiFlexItem grow={false}>
                 <EuiText size="xs" color="subdued" data-test-subj="nightshiftScanMapTruncated">
-                  {i18n.translate('xpack.nightshift.scanMap.truncated', {
-                    defaultMessage: 'The map shows the first part; there is more in the wiki.',
+                  {i18n.translate('xpack.nightshift.scanMap.capped', {
+                    defaultMessage: 'Showing the first {shown} of {total} on the map',
+                    values: { shown: summary.mapNodes, total: summary.mapTotal },
                   })}
                 </EuiText>
               </EuiFlexItem>
@@ -260,6 +282,7 @@ export const ScanMapPanel = (): React.ReactElement | null => {
           </EuiFlexGroup>
         </EuiAccordion>
       </EuiPanel>
+      <EuiSpacer size="l" />
     </>
   );
 };

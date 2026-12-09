@@ -16,7 +16,7 @@ import {
   type ScanState,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { emptyFeed, mergeFeed, type FeedState } from './scan_feed';
-import { ScanMapPanel } from './scan_map_panel';
+import { resetScanMapPanelState, ScanMapPanel } from './scan_map_panel';
 import { useScanFeed, type ScanFeed } from './use_scan_feed';
 
 jest.mock('./use_scan_feed', () => ({ useScanFeed: jest.fn() }));
@@ -42,18 +42,24 @@ const scan = (
   scan_id: string,
   source: 'github' | 'pagerduty',
   state: ScanState,
-  services: number
+  services: number,
+  needOwner = 0
 ) => ({
   scan_id,
   source,
   connector_id: source,
   state,
-  counts: { ...EMPTY_SCAN_COUNTS, services, teams: source === 'pagerduty' ? 1 : 0 },
+  counts: {
+    ...EMPTY_SCAN_COUNTS,
+    services,
+    teams: source === 'pagerduty' ? 1 : 0,
+    services_needing_owner: needOwner,
+  },
   truncated: false,
 });
 
 const feedOf = (state: ScanState, truncated = false): FeedState => {
-  const scans = [scan('scan-gh', 'github', state, 2), scan('scan-pd', 'pagerduty', state, 0)];
+  const scans = [scan('scan-gh', 'github', state, 2, 1), scan('scan-pd', 'pagerduty', state, 0)];
   const first = mergeFeed(emptyFeed(), {
     nodes: [
       node({ id: 'team:sre', kind: 'team' }),
@@ -113,7 +119,10 @@ const renderPanel = () =>
     </EuiProvider>
   );
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  resetScanMapPanelState();
+});
 
 describe('ScanMapPanel', () => {
   it('is hidden until a scan runs or finishes in this visit', () => {
@@ -162,14 +171,46 @@ describe('ScanMapPanel', () => {
     expect(screen.getByTestId('nightshiftScanMapSummary')).not.toHaveTextContent('still scanning');
   });
 
-  it('says so while nothing has been found yet, and when a limit cut the map short', () => {
-    setFeed({ scanIds: ['scan-gh'], feed: emptyFeed() });
+  it('headlines the scans real counts and notes the map size only when it is capped', () => {
+    const real = (cap: boolean): FeedState => {
+      const cards = [
+        {
+          ...scan('scan-pd', 'pagerduty', 'running', 519, 40),
+          counts: { ...EMPTY_SCAN_COUNTS, teams: 141, services: 519, services_needing_owner: 40 },
+        },
+      ];
+      const nodes = Array.from({ length: cap ? 300 : 3 }, (_, i) =>
+        node({ id: `service:s${i}`, kind: 'service', source: 'pagerduty', sources: ['pagerduty'] })
+      );
+      return mergeFeed(emptyFeed(), {
+        nodes,
+        cursor: '1',
+        has_more: false,
+        scans: cards,
+        truncated: cap,
+      }).state;
+    };
+    setFeed({ scanIds: ['scan-pd'], feed: real(true) });
     const { unmount } = renderPanel();
-    expect(screen.getByTestId('nightshiftScanMapEmpty')).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftScanMapLegend-pagerduty')).toHaveTextContent(
+      'PagerDuty · scanning · 519 services'
+    );
+    expect(screen.getByTestId('nightshiftScanMapSummary')).toHaveTextContent(
+      '1 source · 141 teams · 519 services · 40 need an owner · 1 still scanning'
+    );
+    expect(screen.getByTestId('nightshiftScanMapTruncated')).toHaveTextContent(
+      'Showing the first 300 of 660 on the map'
+    );
     unmount();
-    setFeed({ scanIds: ['scan-gh'], feed: feedOf('done', true) });
+    setFeed({ scanIds: ['scan-pd'], feed: real(false) });
     renderPanel();
-    expect(screen.getByTestId('nightshiftScanMapTruncated')).toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftScanMapTruncated')).not.toBeInTheDocument();
+  });
+
+  it('says so while nothing has been found yet', () => {
+    setFeed({ scanIds: ['scan-gh'], feed: emptyFeed() });
+    renderPanel();
+    expect(screen.getByTestId('nightshiftScanMapEmpty')).toBeInTheDocument();
   });
 
   it('opens the flyout of the node you pick', () => {
@@ -197,5 +238,16 @@ describe('ScanMapPanel', () => {
     const accordion = screen.getByTestId('nightshiftScanMapAccordion');
     fireEvent.click(within(accordion).getAllByRole('button')[0]);
     expect(within(accordion).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('stays collapsed for the visit when the step is left and come back to', () => {
+    setFeed({ scanIds: ['scan-gh', 'scan-pd'], feed: feedOf('running') });
+    const { unmount } = renderPanel();
+    const first = screen.getByTestId('nightshiftScanMapAccordion');
+    fireEvent.click(within(first).getAllByRole('button')[0]);
+    unmount();
+    renderPanel();
+    const again = screen.getByTestId('nightshiftScanMapAccordion');
+    expect(within(again).getAllByRole('button')[0]).toHaveAttribute('aria-expanded', 'false');
   });
 });
