@@ -5,9 +5,22 @@
  * 2.0.
  */
 
+import { renderHook } from '@testing-library/react';
 import type { InvestigationFields } from '../../../../common/api/detection_engine';
+import { useQueryAlerts } from '../../../detections/containers/detection_engine/alerts/use_query';
 import type { Rule } from './types';
-import { retryUnlessNotFound, transformRuleFromAlertHit } from './use_rule_with_fallback';
+import { useRule } from './use_rule';
+import {
+  retryUnlessNotFound,
+  transformRuleFromAlertHit,
+  useRuleWithFallback,
+} from './use_rule_with_fallback';
+
+jest.mock('./use_rule');
+jest.mock('../../../detections/containers/detection_engine/alerts/use_query');
+jest.mock('../../../common/hooks/use_app_toasts', () => ({
+  useAppToasts: () => ({ addError: jest.fn() }),
+}));
 
 export const getMockAlertSearchResponse = (rule: Rule) => ({
   took: 1,
@@ -60,6 +73,32 @@ describe('use_rule_with_fallback', () => {
       expect(retryUnlessNotFound(0, error)).toBe(true);
       expect(retryUnlessNotFound(2, error)).toBe(true);
       expect(retryUnlessNotFound(3, error)).toBe(false);
+    });
+  });
+
+  describe('useRuleWithFallback', () => {
+    // It shares the rule query with the "Add rule exception" lookup. When it mounts (e.g. the flyout
+    // left panel) it restarts a cached 404 with the retry options of the latest observer, so it must
+    // not use the default retries or the action is re-enabled until they finish.
+    it('looks up the rule without retrying a 404', () => {
+      jest.mocked(useRule).mockReturnValue({
+        isFetching: false,
+        data: undefined,
+        error: null,
+        refetch: jest.fn(),
+      } as unknown as ReturnType<typeof useRule>);
+      jest.mocked(useQueryAlerts).mockReturnValue({
+        loading: false,
+        data: undefined,
+      } as unknown as ReturnType<typeof useQueryAlerts>);
+
+      renderHook(() => useRuleWithFallback('rule-uuid'));
+
+      expect(useRule).toHaveBeenCalledWith(
+        'rule-uuid',
+        false,
+        expect.objectContaining({ retry: retryUnlessNotFound })
+      );
     });
   });
 
