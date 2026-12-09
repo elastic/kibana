@@ -19,6 +19,7 @@ import {
   extractWorkspaceReadsFromToolCalls,
   type AppliedWriteRecord,
 } from '../investigation_round';
+import { stripInvestigationMessageFraming } from '../client/build_investigation_message';
 import { hasToolEvidence, renderMemoryTranscript, type TranscriptStep } from './transcript';
 import type { MemoryPageStore, MemoryPageWrite, VersionedMemoryPage } from './page_store';
 import {
@@ -150,9 +151,8 @@ export type SynthesizeMemoryGroup = (input: {
   otherTopics?: string[];
 }) => Promise<MemoryMergeSynthesis>;
 
-export const unwrapUserTask = (prompt: string | undefined): string => {
-  return prompt?.trim() ?? '';
-};
+export const unwrapUserTask = (prompt: string | undefined): string =>
+  stripInvestigationMessageFraming(prompt);
 
 export const MERGED_CONTENT_MAX_CHARS = 4000;
 
@@ -954,7 +954,7 @@ const mergeMemoryGroup = async ({
       slug,
       title,
       content,
-      context: task || (versionedCanonical?.page.context ?? ''),
+      context: task || unwrapUserTask(versionedCanonical?.page.context),
       tags: canonicalizeTags([...currentSources.flatMap((page) => page.tags), ...extract.tags])
         .filter((tag) => tag !== 'memory')
         .slice(0, MAX_MEMORY_TAGS_PER_PAGE),
@@ -1171,19 +1171,22 @@ export const optimizeMemory = async ({
   );
 
   const task = unwrapUserTask(userMessage);
+  // Keep Nightshift's untrusted-data fences intact in the transcripts handed to optimizer LLMs;
+  // only the stored recall context (`task`) is unwrapped so retrieval matches on incident signal.
+  const guardedTask = userMessage.trim();
   const reads = investigation
     ? extractWorkspaceReads(investigation)
     : extractWorkspaceReadsFromToolCalls(toolCalls);
   const openedMemoryIds = new Set(reads.memoryIds);
   const transcript = renderMemoryTranscript({
-    task,
+    task: guardedTask,
     answer: assistantMessage,
     investigation,
     toolCalls,
     evidenceOnly: true,
   });
   const evidenceTranscript = renderMemoryTranscript({
-    task,
+    task: guardedTask,
     investigation,
     toolCalls,
     evidenceOnly: true,
