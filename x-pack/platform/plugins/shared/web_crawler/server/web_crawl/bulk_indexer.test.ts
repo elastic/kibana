@@ -11,11 +11,14 @@ import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { BulkIndexer, CrawledDocument } from './bulk_indexer';
 import {
-  BULK_RETRY_DELAYS_MS,
+  BULK_REQUEST_TIMEOUT_MS,
+  BULK_RETRY_MAX_DELAY_MS,
+  BULK_RETRY_TIMEOUT_MS,
   BULK_SIZE,
   MAX_BULK_BYTES,
   MAX_CONCURRENT_BULKS,
   createBulkIndexer,
+  getBulkRetryDelayMs,
   getDocumentId,
 } from './bulk_indexer';
 import { waitFor } from './document_extraction';
@@ -43,6 +46,19 @@ const TOO_MANY_REQUESTS: ItemError = {
 const createEsError = (statusCode: number) =>
   Object.assign(new Error(`status ${statusCode}`), { statusCode });
 
+const createNamedError = (name: string) => Object.assign(new Error(name), { name });
+
+/** The pauses of a batch whose requests are answered at once and never succeed. */
+const getAllRetryDelays = (): number[] => {
+  const delays: number[] = [];
+  let elapsedMs = 0;
+  while (elapsedMs + getBulkRetryDelayMs(delays.length) <= BULK_RETRY_TIMEOUT_MS) {
+    elapsedMs += getBulkRetryDelayMs(delays.length);
+    delays.push(getBulkRetryDelayMs(delays.length));
+  }
+  return delays;
+};
+
 interface PendingBulk {
   succeed: () => void;
   fail: (error: Error) => void;
@@ -51,19 +67,21 @@ interface PendingBulk {
 const toDocument = (position: number): CrawledDocument => ({
   url: `https://example.com/page-${position}`,
   title: `Page ${position}`,
-  content: `Content ${position}`,
+  body: `Content ${position}`,
   depth: 1,
   crawl_id: 'crawl-1',
   crawl_scope: 'scope-1',
-  crawled_at: '2026-01-01T00:00:00.000Z',
+  last_crawled_at: '2026-01-01T00:00:00.000Z',
+  url_scheme: 'https',
   url_host: 'example.com',
+  url_port: 443,
   url_path: `/page-${position}`,
   url_path_dir1: `page-${position}`,
 });
 
 const toSizedDocument = (position: number, bytes: number): CrawledDocument => ({
   ...toDocument(position),
-  content: 'a'.repeat(bytes),
+  body: 'a'.repeat(bytes),
 });
 
 const toDocuments = (count: number, offset: number = 0): CrawledDocument[] =>
@@ -81,6 +99,7 @@ describe('createBulkIndexer', () => {
   let onError: jest.Mock<void, [Error]>;
   let pendingBulks: PendingBulk[];
   let indexer: BulkIndexer;
+  let now: number;
 
   const getSentUrls = (): string[][] =>
     esClient.bulk.mock.calls.map(([params]) =>
@@ -131,8 +150,12 @@ describe('createBulkIndexer', () => {
   };
 
   beforeEach(() => {
+    now = 0;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
     mockWaitFor.mockReset();
-    mockWaitFor.mockResolvedValue(undefined);
+    mockWaitFor.mockImplementation(async (delayMs) => {
+      now += delayMs;
+    });
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     logger = loggingSystemMock.createLogger();
     abortController = new AbortController();
@@ -150,6 +173,10 @@ describe('createBulkIndexer', () => {
     });
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   describe('sending', () => {
     it('sends the first document right away, on its own', async () => {
       const document = toDocument(0);
@@ -162,7 +189,11 @@ describe('createBulkIndexer', () => {
           index: INDEX_NAME,
           operations: [{ index: { _id: getDocumentId(document.url) } }, document],
         },
-        { signal: abortController.signal }
+        {
+          signal: abortController.signal,
+          requestTimeout: BULK_REQUEST_TIMEOUT_MS,
+          maxRetries: 0,
+        }
       );
       expect(getDocumentId(document.url)).toBe(
         createHash('sha256').update('example.com/page-0').digest('hex')
@@ -278,7 +309,7 @@ describe('createBulkIndexer', () => {
     it('measures the content in bytes rather than characters', async () => {
       const toWideDocument = (position: number): CrawledDocument => ({
         ...toDocument(position),
-        content: 'é'.repeat(MAX_BULK_BYTES / 4),
+        body: 'é'.repeat(MAX_BULK_BYTES / 4),
       });
       await addFirstDocument();
       await addAll([toWideDocument(1), toWideDocument(2)]);
@@ -470,7 +501,7 @@ describe('createBulkIndexer', () => {
         [documents[1].url],
       ]);
       expect(mockWaitFor).toHaveBeenCalledTimes(1);
-      expect(mockWaitFor).toHaveBeenCalledWith(BULK_RETRY_DELAYS_MS[0], abortController.signal);
+      expect(mockWaitFor).toHaveBeenCalledWith(getBulkRetryDelayMs(0), abortController.signal);
       expect(indexer.getCounts()).toEqual({ documentsCount: 3, failedCount: 0 });
       expect(onError).not.toHaveBeenCalled();
     });
@@ -481,8 +512,8 @@ describe('createBulkIndexer', () => {
       await indexer.add(toDocument(0));
       await indexer.drain();
 
-      expect(esClient.bulk).toHaveBeenCalledTimes(1 + BULK_RETRY_DELAYS_MS.length);
-      expect(mockWaitFor.mock.calls.map(([delayMs]) => delayMs)).toEqual(BULK_RETRY_DELAYS_MS);
+      expect(esClient.bulk).toHaveBeenCalledTimes(1 + getAllRetryDelays().length);
+      expect(mockWaitFor.mock.calls.map(([delayMs]) => delayMs)).toEqual(getAllRetryDelays());
       const { lastError, ...counts } = indexer.getCounts();
       expect(counts).toEqual({ documentsCount: 0, failedCount: 1 });
       expect(lastError?.message).toBe('rate limited');
@@ -508,7 +539,68 @@ describe('createBulkIndexer', () => {
       await indexer.add(toDocument(0));
       await indexer.drain();
 
-      expect(esClient.bulk).toHaveBeenCalledTimes(1 + BULK_RETRY_DELAYS_MS.length);
+      expect(esClient.bulk).toHaveBeenCalledTimes(1 + getAllRetryDelays().length);
+      expect(onError).toHaveBeenCalledWith(error);
+    });
+
+    it('doubles the pause after every attempt, up to a maximum', () => {
+      const delays = getAllRetryDelays();
+
+      expect(delays.slice(0, 4)).toEqual([1_000, 2_000, 4_000, 8_000]);
+      expect(Math.max(...delays)).toBe(BULK_RETRY_MAX_DELAY_MS);
+      expect(delays.at(-1)).toBe(BULK_RETRY_MAX_DELAY_MS);
+    });
+
+    it.each(['TimeoutError', 'ConnectionError', 'NoLivingConnectionsError'])(
+      'sends a request that failed with a %s again',
+      async (name) => {
+        answerBulks();
+        esClient.bulk.mockRejectedValueOnce(createNamedError(name));
+
+        await indexer.add(toDocument(0));
+        await indexer.drain();
+
+        expect(esClient.bulk).toHaveBeenCalledTimes(2);
+        expect(indexer.getCounts()).toEqual({ documentsCount: 1, failedCount: 0 });
+        expect(onError).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([502, 503, 504])('sends a request answered with a %d again', async (statusCode) => {
+      answerBulks();
+      esClient.bulk.mockRejectedValueOnce(createEsError(statusCode));
+
+      await indexer.add(toDocument(0));
+      await indexer.drain();
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(2);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('does not send a request again after an error that a retry cannot fix', async () => {
+      const error = createEsError(400);
+      esClient.bulk.mockRejectedValue(error);
+
+      await indexer.add(toDocument(0));
+      await indexer.drain();
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      expect(mockWaitFor).not.toHaveBeenCalled();
+      expect(onError).toHaveBeenCalledWith(error);
+    });
+
+    it('counts the time the requests took towards the retry time-out', async () => {
+      const error = createNamedError('TimeoutError');
+      esClient.bulk.mockImplementation(async () => {
+        now += BULK_REQUEST_TIMEOUT_MS;
+        throw error;
+      });
+
+      await indexer.add(toDocument(0));
+      await indexer.drain();
+
+      expect(esClient.bulk.mock.calls.length).toBeLessThan(1 + getAllRetryDelays().length);
+      expect(now).toBeLessThanOrEqual(BULK_RETRY_TIMEOUT_MS + BULK_REQUEST_TIMEOUT_MS);
       expect(onError).toHaveBeenCalledWith(error);
     });
 
