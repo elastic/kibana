@@ -8,7 +8,7 @@
  */
 
 const mockResolveSelectiveTestingChanges = jest.fn();
-const mockGetFtrSkipModules = jest.fn();
+const mockGetFtrSelection = jest.fn();
 const mockResolveSelectiveTestingContext = jest.fn();
 
 jest.mock('./selective_changes.ts', () => ({
@@ -16,7 +16,8 @@ jest.mock('./selective_changes.ts', () => ({
     mockResolveSelectiveTestingChanges(...args),
 }));
 jest.mock('./selective_ftr.ts', () => ({
-  getFtrSkipModules: (...args: unknown[]) => mockGetFtrSkipModules(...args),
+  ...jest.requireActual('./selective_ftr.ts'),
+  getFtrSelection: (...args: unknown[]) => mockGetFtrSelection(...args),
 }));
 jest.mock('./selective_testing.ts', () => ({
   resolveSelectiveTestingContext: (...args: unknown[]) =>
@@ -34,7 +35,15 @@ const BASE = 'b'.repeat(40);
 const CONFIGS = {
   jestUnitConfigs: ['src/a/jest.config.js', 'src/b/jest.config.js'],
   jestIntegrationConfigs: ['src/a/jest.integration.config.js'],
-  ftrConfigCount: 10,
+  ftrManifestEntries: [
+    ...Array.from({ length: 4 }, (_, index) => ({ path: `platform-${index}`, domain: 'platform' })),
+    ...Array.from({ length: 3 }, (_, index) => ({
+      path: `observability-${index}`,
+      domain: 'observability',
+    })),
+    ...Array.from({ length: 2 }, (_, index) => ({ path: `security-${index}`, domain: 'security' })),
+    { path: 'search', domain: 'search' },
+  ],
 };
 
 const selection = (overrides: Partial<OnMergeSelection['testTypes']> = {}): OnMergeSelection => ({
@@ -55,7 +64,7 @@ describe('computeOnMergeShadow', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     mockResolveSelectiveTestingChanges.mockReturnValue(['src/a/index.ts']);
-    mockGetFtrSkipModules.mockResolvedValue(null);
+    mockGetFtrSelection.mockResolvedValue({ mode: 'full' });
     mockResolveSelectiveTestingContext.mockResolvedValue({});
   });
 
@@ -67,7 +76,7 @@ describe('computeOnMergeShadow', () => {
       changedFiles: 1,
       jestUnit: { total: 2, selected: 1, selectedConfigs: ['src/a/jest.config.js'] },
       jestIntegration: { total: 1, selected: 0 },
-      ftr: { total: 10, selected: 10, skipModules: null },
+      ftr: { total: 10, selected: 10, selection: { mode: 'full' } },
     });
   });
 
@@ -80,7 +89,7 @@ describe('computeOnMergeShadow', () => {
       CONFIGS
     );
 
-    expect(mockGetFtrSkipModules).not.toHaveBeenCalled();
+    expect(mockGetFtrSelection).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       jestUnit: { selected: 1 },
       jestIntegration: { selected: 1 },
@@ -89,11 +98,26 @@ describe('computeOnMergeShadow', () => {
   });
 
   it('reports FTR as skipped when the diff cannot affect it', async () => {
-    mockGetFtrSkipModules.mockResolvedValue(['@kbn/scout']);
+    mockGetFtrSelection.mockResolvedValue({ mode: 'skip', modules: ['@kbn/scout'] });
 
     const result = await computeOnMergeShadow(selection(), CONFIGS);
 
-    expect(result.ftr).toMatchObject({ selected: 0, skipModules: ['@kbn/scout'] });
+    expect(result.ftr).toMatchObject({
+      selected: 0,
+      selection: { mode: 'skip', modules: ['@kbn/scout'] },
+    });
+  });
+
+  it('reports the selected solution config count', async () => {
+    mockGetFtrSelection.mockResolvedValue({ mode: 'solution', solution: 'observability' });
+
+    const result = await computeOnMergeShadow(selection(), CONFIGS);
+
+    expect(result.ftr).toMatchObject({
+      total: 10,
+      selected: 3,
+      selection: { mode: 'solution', solution: 'observability' },
+    });
   });
 
   it('skips Jest and FTR for Scout-test-only diffs', async () => {
@@ -107,7 +131,7 @@ describe('computeOnMergeShadow', () => {
     expect(result).toMatchObject({
       jestUnit: { selected: 0 },
       jestIntegration: { selected: 0 },
-      ftr: { selected: 0, skipModules: [] },
+      ftr: { selected: 0, selection: { mode: 'skip', modules: [] } },
     });
   });
 
