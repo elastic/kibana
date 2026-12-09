@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { NamedOperationRef, Violation } from '../contract/types';
+import type { NamedOperationRef } from '../contract/types';
+import type { Violation } from '../schema/types';
 import type {
   Recording,
   RejectedResponse,

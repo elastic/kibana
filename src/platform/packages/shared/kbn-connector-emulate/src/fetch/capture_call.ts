@@ -9,7 +9,7 @@
 
 import { omit } from 'lodash';
 import type { ContractRequest, ContractResponse } from '../contract/types';
-import type { ContractOperation } from '../openapi';
+import type { ContractOperation } from '../contract/operation';
 import type { ContractCall } from './create_emulator_fetch';
 
 /** What replaces the value of a key that may hold a secret. */

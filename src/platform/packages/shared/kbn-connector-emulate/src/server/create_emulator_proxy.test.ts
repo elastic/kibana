@@ -17,7 +17,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker-provider.js';
-import type { OpenApiDocument } from '../openapi';
+import type { OpenApiDocument } from '../schema/types';
 import { combineEmulators, emulatorCredential } from '../fetch/combine_emulators';
 import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
 import { createCertificateAuthority } from './certificate_authority';

@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ContractProtocol } from '../contract/types';
-import type { ContractOperation } from '../openapi';
+import type { ContractProtocol } from '../protocols/types';
+import type { ContractOperation } from '../contract/operation';
 
 /** An HTTP operation of an OpenAPI spec the emulator answers. */
 export interface EmulatorHttpOperation {

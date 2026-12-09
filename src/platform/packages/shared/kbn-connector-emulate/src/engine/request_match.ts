@@ -8,7 +8,7 @@
  */
 
 import type { ContractRequest } from '../contract/types';
-import { isRecord } from '../openapi/schema_walk';
+import { isRecord } from '../schema/schema_walk';
 
 /**
  * The parts of a request a fixture or recording applies to: path parameters, query parameters

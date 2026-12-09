@@ -8,15 +8,15 @@
  */
 
 import { once } from 'lodash';
+import type { ContractProtocol } from '../protocols/types';
 import type {
-  ContractProtocol,
   ContractRequest,
   ContractResponse,
   NamedOperationRef,
   Responder,
   ResponderContext,
-  Violation,
 } from '../contract/types';
+import type { Violation, OpenApiDocument } from '../schema/types';
 import type {
   OperationRef,
   PreparedFixtures,
@@ -31,17 +31,22 @@ import { createResponseEngine } from '../engine/response_engine';
 import type { PaginationOptions } from '../engine/paginate';
 import { withPagination } from '../engine/paginate';
 import { sampleBoundaryResponse, sampleResponse } from '../engine/sample_response';
-import type { GraphQLSpec } from '../graphql/graphql_protocol';
-import { createGraphQLProtocol, isGraphQLSpec, toEndpoint } from '../graphql/graphql_protocol';
-import type { McpSpec } from '../mcp/mcp_protocol';
-import { createMcpProtocol, isMcpSpec } from '../mcp/mcp_protocol';
-import type { ContractOperation, InvalidSchemaFailure, OpenApiDocument } from '../openapi';
-import { serverNamesHost } from '../openapi/names_host';
-import { loadContractOperations, loadValidContractOperations } from '../openapi';
-import type { OperationMatch } from '../openapi/match_operation';
-import { createOperationMatcher } from '../openapi/match_operation';
-import { createOpenApiAdapter } from '../openapi/openapi_adapter';
-import type { OAuthEndpoints, TokenEndpoints } from '../openapi/token_endpoints';
+import type { GraphQLSpec } from '../protocols/graphql/graphql_protocol';
+import { createGraphQLProtocol, isGraphQLSpec } from '../protocols/graphql/graphql_protocol';
+import { toEndpoint } from '../protocols/endpoint';
+import type { McpSpec } from '../protocols/mcp/mcp_protocol';
+import { createMcpProtocol, isMcpSpec } from '../protocols/mcp/mcp_protocol';
+import type { ContractOperation } from '../contract/operation';
+import type { InvalidSchemaFailure } from '../protocols/openapi/assert_schemas_valid';
+import { serverNamesHost } from '../contract/names_host';
+import {
+  loadContractOperations,
+  loadValidContractOperations,
+} from '../protocols/openapi/load_contract_operations';
+import type { OperationMatch } from '../contract/match_operation';
+import { createOperationMatcher } from '../contract/match_operation';
+import { createOpenApiAdapter } from '../protocols/openapi/openapi_adapter';
+import type { OAuthEndpoints, TokenEndpoints } from '../auth/token_endpoints';
 import {
   findAuthorizationEndpoints,
   findTokenEndpoints,
@@ -52,12 +57,12 @@ import {
   respondToAuthorizationRequest,
   respondToTokenRequest,
   toGrantMap,
-} from '../openapi/token_endpoints';
-import { isJsonMediaType } from '../openapi/validate_content';
-import { insufficientScopeChallenge } from '../openapi/validate_security';
-import type { AwsJsonRejection, AwsJsonService } from '../aws/aws_json';
-import { createAwsJsonService, isAwsJsonDocument } from '../aws/aws_json';
-import { serializeXmlBody } from '../xml/serialize_xml_body';
+} from '../auth/token_endpoints';
+import { isJsonMediaType } from '../contract/validate_content';
+import { insufficientScopeChallenge } from '../contract/validate_security';
+import type { AwsJsonRejection, AwsJsonService } from '../protocols/aws_json/aws_json';
+import { createAwsJsonService, isAwsJsonDocument } from '../protocols/aws_json/aws_json';
+import { serializeXmlBody } from '../contract/xml/serialize_xml_body';
 import type { OperationDescription } from './describe_operation';
 import { describeOperation } from './describe_operation';
 import type { EmulatorOperation, LoadedProtocol } from './list_operations';

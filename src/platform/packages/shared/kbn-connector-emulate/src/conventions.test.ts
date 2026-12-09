@@ -31,11 +31,11 @@ interface Convention {
 
 const CONVENTIONS: readonly Convention[] = [
   {
-    rule: 'use isRecord from openapi/schema_walk',
+    rule: 'use isRecord from schema/schema_walk',
     // Either order, with or without a null check, over as many lines as the expression takes.
     pattern:
       /typeof ([\w.$]+) ={2,3} ['"]object['"][^;{}]*?!Array\.isArray\(\1\)|!Array\.isArray\(([\w.$]+)\)[^;{}]*?typeof \2 ={2,3} ['"]object['"]/,
-    exempt: (file) => file === path.join(SRC, 'openapi/schema_walk.ts'),
+    exempt: (file) => file === path.join(SRC, 'schema/schema_walk.ts'),
   },
   {
     rule: 'import from the module that defines it, as only an index re-exports',
@@ -47,6 +47,30 @@ const CONVENTIONS: readonly Convention[] = [
     pattern: /^[ \t]+\/\*\*((?!\*\/)[\s\S])*\*\/[ \t]*\n[ \t]*\n/m,
   },
 ];
+
+// Each folder of src may import from those of a lower rank. Folders of the same rank, such as
+// two protocols, don't import from each other; protocols share what they need from the files
+// directly in protocols/.
+const LAYERS: Readonly<Record<string, number>> = {
+  schema: 0,
+  contract: 1,
+  engine: 2,
+  auth: 2,
+  protocols: 3,
+  fetch: 4,
+  server: 5,
+};
+
+const RELATIVE_IMPORT = /from '(\.{1,2}\/[^']+)'/g;
+
+const layerOf = (relative: string): { folder: string; rank: number } => {
+  const [top, sub, ...rest] = relative.split(path.sep);
+  const rank = LAYERS[top];
+  if (rank === undefined) {
+    throw new Error(`src/${top} has no layer in conventions.test.ts`);
+  }
+  return { folder: top === 'protocols' && rest.length > 0 ? `${top}/${sub}` : top, rank };
+};
 
 const lineAt = (source: string, offset: number): number =>
   source.slice(0, offset).split('\n').length;
@@ -68,4 +92,23 @@ describe('connector emulator conventions', () => {
       expect(violations).toEqual([]);
     }
   );
+
+  it('imports only from its own folder and the layers below it', () => {
+    const violations = sourceFiles(SRC)
+      .filter((file) => !file.endsWith('.test.ts') && path.dirname(file) !== SRC)
+      .flatMap((file) => {
+        const from = layerOf(path.relative(SRC, file));
+        const source = fs.readFileSync(file, 'utf8');
+        return [...source.matchAll(RELATIVE_IMPORT)].flatMap(([, specifier]) => {
+          const to = layerOf(path.relative(SRC, path.join(path.dirname(file), specifier)));
+          const allowed =
+            to.folder === from.folder ||
+            to.rank < from.rank ||
+            (to.folder === 'protocols' && from.folder.startsWith('protocols/'));
+          return allowed ? [] : [`${path.relative(SRC, file)} imports ${specifier}`];
+        });
+      });
+
+    expect(violations).toEqual([]);
+  });
 });

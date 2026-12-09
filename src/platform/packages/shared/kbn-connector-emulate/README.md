@@ -402,4 +402,18 @@ These additions to the emulator serve the documents converted from Smithy models
 - An operation with a query parameter that is a map (`style: form`, `explode: true`, an object with `additionalProperties`) takes every query parameter.
 - Response header arrays are read comma-separated, an empty response body counts as no body, and a response body without a `Content-Type` is taken to be the response's only media type, as is a request body when that is `application/octet-stream`.
 
-`aws_json_protocol_tests.test.ts` and `rest_xml_protocol_tests.test.ts` run the awsJson1_0, awsJson1_1 and restXml protocol compliance tests AWS publishes with Smithy that apply to servers, and `aws_json.test.ts` the emulator's own awsJson tests. They serve committed OpenAPI conversions of the Smithy models in `src/aws/__fixtures__`, each next to its model. A test in `@kbn/connector-specs` fails when one is out of date with the converter; `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/convert/smithy/emulator_fixtures.test.ts` rewrites them.
+`aws_json_protocol_tests.test.ts` and `rest_xml_protocol_tests.test.ts` run the awsJson1_0, awsJson1_1 and restXml protocol compliance tests AWS publishes with Smithy that apply to servers, and `aws_json.test.ts` the emulator's own awsJson tests. They serve committed OpenAPI conversions of the Smithy models in `src/protocols/aws_json/__fixtures__`, each next to its model. A test in `@kbn/connector-specs` fails when one is out of date with the converter; `UPDATE_EMULATOR_FIXTURES=true node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/convert/smithy/emulator_fixtures.test.ts` rewrites them.
+
+## Source layout
+
+The folders of `src` are layers: each imports only from its own folder and the layers above it in this list, which `conventions.test.ts` checks. `engine/` and `auth/` are one layer, so neither imports from the other.
+
+| Folder | What it holds |
+| --- | --- |
+| `schema/` | JSON Schema tools: `isRecord`, JSON pointers, walking, validating and coercing values, and the spec and violation types |
+| `contract/` | The HTTP operation model every spec format loads into (`ContractOperation`), with request routing, request, response and security validation, the access tokens the emulator issues, and XML bodies (`xml/`) |
+| `engine/` | Answering requests: fixtures, recordings, named responses, sampled responses and pagination |
+| `auth/` | The token and authorization URLs connectors sign in at |
+| `protocols/` | Each spec format (`openapi/` with its overlays, `aws_json/`, `graphql/`, `mcp/`), and the protocol interfaces they share in `protocols/types.ts`; one protocol doesn't import from another |
+| `fetch/` | The in-process emulator, `createEmulatorFetch`, which combines the protocols |
+| `server/` | Server mode: the HTTPS proxy, its certificate authority, the control endpoints and the MCP server for agents |

@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { appendPointer, getAtPointer, refToPointer } from '../openapi/json_pointer';
-import type { SchemaNode } from '../openapi/schema_walk';
-import { isRecord } from '../openapi/schema_walk';
-import type { JsonSchema, OpenApiDocument, SpecSchema } from '../openapi/types';
+import { appendPointer, getAtPointer, refToPointer } from '../schema/json_pointer';
+import type { SchemaNode } from '../schema/schema_walk';
+import { isRecord } from '../schema/schema_walk';
+import type { JsonSchema, OpenApiDocument, SpecSchema } from '../schema/types';
 import { samplePattern } from './sample_pattern';
 
 // Beyond SHALLOW_DEPTH only required properties and `minItems` items are generated, which

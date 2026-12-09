@@ -8,7 +8,7 @@
  */
 
 import type { ResponseFixture } from '../engine/response_engine';
-import { isRecord } from '../openapi/schema_walk';
+import { isRecord } from '../schema/schema_walk';
 
 /** The most fixtures set at once, through the control endpoints or the MCP server. */
 export const MAX_FIXTURES = 1000;

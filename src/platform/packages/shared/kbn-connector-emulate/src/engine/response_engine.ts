@@ -12,10 +12,10 @@ import type {
   ContractResponse,
   NamedOperationRef,
   Responder,
-  Violation,
 } from '../contract/types';
-import type { ContractOperation } from '../openapi/types';
-import { validateResponse } from '../openapi/validate_response';
+import type { Violation } from '../schema/types';
+import type { ContractOperation } from '../contract/operation';
+import { validateResponse } from '../contract/validate_response';
 import type { RequestMatcher } from './request_match';
 import { countConditions, matchesRequest } from './request_match';
 

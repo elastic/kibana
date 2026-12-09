@@ -18,9 +18,9 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker-provider.js';
 import type { ResponseFixture } from '../engine/response_engine';
-import { createExchangeTransport } from '../mcp/exchange_transport';
-import { readMessages, transportErrorResponse } from '../mcp/mcp_protocol';
-import { isRecord } from '../openapi/schema_walk';
+import { createExchangeTransport } from '../protocols/mcp/exchange_transport';
+import { readMessages, transportErrorResponse } from '../protocols/mcp/mcp_protocol';
+import { isRecord } from '../schema/schema_walk';
 import { checkFixtures, MAX_FIXTURES, MAX_RESPONSES } from './check_fixtures';
 import type { ControlledEmulator } from './controlled_emulator';
 

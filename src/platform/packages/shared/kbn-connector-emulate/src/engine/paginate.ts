@@ -10,9 +10,9 @@
 import { set } from '@kbn/safer-lodash-set';
 import { cloneDeep, get, isEqual, last, maxBy, omit, toPath, unset } from 'lodash';
 import type { ContractRequest, ContractResponse, Responder } from '../contract/types';
-import { isRecord } from '../openapi/schema_walk';
-import { MOCK_PAGE_PARAM } from '../openapi/read_parameters';
-import type { ContractOperation } from '../openapi/types';
+import { isRecord } from '../schema/schema_walk';
+import { MOCK_PAGE_PARAM } from '../contract/read_parameters';
+import type { ContractOperation } from '../contract/operation';
 import type { RequestMatcher } from './request_match';
 import { countConditions, matchesRequest } from './request_match';
 import type {

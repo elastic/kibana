@@ -16,7 +16,7 @@ import { convertSmithy, isSmithyModel } from '.';
 // committed conversions of their Smithy models, which this test keeps in step with the converter.
 const FIXTURES = join(
   REPO_ROOT,
-  'src/platform/packages/shared/kbn-connector-emulate/src/aws/__fixtures__'
+  'src/platform/packages/shared/kbn-connector-emulate/src/protocols/aws_json/__fixtures__'
 );
 const UPDATE = process.env.UPDATE_EMULATOR_FIXTURES === 'true';
 

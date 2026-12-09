@@ -12,11 +12,11 @@ export { combineEmulators, emulatorCredential } from './src/fetch/combine_emulat
 export type { CombinedEmulator } from './src/fetch/combine_emulators';
 export {
   GOOGLE_AUTHORIZATION_URL,
-  issueAccessToken,
   JWT_BEARER,
   resolveTokenUrlAgainstServers,
-} from './src/openapi/token_endpoints';
-export type { OAuthEndpoints, TokenGrant, TokenUrl } from './src/openapi/token_endpoints';
+} from './src/auth/token_endpoints';
+export { issueAccessToken } from './src/contract/access_tokens';
+export type { OAuthEndpoints, TokenGrant, TokenUrl } from './src/auth/token_endpoints';
 export { createCertificateAuthority } from './src/server/certificate_authority';
 export type { CertificateAuthority, CertificateKeyPair } from './src/server/certificate_authority';
 export { createEmulatorProxy } from './src/server/create_emulator_proxy';
@@ -56,10 +56,10 @@ export type {
   EmulatorOperation,
 } from './src/fetch/list_operations';
 export type { DescribedContent, OperationDescription } from './src/fetch/describe_operation';
-export { isGraphQLSpec } from './src/graphql/graphql_protocol';
-export type { GraphQLSpec } from './src/graphql/graphql_protocol';
-export { isMcpSpec } from './src/mcp/mcp_protocol';
-export type { McpSpec, McpTool } from './src/mcp/mcp_protocol';
+export { isGraphQLSpec } from './src/protocols/graphql/graphql_protocol';
+export type { GraphQLSpec } from './src/protocols/graphql/graphql_protocol';
+export { isMcpSpec } from './src/protocols/mcp/mcp_protocol';
+export type { McpSpec, McpTool } from './src/protocols/mcp/mcp_protocol';
 export type {
   CursorRequest,
   NextUrlRequest,
@@ -81,32 +81,30 @@ export type {
   StoredResponse,
 } from './src/engine/response_engine';
 export type { RequestMatcher } from './src/engine/request_match';
+export type { ContractAdapter, ContractProtocol, ProtocolExchange } from './src/protocols/types';
 export type {
-  ContractAdapter,
-  ContractProtocol,
   ContractRequest,
   ContractResponse,
   NamedOperation,
   NamedOperationRef,
-  ProtocolExchange,
   Responder,
   ResponderContext,
-  Violation,
 } from './src/contract/types';
-export { applyOverlay, InvalidOverlayError, JsonPathError } from './src/overlay';
-export type { OverlayAction, OverlayDocument, OverlayFinding, OverlayResult } from './src/overlay';
-export { AWS_JSON_EXTENSION, isAwsJsonDocument } from './src/aws/aws_json';
-export type { AwsJsonServiceInfo } from './src/aws/aws_json';
-export {
-  COLLECTION_FORMAT_EXTENSION,
-  InvalidSchemaError,
-  loadContractOperations,
-} from './src/openapi';
+export type { Violation } from './src/schema/types';
+export { applyOverlay } from './src/protocols/openapi/overlay/apply_overlay';
+export { InvalidOverlayError } from './src/protocols/openapi/overlay/invalid_overlay_error';
+export { JsonPathError } from './src/protocols/openapi/overlay/json_path_error';
 export type {
-  ContractOperation,
-  ContractSpec,
-  InvalidSchemaFailure,
-  JsonSchema,
-  OpenApiDocument,
-  SpecSchema,
-} from './src/openapi';
+  OverlayAction,
+  OverlayDocument,
+  OverlayFinding,
+  OverlayResult,
+} from './src/protocols/openapi/overlay/apply_overlay';
+export { AWS_JSON_EXTENSION, isAwsJsonDocument } from './src/protocols/aws_json/aws_json';
+export type { AwsJsonServiceInfo } from './src/protocols/aws_json/aws_json';
+export { COLLECTION_FORMAT_EXTENSION } from './src/protocols/openapi/load_operations';
+export { InvalidSchemaError } from './src/protocols/openapi/assert_schemas_valid';
+export { loadContractOperations } from './src/protocols/openapi/load_contract_operations';
+export type { ContractOperation } from './src/contract/operation';
+export type { ContractSpec, JsonSchema, OpenApiDocument, SpecSchema } from './src/schema/types';
+export type { InvalidSchemaFailure } from './src/protocols/openapi/assert_schemas_valid';

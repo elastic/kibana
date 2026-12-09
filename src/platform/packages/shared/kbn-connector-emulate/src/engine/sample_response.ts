@@ -8,14 +8,10 @@
  */
 
 import type { ContractRequest, Responder } from '../contract/types';
-import { isRecord } from '../openapi/schema_walk';
-import { validateValue } from '../openapi/schema_violations';
-import type {
-  ContractOperation,
-  MediaTypeContent,
-  OperationResponse,
-  SpecSchema,
-} from '../openapi/types';
+import { isRecord } from '../schema/schema_walk';
+import { validateValue } from '../schema/schema_violations';
+import type { ContractOperation, MediaTypeContent, OperationResponse } from '../contract/operation';
+import type { SpecSchema } from '../schema/types';
 import { sampleSchema } from './sample_schema';
 
 // Ranges such as `3XX` sort after the codes they contain.
