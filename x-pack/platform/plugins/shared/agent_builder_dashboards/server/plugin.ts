@@ -24,15 +24,12 @@ import { createDashboardAttachmentType } from './attachment_types';
 import { createDashboardSmlType } from './sml_types';
 import { createDashboardAppStateValidator } from './tools/generate/validate_dashboard_app_state';
 
-export class AgentBuilderDashboardsPlugin
-  implements
-    Plugin<
-      AgentBuilderDashboardsPluginSetup,
-      AgentBuilderDashboardsPluginStart,
-      AgentBuilderDashboardsSetupDependencies,
-      AgentBuilderDashboardsStartDependencies
-    >
-{
+export class AgentBuilderDashboardsPlugin implements Plugin<
+  AgentBuilderDashboardsPluginSetup,
+  AgentBuilderDashboardsPluginStart,
+  AgentBuilderDashboardsSetupDependencies,
+  AgentBuilderDashboardsStartDependencies
+> {
   private readonly logger: Logger;
 
   constructor(initializerContext: PluginInitializerContext) {
@@ -50,6 +47,7 @@ export class AgentBuilderDashboardsPlugin
     const getDashboardClient = async (): Promise<DashboardPluginStart['client']> => {
       const [, { dashboard }] = await coreSetup.getStartServices();
       return {
+        ...dashboard.client,
         read: (savedObjectsClient, id) =>
           dashboard.client.read(savedObjectsClient, id, { isDashboardAppRequest: true }),
       };

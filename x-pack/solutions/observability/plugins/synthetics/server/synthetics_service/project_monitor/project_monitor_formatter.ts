@@ -8,8 +8,7 @@ import type { SavedObjectsUpdateResponse, SavedObjectsClientContract } from '@kb
 import { isSavedObjectErrorResult } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/common';
-import { syntheticsMonitorSavedObjectType } from '../../../common/types/saved_objects';
-import { getSavedObjectKqlFilter } from '../../routes/common';
+import { getProjectIdKqlFilter, getSavedObjectKqlFilter } from '../../routes/common';
 import { InvalidLocationError } from './normalizers/common_fields';
 import { InvalidMaintenanceWindowError } from '../maintenance_windows/resolve_maintenance_windows';
 import type { SyntheticsServerSetup } from '../../types';
@@ -99,7 +98,7 @@ export class ProjectMonitorFormatter {
     this.syntheticsMonitorClient = routeContext.syntheticsMonitorClient;
     this.monitors = monitors;
     this.server = routeContext.server;
-    this.projectFilter = `${syntheticsMonitorSavedObjectType}.attributes.${ConfigKey.PROJECT_ID}: "${this.projectId}"`;
+    this.projectFilter = getProjectIdKqlFilter(this.projectId);
     this.publicLocations = [];
     this.privateLocations = [];
     this.maintenanceWindows = [];
@@ -282,9 +281,13 @@ export class ProjectMonitorFormatter {
 
   public getProjectMonitorsForProject = async (): Promise<PreviousMonitorForUpdate[]> => {
     const journeyIds = this.monitors.map((monitor) => monitor.id);
+    if (journeyIds.length === 0) {
+      return [];
+    }
     const journeyFilter = getSavedObjectKqlFilter({
       field: ConfigKey.JOURNEY_ID,
       values: journeyIds,
+      treatAllAsWildcard: false,
     });
 
     const result = await this.routeContext.monitorConfigRepository.find<ExistingMonitor>({

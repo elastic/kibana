@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import { searchOptionsSchema, searchResultSchema } from '@kbn/content-management-utils/zod';
-
-import { lensSavedObjectSchemaV2 } from './common';
+import { searchOptionsSchema } from '@kbn/content-management-utils/zod';
 
 export const lensCMSearchOptionsSchema = searchOptionsSchema
   .pick({
@@ -16,5 +14,3 @@ export const lensCMSearchOptionsSchema = searchOptionsSchema
     searchFields: true,
   })
   .strict();
-
-export const lensCMSearchResultSchema = searchResultSchema(lensSavedObjectSchemaV2);

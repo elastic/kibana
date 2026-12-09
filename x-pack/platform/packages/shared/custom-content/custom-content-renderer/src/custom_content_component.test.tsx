@@ -21,7 +21,7 @@ const mockUseCustomContentHtml = useCustomContentHtml as jest.MockedFunction<
 const defaultProps = {
   services: {} as CustomContentRendererServices,
   embeddableId: 'panel-1',
-  esqlQuery: undefined,
+  esqlQueries: [],
   timeRange: undefined,
   generationVersion: 0,
   savedTemplate: '<p>hi</p>',
@@ -52,6 +52,20 @@ describe('CustomContentComponent', () => {
     expect(container.querySelector('[data-shared-item]')).not.toBeNull();
   });
 
+  it('keeps a 200px floor on the panel and its iframe container by default', () => {
+    const { container } = render(<CustomContentComponent {...defaultProps} />);
+    const root = container.querySelector('[data-shared-item]');
+    expect(root).toHaveStyle({ minHeight: '200px' });
+    expect(container.querySelector('iframe')?.parentElement).toHaveStyle({ minHeight: '200px' });
+  });
+
+  it('lets the host lower the floor on the panel and its iframe container', () => {
+    const { container } = render(<CustomContentComponent {...defaultProps} minHeight={0} />);
+    const root = container.querySelector('[data-shared-item]');
+    expect(root).toHaveStyle({ minHeight: '0' });
+    expect(container.querySelector('iframe')?.parentElement).toHaveStyle({ minHeight: '0' });
+  });
+
   it('reports loading state to the panel', () => {
     const onLoadingChange = jest.fn();
     mockUseCustomContentHtml.mockReturnValue({
@@ -64,6 +78,29 @@ describe('CustomContentComponent', () => {
     render(<CustomContentComponent {...defaultProps} onLoadingChange={onLoadingChange} />);
 
     expect(onLoadingChange).toHaveBeenCalledWith(true);
+  });
+
+  it('reports loading while it waits for the fetch context, so a dashboard export waits for it', () => {
+    const onLoadingChange = jest.fn();
+    mockUseCustomContentHtml.mockReturnValue({
+      html: '',
+      isLoading: true,
+      error: undefined,
+      noContent: false,
+    });
+
+    render(
+      <CustomContentComponent
+        {...defaultProps}
+        isFetchContextReady={false}
+        onLoadingChange={onLoadingChange}
+      />
+    );
+
+    expect(mockUseCustomContentHtml).toHaveBeenCalledWith(
+      expect.objectContaining({ isFetchContextReady: false })
+    );
+    expect(onLoadingChange).toHaveBeenLastCalledWith(true);
   });
 
   it('sandboxes the iframe so that only user-initiated top navigation is allowed', () => {

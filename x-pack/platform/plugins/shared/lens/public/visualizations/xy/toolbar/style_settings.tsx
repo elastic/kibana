@@ -18,6 +18,7 @@ import type {
   VisualizationToolbarProps,
   XYVisualizationState,
 } from '@kbn/lens-common';
+import { LENS_XY_HIDE_ENDZONES_DEFAULT } from '@kbn/lens-common';
 import {
   hasNumericHistogramDimension,
   type AxesSettingsConfigKeys,
@@ -36,7 +37,7 @@ import {
 } from '../state_helpers';
 import { getScaleType } from '../to_expression';
 
-export const getDataBounds = function (
+const getDataBounds = function (
   activeData: FramePublicAPI['activeData'],
   axes: AxisGroupConfiguration[]
 ) {
@@ -69,7 +70,7 @@ export const getDataBounds = function (
   return groups;
 };
 
-export function hasPercentageAxis(
+function hasPercentageAxis(
   axisGroups: AxisGroupConfiguration[],
   groupId: string,
   state: XYVisualizationState
@@ -85,14 +86,12 @@ export function hasPercentageAxis(
   );
 }
 
-export const axisKeyToTitleMapping: Record<
-  keyof AxesSettingsConfig,
-  'xTitle' | 'yTitle' | 'yRightTitle'
-> = {
-  x: 'xTitle',
-  yLeft: 'yTitle',
-  yRight: 'yRightTitle',
-};
+const axisKeyToTitleMapping: Record<keyof AxesSettingsConfig, 'xTitle' | 'yTitle' | 'yRightTitle'> =
+  {
+    x: 'xTitle',
+    yLeft: 'yTitle',
+    yRight: 'yRightTitle',
+  };
 
 type Props = VisualizationToolbarProps<XYVisualizationState>;
 
@@ -420,7 +419,7 @@ export const XyStyleSettings: React.FC<Props> = (props) => {
           orientation={labelsOrientation.x}
           setOrientation={onLabelsOrientationChange}
           isTitleVisible={axisTitlesVisibilitySettings.x}
-          endzonesVisible={!state?.hideEndzones}
+          endzonesVisible={!(state?.hideEndzones ?? LENS_XY_HIDE_ENDZONES_DEFAULT)}
           setEndzoneVisibility={onChangeEndzoneVisiblity}
           currentTimeMarkerVisible={state?.showCurrentTimeMarker}
           setCurrentTimeMarkerVisibility={onChangeCurrentTimeMarkerVisibility}

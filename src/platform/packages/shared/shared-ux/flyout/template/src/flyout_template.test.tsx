@@ -20,14 +20,14 @@ jest.mock('@elastic/eui', () => {
   const react = jest.requireActual('react');
   return {
     ...actual,
-    EuiFlyout: (props: Record<string, unknown>) => {
+    EuiFlyout: react.forwardRef((props: Record<string, unknown>, ref: unknown) => {
       mockEuiFlyout(props);
-      return react.createElement(actual.EuiFlyout, props);
-    },
+      return react.createElement(actual.EuiFlyout, { ...props, ref });
+    }),
   };
 });
 
-// eslint-disable-next-line import/order
+// eslint-disable-next-line @kbn/compat/import-order
 import { FlyoutTemplate } from './flyout_template';
 
 const noop = () => {};
@@ -149,7 +149,7 @@ describe('FlyoutTemplate', () => {
     expect(warn).toHaveBeenCalledWith(
       '[FlyoutTemplate] Multiple <FlyoutTemplate.Header> zones provided; rendering only the first.'
     );
-    expect(screen.getByRole('heading', { level: 3, name: 'First title' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'First title' })).toBeInTheDocument();
     expect(screen.queryByText('Second title')).not.toBeInTheDocument();
     warn.mockRestore();
   });
@@ -309,5 +309,37 @@ describe('FlyoutTemplate', () => {
     expect(props).not.toHaveProperty('tabs');
     expect(props).not.toHaveProperty('defaultSelectedTabId');
     expect(props).not.toHaveProperty('onTabChange');
+  });
+
+  it('forwards a ref to the flyout element', () => {
+    const ref = React.createRef<HTMLElement>();
+
+    renderTemplate(
+      <FlyoutTemplate ref={ref} onClose={noop} session="never" data-test-subj="myFlyout">
+        <FlyoutTemplate.Body>
+          <span>body content</span>
+        </FlyoutTemplate.Body>
+      </FlyoutTemplate>
+    );
+
+    expect(ref.current).toBe(screen.getByTestId('myFlyout'));
+  });
+
+  it('calls a callback ref with the flyout element and clears it on unmount', () => {
+    const ref = jest.fn();
+
+    const { unmount } = renderTemplate(
+      <FlyoutTemplate ref={ref} onClose={noop} session="never" data-test-subj="myFlyout">
+        <FlyoutTemplate.Body>
+          <span>body content</span>
+        </FlyoutTemplate.Body>
+      </FlyoutTemplate>
+    );
+
+    expect(ref).toHaveBeenLastCalledWith(screen.getByTestId('myFlyout'));
+
+    unmount();
+
+    expect(ref).toHaveBeenLastCalledWith(null);
   });
 });

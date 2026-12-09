@@ -6,50 +6,67 @@
  */
 
 import type { EntityDefinitionWithoutId } from '@kbn/entity-store/common';
+import type { QueryEngine } from '../../../common';
 import { getDynamicBlock } from './dynamic';
 import { InventoryDefinitionError } from './errors';
 import { assertSafeIndexPattern } from './esql_syntax';
 import { canonicalizeEsqlFilter } from './filters';
-import type { QueryEngine, QueryPlan } from './types';
+import {
+  combineSourceFilterWithMetricFilter,
+  groupSourceMetricsByFilterForPlans,
+} from './metrics/metrics';
+import type { QueryPlan, SourceProbe } from './types';
 import { MAX_QUERY_PLANS } from './types';
 
 /**
- * Turns the sources of a definition into validated query plans, one per source in definition
- * order, with `engines[i]` the engine the caller resolved for source `i`.
+ * Turns the sources of a definition into validated query plans, with `probes[i]` the probe result
+ * for source `i`. Each source expands by metric-filter group, then by engine (`TS` when the probe
+ * found time-series indices, always `FROM`). Attributes ride on every group of the source.
  */
 export const planSources = (
   definition: EntityDefinitionWithoutId,
-  engines: QueryEngine[]
+  probes: SourceProbe[]
 ): QueryPlan[] => {
   const { type } = definition;
   const { sources } = getDynamicBlock(definition);
-  if (engines.length !== sources.length) {
+  if (probes.length !== sources.length) {
     throw new InventoryDefinitionError(
-      `definition "${type}" has ${sources.length} sources but ${engines.length} engines were given`
+      `definition "${type}" has ${sources.length} sources but ${probes.length} probes were given`
     );
   }
 
-  if (sources.length > MAX_QUERY_PLANS) {
-    throw new InventoryDefinitionError(
-      `definition "${type}" expands to ${sources.length} query plans; at most ${MAX_QUERY_PLANS} are allowed`
-    );
-  }
-
-  // A plan carries the canonical form of its source's filter: parsed, checked and re-printed from
-  // the syntax tree, so only that text ever reaches a query.
-  return sources.map(({ indexPattern, filter, attributes = [] }, sourceIndex): QueryPlan => {
+  // Checked in source order, so the first bad source is the one reported.
+  const canonicalSourceFilters = sources.map(({ indexPattern, filter }) => {
     assertSafeIndexPattern(indexPattern);
-    const canonical =
-      filter !== undefined
-        ? canonicalizeEsqlFilter(filter, `source ${indexPattern} filter`)
-        : undefined;
-    return {
-      index: sourceIndex,
-      sourceIndex,
-      indexPattern,
-      ...(canonical !== undefined ? { filter: canonical } : {}),
-      attributes,
-      engine: engines[sourceIndex],
-    };
+    return filter === undefined
+      ? undefined
+      : canonicalizeEsqlFilter(filter, `source ${indexPattern} filter`);
   });
+
+  const plans = sources
+    .flatMap(({ indexPattern, attributes = [], metrics = [] }, sourceIndex) => {
+      const engines: QueryEngine[] = probes[sourceIndex].hasTimeSeries ? ['TS', 'FROM'] : ['FROM'];
+      const metricFilterGroups = groupSourceMetricsByFilterForPlans(metrics, indexPattern);
+      const sourceFilter = canonicalSourceFilters[sourceIndex];
+      return metricFilterGroups.flatMap(({ canonicalMetricFilter, metrics: metricsInGroup }) => {
+        const planFilter = combineSourceFilterWithMetricFilter(sourceFilter, canonicalMetricFilter);
+        return engines.map((engine): Omit<QueryPlan, 'index'> => ({
+          sourceIndex,
+          indexPattern,
+          attributes,
+          metrics: metricsInGroup,
+          engine,
+          ...(planFilter !== undefined ? { filter: planFilter } : {}),
+        }));
+      });
+    })
+    .map((plan, index): QueryPlan => ({ index, ...plan }));
+
+  if (plans.length > MAX_QUERY_PLANS) {
+    throw new InventoryDefinitionError(
+      `definition "${type}" expands to ${plans.length} query plans; at most ${MAX_QUERY_PLANS} are allowed`
+    );
+  }
+
+  return plans;
 };

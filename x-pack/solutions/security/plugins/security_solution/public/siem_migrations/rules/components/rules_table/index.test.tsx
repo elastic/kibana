@@ -13,6 +13,7 @@ import { RULES_UI_EDIT_PRIVILEGE } from '@kbn/security-solution-features/constan
 import { MigrationRulesTable } from '.';
 import { TestProviders } from '../../../../common/mock';
 import { useKibana } from '../../../../common/lib/kibana';
+import { createStartServicesMock } from '../../../../common/lib/kibana/kibana_react.mock';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useAppToastsMock } from '../../../../common/hooks/use_app_toasts.mock';
 import { useGetMigrationPrebuiltRules } from '../../logic/use_get_migration_prebuilt_rules';
@@ -267,6 +268,7 @@ describe('MigrationRulesTable', () => {
     jest.clearAllMocks();
     (useKibana as jest.Mock).mockReturnValue({
       services: {
+        ...createStartServicesMock(),
         siemMigrations: {
           rules: { getMissingCapabilities: jest.fn().mockReturnValue([]) },
         },
@@ -339,6 +341,143 @@ describe('MigrationRulesTable', () => {
     const { getByTestId } = renderTable();
 
     expect(getByTestId('siemMigrationsRulesTable')).toBeInTheDocument();
+  });
+
+  test('should render the integrations badge for a prebuilt match with no stored integration ids while the catalog is loading', () => {
+    const prebuiltMatchedRule: RuleMigrationRule = {
+      ...makeTranslatedRule('prebuilt-row', 'Web Server Potential Spike in Error Response Codes'),
+      elastic_rule: {
+        title: 'Web Server Potential Spike in Error Response Codes',
+        description: 'Detects a spike in web server error response codes.',
+        prebuilt_rule_id: 'prebuilt-1',
+        severity: 'low',
+        risk_score: 21,
+      },
+    };
+    (useGetMigrationRules as jest.Mock).mockReturnValue({
+      data: { migrationRules: [prebuiltMatchedRule], total: 1 },
+      isLoading: false,
+    });
+    (useGetMigrationPrebuiltRules as jest.Mock).mockReturnValue({
+      data: {
+        'prebuilt-1': {
+          target: {
+            ...getRulesEqlSchemaMock(),
+            related_integrations: [{ package: 'apache', version: '^1.0.0' }],
+          },
+        },
+      },
+      isLoading: false,
+    });
+
+    render(<MigrationRulesTable migrationStats={mockMigrationStats} isIntegrationsLoading />, {
+      wrapper: TestProviders,
+    });
+
+    expect(screen.getByTestId('IntegrationsDisplayPopoverButton')).toBeInTheDocument();
+  });
+
+  test('should show a spinner for a custom rule with stored integration ids while the catalog is loading', () => {
+    const customRule: RuleMigrationRule = {
+      ...makeTranslatedRule('custom-row', 'Custom translated rule'),
+      elastic_rule: {
+        title: 'Custom translated rule',
+        description: 'Custom translated rule description',
+        query: 'FROM logs-* | WHERE event.category == "authentication"',
+        query_language: 'esql',
+        severity: 'low',
+        risk_score: 21,
+        integration_ids: ['apache'],
+      },
+    };
+    (useGetMigrationRules as jest.Mock).mockReturnValue({
+      data: { migrationRules: [customRule], total: 1 },
+      isLoading: false,
+    });
+
+    render(
+      <MigrationRulesTable
+        migrationStats={mockMigrationStats}
+        isIntegrationsLoading
+        integrations={{ apache: { package: 'apache', version: '^1.0.0' } }}
+      />,
+      { wrapper: TestProviders }
+    );
+
+    const row = document.querySelector('.euiTableRow[data-rule-id="custom-row"]');
+    expect(row?.querySelector('[role="progressbar"]')).toBeInTheDocument();
+    expect(screen.queryByTestId('IntegrationsDisplayPopoverButton')).not.toBeInTheDocument();
+  });
+
+  test('should hide the badge when a loaded prebuilt rule has an empty related integrations list', () => {
+    const prebuiltMatchedRule: RuleMigrationRule = {
+      ...makeTranslatedRule('empty-prebuilt-row', 'Prebuilt rule with no related integrations'),
+      elastic_rule: {
+        title: 'Prebuilt rule with no related integrations',
+        description: 'A matched prebuilt rule.',
+        prebuilt_rule_id: 'prebuilt-empty',
+        severity: 'low',
+        risk_score: 21,
+        integration_ids: ['apache'],
+      },
+    };
+    (useGetMigrationRules as jest.Mock).mockReturnValue({
+      data: { migrationRules: [prebuiltMatchedRule], total: 1 },
+      isLoading: false,
+    });
+    (useGetMigrationPrebuiltRules as jest.Mock).mockReturnValue({
+      data: {
+        'prebuilt-empty': {
+          target: {
+            ...getRulesEqlSchemaMock(),
+            related_integrations: [],
+          },
+        },
+      },
+      isLoading: false,
+    });
+
+    render(
+      <MigrationRulesTable
+        migrationStats={mockMigrationStats}
+        integrations={{ apache: { package: 'apache', version: '^1.0.0' } }}
+      />,
+      { wrapper: TestProviders }
+    );
+
+    expect(screen.queryByTestId('IntegrationsDisplayPopoverButton')).not.toBeInTheDocument();
+  });
+
+  test('should render the integrations badge from stored ids when the matched prebuilt rule failed to load', () => {
+    const prebuiltMatchedRule: RuleMigrationRule = {
+      ...makeTranslatedRule('missing-prebuilt-row', 'Prebuilt rule missing from the catalog'),
+      elastic_rule: {
+        title: 'Prebuilt rule missing from the catalog',
+        description: 'A matched prebuilt rule whose definition is unavailable.',
+        prebuilt_rule_id: 'prebuilt-missing',
+        severity: 'low',
+        risk_score: 21,
+        integration_ids: ['apache'],
+      },
+    };
+    (useGetMigrationRules as jest.Mock).mockReturnValue({
+      data: { migrationRules: [prebuiltMatchedRule], total: 1 },
+      isLoading: false,
+    });
+    (useGetMigrationPrebuiltRules as jest.Mock).mockReturnValue({
+      data: {},
+      isLoading: false,
+    });
+
+    render(
+      <MigrationRulesTable
+        migrationStats={mockMigrationStats}
+        integrations={{ apache: { package: 'apache', version: '^1.0.0' } }}
+      />,
+      { wrapper: TestProviders }
+    );
+
+    expect(screen.getByTestId('IntegrationsDisplayPopoverButton')).toBeInTheDocument();
   });
 
   describe('Table results', () => {
@@ -483,6 +622,7 @@ describe('MigrationRulesTable', () => {
     it('should disable the flyout install button when the user lacks Rules: All privilege', () => {
       (useKibana as jest.Mock).mockReturnValue({
         services: {
+          ...createStartServicesMock(),
           siemMigrations: {
             rules: {
               getMissingCapabilities: jest.fn().mockReturnValue([
@@ -642,6 +782,7 @@ describe('MigrationRulesTable', () => {
       };
       (useKibana as jest.Mock).mockReturnValue({
         services: {
+          ...createStartServicesMock(),
           siemMigrations: {
             rules: { getMissingCapabilities: jest.fn().mockReturnValue([]) },
           },

@@ -5,17 +5,18 @@
  * 2.0.
  */
 import type { Stream } from 'stream';
+import { sanitizeSvg } from '@kbn/content-sanitization';
 import type { WriteFileContent } from '../types';
-import { sanitizeSvg } from '../sanitizations/svg';
 import { validateFileSize } from './file_size';
 
 import { validateMimeType } from './file_mimetype';
 
-type ValidatedContent<T> = T extends Iterable<unknown>
-  ? Buffer
-  : T extends Stream | AsyncIterable<unknown>
-  ? T // Preserve original type for Stream/AsyncIterable
-  : T | Buffer;
+type ValidatedContent<T> =
+  T extends Iterable<unknown>
+    ? Buffer
+    : T extends Stream | AsyncIterable<unknown>
+      ? T // Preserve original type for Stream/AsyncIterable
+      : T | Buffer;
 
 export function validateAndSanitizeFileData<T extends WriteFileContent>(
   data: T,

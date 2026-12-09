@@ -19,6 +19,7 @@ const moon = path.join(REPO_ROOT, 'node_modules/.bin/moon');
 
 describe('Moon Jest task inputs', () => {
   let fixtureRoot: string;
+  const originalMoonWorkspaceRoot = process.env.MOON_WORKSPACE_ROOT;
 
   const write = (relativePath: string, contents: string): void => {
     const filePath = path.join(fixtureRoot, relativePath);
@@ -40,6 +41,7 @@ describe('Moon Jest task inputs', () => {
 
   beforeAll(() => {
     fixtureRoot = mkdtempSync(path.join(tmpdir(), 'kbn-moon-jest-inputs-'));
+    process.env.MOON_WORKSPACE_ROOT = fixtureRoot;
     write(
       '.moon/workspace.yml',
       `projects:
@@ -94,6 +96,16 @@ tags: [jest-unit-tests, jest-integration-tests, scout-tests]
       write(`${id}/index.test.ts`, `it('${id}', () => {});\n`);
     }
     write('leaf/__fixtures__/data.json', '{}\n');
+    write('leaf/docs/README.md', '# leaf\n');
+    write('leaf/docs/README.mdx', '# leaf\n');
+    write('leaf/template/README.md.ejs', '# <%= name %>\n');
+    write('leaf/server/notes.md', '# notes\n');
+    write('leaf/public/flyout_v2/panel.test.tsx', "it('panel', () => {});\n");
+    write('leaf/integration_tests/panel.test.tsx', "it('integration panel', () => {});\n");
+    write('leaf/integration_tests_extra/panel.test.tsx', "it('integration panel', () => {});\n");
+    write('leaf/integration_tests/panel.spec.ts', "test('integration panel', () => {});\n");
+    write('leaf/server/jest.config.js', 'module.exports = {};\n');
+    write('leaf/integration_tests/nested/jest.integration.config.js', 'module.exports = {};\n');
     write('leaf/test/scout/ui/fixtures/shared.ts', 'export const helper = 1;\n');
     write('leaf/test/scout/ui/tests/local.spec.ts', "test('local', () => {});\n");
     write(
@@ -146,6 +158,11 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
   });
 
   afterAll(() => {
+    if (originalMoonWorkspaceRoot === undefined) {
+      delete process.env.MOON_WORKSPACE_ROOT;
+    } else {
+      process.env.MOON_WORKSPACE_ROOT = originalMoonWorkspaceRoot;
+    }
     if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true });
   });
 
@@ -164,9 +181,58 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
     ).toEqual(['app', 'leaf', 'middle']);
   });
 
+  it('keeps nested docs in the owning project unit tests only', () => {
+    for (const doc of ['leaf/docs/README.md', 'leaf/docs/README.mdx', 'leaf/server/notes.md']) {
+      expect(affectedProjects('jest-unit-tests', doc, 'deep')).toEqual(['leaf']);
+      expect(affectedProjects('jest-integration-tests', doc, 'deep')).toEqual([]);
+      expect(affectedProjects('scout-tests', doc, 'deep')).toEqual([]);
+    }
+  });
+
+  it('treats rendered README templates as source', () => {
+    const template = 'leaf/template/README.md.ejs';
+    expect(affectedProjects('jest-unit-tests', template, 'deep')).toEqual([
+      'app',
+      'leaf',
+      'middle',
+    ]);
+    expect(affectedProjects('jest-integration-tests', template, 'deep')).toEqual([
+      'app',
+      'leaf',
+      'middle',
+    ]);
+  });
+
   it('keeps a test-only change in its owning project', () => {
     expect(affectedProjects('jest-unit-tests', 'leaf/index.test.ts')).toEqual(['leaf']);
     expect(affectedProjects('jest-unit-tests', 'leaf/index.test.ts', 'deep')).toEqual(['leaf']);
+    expect(affectedProjects('jest-integration-tests', 'leaf/index.test.ts', 'deep')).toEqual([]);
+    expect(
+      affectedProjects('jest-integration-tests', 'leaf/public/flyout_v2/panel.test.tsx', 'deep')
+    ).toEqual([]);
+    for (const testFile of [
+      'leaf/integration_tests/panel.test.tsx',
+      'leaf/integration_tests_extra/panel.test.tsx',
+    ]) {
+      expect(affectedProjects('jest-unit-tests', testFile, 'deep')).toEqual([]);
+      expect(affectedProjects('jest-integration-tests', testFile, 'deep')).toEqual(['leaf']);
+      expect(affectedProjects('scout-tests', testFile, 'deep')).toEqual([]);
+    }
+    expect(affectedProjects('scout-tests', 'leaf/integration_tests/panel.spec.ts', 'deep')).toEqual(
+      []
+    );
+  });
+
+  it('keeps nested Jest config changes in their owning runner', () => {
+    const unitConfig = 'leaf/server/jest.config.js';
+    expect(affectedProjects('jest-unit-tests', unitConfig, 'deep')).toEqual(['leaf']);
+    expect(affectedProjects('jest-integration-tests', unitConfig, 'deep')).toEqual([]);
+    expect(affectedProjects('scout-tests', unitConfig, 'deep')).toEqual([]);
+
+    const integrationConfig = 'leaf/integration_tests/nested/jest.integration.config.js';
+    expect(affectedProjects('jest-unit-tests', integrationConfig, 'deep')).toEqual([]);
+    expect(affectedProjects('jest-integration-tests', integrationConfig, 'deep')).toEqual(['leaf']);
+    expect(affectedProjects('scout-tests', integrationConfig, 'deep')).toEqual([]);
   });
 
   it('selects transitive consumers for a source change', () => {

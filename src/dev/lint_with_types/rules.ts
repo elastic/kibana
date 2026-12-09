@@ -50,6 +50,9 @@ export const NO_FLOATING_PROMISES_GLOBS = [
   'screenshot_creation/apps/**/*',
   'serverless/api_integration/**/*',
   'serverless/functional/**/*',
+  // FTR suites that sit in a `test_suites/` directory of their own project, such as
+  // test-suites-security-solution-apis, which none of the globs above reach
+  'test_suites/**/*',
   'ui_capabilities/**/*',
   'upgrade/apps/**/*',
   'usage_collection/test_suites/**/*',
@@ -67,5 +70,5 @@ export const NO_FLOATING_PROMISES_GLOBS = [
  */
 export const NO_FLOATING_PROMISES_EXEMPT_GLOBS = [
   '*spaces_api_integration/common/services/basic_auth_supertest.ts',
-  '*security_solution_api_integration/scripts/mki_api_ftr_execution.ts',
+  '*test-suites-security-solution-apis/scripts/mki_api_ftr_execution.ts',
 ];

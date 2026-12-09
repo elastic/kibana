@@ -39,10 +39,6 @@ import {
 import { withRestorableState } from '../../../restorable_state';
 import type { FlyoutState } from '../../../restorable_state';
 
-jest.mock('./hooks/use_fetch_exemplars', () => ({
-  useFetchExemplars: jest.fn(() => undefined),
-}));
-
 jest.mock('@kbn/discover-utils', () => {
   const {
     METRICS_GRID_HISTOGRAM_PERCENTILES,
@@ -145,7 +141,6 @@ describe('MetricsGrid', () => {
     services,
     actions,
     isTabSelected: true,
-    isComponentVisible: true,
   };
 
   const renderMetricsGrid = (props: Partial<MetricsGridProps> = {}) => {
@@ -1361,6 +1356,11 @@ describe('MetricsGrid', () => {
     });
 
     it('keeps the percentile chart when the heatmaps flag is off', () => {
+      jest
+        .mocked(useFeatureFlag)
+        .mockImplementation((flag, fallback) =>
+          flag === FEATURE_FLAGS.IS_HEATMAPS_ENABLED ? false : fallback
+        );
       renderMetricsGridWithHistDistributions({
         metricItems: [histogramItem],
         histogramBounds: bounds,
@@ -1411,11 +1411,19 @@ describe('MetricsGrid', () => {
           lensConfig: expect.objectContaining({
             chartType: 'heatmap',
             title: histogramItem.metricName,
-            dataset: {
-              esql: expect.stringMatching(
-                /BUCKET\(latency\.exp, 10, 1, 9\)[\s\S]*SORT bucket DESC/
-              ),
+            ySort: 'desc',
+            value: 'count',
+            breakdownFormat: {
+              format: 'duration',
+              fromUnit: 'milliseconds',
+              toUnit: 'humanizePrecise',
+              decimals: 0,
+              compactValues: true,
             },
+            dataset: {
+              esql: expect.stringMatching(/BUCKET\(latency\.exp, 10, 1, 9\)/),
+            },
+            color: expect.objectContaining({ type: 'dynamic', steps: expect.any(Array) }),
           }),
         }),
         expect.anything()

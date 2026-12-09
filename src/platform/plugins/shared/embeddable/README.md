@@ -146,6 +146,7 @@ The table below lists the UiActions registered to embeddable panel triggers.
 | FILTER_BY_MAP_EXTENT | Filters page by map bounds | ON_OPEN_PANEL_MENU | |
 | generateCsvReport | Starts CSV reporting job for Discover session | ON_OPEN_PANEL_MENU | PublishesSavedSearch, PublishesTitle |
 | open-change-point-in-ml-app | Open change point chart embeddable in AIOps Labs | ON_OPEN_PANEL_MENU | |
+| ACTION_EXPLORE_CHANGE_POINT_GRID_IN_DISCOVER | Opens a change point charts panel in Discover with its current context | ON_OPEN_PANEL_MENU | |
 | open-in-anomaly-explorer | Open in Anomaly Explorer | ON_OPEN_PANEL_MENU | |
 | open-in-single-metric-viewer | Open in Single Metric Viewer | ON_OPEN_PANEL_MENU | |
 | CUSTOM_TIME_RANGE_BADGE | Displays custom time range badge | PANEL_BADGE_TRIGGER | PublishesTimeRange |
@@ -349,3 +350,26 @@ embeddableServerSetup.registerEmbeddableServerDefinition(
   }
 });
 ```
+
+### Panel type migrations (server)
+
+Dashboard and Canvas migrate stored panels from one embeddable type to other types **when they are
+read**. The stored saved object is not changed until it is saved with the migrated panel.
+
+- **Registration**: add `getReplacementPanel` to the source type's server definition, passed to
+  `registerEmbeddableServerDefinition`. The owner of the source type dispatches to other target types
+  itself.
+- **Replacement**: `getReplacementPanel(config)` is synchronous and receives one panel's config, as
+  the source type's `transformOut` returns it, or the stored config when the type has no
+  `transformOut`. Return `{ type, config }` to replace the panel with the given target `type`, or
+  `undefined` to leave it unchanged. If `getReplacementPanel` throws, Dashboard drops the panel with
+  a warning, and Canvas logs a warning and keeps the element as its stored type.
+- **Validation**: Dashboard validates a migrated panel against its target type's schema, if it has
+  one. A migrated panel whose target type has no schema is kept without validation, the same as any
+  other panel without a schema: Dashboard REST endpoints drop it, but the Dashboard app keeps it.
+  Canvas does not validate panel configs.
+- **One step per read**: only the migration for the panel's stored type runs. If the target type also
+  has a migration, it does not run until the dashboard is saved with the migrated panel and read
+  again. Migrate directly to the final type instead of registering a chain (`A → B` and `B → C`).
+- **Lookup**: containers get `getReplacementPanel` from `embeddableStart.getTransforms(type)`, with the
+  type's other transforms.

@@ -53,7 +53,7 @@ describe('generateExecutorFunction', () => {
       services: {} as never,
       configurationUtilities: {} as never,
       connectorUsageCollector: {} as never,
-    } as Parameters<ReturnType<typeof generateExecutorFunction>>[0]);
+    }) as Parameters<ReturnType<typeof generateExecutorFunction>>[0];
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -159,7 +159,12 @@ describe('generateExecutorFunction', () => {
     });
 
     it('passes the Relay client in the handler context for relay-authenticated executions', async () => {
-      const relay = { trigger: jest.fn(), listBindings: jest.fn() };
+      const relay = {
+        trigger: jest.fn(),
+        listBindings: jest.fn(),
+        readMessages: jest.fn(),
+        readThread: jest.fn(),
+      };
       const executor = generateExecutorFunction({
         actions: makeActions(),
         getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
@@ -177,7 +182,12 @@ describe('generateExecutorFunction', () => {
     });
 
     it('leaves the Relay client undefined for non-relay auth types even when one is configured', async () => {
-      const relay = { trigger: jest.fn(), listBindings: jest.fn() };
+      const relay = {
+        trigger: jest.fn(),
+        listBindings: jest.fn(),
+        readMessages: jest.fn(),
+        readThread: jest.fn(),
+      };
       const executor = generateExecutorFunction({
         actions: makeActions(),
         getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
@@ -995,7 +1005,7 @@ describe('generateExecutorFunction', () => {
         ({
           ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
           actionId: id,
-        } as Parameters<typeof executor>[0]);
+        }) as Parameters<typeof executor>[0];
 
       await executor(makeOptsFor('connector-1'));
       await executor(makeOptsFor('connector-2'));

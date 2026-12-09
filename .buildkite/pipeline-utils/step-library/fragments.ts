@@ -12,28 +12,6 @@ import path from 'path';
 import { parse } from 'yaml';
 import { renderSteps } from './render.ts';
 import { normalizeSemantics } from './semantic_normalization.ts';
-import { prBaseEnv, prBaseSteps } from './steps/pull_request_base.ts';
-import { buildFipsImage } from './steps/build_fips_image.ts';
-import { checkNextDocs } from './steps/check_next_docs.ts';
-import { checkOasSnapshot } from './steps/check_oas_snapshot.ts';
-import { checkSavedObjects } from './steps/check_saved_objects.ts';
-import { cpsTests } from './steps/cps_testing.ts';
-import { localCheck } from './steps/local_check.ts';
-import { renovateValidation } from './steps/renovate.ts';
-import { storybooks } from './steps/storybooks.ts';
-import { verifyFipsEnabled } from './steps/verify_fips_enabled.ts';
-import { ai4dsocSteps } from './steps/security_solution/ai4dsoc.ts';
-import { aiAssistantSteps } from './steps/security_solution/ai_assistant.ts';
-import { assetInventorySteps } from './steps/security_solution/asset_inventory.ts';
-import { cloudSecurityPostureSteps } from './steps/security_solution/cloud_security_posture.ts';
-import { cypressBurnSteps } from './steps/security_solution/cypress_burn.ts';
-import { defendWorkflowsSteps } from './steps/security_solution/defend_workflows.ts';
-import { detectionEngineSteps } from './steps/security_solution/detection_engine.ts';
-import { entityAnalyticsSteps } from './steps/security_solution/entity_analytics.ts';
-import { exploreSteps } from './steps/security_solution/explore.ts';
-import { investigationsSteps } from './steps/security_solution/investigations.ts';
-import { osqueryCypressSteps } from './steps/security_solution/osquery_cypress.ts';
-import { ruleManagementSteps } from './steps/security_solution/rule_management.ts';
 import type { Step } from './types.ts';
 import { getKibanaDir } from '#pipeline-utils/get_kibana_dir';
 
@@ -48,63 +26,16 @@ export interface Fragment {
   env?: Readonly<Record<string, string>>;
 }
 
-const yamlFragment = (name: string): Fragment => ({
+export const yamlFragment = (name: string): Fragment => ({
   name,
   yamlPath: `.buildkite/pipelines/${name}.yml`,
 });
 
-// The registry sync tool parses one entry per line.
+// The registry sync tool parses one entry per line, and needs the array's opening and closing
+// lines as they are. A fragment ported to TypeScript is registered here with its `steps`:
+//   { ...yamlFragment('pull_request/name'), steps: nameSteps },
 // prettier-ignore
 export const FRAGMENTS: readonly Fragment[] = [
-  { ...yamlFragment('fips/verify_fips_enabled'), steps: verifyFipsEnabled },
-  yamlFragment('pull_request/agent_builder_smoke_tests'),
-  yamlFragment('pull_request/ai_infra_gen_ai'),
-  yamlFragment('pull_request/api_contracts'),
-  { ...yamlFragment('pull_request/base'), steps: prBaseSteps, env: prBaseEnv },
-  yamlFragment('pull_request/build_cloud_fips_image'),
-  yamlFragment('pull_request/build_cloud_image'),
-  yamlFragment('pull_request/build_project'),
-  { ...yamlFragment('pull_request/check_next_docs'), steps: checkNextDocs },
-  { ...yamlFragment('pull_request/check_oas_snapshot'), steps: checkOasSnapshot },
-  { ...yamlFragment('pull_request/check_saved_objects'), steps: checkSavedObjects },
-  yamlFragment('pull_request/code_quality'),
-  { ...yamlFragment('pull_request/cps_testing'), steps: cpsTests },
-  yamlFragment('pull_request/deploy_cloud'),
-  yamlFragment('pull_request/deploy_project'),
-  { ...yamlFragment('pull_request/fips'), steps: buildFipsImage },
-  yamlFragment('pull_request/fleet_cypress'),
-  yamlFragment('pull_request/ftr_bench'),
-  yamlFragment('pull_request/jest_bench'),
-  yamlFragment('pull_request/kbn_handlebars'),
-  { ...yamlFragment('pull_request/local_check'), steps: localCheck },
-  yamlFragment('pull_request/page_load_bench'),
-  yamlFragment('pull_request/post_build'),
-  yamlFragment('pull_request/prompt_changes'),
-  { ...yamlFragment('pull_request/renovate'), steps: renovateValidation },
-  yamlFragment('pull_request/response_ops'),
-  yamlFragment('pull_request/response_ops_cases'),
-  yamlFragment('pull_request/scout_fleet_real_agent'),
-  { ...yamlFragment('pull_request/security_solution/ai4dsoc'), steps: ai4dsocSteps },
-  { ...yamlFragment('pull_request/security_solution/ai_assistant'), steps: aiAssistantSteps },
-  { ...yamlFragment('pull_request/security_solution/asset_inventory'), steps: assetInventorySteps },
-  { ...yamlFragment('pull_request/security_solution/cloud_security_posture'), steps: cloudSecurityPostureSteps },
-  yamlFragment('pull_request/security_solution/cspm_agentless_scout'),
-  { ...yamlFragment('pull_request/security_solution/cypress_burn'), steps: cypressBurnSteps },
-  { ...yamlFragment('pull_request/security_solution/defend_workflows'), steps: defendWorkflowsSteps },
-  { ...yamlFragment('pull_request/security_solution/detection_engine'), steps: detectionEngineSteps },
-  { ...yamlFragment('pull_request/security_solution/entity_analytics'), steps: entityAnalyticsSteps },
-  { ...yamlFragment('pull_request/security_solution/explore'), steps: exploreSteps },
-  yamlFragment('pull_request/security_solution/gen_ai_evals'),
-  { ...yamlFragment('pull_request/security_solution/investigations'), steps: investigationsSteps },
-  { ...yamlFragment('pull_request/security_solution/osquery_cypress'), steps: osqueryCypressSteps },
-  { ...yamlFragment('pull_request/security_solution/rule_management'), steps: ruleManagementSteps },
-  yamlFragment('pull_request/security_solution/scout_edr_real_fleet'),
-  yamlFragment('pull_request/store_moon_cache'),
-  { ...yamlFragment('pull_request/storybooks'), steps: storybooks },
-  yamlFragment('pull_request/sync_model_labels'),
-  yamlFragment('pull_request/trigger_entity_store_performance'),
-  yamlFragment('pull_request/warm_start_memory_bench'),
-  yamlFragment('pull_request/workflows_oom_testing'),
 ];
 
 // The parsed, semantically normalized document of a fragment: from its TypeScript function once it

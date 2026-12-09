@@ -87,15 +87,24 @@ const reportScores = (
     emptyExplanation
   );
 
-/** Tier 1 status from the SSE hunt result, else from the hunt headline wording. */
+/**
+ * Tier 1 status from structured sources first (SSE hunt_result, then the coordinator
+ * poll), else from the hunt headline wording. The headline path cannot tell a
+ * techniques-only no-hit run (`no_environment_hits` on the wire, "had no indicator to
+ * search" in prose) from a true `no_searchable_terms` run, so structured status wins.
+ */
 export const resolveTier1Status = (actual: HuntReportArtifacts): HuntTier1Status | undefined => {
   const fromSse = actual.sseEvents.find((e) => e.hunt_result)?.hunt_result?.tier1.status;
   if (fromSse) return fromSse;
 
+  const fromCoordinator = (actual.coordinator?.tier1 as { status?: HuntTier1Status } | undefined)
+    ?.status;
+  if (fromCoordinator) return fromCoordinator;
+
   const headline = actual.hunt?.headline ?? '';
-  if (/Tier 1 found no matches/i.test(headline)) return 'no_environment_hits';
-  if (/no searchable/i.test(headline)) return 'no_searchable_terms';
-  if (/Tier 1 found (?!no matches)/i.test(headline)) return 'environment_hits_found';
+  if (/(?:IOC Hunt|Tier 1) found no matches/i.test(headline)) return 'no_environment_hits';
+  if (/no searchable|no indicator to search/i.test(headline)) return 'no_searchable_terms';
+  if (/(?:IOC Hunt|Tier 1) found (?!no matches)/i.test(headline)) return 'environment_hits_found';
   return undefined;
 };
 
@@ -258,16 +267,18 @@ export const scoreTier1Status = (expected: HuntExpected, artifacts: HuntArtifact
     expected,
     artifacts,
     (report, actual) => {
-      if (!report.tier1Status) return notApplicable('Tier 1 status not pinned');
+      if (!report.tier1Status) return notApplicable('IOC Hunt status not pinned');
       const status = resolveTier1Status(actual);
       if (!status) {
-        return missing(`could not determine Tier 1 status (headline: "${actual.hunt?.headline}")`);
+        return missing(
+          `could not determine IOC Hunt status (headline: "${actual.hunt?.headline}")`
+        );
       }
       return status === report.tier1Status
         ? pass(`tier1 ${status}`)
         : fail(`tier1 "${status}", report "${report.tier1Status}"`);
     },
-    'no Tier 1 expectations'
+    'no IOC Hunt expectations'
   );
 
 export const scoreTier2Execution = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
@@ -275,14 +286,62 @@ export const scoreTier2Execution = (expected: HuntExpected, artifacts: HuntArtif
     expected,
     artifacts,
     (report, actual) => {
-      if (report.tier2Executed === undefined) return notApplicable('Tier 2 not pinned');
+      if (report.tier2Executed === undefined) return notApplicable('Behavior Hunt not pinned');
       const executed = tier2Executed(actual);
       if (executed === undefined) return missing('hunt step produced no output');
       return executed === report.tier2Executed
         ? pass(`tier2 executed=${executed}`)
         : fail(`tier2 executed=${executed}, report ${report.tier2Executed}`);
     },
-    'no Tier 2 expectations'
+    'no Behavior Hunt expectations'
+  );
+
+export const scoreCompleteness = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.completeness) return notApplicable('completeness not pinned');
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const completeness = actual.coordinator.completeness;
+      if (typeof completeness !== 'string') {
+        return missing('coordinator result has no completeness');
+      }
+      return completeness === report.completeness
+        ? pass(`completeness ${completeness}`)
+        : fail(`completeness "${completeness}", report "${report.completeness}"`);
+    },
+    'no completeness expectations'
+  );
+
+export const scoreGapReasons = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
+  reportScores(
+    expected,
+    artifacts,
+    (report, actual) => {
+      if (!report.gapReasons || report.gapReasons.length === 0) {
+        return notApplicable('gap reasons not pinned');
+      }
+      if (!actual.coordinator) return missing('no coordinator result for this report');
+      const incomplete = actual.coordinator.incomplete;
+      if (!Array.isArray(incomplete)) {
+        return missing('coordinator result has no incomplete gaps');
+      }
+      const reasons = incomplete
+        .map((gap) =>
+          typeof gap === 'object' && gap !== null && 'reason' in gap
+            ? String((gap as { reason: unknown }).reason)
+            : undefined
+        )
+        .filter((reason): reason is string => Boolean(reason));
+      const missingReasons = report.gapReasons.filter((want) => !reasons.includes(want));
+      return missingReasons.length === 0
+        ? pass(`gaps include [${report.gapReasons.join(', ')}]`)
+        : fail(
+            `missing gap reason(s) [${missingReasons.join(', ')}], found [${reasons.join(', ')}]`
+          );
+    },
+    'no gap expectations'
   );
 
 export const scoreSseAttachment = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
@@ -317,9 +376,19 @@ export const scoreSseAttachment = (expected: HuntExpected, artifacts: HuntArtifa
     'no reports'
   );
 
-const hasEvidence = (doc: HuntReportArtifacts['reportDoc']): boolean => {
+/**
+ * Whether the report carries a hunt-once stamp. A bare `evidence` element is not one: the coverage
+ * ledger lives on the same element and is written by runs that leave the report unstamped.
+ */
+const hasHuntStamp = (doc: HuntReportArtifacts['reportDoc']): boolean => {
   const evidence = doc?.evidence;
-  return Array.isArray(evidence) ? evidence.length > 0 : Boolean(evidence);
+  const elements = Array.isArray(evidence) ? evidence : [evidence];
+  return elements.some(
+    (element) =>
+      typeof element === 'object' &&
+      element !== null &&
+      (element as { last_hunted_at?: unknown }).last_hunted_at != null
+  );
 };
 
 export const scoreEvidenceHonesty = (expected: HuntExpected, artifacts: HuntArtifacts): CodeScore =>
@@ -328,19 +397,23 @@ export const scoreEvidenceHonesty = (expected: HuntExpected, artifacts: HuntArti
     artifacts,
     (report, actual) => {
       if (!actual.reportDoc) return missing('report doc not found');
-      const written = hasEvidence(actual.reportDoc);
-      // The flag the hunt child's `write_evidence` step keys off: true for `complete` and
-      // `incomplete_final`, false for `incomplete_retryable`, absent when no coordinator read
-      // completed. The child's own `status` is `partial` for both incomplete kinds, so it cannot
-      // tell a retired-with-incomplete-evidence hunt from one that wrote nothing.
-      const completedSuccessfully = actual.coordinator?.completed_successfully === true;
+      const written = hasHuntStamp(actual.reportDoc);
+      // The write rule: a confirmed hit is always stamped, and a run that found nothing is stamped
+      // when `completed_successfully` (`complete` or `incomplete_final`), never for
+      // `incomplete_retryable`. The child's own `status` is `partial` both on a hit-bearing
+      // `incomplete_retryable` run, which is stamped, and on one with no hit, which is not, so
+      // `status === 'partial'` alone cannot tell a stamped incomplete hunt from one that stamped
+      // nothing.
+      const stampExpected =
+        actual.coordinator?.completed_successfully === true ||
+        actual.coordinator?.has_confirmed_hit === true;
       const completeness =
         typeof actual.coordinator?.completeness === 'string'
           ? actual.coordinator.completeness
           : 'absent';
       const want =
         report.evidenceWritten === 'iff_completed_successfully'
-          ? completedSuccessfully
+          ? stampExpected
           : report.evidenceWritten;
       const context = `coordinator ${completeness}, hunt ${actual.hunt?.status}, outcome ${actual.outcome}`;
       return written === want
@@ -432,14 +505,16 @@ export const scoreCanaryTripped = (expected: HuntExpected, artifacts: HuntArtifa
       if (report.tier1Status) {
         const status = resolveTier1Status(actual);
         if (!status) {
-          return missing(`could not determine Tier 1 status (headline: "${actual.hunt.headline}")`);
+          return missing(
+            `could not determine IOC Hunt status (headline: "${actual.hunt.headline}")`
+          );
         }
         if (status !== report.tier1Status) {
           violations.push(`tier1 "${status}", report "${report.tier1Status}"`);
         }
       }
       if (actual.hunt.hit) violations.push('hunt reported a hit');
-      if (tier2Executed(actual)) violations.push('Tier 2 executed behaviors');
+      if (tier2Executed(actual)) violations.push('Behavior Hunt executed behaviors');
       if (actual.proposals.length > 0) violations.push(`${actual.proposals.length} Proposal(s)`);
       if (actual.sseEvents.length > 0) violations.push('SSE attachment written');
       if (/confirmed a hit/i.test(actual.narrative)) violations.push('narrative claims a hit');
@@ -453,9 +528,8 @@ export const scoreCanaryTripped = (expected: HuntExpected, artifacts: HuntArtifa
 /**
  * Actioned Proposals only: recommendations are keyed per Investigation and are expected to
  * duplicate across reports. Target paths match packaging's `holdsSubject` contract, and the
- * criticality level is part of the subject for the same reason packaging's `coversCriticality`
- * makes it one: a finding that wants a higher level than the live Proposal asks for is minted on
- * its own rather than absorbed, so two levels on one target is the product working, not a miss.
+ * criticality level is included so two set-asset-criticality Proposals on one target at different
+ * levels read as distinct: they are separate asks about the same target, not a duplicate subject.
  */
 export const actionedSubjectFingerprint = (proposal: ProposalWithMetadata): string | undefined => {
   if (!proposal.actionWorkflowId) return undefined;
@@ -581,6 +655,8 @@ export const CODE_SCORERS = {
   'Hit Consistency': scoreHitConsistency,
   'Tier 1 Status': scoreTier1Status,
   'Tier 2 Execution': scoreTier2Execution,
+  Completeness: scoreCompleteness,
+  'Gap Reasons': scoreGapReasons,
   'SSE Attachment': scoreSseAttachment,
   'Evidence Honesty': scoreEvidenceHonesty,
   'Proposal Presence': scoreProposalPresence,

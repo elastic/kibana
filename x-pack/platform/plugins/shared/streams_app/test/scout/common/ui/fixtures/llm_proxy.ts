@@ -7,7 +7,7 @@
 
 import type { ToolingLog } from '@kbn/tooling-log';
 import { withTimeout } from '@kbn/std';
-import getPort from 'get-port';
+import getPort, { portNumbers } from 'get-port';
 import { v4 as uuidv4 } from 'uuid';
 import http, { type Server } from 'http';
 import { isString, once, pull, isFunction } from 'lodash';
@@ -139,7 +139,10 @@ export class LlmProxy {
     matchingInterceptorName: string | undefined;
   }> = [];
 
-  constructor(private readonly port: number, private readonly log: ToolingLog) {
+  constructor(
+    private readonly port: number,
+    private readonly log: ToolingLog
+  ) {
     this.interval = setInterval(() => this.log.debug(`LLM proxy listening on port ${port}`), 5000);
 
     this.server = http
@@ -234,7 +237,7 @@ export class LlmProxy {
   ) {
     return this.intercept(
       `interceptWithResponse: "${
-        name ?? isString(msg) ? msg.slice(0, 80) : `${msg.length} chunks`
+        (name ?? isString(msg)) ? msg.slice(0, 80) : `${msg.length} chunks`
       }"`,
       // @ts-expect-error
       (body) => body.tool_choice?.function?.name === undefined,
@@ -391,7 +394,7 @@ export class LlmProxy {
 }
 
 export async function createLlmProxy(log: ToolingLog): Promise<LlmProxy> {
-  const port = await getPort({ port: getPort.makeRange(9000, 9100) });
+  const port = await getPort({ port: portNumbers(9000, 9100) });
   log.debug(`Starting LLM Proxy on port ${port}`);
   return new LlmProxy(port, log);
 }
