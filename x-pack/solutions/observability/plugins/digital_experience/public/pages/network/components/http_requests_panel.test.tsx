@@ -23,6 +23,7 @@ const SLOWEST = {
   durationMs: 900,
   backendSpanCount: 3,
   openableInApm: true,
+  traceIndices: null,
 };
 const SLOWEST_FAILED = {
   traceId: 'b'.repeat(32),
@@ -30,6 +31,7 @@ const SLOWEST_FAILED = {
   durationMs: 400,
   backendSpanCount: 1,
   openableInApm: true,
+  traceIndices: null,
 };
 
 const REQUESTS: HttpRequestGroup[] = [
@@ -195,7 +197,7 @@ describe('HttpRequestsPanel', () => {
     renderPanel([
       {
         ...REQUESTS[0],
-        slowestRequest: { ...SLOWEST, openableInApm: false },
+        slowestRequest: { ...SLOWEST, openableInApm: false, traceIndices: 'custom-spans-*' },
         slowestFailedRequest: SLOWEST_FAILED,
       },
     ]);
@@ -217,7 +219,11 @@ describe('HttpRequestsPanel', () => {
     expect(screen.getByTestId('digitalExperienceNetworkFailedTraceLink')).toBeInTheDocument();
     expect(toDiscoverHref).toHaveBeenCalledWith(
       SLOWEST.traceId,
-      expect.objectContaining({ startTime: SLOWEST.startTime, durationMs: SLOWEST.durationMs })
+      expect.objectContaining({
+        startTime: SLOWEST.startTime,
+        durationMs: SLOWEST.durationMs,
+        traceIndices: 'custom-spans-*',
+      })
     );
   });
 

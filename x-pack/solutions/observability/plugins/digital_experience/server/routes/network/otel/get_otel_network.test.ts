@@ -154,6 +154,7 @@ describe('getOtelNetwork', () => {
         durationMs: 50,
         backendSpanCount: 4,
         openableInApm: true,
+        traceIndices: null,
       });
       expect(httpRequests[0].slowestFailedRequest).toBeNull();
     });

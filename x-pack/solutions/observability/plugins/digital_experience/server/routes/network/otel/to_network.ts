@@ -38,6 +38,7 @@ const toSampleRequest = ({ request }: RequestBucket['slowest']): SampleRequest |
     durationMs: duration / NANOSECONDS_PER_MILLISECOND,
     backendSpanCount: null,
     openableInApm: null,
+    traceIndices: null,
   };
 };
 

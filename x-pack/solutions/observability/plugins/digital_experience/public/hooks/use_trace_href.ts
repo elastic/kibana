@@ -15,6 +15,8 @@ import { useKibanaServices } from './use_kibana_services';
 interface TraceRequest {
   startTime: string;
   durationMs: number;
+  /** Where the spans of its trace are, when APM can't open it. */
+  traceIndices?: string | null;
 }
 
 /**
@@ -65,9 +67,10 @@ export const useTraceHref = (): ((
 };
 
 /**
- * The link to the spans of a trace in Discover, around the time of the request that made it, or
- * `undefined` when the user can't open Discover. It is where to read a trace APM can't open: APM
- * lists a trace by its transactions, and the spans of an OpenTelemetry SDK have none.
+ * The link to the spans of a trace in Discover, around the time of the request that made it, in the
+ * indices its spans were counted in, or `undefined` when the user can't open Discover. It is where
+ * to read a trace APM can't open: APM lists a trace by its transactions, and the spans of an
+ * OpenTelemetry SDK have none.
  */
 export const useTraceDiscoverHref = (): ((
   traceId: string | null,
@@ -81,7 +84,10 @@ export const useTraceDiscoverHref = (): ((
     (traceId, request) => {
       const timeRange = traceTimeRange(request);
       return traceId && timeRange && locator && canOpenDiscover
-        ? locator.getRedirectUrl({ query: { esql: traceSpansQuery(traceId) }, timeRange })
+        ? locator.getRedirectUrl({
+            query: { esql: traceSpansQuery(traceId, request.traceIndices) },
+            timeRange,
+          })
         : undefined;
     },
     [locator, canOpenDiscover]

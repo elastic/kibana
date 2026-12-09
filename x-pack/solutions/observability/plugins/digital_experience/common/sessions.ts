@@ -575,6 +575,11 @@ export interface SessionRequest {
    * spans of an OpenTelemetry SDK alone, which APM has no trace for. Unset with the count.
    */
   openableInApm?: boolean;
+  /**
+   * The indices the spans of the trace were counted in, which APM's settings name, to read them in
+   * Discover when APM can't open the trace. `null` when it can, or when no service wrote a span.
+   */
+  traceIndices?: string | null;
   /** The index of the page visit the request belongs to, in `pageVisits`. */
   visitIndex: number;
 }

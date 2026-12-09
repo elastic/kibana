@@ -45,6 +45,7 @@ const RESPONSE: ApplicationNetworkResponse = {
         durationMs: 50,
         backendSpanCount: 2,
         openableInApm: true,
+        traceIndices: null,
       },
       slowestFailedRequest: {
         traceId: 'a'.repeat(32),
@@ -52,6 +53,7 @@ const RESPONSE: ApplicationNetworkResponse = {
         durationMs: 50,
         backendSpanCount: 2,
         openableInApm: true,
+        traceIndices: null,
       },
     },
   ],

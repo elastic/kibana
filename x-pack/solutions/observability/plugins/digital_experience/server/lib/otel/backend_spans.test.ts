@@ -220,10 +220,37 @@ describe('getBackendTracesOfRequests', () => {
     // A trace nothing backend wrote a span for is in the map, with none, to tell it from not counted
     expect(traces).toEqual(
       new Map([
-        ['a', { spanCount: 2, openableInApm: true }],
-        ['b', { spanCount: 0, openableInApm: false }],
+        ['a', { spanCount: 2, openableInApm: true, traceIndices: null }],
+        ['b', { spanCount: 0, openableInApm: false, traceIndices: null }],
       ])
     );
+  });
+
+  it('names the indices it counted in for a trace APM cannot open, to read its spans there', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue({
+      aggregations: {
+        traces: {
+          buckets: [
+            { key: 'a', doc_count: 2, transactions: { doc_count: 1 } },
+            { key: 'b', doc_count: 3, transactions: { doc_count: 0 } },
+          ],
+        },
+      },
+    } as never);
+
+    const traces = await run([
+      request('a', '2021-01-18T12:30:00.000Z'),
+      request('b', '2021-01-18T12:30:00.000Z'),
+      request('c', '2021-01-18T12:30:00.000Z'),
+    ]);
+
+    // Only the trace with spans and no transaction: APM opens the first, and the last has no spans
+    expect([...(traces?.values() ?? [])].map(({ traceIndices }) => traceIndices)).toEqual([
+      null,
+      'traces-apm*,traces-*.otel-*',
+      null,
+    ]);
   });
 
   it('looks for the traces up to the most it is allowed, over the time of those only', async () => {

@@ -621,9 +621,11 @@ The HTTP requests an EDOT Browser application made (the `fetch` and XHR client s
     transaction`) of each trace, which is what APM's `/link-to/trace` looks the trace up by
     (`root_transaction`). An OTel SDK's spans have no `processor.event` (the `traces-*.otel-*`
     templates add none), so APM would redirect to an empty Traces list. The response says so in
-    `openableInApm`, and the link is then to the trace's spans in Discover (an ES|QL query over
-    `traces-*.otel-*` by `trace_id`, in `common/trace_esql.ts`, over the request's time widened by 5
-    minutes), with a tooltip saying why. No link shows to a user who can't open Discover.
+    `openableInApm`, and the link is then to the trace's spans in Discover (an ES|QL query by
+    `trace.id`, in `common/trace_esql.ts`, over the request's time widened by 5 minutes), with a
+    tooltip saying why. It reads the indices the spans were counted in, which the response names in
+    `traceIndices` for such a trace (APM's settings, custom indices included), and
+    `traces-*.otel-*` for the browser's own spans. No link shows to a user who can't open Discover.
   - **States:** a trace with backend spans links, and its label says how many. A trace with none
     shows a muted marker instead of a link, whose tooltip names the likely causes (not
     instrumented, no trace context, a cross-origin request the server's CORS settings do not allow

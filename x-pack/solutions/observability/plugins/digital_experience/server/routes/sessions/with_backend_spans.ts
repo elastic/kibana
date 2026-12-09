@@ -54,9 +54,14 @@ export const withBackendSpans = async (
   }
 
   const withCount = (request: SessionRequest): SessionRequest => {
-    const trace = request.traceId === null ? undefined : traces.get(request.traceId);
-    return trace
-      ? { ...request, backendSpanCount: trace.spanCount, openableInApm: trace.openableInApm }
+    const backend = request.traceId === null ? undefined : traces.get(request.traceId);
+    return backend
+      ? {
+          ...request,
+          backendSpanCount: backend.spanCount,
+          openableInApm: backend.openableInApm,
+          traceIndices: backend.traceIndices,
+        }
       : request;
   };
   return {

@@ -23,6 +23,11 @@ export interface SampleRequest {
    * spans of an OpenTelemetry SDK alone, which APM has no trace for. `null` when not counted.
    */
   openableInApm: boolean | null;
+  /**
+   * The indices the spans of the trace were counted in, which APM's settings name, to read them in
+   * Discover when APM can't open the trace. `null` when it can, or without a count.
+   */
+  traceIndices: string | null;
 }
 
 /** The requests of one method and URL. */

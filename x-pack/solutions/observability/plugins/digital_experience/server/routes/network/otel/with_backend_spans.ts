@@ -44,9 +44,14 @@ export const withBackendSpans = async (
   }
 
   const counted = (request: SampleRequest | null): SampleRequest | null => {
-    const trace = request ? traces.get(request.traceId) : undefined;
-    return request && trace
-      ? { ...request, backendSpanCount: trace.spanCount, openableInApm: trace.openableInApm }
+    const backend = request ? traces.get(request.traceId) : undefined;
+    return request && backend
+      ? {
+          ...request,
+          backendSpanCount: backend.spanCount,
+          openableInApm: backend.openableInApm,
+          traceIndices: backend.traceIndices,
+        }
       : request;
   };
   return requests.map((group) => {

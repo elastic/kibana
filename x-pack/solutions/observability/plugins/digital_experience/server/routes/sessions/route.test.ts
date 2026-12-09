@@ -996,6 +996,7 @@ describe('sessions routes', () => {
 
       expect(visits[0].requests[0].backendSpanCount).toBe(2);
       expect(visits[0].requests[0].openableInApm).toBe(true);
+      expect(visits[0].requests[0].traceIndices).toBeNull();
       expect(getApmIndices).toHaveBeenCalledWith(coreContext.savedObjects.client);
       expect(coreContext.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
         expect.objectContaining({ index: 'traces-apm*,apm-*-span*' }),

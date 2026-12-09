@@ -16,6 +16,7 @@ const sample = (traceId: string): SampleRequest => ({
   durationMs: 100,
   backendSpanCount: null,
   openableInApm: null,
+  traceIndices: null,
 });
 
 const group = (
@@ -80,6 +81,18 @@ describe('withBackendSpans', () => {
 
     expect(slowestRequest?.openableInApm).toBe(true);
     expect(slowestFailedRequest?.openableInApm).toBe(false);
+  });
+
+  it('names the indices it counted in for a trace APM cannot open, which are where its spans are read', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue(counts({ trace1: 3, trace2: 1 }, { trace1: 1 }));
+
+    const [{ slowestRequest, slowestFailedRequest }] = await run([
+      group('/a', sample('trace1'), sample('trace2')),
+    ]);
+
+    expect(slowestRequest?.traceIndices).toBeNull();
+    expect(slowestFailedRequest?.traceIndices).toBe('traces-apm*,traces-*.otel-*');
   });
 
   it('counts none for a trace that no backend service wrote a span for, so it is told from not counted', async () => {

@@ -142,6 +142,7 @@ describe('toHttpRequests', () => {
       durationMs: 900,
       backendSpanCount: null,
       openableInApm: null,
+      traceIndices: null,
     });
     expect(group.slowestFailedRequest).toEqual({
       traceId: 'b'.repeat(32),
@@ -149,6 +150,7 @@ describe('toHttpRequests', () => {
       durationMs: 400,
       backendSpanCount: null,
       openableInApm: null,
+      traceIndices: null,
     });
   });
 

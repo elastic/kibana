@@ -87,6 +87,15 @@ describe('withBackendSpans', () => {
     expect(requests.map((r) => r.openableInApm)).toEqual([true, false]);
   });
 
+  it('names the indices it counted in for a trace APM cannot open, which are where its spans are read', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue(counts({ trace1: 3, trace2: 1 }, { trace1: 1 }));
+
+    const [{ requests }] = (await run(visits([request('trace1'), request('trace2')]))).visits;
+
+    expect(requests.map((r) => r.traceIndices)).toEqual([null, 'traces-apm*,traces-*.otel-*']);
+  });
+
   it('counts none for a trace that no backend service wrote a span for, so it is told from not counted', async () => {
     const { client, run } = setup();
     client.search.mockResolvedValue(counts({ trace1: 2 }));

@@ -65,13 +65,15 @@ describe('useTraceHref', () => {
 });
 
 describe('useTraceDiscoverHref', () => {
-  it("lists the spans of the trace in Discover around the request's time", () => {
+  it("lists the spans of the trace in Discover around the request's time, in the indices they were counted in", () => {
     const { result } = renderHook(() => useTraceDiscoverHref());
 
-    expect(result.current(TRACE_ID, REQUEST)).toBe('/app/discover#/?trace');
+    expect(result.current(TRACE_ID, { ...REQUEST, traceIndices: 'custom-spans-*' })).toBe(
+      '/app/discover#/?trace'
+    );
     expect(getRedirectUrl).toHaveBeenCalledWith({
       query: {
-        esql: `FROM traces-*.otel-*\n| WHERE trace_id == "${TRACE_ID}"\n| SORT @timestamp ASC`,
+        esql: `FROM custom-spans-*,traces-*.otel-*\n| WHERE trace.id == "${TRACE_ID}"\n| SORT @timestamp ASC`,
       },
       timeRange: { from: FROM, to: TO },
     });

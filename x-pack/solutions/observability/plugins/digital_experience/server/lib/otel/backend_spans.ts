@@ -101,7 +101,14 @@ export interface BackendTrace {
   openableInApm: boolean;
 }
 
-const NO_BACKEND: BackendTrace = { spanCount: 0, openableInApm: false };
+/** What a request carries of its trace: the count, whether APM opens it, and where else to read it. */
+export interface RequestBackend extends BackendTrace {
+  /**
+   * The indices the spans of the trace were counted in, where to read them when APM can't open the
+   * trace; `null` when it can, or when no backend service wrote a span for it.
+   */
+  traceIndices: string | null;
+}
 
 /** The backend spans of each of the traces; a trace without any is left out of the map. */
 export const getBackendTraces = async ({
@@ -144,7 +151,7 @@ export interface TracedRequest {
  * The backend spans of the traces of the requests, looked for over the time of the requests
  * themselves, widened by the margin of a trace, so a long tab range does not reach through the
  * indices of that whole time. Every trace looked for is in the map, with none when no backend
- * service wrote a span for it. `undefined` when there is no trace to look for, and when the count
+ * service wrote a span for it, and the indices it was counted in where APM can't open it. `undefined` when there is no trace to look for, and when the count
  * can't be made (no read access to the indices, or a failed search), which is logged: what the
  * count is for is on top of the requests, so they are not lost.
  */
@@ -165,7 +172,7 @@ export const getBackendTracesOfRequests = async ({
   maxTraces?: number;
   /** What the traces are, for the log when they can't be counted. */
   description: string;
-}): Promise<Map<string, BackendTrace> | undefined> => {
+}): Promise<Map<string, RequestBackend> | undefined> => {
   const traceIds = [...new Set(requests.map(({ traceId }) => traceId))].slice(0, maxTraces);
   if (traceIds.length === 0) {
     return undefined;
@@ -179,14 +186,27 @@ export const getBackendTracesOfRequests = async ({
       end: Date.parse(startTime) + durationMs,
     }));
   try {
+    const indices = await getBackendIndices();
     const found = await getBackendTraces({
       esClient,
-      indices: await getBackendIndices(),
+      indices,
       traceIds,
       start: Math.min(...times.map(({ start }) => start)),
       end: Math.max(...times.map(({ end }) => end)),
     });
-    return new Map(traceIds.map((traceId) => [traceId, found.get(traceId) ?? NO_BACKEND]));
+    return new Map(
+      traceIds.map((traceId) => {
+        const trace = found.get(traceId);
+        return [
+          traceId,
+          {
+            spanCount: trace?.spanCount ?? 0,
+            openableInApm: trace?.openableInApm ?? false,
+            traceIndices: trace && !trace.openableInApm ? indices : null,
+          },
+        ];
+      })
+    );
   } catch (error) {
     logger.warn(`Could not count the backend spans of ${description}: ${describeError(error)}`);
     return undefined;
