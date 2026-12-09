@@ -103,16 +103,28 @@ export const NotificationAvatar = ({
     );
   }
 
+  // EuiAvatar accepts an image or initials, not both.
+  const imageUrl = senderAvatar?.imageUrl;
+
   return (
     <span css={styles.wrap} data-test-subj="notificationCenterAvatar">
-      <EuiAvatar
-        name={senderLabel}
-        size="m"
-        {...(senderAvatar?.imageUrl && { imageUrl: senderAvatar.imageUrl })}
-        {...(senderAvatar?.initials && { initials: senderAvatar.initials })}
-        {...(senderAvatar?.color && { color: senderAvatar.color })}
-        data-test-subj="notificationCenterSenderAvatar"
-      />
+      {imageUrl ? (
+        <EuiAvatar
+          name={senderLabel}
+          size="m"
+          imageUrl={imageUrl}
+          {...(senderAvatar?.color && { color: senderAvatar.color })}
+          data-test-subj="notificationCenterSenderAvatar"
+        />
+      ) : (
+        <EuiAvatar
+          name={senderLabel}
+          size="m"
+          {...(senderAvatar?.initials && { initials: senderAvatar.initials })}
+          {...(senderAvatar?.color && { color: senderAvatar.color })}
+          data-test-subj="notificationCenterSenderAvatar"
+        />
+      )}
       <NamespaceBadge prettyName={namespaceLabel} icon={namespaceIcon} />
     </span>
   );
