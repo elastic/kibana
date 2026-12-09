@@ -25,10 +25,12 @@ const aiIndex = {
 
 const ALL_FIELDS = ['id', 'type', 'title', 'description', 'tags', 'content', 'updated_at'];
 
-const esClientWith = (fields: string[]): ElasticsearchClient =>
+const esClientWith = (fields: string[], idType = 'keyword'): ElasticsearchClient =>
   ({
     fieldCaps: jest.fn().mockResolvedValue({
-      fields: Object.fromEntries(fields.map((field) => [field, {}])),
+      fields: Object.fromEntries(
+        fields.map((field) => [field, field === 'id' ? { [idType]: {} } : {}])
+      ),
     }),
   }) as unknown as ElasticsearchClient;
 
@@ -255,19 +257,18 @@ describe('exportAiIndex from a data stream', () => {
     expect(query.mock.calls[0][0]).toMatchObject({
       spaceId: 'marketing',
       user_id: 'u-1',
-      query: 'FROM ai-index-ds-flights | WHERE id IS NOT NULL | STATS BY id | SORT id ASC',
+      query: 'FROM ai-index-ds-flights | STATS BY id | SORT id ASC',
+      filter: { exists: { field: 'id' } },
       limit: AI_INDEX_EXPORT_PAGE_SIZE,
       // No lifecycle pipeline, which reads every document it is given.
       aiIndexDests: [],
       allowPartialResults: false,
     });
-    expect(query.mock.calls[0][0].prefilter).toBeUndefined();
     expect(query.mock.calls[1][0]).toMatchObject({
       spaceId: 'marketing',
       user_id: 'u-1',
       query: 'FROM ai-index-ds-flights | KEEP id, title | SORT id ASC',
-      prefilter: 'id <= ?up_to',
-      params: { up_to: 'c' },
+      filter: { range: { id: { lte: 'c' } } },
       limit: AI_INDEX_EXPORT_PAGE_SIZE,
       aiIndexDests: [stream.dest],
       allowPartialResults: false,
@@ -288,12 +289,12 @@ describe('exportAiIndex from a data stream', () => {
     expect(query).toHaveBeenCalledTimes(4);
     const end = `k${String(AI_INDEX_EXPORT_PAGE_SIZE - 1).padStart(4, '0')}`;
     expect(query.mock.calls[2][0]).toMatchObject({
-      query: 'FROM ai-index-ds-flights | WHERE id > ?after | STATS BY id | SORT id ASC',
-      params: { after: end },
+      query: 'FROM ai-index-ds-flights | STATS BY id | SORT id ASC',
+      filter: { range: { id: { gt: end } } },
     });
     expect(query.mock.calls[3][0]).toMatchObject({
-      prefilter: 'id > ?after AND id <= ?up_to',
-      params: { after: end, up_to: 'z' },
+      query: 'FROM ai-index-ds-flights | KEEP id, title | SORT id ASC',
+      filter: { range: { id: { gt: end, lte: 'z' } } },
     });
   });
 
@@ -310,7 +311,7 @@ describe('exportAiIndex from a data stream', () => {
     const { items } = await exportStream();
 
     expect(await collect(items)).toHaveLength(AI_INDEX_EXPORT_PAGE_SIZE + 1);
-    expect(query.mock.calls[2][0]).toMatchObject({ params: { after: 'k0998a' } });
+    expect(query.mock.calls[2][0]).toMatchObject({ filter: { range: { id: { gt: 'k0998a' } } } });
   });
 
   it('finds a nearer page end when a page is too large', async () => {
@@ -329,7 +330,25 @@ describe('exportAiIndex from a data stream', () => {
       AI_INDEX_EXPORT_PAGE_SIZE / 2,
       AI_INDEX_EXPORT_PAGE_SIZE / 2,
     ]);
-    expect(query.mock.calls[3][0]).toMatchObject({ params: { up_to: 'a' } });
+    expect(query.mock.calls[3][0]).toMatchObject({ filter: { range: { id: { lte: 'a' } } } });
+  });
+
+  it('reads a data stream like a plain index when its id is not a keyword', async () => {
+    query.mockResolvedValueOnce(page(['id', 'title'], [['a', 'A']]));
+
+    const { items } = await exportAiIndex({
+      esClient: esClientWith(['id', 'title'], 'text'),
+      spaceId: 'default',
+      aiIndex: stream,
+    });
+
+    expect(await collect(items)).toEqual([{ id: 'a', title: 'A' }]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).toMatchObject({
+      query: 'FROM ai-index-ds-flights | KEEP id, title | SORT id ASC',
+      aiIndexDests: [stream.dest],
+    });
+    expect(query.mock.calls[0][0].filter).toBeUndefined();
   });
 
   it('reads no page from a data stream that holds no ids', async () => {

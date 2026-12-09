@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EsqlNamedValue } from '@elastic/elasticsearch/lib/api/types';
+import type { EsqlNamedValue, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import {
@@ -21,7 +21,7 @@ import { buildAiIndexReadFilter } from '../../common/space_filter';
 import { validateQueryAiIndicesRequest } from '../../common/validation';
 import { applyLimit } from './apply_limit';
 import { AiIndexQueryResponseTooLargeError, InvalidAiIndexQueryError } from './errors';
-import { applyKiLifecycle, applyPrefilter } from './ki_lifecycle';
+import { applyKiLifecycle } from './ki_lifecycle';
 
 export interface QueryAiIndicesParams extends QueryAiIndicesRequest {
   esClient: ElasticsearchClient;
@@ -32,8 +32,12 @@ export interface QueryAiIndicesParams extends QueryAiIndicesRequest {
 
 export interface ExecuteAiIndexQueryParams extends QueryAiIndicesParams {
   allowPartialResults?: boolean;
-  /** A `WHERE` condition that runs before the lifecycle pipeline. See `applyPrefilter`. */
-  prefilter?: string;
+  /**
+   * Narrows the documents the query reads, on top of the space and user filters. Elasticsearch
+   * applies it before the query runs, so the lifecycle pipeline only sees what it lets through. It
+   * has to keep or drop every revision of a Knowledge Indicator together.
+   */
+  filter?: QueryDslQueryContainer;
 }
 
 /**
@@ -49,21 +53,21 @@ export const executeAiIndexQuery = async ({
   user_id: userId,
   aiIndexDests = [],
   allowPartialResults = true,
-  prefilter,
+  filter,
 }: ExecuteAiIndexQueryParams): Promise<QueryAiIndicesResponse> => {
   const namedParams: EsqlNamedValue[] = Object.entries(params ?? {}).map(([name, value]) => ({
     [name]: value,
   }));
-  const withLifecycle = applyKiLifecycle(query, aiIndexDests);
+  const readFilter = buildAiIndexReadFilter({ spaceId, userId });
 
   try {
     const { columns, values } = await esClient.esql.query(
       {
         query: applyLimit(
-          prefilter ? applyPrefilter(withLifecycle, prefilter) : withLifecycle,
+          applyKiLifecycle(query, aiIndexDests),
           limit ?? DEFAULT_AI_INDEX_QUERY_LIMIT
         ),
-        filter: buildAiIndexReadFilter({ spaceId, userId }),
+        filter: filter ? { bool: { filter: [readFilter, filter] } } : readFilter,
         drop_null_columns: true,
         allow_partial_results: allowPartialResults,
         ...(namedParams.length > 0 ? { params: namedParams } : {}),

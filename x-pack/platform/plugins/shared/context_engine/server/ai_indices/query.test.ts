@@ -224,21 +224,23 @@ describe('queryAiIndices', () => {
     ).rejects.toThrow('boom');
   });
 
-  it('executeAiIndexQuery puts a prefilter ahead of the lifecycle pipeline', async () => {
+  it('executeAiIndexQuery adds a filter to the space and user filters, and leaves the query alone', async () => {
+    const filter = { range: { id: { gt: 'a', lte: 'm' } } };
+
     await executeAiIndexQuery({
       esClient,
       spaceId: 'default',
       query: 'FROM ai-index-idx-a | KEEP title',
-      prefilter: 'id > ?after AND id <= ?up_to',
-      params: { after: 'a', up_to: 'm' },
+      filter,
       limit: 5,
-      aiIndexDests: [{ type: 'index', value: 'ai-index-idx-a' }],
     });
 
     expect(lastRequest().query.replace(/\s+/g, ' ')).toBe(
-      'FROM ai-index-idx-a | WHERE id > ?after AND id <= ?up_to | WHERE governance.lifecycle.status IS NULL OR governance.lifecycle.status == "active" | WHERE expires_at IS NULL OR expires_at > NOW() | DROP governance.* | KEEP title | LIMIT 5'
+      'FROM ai-index-idx-a | KEEP title | LIMIT 5'
     );
-    expect(lastRequest().params).toEqual([{ after: 'a' }, { up_to: 'm' }]);
+    expect(lastRequest().filter).toEqual({
+      bool: { filter: [buildAiIndexReadFilter({ spaceId: 'default' }), filter] },
+    });
   });
 
   it('executeAiIndexQuery skips public _query length bounds and forwards allowPartialResults', async () => {

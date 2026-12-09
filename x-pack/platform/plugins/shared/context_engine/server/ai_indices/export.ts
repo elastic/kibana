@@ -7,6 +7,7 @@
 
 import { Readable, pipeline } from 'stream';
 import { createGzip } from 'zlib';
+import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { AI_INDEX_EXPORT_AS_OF_MARGIN_MS, AI_INDEX_EXPORT_PAGE_SIZE } from '../../common/constants';
 import type { AiIndexItem, QueryAiIndicesResponse } from '../../common/http_api/ai_indices';
@@ -83,14 +84,17 @@ const toExportItem = (row: Record<string, unknown>): AiIndexExportItem | undefin
 const exportableFields = async (
   esClient: ElasticsearchClient,
   target: string
-): Promise<ExportField[]> => {
+): Promise<{ fields: ExportField[]; keywordId: boolean }> => {
   const { fields } = await esClient.fieldCaps({
     index: target,
     fields: [...EXPORT_FIELDS],
     ignore_unavailable: true,
     allow_no_indices: true,
   });
-  return EXPORT_FIELDS.filter((field) => fields[field] !== undefined);
+  return {
+    fields: EXPORT_FIELDS.filter((field) => fields[field] !== undefined),
+    keywordId: Object.keys(fields.id ?? {}).join() === 'keyword',
+  };
 };
 
 type Row = Record<string, unknown>;
@@ -114,18 +118,21 @@ const readRows = async (
   { esClient, spaceId, aiIndex, userId }: ExportAiIndexParams,
   fields: ExportField[],
   size: number,
-  filter: { where?: string; prefilter?: string; params?: Record<string, string> }
+  {
+    where,
+    params,
+    filter,
+  }: { where?: string; params?: Record<string, string>; filter?: QueryDslQueryContainer }
 ): Promise<Row[]> => {
-  const where = filter.where === undefined ? '' : ` | WHERE ${filter.where}`;
   // Two documents can share an `id` in a plain index: the newest comes first and is the one kept.
   const sort = fields.includes('updated_at') ? 'id ASC, updated_at DESC NULLS LAST' : 'id ASC';
   return toRows(
     await executeAiIndexQuery({
       esClient,
       spaceId,
-      query: `FROM ${aiIndex.dest.value}${where} | KEEP ${fields.join(', ')} | SORT ${sort}`,
-      params: filter.params,
-      prefilter: filter.prefilter,
+      query: `FROM ${aiIndex.dest.value}${where ?? ''} | KEEP ${fields.join(', ')} | SORT ${sort}`,
+      params,
+      filter,
       limit: size,
       user_id: userId,
       aiIndexDests: [aiIndex.dest],
@@ -146,15 +153,22 @@ const readIndexPage = async (
     params,
     fields,
     size,
-    after === undefined ? {} : { where: 'id > ?after', params: { after } }
+    after === undefined ? {} : { where: ' | WHERE id > ?after', params: { after } }
   );
   return { rows, next: rows.length < size ? undefined : lastId(rows) };
 };
 
+/** The documents whose `id` comes after `after` and, when given, no later than `upTo`. */
+const idRange = (after?: string, upTo?: string): QueryDslQueryContainer =>
+  after === undefined && upTo === undefined
+    ? { exists: { field: 'id' } }
+    : { range: { id: { gt: after, lte: upTo } } };
+
 /**
  * A data stream holds every revision of an item, and the lifecycle pipeline that picks the latest
  * one reads every document it is given. So a page is read in two steps: find the `id` the page ends
- * at, then run the pipeline over the documents up to that `id` and no others.
+ * at, then run the pipeline over the documents up to that `id` and no others. Both steps narrow the
+ * documents with a filter on the request, which Elasticsearch applies before the query runs.
  */
 const readStreamPage = async (
   params: ExportAiIndexParams,
@@ -163,14 +177,12 @@ const readStreamPage = async (
   after?: string
 ): Promise<ExportPage> => {
   const { esClient, spaceId, aiIndex, userId } = params;
-  const cursor = after === undefined ? undefined : { after };
-  const from = after === undefined ? 'id IS NOT NULL' : 'id > ?after';
   const ids = toRows(
     await executeAiIndexQuery({
       esClient,
       spaceId,
-      query: `FROM ${aiIndex.dest.value} | WHERE ${from} | STATS BY id | SORT id ASC`,
-      params: cursor,
+      query: `FROM ${aiIndex.dest.value} | STATS BY id | SORT id ASC`,
+      filter: idRange(after),
       limit: size,
       user_id: userId,
       // Without the lifecycle pipeline: this only finds where the page ends.
@@ -182,10 +194,7 @@ const readStreamPage = async (
   if (upTo === undefined) {
     return { rows: [] };
   }
-  const rows = await readRows(params, fields, size, {
-    prefilter: after === undefined ? 'id <= ?up_to' : 'id > ?after AND id <= ?up_to',
-    params: { ...cursor, up_to: upTo },
-  });
+  const rows = await readRows(params, fields, size, { filter: idRange(after, upTo) });
   // A full page may not be all of the range: an item written since the ids were read takes a row.
   if (rows.length === size) {
     return { rows, next: lastId(rows) };
@@ -199,9 +208,9 @@ const readStreamPage = async (
  */
 async function* readItems(
   params: ExportAiIndexParams,
-  fields: ExportField[]
+  fields: ExportField[],
+  readPage: typeof readIndexPage
 ): AsyncGenerator<AiIndexExportItem> {
-  const readPage = params.aiIndex.dest.type === 'data_stream' ? readStreamPage : readIndexPage;
   let size = AI_INDEX_EXPORT_PAGE_SIZE;
   let after: string | undefined;
   while (true) {
@@ -250,9 +259,13 @@ async function* noItems(): AsyncGenerator<AiIndexExportItem> {}
  */
 export const exportAiIndex = async (params: ExportAiIndexParams): Promise<AiIndexExport> => {
   const asOf = new Date(Date.now() - AI_INDEX_EXPORT_AS_OF_MARGIN_MS).toISOString();
-  const fields = await exportableFields(params.esClient, params.aiIndex.dest.value);
+  const { dest } = params.aiIndex;
+  const { fields, keywordId } = await exportableFields(params.esClient, dest.value);
+  // The range filter orders ids as ES|QL does only for a keyword. Any other data stream is read
+  // like a plain index, with the lifecycle pipeline over all of it for each page.
+  const readPage = dest.type === 'data_stream' && keywordId ? readStreamPage : readIndexPage;
   // Without ids there is nothing to page by: the AI index is empty or holds something else.
-  const items = fields.includes('id') ? readItems(params, fields) : noItems();
+  const items = fields.includes('id') ? readItems(params, fields, readPage) : noItems();
   const first = await items.next();
   return { asOf, items: startingWith(first, items) };
 };
