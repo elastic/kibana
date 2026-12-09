@@ -73,7 +73,7 @@ export const SEARCH_ERROR_REASONS: Record<RuleAiSearchErrorReason, string> = {
     'xpack.securitySolution.detectionEngine.rules.aiSearch.reason.firstSyncRunning',
     {
       defaultMessage:
-        'The first sync or a rebuild of AI search in this space has not finished. Try again later.',
+        'The first sync of AI search in this space has not finished. Try again later.',
     }
   ),
   too_many_filtered_rules: i18n.translate(

@@ -62,8 +62,6 @@ import type {
   DisableRuleAiSearchResponse,
   EnableRuleAiSearchResponse,
   GetRuleAiSearchStatusResponse,
-  RunRuleAiSearchRequestBodyInput,
-  RunRuleAiSearchResponse,
 } from './detection_engine/rule_management/ai_search/ai_search_route.gen';
 import type {
   PerformRulesBulkActionRequestQueryInput,
@@ -3260,24 +3258,6 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .catch(catchAxiosErrorFormatAndThrow);
   }
   /**
-    * Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
-space, and `first_sync_complete` is false until the run ends.
-
-    */
-  async runRuleAiSearch(props: RunRuleAiSearchProps) {
-    this.log.info(`${new Date().toISOString()} Calling API RunRuleAiSearch`);
-    return this.kbnClient
-      .request<RunRuleAiSearchResponse>({
-        path: '/internal/detection_engine/rules/ai_search/_run',
-        headers: {
-          [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        },
-        method: 'POST',
-        body: props.body,
-      })
-      .catch(catchAxiosErrorFormatAndThrow);
-  }
-  /**
    * Run a script on a host.
    */
   async runScriptAction(props: RunScriptActionProps) {
@@ -4378,9 +4358,6 @@ export interface RuleMigrationEnhanceRuleProps {
 export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
-}
-export interface RunRuleAiSearchProps {
-  body: RunRuleAiSearchRequestBodyInput;
 }
 export interface RunScriptActionProps {
   body: RunScriptActionRequestBodyInput;

@@ -57,14 +57,11 @@ import type {
   RuleChangesHistoryResponse,
   RestoreRuleFromHistoryResponse,
   GetRuleAiSearchStatusResponse,
-  RunRuleAiSearchRequestBodyInput,
-  RunRuleAiSearchResponse,
 } from '../../../../common/api/detection_engine/rule_management';
 import {
   BulkActionTypeEnum,
   RULE_AI_SEARCH_DISABLE_URL,
   RULE_AI_SEARCH_ENABLE_URL,
-  RULE_AI_SEARCH_RUN_URL,
   RULE_AI_SEARCH_STATUS_URL,
   RULE_HISTORY_URL,
   RULE_MANAGEMENT_COVERAGE_OVERVIEW_URL,
@@ -466,15 +463,6 @@ export const disableRuleAiSearch = async (): Promise<void> => {
     version: '1',
   });
 };
-
-export const runRuleAiSearch = (
-  body: RunRuleAiSearchRequestBodyInput
-): Promise<RunRuleAiSearchResponse> =>
-  KibanaServices.get().http.fetch<RunRuleAiSearchResponse>(RULE_AI_SEARCH_RUN_URL, {
-    method: 'POST',
-    version: '1',
-    body: JSON.stringify(body),
-  });
 
 export const fetchConnectorTypes = (signal?: AbortSignal): Promise<ActionType[]> =>
   KibanaServices.get().http.fetch(`${BASE_ACTION_API_PATH}/connector_types`, {

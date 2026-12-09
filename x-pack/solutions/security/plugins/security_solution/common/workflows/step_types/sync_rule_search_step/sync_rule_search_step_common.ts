@@ -12,14 +12,7 @@ import { i18n } from '@kbn/i18n';
 
 export const SyncRuleSearchStepId = 'security.syncRuleSearch' as const;
 
-export const syncRuleSearchInputSchema = lazySchema(() =>
-  z.object({
-    rebuild: z
-      .boolean()
-      .optional()
-      .describe('Delete the documents of the space first, so the run embeds every rule again.'),
-  })
-);
+export const syncRuleSearchInputSchema = lazySchema(() => z.object({}));
 
 export const syncRuleSearchOutputSchema = lazySchema(() =>
   z.object({

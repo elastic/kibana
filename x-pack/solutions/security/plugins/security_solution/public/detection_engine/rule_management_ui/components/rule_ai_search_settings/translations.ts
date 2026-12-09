@@ -31,18 +31,3 @@ export const READY = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.ready',
   { defaultMessage: 'Ready' }
 );
-
-export const REBUILD_BUTTON = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.rebuildButton',
-  { defaultMessage: 'Rebuild index' }
-);
-
-export const REBUILD_TOOLTIP = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.rebuildTooltip',
-  { defaultMessage: 'Indexes all rules again. AI search is not available until it ends.' }
-);
-
-export const REBUILD_ERROR = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.rebuildError',
-  { defaultMessage: 'Could not start the rebuild' }
-);

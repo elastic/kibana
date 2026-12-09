@@ -44,8 +44,6 @@ import type {
   DisableRuleAiSearchResponse,
   EnableRuleAiSearchResponse,
   GetRuleAiSearchStatusResponse,
-  RunRuleAiSearchRequestBodyInput,
-  RunRuleAiSearchResponse,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/ai_search/ai_search_route.gen';
 import type {
   ExportRulesRequestQueryInput,
@@ -1023,30 +1021,6 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
     );
   },
   /**
-      * Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
-space, and `first_sync_complete` is false until the run ends.
-
-      */
-  async runRuleAiSearch<TResponseType extends ScoutResponseType = 'json'>(
-    props: RunRuleAiSearchProps,
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, RunRuleAiSearchResponse>>> {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/internal/detection_engine/rules/ai_search/_run`;
-
-    return apiClient.post<ScoutResponseBody<TResponseType, RunRuleAiSearchResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '1',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: props.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
    * Find and/or aggregate detection alerts that match the given query.
    */
   async searchAlerts<TResponseType extends ScoutResponseType = 'json'>(
@@ -1477,9 +1451,6 @@ export interface RuleChangesHistoryProps {
 export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
-}
-export interface RunRuleAiSearchProps {
-  body: RunRuleAiSearchRequestBodyInput;
 }
 export interface SearchAlertsProps {
   body: SearchAlertsRequestBodyInput;

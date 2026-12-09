@@ -17,15 +17,6 @@ triggers:
     with:
       every: "10m"
   - type: manual
-    inputs:
-      additionalProperties: false
-      properties:
-        rebuild:
-          type: boolean
-          description: >
-            Deletes the documents of the space first, so the run embeds every rule again.
 steps:
   - name: sync_rule_search
     type: security.syncRuleSearch
-    with:
-      rebuild: "${{ inputs.rebuild == true }}"

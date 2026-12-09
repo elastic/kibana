@@ -14,7 +14,7 @@
  *   version: 1
  */
 
-import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 
 /**
  * Why AI search cannot run at all, in the order the gate checks it.
@@ -104,33 +104,12 @@ export const GetRuleAiSearchStatusResponse = lazySchema(() =>
       enabled: z.boolean().describe('The workflow of the space is installed, on and able to run.'),
       workflow_id: z.string(),
       /**
-       * The first full sync of the space, or the last Rebuild, ended with no error.
+       * The first full sync of the space ended with no error.
        */
       first_sync_complete: z
         .boolean()
-        .describe('The first full sync of the space, or the last Rebuild, ended with no error.'),
-      last_sync_at: isoDateTime().optional(),
+        .describe('The first full sync of the space ended with no error.'),
     })
     .strict()
 );
 export type GetRuleAiSearchStatusResponse = z.infer<typeof GetRuleAiSearchStatusResponse>;
-
-export const RunRuleAiSearchRequestBody = lazySchema(() =>
-  z
-    .object({
-      rebuild: z.boolean().optional().default(false),
-    })
-    .strict()
-    .nullable()
-);
-export type RunRuleAiSearchRequestBody = z.infer<typeof RunRuleAiSearchRequestBody>;
-export type RunRuleAiSearchRequestBodyInput = z.input<typeof RunRuleAiSearchRequestBody>;
-
-export const RunRuleAiSearchResponse = lazySchema(() =>
-  z
-    .object({
-      execution_id: z.string(),
-    })
-    .strict()
-);
-export type RunRuleAiSearchResponse = z.infer<typeof RunRuleAiSearchResponse>;

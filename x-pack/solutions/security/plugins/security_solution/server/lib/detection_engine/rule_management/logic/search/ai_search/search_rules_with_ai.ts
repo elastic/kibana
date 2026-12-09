@@ -36,7 +36,7 @@ export const searchRulesWithAi = async ({
   fields,
   logger,
 }: SearchRulesWithAiParams): Promise<RuleAlertType[]> => {
-  const { marker } = await readRuleSearchMarker(esClient, spaceId).catch((error) => {
+  const marker = await readRuleSearchMarker(esClient, spaceId).catch((error) => {
     logger.warn(`AI search could not read the marker of space [${spaceId}]: ${error.message}`);
     throw new RuleAiSearchError('index_failed');
   });

@@ -21,5 +21,3 @@ export const RULE_AI_SEARCH_ENABLE_URL =
   `${INTERNAL_DETECTION_ENGINE_URL}/rules/ai_search/_enable` as const;
 export const RULE_AI_SEARCH_DISABLE_URL =
   `${INTERNAL_DETECTION_ENGINE_URL}/rules/ai_search/_disable` as const;
-export const RULE_AI_SEARCH_RUN_URL =
-  `${INTERNAL_DETECTION_ENGINE_URL}/rules/ai_search/_run` as const;

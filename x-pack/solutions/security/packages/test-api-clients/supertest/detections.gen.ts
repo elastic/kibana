@@ -59,7 +59,6 @@ import type {
   RulePreviewRequestQueryInput,
   RulePreviewRequestBodyInput,
 } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_preview/rule_preview.gen';
-import type { RunRuleAiSearchRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/ai_search/ai_search_route.gen';
 import type { SearchAlertsRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/signals/query_signals/query_signals_route.gen';
 import type { SearchAttacksRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/attacks/search/search_route.gen';
 import type { SearchRulesRequestBodyInput } from '@kbn/security-solution-plugin/common/api/detection_engine/rule_management/search_rules/search_rules_route.gen';
@@ -584,19 +583,6 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
       .query(props.query);
   },
   /**
-      * Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
-space, and `first_sync_complete` is false until the run ends.
-
-      */
-  runRuleAiSearch(props: RunRuleAiSearchProps, kibanaSpace: string = 'default') {
-    return supertest
-      .post(getRouteUrlForSpace('/internal/detection_engine/rules/ai_search/_run', kibanaSpace))
-      .set('kbn-xsrf', 'true')
-      .set(ELASTIC_HTTP_VERSION_HEADER, '1')
-      .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana')
-      .send(props.body as object);
-  },
-  /**
    * Find and/or aggregate detection alerts that match the given query.
    */
   searchAlerts(props: SearchAlertsProps, kibanaSpace: string = 'default') {
@@ -872,9 +858,6 @@ export interface RuleChangesHistoryProps {
 export interface RulePreviewProps {
   query: RulePreviewRequestQueryInput;
   body: RulePreviewRequestBodyInput;
-}
-export interface RunRuleAiSearchProps {
-  body: RunRuleAiSearchRequestBodyInput;
 }
 export interface SearchAlertsProps {
   body: SearchAlertsRequestBodyInput;

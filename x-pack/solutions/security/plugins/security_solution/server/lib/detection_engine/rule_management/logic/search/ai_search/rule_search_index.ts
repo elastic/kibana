@@ -14,7 +14,7 @@ import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
  */
 export const RULE_SEARCH_INDEX = '.kibana_security_rule_search';
 
-/** The model of `text.semantic` cannot change in an existing index: a new model needs a Rebuild. */
+/** The model of `text.semantic` cannot change in an existing index. */
 export const RULE_SEARCH_EMBEDDING_MODEL = '.jina-embeddings-v5-text-small';
 /** A new rerank model needs a new minimum best score in `rule_search_query.ts`. */
 export const RULE_SEARCH_RERANK_MODEL = '.jina-reranker-v3.5';
@@ -33,7 +33,6 @@ export interface RuleSearchMarkerDocument {
   type: 'marker';
   space_id: string;
   first_sync_complete: boolean;
-  last_sync_at?: string;
 }
 
 export const ruleSearchDocumentId = (spaceId: string, ruleId: string): string =>
@@ -56,7 +55,6 @@ const MAPPINGS: MappingTypeMapping = {
     },
     text_hash: { type: 'keyword' },
     first_sync_complete: { type: 'boolean' },
-    last_sync_at: { type: 'date' },
   },
 };
 
@@ -77,28 +75,19 @@ export const ensureRuleSearchIndex = async (esClient: ElasticsearchClient): Prom
   }
 };
 
-export type RuleSearchMarkerVersion = { seqNo: number; primaryTerm: number } | null;
-
 export const readRuleSearchMarker = async (
   esClient: ElasticsearchClient,
   spaceId: string
-): Promise<{ marker?: RuleSearchMarkerDocument; version: RuleSearchMarkerVersion }> => {
+): Promise<RuleSearchMarkerDocument | undefined> => {
   try {
-    const {
-      _source: marker,
-      _seq_no: seqNo,
-      _primary_term: primaryTerm,
-    } = await esClient.get<RuleSearchMarkerDocument>({
+    const { _source: marker } = await esClient.get<RuleSearchMarkerDocument>({
       index: RULE_SEARCH_INDEX,
       id: ruleSearchMarkerId(spaceId),
     });
-    return {
-      marker,
-      version: seqNo !== undefined && primaryTerm !== undefined ? { seqNo, primaryTerm } : null,
-    };
+    return marker;
   } catch (error) {
     if (error?.meta?.statusCode === 404) {
-      return { version: null };
+      return undefined;
     }
     throw error;
   }
@@ -106,36 +95,13 @@ export const readRuleSearchMarker = async (
 
 export const writeRuleSearchMarker = async (
   esClient: ElasticsearchClient,
-  marker: RuleSearchMarkerDocument,
-  expected?: RuleSearchMarkerVersion
-): Promise<boolean> => {
-  try {
-    await esClient.index({
-      index: RULE_SEARCH_INDEX,
-      id: ruleSearchMarkerId(marker.space_id),
-      document: marker,
-      refresh: 'wait_for',
-      ...(expected === null ? { op_type: 'create' as const } : {}),
-      ...(expected ? { if_seq_no: expected.seqNo, if_primary_term: expected.primaryTerm } : {}),
-    });
-    return true;
-  } catch (error) {
-    if (expected !== undefined && error?.meta?.statusCode === 409) {
-      return false;
-    }
-    throw error;
-  }
-};
-
-export const deleteRuleSearchSpace = async (
-  esClient: ElasticsearchClient,
-  spaceId: string
+  marker: RuleSearchMarkerDocument
 ): Promise<void> => {
-  await esClient.deleteByQuery({
+  await esClient.index({
     index: RULE_SEARCH_INDEX,
-    query: { term: { space_id: spaceId } },
-    refresh: true,
-    conflicts: 'proceed',
+    id: ruleSearchMarkerId(marker.space_id),
+    document: marker,
+    refresh: 'wait_for',
   });
 };
 

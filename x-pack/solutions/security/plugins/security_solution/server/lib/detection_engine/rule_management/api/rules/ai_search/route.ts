@@ -6,7 +6,6 @@
  */
 
 import type { IKibanaResponse } from '@kbn/core/server';
-import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import {
   RULES_API_READ,
   RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE,
@@ -15,14 +14,11 @@ import type {
   DisableRuleAiSearchResponse,
   EnableRuleAiSearchResponse,
   GetRuleAiSearchStatusResponse,
-  RunRuleAiSearchResponse,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import {
   RULE_AI_SEARCH_DISABLE_URL,
   RULE_AI_SEARCH_ENABLE_URL,
-  RULE_AI_SEARCH_RUN_URL,
   RULE_AI_SEARCH_STATUS_URL,
-  RunRuleAiSearchRequestBody,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { SecuritySolutionPluginRouter } from '../../../../../../types';
 import {
@@ -97,32 +93,6 @@ export const ruleAiSearchRoutes = (
           const ctx = await context.resolve(['securitySolution']);
           await ruleAiSearch.disable({ request, spaceId: ctx.securitySolution.getSpaceId() });
           return response.ok({ body: {} });
-        } catch (err) {
-          return buildRuleAiSearchErrorResponse(response, err);
-        }
-      }
-    );
-
-  router.versioned
-    .post({
-      access: 'internal',
-      path: RULE_AI_SEARCH_RUN_URL,
-      security: { authz: { requiredPrivileges: MANAGE_PRIVILEGES } },
-    })
-    .addVersion(
-      {
-        version: '1',
-        validate: { request: { body: buildRouteValidationWithZod(RunRuleAiSearchRequestBody) } },
-      },
-      async (context, request, response): Promise<IKibanaResponse<RunRuleAiSearchResponse>> => {
-        try {
-          const ctx = await context.resolve(['securitySolution']);
-          const body = await ruleAiSearch.run({
-            request,
-            spaceId: ctx.securitySolution.getSpaceId(),
-            rebuild: request.body?.rebuild ?? false,
-          });
-          return response.ok({ body });
         } catch (err) {
           return buildRuleAiSearchErrorResponse(response, err);
         }

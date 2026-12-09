@@ -7,4 +7,3 @@
 
 export const RULE_AI_SEARCH_MAX_FILTERED_RULES = 10_000;
 export const RULE_AI_SEARCH_TIMEOUT_MS = 5_000;
-export const RULE_AI_SEARCH_STALE_SYNC_MS = 60 * 60 * 1000;

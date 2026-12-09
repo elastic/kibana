@@ -35,10 +35,7 @@ paths:
                     type: string
                   first_sync_complete:
                     type: boolean
-                    description: The first full sync of the space, or the last Rebuild, ended with no error.
-                  last_sync_at:
-                    type: string
-                    format: date-time
+                    description: The first full sync of the space ended with no error.
 
   /internal/detection_engine/rules/ai_search/_enable:
     post:
@@ -101,50 +98,6 @@ paths:
                 properties: {}
         '403':
           description: The user does not have the `manage_security` cluster privilege or a Kibana privilege in all spaces.
-
-  /internal/detection_engine/rules/ai_search/_run:
-    post:
-      x-labels: [ess, serverless]
-      x-internal: true
-      x-codegen-enabled: true
-      operationId: RunRuleAiSearch
-      summary: Start a sync of AI search in the space
-      description: |
-        Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
-        space, and `first_sync_complete` is false until the run ends.
-      tags:
-        - Rules API
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              nullable: true
-              additionalProperties: false
-              properties:
-                rebuild:
-                  type: boolean
-                  default: false
-      responses:
-        '200':
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required:
-                  - execution_id
-                properties:
-                  execution_id:
-                    type: string
-        '400':
-          description: AI search cannot run until a setting changes, or it is off in the space.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RuleAiSearchErrorResponse'
 
 components:
   schemas:

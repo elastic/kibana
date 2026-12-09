@@ -26,7 +26,6 @@ import type {
   EnableRuleAiSearchResponse,
   GetRuleAiSearchStatusResponse,
   RuleAiSearchGate,
-  RunRuleAiSearchResponse,
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import type { RuleAlertType } from '../../../../rule_schema';
@@ -216,7 +215,7 @@ export class RuleAiSearchService {
     if (!gate.open && (gate.reason === 'feature_flag_off' || gate.reason === 'license')) {
       return { gate, enabled: false, workflow_id: workflowId, first_sync_complete: false };
     }
-    const [enabled, { marker }] = await Promise.all([
+    const [enabled, marker] = await Promise.all([
       this.isEnabledInSpace(spaceId),
       readRuleSearchMarker(this.esClient, spaceId),
     ]);
@@ -225,7 +224,6 @@ export class RuleAiSearchService {
       enabled,
       workflow_id: workflowId,
       first_sync_complete: marker?.first_sync_complete === true,
-      ...(marker?.last_sync_at ? { last_sync_at: marker.last_sync_at } : {}),
     };
   }
 
@@ -290,12 +288,10 @@ export class RuleAiSearchService {
     }
 
     await ensureRuleSearchIndex(this.esClient);
-    const { marker } = await readRuleSearchMarker(this.esClient, spaceId);
     await writeRuleSearchMarker(this.esClient, {
       type: 'marker',
       space_id: spaceId,
       first_sync_complete: false,
-      ...(marker?.last_sync_at ? { last_sync_at: marker.last_sync_at } : {}),
     });
     await workflowsManagement.updateWorkflow(workflowId, { enabled: true }, spaceId, request);
 
@@ -303,7 +299,6 @@ export class RuleAiSearchService {
     const executionId = await managed.execute(request, SECURITY_RULE_SEARCH_WORKFLOW_ID, {
       ...this.getWorkflowScope(spaceId),
       triggeredBy: 'manual',
-      inputs: { rebuild: false },
     });
     return { workflow_id: workflowId, execution_id: executionId };
   }
@@ -320,53 +315,14 @@ export class RuleAiSearchService {
     await managed.disable(SECURITY_RULE_SEARCH_WORKFLOW_ID, this.getWorkflowScope(spaceId));
   }
 
-  public async run({
-    request,
-    spaceId,
-    rebuild,
-  }: {
-    request: KibanaRequest;
-    spaceId: string;
-    rebuild: boolean;
-  }): Promise<RunRuleAiSearchResponse> {
-    await this.assertGateOpen(request);
-    if (!(await this.isEnabledInSpace(spaceId))) {
-      throw new RuleAiSearchError('not_enabled');
-    }
-    const marker = rebuild
-      ? (await readRuleSearchMarker(this.esClient, spaceId)).marker
-      : undefined;
-    if (marker) {
-      await writeRuleSearchMarker(this.esClient, { ...marker, first_sync_complete: false });
-    }
-    try {
-      const managed = await this.getManagedClient();
-      const executionId = await managed.execute(request, SECURITY_RULE_SEARCH_WORKFLOW_ID, {
-        ...this.getWorkflowScope(spaceId),
-        triggeredBy: 'manual',
-        inputs: { rebuild },
-      });
-      return { execution_id: executionId };
-    } catch (error) {
-      if (marker) {
-        await writeRuleSearchMarker(this.esClient, marker);
-      }
-      throw error;
-    }
-  }
-
   public async sync({
     request,
     spaceId,
-    rebuild,
     abortSignal,
-    deadline,
   }: {
     request: KibanaRequest;
     spaceId: string;
-    rebuild: boolean;
     abortSignal?: AbortSignal;
-    deadline?: Date;
   }): Promise<SyncRuleSearchResult> {
     await this.assertGateOpen(request);
     const principal = this.deps.core.security.authc.getPrincipal(request);
@@ -380,9 +336,7 @@ export class RuleAiSearchService {
       spaceId,
       rulesClient,
       esClient: this.esClient,
-      rebuild,
       abortSignal,
-      deadline,
       logger: this.setupDeps.logger,
     });
   }

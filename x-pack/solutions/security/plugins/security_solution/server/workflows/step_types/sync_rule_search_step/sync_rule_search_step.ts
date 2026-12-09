@@ -14,14 +14,11 @@ import {
   type RuleAiSearchService,
 } from '../../../lib/detection_engine/rule_management/logic/search/ai_search';
 
-// Must match `settings.timeout` in `rule_search.yaml`.
-const WORKFLOW_TIMEOUT_MS = 30 * 60 * 1000;
-
 export const createSyncRuleSearchStepDefinition = (ruleAiSearch: RuleAiSearchService) =>
   createServerStepDefinition({
     ...syncRuleSearchStepCommonDefinition,
     handler: async (context) => {
-      const { workflow, execution } = context.contextManager.getContext();
+      const { workflow } = context.contextManager.getContext();
       const { spaceId } = workflow;
       if (workflow.id !== getSecurityRuleSearchWorkflowId(spaceId)) {
         throw new ExecutionError({
@@ -35,9 +32,7 @@ export const createSyncRuleSearchStepDefinition = (ruleAiSearch: RuleAiSearchSer
         const result = await ruleAiSearch.sync({
           request: context.contextManager.getFakeRequest(),
           spaceId,
-          rebuild: context.input.rebuild === true,
           abortSignal: context.abortSignal,
-          deadline: new Date(execution.startedAt.getTime() + WORKFLOW_TIMEOUT_MS),
         });
         context.logger.info(
           `AI search sync of space [${spaceId}]: ${result.rulesCompared} rules compared, ${
