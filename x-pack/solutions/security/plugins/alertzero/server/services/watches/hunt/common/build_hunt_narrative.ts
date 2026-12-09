@@ -497,7 +497,9 @@ const describeOutcome = (
   if (tier1Hit) {
     const tier2Note = result.tier2
       ? result.tier2.status === 'behaviors_proposed'
-        ? 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
+        ? unlinkedMatches(result).length > 0
+          ? 'Behavior Hunt derived behaviors from the report text, but nothing ties what they matched to this report.'
+          : 'Behavior Hunt derived behaviors from the report text but none matched live activity.'
         : 'Behavior Hunt derived no executable behaviors from the report text.'
       : result.tier2_skipped_reason
         ? describeTier2Skip(

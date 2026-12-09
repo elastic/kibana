@@ -678,6 +678,10 @@ describe('buildHuntNarrative', () => {
       );
 
       expect(narrative).toContain('### Hunt Watch confirmed a hit');
+      expect(narrative).toContain(
+        'Behavior Hunt derived behaviors from the report text, but nothing ties what they matched to this report.'
+      );
+      expect(narrative).not.toContain('none matched live activity');
       expect(narrative).not.toContain('Coverage: incomplete');
       expect(narrative).toContain('**Matched, but not tied to this report.**');
     });
