@@ -98,7 +98,7 @@ describe('endpointForensicAnalysisSkill', () => {
       ({
         spaceId,
         esClient: { asCurrentUser: { indices: { resolveIndex } } },
-      } as unknown as ToolHandlerContext);
+      }) as unknown as ToolHandlerContext;
     const context = createContext('default');
 
     const getTool = async (): Promise<BuiltinSkillBoundedTool> => {
