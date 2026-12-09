@@ -32,28 +32,25 @@ export const createAlertContextProviderRegistry = (
 
   return {
     register: (provider) => {
-      for (const ruleTypeId of provider.ruleTypeIds) {
-        if (providers.has(ruleTypeId)) {
-          throw new Error(
-            `An alert context provider is already registered for rule type ${ruleTypeId}`
-          );
-        }
+      const duplicate = provider.ruleTypeIds.find((ruleTypeId) => providers.has(ruleTypeId));
+      if (duplicate) {
+        throw new Error(
+          `An alert context provider is already registered for rule type ${duplicate}`
+        );
       }
-      for (const ruleTypeId of provider.ruleTypeIds) providers.set(ruleTypeId, provider);
+      provider.ruleTypeIds.forEach((ruleTypeId) => providers.set(ruleTypeId, provider));
     },
     has: (ruleTypeId) => providers.has(ruleTypeId),
     enrich: async ({ snapshot, alert, spaceId }) => {
-      const provider = providers.get(snapshot.rule_type_id);
+      const { rule_type_id: ruleTypeId } = snapshot;
+      const provider = providers.get(ruleTypeId);
       if (!provider) return snapshot;
       try {
         const context = await provider.provide({ alert, spaceId });
         return context ? { ...snapshot, rule_type_context: truncate(context) } : snapshot;
       } catch (error) {
-        logger.warn(
-          `Alert context provider for rule type ${snapshot.rule_type_id} failed: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
+        const reason = error instanceof Error ? error.message : String(error);
+        logger.warn(`Alert context provider for rule type ${ruleTypeId} failed: ${reason}`);
         return snapshot;
       }
     },
