@@ -190,6 +190,14 @@ const buildEvents = (startMs: number) => {
         'network.connection.type': 'cell',
       }),
       log(androidResource, ANDROID_SESSION, 15 * SECOND_MS, 'app.widget.click'),
+      log(androidResource, ANDROID_SESSION, 5 * SECOND_MS, 'elastic.app.start', {
+        'start.type': 'cold',
+        'elastic.app.start.duration': 800,
+      }),
+      log(androidResource, ANDROID_SESSION, 12 * SECOND_MS, 'elastic.error', {
+        'elastic.error.kind': 'anr',
+        'elastic.error.user_perceived': true,
+      }),
       log(
         androidResource,
         ANDROID_SESSION,
@@ -245,7 +253,7 @@ const getSummary = async (esClient: EsClient, sessionId: string) => {
   const { hits } = await esClient.search({
     index: MOBILE_SESSIONS_INDEX_PATTERN,
     ignore_unavailable: true,
-    query: { term: { 'session.id': sessionId } },
+    query: { term: { 'session.id': sessionId.toLowerCase() } },
   });
   return hits.hits[0]?._source;
 };
@@ -317,7 +325,7 @@ apiTest.describe(
         await esClient.indices.refresh({ index: MOBILE_SESSIONS_INDEX_PATTERN });
 
         expect(await getSummary(esClient, IOS_SESSION)).toStrictEqual({
-          session: { id: IOS_SESSION },
+          session: { id: IOS_SESSION.toLowerCase() },
           service: { name: IOS_APP },
           start_time: at(0),
           // The crash, at the time it happened rather than when it was sent.
@@ -325,6 +333,14 @@ apiTest.describe(
           duration_ms: 40 * SECOND_MS,
           event_count: 6,
           crash_count: 1,
+          exception_count: 0,
+          native_crash_count: 1,
+          anr_count: 0,
+          perceived_anr_count: 0,
+          hang_count: 0,
+          hang_duration_bins: { under_1s: 0, '1s_to_2s': 0, '2s_to_5s': 0, '5s_and_over': 0 },
+          hang_thresholds_ms: [],
+          app_start: { cold: { sum_ms: 0, count: 0 }, warm: { sum_ms: 0, count: 0 } },
           screen_view_count: 2,
           tap_count: 1,
           http_request_count: 2,
@@ -353,8 +369,13 @@ apiTest.describe(
           service: { name: ANDROID_APP },
           start_time: at(0),
           end_time: at(15 * SECOND_MS),
-          event_count: 2,
+          event_count: 4,
           crash_count: 0,
+          native_crash_count: 0,
+          anr_count: 1,
+          perceived_anr_count: 1,
+          hang_count: 0,
+          app_start: { cold: { sum_ms: 800, count: 1 }, warm: { sum_ms: 0, count: 0 } },
           tap_count: 2,
           platform: 'android',
           app: { version: '5.0.1', build_id: null, installation_id: 'dx-mobile-android-install-1' },

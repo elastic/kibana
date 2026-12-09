@@ -87,7 +87,7 @@ export const FREEZE_REPORTS_LOOKBACK_MS = 30 * DAY_MS;
 export const TOP_DEVICE_MODELS = 10;
 
 /** The hang duration bins that end, shortest first, each up to `endMs`. */
-const BOUNDED_HANG_BINS = [
+export const BOUNDED_HANG_BINS = [
   { bin: 'under_1s', endMs: 1_000 },
   { bin: '1s_to_2s', endMs: 2_000 },
   { bin: '2s_to_5s', endMs: 5_000 },

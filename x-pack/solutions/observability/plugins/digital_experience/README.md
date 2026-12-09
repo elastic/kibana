@@ -1122,6 +1122,15 @@ connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBU
 installation id is a random id per install that both SDKs send, so it counts installs, a proxy for
 users that needs no opt-in user id.
 
+Summaries are keyed by the **lowercased** `session.id` (`TO_LOWER` in the query, as EDOT iOS reports
+uppercase ids), and the query filters each id as sent, lowercased and uppercased. Version 2 adds:
+`exception_count` (every record with an `exception.type`, crashes included), `native_crash_count`
+(crashes that are not React Native JavaScript errors, by `isJavascriptCrash()`'s rule), `anr_count`,
+`perceived_anr_count` (ANRs the user could see, or from an SDK that doesn't tell) and `hang_count`
+(by `elastic.error.kind`), `hang_duration_bins` (hangs per `HANG_DURATION_BINS` bin, from
+`elastic.error.duration`), `hang_thresholds_ms` (the distinct `elastic.error.threshold` of its hangs)
+and `app_start.cold` / `app_start.warm` (`sum_ms` and `count` of starts within `MAX_APP_START_MS`).
+
 Mobile events arrive late more often than browser ones: both SDKs buffer them on disk while the
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
 ranks below every other event for the attributes. EDOT iOS gives it the send time as its

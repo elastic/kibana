@@ -33,7 +33,7 @@ export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
 /** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
-export const MOBILE_SESSIONS_VERSION = 1;
+export const MOBILE_SESSIONS_VERSION = 2;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
 export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;

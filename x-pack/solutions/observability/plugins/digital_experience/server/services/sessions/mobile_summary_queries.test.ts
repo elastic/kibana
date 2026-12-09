@@ -61,9 +61,9 @@ describe('mobileSessionSummaryQuery', () => {
   it('rebuilds the sessions from their events since the rebuild start', () => {
     expect(query).toMatch(/^SET unmapped_fields = "NULLIFY";/);
     expect(query).toContain('@timestamp >= ?rebuild_from AND @timestamp < ?changed_to');
-    expect(query).toContain('attributes.session.id IN ("a", "b\\"c")');
+    expect(query).toContain('attributes.session.id IN ("a", "A", "b\\"c", "B\\"C")');
     expect(query).toContain(
-      'BY service = resource.attributes.service.name, session = attributes.session.id'
+      'BY service = resource.attributes.service.name, session = TO_LOWER(attributes.session.id)'
     );
     expect(query).toContain('LIMIT 10000');
     expect(params).toEqual([
@@ -98,6 +98,40 @@ describe('mobileSessionSummaryQuery', () => {
     expect(query).toContain(
       'http_failed_request_count = COUNT_DISTINCT(span_id) WHERE is_http_request'
     );
+  });
+
+  it('filters a session id as sent and lowercased, and groups by the lowercased id', () => {
+    const { query: mixed } = mobileSessionSummaryQuery(REBUILD, ['ABC-1']);
+
+    expect(mixed).toContain('attributes.session.id IN ("ABC-1", "abc-1")');
+    expect(mixed).toContain('session = TO_LOWER(attributes.session.id)');
+  });
+
+  it('counts exceptions, native crashes, freezes, hang durations and app starts', () => {
+    expect(query).toContain('exception_count = COUNT(attributes.exception.type)');
+    expect(query).toContain('native_crash_count = COUNT(*) WHERE is_native_crash');
+    expect(query).toContain(
+      'is_native_crash = is_crash AND NOT COALESCE(attributes.exception.type LIKE "*JavascriptException" OR attributes.elastic.exception.source == "javascript", false)'
+    );
+    expect(query).toContain('error_kind = TO_STRING(attributes.elastic.error.kind)');
+    expect(query).toContain('anr_count = COUNT(*) WHERE is_anr');
+    expect(query).toContain('hang_count = COUNT(*) WHERE is_hang');
+    expect(query).toContain(
+      'is_perceived_anr = is_anr AND COALESCE(TO_BOOLEAN(attributes.elastic.error.user_perceived), true)'
+    );
+    expect(query).toContain(
+      'hang_bin_under_1s = COUNT(*) WHERE is_hang AND hang_duration_ms >= 0 AND hang_duration_ms < 1000'
+    );
+    expect(query).toContain(
+      'hang_bin_1s_to_2s = COUNT(*) WHERE is_hang AND hang_duration_ms >= 1000 AND hang_duration_ms < 2000'
+    );
+    expect(query).toContain(
+      'hang_bin_5s_and_over = COUNT(*) WHERE is_hang AND hang_duration_ms >= 5000'
+    );
+    expect(query).toContain('hang_thresholds_ms = VALUES(hang_threshold_ms) WHERE is_hang');
+    expect(query).toContain('start_cold_sum_ms = SUM(start_cold_ms)');
+    expect(query).toContain('start_warm_count = COUNT(start_warm_ms)');
+    expect(query).toContain('TO_DOUBLE(attributes.elastic.app.start.duration) <= 60000');
   });
 
   it('reads every attribute of the groups, and drops the raw columns', () => {
