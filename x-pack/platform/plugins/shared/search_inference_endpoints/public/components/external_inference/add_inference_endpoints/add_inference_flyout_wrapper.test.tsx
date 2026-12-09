@@ -7,12 +7,12 @@
 
 import InferenceFlyoutWrapper from '@kbn/inference-endpoint-ui-common';
 import { coreMock as mockCore } from '@kbn/core/public/mocks';
-import { useKibana } from '../../hooks/use_kibana';
+import { useKibana } from '../../../hooks/use_kibana';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { AddInferenceFlyoutWrapper } from './add_inference_flyout_wrapper';
 
-jest.mock('../../hooks/use_kibana');
+jest.mock('../../../hooks/use_kibana');
 jest.mock('@kbn/inference-endpoint-ui-common');
 
 const mockUseKibana = useKibana as jest.Mock;

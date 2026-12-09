@@ -10,15 +10,15 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { EuiLoadingSpinner, EuiPageTemplate, EuiSpacer } from '@elastic/eui';
 import { ServiceProviderKeys } from '@kbn/inference-endpoint-ui-common';
 
-import { useQueryInferenceEndpoints } from '../hooks/use_inference_endpoints';
-import { useInferenceCapabilities } from '../hooks/use_inference_capabilities';
-import { isEndpointPreconfigured } from '../utils/preconfigured_endpoint_helper';
-import { TabularPage } from './all_inference_endpoints/tabular_page';
-import { ExternalInferenceHeader } from './external_inference_header';
+import { useQueryInferenceEndpoints } from '../../hooks/use_inference_endpoints';
+import { useInferenceCapabilities } from '../../hooks/use_inference_capabilities';
+import { isEndpointPreconfigured } from '../../utils/preconfigured_endpoint_helper';
+import { TabularPage } from './tabular_page';
+import { ExternalInferenceHeader } from './header';
 import { AddInferenceFlyoutWrapper } from './add_inference_endpoints/add_inference_flyout_wrapper';
-import { ExternalInferenceEmptyPrompt } from './external_inference_empty_prompt';
-import { useUsageTracker } from '../contexts/usage_tracker_context';
-import { EventType } from '../analytics/constants';
+import { ExternalInferenceEmptyPrompt } from './empty_prompt';
+import { useUsageTracker } from '../../contexts/usage_tracker_context';
+import { EventType } from '../../analytics/constants';
 
 export const InferenceEndpoints: React.FC = () => {
   const { data, isLoading, refetch } = useQueryInferenceEndpoints();
