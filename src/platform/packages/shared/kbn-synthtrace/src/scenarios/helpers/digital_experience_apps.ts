@@ -24,6 +24,7 @@ import {
   type EdotBrowserSite,
   type EdotBrowserUser,
   type Fields,
+  type GeoAudience,
   type HealthProfileName,
   type ReplaySize,
   type Serializable,
@@ -84,13 +85,30 @@ export interface DigitalExperienceApp {
   accounts?: readonly string[];
   /** Omits `deployment.environment.name`, for lists that group apps by environment. */
   withoutEnvironment?: boolean;
+  /** Reports no page routes (`url.template`), like an app that sets `pageRoute: false`. */
+  withoutPageRoutes?: boolean;
   /**
    * Where the app runs when the `environments` option is on, with the share of its traffic in
    * each. Without it, all of it happens in the scenario's single environment.
    */
   environments?: readonly DigitalExperienceEnvironment[];
+  /**
+   * Overrides the default `typical` page-view range (`[1, 5]`) for apps whose sessions should
+   * span more pages by default.
+   */
+  typicalPageViews?: readonly [min: number, max: number];
   site: EdotBrowserSite;
   browserWeights?: Partial<Record<BrowserProfileId, number>>;
+  /**
+   * The countries the app's visitors are from, with their weights; the others never visit. Without
+   * it, visitors come from every country of the world, as the web does.
+   */
+  countryWeights?: GeoAudience;
+  /**
+   * The hour of the day, in the visitors' own time, when the app is busiest: 20 for an app that
+   * people use in the evening (the default), 13 for one that is used at work.
+   */
+  localPeakHour?: number;
 }
 
 export interface DigitalExperienceScenarioOpts {
@@ -100,6 +118,11 @@ export interface DigitalExperienceScenarioOpts {
    * instead of 0.4.0.
    */
   withSessionId: boolean;
+  /**
+   * Write the route of the page as `url.template` on logs, which EDOT Browser does by default.
+   * Turn off to match an SDK without page routes, or apps that set `pageRoute: false`.
+   */
+  withPageRoute: boolean;
   /** Write the web vital attribution as a JSON body, which EDOT Browser only does when opted in. */
   includeRawAttribution: boolean;
   /**
@@ -107,6 +130,14 @@ export interface DigitalExperienceScenarioOpts {
    * without error tracking) instead of the scenario's single one.
    */
   environments: boolean;
+  /**
+   * Write `attributes.client.geo.*` (country, continent, region and city) on every record, like the
+   * GeoIP ingest processor does, for the Audience of the Overview and the location of the sessions.
+   * Visitors of faster and slower countries get faster and slower loads and interactions, so a map
+   * of LCP or INP shows differences. A few visitors have no location. Turn off for data without
+   * geo, like an ingest pipeline without GeoIP.
+   */
+  geo: boolean;
   /**
    * Add what is far from the usual to the apps: URLs of thousands of characters, stack traces of
    * dozens of frames and one that is over 8,191 characters, errors with no type or no stack, more
@@ -129,8 +160,9 @@ export interface DigitalExperienceScenarioOpts {
   replaySize: ReplaySize;
   /**
    * How long sessions run: `typical` (1 to 5 page views, seconds to a few minutes), `long` (15 to
-   * 40 page views, mostly 15 to 40 minutes) or `marathon` (60 to 120 page views, mostly 30 minutes
-   * to 2 hours). A session ends at the time it is generated for, so a range shorter than the
+   * 40 page views, mostly 15 to 40 minutes) `marathon` (60 to 120 page views, mostly 30 minutes
+   * to 2 hours) or `day` (500 to 700 page views over 8 to 24 hours, with more events than the
+   * session page shows). A session ends at the time it is generated for, so a range shorter than the
    * session cuts off its start, and replay leaves out the page loads that started before the range.
    * A session's replay is built in memory before it is written: with `marathon` its bodies weigh
    * about 2 MB (`light`), 15 MB (`typical`) or 90 MB (`heavy`) at the median, and up to 175 MB.
@@ -164,12 +196,21 @@ export interface DigitalExperienceScenarioOpts {
    * default. Like users, they need sessions: with `withSessionId` off, there are none.
    */
   frustration: boolean;
+  /**
+   * Let the tab of an expired session send background requests with no session ID before the user
+   * returns, which EDOT Browser does and no session can claim. Turn off for data where every
+   * request belongs to a session, e.g. to compare the session summaries with the raw events. Like
+   * users, they need sessions: with `withSessionId` off, there are none.
+   */
+  idleRequests: boolean;
 }
 
 const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   withSessionId: true,
+  withPageRoute: true,
   includeRawAttribution: false,
   environments: false,
+  geo: true,
   edgeCases: false,
   replayRate: 0,
   errorReplayRate: 0,
@@ -179,6 +220,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   scale: 1,
   signedInRate: undefined,
   frustration: true,
+  idleRequests: true,
 };
 
 export const PRODUCTION_ENVIRONMENT = 'production';
@@ -186,10 +228,20 @@ const STAGING_ENVIRONMENT = 'staging';
 const PREVIEW_ENVIRONMENT = 'preview';
 
 const STOREFRONT_ORIGIN = 'https://www.example-store.com';
+/** What the storefront tells EDOT Browser about its product pages, like a router's route does. */
+const PRODUCT_ROUTE = '/products/{slug}';
+const RELATED_PRODUCT_SLUGS = [
+  'waterproof-trail-jacket',
+  'road-running-shoes',
+  'merino-running-socks',
+  'hydration-vest',
+] as const;
+const ORDER_IDS = ['10482', '10477', '10463', '10451'] as const;
 const CHECKOUT_ORIGIN = 'https://checkout.example-store.com';
 const MEDIA_ORIGIN = 'https://www.example-news.com';
 const SUPPORT_ORIGIN = 'https://support.example-saas.com';
 const DOCS_ORIGIN = 'https://docs.example-saas.com';
+const ELASTIC_ORIGIN = 'https://www.elastic.example';
 
 // The organizations that use the SaaS apps
 const SAAS_ACCOUNTS = ['acme', 'globex', 'initech', 'umbrella', 'hooli', 'stark-industries'];
@@ -224,6 +276,124 @@ const PRIVATE_BROWSING_STORAGE_ERROR: EdotBrowserRatedException = {
   rate: 0.15,
   persistent: true,
   stacks: [[{ functionName: 'persistCart' }, { functionName: 'async addToCart' }]],
+};
+
+// Where each app's visitors are from, with weights. Apps that don't set them (storefront-web and
+// docs-web) get every country of the world, weighted like the web: the US, India, Brazil and
+// Western Europe lead, with a long tail all over the other continents.
+/** Ships to about 30 countries, most of the orders from its own region. */
+const CHECKOUT_AUDIENCE: GeoAudience = {
+  US: 40,
+  CA: 7,
+  GB: 12,
+  IE: 1.5,
+  DE: 10,
+  FR: 7,
+  NL: 3,
+  BE: 1.5,
+  ES: 3,
+  PT: 1,
+  IT: 4,
+  SE: 2,
+  NO: 1,
+  DK: 1.2,
+  FI: 1,
+  AT: 1.5,
+  CH: 2,
+  PL: 2,
+  AU: 5,
+  NZ: 1,
+  JP: 3,
+  SG: 1.5,
+  HK: 1,
+  MX: 2,
+  BR: 2,
+  AE: 1.5,
+  IL: 1,
+  ZA: 0.7,
+};
+/** A news site read all over the world, with a big readership in India and Brazil. */
+const MEDIA_AUDIENCE: GeoAudience = {
+  US: 18,
+  IN: 18,
+  BR: 9,
+  GB: 6,
+  ID: 5,
+  PH: 3.5,
+  MX: 4,
+  NG: 4,
+  PK: 3,
+  BD: 2.5,
+  EG: 2.5,
+  TR: 2,
+  DE: 3,
+  FR: 2,
+  JP: 2.5,
+  ZA: 2,
+  KE: 1.5,
+  VN: 2,
+  TH: 1.5,
+  AR: 1.5,
+  CO: 1.5,
+  AU: 1.5,
+  CA: 1.5,
+  ES: 1.5,
+  IT: 1.5,
+  RU: 1.5,
+  PL: 1,
+  UA: 1,
+  SA: 1.5,
+  MA: 1,
+  GH: 1,
+  DZ: 0.7,
+  ET: 0.8,
+  TZ: 0.6,
+  PE: 1,
+  CL: 0.8,
+  LK: 0.6,
+  NP: 0.5,
+  KR: 1,
+  MY: 1,
+  SG: 0.5,
+  AE: 0.7,
+  NZ: 0.3,
+  UZ: 0.4,
+  KZ: 0.5,
+};
+/** B2B customers of a SaaS company: no readership in the countries it doesn't sell to. */
+const SUPPORT_AUDIENCE: GeoAudience = {
+  US: 32,
+  CA: 5,
+  GB: 9,
+  DE: 9,
+  FR: 5,
+  NL: 3.5,
+  IE: 2,
+  CH: 2,
+  SE: 2,
+  DK: 1.2,
+  NO: 1,
+  FI: 1,
+  ES: 2,
+  IT: 2.5,
+  PL: 1.5,
+  CZ: 0.6,
+  RO: 0.6,
+  IN: 11,
+  SG: 3,
+  JP: 3.5,
+  KR: 1.5,
+  HK: 1,
+  TW: 1,
+  AU: 4,
+  NZ: 1,
+  AE: 1.5,
+  SA: 1,
+  IL: 2,
+  TR: 1,
+  BR: 3,
+  MX: 1.5,
+  ZA: 1,
 };
 
 export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
@@ -420,6 +590,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
         },
         {
           path: '/products/trail-running-shoes',
+          route: PRODUCT_ROUTE,
           weight: 22,
           resources: [
             { path: '/assets/img/products/trail-1.webp', initiatorType: 'img', sizeBytes: 120_000 },
@@ -471,6 +642,13 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             { tagName: 'A', cssSelector: 'nav.breadcrumbs > a:nth-child(2)', weight: 2 },
           ],
         },
+        // More products behind the same route: the storefront tells it, so they are one page
+        ...RELATED_PRODUCT_SLUGS.map((slug) => ({
+          path: `/products/${slug}`,
+          route: PRODUCT_ROUTE,
+          weight: 3,
+          requests: [{ method: 'GET', url: `${STOREFRONT_ORIGIN}/api/products/${slug}` }],
+        })),
         {
           // Search is slow on a cold index, and shoppers hammer the button while they wait
           path: '/search?q=trail+shoes',
@@ -546,6 +724,12 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
             },
           ],
         },
+        // Numeric IDs, which the SDK turns into `/account/orders/{id}` without being told
+        ...ORDER_IDS.map((id) => ({
+          path: `/account/orders/${id}`,
+          weight: 1,
+          requests: [{ method: 'GET', url: `${STOREFRONT_ORIGIN}/api/orders/ord-${id}` }],
+        })),
       ],
     },
   },
@@ -586,6 +770,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 4,
     // Guest checkout aside, buyers sign in
     signedInRate: 0.8,
+    // Ships to about 30 countries, mostly its own region
+    countryWeights: CHECKOUT_AUDIENCE,
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 70, exceptions: PRODUCTION_EXCEPTIONS },
       {
@@ -804,6 +990,9 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 4,
     // Subscribers only
     signedInRate: 0.2,
+    // A news site read all over the world, with a big readership in India and Brazil
+    countryWeights: MEDIA_AUDIENCE,
+    localPeakHour: 19,
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 85, exceptions: PRODUCTION_EXCEPTIONS },
       {
@@ -925,6 +1114,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
         },
         {
           path: '/articles/2026/10/city-council-approves-new-bike-lanes',
+          route: '/articles/{year}/{month}/{slug}',
           resources: [
             {
               path: '/images/articles/bike-lanes.jpg',
@@ -970,6 +1160,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
         },
         {
           path: '/video/weekly-roundup',
+          route: '/video/{slug}',
           resources: [
             {
               path: '/images/video/roundup-poster.jpg',
@@ -1014,10 +1205,15 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
   {
     serviceName: 'support-center-web',
     versions: [{ version: '0.9.3', weight: 1 }],
+    // Turns page routes off, so its pages are their URLs
+    withoutPageRoutes: true,
     health: 'critical',
     sessionsPerMinute: 2,
     // A B2B help desk, used by the customers' agents
     signedInRate: 0.75,
+    // B2B customers of a SaaS company: no readership in the countries it doesn't sell to
+    countryWeights: SUPPORT_AUDIENCE,
+    localPeakHour: 13,
     accounts: SAAS_ACCOUNTS,
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 60, exceptions: PRODUCTION_EXCEPTIONS },
@@ -1160,6 +1356,8 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 1,
     // Public docs, read signed in by a few of the SaaS customers
     signedInRate: 0.1,
+    // Read at work, by developers all over the world
+    localPeakHour: 13,
     accounts: SAAS_ACCOUNTS,
     withoutEnvironment: true,
     // Some deployments of the docs report no environment, which is how it shows without any
@@ -1242,15 +1440,159 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
       ],
     },
   },
+  {
+    serviceName: 'elastic-co-web',
+    versions: [{ version: '2026.12.0', weight: 1 }],
+    health: 'healthy',
+    sessionsPerMinute: 2,
+    // Public marketing site with some returning Elastic Cloud users
+    signedInRate: 0.15,
+    typicalPageViews: [5, 10],
+    localPeakHour: 13,
+    accounts: SAAS_ACCOUNTS,
+    environments: [
+      { name: PRODUCTION_ENVIRONMENT, weight: 85 },
+      {
+        name: STAGING_ENVIRONMENT,
+        weight: 15,
+        exceptions: [stagingExperiment('pricing-calculator-v2')],
+      },
+    ],
+    browserWeights: {
+      chromeMacos: 40,
+      edgeWindows: 20,
+      firefoxLinux: 15,
+      safariIos: 15,
+      chromeAndroid: 10,
+    },
+    site: {
+      origin: ELASTIC_ORIGIN,
+      resources: [
+        {
+          path: '/_next/static/chunks/main-a4f1c9.js',
+          initiatorType: 'script',
+          sizeBytes: 105_000,
+        },
+        {
+          path: '/_next/static/css/elastic-global.css',
+          initiatorType: 'link',
+          sizeBytes: 42_000,
+          renderBlocking: true,
+        },
+        {
+          path: '/_next/static/chunks/framework-8b21e4.js',
+          initiatorType: 'script',
+          sizeBytes: 138_000,
+        },
+        {
+          path: '/_next/static/chunks/pages/_app-7d3e92.js',
+          initiatorType: 'script',
+          sizeBytes: 74_000,
+        },
+        {
+          path: '/_next/static/chunks/nav-search-5c11a0.js',
+          initiatorType: 'script',
+          sizeBytes: 36_000,
+          probability: 0.5,
+        },
+        {
+          path: '/_next/static/media/inter-var.woff2',
+          initiatorType: 'css',
+          sizeBytes: 48_000,
+        },
+        {
+          path: '/_next/static/media/geist-mono.woff2',
+          initiatorType: 'css',
+          sizeBytes: 39_000,
+        },
+        { path: ANALYTICS_SCRIPT, initiatorType: 'script', sizeBytes: 38_000, probability: 0.85 },
+      ],
+      pages: [
+        {
+          path: '/',
+          weight: 3,
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="cloud"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'header nav a[href="/pricing"]', weight: 2 },
+            { tagName: 'BUTTON', cssSelector: 'header button.search-trigger', weight: 1 },
+          ],
+        },
+        {
+          path: '/observability',
+          weight: 3,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/observability/capabilities` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'main a[href*="tour"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/pricing',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/pricing/tiers` }],
+          clickTargets: [
+            {
+              tagName: 'BUTTON',
+              cssSelector: 'main button[data-tier="serverless"]',
+              weight: 3,
+              request: { method: 'GET', url: `${ELASTIC_ORIGIN}/api/pricing/serverless` },
+            },
+            { tagName: 'A', cssSelector: 'header a[href*="contact"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/security',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/security/capabilities` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'main a[href*="demo"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/elasticsearch',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/elasticsearch/features` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'main a[href*="webinar"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/cloud',
+          weight: 2,
+          requests: [{ method: 'GET', url: `${ELASTIC_ORIGIN}/api/cloud/regions` }],
+          clickTargets: [
+            { tagName: 'A', cssSelector: 'main a[href*="trial"]', weight: 3 },
+            { tagName: 'A', cssSelector: 'header a[href*="serverless"]', weight: 2 },
+          ],
+        },
+        {
+          path: '/search?q=observability',
+          weight: 1,
+          requests: [
+            {
+              method: 'GET',
+              url: `${ELASTIC_ORIGIN}/api/search?q=observability`,
+              latencyFactor: 1.5,
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];
 
 type BooleanOptKey =
   | 'withSessionId'
+  | 'withPageRoute'
   | 'includeRawAttribution'
   | 'environments'
+  | 'geo'
   | 'edgeCases'
   | 'ongoingSessions'
-  | 'frustration';
+  | 'frustration'
+  | 'idleRequests';
 
 /** Parses a boolean scenario option given as a boolean or a `true`/`false` string. */
 export const parseBooleanOption = (key: string, value: unknown, defaultValue: boolean): boolean => {
@@ -1313,6 +1655,14 @@ const SESSION_LENGTHS = {
     maxPageViews: 120,
     dwell: { median: 40_000, sigma: 0.8 },
     maxDuration: 5 * HOUR_MS,
+  },
+  // A tab left open all day: more events than the session page shows (1,000 journey events, 2,000
+  // requests), over most of the 24 hours a session can last.
+  day: {
+    minPageViews: 500,
+    maxPageViews: 700,
+    dwell: { median: 60_000, sigma: 1 },
+    maxDuration: 30 * HOUR_MS,
   },
 } as const;
 
@@ -1379,8 +1729,10 @@ export const parseDigitalExperienceScenarioOpts = (
 
   return {
     withSessionId: parseBooleanOpt(opts, 'withSessionId'),
+    withPageRoute: parseBooleanOpt(opts, 'withPageRoute'),
     includeRawAttribution: parseBooleanOpt(opts, 'includeRawAttribution'),
     environments: parseBooleanOpt(opts, 'environments'),
+    geo: parseBooleanOpt(opts, 'geo'),
     edgeCases: parseBooleanOpt(opts, 'edgeCases'),
     replayRate: parseRate('replayRate', opts?.replayRate, DEFAULT_SCENARIO_OPTS.replayRate),
     errorReplayRate: parseRate(
@@ -1398,6 +1750,7 @@ export const parseDigitalExperienceScenarioOpts = (
         ? undefined
         : parseRate('signedInRate', opts.signedInRate, 0),
     frustration: parseBooleanOpt(opts, 'frustration'),
+    idleRequests: parseBooleanOpt(opts, 'idleRequests'),
   };
 };
 
@@ -1580,6 +1933,9 @@ const PACKED_SESSION_RATE = 0.15;
 // Shares of the recorded sessions that get each replay edge case, with `edgeCases`
 const MISSING_CHUNK_SESSION_RATE = 0.15;
 const LATE_REPLAY_SESSION_RATE = 0.15;
+// Share of visitors whose address has no location: private networks, some VPNs and proxies
+const UNLOCATED_VISITOR_RATE = 0.03;
+
 // An app has this many users per session a minute: at about 6 sessions a day each, users come back
 const USERS_PER_SESSION_PER_MINUTE = 240;
 const MIN_USERS = 10;
@@ -1639,20 +1995,6 @@ const getReplayTrigger = (
   return replayRate < 1 && (value - replayRate) / (1 - replayRate) < errorReplayRate
     ? 'error'
     : undefined;
-};
-
-const pickByWeight = <T extends { weight: number }>(
-  random: () => number,
-  items: readonly T[]
-): T => {
-  let threshold = random() * items.reduce((sum, { weight }) => sum + weight, 0);
-  for (const item of items) {
-    threshold -= item.weight;
-    if (threshold < 0) {
-      return item;
-    }
-  }
-  return items[items.length - 1];
 };
 
 const DAY_MS = 24 * HOUR_MS;
@@ -1770,8 +2112,10 @@ export const generateEdotBrowserSessions = (
     environment,
     from,
     withSessionId,
+    withPageRoute,
     includeRawAttribution,
     environments: withEnvironments,
+    geo: withGeo,
     edgeCases: withEdgeCases,
     replayRate,
     errorReplayRate,
@@ -1782,6 +2126,7 @@ export const generateEdotBrowserSessions = (
     seed,
     signedInRate,
     frustration,
+    idleRequests,
   } = opts;
   const { minPageViews, maxPageViews, dwell, maxDuration } = SESSION_LENGTHS[sessionLength];
   // Every option changes the sessions, so ongoing sessions are kept apart for each set of them
@@ -1794,12 +2139,20 @@ export const generateEdotBrowserSessions = (
       incident,
       sessionsPerMinute,
       withoutEnvironment,
+      withoutPageRoutes,
       environments: appEnvironments,
       site: appSite,
       browserWeights,
+      countryWeights,
+      localPeakHour,
       signedInRate: appSignedInRate,
+      typicalPageViews,
       accounts,
     }) => {
+      const [appMinPageViews, appMaxPageViews] =
+        sessionLength === 'typical' && typicalPageViews
+          ? typicalPageViews
+          : [minPageViews, maxPageViews];
       const userCount = Math.max(
         MIN_USERS,
         Math.round(sessionsPerMinute * scale * USERS_PER_SESSION_PER_MINUTE)
@@ -1810,6 +2163,21 @@ export const generateEdotBrowserSessions = (
           : [{ name: withoutEnvironment ? undefined : environment, weight: 1 }];
       const totalWeight = deployments.reduce((sum, { weight }) => sum + weight, 0);
       const healthProfile = edotBrowser.healthProfiles[health];
+      if (countryWeights) {
+        edotBrowser.assertGeoAudience(countryWeights);
+      }
+      // The app keeps its health profile for its audience as a whole: countries only spread around it
+      const speedMeans = edotBrowser.audienceSpeedMeans(countryWeights);
+      // Like the outages below, those of the whole run and the sessions that may reach into it
+      const regionalSlowdowns = withGeo
+        ? edotBrowser.regionalSlowdownsBetween(
+            seed,
+            serviceName,
+            countryWeights,
+            range.from.getTime() - OUTAGE_MARGIN_SESSIONS * maxDuration,
+            range.to.getTime() + OUTAGE_MARGIN_SESSIONS * maxDuration
+          )
+        : [];
       // Each request fails by its own time, so a session that runs into an outage only fails
       // during it, wherever the session is placed. The outages cover every session of the run,
       // earlier visits included.
@@ -1856,6 +2224,7 @@ export const generateEdotBrowserSessions = (
         const reporting = {
           reportExceptions: !withoutExceptions,
           reportResourceTimings: !withoutResourceTimings,
+          reportPageRoutes: withPageRoute && !withoutPageRoutes,
         };
         const perMinute =
           ((sessionsPerMinute * scale * weight) / totalWeight) * PEAK_TRAFFIC_FACTOR;
@@ -1872,13 +2241,55 @@ export const generateEdotBrowserSessions = (
         ): EdotBrowserEvent[] => {
           // The version comes from the session's number, so that a session in progress keeps it,
           // and so does a run that only simulates it to find its length
-          const { app, site } = pickByWeight(
+          const { app, site } = edotBrowser.pickWeighted(
             createSeededRandom(`${seed}:${sessionKey}:${index}:version`),
-            releases
+            releases,
+            (release) => release.weight
           );
           const random = createSeededRandom(`${seed}:${sessionKey}:${index}`);
-          const pageViews = minPageViews + Math.floor(random() * (maxPageViews - minPageViews + 1));
-          const pickedProfile = edotBrowser.pickBrowserProfile(random, browserWeights);
+          const pageViews =
+            appMinPageViews + Math.floor(random() * (appMaxPageViews - appMinPageViews + 1));
+          // The visitor's country, drawn apart from the session so that it doesn't change its other
+          // draws: it decides the language and the devices, how fast the app is, and when the
+          // visitor is online. A few have no location, like an address that GeoIP doesn't know.
+          const sessionTime = sessionTimeOf(index, perMinute);
+          const geoRandom = withGeo
+            ? createSeededRandom(`${seed}:${sessionKey}:${index}:geo`)
+            : undefined;
+          const visitor =
+            geoRandom && geoRandom() >= UNLOCATED_VISITOR_RATE
+              ? edotBrowser.pickGeoProfile(geoRandom, {
+                  audience: countryWeights,
+                  time: sessionTime,
+                  peakHour: localPeakHour,
+                })
+              : undefined;
+          const { geo } = visitor ?? {};
+          // Slower in a country by its connections and devices, and for a while when its network has
+          // a bad hour, whenever a page loads or a request is sent in it
+          const sessionHealth = visitor
+            ? edotBrowser.withGeoPerformance(healthProfile, {
+                networkFactor: visitor.profile.networkFactor / speedMeans.networkFactor,
+                deviceFactor: visitor.profile.deviceFactor / speedMeans.deviceFactor,
+              })
+            : healthProfile;
+          const networkSlowdowns = regionalSlowdowns
+            .filter(({ countryIsoCode }) => countryIsoCode === visitor?.profile.countryIsoCode)
+            .map((slowdown) => ({
+              start: slowdown.start,
+              end: slowdown.end,
+              networkFactor: edotBrowser.regionalSlowdown.networkFactor,
+            }));
+          // The browser the country uses, in its language, drawing as many numbers as without it
+          const pickedProfile = visitor
+            ? edotBrowser.withBrowserLanguage(
+                edotBrowser.pickBrowserProfile(
+                  random,
+                  edotBrowser.geoBrowserWeights(visitor.profile, browserWeights)
+                ),
+                visitor.language
+              )
+            : edotBrowser.pickBrowserProfile(random, browserWeights);
           // Drawn apart from the session, so that the option doesn't change the rest of its draws
           const profile =
             edgeCases?.unidentifiedBrowserRate !== undefined &&
@@ -1920,7 +2331,12 @@ export const generateEdotBrowserSessions = (
 
           // A user who signs in during the session is anonymous until then, in every visit before
           const client = (options: EdotBrowserClientOptions = {}) =>
-            app.client(profile, { includeRawAttribution, ...(signIn ? {} : { user }), ...options });
+            app.client(profile, {
+              includeRawAttribution,
+              ...(signIn ? {} : { user }),
+              ...(geo ? { geo } : {}),
+              ...options,
+            });
           // The visits of every session, in the tab each happened in: what replay records. A session
           // that expired has its own ID, so it records, or not, on its own.
           const visitsBySession = new Map<string, EdotBrowserReplayVisit[]>();
@@ -1934,7 +2350,8 @@ export const generateEdotBrowserSessions = (
             const visitClient = client(options);
             const { events, documents } = edotBrowser.sessionWithDocuments({
               site,
-              health: healthProfile,
+              health: sessionHealth,
+              networkSlowdowns,
               random,
               client: visitClient,
               pageViews: views,
@@ -2032,17 +2449,20 @@ export const generateEdotBrowserSessions = (
             const requestInterval = Math.floor(
               (expiredFor - SESSION_IDLE_TIMEOUT_MS) / IDLE_REQUEST_COUNT
             );
-            const idleRequests = edotBrowser.idleTab({
-              client: client({ tabId }),
-              site,
-              health: healthProfile,
-              random,
-              start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
-              requestCount: IDLE_REQUEST_COUNT,
-              intervalMs: requestInterval,
-              ...reporting,
-            });
-            return withReplay(keep([...expiredVisit, ...idleRequests, ...visit]));
+            const idleTabRequests = idleRequests
+              ? edotBrowser.idleTab({
+                  client: client({ tabId }),
+                  site,
+                  health: sessionHealth,
+                  networkSlowdowns,
+                  random,
+                  start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
+                  requestCount: IDLE_REQUEST_COUNT,
+                  intervalMs: requestInterval,
+                  ...reporting,
+                })
+              : [];
+            return withReplay(keep([...expiredVisit, ...idleTabRequests, ...visit]));
           }
 
           return withReplay(

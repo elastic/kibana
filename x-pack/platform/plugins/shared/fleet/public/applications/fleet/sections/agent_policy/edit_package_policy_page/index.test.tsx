@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, waitFor } from '@testing-library/react';
 
 import type { TestRenderer } from '../../../../../mock';
 import { createFleetTestRendererMock } from '../../../../../mock';
@@ -33,8 +33,9 @@ import { ExperimentalFeaturesService } from '../../../services';
 import { allowedExperimentalValues } from '../../../../../../common/experimental_features';
 
 import { UpgradePackagePolicyPage } from '../upgrade_package_policy_page';
+import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
 
-import { EditPackagePolicyPage } from '.';
+import { EditPackagePolicyForm, EditPackagePolicyPage } from '.';
 
 type MockFn = jest.MockedFunction<any>;
 
@@ -163,6 +164,7 @@ jest.mock('../../../hooks', () => {
         toasts: {
           addError: jest.fn(),
           addSuccess: jest.fn(),
+          addWarning: jest.fn(),
         },
       },
       docLinks: {
@@ -235,6 +237,19 @@ jest.mock('../create_package_policy_page/single_page_layout/components', () => {
     }),
   };
 });
+
+jest.mock(
+  '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate',
+  () => {
+    const actual = jest.requireActual(
+      '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate'
+    );
+    return {
+      ...actual,
+      useIdentityFederationSaveGate: jest.fn(actual.useIdentityFederationSaveGate),
+    };
+  }
+);
 
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
@@ -570,6 +585,201 @@ describe('edit package policy page', () => {
       );
 
       expect(useStartServices().application.navigateToUrl).not.toHaveBeenCalled();
+    });
+  });
+
+  // The package from the default mock, with one var group the policy has no saved selection for.
+  const mockPackageWithVarGroups = () => {
+    const getPackageInfo = (sendGetPackageInfoByKey as MockFn).getMockImplementation()!;
+    (sendGetPackageInfoByKey as MockFn).mockImplementationOnce(async (...args: unknown[]) => {
+      const response = await getPackageInfo(...args);
+      return {
+        ...response,
+        data: {
+          item: {
+            ...response.data.item,
+            var_groups: [
+              {
+                name: 'auth_method',
+                title: 'Auth method',
+                selector_title: 'Select auth method',
+                options: [
+                  { name: 'api_key', title: 'API key', vars: ['api_key'] },
+                  { name: 'oauth', title: 'OAuth', vars: ['client_id'] },
+                ],
+              },
+            ],
+          },
+        },
+      };
+    });
+  };
+
+  it('writes the var_group selection inferred from a legacy policy through the built-in define step', async () => {
+    mockPackageWithVarGroups();
+    // A policy that predates var_groups: the OAuth option's var is populated, nothing is saved.
+    const legacyPolicy = {
+      ...mockPackagePolicy,
+      vars: { client_id: { type: 'text', value: 'my-client' } },
+    };
+    (useGetOnePackagePolicyQuery as MockFn).mockReturnValue({ data: { item: legacyPolicy } });
+    (sendGetOnePackagePolicy as MockFn).mockResolvedValue({ data: { item: legacyPolicy } });
+
+    render();
+
+    // Read from the policy the configure step receives, not from the separately derived prop. The
+    // first option (`api_key`) is what the create-flow default and the selector's fallback would
+    // write, so `oauth` can only come from inferring on the edit page.
+    await waitFor(() => {
+      expect(lastStepConfigureProps?.packagePolicy.var_group_selections).toEqual({
+        auth_method: 'oauth',
+      });
+    });
+  });
+
+  it('does not write var_group selections while a replace-define-step extension owns the define step', async () => {
+    mockPackageWithVarGroups();
+    let policySeenByExtension: any;
+    const RecordingExtension = (props: any) => {
+      policySeenByExtension = props.newPolicy;
+      return <div data-test-subj="replacedDefineStep" />;
+    };
+    (useUIExtension as MockFn).mockImplementation((_packageName: string, view: string) =>
+      view === 'package-policy-replace-define-step'
+        ? { view, Component: React.lazy(async () => ({ default: RecordingExtension })) }
+        : undefined
+    );
+
+    render();
+
+    await renderResult.findByTestId('replacedDefineStep');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    expect(policySeenByExtension.var_group_selections).toBeUndefined();
+  });
+
+  describe('AWS Identity Federation save gate', () => {
+    const mockSaveGate = jest.mocked(useIdentityFederationSaveGate);
+    const { useIdentityFederationSaveGate: actualSaveGate } = jest.requireActual(
+      '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate'
+    );
+    const gateResult = (overrides: Partial<ReturnType<typeof useIdentityFederationSaveGate>>) => ({
+      identityFederationProvider: undefined,
+      identityFederation: undefined,
+      onIdentityFederationReadyChange: jest.fn(),
+      onIacTemplateRecorded: jest.fn(),
+      isIdentityFederationSaveBlocked: false,
+      persistRecordedIacTemplateAfterSave: jest.fn().mockResolvedValue(undefined),
+      hasRecordedIacTemplate: false,
+      hasNoEnabledInputs: false,
+      onCallbackWaitingChange: jest.fn(),
+      isInputToggleLocked: false,
+      newIdentityLaunch: undefined,
+      onNewIdentityLaunchChange: jest.fn(),
+      newIdentityDraft: undefined,
+      onNewIdentityDraftChange: jest.fn(),
+      ...overrides,
+    });
+
+    afterEach(() => {
+      mockSaveGate.mockImplementation(actualSaveGate);
+    });
+
+    const editAnInput = async () => {
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+      fireEvent.click(renderResult.getByRole('switch'));
+    };
+
+    it('hosts the save gate as the edit page', async () => {
+      render();
+
+      await waitFor(() => {
+        expect(mockSaveGate).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isEditPage: true })
+        );
+      });
+    });
+
+    // The upgrade page renders this form with forceUpgrade, so upgrades follow the edit rules.
+    it('hosts the save gate as the edit page on an upgrade', async () => {
+      renderResult = testRenderer.render(
+        <EditPackagePolicyForm packagePolicyId="nginx-1" policyId="agent-policy-1" forceUpgrade />,
+        { legacyRoot: true }
+      );
+
+      await waitFor(() => {
+        expect(mockSaveGate).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isEditPage: true })
+        );
+      });
+    });
+
+    it('keeps Save disabled while the identity is not ready', async () => {
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ identityFederationProvider: 'aws', isIdentityFederationSaveBlocked: true })
+      );
+
+      render();
+      await editAnInput();
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeDisabled();
+    });
+
+    it('lets the user save a launched stack update with no other change', async () => {
+      mockSaveGate.mockImplementation(() => gateResult({ hasRecordedIacTemplate: true }));
+
+      render();
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeEnabled();
+    });
+
+    it('keeps Save disabled with no change and no launched update', async () => {
+      render();
+      await waitFor(() => {
+        expect(renderResult.getByText('Collect logs from Nginx instances')).toBeInTheDocument();
+      });
+
+      expect(renderResult.getByText('Save integration').closest('button')).toBeDisabled();
+    });
+
+    it('writes the recorded stack-update template after the policy saves', async () => {
+      const persist = jest.fn().mockResolvedValue(undefined);
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ persistRecordedIacTemplateAfterSave: persist })
+      );
+
+      render();
+      await editAnInput();
+      fireEvent.click(renderResult.getByText('Save integration').closest('button')!);
+
+      await waitFor(() => expect(persist).toHaveBeenCalledTimes(1));
+      expect(jest.mocked(sendUpdatePackagePolicy).mock.invocationCallOrder[0]).toBeLessThan(
+        persist.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('writes nothing when the save fails', async () => {
+      (sendUpdatePackagePolicy as MockFn).mockResolvedValue({ error: { statusCode: 500 } });
+      const persist = jest.fn().mockResolvedValue(undefined);
+      mockSaveGate.mockImplementation(() =>
+        gateResult({ persistRecordedIacTemplateAfterSave: persist })
+      );
+
+      render();
+      await editAnInput();
+      fireEvent.click(renderResult.getByText('Save integration').closest('button')!);
+
+      await waitFor(() => {
+        expect(useStartServices().notifications.toasts.addError).toHaveBeenCalled();
+      });
+      expect(persist).not.toHaveBeenCalled();
     });
   });
 

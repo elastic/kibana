@@ -137,8 +137,55 @@ describe('resumeWorkflowExecutionTool', () => {
       spaceId: 'default',
       workflowApi: wm.management,
       request: mockContext.request,
+      canReadManagedExecution: expect.any(Function),
     });
   });
+
+  it.each([
+    [false, { execution_id: 'exec-1', status: 'unknown' }],
+    [true, { execution_id: 'exec-1', status: ExecutionStatus.RUNNING, workflow_id: 'managed' }],
+  ])(
+    'acknowledges the resume of a managed execution and shows its state only with managed:readExecution (allowed=%s)',
+    async (canReadManaged, expectedExecution) => {
+      const wm = createWorkflowsManagement();
+      const atSpace = jest.fn(async (_spaceId, { kibana }: { kibana: string[] }) => ({
+        hasAllRequested:
+          canReadManaged || !kibana.includes('api:workflowsManagement:managed:readExecution'),
+      }));
+      const security = {
+        authz: {
+          actions: { api: { get: (action: string) => `api:${action}` } },
+          checkPrivilegesWithRequest: jest.fn().mockReturnValue({ atSpace }),
+        },
+      } as unknown as SecurityPluginStart;
+      // Acts like a managed execution: the state is returned only when the managed check passes.
+      getExecutionState.mockImplementation(
+        async ({ canReadManagedExecution }: { canReadManagedExecution: () => Promise<boolean> }) =>
+          (await canReadManagedExecution())
+            ? { execution_id: 'exec-1', status: ExecutionStatus.RUNNING, workflow_id: 'managed' }
+            : null
+      );
+      const tool = resumeWorkflowExecutionTool({
+        workflowsManagement: wm as unknown as WorkflowsServerPluginSetup,
+        getSecurity: () => security,
+      });
+
+      const result = await tool.handler(
+        { executionId: 'exec-1', input: {} },
+        mockContext as Parameters<typeof tool.handler>[1]
+      );
+
+      expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({
+        results: [
+          expect.objectContaining({
+            type: 'other',
+            data: { resumed: true, execution: expectedExecution },
+          }),
+        ],
+      });
+    }
+  );
 
   it('should return resumed state on success', async () => {
     const wm = createWorkflowsManagement();

@@ -11,6 +11,7 @@ import {
   CONNECTOR_CONFIG_KEY_MAX_LENGTH,
   CONNECTOR_ID_MAX_LENGTH,
   CONNECTOR_NAME_MAX_LENGTH,
+  CONNECTOR_SPEC_VERSION_MAX_LENGTH,
 } from '../../../../..';
 
 export const updateConnectorParamsSchema = schema.object({
@@ -42,6 +43,18 @@ const updateConnectorBodyFields = {
   ),
 };
 
+const specVersionUpdateField = {
+  spec_version: schema.maybe(
+    schema.string({
+      maxLength: CONNECTOR_SPEC_VERSION_MAX_LENGTH,
+      meta: {
+        description:
+          'The connector schema version to move to, as a major (for example, "1") or exact major.minor (for example, "1.3"). When omitted, versioned connectors keep their major and move to its latest accepted minor.',
+      },
+    })
+  ),
+};
+
 const isInboundEventsEnabledUpdateField = {
   is_inbound_events_enabled: schema.maybe(
     schema.boolean({
@@ -53,15 +66,32 @@ const isInboundEventsEnabledUpdateField = {
   ),
 };
 
+const isOutboundActionsEnabledUpdateField = {
+  is_outbound_actions_enabled: schema.maybe(
+    schema.boolean({
+      meta: {
+        availability: { since: '9.7.0' },
+        description:
+          'Turn running outbound actions on or off. Omit to keep the current setting. When false, credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on.',
+      },
+    })
+  ),
+};
+
 /** Update-connector body schema; omit `is_inbound_events_enabled` unless inbound events are enabled. */
-export const getUpdateConnectorBodySchema = (includeInboundEventsField: boolean) =>
+export const getUpdateConnectorBodySchema = (
+  includeInboundEventsField: boolean,
+  includeSpecVersionField: boolean
+) =>
   schema.object(
     {
       ...updateConnectorBodyFields,
+      ...(includeSpecVersionField ? specVersionUpdateField : {}),
       ...(includeInboundEventsField ? isInboundEventsEnabledUpdateField : {}),
+      ...(includeInboundEventsField ? isOutboundActionsEnabledUpdateField : {}),
     },
     { meta: { id: 'update_connector' } }
   );
 
 /** Flag-on schema so TypeOf includes the optional field. */
-export const updateConnectorBodySchema = getUpdateConnectorBodySchema(true);
+export const updateConnectorBodySchema = getUpdateConnectorBodySchema(true, true);

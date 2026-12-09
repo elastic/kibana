@@ -9,6 +9,16 @@
 import { getFileDataIndexName, getFileMetadataIndexName } from '@kbn/fleet-plugin/common';
 import { EndpointSortableField } from './types';
 
+export const ENDPOINT_POLICY_PRESET = {
+  EDR_COMPLETE: 'EDRComplete',
+  NGAV: 'NGAV',
+  EDR_ESSENTIAL: 'EDREssential',
+  DATA_COLLECTION: 'DataCollection',
+} as const;
+
+export type EndpointPolicyPreset =
+  (typeof ENDPOINT_POLICY_PRESET)[keyof typeof ENDPOINT_POLICY_PRESET];
+
 /** for index patterns `.logs-endpoint.actions-* and .logs-endpoint.action.responses-*`*/
 export const ENDPOINT_ACTIONS_DS = '.logs-endpoint.actions';
 export const ENDPOINT_ACTIONS_INDEX = `${ENDPOINT_ACTIONS_DS}-default`;
@@ -102,6 +112,7 @@ export const RUN_SCRIPT_ROUTE = `${BASE_ENDPOINT_ACTION_ROUTE}/run_script`;
 export const MEMORY_DUMP_ROUTE = `${BASE_ENDPOINT_ACTION_ROUTE}/memory_dump`;
 export const CANCEL_ROUTE = `${BASE_ENDPOINT_ACTION_ROUTE}/cancel`;
 export const CUSTOM_SCRIPTS_ROUTE = `${BASE_INTERNAL_ENDPOINT_ACTION_ROUTE}/custom_scripts`;
+export const EXPORT_PROVIDERS_ROUTE = `${BASE_INTERNAL_ENDPOINT_ACTION_ROUTE}/export_providers`;
 
 /** Endpoint Actions Routes */
 export const ACTION_STATUS_ROUTE = `${BASE_ENDPOINT_ROUTE}/action_status`;

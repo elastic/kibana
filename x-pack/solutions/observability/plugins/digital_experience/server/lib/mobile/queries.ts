@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import type { ComposerQuery } from '@elastic/esql';
-import { mobileColumn, resultColumn } from '../../../common/mobile/fields';
+import { esql, type ComposerQuery } from '@elastic/esql';
+import type { ESQLAstExpression } from '@elastic/esql/types';
+import { mobileColumn, resultColumn, sessionsStat } from '../../../common/mobile/fields';
+import { withRelease } from '../../../common/mobile/releases';
+import { OS_NAME_ROWS } from '../../../common/top_rows';
 import { MAX_ENVIRONMENTS } from '../constants';
 
 /** The most used combinations of the environment fields to read; `toEnvironments` caps the names. */
@@ -18,26 +21,15 @@ export const withEnvironmentCounts = (query: ComposerQuery): ComposerQuery =>
       BY ${mobileColumn('environment')}, ${mobileColumn('environmentName')}`
     .pipe`SORT ${resultColumn('docs')} DESC`.pipe`LIMIT ${MAX_ENVIRONMENT_ROWS}`;
 
-/** The OS names to list, at most: Android, iOS and iPadOS today. */
-const MAX_OS_ROWS = 100;
-
 /** The sessions per OS name and platform, most first. */
 export const withOsCounts = (query: ComposerQuery): ComposerQuery =>
-  query.pipe`STATS ${resultColumn('sessions')} = COUNT_DISTINCT(${mobileColumn('sessionId')})
+  query.pipe`STATS ${sessionsStat()}
       BY ${resultColumn('osName')} = ${mobileColumn('osName')}, ${resultColumn('platform')}`
-    .pipe`SORT ${resultColumn('sessions')} DESC`.pipe`LIMIT ${MAX_OS_ROWS}`;
-
-/** Documents with a release: an empty `service.version` names none. */
-const withRelease = (query: ComposerQuery): ComposerQuery =>
-  query.pipe`WHERE ${mobileColumn('serviceVersion')} IS NOT NULL AND ${mobileColumn(
-    'serviceVersion'
-  )} != ""`;
+    .pipe`SORT ${resultColumn('sessions')} DESC`.pipe`LIMIT ${OS_NAME_ROWS}`;
 
 /** The sessions per release, most first (then the higher release), up to `limit`. */
 export const withReleaseCounts = (query: ComposerQuery, limit: number): ComposerQuery =>
-  withRelease(query).pipe`STATS ${resultColumn('sessions')} = COUNT_DISTINCT(${mobileColumn(
-    'sessionId'
-  )})
+  withRelease(query).pipe`STATS ${sessionsStat()}
       BY ${resultColumn('release')} = ${mobileColumn('serviceVersion')}`.pipe`SORT ${resultColumn(
     'sessions'
   )} DESC, ${resultColumn('release')} DESC`.pipe`LIMIT ${limit}`;
@@ -52,10 +44,14 @@ export const RELEASE_VERSION_PATTERN = '(0|[1-9][0-9]*)([.](0|[1-9][0-9]*))*';
  * Each application's newest release on any platform, compared as versions so `2.10.0` is after
  * `2.9.0`, one row per application, so no cut on releases can leave one without. Without a
  * numeric release, the one that first showed up last, the highest as text among those that showed
- * up at the same time, so the same data always gives the same release.
+ * up at the same time, so the same data always gives the same release. A document shows up at
+ * `seenAt`, its `@timestamp` unless a query dates it otherwise.
  */
-export const withLatestReleases = (query: ComposerQuery): ComposerQuery =>
-  withRelease(query).pipe`STATS ${resultColumn('firstSeen')} = MIN(@timestamp)
+export const withLatestReleases = (
+  query: ComposerQuery,
+  seenAt: ESQLAstExpression = esql.exp`@timestamp`
+): ComposerQuery =>
+  withRelease(query).pipe`STATS ${resultColumn('firstSeen')} = MIN(${seenAt})
       BY ${mobileColumn('serviceName')}, ${mobileColumn('serviceVersion')}`
     .pipe`INLINE STATS ${resultColumn('lastFirstSeen')} = MAX(${resultColumn('firstSeen')})
       BY ${mobileColumn('serviceName')}`.pipe`EVAL ${resultColumn('numericRelease')} = CASE(

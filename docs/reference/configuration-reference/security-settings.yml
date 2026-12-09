@@ -8,7 +8,10 @@ collection: Security settings in Kibana
 id: security-settings-kb
 page_description: |
   You do not need to configure any additional settings to use the {{security-features}} in {{kib}}. They are enabled by default.
-important: "In high-availability deployments, make sure you use the same security settings for all instances of {{kib}}. Also consider storing sensitive security settings, such as encryption and decryption keys, securely in the Kibana keystore, instead of keeping them in clear text in the `kibana.yml` file."
+
+  :::{important}
+  In high-availability deployments, make sure you use the same security settings for all instances of {{kib}}. Also consider storing sensitive security settings, such as encryption and decryption keys, securely in the Kibana keystore, instead of keeping them in clear text in the `kibana.yml` file.
+  :::
 
 groups:
   - group: Authentication security settings

@@ -99,6 +99,13 @@ const getSectionPresentation = (id: InvestigationSectionId): SectionPresentation
           defaultMessage: 'Not rated',
         }),
       };
+    case 'closed':
+      return {
+        ...anchors,
+        title: i18n.translate('xpack.nightshift.investigations.closedSectionTitle', {
+          defaultMessage: 'Closed',
+        }),
+      };
     case 'critical':
     case 'high':
     case 'medium':
@@ -288,7 +295,7 @@ const RetryCallout = ({
   const actionProps = {
     primary: {
       children: RETRY_BUTTON_LABEL,
-      // Six sections each render a "Retry", so the accessible name has to say which one.
+      // Each section can render a "Retry", so the accessible name has to say which one.
       'aria-label': i18n.translate('xpack.nightshift.investigations.sectionRetryAriaLabel', {
         defaultMessage: 'Retry loading {sectionTitle} investigations',
         values: { sectionTitle: title },
@@ -400,7 +407,7 @@ const SectionRows = ({
           isLoading={isLoadingMore}
           onClick={onShowMore}
           data-test-subj={`nightshiftInvestigationSectionShowMore-${presentation.id}`}
-          // Six sections each render a "Show more", so the accessible name has to say which one.
+          // Each section can render a "Show more", so the accessible name has to say which one.
           aria-label={i18n.translate('xpack.nightshift.investigations.sectionShowMoreAriaLabel', {
             defaultMessage: 'Show {count} more {sectionTitle} investigations',
             values: {
@@ -443,6 +450,9 @@ export const InvestigationSection = ({
     hasError: error != null,
   });
 
+  // Closed starts collapsed, but a failed request must still be visible and retryable.
+  const showCollapsedError = id === 'closed' && !isOpen && error != null;
+
   const renderBody = (visibleView: VisibleSectionView): React.ReactNode => {
     switch (visibleView) {
       case 'loading':
@@ -452,7 +462,7 @@ export const InvestigationSection = ({
           </SectionBlock>
         );
       case 'unloadable':
-        return (
+        return showCollapsedError ? null : (
           <SectionBlock>
             <RetryCallout presentation={presentation} isUnloadable onRetry={onRetry} />
           </SectionBlock>
@@ -460,7 +470,7 @@ export const InvestigationSection = ({
       case 'rows':
         return (
           <>
-            {error != null && (
+            {error != null && !showCollapsedError && (
               <SectionBlock>
                 <RetryCallout presentation={presentation} isUnloadable={false} onRetry={onRetry} />
               </SectionBlock>
@@ -538,7 +548,7 @@ export const InvestigationSection = ({
             <SectionHeading
               presentation={presentation}
               total={total}
-              showCount={view !== 'loading'}
+              showCount={view !== 'loading' && !(id === 'closed' && view === 'unloadable')}
               isOpen={isOpen}
             />
           }
@@ -565,6 +575,15 @@ export const InvestigationSection = ({
         >
           {renderBody(view)}
         </EuiAccordion>
+        {showCollapsedError && (
+          <SectionBlock>
+            <RetryCallout
+              presentation={presentation}
+              isUnloadable={view === 'unloadable'}
+              onRetry={onRetry}
+            />
+          </SectionBlock>
+        )}
       </SectionCard>
     </EuiFlexGroup>
   );

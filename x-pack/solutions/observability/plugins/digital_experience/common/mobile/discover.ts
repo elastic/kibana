@@ -6,7 +6,10 @@
  */
 
 import { esql } from '@elastic/esql';
+import { crashEventsInDiscoverRange, type CrashGroupKind } from './crash_groups';
 import { mobilePanelQuery, withEnvironment, type MobilePanelFilters } from './filters';
+import { resultColumn } from './fields';
+import { mobileSessionDocuments } from './session_events';
 
 /**
  * Discover fills `?_tstart` and `?_tend` with its time range. Its own time filter includes the
@@ -25,5 +28,35 @@ export const mobilePanelDiscoverEsql = (
 ): string =>
   withEnvironment(mobilePanelQuery(filters), environment).pipe`WHERE ${inDiscoverTimeRange()}`
     .pipe`SORT @timestamp DESC`
+    .inlineParams()
+    .print('pipe-multiline');
+
+/**
+ * The ES|QL that Discover opens for the Crashes tab: the crashes, or freezes, it lists, by when
+ * they happened and the release that crashed, newest first, with the values written into the text,
+ * over the tab's own time range.
+ */
+export const mobileCrashesDiscoverEsql = (
+  filters: MobilePanelFilters,
+  { environment, kind }: { environment?: string; kind?: CrashGroupKind }
+): string =>
+  withEnvironment(crashEventsInDiscoverRange(filters, kind), environment).pipe`SORT ${resultColumn(
+    'crashTime'
+  )} DESC`
+    .inlineParams()
+    .print('pipe-multiline');
+
+/**
+ * The ES|QL that Discover opens for a crash's session: its events, oldest first, matched as the
+ * crash's "Before the crash" matches them, with the values written into the text.
+ */
+export const mobileSessionDiscoverEsql = ({
+  serviceName,
+  sessionId,
+}: {
+  serviceName: string;
+  sessionId: string;
+}): string =>
+  mobileSessionDocuments({ serviceName, sessionId }).pipe`SORT @timestamp ASC`
     .inlineParams()
     .print('pipe-multiline');
