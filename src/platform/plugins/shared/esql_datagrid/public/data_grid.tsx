@@ -56,6 +56,10 @@ interface ESQLDataGridProps {
   showColumnTokens?: boolean;
   showColumnTokenTooltips?: boolean;
   additionalToolbarControls?: ReactNode;
+  isPaginationEnabled?: boolean;
+  isColumnActionsEnabled?: boolean;
+  showDefaultToolbarControls?: boolean;
+  fitColumnsToHeaders?: boolean;
   showOpenInDiscoverLink?: boolean;
   initialState?: ESQLDataGridState;
   onStateChange?: (state: ESQLDataGridState) => void;
@@ -65,6 +69,13 @@ const sortOrder: SortOrder[] = [];
 const DEFAULT_INITIAL_ROW_HEIGHT = 5;
 const DEFAULT_ROWS_PER_PAGE = 10;
 const ROWS_PER_PAGE_OPTIONS = [10, 25];
+// Rough header sizing: average bold character width, plus cell padding and the column token.
+const HEADER_CHAR_WIDTH = 8;
+const HEADER_EXTRA_WIDTH = 56;
+const MIN_COLUMN_WIDTH = 100;
+
+const getHeaderFitWidth = (columnName: string): number =>
+  Math.max(MIN_COLUMN_WIDTH, columnName.length * HEADER_CHAR_WIDTH + HEADER_EXTRA_WIDTH);
 
 const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
   const [expandedDoc, setExpandedDoc] = useState<DataTableRecord | undefined>(undefined);
@@ -107,14 +118,20 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
     []
   );
 
-  const settings = useMemo(
-    () => ({
+  const { fitColumnsToHeaders } = props;
+  const settings = useMemo(() => {
+    const fitWidths = fitColumnsToHeaders
+      ? Object.fromEntries(activeColumns.map((name) => [name, getHeaderFitWidth(name)]))
+      : {};
+    return {
       columns: Object.fromEntries(
-        Object.entries(columnWidths).map(([columnId, width]) => [columnId, { width }])
+        Object.entries({ ...fitWidths, ...columnWidths }).map(([columnId, width]) => [
+          columnId,
+          { width },
+        ])
       ),
-    }),
-    [columnWidths]
-  );
+    };
+  }, [activeColumns, columnWidths, fitColumnsToHeaders]);
 
   const { onStateChange } = props;
   const latestStateRef = useRef<ESQLDataGridState>(props.initialState ?? {});
@@ -227,6 +244,7 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
     props.uiActions,
   ]);
 
+  const showDefaultToolbarControls = props.showDefaultToolbarControls ?? true;
   const showOpenInDiscoverLink = props.showOpenInDiscoverLink ?? true;
   const discoverLocator = useMemo(() => {
     if (!showOpenInDiscoverLink) {
@@ -316,7 +334,7 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
       rows={rows}
       dataSource={dataSource}
       services={services}
-      enableInTableSearch
+      enableInTableSearch={showDefaultToolbarControls}
       isSortEnabled={false}
       loadingState={DataLoadingState.loaded}
       dataView={props.dataView}
@@ -344,6 +362,11 @@ const DataGrid: React.FC<ESQLDataGridProps> = (props) => {
       controlColumnIds={props.controlColumnIds}
       showColumnTokens={props.showColumnTokens}
       showColumnTokenTooltips={props.showColumnTokenTooltips}
+      isPaginationEnabled={props.isPaginationEnabled}
+      isColumnActionsEnabled={props.isColumnActionsEnabled}
+      isColumnSelectorEnabled={showDefaultToolbarControls}
+      showDisplaySelector={showDefaultToolbarControls}
+      showKeyboardShortcuts={showDefaultToolbarControls}
       externalAdditionalRightControls={props.additionalToolbarControls}
       renderCustomToolbar={discoverLocator ? renderToolbar : undefined}
     />

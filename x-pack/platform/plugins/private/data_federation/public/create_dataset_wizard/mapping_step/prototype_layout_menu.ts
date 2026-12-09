@@ -10,6 +10,7 @@ import type { AppHeaderMenu } from '@kbn/app-header';
 import type { PreviewMode } from './mapping_editor';
 
 export type StepLayout = 'current' | 'new' | 'new-persistent';
+export type PreviewView = 'table' | 'transposed';
 
 interface PrototypeOption<T extends string> {
   id: T;
@@ -27,6 +28,11 @@ const PREVIEW_MODE_OPTIONS: ReadonlyArray<PrototypeOption<PreviewMode>> = [
   { id: 'stacked', label: 'Stacked' },
   { id: 'flyout', label: 'Flyout' },
   { id: 'integrated', label: 'Integrated' },
+];
+
+const PREVIEW_VIEW_OPTIONS: ReadonlyArray<PrototypeOption<PreviewView>> = [
+  { id: 'table', label: 'View 1: Documents as rows' },
+  { id: 'transposed', label: 'View 2: Documents as columns' },
 ];
 
 interface PrototypeLayoutMenuParams {
@@ -68,6 +74,33 @@ export const getPrototypeLayoutMenu = ({
         iconType: id === previewMode ? 'check' : 'empty',
         isSelected: id === previewMode,
         run: () => onPreviewModeChange(id),
+      })),
+    },
+  ],
+});
+
+interface PrototypePreviewViewMenuParams {
+  previewView: PreviewView;
+  onPreviewViewChange: (view: PreviewView) => void;
+}
+
+/** Prototype-only app header menu for trying out the Preview step views. */
+export const getPrototypePreviewViewMenu = ({
+  previewView,
+  onPreviewViewChange,
+}: PrototypePreviewViewMenuParams): AppHeaderMenu => ({
+  items: [
+    {
+      id: 'dataFederationPreviewView',
+      label: 'Preview view',
+      iconType: 'table',
+      testId: 'dataFederationPreviewViewToggle',
+      items: PREVIEW_VIEW_OPTIONS.map(({ id, label }) => ({
+        id: `dataFederationPreviewView-${id}`,
+        label,
+        iconType: id === previewView ? 'check' : 'empty',
+        isSelected: id === previewView,
+        run: () => onPreviewViewChange(id),
       })),
     },
   ],

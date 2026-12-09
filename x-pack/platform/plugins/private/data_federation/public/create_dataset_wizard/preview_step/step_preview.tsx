@@ -20,6 +20,7 @@ import {
 
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { DATASET_PREVIEW_QUERY, DatasetPreview, type DatasetPreviewProps } from './dataset_preview';
+import type { PreviewView } from '../mapping_step/prototype_layout_menu';
 import { useDatasetPreview } from './use_dataset_preview';
 
 export interface StepPreviewProps
@@ -30,6 +31,8 @@ export interface StepPreviewProps
   /** Whether the table is widened beyond the wizard's content width to the full page width. */
   isExpanded: boolean;
   onToggleExpanded: () => void;
+  /** Prototype-only switch between documents as rows (table) and documents as columns. */
+  view?: PreviewView;
 }
 
 // Breaks the table out of the centered wizard column to the page container width (`cqw`), leaving
@@ -46,6 +49,7 @@ export function StepPreview({
   onPreviewRequest,
   isExpanded,
   onToggleExpanded,
+  view = 'table',
 }: StepPreviewProps) {
   const preview = useDatasetPreview(DATASET_PREVIEW_QUERY, isPreviewRequested);
   const { isLoading, refresh } = preview;
@@ -85,6 +89,7 @@ export function StepPreview({
         <div css={isExpanded ? expandedTableStyles : undefined}>
           <DatasetPreview
             preview={preview}
+            view={view}
             gridState={gridState}
             onGridStateChange={onGridStateChange}
             toolbarControls={

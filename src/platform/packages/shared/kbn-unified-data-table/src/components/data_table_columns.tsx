@@ -141,6 +141,7 @@ function buildEuiGridColumn({
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
   isInteractive,
+  isColumnActionsEnabled = true,
 }: {
   numberOfColumns: number;
   columnName: string;
@@ -173,7 +174,9 @@ function buildEuiGridColumn({
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
   isInteractive: boolean;
+  isColumnActionsEnabled?: boolean;
 }) {
+  const hasColumnActions = isInteractive && isColumnActionsEnabled;
   const dataViewField = getDataViewFieldFromDataSource({
     dataView,
     dataSource,
@@ -278,7 +281,7 @@ function buildEuiGridColumn({
         />
       ) : undefined,
     displayAsText: columnDisplayName,
-    actions: !isInteractive
+    actions: !hasColumnActions
       ? false
       : {
           showHide:
@@ -417,6 +420,7 @@ export function getEuiGridColumns({
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
   isInteractive = true,
+  isColumnActionsEnabled = true,
 }: {
   columns: string[];
   columnsCellActions?: EuiDataGridColumnCellAction[][];
@@ -450,6 +454,7 @@ export function getEuiGridColumns({
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
   isInteractive?: boolean;
+  isColumnActionsEnabled?: boolean;
 }) {
   const getColWidth = (column: string) => settings?.columns?.[column]?.width ?? 0;
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
@@ -488,6 +493,7 @@ export function getEuiGridColumns({
       hideFilteringOnComputedColumns,
       documentsDisplayMode,
       isInteractive,
+      isColumnActionsEnabled,
     })
   );
 }

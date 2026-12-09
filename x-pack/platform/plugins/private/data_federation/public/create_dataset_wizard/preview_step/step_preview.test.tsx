@@ -126,16 +126,27 @@ describe('StepPreview', () => {
     expect(await screen.findByTestId('mockEsqlDataGrid')).toHaveTextContent('1 rows');
 
     expect(esql).toHaveBeenCalledWith(
-      { query: 'FROM kibana_sample_data_ecommerce', columnMetadata: true },
+      { query: DATASET_PREVIEW_QUERY, columnMetadata: true },
       { abortSignal: expect.any(AbortSignal) }
     );
     expect(getESQLAdHocDataviewMock).toHaveBeenCalledWith(
       expect.objectContaining({
         dataViewsService: dataViews,
         http,
-        query: 'FROM kibana_sample_data_ecommerce',
+        query: DATASET_PREVIEW_QUERY,
       })
     );
+  });
+
+  it('shows one row per field and one column per document in the transposed view', async () => {
+    mockResults([['hello'], ['world']]);
+    renderStep({ view: 'transposed' });
+
+    expect(await screen.findByTestId('createDatasetWizardPreviewTransposedGrid')).toBeVisible();
+    expect(screen.queryByTestId('mockEsqlDataGrid')).not.toBeInTheDocument();
+    expect(screen.getByText('message')).toBeInTheDocument();
+    expect(screen.getByText('Document 1')).toBeInTheDocument();
+    expect(screen.getByText('Document 2')).toBeInTheDocument();
   });
 
   it('re-runs the preview query when Refresh is clicked', async () => {

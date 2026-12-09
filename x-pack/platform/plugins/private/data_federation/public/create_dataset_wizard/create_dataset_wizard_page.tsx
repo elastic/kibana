@@ -37,7 +37,12 @@ import { dataSetToFormValues, emptyDatasetFormValues } from './dataset_form_init
 import { StepAdditional } from './options_step/step_additional';
 import { StepDataset } from './define_step/step_dataset';
 import type { PreviewMode } from './mapping_step/mapping_editor';
-import { getPrototypeLayoutMenu, type StepLayout } from './mapping_step/prototype_layout_menu';
+import {
+  getPrototypeLayoutMenu,
+  getPrototypePreviewViewMenu,
+  type PreviewView,
+  type StepLayout,
+} from './mapping_step/prototype_layout_menu';
 import { StepMapping } from './mapping_step/step_mapping';
 import { StepPreview } from './preview_step/step_preview';
 import { StepReview } from './review_step/step_review';
@@ -106,6 +111,7 @@ export function CreateDatasetWizardPage({
   const [isPreviewRequested, setIsPreviewRequested] = useState(false);
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
   const [stepLayout, setStepLayout] = useState<StepLayout>('current');
+  const [previewView, setPreviewView] = useState<PreviewView>('table');
   const [mappingPreviewMode, setMappingPreviewMode] = useState<PreviewMode>('integrated');
   const [previewGridState, setPreviewGridState] = useState<ESQLDataGridState>({});
   // Field rules only run while their step is mounted, so a step can only be skipped over once it
@@ -237,6 +243,11 @@ export function CreateDatasetWizardPage({
                 previewMode: mappingPreviewMode,
                 onPreviewModeChange: setMappingPreviewMode,
               })
+            : activeStepId === 'preview'
+            ? getPrototypePreviewViewMenu({
+                previewView,
+                onPreviewViewChange: setPreviewView,
+              })
             : undefined
         }
         spacing="bleed"
@@ -296,6 +307,7 @@ export function CreateDatasetWizardPage({
                     <StepPreview
                       gridState={previewGridState}
                       isPreviewRequested={isPreviewRequested}
+                      view={previewView}
                       onGridStateChange={setPreviewGridState}
                       onPreviewRequest={() => setIsPreviewRequested(true)}
                       isExpanded={isPreviewExpanded}

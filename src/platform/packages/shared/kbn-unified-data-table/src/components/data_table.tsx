@@ -195,6 +195,11 @@ interface InternalUnifiedDataTableProps {
    */
   showColumnTokenTooltips?: boolean;
   /**
+   * Shows the actions menu in the column headers (move, hide, copy, reset width).
+   * @default true
+   */
+  isColumnActionsEnabled?: boolean;
+  /**
    * Set to true to allow users to drag and drop columns for reordering
    */
   canDragAndDropColumns?: boolean;
@@ -652,6 +657,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       sort,
       isSortEnabled = true,
       isResizable = true,
+      isColumnActionsEnabled = true,
       isColumnSelectorEnabled = true,
       isInMemorySortEnabled = true,
       isPaginationEnabled = true,
@@ -1298,6 +1304,7 @@ const InternalUnifiedDataTable = React.forwardRef<
           hideFilteringOnComputedColumns,
           documentsDisplayMode,
           isInteractive,
+          isColumnActionsEnabled,
         }),
       [
         cellActionsHandling,
@@ -1313,6 +1320,7 @@ const InternalUnifiedDataTable = React.forwardRef<
         isSortEnabled,
         isResizable,
         isInteractive,
+        isColumnActionsEnabled,
         onFilter,
         onResize,
         settings,
