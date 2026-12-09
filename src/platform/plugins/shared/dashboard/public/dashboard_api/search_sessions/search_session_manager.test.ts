@@ -334,15 +334,16 @@ describe('Dashboard search sessions', () => {
     });
   });
 
-  // this isn't very important, but it documents the current behavior.
-  test('keeps the registration when an editor returns the registered session', () => {
+  test('replays with the cached range when an editor returns the registered session', () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
-    setup({
+    const { api, internalApi } = setup({
       incomingEmbeddables: [
         { type: 'lens', serializedState: {}, searchSessionId: replay.sessionId },
       ],
     });
 
+    expect(api.resolvedTimeRange$.value).toEqual(replay.timeRange);
+    expect(internalApi.replayCacheLastFetched$.value).toBe(replay.lastFetched);
     expect(replayCache.set).not.toHaveBeenCalled();
     expect(replayCache.delete).not.toHaveBeenCalled();
   });

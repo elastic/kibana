@@ -137,8 +137,12 @@ export function initializeSearchSessionManager(
       }
       // The editor may have started a new session. Panels will now fetch under this session on return,
       // so the replay cache entry needs to be updated to match this new session.
+      // If it is the registered one, this is a replay, so panels use its cached range.
       const isRegistered = replay.hit && replay.sessionId === incomingSessionId;
-      if (!isRegistered) {
+      if (isRegistered) {
+        setResolvedTimeRange(replay.timeRange);
+        replayCacheLastFetched$.next(replay.lastFetched);
+      } else {
         registerSearchSession(incomingSessionId);
       }
       initialSearchSessionId = incomingSessionId;
