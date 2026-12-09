@@ -579,7 +579,7 @@ The service has no API spec yet, so the mapping assumes the distributor's conven
 
 ## Managed `_bulk` sources and the docs signal
 
-A Managed `_bulk` source (`async_bulk`) carries documents only. The UI saves it with `supported_telemetry: [docs]` and no `config`. Its endpoints are `<managed input url>/inputs/elasticsearch/<source_id>/_bulk` and `.../<source_id>/<target>/_bulk`, where `<target>` is the fallback `_index`.
+A Managed `_bulk` source (`async_bulk`) carries documents only. The UI saves it with `supported_telemetry: [docs]` and no `config`. Its endpoints are `<managed input url>/sources/elasticsearch/<source_id>/_bulk` and `.../<source_id>/<target>/_bulk`, where `<target>` is the fallback `_index`.
 
 The ingress takes `create` actions only. Each document's `_index` must start with `logs-`, `metrics-` or `traces-`, otherwise that document gets a 403 inside an HTTP 200. A 201 means queued, not indexed.
 

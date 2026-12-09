@@ -113,6 +113,7 @@ export function SessionsFilters({
   sessionsWithJsErrors,
   sessionsWithFailedRequests,
   sessionsWithFrustration,
+  sessionsWithReplay,
   hasActiveFilters,
   isLoading,
   formatters,
@@ -126,6 +127,7 @@ export function SessionsFilters({
   sessionsWithJsErrors: number | undefined;
   sessionsWithFailedRequests: number | undefined;
   sessionsWithFrustration: number | undefined;
+  sessionsWithReplay: number | undefined;
   hasActiveFilters: boolean;
   isLoading: boolean;
   formatters: Formatters;
@@ -214,6 +216,21 @@ export function SessionsFilters({
           >
             {i18n.translate('xpack.digitalExperience.sessions.filters.withFrustrationLabel', {
               defaultMessage: 'Frustrated',
+            })}
+          </EuiFilterButton>
+          <EuiFilterButton
+            data-test-subj="digitalExperienceSessionsReplayFilter"
+            {...getEbtProps({
+              action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+              element: SESSIONS_EBT_ELEMENTS.REPLAY_FILTER,
+            })}
+            withNext
+            hasActiveFilters={state.withReplay}
+            numFilters={sessionsWithReplay}
+            onClick={() => onChange({ withReplay: state.withReplay ? undefined : 'true' })}
+          >
+            {i18n.translate('xpack.digitalExperience.sessions.filters.withReplayLabel', {
+              defaultMessage: 'Has replay',
             })}
           </EuiFilterButton>
           <SingleSelectFilter
