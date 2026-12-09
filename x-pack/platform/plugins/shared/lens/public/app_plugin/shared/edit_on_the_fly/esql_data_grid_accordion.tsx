@@ -63,28 +63,23 @@ export const ESQLDataGridAccordion = ({
     >
       <EuiAccordion
         id="esql-results"
-        css={[
-          !isEmbedded &&
-            css`
-              .euiAccordion__triggerWrapper {
-                padding-inline: ${euiTheme.size.base};
-              }
-            `,
-          css`
-            .euiAccordion__children {
-              display: flex;
-              flex-direction: column;
-              height: 100%;
-              padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
-            }
-            .euiDataGrid__virtualized {
-              /* Prevents the horizontal scrollbar from toggling on/off as the accordion's
-               * height-animating ancestor resizes, which otherwise feeds back into EUI's
-               * column-width/ResizeObserver calculation and can hang the tab. */
-              overflow-x: scroll !important;
-            }
-          `,
-        ]}
+        css={css`
+          .euiAccordion__triggerWrapper {
+            padding-inline: ${isEmbedded ? 0 : euiTheme.size.base};
+          }
+          .euiAccordion__children {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
+          }
+          .euiDataGrid__virtualized {
+            /* Prevents the horizontal scrollbar from toggling on/off as the accordion's
+             * height-animating ancestor resizes, which otherwise feeds back into EUI's
+             * column-width/ResizeObserver calculation and can hang the tab. */
+            overflow-x: scroll !important;
+          }
+        `}
         buttonContent={
           <EuiTitle
             size="xxs"
