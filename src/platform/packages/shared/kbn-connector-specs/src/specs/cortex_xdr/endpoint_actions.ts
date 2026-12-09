@@ -82,7 +82,7 @@ export const endpointActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Check whether files are quarantined: one file (endpointId, fileHash, optional filePath) or several in files. Returns reply[] with status true when the file is quarantined.',
+      'Check whether files are quarantined: one file (endpointId, fileHash and filePath) or several in files. Returns reply[] with status true when the file is quarantined.',
     input: GetQuarantineStatusInputSchema,
     handler: async (ctx, input: GetQuarantineStatusInput) => {
       const files = input.files ?? [
@@ -92,7 +92,7 @@ export const endpointActions: ConnectorSpec['actions'] = {
         files: files.map((file) => ({
           endpoint_id: file.endpointId,
           file_hash: file.fileHash,
-          ...(file.filePath ? { file_path: file.filePath } : {}),
+          file_path: file.filePath,
         })),
       });
     },

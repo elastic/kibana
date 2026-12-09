@@ -33,6 +33,7 @@ const sent = (request: jest.Mock) =>
 
 const EP = 'aeec6a2cc92e46fab3b6f621722e9916';
 const HASH = 'a'.repeat(64);
+const PATH = 'C:\\Users\\Public\\file.exe';
 
 describe('Cortex XDR endpoint actions', () => {
   describe('getEndpoints', () => {
@@ -109,21 +110,43 @@ describe('Cortex XDR endpoint actions', () => {
   });
 
   describe('getQuarantineStatus', () => {
-    it('sends the single-file form as files[0]', async () => {
+    it('sends the single-file form as files[0], with the path', async () => {
       const { ctx, request } = createContext();
       request.mockResolvedValueOnce({ data: { reply: [{ status: true }] } });
-      await runAction(ctx, 'getQuarantineStatus', { endpointId: EP, fileHash: HASH });
+      await runAction(ctx, 'getQuarantineStatus', {
+        endpointId: EP,
+        fileHash: HASH,
+        filePath: PATH,
+      });
       expect(sent(request)).toEqual([
         {
           url: `${BASE}/quarantine/status`,
-          body: { files: [{ endpoint_id: EP, file_hash: HASH }] },
+          body: { files: [{ endpoint_id: EP, file_hash: HASH, file_path: PATH }] },
         },
       ]);
     });
 
     it('rejects a mix of the single-file form and files', () => {
-      const input = { endpointId: EP, fileHash: HASH, files: [{ endpointId: EP, fileHash: HASH }] };
+      const file = { endpointId: EP, fileHash: HASH, filePath: PATH };
+      const input = { ...file, files: [file] };
       expect(CortexXdr.actions.getQuarantineStatus.input.safeParse(input).success).toBe(false);
+    });
+
+    it('rejects the single-file form without filePath, which Cortex XDR requires', () => {
+      const result = CortexXdr.actions.getQuarantineStatus.input.safeParse({
+        endpointId: EP,
+        fileHash: HASH,
+      });
+      expect(result.error?.issues.map(({ message }) => message)).toEqual([
+        'Give either endpointId, fileHash and filePath, or files[]',
+      ]);
+    });
+
+    it('rejects a file in files without filePath', () => {
+      const result = CortexXdr.actions.getQuarantineStatus.input.safeParse({
+        files: [{ endpointId: EP, fileHash: HASH }],
+      });
+      expect(result.error?.issues.map(({ path }) => path)).toEqual([['files', 0, 'filePath']]);
     });
   });
 

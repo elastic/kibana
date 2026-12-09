@@ -65,6 +65,13 @@ export const GetCaseDetailsInputSchema = lazySchema(() =>
 );
 export type GetCaseDetailsInput = z.infer<typeof GetCaseDetailsInputSchema>;
 
+export const GetCaseArtifactsInputSchema = lazySchema(() =>
+  z.object({
+    caseId: z.number().int().min(1).describe('Case id (integer), from getCases'),
+  })
+);
+export type GetCaseArtifactsInput = z.infer<typeof GetCaseArtifactsInputSchema>;
+
 export const GetIssuesInputSchema = lazySchema(() =>
   z
     .object({
@@ -86,7 +93,7 @@ export const GetIssuesInputSchema = lazySchema(() =>
         .max(20)
         .optional()
         .describe(
-          'Issue detection methods as API names (exact case, not display names), for example ["TRAPS", "MAGNIFIER", "BIOC", "IOC"]'
+          'Issue detection methods as API names, not display names, for example ["TRAPS"]. Issue rows carry the method in the flat key detection.method.'
         ),
       status: statusList('Issue').describe('Issue statuses: "New", "In Progress", "Resolved"'),
       insertedAfter: epochMs('Issues created at or after this time'),
@@ -173,7 +180,7 @@ export const GetIndicatorsInputSchema = lazySchema(() =>
       .optional()
       .describe('Only this indicator type (lowercase for this API)'),
     severity: z
-      .enum(['SEV_010_INFO', 'SEV_020_LOW', 'SEV_030_MEDIUM', 'SEV_040_HIGH'])
+      .enum(['SEV_010_INFO', 'SEV_020_LOW', 'SEV_030_MEDIUM', 'SEV_040_HIGH', 'SEV_050_CRITICAL'])
       .optional()
       .describe('Only this severity'),
     extendedView: z.boolean().optional().describe('Return extended indicator details'),

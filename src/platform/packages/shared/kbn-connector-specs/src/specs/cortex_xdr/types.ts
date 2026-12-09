@@ -107,7 +107,7 @@ const QuarantineStatusFileSchema = lazySchema(() =>
   z.object({
     endpointId: EndpointIdSchema,
     fileHash: Sha256Schema,
-    filePath: z.string().min(1).max(4096).optional().describe('Full path of the file'),
+    filePath: z.string().min(1).max(4096).describe('Full path of the file on the endpoint'),
   })
 );
 
@@ -121,7 +121,7 @@ export const GetQuarantineStatusInputSchema = lazySchema(() =>
         .min(1)
         .max(4096)
         .optional()
-        .describe('Full path of the file (single-file form, optional)'),
+        .describe('Full path of the file on the endpoint (single-file form)'),
       files: z
         .array(QuarantineStatusFileSchema)
         .min(1)
@@ -133,9 +133,9 @@ export const GetQuarantineStatusInputSchema = lazySchema(() =>
       ({ endpointId, fileHash, filePath, files }) => {
         const single = endpointId !== undefined || fileHash !== undefined || filePath !== undefined;
         if (files !== undefined) return !single;
-        return endpointId !== undefined && fileHash !== undefined;
+        return endpointId !== undefined && fileHash !== undefined && filePath !== undefined;
       },
-      { message: 'Give either endpointId and fileHash (and optionally filePath), or files[]' }
+      { message: 'Give either endpointId, fileHash and filePath, or files[]' }
     )
 );
 export type GetQuarantineStatusInput = z.infer<typeof GetQuarantineStatusInputSchema>;

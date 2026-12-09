@@ -26,13 +26,13 @@ Cortex XDR controls API access with the role assigned to the API key. The follow
 | --- | --- |
 | Endpoint Administration: View | `getEndpoints`, `getPolicy`, `getDeviceControlViolations` |
 | Script Library: View | `getScripts` |
-| Cases and Issues: View | `getCases`, `getCaseDetails`, `getIssues` |
+| Cases and Issues: View | `getCases`, `getCaseDetails`, `getCaseArtifacts`, `getIssues` |
 | A role with more permissions than **Viewer** (exact permission not confirmed) | `getIndicators`, `getQuarantineStatus` |
 | Auditing: View | `getAuditLogs` |
 | Identity Analytics: View | `getRiskyUsers` |
 | **Viewer** role | `runXqlQuery`, `getXqlResults` |
 
-With an API key that has the **Viewer** role, the connection test and these actions work: `getEndpoints`, `getScripts`, `getCases`, `getCaseDetails`, `getIssues`, `getDeviceControlViolations`, `getAuditLogs`, `runXqlQuery`, and `getXqlResults`. `getIndicators` and `getQuarantineStatus` return HTTP 403 with the **Viewer** role and work with the **Instance Administrator** role.
+With an API key that has the **Viewer** role, the connection test and these actions work: `getEndpoints`, `getScripts`, `getCases`, `getCaseDetails`, `getCaseArtifacts`, `getIssues`, `getDeviceControlViolations`, `getAuditLogs`, `runXqlQuery`, and `getXqlResults`. `getIndicators` and `getQuarantineStatus` return HTTP 403 with the **Viewer** role and work with the **Instance Administrator** role.
 
 Cortex XDR returns HTTP 403 when the role lacks a permission. `getRiskyUsers` also needs the Identity Threat Module. Without the module, it returns HTTP 500 instead.
 
@@ -88,7 +88,7 @@ List actions return one page of up to `maxResults` rows (default 100, at most 10
 :   Get the name of the prevention policy applied to one endpoint. For an unknown endpoint ID, Cortex XDR returns HTTP 500 with the message `No suitable agent found`. Parameters: `endpointId` (required).
 
 `getQuarantineStatus`
-:   Check whether files are quarantined. Specify either one file (`endpointId`, `fileHash`, and optionally `filePath`) or up to 100 files in `files`.
+:   Check whether files are quarantined. Specify either one file (`endpointId`, `fileHash`, and `filePath`) or up to 100 files in `files`, each with `endpointId`, `fileHash`, and `filePath`. Cortex XDR requires the file path: without it, it returns HTTP 500 with the message `file_path param is missing`. For a file that isn't quarantined, `status` is `false`.
 
 `getDeviceControlViolations`
 :   List device control violations, such as blocked USB drives. Parameters: `endpointIds`, `hostnames`, `types`, `timestampFrom`, `timestampTo`, `searchFrom`, `maxResults`.
@@ -104,10 +104,13 @@ List actions return one page of up to `maxResults` rows (default 100, at most 10
 :   Search cases by case ID, status, severity, creation time, or modification time. To sort, set `sortField`. The action rejects `sortOrder` without `sortField`. Parameters: `caseId`, `status`, `severity`, `createdAfter`, `createdBefore`, `modifiedAfter`, `modifiedBefore`, `sortField`, `sortOrder`, `searchFrom`, `maxResults`.
 
 `getCaseDetails`
-:   Get one case with its file and network artifacts and its issues (up to 100). For an unknown case ID, the result has `found` set to `false`. If the connector can't read the artifacts or issues, it returns the rest with an `errors` list. Parameters: `caseId` (required).
+:   Get one case with one request. Returns `found` and the case, including its `issue_ids`. For an unknown case ID, the result has `found` set to `false`. To read the case's issues, pass its `issue_ids` to `getIssues` as `ids` (up to 100 per call). To read its artifacts, use `getCaseArtifacts`. Parameters: `caseId` (required).
+
+`getCaseArtifacts`
+:   Get the file and network artifacts of one case with one request. Returns the case's `case_id`, `file_artifacts`, and `network_artifacts`, each with a `DATA` list and a `TOTAL_COUNT`. File artifacts include the file name, SHA256 hash, and WildFire verdict. For an unknown case ID, Cortex XDR returns HTTP 500 with the message `An error occurred while processing API call Error running API`. Parameters: `caseId` (required).
 
 `getIssues`
-:   Search issues by ID, detection method, severity, status, or creation time. `detectionMethod` takes the API names of the detection methods, such as `TRAPS`, `MAGNIFIER`, `BIOC`, or `IOC`, not their display names. To sort, set `sortField`. The action rejects `sortOrder` without `sortField`. Parameters: `ids`, `severity`, `detectionMethod`, `status`, `insertedAfter`, `insertedBefore`, `includeEvidences`, `sortField`, `sortOrder`, `searchFrom`, `maxResults`.
+:   Search issues by ID, detection method, severity, status, or creation time. `detectionMethod` takes the API names of the detection methods, such as `TRAPS`, not their display names. Issue rows use flat keys with dots in their names, such as `detection.method` and `status.progress`. To sort, set `sortField`. The action rejects `sortOrder` without `sortField`. Parameters: `ids`, `severity`, `detectionMethod`, `status`, `insertedAfter`, `insertedBefore`, `includeEvidences`, `sortField`, `sortOrder`, `searchFrom`, `maxResults`.
 
 ### XQL, indicators, audit logs, and users [cortex-xdr-investigation-actions]
 
@@ -118,7 +121,7 @@ List actions return one page of up to `maxResults` rows (default 100, at most 10
 :   Get the status and results of an XQL query, up to 1,000 rows. By default, the call returns immediately with status `PENDING` while the query runs. Call it again until the query finishes. Parameters: `queryId` (required), `limit` (1 to 1,000), `pendingFlag`, `format`.
 
 `getIndicators`
-:   List IOCs by value, type, or severity. Parameters: `indicator`, `type`, `severity`, `extendedView`, `searchFrom`, `maxResults`.
+:   List IOCs by value, type, or severity. Severities use the API names `SEV_010_INFO`, `SEV_020_LOW`, `SEV_030_MEDIUM`, `SEV_040_HIGH`, and `SEV_050_CRITICAL`. Parameters: `indicator`, `type`, `severity`, `extendedView`, `searchFrom`, `maxResults`.
 
 `getAuditLogs`
 :   Read the management audit log (what users and API keys did) or the agent audit log (reports from endpoint agents). Parameters: `logType` (required: `management` or `agent`), `timestampFrom`, `timestampTo`, `types`, `subTypes`, `results`, `emails` (management log only), `endpointIds` (agent log only), `searchFrom`, `maxResults`.
@@ -129,4 +132,5 @@ List actions return one page of up to `maxResults` rows (default 100, at most 10
 ## Usage notes [cortex-xdr-usage-notes]
 
 * Cortex XDR allows 10 API requests per second per tenant, shared by all API keys. The connector doesn't retry. A rate-limited request returns an error. Call the action again later.
+* When Cortex XDR answers a request with an error, the connector returns the error with the HTTP status and the response body from Cortex XDR. When a request gets no answer, the error names the route and the network error code.
 * The connector doesn't return more than 1,000 XQL rows. Narrow the query or add a `limit`.

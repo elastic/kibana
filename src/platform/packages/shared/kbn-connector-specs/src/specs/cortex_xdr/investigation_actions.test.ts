@@ -108,6 +108,7 @@ describe('Cortex XDR investigation actions', () => {
     const result = await runAction(ctx, 'getIndicators', {
       indicator: 'evil.example',
       type: 'domain_name',
+      severity: 'SEV_050_CRITICAL',
       maxResults: 2,
     });
     expect(sent(request)).toEqual([
@@ -117,6 +118,7 @@ describe('Cortex XDR investigation actions', () => {
           filters: [
             { field: 'indicator', operator: 'EQ', value: 'evil.example' },
             { field: 'type', operator: 'EQ', value: 'domain_name' },
+            { field: 'severity', operator: 'EQ', value: 'SEV_050_CRITICAL' },
           ],
           search_from: 0,
           search_to: 2,

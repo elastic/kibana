@@ -11,16 +11,12 @@ import { isAxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import { API_PREFIX } from './constants';
 
-/** The base every route is appended to: <API URL>/public_api/v1. */
-export const getApiBase = (ctx: ActionContext): string => {
-  const apiUrl = String(ctx.config?.apiUrl ?? '')
-    .trim()
-    .replace(/\/+$/, '');
-  if (!apiUrl) {
-    throw new Error('The Cortex XDR connector has no API URL configured.');
-  }
-  return `${apiUrl}${API_PREFIX}`;
-};
+/**
+ * The base every route is appended to: <API URL>/public_api/v1. The config schema accepts only
+ * https://api-<tenant>.xdr.<region>.paloaltonetworks.com with an optional slash, so the origin is the URL.
+ */
+export const getApiBase = (ctx: ActionContext): string =>
+  `${new URL(String(ctx.config?.apiUrl)).origin}${API_PREFIX}`;
 
 const MAX_DETAIL_LENGTH = 500;
 
@@ -42,12 +38,19 @@ export const vendorErrorText = (data: unknown): string => {
 };
 
 /**
- * A failed request is thrown with the vendor's error text. The HTTP status and the response
- * headers stay on error.response, where the Kibana action executor reads them; the request config,
- * which holds the signed key headers, is not kept. Errors without a response are thrown as they are.
+ * A failed request is thrown with the vendor's error text. The HTTP status, the response headers
+ * and the vendor body stay on error.response, where the Kibana action executor and callers read
+ * them; the request config, which holds the signed key headers, is not kept. A request that gets
+ * no answer is thrown as a new error with the error code only.
  */
 const toRequestError = (path: string, error: unknown): unknown => {
-  if (!isAxiosError(error) || !error.response) return error;
+  if (!isAxiosError(error)) return error;
+  if (!error.response) {
+    return Object.assign(
+      new Error(`Cortex XDR request to ${path} got no answer (${error.code ?? error.message})`),
+      { code: error.code }
+    );
+  }
   const { status, headers, data } = error.response;
   const detail = vendorErrorText(data);
   const message =
@@ -56,7 +59,7 @@ const toRequestError = (path: string, error: unknown): unknown => {
       : `Cortex XDR request to ${path} failed (HTTP ${status})${detail ? `: ${detail}` : ''}`;
   return Object.assign(new Error(message), {
     status,
-    response: { status, headers: { ...headers } },
+    response: { status, headers: { ...headers }, data },
   });
 };
 

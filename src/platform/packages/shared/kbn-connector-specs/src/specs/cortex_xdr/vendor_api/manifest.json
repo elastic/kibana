@@ -36,13 +36,15 @@
         "source": "platform"
       }
     ],
-    "getCaseDetails": [
+    "getCaseArtifacts": [
       {
         "method": "get",
         "pagination": "none",
         "path": "/public_api/v1/case/artifacts/{case-id}/",
         "source": "cases"
-      },
+      }
+    ],
+    "getCaseDetails": [
       {
         "method": "post",
         "pagination": {
@@ -59,23 +61,6 @@
         },
         "path": "/public_api/v1/case/search",
         "source": "cases"
-      },
-      {
-        "method": "post",
-        "pagination": {
-          "defaultSize": 100,
-          "request": {
-            "in": "body",
-            "offsetParam": "request_data.search_from"
-          },
-          "response": {
-            "itemsPath": "reply.DATA",
-            "totalPath": "reply.FILTER_COUNT"
-          },
-          "style": "offset"
-        },
-        "path": "/public_api/v1/issue/search",
-        "source": "issues"
       }
     ],
     "getCases": [

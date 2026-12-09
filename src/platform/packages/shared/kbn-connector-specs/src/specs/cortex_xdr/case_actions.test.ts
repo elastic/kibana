@@ -86,12 +86,11 @@ describe('Cortex XDR case actions', () => {
   });
 
   describe('getCaseDetails', () => {
-    it('combines the case, its artifacts and its issues', async () => {
+    it('reads the case with one request and returns it with its issue_ids', async () => {
       const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ data: { reply: { DATA: [{ case_id: 9, issue_ids: [1, 2] }] } } })
-        .mockResolvedValueOnce({ data: [{ case_id: 9, file_artifacts: { DATA: [] } }] })
-        .mockResolvedValueOnce({ data: { reply: { DATA: [{ id: 1 }, { id: 2 }] } } });
+      request.mockResolvedValueOnce({
+        data: { reply: { DATA: [{ case_id: 9, issue_ids: [1, 2] }] } },
+      });
       const result = await runAction(ctx, 'getCaseDetails', { caseId: 9 });
       expect(sent(request)).toEqual([
         {
@@ -102,27 +101,11 @@ describe('Cortex XDR case actions', () => {
             search_to: 1,
           },
         },
-        { url: `${BASE}/case/artifacts/9/`, body: undefined },
-        {
-          url: `${BASE}/issue/search`,
-          body: {
-            filters: [{ field: 'id', operator: 'in', value: [1, 2] }],
-            search_from: 0,
-            search_to: 100,
-          },
-        },
       ]);
-      expect(result).toEqual({
-        found: true,
-        case: { case_id: 9, issue_ids: [1, 2] },
-        artifacts: { case_id: 9, file_artifacts: { DATA: [] } },
-        issues: [{ id: 1 }, { id: 2 }],
-        issuesTruncated: false,
-        errors: [],
-      });
+      expect(result).toEqual({ found: true, case: { case_id: 9, issue_ids: [1, 2] } });
     });
 
-    it('returns found false for an unknown case without further requests', async () => {
+    it('returns found false for an unknown case', async () => {
       const { ctx, request } = createContext();
       request.mockResolvedValueOnce({ data: { reply: { DATA: [] } } });
       await expect(runAction(ctx, 'getCaseDetails', { caseId: 5 })).resolves.toEqual({
@@ -131,18 +114,28 @@ describe('Cortex XDR case actions', () => {
       });
       expect(request).toHaveBeenCalledTimes(1);
     });
+  });
 
-    it('lists a part it could not read in errors and keeps the rest', async () => {
+  describe('getCaseArtifacts', () => {
+    it('reads the artifacts of one case with one GET and returns its entry', async () => {
       const { ctx, request } = createContext();
-      request
-        .mockResolvedValueOnce({ data: { reply: { DATA: [{ case_id: 9, issue_ids: [1] }] } } })
-        .mockRejectedValueOnce(httpError(403, { reply: { err_msg: 'no view' } }))
-        .mockResolvedValueOnce({ data: { reply: { DATA: [{ id: 1 }] } } });
-      await expect(runAction(ctx, 'getCaseDetails', { caseId: 9 })).resolves.toMatchObject({
-        found: true,
-        artifacts: null,
-        issues: [{ id: 1 }],
-        errors: [{ part: 'artifacts', message: expect.stringContaining('HTTP 403): no view') }],
+      const entry = {
+        case_id: 9,
+        file_artifacts: { DATA: [{ file_name: 'a.exe' }], TOTAL_COUNT: 1 },
+        network_artifacts: { DATA: [], TOTAL_COUNT: 0 },
+      };
+      request.mockResolvedValueOnce({ data: [entry] });
+      await expect(runAction(ctx, 'getCaseArtifacts', { caseId: 9 })).resolves.toEqual(entry);
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(request.mock.calls[0][0]).toEqual({ method: 'GET', url: `${BASE}/case/artifacts/9/` });
+    });
+
+    it('throws the vendor error with its status', async () => {
+      const { ctx, request } = createContext();
+      request.mockRejectedValueOnce(httpError(403, { reply: { err_msg: 'no view' } }));
+      await expect(runAction(ctx, 'getCaseArtifacts', { caseId: 9 })).rejects.toMatchObject({
+        message: 'Cortex XDR request to /case/artifacts/9/ failed (HTTP 403): no view',
+        response: { status: 403 },
       });
     });
   });

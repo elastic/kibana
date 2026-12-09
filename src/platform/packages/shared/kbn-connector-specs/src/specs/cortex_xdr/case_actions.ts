@@ -10,18 +10,21 @@
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { pushFilter, readPage, xdrPost, xdrRequest } from './client';
 import type { Filter } from './client';
-import { PAGE_SIZE } from './constants';
-import { GetCaseDetailsInputSchema, GetCasesInputSchema, GetIssuesInputSchema } from './types';
-import type { GetCaseDetailsInput, GetCasesInput, GetIssuesInput } from './types';
+import {
+  GetCaseArtifactsInputSchema,
+  GetCaseDetailsInputSchema,
+  GetCasesInputSchema,
+  GetIssuesInputSchema,
+} from './types';
+import type {
+  GetCaseArtifactsInput,
+  GetCaseDetailsInput,
+  GetCasesInput,
+  GetIssuesInput,
+} from './types';
 
 interface SearchBody {
   reply?: { TOTAL_COUNT?: number; FILTER_COUNT?: number; DATA?: unknown[] };
-}
-
-interface CaseRecord {
-  case_id?: number;
-  issue_ids?: number[];
-  [key: string]: unknown;
 }
 
 const sortOf = (field?: string, order?: string) =>
@@ -57,43 +60,8 @@ const getCaseDetails = async (ctx: ActionContext, { caseId }: GetCaseDetailsInpu
     search_from: 0,
     search_to: 1,
   });
-  const caseRecord = found.reply?.DATA?.[0] as CaseRecord | undefined;
-  if (!caseRecord) {
-    return { found: false, caseId };
-  }
-  const errors: Array<{ part: 'artifacts' | 'issues'; message: string }> = [];
-  let artifacts: unknown = null;
-  try {
-    const data = await xdrRequest(ctx, {
-      method: 'GET',
-      path: `/case/artifacts/${encodeURIComponent(String(caseId))}/`,
-    });
-    artifacts = Array.isArray(data) ? (data[0] ?? null) : data;
-  } catch (error) {
-    errors.push({ part: 'artifacts', message: (error as Error).message });
-  }
-  const issueIds = Array.isArray(caseRecord.issue_ids) ? caseRecord.issue_ids : [];
-  let issues: unknown[] = [];
-  if (issueIds.length > 0) {
-    try {
-      const body = await xdrPost<SearchBody>(ctx, '/issue/search', {
-        filters: [{ field: 'id', operator: 'in', value: issueIds.slice(0, PAGE_SIZE) }],
-        search_from: 0,
-        search_to: PAGE_SIZE,
-      });
-      issues = body.reply?.DATA ?? [];
-    } catch (error) {
-      errors.push({ part: 'issues', message: (error as Error).message });
-    }
-  }
-  return {
-    found: true,
-    case: caseRecord,
-    artifacts,
-    issues,
-    issuesTruncated: issueIds.length > PAGE_SIZE,
-    errors,
-  };
+  const caseRecord = found.reply?.DATA?.[0];
+  return caseRecord ? { found: true, case: caseRecord } : { found: false, caseId };
 };
 
 export const caseActions: ConnectorSpec['actions'] = {
@@ -124,9 +92,21 @@ export const caseActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Get one case with its file and network artifacts and its issues (up to 100). found is false for an unknown case id; parts that could not be read are listed in errors.',
+      'Get one case by case id. Returns found and the case, whose issue_ids go to getIssues (ids); found is false for an unknown case id. Artifacts come from getCaseArtifacts.',
     input: GetCaseDetailsInputSchema,
     handler: async (ctx, input: GetCaseDetailsInput) => getCaseDetails(ctx, input),
+  },
+  getCaseArtifacts: {
+    isTool: true,
+    scope: 'read',
+    description:
+      'Get the file and network artifacts of one case. Returns case_id, file_artifacts and network_artifacts, each with DATA[] (for files: file_name, file_sha256, file_wildfire_verdict, is_malicious) and TOTAL_COUNT.',
+    input: GetCaseArtifactsInputSchema,
+    handler: async (ctx, { caseId }: GetCaseArtifactsInput) => {
+      // Cortex XDR answers with a list that holds the entry of the requested case.
+      const data = await xdrRequest(ctx, { method: 'GET', path: `/case/artifacts/${caseId}/` });
+      return Array.isArray(data) ? (data[0] ?? null) : data;
+    },
   },
   getIssues: {
     isTool: true,

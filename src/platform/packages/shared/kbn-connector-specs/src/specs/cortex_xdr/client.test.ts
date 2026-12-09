@@ -32,9 +32,9 @@ const createContext = (apiUrl: string = API_URL) => {
 };
 
 describe('Cortex XDR client', () => {
-  it('appends the public API prefix to the configured URL', () => {
+  it('appends the public API prefix to the configured URL, with or without a slash', () => {
+    expect(getApiBase(createContext().ctx)).toBe(BASE);
     expect(getApiBase(createContext(`${API_URL}/`).ctx)).toBe(BASE);
-    expect(() => getApiBase(createContext('').ctx)).toThrow('no API URL configured');
   });
 
   it('sends one request with the request_data envelope and no own timeout or redirect setting', async () => {
@@ -70,8 +70,27 @@ describe('Cortex XDR client', () => {
     expect(error.message).toBe(
       'Cortex XDR request to /case/search failed (HTTP 403): Forbidden missing permission'
     );
-    expect(error.response).toEqual({ status: 403, headers: {} });
+    expect(error.response).toEqual({
+      status: 403,
+      headers: {},
+      data: { reply: { err_msg: 'Forbidden', err_extra: 'missing permission' } },
+    });
     expect(error).not.toHaveProperty('config');
+  });
+
+  it('keeps the vendor body of a 500 on error.response and nothing of the signed request', async () => {
+    const { ctx, request } = createContext();
+    const body = { reply: { err_code: 500, err_msg: 'file_path param is missing' } };
+    request.mockRejectedValueOnce(
+      Object.assign(httpError(500, body), { request: { _header: 'Authorization: signed' } })
+    );
+    const error = (await xdrPost(ctx, '/quarantine/status', {}).catch((e) => e)) as Error & {
+      response: { data: unknown };
+    };
+    expect(error.response.data).toEqual(body);
+    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('signed');
+    expect(error).not.toHaveProperty('request');
+    expect(error).not.toHaveProperty('cause');
   });
 
   it.each([429, 500, 503])('does not retry HTTP %s', async (status) => {
@@ -91,11 +110,21 @@ describe('Cortex XDR client', () => {
     );
   });
 
-  it('throws an error without a response as it is', async () => {
+  it('throws a new error without the signed request when no answer came back', async () => {
     const { ctx, request } = createContext();
-    const networkError = Object.assign(new Error('connect ECONNREFUSED'), { isAxiosError: true });
-    request.mockRejectedValueOnce(networkError);
-    await expect(xdrPost(ctx, '/case/search', {})).rejects.toBe(networkError);
+    request.mockRejectedValueOnce(
+      Object.assign(new Error('timeout of 1000ms exceeded'), {
+        isAxiosError: true,
+        code: 'ECONNABORTED',
+        config: { headers: { Authorization: 'signed' } },
+        request: { _header: 'Authorization: signed' },
+      })
+    );
+    const error = (await xdrPost(ctx, '/case/search', {}).catch((e) => e)) as Error;
+    expect(error.message).toBe('Cortex XDR request to /case/search got no answer (ECONNABORTED)');
+    expect(error).toHaveProperty('code', 'ECONNABORTED');
+    expect(error).not.toHaveProperty('response');
+    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain('signed');
   });
 
   it('reads the vendor error text from reply or the top level and shortens long text', () => {

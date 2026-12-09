@@ -27,11 +27,6 @@
         "source": "cases",
         "method": "POST",
         "path": "/public_api/v1/case/search"
-      },
-      {
-        "source": "issues",
-        "method": "POST",
-        "path": "/public_api/v1/issue/search"
       }
     ],
     "responses": [
@@ -117,7 +112,8 @@
     "input": [
       {
         "endpointId": "aeec6a2cc92e46fab3b6f621722e9916",
-        "fileHash": "4e1243bd22c66e76c2ba9eddc1f91394e57f9f83e6d5b4b6e1e4e1fa3bcd0d5a"
+        "fileHash": "4e1243bd22c66e76c2ba9eddc1f91394e57f9f83e6d5b4b6e1e4e1fa3bcd0d5a",
+        "filePath": "C:\\Users\\Public\\file.exe"
       }
     ],
     "queries": [

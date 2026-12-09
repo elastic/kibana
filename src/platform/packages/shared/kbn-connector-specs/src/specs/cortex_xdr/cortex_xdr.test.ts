@@ -35,10 +35,11 @@ describe('Cortex XDR connector', () => {
       ]);
     });
 
-    it('has the 13 read actions, each a described agent tool', () => {
+    it('has the 14 read actions, each a described agent tool', () => {
       expect(Object.keys(CortexXdr.actions).sort()).toEqual(
         [
           'getAuditLogs',
+          'getCaseArtifacts',
           'getCaseDetails',
           'getCases',
           'getDeviceControlViolations',
@@ -96,11 +97,17 @@ describe('Cortex XDR connector', () => {
       ['a query', `${API_URL}/?x=1`],
       ['a fragment', `${API_URL}/#x`],
       ['uppercase letters', 'https://API-MYTENANT.xdr.us.paloaltonetworks.com'],
+      ['an empty URL', ''],
+      ['two trailing slashes', `${API_URL}//`],
     ])('rejects %s', (_case, apiUrl) => {
       const result = CortexXdr.schema?.safeParse({ apiUrl });
       expect(result?.success).toBe(false);
       expect(JSON.stringify(result?.error?.issues)).toContain('Enter the API URL of your tenant');
     });
+  });
+
+  it('saves the API URL without surrounding spaces', () => {
+    expect(CortexXdr.schema?.parse({ apiUrl: ` ${API_URL} ` })).toEqual({ apiUrl: API_URL });
   });
 
   describe('test connection', () => {
