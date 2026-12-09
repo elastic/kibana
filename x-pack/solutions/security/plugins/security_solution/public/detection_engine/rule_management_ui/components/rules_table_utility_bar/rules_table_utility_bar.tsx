@@ -82,7 +82,7 @@ export const RulesTableUtilityBar = React.memo<RulesTableUtilityBarProps>(
           <UtilityBarGroup>
             <UtilityBarText dataTestSubj="showingRules">
               {isAiSearch
-                ? i18n.SHOWING_RULES_COUNT(pagination.total)
+                ? i18n.SHOWING_BEST_MATCHES(pagination.total)
                 : i18n.SHOWING_RULES(...getShowingRulesParams(pagination))}
             </UtilityBarText>
           </UtilityBarGroup>

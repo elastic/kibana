@@ -43,14 +43,24 @@ export const GATE_REASONS: Record<RuleAiSearchGateReason, string> = {
   ),
 };
 
-export const AI_SEARCH_SWITCH = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.switchLabel',
+export const AI_SEARCH_BUTTON = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.buttonLabel',
   { defaultMessage: 'AI search' }
+);
+
+export const AI_SEARCH_OFF_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.offTooltip',
+  { defaultMessage: 'Search by meaning with AI' }
+);
+
+export const AI_SEARCH_ON_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.onTooltip',
+  { defaultMessage: 'AI search is on. Click to search by keyword.' }
 );
 
 export const AI_SEARCH_PLACEHOLDER = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.placeholder',
-  { defaultMessage: 'Describe what the rules should detect, then press Enter' }
+  { defaultMessage: 'Describe what the rule detects, in any language' }
 );
 
 export const SEARCH_ERROR_REASONS: Record<RuleAiSearchErrorReason, string> = {

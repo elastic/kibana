@@ -7,7 +7,7 @@
 
 import Boom from '@hapi/boom';
 import type { CoreStart, IUiSettingsClient, KibanaRequest, Logger } from '@kbn/core/server';
-import type { AlertingServerStart, RulesClient } from '@kbn/alerting-plugin/server';
+import type { AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import {
@@ -30,12 +30,10 @@ import type {
 } from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import type { RuleAlertType } from '../../../../rule_schema';
-import { findRules } from '../find_rules';
 import { RuleAiSearchError } from './errors';
 import {
   RULE_SEARCH_EMBEDDING_MODEL,
   RULE_SEARCH_RERANK_MODEL,
-  countRuleSearchDocuments,
   ensureRuleSearchIndex,
   readRuleSearchMarker,
   writeRuleSearchMarker,
@@ -208,11 +206,9 @@ export class RuleAiSearchService {
   public async getStatus({
     request,
     spaceId,
-    rulesClient,
   }: {
     request: KibanaRequest;
     spaceId: string;
-    rulesClient: RulesClient;
   }): Promise<GetRuleAiSearchStatusResponse> {
     const workflowId = getSecurityRuleSearchWorkflowId(spaceId);
     const gate = await this.checkGate(request);
@@ -224,35 +220,13 @@ export class RuleAiSearchService {
       this.isEnabledInSpace(spaceId),
       readRuleSearchMarker(this.esClient, spaceId),
     ]);
-    const firstSyncComplete = marker?.first_sync_complete === true;
-    const progress =
-      enabled && !firstSyncComplete
-        ? await this.getFirstSyncProgress(spaceId, rulesClient)
-        : undefined;
     return {
       gate,
       enabled,
       workflow_id: workflowId,
-      first_sync_complete: firstSyncComplete,
+      first_sync_complete: marker?.first_sync_complete === true,
       ...(marker?.last_sync_at ? { last_sync_at: marker.last_sync_at } : {}),
-      ...(progress ? { progress } : {}),
     };
-  }
-
-  private async getFirstSyncProgress(spaceId: string, rulesClient: RulesClient) {
-    const [indexed, { total }] = await Promise.all([
-      countRuleSearchDocuments(this.esClient, spaceId),
-      findRules({
-        rulesClient,
-        filter: undefined,
-        fields: ['updatedAt'],
-        page: 1,
-        perPage: 1,
-        sortField: undefined,
-        sortOrder: undefined,
-      }),
-    ]);
-    return { indexed: Math.min(indexed, total), total };
   }
 
   private async ensureServiceAccount(request: KibanaRequest): Promise<string> {

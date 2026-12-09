@@ -5,103 +5,125 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  EuiButton,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
-  EuiLink,
+  EuiHealth,
   EuiProgress,
   EuiSpacer,
   EuiSwitch,
   EuiText,
   EuiTitle,
+  EuiToolTip,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { RULE_AI_SEARCH_STALE_SYNC_MS } from '../../../../../common/detection_engine/rule_management/ai_search';
 import type { GetRuleAiSearchStatusResponse } from '../../../../../common/api/detection_engine/rule_management';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
 import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
-import { useKibana } from '../../../../common/lib/kibana';
 import { useRuleAiSearchStatusQuery } from '../../../rule_management/api/hooks/use_rule_ai_search_status_query';
 import { useRunRuleAiSearchMutation } from '../../../rule_management/api/hooks/use_run_rule_ai_search_mutation';
 import { useToggleRuleAiSearchMutation } from '../../../rule_management/api/hooks/use_toggle_rule_ai_search_mutation';
 import { GATE_REASONS } from '../rules_table/ai_search/translations';
 import * as i18n from './translations';
 
-const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): string | undefined => {
-  if (!status) {
-    return undefined;
-  }
-  if (status.gate.reason) {
-    return GATE_REASONS[status.gate.reason];
-  }
-  if (!status.enabled) {
-    return i18n.STATUS_OFF;
-  }
-  if (status.first_sync_complete) {
-    return i18n.STATUS_READY;
-  }
-  return status.progress
-    ? i18n.STATUS_SYNC(status.progress.indexed, status.progress.total)
-    : i18n.STATUS_SYNC_STARTING;
+export const useRuleAiSearchSetting = () => {
+  const { data: status } = useRuleAiSearchStatusQuery();
+  const { mutateAsync, isLoading: isSaving } = useToggleRuleAiSearchMutation();
+  const [draft, setDraft] = useState<boolean>();
+  const savedOn = status?.enabled === true;
+
+  const save = useCallback(async () => {
+    if (draft !== undefined && draft !== savedOn) {
+      await mutateAsync(draft);
+    }
+  }, [draft, savedOn, mutateAsync]);
+
+  return { status, checked: draft ?? savedOn, setChecked: setDraft, isSaving, save };
 };
 
-const StatusDetails = ({ status }: { status: GetRuleAiSearchStatusResponse }) => {
-  const { first_sync_complete: firstSyncComplete, progress, last_sync_at: lastSyncAt } = status;
-  const isStale =
-    lastSyncAt != null &&
-    Date.now() - new Date(lastSyncAt).getTime() > RULE_AI_SEARCH_STALE_SYNC_MS;
-  return (
-    <>
-      {!firstSyncComplete && progress && (
-        <EuiProgress
-          value={progress.indexed}
-          max={Math.max(progress.total, 1)}
-          size="s"
-          data-test-subj="ruleAiSearchProgress"
-        />
-      )}
-      {lastSyncAt && (
-        <EuiText
-          size="s"
-          color={isStale ? 'warning' : 'subdued'}
-          data-test-subj="ruleAiSearchLastSync"
-        >
-          <p>
-            <FormattedMessage
-              id="xpack.securitySolution.detectionEngine.rules.aiSearch.settings.lastSyncTime"
-              defaultMessage="Last sync: {time}."
-              values={{ time: <FormattedRelativePreferenceDate value={lastSyncAt} /> }}
-            />
-            {isStale && ` ${i18n.LAST_SYNC_STALE}`}
-          </p>
-        </EuiText>
-      )}
-    </>
-  );
-};
-
-export const RuleAiSearchSettings = () => {
-  const {
-    services: { application },
-  } = useKibana();
+const RuleAiSearchStatus = ({ status }: { status: GetRuleAiSearchStatusResponse }) => {
   const { addError } = useAppToasts();
-  const { data: status, isLoading } = useRuleAiSearchStatusQuery();
-  const toggle = useToggleRuleAiSearchMutation({
-    onError: (error, turnOn) =>
-      addError(error, { title: turnOn ? i18n.ENABLE_ERROR : i18n.DISABLE_ERROR }),
-  });
   const rebuild = useRunRuleAiSearchMutation({
     onError: (error) => addError(error, { title: i18n.REBUILD_ERROR }),
   });
 
-  const enabled = status?.enabled === true;
-  const gateOpen = status?.gate.open === true;
-  const isBusy = isLoading || toggle.isLoading || rebuild.isLoading;
-  const statusText = getStatusText(status);
+  if (!status.first_sync_complete) {
+    return (
+      <div data-test-subj="ruleAiSearchIndexing">
+        <EuiText size="xs" color="subdued">
+          {i18n.INDEXING}
+        </EuiText>
+        <EuiSpacer size="xs" />
+        <EuiProgress size="xs" color="primary" />
+      </div>
+    );
+  }
 
+  const lastSyncAt = status.last_sync_at;
+  const isStale =
+    lastSyncAt != null &&
+    Date.now() - new Date(lastSyncAt).getTime() > RULE_AI_SEARCH_STALE_SYNC_MS;
+  return (
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      responsive={false}
+      data-test-subj="ruleAiSearchReady"
+    >
+      <EuiFlexItem grow={false}>
+        <EuiHealth color="success">{i18n.READY}</EuiHealth>
+      </EuiFlexItem>
+      {lastSyncAt && (
+        <EuiFlexItem grow={false}>
+          <EuiText
+            size="xs"
+            color={isStale ? 'warning' : 'subdued'}
+            data-test-subj="ruleAiSearchLastSync"
+          >
+            <FormattedMessage
+              id="xpack.securitySolution.detectionEngine.rules.aiSearch.settings.updated"
+              defaultMessage="Updated {time}"
+              values={{ time: <FormattedRelativePreferenceDate value={lastSyncAt} /> }}
+            />
+          </EuiText>
+        </EuiFlexItem>
+      )}
+      <EuiFlexItem grow={false}>
+        <EuiToolTip content={i18n.REBUILD_TOOLTIP}>
+          <EuiButtonEmpty
+            size="xs"
+            iconType="refresh"
+            onClick={() => rebuild.mutate({ rebuild: true })}
+            isLoading={rebuild.isLoading}
+            isDisabled={!status.gate.open}
+            data-test-subj="ruleAiSearchRebuild"
+          >
+            {i18n.REBUILD_BUTTON}
+          </EuiButtonEmpty>
+        </EuiToolTip>
+      </EuiFlexItem>
+    </EuiFlexGroup>
+  );
+};
+
+interface RuleAiSearchSettingsProps {
+  status: GetRuleAiSearchStatusResponse | undefined;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  isDisabled: boolean;
+}
+
+export const RuleAiSearchSettings = ({
+  status,
+  checked,
+  onChange,
+  isDisabled,
+}: RuleAiSearchSettingsProps) => {
+  const gateReason = status?.gate.reason;
   return (
     <div data-test-subj="ruleAiSearchSettings">
       <EuiSpacer size="m" />
@@ -113,53 +135,23 @@ export const RuleAiSearchSettings = () => {
         <p>{i18n.SETTINGS_DESCRIPTION}</p>
       </EuiText>
       <EuiSpacer size="s" />
-      <EuiFormRow>
+      <EuiFormRow
+        helpText={gateReason ? GATE_REASONS[gateReason] : undefined}
+        data-test-subj="ruleAiSearchSwitchRow"
+      >
         <EuiSwitch
           label={i18n.SETTINGS_SWITCH_LABEL}
-          checked={enabled}
+          checked={checked}
           // Turning off stays possible when the gate closes, for example after a license change.
-          disabled={isBusy || (!gateOpen && !enabled)}
-          onChange={(event) => toggle.mutate(event.target.checked)}
+          disabled={isDisabled || !status || (gateReason != null && !checked)}
+          onChange={(event) => onChange(event.target.checked)}
           data-test-subj="ruleAiSearchSwitch"
         />
       </EuiFormRow>
-      {statusText && (
-        <EuiText size="s" data-test-subj="ruleAiSearchStatus">
-          <p>{statusText}</p>
-        </EuiText>
-      )}
-      {enabled && status && (
+      {checked && status?.enabled && (
         <>
-          <StatusDetails status={status} />
           <EuiSpacer size="s" />
-          <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiButton
-                size="s"
-                onClick={() => rebuild.mutate({ rebuild: true })}
-                isLoading={rebuild.isLoading}
-                isDisabled={isBusy || !gateOpen}
-                data-test-subj="ruleAiSearchRebuild"
-              >
-                {i18n.REBUILD_BUTTON}
-              </EuiButton>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiLink
-                href={application.getUrlForApp('workflows', {
-                  path: `/${encodeURIComponent(status.workflow_id)}`,
-                })}
-                target="_blank"
-                data-test-subj="ruleAiSearchWorkflowLink"
-              >
-                {i18n.VIEW_WORKFLOW}
-              </EuiLink>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-          <EuiSpacer size="xs" />
-          <EuiText size="xs" color="subdued">
-            <p>{i18n.REBUILD_HELP}</p>
-          </EuiText>
+          <RuleAiSearchStatus status={status} />
         </>
       )}
       <EuiSpacer size="m" />

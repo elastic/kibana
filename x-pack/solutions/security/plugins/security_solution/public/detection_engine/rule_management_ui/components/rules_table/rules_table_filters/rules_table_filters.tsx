@@ -6,11 +6,12 @@
  */
 
 import {
+  EuiButtonIcon,
   EuiFilterButton,
   EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiSwitch,
+  EuiToolTip,
 } from '@elastic/eui';
 import { isEqual } from 'lodash/fp';
 import React, { useCallback } from 'react';
@@ -123,26 +124,36 @@ const RulesTableFiltersComponent = ({ selectedTab }: RulesTableFiltersProps) => 
     [gapFillStatuses, setFilterOptions, startTransaction]
   );
 
+  const isAiSearchOn = showAiSearch && filterOptions.aiSearch === true;
+
   return (
     <FilterWrapper gutterSize="m" justifyContent="flexEnd" wrap>
       <RuleSearchField
         initialValue={filterOptions.filter}
         onSearch={handleOnSearch}
-        placeholder={
-          showAiSearch && filterOptions.aiSearch ? aiSearchI18n.AI_SEARCH_PLACEHOLDER : undefined
+        placeholder={isAiSearchOn ? aiSearchI18n.AI_SEARCH_PLACEHOLDER : undefined}
+        append={
+          showAiSearch ? (
+            <EuiToolTip
+              content={
+                isAiSearchOn
+                  ? aiSearchI18n.AI_SEARCH_ON_TOOLTIP
+                  : aiSearchI18n.AI_SEARCH_OFF_TOOLTIP
+              }
+            >
+              <EuiButtonIcon
+                iconType="sparkles"
+                aria-label={aiSearchI18n.AI_SEARCH_BUTTON}
+                isSelected={isAiSearchOn}
+                display={isAiSearchOn ? 'fill' : 'empty'}
+                color={isAiSearchOn ? 'primary' : 'text'}
+                onClick={() => setFilterOptions({ aiSearch: !isAiSearchOn })}
+                data-test-subj="rulesAiSearchButton"
+              />
+            </EuiToolTip>
+          ) : undefined
         }
       />
-      {showAiSearch && (
-        <EuiFlexItem grow={false}>
-          <EuiSwitch
-            compressed
-            label={aiSearchI18n.AI_SEARCH_SWITCH}
-            checked={filterOptions.aiSearch === true}
-            onChange={(event) => setFilterOptions({ aiSearch: event.target.checked })}
-            data-test-subj="rulesAiSearchSwitch"
-          />
-        </EuiFlexItem>
-      )}
       <EuiFlexItem grow={false}>
         <EuiFilterGroup>
           <TagsFilterPopover

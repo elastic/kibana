@@ -12,75 +12,34 @@ export const SETTINGS_TITLE = i18n.translate(
   { defaultMessage: 'AI search' }
 );
 
-export const SETTINGS_SWITCH_LABEL = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.switchLabel',
-  { defaultMessage: 'Search rules with AI in this space' }
-);
-
 export const SETTINGS_DESCRIPTION = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.description',
-  {
-    defaultMessage:
-      'A workflow copies the name, description, MITRE ATT&CK, integrations, and index patterns of each rule to a search index every 10 minutes. The Elastic Inference Service reads these texts and each search. Changes apply immediately.',
-  }
+  { defaultMessage: 'Search rules by meaning, in any language.' }
 );
 
-export const STATUS_OFF = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusOff',
-  { defaultMessage: 'Off.' }
+export const SETTINGS_SWITCH_LABEL = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.switchLabel',
+  { defaultMessage: 'Turn on AI search in this space' }
 );
 
-export const STATUS_READY = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusReady',
-  { defaultMessage: 'On. AI search is available in the rules search box.' }
+export const INDEXING = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.indexing',
+  { defaultMessage: 'Indexing rules' }
 );
 
-export const STATUS_SYNC = (indexed: number, total: number) =>
-  i18n.translate('xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusSync', {
-    defaultMessage:
-      'On. Sync: {indexed} of {total} rules indexed. AI search is available when the sync ends.',
-    values: { indexed, total },
-  });
-
-export const STATUS_SYNC_STARTING = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.statusSyncStarting',
-  { defaultMessage: 'On. The sync is starting.' }
-);
-
-export const LAST_SYNC_STALE = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.lastSyncStale',
-  {
-    defaultMessage:
-      'The last sync is older than 1 hour. Open the workflow runs to see why it did not run.',
-  }
+export const READY = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.ready',
+  { defaultMessage: 'Ready' }
 );
 
 export const REBUILD_BUTTON = i18n.translate(
   'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.rebuildButton',
-  { defaultMessage: 'Rebuild' }
+  { defaultMessage: 'Rebuild index' }
 );
 
-export const REBUILD_HELP = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.rebuildHelp',
-  {
-    defaultMessage:
-      'Deletes the search index of this space and indexes all rules again. AI search is not available until it ends.',
-  }
-);
-
-export const VIEW_WORKFLOW = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.viewWorkflow',
-  { defaultMessage: 'View workflow runs' }
-);
-
-export const ENABLE_ERROR = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.enableError',
-  { defaultMessage: 'Could not turn AI search on' }
-);
-
-export const DISABLE_ERROR = i18n.translate(
-  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.disableError',
-  { defaultMessage: 'Could not turn AI search off' }
+export const REBUILD_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.detectionEngine.rules.aiSearch.settings.rebuildTooltip',
+  { defaultMessage: 'Indexes all rules again. AI search is not available until it ends.' }
 );
 
 export const REBUILD_ERROR = i18n.translate(

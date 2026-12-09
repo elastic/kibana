@@ -39,20 +39,6 @@ paths:
                   last_sync_at:
                     type: string
                     format: date-time
-                  progress:
-                    type: object
-                    additionalProperties: false
-                    description: |
-                      While the first sync or a Rebuild runs: the rule documents of the space in
-                      the index, and the rules of the space.
-                    required:
-                      - indexed
-                      - total
-                    properties:
-                      indexed:
-                        type: integer
-                      total:
-                        type: integer
 
   /internal/detection_engine/rules/ai_search/_enable:
     post:
@@ -125,7 +111,7 @@ paths:
       summary: Start a sync of AI search in the space
       description: |
         Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
-        space, and the status shows progress until the run ends.
+        space, and `first_sync_complete` is false until the run ends.
       tags:
         - Rules API
       requestBody:

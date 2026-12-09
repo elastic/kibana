@@ -3261,7 +3261,7 @@ matching documents, and inspect execution logs. Pair `invocationCount` and `time
   }
   /**
     * Starts a sync now. With `rebuild: true`, the run first deletes the rule documents of the
-space, and the status shows progress until the run ends.
+space, and `first_sync_complete` is false until the run ends.
 
     */
   async runRuleAiSearch(props: RunRuleAiSearchProps) {

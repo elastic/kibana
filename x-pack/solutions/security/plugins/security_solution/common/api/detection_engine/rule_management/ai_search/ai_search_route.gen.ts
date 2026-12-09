@@ -110,21 +110,6 @@ export const GetRuleAiSearchStatusResponse = lazySchema(() =>
         .boolean()
         .describe('The first full sync of the space, or the last Rebuild, ended with no error.'),
       last_sync_at: isoDateTime().optional(),
-      /**
-      * While the first sync or a Rebuild runs: the rule documents of the space in
-the index, and the rules of the space.
-
-      */
-      progress: z
-        .object({
-          indexed: z.number().int(),
-          total: z.number().int(),
-        })
-        .strict()
-        .optional()
-        .describe(
-          'While the first sync or a Rebuild runs: the rule documents of the space in\nthe index, and the rules of the space.\n'
-        ),
     })
     .strict()
 );

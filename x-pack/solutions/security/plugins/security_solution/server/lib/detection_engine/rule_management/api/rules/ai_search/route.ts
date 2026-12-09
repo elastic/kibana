@@ -50,11 +50,10 @@ export const ruleAiSearchRoutes = (
         response
       ): Promise<IKibanaResponse<GetRuleAiSearchStatusResponse>> => {
         try {
-          const ctx = await context.resolve(['securitySolution', 'alerting']);
+          const ctx = await context.resolve(['securitySolution']);
           const body = await ruleAiSearch.getStatus({
             request,
             spaceId: ctx.securitySolution.getSpaceId(),
-            rulesClient: await ctx.alerting.getRulesClient(),
           });
           return response.ok({ body });
         } catch (err) {

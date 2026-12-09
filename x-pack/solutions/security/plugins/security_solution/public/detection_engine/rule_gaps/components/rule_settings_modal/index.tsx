@@ -34,7 +34,10 @@ import {
 } from '../../api/hooks/use_gap_auto_fill_scheduler';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
-import { RuleAiSearchSettings } from '../../../rule_management_ui/components/rule_ai_search_settings/rule_ai_search_settings';
+import {
+  RuleAiSearchSettings,
+  useRuleAiSearchSetting,
+} from '../../../rule_management_ui/components/rule_ai_search_settings/rule_ai_search_settings';
 import { GapAutoFillLogsFlyout } from '../gap_auto_fill_logs';
 
 export interface RuleSettingsModalProps {
@@ -67,6 +70,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
   const [enabled, setEnabled] = useState<boolean>(false);
   const [includeDisabledGaps, setIncludeDisabledGaps] = useState<boolean>(false);
   const [isLogsFlyoutOpen, setIsLogsFlyoutOpen] = useState<boolean>(false);
+  const aiSearch = useRuleAiSearchSetting();
 
   useEffect(() => {
     if (!isOpen) {
@@ -80,7 +84,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
     setIncludeDisabledGaps(!excludedReasons.includes(gapReasonType.RULE_DISABLED));
   }, [isOpen, gapAutoFillScheduler, services.uiSettings]);
 
-  const isSaving = createMutation.isLoading || updateMutation.isLoading;
+  const isSaving = createMutation.isLoading || updateMutation.isLoading || aiSearch.isSaving;
 
   const onSave = async () => {
     try {
@@ -102,6 +106,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
         await services.uiSettings?.set(EXCLUDED_GAP_REASONS_KEY, newExcludedReasons);
       }
 
+      await aiSearch.save();
+
       addSuccess({
         title: i18n.RULE_SETTINGS_TOAST_TITLE,
         text: i18n.RULE_SETTINGS_TOAST_TEXT,
@@ -117,7 +123,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
   const canSaveAutoFill =
     canAccessGapAutoFill && canEditGapAutoFill && !isLoadingGapAutoFillScheduler;
   const canSaveGapScope = gapReasonDetectionEnabled && canSaveAdvancedSettings;
-  const isSaveDisabled = isSaving || (!canSaveAutoFill && !canSaveGapScope);
+  const isSaveDisabled =
+    isSaving || (!canSaveAutoFill && !canSaveGapScope && !canConfigureAiSearch);
 
   if (!canAccessGapAutoFill && !gapReasonDetectionEnabled && !canConfigureAiSearch) return null;
 
@@ -211,7 +218,14 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
               </>
             )}
 
-            {canConfigureAiSearch && <RuleAiSearchSettings />}
+            {canConfigureAiSearch && (
+              <RuleAiSearchSettings
+                status={aiSearch.status}
+                checked={aiSearch.checked}
+                onChange={aiSearch.setChecked}
+                isDisabled={isSaving}
+              />
+            )}
           </EuiModalBody>
           <EuiModalFooter>
             <EuiButtonEmpty onClick={onClose}>{i18n.RULE_SETTINGS_MODAL_CANCEL}</EuiButtonEmpty>

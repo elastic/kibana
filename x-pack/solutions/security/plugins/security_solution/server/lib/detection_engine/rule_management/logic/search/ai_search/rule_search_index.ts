@@ -127,18 +127,6 @@ export const writeRuleSearchMarker = async (
   }
 };
 
-export const countRuleSearchDocuments = async (
-  esClient: ElasticsearchClient,
-  spaceId: string
-): Promise<number> => {
-  const result = await esClient.count({
-    index: RULE_SEARCH_INDEX,
-    ignore_unavailable: true,
-    query: { bool: { filter: [{ term: { type: 'rule' } }, { term: { space_id: spaceId } }] } },
-  });
-  return result.count;
-};
-
 export const deleteRuleSearchSpace = async (
   esClient: ElasticsearchClient,
   spaceId: string
