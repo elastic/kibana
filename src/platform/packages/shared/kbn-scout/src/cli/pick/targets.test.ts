@@ -45,7 +45,22 @@ const givenManifest = (tests?: Array<{ file: string; tags: string[] }>, sha1 = '
 };
 
 describe('getTargetCoverage', () => {
-  beforeEach(() => jest.clearAllMocks());
+  // coverage counting drops tests whose limits the run can't satisfy, which it reads from the
+  // environment; CI exports SCOUT_TARGET_ATTRIBUTES=fips on FIPS builds, so it is cleared here
+  const originalTargetAttributes = process.env.SCOUT_TARGET_ATTRIBUTES;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    delete process.env.SCOUT_TARGET_ATTRIBUTES;
+  });
+
+  afterAll(() => {
+    if (originalTargetAttributes === undefined) {
+      delete process.env.SCOUT_TARGET_ATTRIBUTES;
+    } else {
+      process.env.SCOUT_TARGET_ATTRIBUTES = originalTargetAttributes;
+    }
+  });
 
   it('offers only the targets the picked specs declare', () => {
     givenManifest([

@@ -95,6 +95,10 @@ const runSteps = async <S extends string>(
       const next: S | undefined = await steps[step]();
       if (getShownPrompts() > shown) {
         asked.push(step);
+      } else if (next !== undefined && asked[asked.length - 1] === next) {
+        // a step that asked nothing and sent us back would leave its target on the stack twice,
+        // so Esc at the re-asked question would show that same question again
+        asked.pop();
       }
       if (next === first) {
         asked.length = 0;

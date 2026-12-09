@@ -12,6 +12,9 @@ import Fs from 'fs';
 import Path from 'path';
 import chalk from 'chalk';
 import execa from 'execa';
+import { once } from 'lodash';
+import { Agent } from 'undici';
+import { CA_CERT_PATH } from '@kbn/dev-utils';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
 import type { ScoutTestTarget } from '@kbn/scout-info';
@@ -47,6 +50,17 @@ const readServersConfig = (): ServersConfig | undefined => {
 };
 
 /**
+ * Server sets that enable http2 serve TLS with the Scout development certificate, which node does
+ * not trust, so a plain fetch would report a ready Kibana as unreachable.
+ */
+const getDevCertDispatcher = once(
+  () =>
+    new Agent({
+      connect: { ca: Fs.readFileSync(CA_CERT_PATH), rejectUnauthorized: false },
+    })
+);
+
+/**
  * Whether the servers answer. The config file is written before Elasticsearch and Kibana are
  * started, so its presence only means a start-server got that far; running tests against it
  * while it boots fails deep inside a Playwright fixture instead.
@@ -57,19 +71,21 @@ const isKibanaReady = async (): Promise<boolean> => {
     return false;
   }
 
+  const url = new URL('/api/status', config.hosts.kibana);
   const { username, password } = config.auth ?? {};
   try {
-    const deadline2 = timeoutSignal(5_000);
+    const deadline = timeoutSignal(5_000);
     try {
-      const response = await fetch(new URL('/api/status', config.hosts.kibana), {
+      const response = await fetch(url, {
         headers: username
           ? { Authorization: `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}` }
           : {},
-        signal: deadline2,
-      });
+        signal: deadline,
+        ...(url.protocol === 'https:' ? { dispatcher: getDevCertDispatcher() } : {}),
+      } as RequestInit);
       return response.ok;
     } finally {
-      deadline2.dispose();
+      deadline.dispose();
     }
   } catch {
     return false;

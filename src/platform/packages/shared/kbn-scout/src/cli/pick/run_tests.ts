@@ -22,18 +22,20 @@ import type { ServersMode } from './servers';
 
 const LOG_FILE = '.scout/logs/scout_pick.log';
 
-// `run-tests` resolves these for us; calling Playwright directly has to skip the same tests, or
-// a local run would pick up tests that need attributes the target doesn't declare, e.g. fips
-const { grepInvert } = getPlaywrightLimitOptions(resolveTargetAttributes(undefined));
-
 /** Playwright runs the specs directly against servers that are already up; otherwise run-tests
  * starts them, runs and stops them again */
 const getCommand = (
   { config, specs, target, verbose, headed }: Selection,
   mode: ServersMode,
   onlyFailed: boolean
-): string[] =>
-  mode === 'running'
+): string[] => {
+  // `run-tests` resolves these for us; calling Playwright directly has to skip the same tests, or
+  // a local run would pick up tests that need attributes the target doesn't declare, e.g. fips.
+  // Resolved here rather than at import: an invalid SCOUT_TARGET_ATTRIBUTES would otherwise throw
+  // while loading any `scripts/scout` command, long before its flags are validated.
+  const { grepInvert } = getPlaywrightLimitOptions(resolveTargetAttributes(undefined));
+
+  return mode === 'running'
     ? [
         'node',
         'scripts/playwright',
@@ -56,6 +58,7 @@ const getCommand = (
         ...(headed ? ['--headed'] : []),
         specs.length ? `--testFiles=${specs.join(',')}` : `--config=${config.path}`,
       ];
+};
 
 /** Shows only the Playwright output of run-tests and keeps the rest in a log file */
 const runQuietly = async (command: string[]) => {
