@@ -88,8 +88,19 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
       yield { type: 'continue', state: pipelineState };
     })();
 
+    // `pipelineState` only advances when an emission crosses the whole chain, so a
+    // step that throws on its first emission would hide the loaded rule. Track the
+    // rule version as soon as any step emits it, for the failed event.
+    let loadedRuleVersion: number | undefined;
+    const trackRuleVersion = async function* (source: PipelineStateStream): PipelineStateStream {
+      for await (const result of source) {
+        loadedRuleVersion = result.state.rule?.version ?? loadedRuleVersion;
+        yield result;
+      }
+    };
+
     for (const step of this.steps) {
-      stream = this.runMiddlewareChain({ step, collector }, stream);
+      stream = trackRuleVersion(this.runMiddlewareChain({ step, collector }, stream));
     }
 
     try {
@@ -119,7 +130,7 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
         metrics: snapshot,
       };
     } catch (error) {
-      this.publishExecutionFailed(rawInput, pipelineState.logger, error);
+      this.publishExecutionFailed(rawInput, pipelineState.logger, loadedRuleVersion ?? null, error);
       throw tagRunReport(error, {
         ruleVersion: pipelineState.rule?.version,
         counters: collector.finalize().counters,
@@ -175,6 +186,7 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
         rule: {
           ruleId: rawInput.ruleId,
           spaceId: rawInput.spaceId,
+          version: rule.version,
           kind: rule.kind,
           tags: rule.metadata.tags ?? [],
         },
@@ -191,11 +203,12 @@ export class RuleExecutionPipeline implements RuleExecutionPipelineContract {
   private publishExecutionFailed(
     rawInput: RuleExecutionPipelineInput,
     logger: LoggerServiceContract,
+    ruleVersion: number | null,
     error: unknown
   ): void {
     try {
       this.eventPublisher.publishExecutionFailed({
-        rule: { id: rawInput.ruleId, spaceId: rawInput.spaceId },
+        rule: { id: rawInput.ruleId, spaceId: rawInput.spaceId, version: ruleVersion },
         error: error instanceof Error ? error.message : String(error),
       });
     } catch (publishError) {

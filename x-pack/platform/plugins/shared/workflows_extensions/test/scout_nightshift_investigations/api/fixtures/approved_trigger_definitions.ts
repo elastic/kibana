@@ -94,35 +94,35 @@ export const APPROVED_TRIGGER_DEFINITIONS: Array<{ id: string; schemaHash: strin
   },
   {
     id: 'alerting.alertStatusChanged',
-    schemaHash: '0840e1303c7b027c3a3830ca0f6ec4a1695eaf35eb7e4567855f51ad11c8ce29',
+    schemaHash: 'a2e85cc2d8f5c02781edc29be7c600006c38d3cd1b35ad8e7d9167016cf4e4b9',
   },
   {
     id: 'alerting.ruleCreated',
-    schemaHash: '2e5bdb73915698a7e5f65fd71b9feab19a60a7273c710b32c591939762bd7084',
+    schemaHash: '08fcf8a0d49d66043319bf527d7001cf4f8671c00384a3f03553bf2dbdac892e',
   },
   {
     id: 'alerting.ruleDeleted',
-    schemaHash: '2e5bdb73915698a7e5f65fd71b9feab19a60a7273c710b32c591939762bd7084',
+    schemaHash: '08fcf8a0d49d66043319bf527d7001cf4f8671c00384a3f03553bf2dbdac892e',
   },
   {
     id: 'alerting.ruleDisabled',
-    schemaHash: '2e5bdb73915698a7e5f65fd71b9feab19a60a7273c710b32c591939762bd7084',
+    schemaHash: '08fcf8a0d49d66043319bf527d7001cf4f8671c00384a3f03553bf2dbdac892e',
   },
   {
     id: 'alerting.ruleEnabled',
-    schemaHash: '2e5bdb73915698a7e5f65fd71b9feab19a60a7273c710b32c591939762bd7084',
+    schemaHash: '08fcf8a0d49d66043319bf527d7001cf4f8671c00384a3f03553bf2dbdac892e',
   },
   {
     id: 'alerting.ruleEventsGenerated',
-    schemaHash: 'c88c0616eebb07a89f0225f4d1f52045eb886c4e14de6598b480389d4cf2d19d',
+    schemaHash: '6b6d42624d5e5cfe561573a337e00b52dde02588e501da6fd682acdc5ab70bbb',
   },
   {
     id: 'alerting.ruleExecutionFailed',
-    schemaHash: 'c6153bb406d59918ee8127e5573ab2cd4715c78ca9f2fa8f4dc4ba6883044224',
+    schemaHash: '4fc1ae68dd0aadf8fbbd8d6db5d4d211494cd3d2ab34cc76b951e57053ffbf1f',
   },
   {
     id: 'alerting.ruleUpdated',
-    schemaHash: '2e5bdb73915698a7e5f65fd71b9feab19a60a7273c710b32c591939762bd7084',
+    schemaHash: '08fcf8a0d49d66043319bf527d7001cf4f8671c00384a3f03553bf2dbdac892e',
   },
   {
     id: 'alerting.v1.alertStatusChanged',
