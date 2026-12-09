@@ -1936,22 +1936,6 @@
       "enabled": true
     },
     {
-      "matchDepNames": ["chromedriver"],
-      "reviewers": ["team:kibana-operations"],
-      "labels": ["Team:Operations", "release_note:skip", "backport:skip"],
-      "enabled": true
-    },
-    {
-      "groupName": "chromedriver",
-      "matchDepNames": ["chromedriver"],
-      "reviewers": ["team:kibana-operations"],
-      "matchBaseBranches": ["main", "/^[8-9].*/"],
-      "labels": ["Team:Operations", "release_note:skip", "backport:skip"],
-      "minimumReleaseAge": "7 days",
-      "enabled": true,
-      "matchUpdateTypes": ["major", "minor"]
-    },
-    {
       "groupName": "ftr",
       "matchDepNames": [
         "@types/selenium-webdriver",
