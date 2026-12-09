@@ -18,7 +18,6 @@ import { DiscriminatedUnionWidget } from './components/discriminated_union_widge
 import { HiddenWidget } from './components/hidden_widget';
 import { ObjectWidget } from './components/object_widget';
 import { FileUploadWidget } from './components/file_upload_widget';
-import { TextareaWidget } from './components/textarea_widget';
 
 const WIDGET_REGISTRY = {
   [WidgetType.Text]: TextWidget,
@@ -29,7 +28,6 @@ const WIDGET_REGISTRY = {
   [WidgetType.Hidden]: HiddenWidget,
   [WidgetType.Object]: ObjectWidget,
   [WidgetType.FileUpload]: FileUploadWidget,
-  [WidgetType.Textarea]: TextareaWidget,
 };
 
 interface MetaFunctionsParam {
