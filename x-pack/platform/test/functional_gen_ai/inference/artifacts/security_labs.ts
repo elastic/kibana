@@ -44,10 +44,14 @@ export default function ({ getService }: FtrProviderContext) {
     const nodeBin = process.execPath;
     const kbArtifactsDir = resolve(REPO_ROOT, 'build', 'kb-artifacts');
 
-    const waitForSecurityLabsArtifact = async (securityLabsInferenceId: string) => {
+    const waitForSecurityLabsArtifact = async (
+      securityLabsInferenceId: string,
+      { encrypted }: { encrypted: boolean }
+    ) => {
       const artifactName = getSecurityLabsArtifactName({
         version: securityLabsVersion,
         inferenceId: securityLabsInferenceId,
+        encrypted,
       });
       const artifactPath = resolve(kbArtifactsDir, artifactName);
 
@@ -114,7 +118,8 @@ export default function ({ getService }: FtrProviderContext) {
 
     it(`builds security labs artifact for inference_id=${SECURITY_LABS_ELSER_INFERENCE_ID} (local ES)`, async () => {
       await buildSecurityLabsArtifact(SECURITY_LABS_ELSER_INFERENCE_ID);
-      await waitForSecurityLabsArtifact(SECURITY_LABS_ELSER_INFERENCE_ID);
+      await waitForSecurityLabsArtifact(SECURITY_LABS_ELSER_INFERENCE_ID, { encrypted: false });
+      await waitForSecurityLabsArtifact(SECURITY_LABS_ELSER_INFERENCE_ID, { encrypted: true });
     });
 
     describe('Jina (EIS)', () => {
@@ -130,7 +135,8 @@ export default function ({ getService }: FtrProviderContext) {
 
       it(`builds security labs artifact for inference_id=${SECURITY_LABS_JINA_INFERENCE_ID} (EIS)`, async () => {
         await buildSecurityLabsArtifact(SECURITY_LABS_JINA_INFERENCE_ID);
-        await waitForSecurityLabsArtifact(SECURITY_LABS_JINA_INFERENCE_ID);
+        await waitForSecurityLabsArtifact(SECURITY_LABS_JINA_INFERENCE_ID, { encrypted: false });
+        await waitForSecurityLabsArtifact(SECURITY_LABS_JINA_INFERENCE_ID, { encrypted: true });
       });
     });
   });

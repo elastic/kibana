@@ -6,6 +6,8 @@
  */
 
 import React from 'react';
+import { Router } from '@kbn/shared-ux-router';
+import { createMemoryHistory } from 'history';
 import { copyToClipboard } from '@elastic/eui';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -58,14 +60,25 @@ const investigation: InvestigationSummary = {
 
 let queryClient: QueryClient;
 
-const renderActions = (assignees?: React.ReactNode) =>
+const renderActions = (assignees?: React.ReactNode, initialPath = '/') => {
+  const history = createMemoryHistory({ initialEntries: [initialPath] });
   render(
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <InvestigationCardActions investigation={investigation} assignees={assignees} />
+        <Router history={history}>
+          <InvestigationCardActions investigation={investigation} assignees={assignees} />
+        </Router>
       </I18nProvider>
     </QueryClientProvider>
   );
+  return history;
+};
+
+const confirmDelete = () => {
+  fireEvent.click(screen.getByTestId('nightshiftInvestigationCardActions'));
+  fireEvent.click(screen.getByTestId('nightshiftInvestigationCardDelete'));
+  fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+};
 
 describe('InvestigationCardActions', () => {
   beforeEach(() => {
@@ -160,6 +173,64 @@ describe('InvestigationCardActions', () => {
       )
     );
     expect(addSuccess).not.toHaveBeenCalled();
+  });
+
+  it('clears the selected investigation from the URL before the delete resolves', async () => {
+    let resolveDelete: (value: { success: boolean }) => void = () => {};
+    httpDelete.mockReturnValue(
+      new Promise((resolve) => {
+        resolveDelete = resolve;
+      })
+    );
+    const history = renderActions(
+      undefined,
+      '/?severity=critical&investigationId=investigation-1&query=checkout'
+    );
+
+    confirmDelete();
+
+    await waitFor(() => expect(httpDelete).toHaveBeenCalled());
+    const params = new URLSearchParams(history.location.search);
+    expect(params.has('investigationId')).toBe(false);
+    expect(params.get('severity')).toBe('critical');
+    expect(params.get('query')).toBe('checkout');
+
+    resolveDelete({ success: true });
+    await waitFor(() => expect(addSuccess).toHaveBeenCalled());
+    expect(new URLSearchParams(history.location.search).has('investigationId')).toBe(false);
+  });
+
+  it('leaves the URL untouched when another investigation is selected', async () => {
+    const history = renderActions(undefined, '/?investigationId=investigation-2');
+    const replace = jest.spyOn(history, 'replace');
+
+    confirmDelete();
+
+    await waitFor(() => expect(addSuccess).toHaveBeenCalled());
+    expect(replace).not.toHaveBeenCalled();
+    expect(history.location.search).toBe('?investigationId=investigation-2');
+  });
+
+  it('leaves the URL untouched when no investigation is selected', async () => {
+    const history = renderActions(undefined, '/?severity=critical');
+    const replace = jest.spyOn(history, 'replace');
+
+    confirmDelete();
+
+    await waitFor(() => expect(addSuccess).toHaveBeenCalled());
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('restores the selected investigation in the URL when the delete fails', async () => {
+    httpDelete.mockRejectedValue(new Error('boom'));
+    const history = renderActions(undefined, '/?severity=critical&investigationId=investigation-1');
+
+    confirmDelete();
+
+    await waitFor(() => expect(addError).toHaveBeenCalled());
+    const params = new URLSearchParams(history.location.search);
+    expect(params.get('investigationId')).toBe('investigation-1');
+    expect(params.get('severity')).toBe('critical');
   });
 
   it('hides Delete from users who are not Agent Builder admins', () => {

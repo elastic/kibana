@@ -117,6 +117,8 @@ function getMessageAndTypeFromId<K extends ErrorTypes>({
           defaultMessage: 'LET binding "{name}" is declared but never referenced',
           values: { name: out.name },
         }),
+        type: 'warning',
+        underlinedWarning: true,
       };
     case 'subqueryNotSupportedInTs':
       return {
