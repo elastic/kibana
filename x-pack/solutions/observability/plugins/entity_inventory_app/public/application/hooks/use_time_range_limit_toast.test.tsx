@@ -19,7 +19,7 @@ const WITHIN_LIMIT = { from: 'now-2h', to: 'now' };
 const setup = (initialProps: { maxDays?: number; resetKey?: string } = {}) => {
   const { toasts } = coreMock.createStart().notifications;
   let created = 0;
-  toasts.addWarning.mockImplementation(() => ({ id: `toast-${(created += 1)}` } as Toast));
+  toasts.addWarning.mockImplementation(() => ({ id: `toast-${(created += 1)}` }) as Toast);
 
   const { result, rerender, unmount } = renderHook(
     (props: { maxDays: number; resetKey?: string }) => useTimeRangeLimitToast({ toasts, ...props }),
