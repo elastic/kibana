@@ -55,6 +55,7 @@ export class StaleBindingReaperWork {
     timeoutMs?: number
   ): Promise<T> {
     await this.acquire(signal);
+    this.releaseIfStopped(signal);
     let combined: ReturnType<typeof anySignal> | undefined;
     const timeout = timeoutMs === undefined ? undefined : timeoutSignal(timeoutMs);
     try {
@@ -83,6 +84,7 @@ export class StaleBindingReaperWork {
   /** Waits for a free slot, then sends a delete and waits for it, even if `signal` aborts. */
   async sendDelete<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T> {
     await this.acquire(signal);
+    this.releaseIfStopped(signal);
     this.deletes++;
     try {
       return await this.hold(call);
@@ -130,8 +132,13 @@ export class StaleBindingReaperWork {
     signal.addEventListener('abort', onAbort, { once: true });
     this.stopSignal.addEventListener('abort', onAbort, { once: true });
     await granted.promise;
+  }
 
-    // The slot was handed over, but the run may have stopped before this waiter resumed.
+  /**
+   * Gives the slot back and throws when the run or the work stopped after the caller got its slot
+   * but before the caller resumed.
+   */
+  private releaseIfStopped(signal: AbortSignal): void {
     if (signal.aborted || this.stopSignal.aborted) {
       this.release();
       throw REAPER_INTERRUPTED;

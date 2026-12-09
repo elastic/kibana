@@ -136,6 +136,31 @@ describe('StaleBindingReaperWork', () => {
     await expect(work.run(new AbortController().signal, next.call)).resolves.toBe('next');
   });
 
+  it('does not start a call when the caller aborts before it resumes with a free slot', async () => {
+    const work = new StaleBindingReaperWork(1);
+    const controller = new AbortController();
+    const early = deferredCall();
+
+    const running = work.run(controller.signal, early.call);
+    controller.abort();
+    await expect(running).rejects.toBe(REAPER_INTERRUPTED);
+    expect(early.call).not.toHaveBeenCalled();
+
+    const next = deferredCall();
+    next.settle.resolve('next');
+    await expect(work.run(new AbortController().signal, next.call)).resolves.toBe('next');
+  });
+
+  it('does not send a delete when the work stops before the caller resumes', async () => {
+    const work = new StaleBindingReaperWork(1);
+    const deleteCall = jest.fn(async () => true);
+
+    const deleting = work.sendDelete(new AbortController().signal, deleteCall);
+    await expect(work.stop()).resolves.toBe(0);
+    await expect(deleting).rejects.toBe(REAPER_INTERRUPTED);
+    expect(deleteCall).not.toHaveBeenCalled();
+  });
+
   it('refuses new work and rejects waiting callers once it stops', async () => {
     const work = new StaleBindingReaperWork(1);
     const signal = new AbortController().signal;
@@ -157,6 +182,7 @@ describe('StaleBindingReaperWork', () => {
     const controller = new AbortController();
     const sent = Promise.withResolvers<boolean>();
     const deleting = work.sendDelete(controller.signal, () => sent.promise);
+    await jest.advanceTimersByTimeAsync(0);
 
     controller.abort();
     const stopped = work.stop();
