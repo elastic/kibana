@@ -792,6 +792,90 @@ const dashboardCreateResponseExamples = {
   },
 };
 
+const dashboardCreateErrorResponseExamples = {
+  unsupportedPanelTypeResponse: {
+    summary: 'Unsupported panel type',
+    description:
+      'Response to a request that includes a panel type the API does not support yet, such as `map`. The `message` lists the panel types that the request accepts, and the path of the panel that failed. The list of accepted types depends on your deployment.\n',
+    value: {
+      statusCode: 400,
+      error: 'Bad Request',
+      message: JSON.stringify(
+        [
+          {
+            code: 'invalid_union',
+            errors: [
+              [
+                {
+                  code: 'invalid_union',
+                  errors: [],
+                  note: 'No matching discriminator',
+                  discriminator: 'type',
+                  options: [
+                  'ml_anomaly_charts',
+                  'ml_anomaly_swimlane',
+                  'apm_service_map',
+                  'change_point_grid',
+                  'aiops_change_point_chart',
+                  'custom_content',
+                  'discover_session',
+                  'esql_control',
+                  'field_stats_table',
+                  'image',
+                  'links',
+                  'aiops_log_rate_analysis',
+                  'markdown',
+                  'options_list_control',
+                  'aiops_pattern_analysis',
+                  'range_slider_control',
+                  'ml_single_metric_viewer',
+                  'slo_alerts',
+                  'slo_burn_rate',
+                  'slo_error_budget',
+                  'slo_overview',
+                  'synthetics_monitors',
+                  'synthetics_stats_overview',
+                  'time_slider_control',
+                  'vega',
+                  'vis',
+                  ],
+                  path: ['type'],
+                  message:
+                    "Invalid discriminator value. Expected 'ml_anomaly_charts' | 'ml_anomaly_swimlane' | 'apm_service_map' | 'change_point_grid' | 'aiops_change_point_chart' | 'custom_content' | 'discover_session' | 'esql_control' | 'field_stats_table' | 'image' | 'links' | 'aiops_log_rate_analysis' | 'markdown' | 'options_list_control' | 'aiops_pattern_analysis' | 'range_slider_control' | 'ml_single_metric_viewer' | 'slo_alerts' | 'slo_burn_rate' | 'slo_error_budget' | 'slo_overview' | 'synthetics_monitors' | 'synthetics_stats_overview' | 'time_slider_control' | 'vega' | 'vis'",
+                },
+              ],
+              [
+                {
+                  expected: 'string',
+                  code: 'invalid_type',
+                  path: ['title'],
+                  message: 'Invalid input: expected string, received undefined',
+                },
+                {
+                  code: 'unrecognized_keys',
+                  keys: ['x', 'w', 'h'],
+                  path: ['grid'],
+                  message: 'Unrecognized keys: "x", "w", "h"',
+                },
+                {
+                  code: 'unrecognized_keys',
+                  keys: ['type', 'config'],
+                  path: [],
+                  message: 'Unrecognized keys: "type", "config"',
+                },
+              ],
+            ],
+            path: ['panels', 0],
+            message: 'Invalid input',
+          },
+        ],
+        null,
+        2
+      ),
+    },
+  },
+};
+
 const dashboardSearchResponseExamples = {
   searchDashboardsResponse: {
     summary: 'Search dashboards',
@@ -1125,6 +1209,117 @@ const dashboardReadResponseExamples = {
         updated_at: '2026-04-13T10:00:00.000Z',
         version: 'WzEwMiwxXQ==',
       },
+    } satisfies DashboardReadResponseBody,
+  },
+  getDashboardWithWarningsResponse: {
+    summary: 'Get dashboard response with warnings',
+    description:
+      'A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you send this response back with PUT, the dashboard loses them. Panels in this example are trimmed for readability.\n',
+    value: {
+      id: 'edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b',
+      data: {
+        description: "Analyze mock web traffic log data for Elastic's website",
+        options: {
+          auto_apply_filters: true,
+          hide_panel_titles: false,
+          hide_panel_borders: false,
+          use_margins: true,
+          sync_colors: false,
+          sync_tooltips: false,
+          sync_cursor: true,
+        },
+        tags: [],
+        time_range: {
+          from: 'now-7d/d',
+          to: 'now',
+        },
+        title: '[Logs] Web Traffic',
+        panels: [
+          {
+            grid: {
+              x: 24,
+              y: 0,
+              w: 12,
+              h: 7,
+            },
+            config: {
+              type: 'metric',
+              title: '',
+              sampling: 1,
+              ignore_global_filters: false,
+              data_source: {
+                type: 'esql',
+                query:
+                  'FROM kibana_sample_data_logs | STATS COUNT(*) | RENAME `COUNT(*)` as `Visits`',
+              },
+              styling: {
+                primary: {
+                  position: 'bottom',
+                  labels: {
+                    alignment: 'left',
+                  },
+                  value: {
+                    alignment: 'right',
+                    sizing: 'auto',
+                  },
+                },
+              },
+              metrics: [
+                {
+                  column: 'Visits',
+                  type: 'primary',
+                  color: {
+                    type: 'auto',
+                  },
+                },
+              ],
+            },
+            id: 'bb94016e-f4a6-49ca-87a9-296a2869d570',
+            type: 'vis',
+          },
+        ],
+        pinned_panels: [],
+      },
+      meta: {
+        created_at: '2026-04-13T10:00:00.000Z',
+        managed: false,
+        updated_at: '2026-04-13T10:00:00.000Z',
+        version: 'WzEwMywxXQ==',
+      },
+      warnings: [
+        {
+          type: 'dropped_panel',
+          message:
+            'Panel schema not available for panel type: map. Panels without schemas are not supported by dashboard REST endpoints',
+          panel_type: 'map',
+          panel_config: {
+            isLayerTOCOpen: false,
+            hiddenLayers: [],
+            mapCenter: {
+              lat: 42.27716,
+              lon: -79.65993,
+              zoom: 4.33,
+            },
+            openTOCDetails: [],
+            mapBuffer: {
+              minLon: -101.25,
+              minLat: 31.95216,
+              maxLon: -56.25,
+              maxLat: 48.9225,
+            },
+            savedObjectId: 'de71f4f0-1902-11e9-919b-ffe5949a18d2',
+          },
+        },
+        {
+          type: 'dropped_panel',
+          message:
+            'Panel schema not available for panel type: legacy_vis. Panels without schemas are not supported by dashboard REST endpoints',
+          panel_type: 'legacy_vis',
+          panel_config: {
+            savedObjectId: '7cbd2350-2223-11e8-b802-5bcf64c2cfb4',
+          },
+        },
+      ],
     } satisfies DashboardReadResponseBody,
   },
 };
@@ -1495,6 +1690,13 @@ export const createDashboardOASOperationObject = {
       content: {
         'application/json': {
           examples: dashboardCreateResponseExamples,
+        },
+      },
+    },
+    400: {
+      content: {
+        'application/json': {
+          examples: dashboardCreateErrorResponseExamples,
         },
       },
     },
