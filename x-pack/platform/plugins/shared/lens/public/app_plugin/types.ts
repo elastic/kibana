@@ -55,7 +55,7 @@ export interface LensAppProps {
   coreStart: CoreStart;
 }
 
-export type RunSave = (
+type RunSave = (
   saveProps: Omit<OnSaveProps, 'newDescription'> & {
     returnToOrigin: boolean;
     dashboardId?: string | null;
