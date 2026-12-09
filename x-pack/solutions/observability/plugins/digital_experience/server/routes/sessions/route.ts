@@ -216,7 +216,20 @@ const statusRoute = createDigitalExperienceServerRoute({
       canEnable &&
       !sessionsSetUpBackoff.isBackingOff() &&
       (await hasSessionsSourceData(client, logger));
-    return { ...status, canEnable, autoEnable };
+    // Mirrored on the mobile status when it is one of the platforms being set up.
+    const mobileNeedsSetUp = platformsToSetUp(status).some(
+      ({ name }) => name === MOBILE_SESSIONS_PLATFORM.name
+    );
+    return {
+      ...status,
+      canEnable,
+      autoEnable,
+      mobile: {
+        ...status.mobile,
+        canEnable: mobileNeedsSetUp && canEnable,
+        autoEnable: mobileNeedsSetUp && autoEnable,
+      },
+    };
   },
 });
 

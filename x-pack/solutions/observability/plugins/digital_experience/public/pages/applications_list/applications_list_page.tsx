@@ -36,6 +36,7 @@ import {
   APPLICATIONS_LIST_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
 } from '../../ebt_constants';
+import { MobileSummariesCallout } from '../application_details/mobile_overview/mobile_summaries_callout';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useApplicationType } from '../../hooks/use_application_type';
@@ -329,26 +330,33 @@ export function ApplicationsListPage() {
     [ingestResponse, isIngestLoading, ingestError]
   );
 
-  // Sessions are web only, so the Mobile tab the URL picks requests no status; the one the list
-  // opens by itself does, to fetch again once sessions are built
+  // Both tabs read sessions, so the status is requested on either.
   const {
     status: sessionsStatus,
     refresh: refreshSessionsStatus,
     enable: enableSessions,
     enabling: enablingSessions,
     enableError: enableSessionsError,
-  } = useSessionsStatus({ enabled: applicationType !== APPLICATION_TYPE.mobile });
+  } = useSessionsStatus();
   // Once sessions are set up and built, the list has applications it was fetched without.
   const sessionsReady = sessionsStatus
     ? sessionsStatus.installed && !sessionsStatus.rebuilding
     : undefined;
+  const mobileSessionsReady = sessionsStatus
+    ? sessionsStatus.mobile.installed && !sessionsStatus.mobile.rebuilding
+    : undefined;
   const wereSessionsReady = useRef(sessionsReady);
+  const wereMobileSessionsReady = useRef(mobileSessionsReady);
   useEffect(() => {
-    if (wereSessionsReady.current === false && sessionsReady) {
+    const becameReady =
+      (wereSessionsReady.current === false && sessionsReady) ||
+      (wereMobileSessionsReady.current === false && mobileSessionsReady);
+    if (becameReady) {
       refresh();
     }
     wereSessionsReady.current = sessionsReady;
-  }, [sessionsReady, refresh]);
+    wereMobileSessionsReady.current = mobileSessionsReady;
+  }, [sessionsReady, mobileSessionsReady, refresh]);
 
   // Serverless has no ux plugin and no Classic RUM data; known on the first render, so the filter
   // row doesn't change once the data loads.
@@ -358,14 +366,11 @@ export function ApplicationsListPage() {
   // place of the setup docs or the environment's empty state, and of the partial access warning.
   const showsMobileUnreadableDataPrompt =
     mobileAvailability === 'partial' && !hasMobileApplications;
-  // A refresh checks the sessions status again, on the Web tab only: sessions are web only
   const refreshAll = useCallback(() => {
     refresh();
     refreshIngest();
-    if (!isMobileTab) {
-      refreshSessionsStatus();
-    }
-  }, [refresh, refreshIngest, refreshSessionsStatus, isMobileTab]);
+    refreshSessionsStatus();
+  }, [refresh, refreshIngest, refreshSessionsStatus]);
   // A filter in the URL is ignored where its control isn't shown, so it can't hide rows, narrow the
   // other tab's count or follow its links: the source only on the Web tab (and not on serverless),
   // the platform only on the Mobile tab, whatever a shared link or a link back carries.
@@ -588,6 +593,7 @@ export function ApplicationsListPage() {
             enableError={enableSessionsError}
           />
         )}
+        {isMobileTab && <MobileSummariesCallout status={sessionsStatus?.mobile} />}
         {!isMobileTab && unavailableSources.length > 0 && (
           <>
             <UnavailableSourcesCallOut sources={unavailableSources} />

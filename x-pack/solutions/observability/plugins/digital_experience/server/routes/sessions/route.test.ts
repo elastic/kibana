@@ -255,7 +255,17 @@ describe('sessions routes', () => {
           jest.mocked(canEnableSessions).mockResolvedValue(canEnable);
           const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
-          expect(await result).toEqual({ ...sessionsStatus, canEnable, autoEnable: canEnable });
+          const mobileNeedsSetUp = sessionsStatus.mobile.installed === false;
+          expect(await result).toEqual({
+            ...sessionsStatus,
+            canEnable,
+            autoEnable: canEnable,
+            mobile: {
+              ...sessionsStatus.mobile,
+              canEnable: mobileNeedsSetUp && canEnable,
+              autoEnable: mobileNeedsSetUp && canEnable,
+            },
+          });
           expect(canEnableSessions).toHaveBeenCalledWith({
             client: coreContext.elasticsearch.client.asCurrentUser,
             canEncrypt: true,
@@ -288,7 +298,12 @@ describe('sessions routes', () => {
         jest.mocked(canEnableSessions).mockResolvedValue(true);
         const { result } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
-        expect(await result).toEqual({ ...mobileMissing, canEnable: true, autoEnable: true });
+        expect(await result).toEqual({
+          ...mobileMissing,
+          canEnable: true,
+          autoEnable: true,
+          mobile: { ...missingStatus, canEnable: true, autoEnable: true },
+        });
       });
 
       it('only sets sessions up by itself once there are events to build them from', async () => {
@@ -297,7 +312,12 @@ describe('sessions routes', () => {
         jest.mocked(hasSessionsSourceData).mockResolvedValue(false);
         const { result, coreContext, logger } = runHandler(SESSIONS_STATUS_ENDPOINT);
 
-        expect(await result).toEqual({ ...notSetUp, canEnable: true, autoEnable: false });
+        expect(await result).toEqual({
+          ...notSetUp,
+          canEnable: true,
+          autoEnable: false,
+          mobile: { ...missingStatus, canEnable: true, autoEnable: false },
+        });
         expect(hasSessionsSourceData).toHaveBeenCalledWith(
           coreContext.elasticsearch.client.asCurrentUser,
           logger
@@ -321,7 +341,12 @@ describe('sessions routes', () => {
         sessionsSetUpBackoff.failed();
         const { result } = runHandler(SESSIONS_STATUS_ENDPOINT, { sessionsSetUpBackoff });
 
-        expect(await result).toEqual({ ...notSetUp, canEnable: true, autoEnable: false });
+        expect(await result).toEqual({
+          ...notSetUp,
+          canEnable: true,
+          autoEnable: false,
+          mobile: { ...missingStatus, canEnable: true, autoEnable: false },
+        });
         expect(hasSessionsSourceData).not.toHaveBeenCalled();
       });
 
