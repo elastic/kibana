@@ -43,14 +43,13 @@ export const mapsVisTypeAlias = {
             const { mapsVisualizationClient } = await import('./library/maps_visualization_client');
             return mapsVisualizationClient.get(id);
           },
-          // TODO convert update and delete to mapsVisualizationClient when library routes exist
-          update: async (request) => {
-            const { getMapClient } = await import('./content_management');
-            return getMapClient(contentManagement).update(request);
-          },
           delete: async (id: string) => {
-            const { getMapClient } = await import('./content_management');
-            return getMapClient(contentManagement).delete(id);
+            const { mapsVisualizationClient } = await import('./library/maps_visualization_client');
+            return mapsVisualizationClient.delete(id);
+          },
+          update: async (request) => {
+            const { mapsVisualizationClient } = await import('./library/maps_visualization_client');
+            return mapsVisualizationClient.update(request);
           },
         }) as BasicVisualizationClient,
       toListItem(mapItem: MapItem) {

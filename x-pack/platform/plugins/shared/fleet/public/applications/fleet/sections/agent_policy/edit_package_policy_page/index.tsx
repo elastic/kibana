@@ -49,6 +49,7 @@ import {
   StepConfigurePackagePolicy,
   StepDefinePackagePolicy,
 } from '../create_package_policy_page/components';
+import { usePackagePolicyVarGroups } from '../create_package_policy_page/components/steps/components/hooks';
 import {
   applyIlmPolicyChange,
   applyNamespaceCustomizationChange,
@@ -72,6 +73,8 @@ import { RootPrivilegesCallout } from '../create_package_policy_page/single_page
 import { StepsWithLessPadding } from '../create_package_policy_page/single_page_layout';
 
 import { useAgentless } from '../create_package_policy_page/single_page_layout/hooks/setup_technology';
+import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
+import { IAC_TEMPLATE_WRITE_FAILED_TOAST } from '../../../../../components/cloud_connector/constants';
 
 import { useIncompatibleAgentVersionStatus } from '../../../hooks/use_incompatible_agent_version_status';
 
@@ -122,6 +125,22 @@ export const EditPackagePolicyPage = memo(() => {
     />
   );
 });
+
+// The define step's var-group state is owned here, so its effects (which write selections to the
+// policy) run only while the step is on screen: not while loading, not for a policy managed by
+// onboarding, not on another tab, and not when an extension replaces the define step.
+const EditStepDefinePackagePolicy = (
+  props: Omit<React.ComponentProps<typeof StepDefinePackagePolicy>, 'packageVarGroups'>
+) => {
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: props.packageInfo.var_groups,
+    isAgentlessEnabled: props.isAgentlessSelected ?? false,
+    onSelectionsChange: props.updatePackagePolicy,
+    packagePolicy: props.packagePolicy,
+    isEditPage: true,
+  });
+  return <StepDefinePackagePolicy {...props} packageVarGroups={packageVarGroups} />;
+};
 
 export const EditPackagePolicyForm = memo<{
   packagePolicyId: string;
@@ -192,6 +211,26 @@ export const EditPackagePolicyForm = memo<{
     const inferred = inferVarGroupSelections(varGroups, packagePolicy.vars);
     return inferred ? { ...defaults, ...inferred } : defaults;
   }, [packagePolicy.var_group_selections, packagePolicy.vars, varGroups, hasAgentlessAgentPolicy]);
+
+  const replaceDefineStepView = useUIExtension(
+    packagePolicy.package?.name ?? '',
+    'package-policy-replace-define-step'
+  );
+  const {
+    identityFederation,
+    isIdentityFederationSaveBlocked,
+    persistRecordedIacTemplateAfterSave,
+    hasRecordedIacTemplate,
+  } = useIdentityFederationSaveGate({
+    packageInfo,
+    packagePolicy,
+    varGroups,
+    varGroupSelections,
+    isAgentless: hasAgentlessAgentPolicy,
+    isDefineStepReplaced: !!replaceDefineStepView,
+    isEditPage: true,
+    savedPackagePolicy: originalPackagePolicy,
+  });
 
   const canWriteIntegrationPolicies = useAuthz().integrations.writeIntegrationPolicies;
   useSetIsReadOnly(!canWriteIntegrationPolicies);
@@ -414,6 +453,7 @@ export const EditPackagePolicyForm = memo<{
   }, [existingAgentPolicies, isFirstLoad]);
 
   const onSubmit = async () => {
+    if (isIdentityFederationSaveBlocked) return;
     if (formState === 'VALID' && hasErrors) {
       setFormState('INVALID');
       return;
@@ -456,6 +496,10 @@ export const EditPackagePolicyForm = memo<{
       }
     );
     if (!error) {
+      // The policy is saved either way; only the identity's template details are missing.
+      await persistRecordedIacTemplateAfterSave(() =>
+        notifications.toasts.addWarning(IAC_TEMPLATE_WRITE_FAILED_TOAST)
+      );
       if (packageInfo) {
         await applyNamespaceCustomizationChange(
           packageInfo.name,
@@ -533,10 +577,6 @@ export const EditPackagePolicyForm = memo<{
   };
 
   const extensionView = useUIExtension(packagePolicy.package?.name ?? '', 'package-policy-edit');
-  const replaceDefineStepView = useUIExtension(
-    packagePolicy.package?.name ?? '',
-    'package-policy-replace-define-step'
-  );
   const extensionTabsView = useUIExtension(
     packagePolicy.package?.name ?? '',
     'package-policy-edit-tabs'
@@ -588,7 +628,7 @@ export const EditPackagePolicyForm = memo<{
       agentPolicies && packageInfo ? (
         <>
           {selectedTab === 0 && (
-            <StepDefinePackagePolicy
+            <EditStepDefinePackagePolicy
               namespacePlaceholder={getInheritedNamespace(agentPolicies)}
               packageInfo={packageInfo}
               packagePolicy={packagePolicy}
@@ -611,6 +651,7 @@ export const EditPackagePolicyForm = memo<{
                 }
               }}
               packagePolicyId={packagePolicyId}
+              identityFederation={identityFederation}
             />
           )}
 
@@ -668,6 +709,7 @@ export const EditPackagePolicyForm = memo<{
       varGroupSelections,
       packagePolicyId,
       setIsEdited,
+      identityFederation,
     ]
   );
 
@@ -865,9 +907,11 @@ export const EditPackagePolicyForm = memo<{
                         isDisabled={
                           !canWriteIntegrationPolicies ||
                           formState !== 'VALID' ||
+                          isIdentityFederationSaveBlocked ||
                           hasAgentPolicyError ||
                           !validationResults ||
-                          (!isEdited && !isUpgrade) ||
+                          // A launched stack update is a change: saving records its template.
+                          (!isEdited && !isUpgrade && !hasRecordedIacTemplate) ||
                           isAgentVersionAcknowledgementMissing
                         }
                         tooltip={

@@ -18,6 +18,7 @@ import {
   isChangeDetectionEnabled,
   isDualProcessEnabled,
 } from '../infra/feature_flags';
+import { SystemEventsWriter } from '../domain/system_events';
 
 export interface LogsExtractionClientFactoryResult {
   logsExtractionClient: LogsExtractionClient;
@@ -121,6 +122,11 @@ export async function createAssetManagerClient({
       isLegacySecurityAssetsMigrationEnabled: () =>
         getLegacySecurityAssetsMigrationFlag(coreStart.featureFlags),
       isDualProcessEnabled: () => isDualProcessEnabled(coreStart.featureFlags),
+      systemEventsWriter: new SystemEventsWriter({
+        esClient: coreStart.elasticsearch.client.asInternalUser,
+        logger,
+        namespace,
+      }),
     }),
   };
 }

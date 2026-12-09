@@ -5,27 +5,36 @@
  * 2.0.
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { errors } from '@elastic/elasticsearch';
+import { parse } from 'yaml';
 import type { Type } from '@kbn/config-schema';
 import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import {
+  MAX_MEMORY_ID_LENGTH,
+  MAX_RECALL_QUERY_LENGTH,
+  MAX_RECALL_TOKEN_BUDGET,
+  MIN_RECALL_TOKEN_BUDGET,
+  type AiIndexRecallResult,
+  type RecallJsonResponse,
+  type RecallYamlResponse,
+  type SessionMemoryRecallResult,
+} from '@kbn/context-engine-common';
 import { registerRecallRoutes } from './recall';
 import {
   AI_INDEX_API_VERSION,
-  MAX_MEMORY_ID_LENGTH,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_RECALL_INCLUDE_ENTRY_LENGTH,
   MAX_RECALL_INCLUDE_ITEMS,
-  MAX_RECALL_QUERY_LENGTH,
   MAX_RECALL_SESSION_IDS,
-  MAX_RECALL_TOKEN_BUDGET,
-  MIN_RECALL_TOKEN_BUDGET,
   RECALL_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
-import type { RecallJsonResponse } from '../../common/http_api/recall';
 import { AiIndexThrottledError } from '../ai_indices/errors';
+import { formatRecallResultsAsYaml } from '../recall/format';
 import type { RecallClient } from '../recall_client/client';
 import {
   ContextEngineDisabledError,
@@ -62,7 +71,7 @@ const esResponseError = (statusCode: number) =>
     })
   );
 
-const emptyResponse: RecallJsonResponse = { results: [], took_ms: 12 };
+const emptyYamlResponse: RecallYamlResponse = { context: 'results: []\n', took_ms: 12 };
 
 describe('recall routes', () => {
   let route: RegisteredRoute;
@@ -91,7 +100,7 @@ describe('recall routes', () => {
     logger = loggingSystemMock.createLogger();
     response = httpServerMock.createResponseFactory();
     client = { recall: jest.fn() };
-    client.recall.mockResolvedValue(emptyResponse);
+    client.recall.mockResolvedValue(emptyYamlResponse);
     getRecallClient = jest.fn(async () => client);
 
     const router = {
@@ -130,14 +139,15 @@ describe('recall routes', () => {
       expect(route.versionConfig.version).toBe(AI_INDEX_API_VERSION);
     });
 
-    it('declares JSON, 403, 404 and 429 responses without an OAS operation object', () => {
+    it('declares JSON, 403, 404 and 429 responses and links its OAS examples', () => {
       expect(Object.keys(route.versionConfig.validate.response)).toEqual([
         '200',
         '403',
         '404',
         '429',
       ]);
-      expect(route.versionConfig.options?.oasOperationObject).toBeUndefined();
+      const options = route.versionConfig.options as { oasOperationObject?: () => string };
+      expect(options.oasOperationObject?.()).toMatch(/examples\/recall\.yaml$/);
     });
 
     it('validates AI index results in the 200 response', () => {
@@ -195,16 +205,117 @@ describe('recall routes', () => {
       ['a missing session_id', { ...sessionMemoryResult, session_id: undefined }],
       ['a missing date', { ...sessionMemoryResult, date: undefined }],
       ['a non-string attribute', { ...sessionMemoryResult, attributes: { count: 3 } }],
-      ['a wrong source', { ...sessionMemoryResult, source: 'session_events' }],
+      ['a wrong source', { ...sessionMemoryResult, source: 'sessions' }],
     ])('rejects a session memory result with %s', (_name, result) => {
       const responseSchema = route.versionConfig.validate.response[200].body?.();
 
       expect(() => responseSchema?.validate({ results: [result], took_ms: 1 })).toThrow();
     });
+
+    const sessionEventResult = {
+      id: 'event-1',
+      session_id: 'session-1',
+      source: 'session_events',
+      date: '2026-11-21T09:55:00.000Z',
+      role: 'user',
+      content: 'Why is checkout slow?',
+    };
+
+    it('validates session event results alongside AI index and session memory results in the 200 response', () => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+      const body = {
+        results: [
+          { id: 'ki-1', source: 'ai_index:ops', content: 'Checkout depends on payments' },
+          { ...sessionMemoryResult, attributes: { incident: 'INC-4211' } },
+          sessionEventResult,
+          {
+            ...sessionEventResult,
+            id: 'event-2',
+            role: 'assistant',
+            content: 'The connection pool is saturated.',
+          },
+        ],
+        took_ms: 5,
+      };
+
+      expect(responseSchema?.validate(body)).toEqual(body);
+    });
+
+    it.each([
+      ['a missing session_id', { ...sessionEventResult, session_id: undefined }],
+      ['a missing date', { ...sessionEventResult, date: undefined }],
+      ['a missing role', { ...sessionEventResult, role: undefined }],
+      ['an invalid role', { ...sessionEventResult, role: 'tool' }],
+      ['unexpected attributes', { ...sessionEventResult, attributes: { incident: 'INC-4211' } }],
+      ['a wrong source', { ...sessionEventResult, source: 'sessions' }],
+      ['session_memory source with a role', { ...sessionEventResult, source: 'session_memory' }],
+    ])('rejects a session event result with %s', (_name, result) => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+
+      expect(() => responseSchema?.validate({ results: [result], took_ms: 1 })).toThrow();
+    });
+
+    it('validates YAML responses in the 200 response schema', () => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+      const body: RecallYamlResponse = {
+        context:
+          'results:\n  - id: ki-1\n    source: ai_index:ops\n    content: Checkout depends on payments\n',
+        took_ms: 7,
+      };
+
+      expect(responseSchema?.validate(body)).toEqual(body);
+      expect(responseSchema?.validate(emptyYamlResponse)).toEqual(emptyYamlResponse);
+    });
+
+    it.each<[string, unknown]>([
+      ['an empty object', {}],
+      ['missing took_ms on a YAML response', { context: 'results: []\n' }],
+      ['missing took_ms on a JSON response', { results: [] }],
+      ['missing both context and results', { took_ms: 5 }],
+      ['both context and results', { context: 'results: []\n', results: [], took_ms: 5 }],
+      ['a non-string context', { context: ['results'], took_ms: 5 }],
+      ['a non-number took_ms', { context: 'results: []\n', took_ms: 'not-a-number' }],
+      ['an extra field on a YAML response', { context: 'results: []\n', took_ms: 5, extra: true }],
+    ])('rejects an invalid 200 response with %s', (_label, body) => {
+      const responseSchema = route.versionConfig.validate.response[200].body?.();
+
+      expect(() => responseSchema?.validate(body)).toThrow();
+    });
+
+    it('keeps YAML response examples in examples/recall.yaml aligned with formatRecallResultsAsYaml', () => {
+      const aiIndexResult: AiIndexRecallResult = {
+        id: '3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11',
+        source: 'ai_index:ops-memory',
+        date: '2026-12-01T09:42:17.000Z',
+        content:
+          'checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.',
+        attributes: { 'memory.number_of_occurrences': 2 },
+      };
+      const sessionMemoryExampleResult: SessionMemoryRecallResult = {
+        id: '5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58',
+        session_id: 'checkout-incident-2026-12-01',
+        source: 'session_memory',
+        date: '2026-12-01T10:05:41.000Z',
+        content: 'The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.',
+      };
+      const exampleFile = parse(
+        fs.readFileSync(path.join(__dirname, 'examples/recall.yaml'), 'utf8')
+      );
+      const examples = exampleFile.responses[200].content['application/json'].examples;
+
+      expect(examples.recallResponseExample.value.context).toBe(
+        formatRecallResultsAsYaml([aiIndexResult])
+      );
+      expect(examples.recallJsonResponseExample.value.results).toEqual([aiIndexResult]);
+      expect(examples.sessionMemoryResponseExample.value.context).toBe(
+        formatRecallResultsAsYaml([sessionMemoryExampleResult])
+      );
+      expect(examples.noResultsExample.value.context).toBe(formatRecallResultsAsYaml([]));
+    });
   });
 
   describe('client', () => {
-    it('gets the client for the request and returns what it recalls', async () => {
+    it('defaults format to yaml when omitted, gets the client for the request, and returns what it recalls', async () => {
       const request = await callRoute(aiIndexBody);
 
       expect(getRecallClient).toHaveBeenCalledWith(request);
@@ -212,11 +323,31 @@ describe('recall routes', () => {
         query: 'Why is checkout slow?',
         userId: 'u_jdoe_profile',
         include: ['ai_index:*'],
+        format: 'yaml',
       });
-      expect(response.ok).toHaveBeenCalledWith({ body: emptyResponse });
+      expect(response.ok).toHaveBeenCalledWith({ body: emptyYamlResponse });
     });
 
-    it('passes the session ids and token budget, and returns results with optional fields', async () => {
+    it('forwards explicit yaml format to the client', async () => {
+      const yamlResponse: RecallYamlResponse = {
+        context:
+          'results:\n  - id: ki-1\n    source: ai_index:ops\n    content: Checkout depends on payments\n',
+        took_ms: 19,
+      };
+      client.recall.mockResolvedValueOnce(yamlResponse);
+
+      await callRoute({ ...aiIndexBody, format: 'yaml' });
+
+      expect(recallInput()).toEqual({
+        query: 'Why is checkout slow?',
+        userId: 'u_jdoe_profile',
+        include: ['ai_index:*'],
+        format: 'yaml',
+      });
+      expect(response.ok).toHaveBeenCalledWith({ body: yamlResponse });
+    });
+
+    it('passes the session ids, token budget, and explicit json format, and returns results with optional fields', async () => {
       const jsonResponse: RecallJsonResponse = {
         results: [
           {
@@ -246,6 +377,7 @@ describe('recall routes', () => {
         include: ['session_events', 'ai_index:ops-memory'],
         sessionIds: ['s1', 's2'],
         tokenBudget: 2000,
+        format: 'json',
       });
       expect(response.ok).toHaveBeenCalledWith({ body: jsonResponse });
     });
@@ -346,22 +478,25 @@ describe('recall routes', () => {
     const valid = { query: 'q', user_id: 'u1', include: ['session_events'] };
     const tooLong = (length: number) => 'x'.repeat(length + 1);
 
-    it('accepts a minimal request', () => {
-      expect(() => validateBody(valid)).not.toThrow();
+    it('accepts a minimal request and defaults format to yaml', () => {
+      expect(validateBody(valid)).toEqual({ ...valid, format: 'yaml' });
     });
 
-    it.each([MIN_RECALL_TOKEN_BUDGET, MAX_RECALL_TOKEN_BUDGET])(
-      'accepts a full request with token_budget %d',
-      (tokenBudget) => {
-        expect(() =>
+    it.each([
+      [MIN_RECALL_TOKEN_BUDGET, 'yaml'],
+      [MAX_RECALL_TOKEN_BUDGET, 'json'],
+    ] as const)(
+      'accepts a full request with token_budget %d and format %s',
+      (tokenBudget, format) => {
+        expect(
           validateBody({
             ...valid,
             include: ['session_events', 'session_memory', 'ai_index:*', 'ai_index:ops-memory'],
             session_ids: ['s1'],
             token_budget: tokenBudget,
-            format: 'json',
+            format,
           })
-        ).not.toThrow();
+        ).toMatchObject({ token_budget: tokenBudget, format });
       }
     );
 
@@ -397,8 +532,8 @@ describe('recall routes', () => {
       ['a token_budget below the minimum', { ...valid, token_budget: MIN_RECALL_TOKEN_BUDGET - 1 }],
       ['a token_budget above the maximum', { ...valid, token_budget: MAX_RECALL_TOKEN_BUDGET + 1 }],
       ['a fractional token_budget', { ...valid, token_budget: 1500.5 }],
-      ['the yaml format, which is not supported yet', { ...valid, format: 'yaml' }],
       ['an unknown format', { ...valid, format: 'xml' }],
+      ['a null format', { ...valid, format: null }],
       ['an unknown top-level field', { ...valid, limit: 10 }],
     ])('rejects %s', (_name, body) => {
       expect(() => validateBody(body)).toThrow();

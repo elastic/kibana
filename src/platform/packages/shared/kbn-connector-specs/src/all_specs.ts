@@ -8,6 +8,7 @@
  */
 
 export * from './specs/abuseipdb/abuseipdb';
+export * from './specs/active_directory/active_directory';
 export * from './specs/alienvault_otx/alienvault_otx';
 export * from './specs/atlassian/jira-cloud/jira';
 export * from './specs/atlassian/confluence_cloud/confluence';
@@ -40,6 +41,7 @@ export * from './specs/azure_blob/azure_blob';
 export * from './specs/gmail/gmail';
 export * from './specs/one_password/one_password';
 export * from './specs/firecrawl/firecrawl';
+export * from './specs/forescout_eyesight/forescout_eyesight';
 export * from './specs/zoom/zoom';
 export * from './specs/zendesk/zendesk';
 export * from './specs/amazon_s3/amazon_s3';
@@ -47,6 +49,7 @@ export * from './specs/hubspot/hubspot';
 export * from './specs/inbound_webhook/inbound_webhook';
 export * from './specs/google_cloud_storage/google_cloud_storage';
 export * from './specs/sharepoint_server/sharepoint_server';
+export * from './specs/mattermost/mattermost';
 export * from './specs/microsoft_teams/microsoft_teams';
 export * from './specs/monday_com/monday_com';
 export * from './specs/mysql/mysql';
@@ -105,7 +108,16 @@ export * from './specs/microsoft_defender_for_endpoint/microsoft_defender_for_en
 export * from './specs/redis/redis';
 export * from './specs/sentinelone/sentinelone';
 export * from './specs/microsoft_sql_server/microsoft_sql_server';
+export { GoogleWorkspaceAdmin } from './specs/google_workspace_admin/google_workspace_admin';
+export * from './specs/oracle/oracle';
 export * from './specs/trend_vision_one/trend_vision_one';
 export * from './specs/crowdstrike2/crowdstrike2';
+export * from './specs/zscaler/zscaler';
 export * from './specs/cisco_duo/cisco_duo';
+export * from './specs/cisco_ise/cisco_ise';
 export * from './specs/pingone/pingone';
+export * from './specs/forescout_dex/forescout_dex';
+export * from './specs/fortigate/fortigate';
+export * from './specs/onelogin/onelogin';
+export * from './specs/microsoft_entra_id/microsoft_entra_id';
+export * from './specs/cato/cato';

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import {
@@ -16,15 +16,15 @@ import {
   type SlackAppDisconnectResponse,
   type SlackAppStatusResponse,
   type SlackAppWorkspace,
-} from '@kbn/significant-events-plugin/common';
+} from '@kbn/elastic-apps-common';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { getFormattedError } from '../../../../common/errors';
 import { RELAY_APP_BINDINGS_QUERY_KEY } from '../../../../data/relay_apps/use_relay_app_bindings';
 
-const STATUS_ROUTE = '/internal/significant_events/apps/slack/status';
-const CONNECT_ROUTE = '/internal/significant_events/apps/slack/connect';
-const CONFIRM_ROUTE = '/internal/significant_events/apps/slack/confirm';
-const DISCONNECT_ROUTE = '/internal/significant_events/apps/slack/disconnect';
+const STATUS_ROUTE = '/internal/elastic_apps/slack/status';
+const CONNECT_ROUTE = '/internal/elastic_apps/slack/connect';
+const CONFIRM_ROUTE = '/internal/elastic_apps/slack/confirm';
+const DISCONNECT_ROUTE = '/internal/elastic_apps/slack/disconnect';
 const POLL_INTERVAL_MS = 3_000;
 const POLL_TIMEOUT_MS = 2 * 60 * 1_000;
 
@@ -35,6 +35,8 @@ export interface UseRelayAppConnection {
   hasStatusRequestError: boolean;
   available: boolean;
   status: RelayAppConnectionStatus;
+  pollTimedOut: boolean;
+  isCheckingStatus: boolean;
   error?: string;
   workspace?: SlackAppWorkspace;
   createdBy?: string;
@@ -57,6 +59,7 @@ export function useRelayAppConnection(): UseRelayAppConnection {
   // Deadline until which we keep polling status while an install is in progress.
   // Reset to 0 (no polling) on disconnect, and pushed forward on connect.
   const pollDeadlineRef = useRef(0);
+  const [pollTimedOut, setPollTimedOut] = useState(false);
 
   const statusQuery = useQuery<SlackAppStatusResponse, Error>({
     queryKey: RELAY_APP_CONNECTION_STATUS_QUERY_KEY,
@@ -74,6 +77,24 @@ export function useRelayAppConnection(): UseRelayAppConnection {
       return stillInProgress && Date.now() < pollDeadlineRef.current ? POLL_INTERVAL_MS : false;
     },
   });
+
+  const isInstallInProgress =
+    statusQuery.data?.status === RELAY_APP_CONNECTION_STATUS.oauthInProgress;
+
+  useEffect(() => {
+    setPollTimedOut(false);
+    if (!isInstallInProgress) {
+      return;
+    }
+    if (!pollDeadlineRef.current) {
+      pollDeadlineRef.current = Date.now() + POLL_TIMEOUT_MS;
+    }
+    const timer = setTimeout(
+      () => setPollTimedOut(true),
+      Math.max(pollDeadlineRef.current - Date.now(), 0)
+    );
+    return () => clearTimeout(timer);
+  }, [isInstallInProgress]);
 
   const connectMutation = useMutation<SlackAppConnectResponse, Error>({
     mutationFn: () => http.post<SlackAppConnectResponse>(CONNECT_ROUTE),
@@ -137,6 +158,8 @@ export function useRelayAppConnection(): UseRelayAppConnection {
     hasStatusRequestError: statusQuery.data == null && statusQuery.isError,
     available: statusQuery.data?.available ?? false,
     status: statusQuery.data?.status ?? RELAY_APP_CONNECTION_STATUS.notConnected,
+    pollTimedOut,
+    isCheckingStatus: statusQuery.isFetching,
     error: statusQuery.data?.error,
     workspace: statusQuery.data?.workspace,
     createdBy: statusQuery.data?.createdBy,

@@ -441,6 +441,26 @@ export const streamsUnitStatsResponseSchema = lazySchema(() =>
   })
 );
 
+/**
+ * Whether a unit is up, from the heartbeat its collector reports. It is read relative to now, so it
+ * does not depend on a time range or a config hash.
+ * - `up`: the newest heartbeat is recent.
+ * - `down`: the unit is not new and its newest heartbeat is too old, and `last_seen` is that
+ *   heartbeat. It is also `down` with a null `last_seen` when the unit was first published within
+ *   the lookback and never sent a heartbeat.
+ * - `no_heartbeat`: not `down`. The unit may be new and still coming up, or may have been silent
+ *   longer than the lookback, or may never have been published.
+ */
+export const streamsUnitHealthResponseSchema = lazySchema(() =>
+  z.object({
+    liveness: z.object({
+      state: z.enum(['up', 'down', 'no_heartbeat']),
+      /** `@timestamp` of the newest heartbeat within the lookback. Null when there is none. */
+      last_seen: z.string().nullable(),
+    }),
+  })
+);
+
 export const collectUnitComponentIds = (unit: StreamsUnit.Configuration): string[] => {
   const components: ReadonlyArray<{ id?: unknown }> = [
     ...(Array.isArray(unit.sources) ? unit.sources : []),
@@ -490,6 +510,8 @@ export namespace StreamsUnit {
   export type StatsSourceResult = z.infer<typeof streamsUnitStatsSourceResultSchema>;
   export type StatsMeta = z.infer<typeof streamsUnitStatsMetaSchema>;
   export type StatsResponse = z.infer<typeof streamsUnitStatsResponseSchema>;
+  export type HealthResponse = z.infer<typeof streamsUnitHealthResponseSchema>;
+  export type LivenessState = HealthResponse['liveness']['state'];
   export type ComponentValidationRequest = z.infer<typeof streamsComponentValidationRequestSchema>;
   export interface ConfigurationSavedObjectAttributes {
     unit_id: Identifier;

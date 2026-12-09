@@ -1,5 +1,5 @@
 {
-  "sha1": "c84d58916ffa3f8bacf13d5e228b2dee23779ea7",
+  "sha1": "268068f9a3b62ac044a1ddc61cd79d9f0d95030c",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 318,
-        "column": 14
+        "line": 317,
+        "column": 11
       }
     },
     {
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 342,
-        "column": 12
+        "line": 327,
+        "column": 68
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 362,
-        "column": 60
+        "line": 354,
+        "column": 91
       }
     },
     {
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 383,
-        "column": 22
+        "line": 401,
+        "column": 21
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 431,
-        "column": 4
+        "line": 450,
+        "column": 81
       }
     },
     {
@@ -98,8 +98,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 440,
-        "column": 27
+        "line": 461,
+        "column": 12
       }
     },
     {
@@ -112,7 +112,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 513,
+        "line": 536,
         "column": 27
       }
     },
@@ -126,7 +126,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 525,
+        "line": 548,
         "column": 27
       }
     },
@@ -140,7 +140,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 536,
+        "line": 559,
         "column": 27
       }
     },
@@ -364,7 +364,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 279,
+        "line": 278,
         "column": 30
       }
     },
@@ -378,7 +378,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 376,
+        "line": 373,
         "column": 9
       }
     },
@@ -392,7 +392,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 388,
+        "line": 385,
         "column": 58
       }
     },
@@ -406,7 +406,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 407,
+        "line": 404,
         "column": 13
       }
     },
@@ -420,7 +420,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 416,
+        "line": 413,
         "column": 22
       }
     },
@@ -434,7 +434,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 425,
+        "line": 422,
         "column": 69
       }
     },
@@ -448,7 +448,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 438,
+        "line": 435,
         "column": 84
       }
     },
@@ -462,7 +462,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 449,
+        "line": 446,
         "column": 80
       }
     },
@@ -476,7 +476,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 459,
+        "line": 456,
         "column": 11
       }
     },
@@ -490,7 +490,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 466,
+        "line": 463,
         "column": 12
       }
     },
@@ -504,7 +504,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 472,
+        "line": 469,
         "column": 21
       }
     },
@@ -518,7 +518,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 499,
+        "line": 496,
         "column": 72
       }
     },
@@ -532,7 +532,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 527,
+        "line": 524,
         "column": 69
       }
     },
@@ -546,7 +546,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 573,
+        "line": 570,
         "column": 82
       }
     },
@@ -560,7 +560,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 618,
+        "line": 615,
         "column": 60
       }
     },
@@ -574,7 +574,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 626,
+        "line": 623,
         "column": 27
       }
     },
@@ -588,7 +588,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 638,
+        "line": 635,
         "column": 58
       }
     },
@@ -602,7 +602,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 653,
+        "line": 650,
         "column": 29
       }
     },
@@ -616,7 +616,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 701,
+        "line": 698,
         "column": 91
       }
     },
@@ -630,7 +630,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 729,
+        "line": 726,
         "column": 9
       }
     },
@@ -644,7 +644,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 759,
+        "line": 756,
         "column": 5
       }
     },
@@ -658,7 +658,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 785,
+        "line": 782,
         "column": 30
       }
     },
@@ -672,7 +672,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 817,
+        "line": 814,
         "column": 24
       }
     },
@@ -686,7 +686,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 837,
+        "line": 834,
         "column": 29
       }
     },
@@ -700,7 +700,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 857,
+        "line": 854,
         "column": 22
       }
     },
@@ -714,7 +714,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 873,
+        "line": 870,
         "column": 27
       }
     },
@@ -728,7 +728,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 891,
+        "line": 888,
         "column": 27
       }
     },
@@ -742,7 +742,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_indices.spec.ts",
-        "line": 941,
+        "line": 938,
         "column": 47
       }
     },
@@ -1153,6 +1153,160 @@
       }
     },
     {
+      "id": "bc38c48b9ec6220-9858f62652b4353",
+      "title": "context engine KI type counts serves /kis/_type_counts from its own route, not as a KI id, next to the get-one route",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 185,
+        "column": 18
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-f744758cd3d4a95",
+      "title": "context engine KI type counts returns counts ordered by count desc then type asc, excluding deleted KIs and types without a groupable type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 205,
+        "column": 14
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-c885e357780e358",
+      "title": "context engine KI type counts filters types with a wildcard pattern through ES|QL LIKE params",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 216,
+        "column": 9
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-ec9b16490d72764",
+      "title": "context engine KI type counts filters types with repeated types query params",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 229,
+        "column": 18
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-2c08261976f9379",
+      "title": "context engine KI type counts filters to one exact type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 242,
+        "column": 21
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-7cbb21c8762c526",
+      "title": "context engine KI type counts matches a single-character ? wildcard in a pattern",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 255,
+        "column": 21
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-d7217e4e08b5ad0",
+      "title": "context engine KI type counts returns an empty types list when the pattern matches nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 268,
+        "column": 21
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-656bb476ac5d494",
+      "title": "context engine KI type counts returns empty types for an AI index without KIs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 278,
+        "column": 21
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-98df097e4ece91f",
+      "title": "context engine KI type counts returns 404 for an unknown AI index id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 286,
+        "column": 23
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-edc2e943d2f1c58",
+      "title": "context engine KI type counts returns Elasticsearch 403 when the caller lacks index read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 296,
+        "column": 82
+      }
+    },
+    {
+      "id": "bc38c48b9ec6220-232476b652c4993",
+      "title": "context engine KI type counts rejects unbounded types query params with 400",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_type_counts.spec.ts",
+        "line": 304,
+        "column": 5
+      }
+    },
+    {
       "id": "0e74b606f03d8bb-ce8f2dc737e483e",
       "title": "context engine KI write API updates, soft-deletes, and restores a KI on an index dest",
       "expectedStatus": "passed",
@@ -1192,6 +1346,20 @@
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_write_api.spec.ts",
         "line": 212,
         "column": 11
+      }
+    },
+    {
+      "id": "0cfd712a73e3619-88555584c247482",
+      "title": "context engine memory: remember, dream, recall remembers a fact, dreams it into the AI index and recalls it with a citation",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts",
+        "line": 338,
+        "column": 7
       }
     },
     {

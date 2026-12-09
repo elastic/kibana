@@ -6,7 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { esql, Parser } from '@elastic/esql';
+import { esql } from '@elastic/esql';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { timeoutSignal } from '@kbn/std';
 import { getErrorMessage } from '../errors/get_error_message';
@@ -21,9 +21,6 @@ import type { EvidenceCell, EvidenceResult, EvidenceRow } from './evidence_types
 
 /** The largest delay `timeoutSignal` accepts; a larger one throws a `RangeError`. */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
-
-/** Rows asked of Elasticsearch: the kept ones plus one, which only says whether there were more. */
-const QUERY_ROW_LIMIT = EVIDENCE_MAX_ROWS + 1;
 
 /** What a run cancelled before or while its query ran gets. */
 const ABORTED: EvidenceResult = {
@@ -48,7 +45,7 @@ interface EsqlTable {
 export interface RunEvidenceParams {
   /** The client that reads customer data: the space's detection service account. */
   esClient: ElasticsearchClient;
-  /** A signal's `evidence_esql`; it runs with one more `LIMIT` than the rows that are kept. */
+  /** A signal's `evidence_esql`; it runs with one more `LIMIT`, of one row more than is held. */
   query: string;
   /** Stops the query when the run is out of time or cancelled. */
   abortSignal?: AbortSignal;
@@ -96,52 +93,47 @@ const toResult = (table: EsqlTable): EvidenceResult => {
     return queryFailed('the response has no columns or no values');
   }
 
-  const keptValues = values.slice(0, EVIDENCE_MAX_ROWS);
-  // Elasticsearch drops the columns that are null in every returned row, the extra row included,
-  // so a column with a value only in that row is dropped here.
-  const keptColumns = columns
+  const heldValues = values.slice(0, EVIDENCE_MAX_ROWS);
+  // Elasticsearch drops the columns that are null in every returned row, so a column with a value
+  // only beyond the held rows is dropped here.
+  const heldColumns = columns
     .map(({ name }, index) => ({ name, index }))
-    .filter(({ index }) => keptValues.some((rowValues) => (rowValues[index] ?? null) !== null));
-  if (keptColumns.length === 0) {
-    // No rows, or one row whose every cell is null: an aggregate over no matches. More rows than
-    // that matched documents whose kept cells hold no value, so they stay a match, not `empty`.
-    if (values.length <= 1) {
-      return { result: 'empty' };
-    }
-    return {
-      result: 'found',
-      rows: keptValues.map((): EvidenceRow => Object.create(null)),
-      rows_truncated: values.length > EVIDENCE_MAX_ROWS,
-      cells_truncated: false,
-    };
+    .filter(({ index }) => heldValues.some((rowValues) => (rowValues[index] ?? null) !== null));
+  // No rows, or one row whose every cell is null: an aggregate over no matches. More rows than
+  // that matched documents whose cells hold no value, so they stay a match, not `empty`.
+  if (heldColumns.length === 0 && values.length <= 1) {
+    return { result: 'empty' };
   }
 
   let cellsTruncated = false;
-  const rows = keptValues.map((rowValues) => {
+  // The reader holds the first rows, with the columns that have a value in them. Only those rows
+  // count for `cells_truncated`: a cut cell beyond them is not in `rows`.
+  const rows = heldValues.map((rowValues) => {
     // No prototype, so a column named `__proto__` is a key of the row like any other.
     const row: EvidenceRow = Object.create(null);
-    keptColumns.forEach(({ name, index }) => {
+    heldColumns.forEach(({ name, index }) => {
       const { cell, cut } = shapeCell(rowValues[index]);
       cellsTruncated = cellsTruncated || cut;
       row[name] = cell;
     });
     return row;
   });
-
   return {
     result: 'found',
     rows,
+    rows_read: values.length,
     rows_truncated: values.length > EVIDENCE_MAX_ROWS,
     cells_truncated: cellsTruncated,
   };
 };
 
 /**
- * Runs a signal's evidence query and returns a bounded result: at most {@link EVIDENCE_MAX_ROWS}
- * rows, with cells cut at {@link EVIDENCE_MAX_CELL_LENGTH}. It never throws: a failure, a timeout
- * and an abort are results. The query asks for one row more than is kept, and a shard failure or
- * a partial response fails it, so a result with fewer rows than the query matched never passes
- * for the whole.
+ * Runs a signal's evidence query and returns a bounded result: it holds the first
+ * {@link EVIDENCE_MAX_ROWS} rows, with cells cut at {@link EVIDENCE_MAX_CELL_LENGTH}. It never
+ * throws: a failure, a timeout and an abort are results. The query is parsed and reprinted
+ * with one `LIMIT` of one row more than it holds appended, so `rows_truncated` says there were
+ * more; a shard failure or a partial response fails it, so a result with fewer rows than the query
+ * matched never passes for the whole.
  */
 export const runEvidence = async ({
   esClient,
@@ -151,11 +143,6 @@ export const runEvidence = async ({
 }: RunEvidenceParams): Promise<EvidenceResult> => {
   if (abortSignal?.aborted) {
     return ABORTED;
-  }
-  // `Parser.parse` never throws; the composer does on a syntax error.
-  const { errors: syntaxErrors } = Parser.parse(query);
-  if (syntaxErrors.length > 0) {
-    return queryFailed(`the evidence query is not valid ES|QL: ${syntaxErrors[0].message}`);
   }
   const effectiveTimeoutMs = resolveTimeoutMs(timeoutMs);
 
@@ -171,11 +158,12 @@ export const runEvidence = async ({
     timeout.addEventListener('abort', abortQuery, { once: true });
     // Elasticsearch drops the columns that are null in every row before it responds: without a
     // `KEEP`, a log source returns every mapped field, and most are null in any given minute. The
-    // limit bounds the rows it sends; a column with a value only in the extra row is dropped in
-    // `toResult`.
+    // limit bounds the rows it sends. The composer throws on a syntax error: a failed query.
     const response: EsqlTable = await esClient.esql.query(
       {
-        query: esql(query).limit(QUERY_ROW_LIMIT).print('basic'),
+        query: esql(query)
+          .limit(EVIDENCE_MAX_ROWS + 1)
+          .print('basic'),
         allow_partial_results: false,
         drop_null_columns: true,
       },

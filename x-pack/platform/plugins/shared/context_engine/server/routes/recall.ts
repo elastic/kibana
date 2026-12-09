@@ -5,25 +5,30 @@
  * 2.0.
  */
 
+import path from 'node:path';
 import { schema, type Type } from '@kbn/config-schema';
 import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
 import {
-  AI_INDEX_API_VERSION,
+  DEFAULT_RECALL_TOKEN_BUDGET,
   MAX_MEMORY_ID_LENGTH,
-  MAX_MEMORY_USER_ID_LENGTH,
-  MAX_RECALL_INCLUDE_ENTRY_LENGTH,
-  MAX_RECALL_INCLUDE_ITEMS,
   MAX_RECALL_QUERY_LENGTH,
-  MAX_RECALL_SESSION_IDS,
   MAX_RECALL_TOKEN_BUDGET,
   MIN_RECALL_TOKEN_BUDGET,
   RECALL_AI_INDEX_PREFIX,
+  type RecallIncludeEntry,
+} from '@kbn/context-engine-common';
+import {
+  AI_INDEX_API_VERSION,
+  MAX_MEMORY_USER_ID_LENGTH,
+  MAX_RECALL_INCLUDE_ENTRY_LENGTH,
+  MAX_RECALL_INCLUDE_ITEMS,
+  MAX_RECALL_RESULTS,
+  MAX_RECALL_SESSION_IDS,
   RECALL_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
-import type { RecallIncludeEntry } from '../../common/http_api/recall';
 import { validateNonBlank } from '../../common/validation';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import { validateRecallIncludeEntry } from '../recall/include';
@@ -97,15 +102,17 @@ const recallBodySchema = schema.object({
       max: MAX_RECALL_TOKEN_BUDGET,
       validate: (value) => (Number.isInteger(value) ? undefined : 'must be an integer'),
       meta: {
-        description: `Approximate token budget for the returned context (${MIN_RECALL_TOKEN_BUDGET} to ${MAX_RECALL_TOKEN_BUDGET}).`,
+        description: `Approximate token budget for the returned context (${MIN_RECALL_TOKEN_BUDGET} to ${MAX_RECALL_TOKEN_BUDGET}, defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}). Token counts are estimates.`,
       },
     })
   ),
-  format: schema.maybe(
-    schema.oneOf([schema.literal('json')], {
-      meta: { description: 'The response shape. Only `json` is supported.' },
-    })
-  ),
+  format: schema.oneOf([schema.literal('yaml'), schema.literal('json')], {
+    defaultValue: 'yaml',
+    meta: {
+      description:
+        'How the recalled results are returned. `yaml` returns `{ context, took_ms }`, with the results as a YAML document in `context`. `json` returns `{ results, took_ms }`, with the results as structured objects.',
+    },
+  }),
 });
 
 const aiIndexRecallResultSchema = schema.object(
@@ -139,7 +146,9 @@ const sessionMemoryRecallResultSchema = schema.object(
     source: schema.oneOf([schema.literal('session_memory')], {
       meta: { description: 'Always `session_memory`.' },
     }),
-    date: schema.string({ meta: { description: 'When the memory was last revised.' } }),
+    date: schema.string({
+      meta: { description: 'When the memory was last revised, as an ISO 8601 timestamp.' },
+    }),
     content: schema.string({ meta: { description: 'The remembered text.' } }),
     attributes: schema.maybe(
       schema.recordOf(schema.string(), schema.string(), {
@@ -155,27 +164,75 @@ const sessionMemoryRecallResultSchema = schema.object(
   }
 );
 
+const sessionEventRecallResultSchema = schema.object(
+  {
+    id: schema.string({ meta: { description: 'The event id.' } }),
+    session_id: schema.string({ meta: { description: 'The session the event belongs to.' } }),
+    source: schema.oneOf([schema.literal('session_events')], {
+      meta: { description: 'Always `session_events`.' },
+    }),
+    date: schema.string({ meta: { description: 'When the agent created the event.' } }),
+    role: schema.oneOf([schema.literal('user'), schema.literal('assistant')], {
+      meta: { description: 'Who spoke: `user` or `assistant`.' },
+    }),
+    content: schema.string({ meta: { description: 'The event text.' } }),
+  },
+  {
+    meta: {
+      id: 'context_engine_recall_session_event_result',
+      description: 'A recalled session event.',
+    },
+  }
+);
+
 const recallResultSchema = schema.oneOf([
   aiIndexRecallResultSchema,
   sessionMemoryRecallResultSchema,
+  sessionEventRecallResultSchema,
 ]);
 
-const recallResponseSchema = () =>
-  schema.object(
-    {
-      // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
-      results: schema.arrayOf(recallResultSchema, {
-        meta: {
-          description:
-            'The recalled results: AI index results, then session memories, each most relevant first.',
-        },
-      }),
-      took_ms: schema.number({
-        meta: { description: 'How long the recall took, in milliseconds.' },
-      }),
+const recallYamlResponseSchema = schema.object(
+  {
+    context: schema.string({
+      meta: {
+        description:
+          'The recalled results from all included stores formatted as a YAML document under a top-level `results` key, most relevant first.',
+      },
+    }),
+    took_ms: schema.number({
+      meta: { description: 'How long the recall took, in milliseconds.' },
+    }),
+  },
+  {
+    meta: {
+      id: 'context_engine_recall_yaml_response',
+      description: 'The response when `format` is `yaml`, the default.',
     },
-    { meta: { id: 'context_engine_recall_json_response' } }
-  );
+  }
+);
+
+const recallJsonResponseSchema = schema.object(
+  {
+    results: schema.arrayOf(recallResultSchema, {
+      maxSize: MAX_RECALL_RESULTS,
+      meta: {
+        description: 'The recalled results from all included stores, most relevant first.',
+      },
+    }),
+    took_ms: schema.number({
+      meta: { description: 'How long the recall took, in milliseconds.' },
+    }),
+  },
+  {
+    meta: {
+      id: 'context_engine_recall_json_response',
+      description: 'The response when `format` is `json`.',
+    },
+  }
+);
+
+const recallResponseSchema = () =>
+  schema.oneOf([recallYamlResponseSchema, recallJsonResponseSchema]);
 
 export const registerRecallRoutes = ({
   router,
@@ -193,8 +250,11 @@ export const registerRecallRoutes = ({
       access: 'public',
       summary: 'Recall context',
       description: [
-        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, and `session_memory` for the memories of `user_id` in this space, narrowed to `session_ids` when given. Results from each store are most relevant first, AI index results before session memories. `session_events` is accepted but returns no results yet.',
+        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.',
+        `Whole results are packed in relevance order up to approximately \`token_budget\` (defaults to ${DEFAULT_RECALL_TOKEN_BUDGET}), counting tokens on each result as serialized in the requested \`format\`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds \`token_budget\`.`,
+        'The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.',
         'The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.',
+        'After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), or when memory is turned off (`contextEngine:memoryEnabled`) and `include` names `session_events` or `session_memory`.',
         CONTEXT_ENGINE_DOCS_NOTE,
@@ -212,7 +272,8 @@ export const registerRecallRoutes = ({
           response: {
             200: {
               body: recallResponseSchema,
-              description: 'The recalled results.',
+              description:
+                'The recalled context (`{ context, took_ms }` for `yaml`, or `{ results, took_ms }` for `json`).',
             },
             403: {
               body: errorResponseSchema,
@@ -231,6 +292,9 @@ export const registerRecallRoutes = ({
             },
           },
         },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/recall.yaml'),
+        },
       },
       async (_ctx, request, response) => {
         const {
@@ -239,10 +303,18 @@ export const registerRecallRoutes = ({
           include,
           session_ids: sessionIds,
           token_budget: tokenBudget,
+          format,
         } = request.body;
         try {
           const client = await getRecallClient(request);
-          const body = await client.recall({ query, userId, include, sessionIds, tokenBudget });
+          const body = await client.recall({
+            query,
+            userId,
+            include,
+            sessionIds,
+            tokenBudget,
+            format,
+          });
           return response.ok({ body });
         } catch (error) {
           if (error instanceof ContextEngineDisabledError) {

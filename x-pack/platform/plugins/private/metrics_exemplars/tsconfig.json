@@ -1,0 +1,24 @@
+{
+  "extends": "@kbn/tsconfig-base/tsconfig.json",
+  "compilerOptions": {
+    "outDir": "target/types"
+  },
+  "include": ["public/**/*", "../../../../../typings/**/*"],
+  "kbn_references": [
+    "@kbn/core",
+    "@kbn/i18n",
+    "@kbn/lens-plugin",
+    "@kbn/lens-common",
+    "@kbn/esql-language",
+    "@kbn/expressions-plugin",
+    "@kbn/flyout-template",
+    "@kbn/unified-doc-viewer-plugin",
+    "@kbn/unified-doc-viewer",
+    "@kbn/object-utils",
+    "@kbn/discover-utils",
+    "@kbn/data-views-plugin",
+    "@kbn/apm-sources-access-plugin",
+    "@kbn/logs-data-access-plugin"
+  ],
+  "exclude": ["target/**/*"]
+}
