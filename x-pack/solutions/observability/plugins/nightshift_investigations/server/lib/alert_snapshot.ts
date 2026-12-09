@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import Boom from '@hapi/boom';
+import pMap from 'p-map';
 import { esql } from '@elastic/esql';
 import { isResponseError } from '@kbn/es-errors';
 import type { ElasticsearchClient } from '@kbn/core/server';
@@ -114,6 +115,8 @@ const buildClassicSnapshot = (alert: Record<string, unknown>): AlertSnapshot =>
     start: alert[ALERT_START] ?? alert[TIMESTAMP],
   });
 
+export const ALERT_ENRICHMENT_CONCURRENCY = 5;
+
 export type EnrichAlertSnapshot = (
   snapshot: AlertSnapshot,
   alert: Record<string, unknown>
@@ -136,17 +139,17 @@ const fetchClassicSnapshots = async (
     query: { terms: { [ALERT_UUID]: alertIds } },
     size: alertIds.length,
   });
-  const entries = await Promise.all(
-    hits.flatMap(({ _source: alert }) => {
-      if (!alert) return [];
-      const source = { ...alert };
+  const sources = hits.flatMap(({ _source: alert }) => (alert ? [{ ...alert }] : []));
+  const entries = await pMap(
+    sources,
+    async (source) => {
       const snapshot = buildClassicSnapshot(source);
       return [
-        (enrich ? enrich(snapshot, source) : Promise.resolve(snapshot)).then(
-          (enriched) => [String(alert[ALERT_UUID]), enriched] as const
-        ),
-      ];
-    })
+        String(source[ALERT_UUID]),
+        enrich ? await enrich(snapshot, source) : snapshot,
+      ] as const;
+    },
+    { concurrency: ALERT_ENRICHMENT_CONCURRENCY }
   );
   return new Map(entries);
 };
