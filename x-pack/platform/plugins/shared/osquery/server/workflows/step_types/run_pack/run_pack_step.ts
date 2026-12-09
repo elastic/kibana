@@ -130,7 +130,6 @@ export const runPackStepDefinition = createPollServerStepDefinition({
       contextManager,
       logger,
       state,
-      deadlinePassed: Date.now() >= new Date(state.deadline).getTime(),
       // One budget for all queries: the 8MB bound is on the whole step output.
       budget: { remainingBytes: OUTPUT_BUDGET_BYTES, exhausted: false },
     });

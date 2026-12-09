@@ -495,6 +495,8 @@ describe('osquery.runQuery step', () => {
       });
 
       it('schedules the last poll of the grace shortly after its end', async () => {
+        // Freeze the clock so the delay does not depend on how long the test takes.
+        const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
         const { result } = poll(
           {
             [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
@@ -505,9 +507,10 @@ describe('osquery.runQuery step', () => {
 
         const { nextPollDelayMs } = (await result) as { nextPollDelayMs: number };
 
-        // About 1 s of grace left plus the 250 ms margin, never the full poll step.
-        expect(nextPollDelayMs).toBeGreaterThan(1000);
-        expect(nextPollDelayMs).toBeLessThanOrEqual(1250);
+        nowSpy.mockRestore();
+
+        // 1 s of grace left plus the 250 ms margin, never the full poll step.
+        expect(nextPollDelayMs).toBe(1250);
       });
 
       it('returns every row, as success, when the rows became searchable inside the grace', async () => {

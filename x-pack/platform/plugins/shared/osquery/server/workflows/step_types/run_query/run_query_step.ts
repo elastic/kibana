@@ -126,7 +126,6 @@ export const runQueryStepDefinition = createPollServerStepDefinition({
       contextManager,
       logger,
       state,
-      deadlinePassed: Date.now() >= new Date(state.deadline).getTime(),
       budget: { remainingBytes: OUTPUT_BUDGET_BYTES, exhausted: false },
     });
     if (reading.type === 'pending') {

@@ -175,31 +175,31 @@ export const readLiveQuery = async ({
   contextManager,
   logger,
   state,
-  deadlinePassed,
+  now = Date.now(),
   budget,
 }: {
   contextManager: KibanaApiCaller;
   logger: StepLogger;
   state: LiveQueryPollState;
-  deadlinePassed: boolean;
+  /** The clock for this poll, read once so the deadline, the grace and the delay agree. */
+  now?: number;
   budget: OutputBudget;
 }): Promise<LiveQueryReading> => {
   const pending: LiveQueryReading = { type: 'pending', state };
   // After the deadline the step keeps waiting, for a bounded time, for result documents the
   // agents already counted. The window is measured from the deadline, so it needs no state, and a
   // first poll that lands past it simply skips the wait.
-  const graceEndMs = new Date(state.deadline).getTime() + RESULTS_GRACE_MS;
-  const inGrace = deadlinePassed && Date.now() < graceEndMs;
+  const deadlineMs = new Date(state.deadline).getTime();
+  const deadlinePassed = now >= deadlineMs;
+  const graceEndMs = deadlineMs + RESULTS_GRACE_MS;
+  const inGrace = deadlinePassed && now < graceEndMs;
   const pendingResults = (next: LiveQueryPollState): LiveQueryReading => ({
     type: 'pending',
     state: next,
     // The poll policy spaces polls up to 30 s apart: ask for the next one before the grace ends.
     ...(inGrace
       ? {
-          nextPollDelayMs: Math.max(
-            1,
-            Math.min(RESULTS_GRACE_POLL_MS, graceEndMs - Date.now() + 250)
-          ),
+          nextPollDelayMs: Math.max(1, Math.min(RESULTS_GRACE_POLL_MS, graceEndMs - now + 250)),
         }
       : {}),
   });
