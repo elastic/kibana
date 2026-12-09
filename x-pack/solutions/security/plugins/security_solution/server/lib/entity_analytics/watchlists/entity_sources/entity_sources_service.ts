@@ -297,7 +297,9 @@ export const createEntitySourcesService = ({
       });
 
     if (!aggResponse) {
-      logger.debug(`[WatchlistSync] Watchlist index ${meta.index} does not exist, skipping cleanup`);
+      logger.debug(
+        `[WatchlistSync] Watchlist index ${meta.index} does not exist, skipping cleanup`
+      );
       return;
     }
 
