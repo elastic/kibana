@@ -463,9 +463,9 @@ export const vegaEmbeddableFactory = (
               panelType: VEGA_EMBEDDABLE_TYPE,
               serializedState: serializeByReference(created.id),
             });
-            return;
+          } else {
+            await reloadLibraryItem();
           }
-          await reloadLibraryItem();
           returnFocus?.();
           return;
         }

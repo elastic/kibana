@@ -1069,6 +1069,17 @@ describe('vegaEmbeddableFactory', () => {
       expect(serializedState).not.toHaveProperty('spec');
     });
 
+    it('returns focus after Save as new links the panel to the new library item', async () => {
+      const { api } = await buildByLegacyReference();
+      mockOpenVegaLibraryEditor.mockResolvedValueOnce({ id: 'new-item', data: legacyContent });
+      const returnFocus = jest.fn();
+
+      await api.onEdit({ returnFocus });
+
+      expect(parentApi.replacePanel).toHaveBeenCalledTimes(1);
+      expect(returnFocus).toHaveBeenCalledTimes(1);
+    });
+
     it('stays legacy-referencing and shows the saved content after Save', async () => {
       const timeRange = { from: 'now-7d', to: 'now' };
       const { api } = await buildByLegacyReference({ title: 'Panel', time_range: timeRange });
