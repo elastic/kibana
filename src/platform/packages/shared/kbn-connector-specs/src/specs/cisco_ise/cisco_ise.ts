@@ -57,7 +57,7 @@ export const CiscoIse: ConnectorSpec = {
             caCert: {
               helpText: i18n.translate('connectorSpecs.ciscoIse.auth.caCert.helpText', {
                 defaultMessage:
-                  'PEM certificate of the authority that issued the admin certificate of the ISE node. ISE deployments usually present a certificate a public authority did not issue, so paste that authority certificate here.',
+                  'PEM certificate of the authority that issued the admin certificate of the ISE node. ISE deployments usually present a certificate a public authority did not issue, so upload that authority certificate here.',
               }),
             },
             verificationMode: {

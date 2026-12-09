@@ -4113,4 +4113,51 @@ describe('generateOtelcolConfig', () => {
       expect(exporter?.secrets).toEqual({ tls: { key_pem: tlsSecret } });
     });
   });
+
+  describe('standalone', () => {
+    const inputs: FullAgentPolicyInput[] = [otelInput1];
+
+    it('should add an encoded API key placeholder to the elasticsearch exporter', () => {
+      const result = generateOtelcolConfig({ inputs, dataOutput: defaultOutput, standalone: true });
+
+      expect(result.exporters?.['elasticsearch/default']).toMatchObject({
+        api_key: '${ENCODED_API_KEY}',
+      });
+    });
+
+    it('should keep an api_key set in otel_exporter_config_yaml', () => {
+      const result = generateOtelcolConfig({
+        inputs,
+        dataOutput: { ...defaultOutput, otel_exporter_config_yaml: 'api_key: from-yaml' },
+        standalone: true,
+      });
+
+      expect(result.exporters?.['elasticsearch/default']).toMatchObject({
+        api_key: 'from-yaml',
+      });
+    });
+
+    it('should not add the placeholder for managed policies', () => {
+      const result = generateOtelcolConfig({ inputs, dataOutput: defaultOutput });
+
+      expect(result.exporters?.['elasticsearch/default']).not.toHaveProperty('api_key');
+    });
+
+    it('should not add the placeholder for remote elasticsearch outputs', () => {
+      const result = generateOtelcolConfig({
+        inputs,
+        dataOutput: {
+          ...defaultOutput,
+          id: 'remote-output',
+          name: 'remote-output',
+          is_default: false,
+          type: outputType.RemoteElasticsearch,
+          hosts: ['https://remote-es.example.com:9200'],
+        },
+        standalone: true,
+      });
+
+      expect(result.exporters?.['elasticsearch/remote-output']).not.toHaveProperty('api_key');
+    });
+  });
 });

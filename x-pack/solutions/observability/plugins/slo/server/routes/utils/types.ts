@@ -18,7 +18,7 @@ import type { DefaultRouteHandlerResources } from '@kbn/server-route-repository'
 import type {
   ResourceInstallState,
   SLODefinitionRepository,
-  TransformManager,
+  ITransformManager,
 } from '../../services';
 import type { CompositeSLORepository } from '../../services/composites/composite_slo_repository';
 import type {
@@ -53,8 +53,8 @@ export interface RouteHandlerScopedClients {
   settingsRepository: SLOSettingsRepository;
   globalSettingsRepository: SLOGlobalSettingsRepository;
   templateRepository: SLOTemplateRepository;
-  transformManager: TransformManager;
-  summaryTransformManager: TransformManager;
+  transformManager: ITransformManager;
+  summaryTransformManager: ITransformManager;
   telemetry: SloTelemetryReporter;
 }
 

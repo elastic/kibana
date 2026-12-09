@@ -39,6 +39,7 @@ describe('transformLayersOut', () => {
     expect(
       transformLayersOut([
         {
+          type: 'HEATMAP',
           style: {
             type: 'HEATMAP',
             colorRampName: 'Greens',
@@ -47,6 +48,7 @@ describe('transformLayersOut', () => {
       ])
     ).toEqual([
       {
+        type: 'HEATMAP',
         style: {
           type: 'HEATMAP',
           color_ramp_name: 'Greens',
