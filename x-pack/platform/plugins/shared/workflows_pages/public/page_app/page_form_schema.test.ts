@@ -17,6 +17,7 @@ import {
   CheckboxWidget,
   EmailWidget,
   HiddenWidget,
+  JsonObjectField,
   PasswordWidget,
   RadioWidget,
   SelectWidget,
@@ -86,7 +87,27 @@ describe('toFormSchema', () => {
   });
 
   it('returns an empty object form without inputs', () => {
-    expect(toFormSchema(undefined)).toEqual({ type: 'object', properties: {} });
+    expect(toFormSchema(undefined)).toMatchObject({ type: 'object', properties: {} });
+  });
+});
+
+describe('toFormSchema tuples and built-in definitions', () => {
+  it('keeps the item schemas of a tuple', () => {
+    const schema = toFormSchema({
+      type: 'object',
+      properties: { pair: { type: 'array', items: [{ type: 'string' }, { type: 'number' }] } },
+    } as PageInputs);
+    expect((schema.properties?.pair as RJSFSchema).items).toEqual([
+      { type: 'string' },
+      { type: 'number' },
+    ]);
+  });
+
+  it('puts the built-in definitions on the root, so RJSF resolves their refs', () => {
+    const schema = toFormSchema({ type: 'object', properties: {} } as PageInputs) as RJSFSchema & {
+      kibana?: { definitions?: Record<string, unknown> };
+    };
+    expect(schema.kibana?.definitions).toHaveProperty('alertingV2NotificationGroup');
   });
 });
 
@@ -105,6 +126,19 @@ describe('toFormSchema password fields', () => {
 });
 
 describe('toFormUiSchema', () => {
+  it('uses the JSON editor for a map with empty properties', () => {
+    const ui = toFormUiSchema(
+      {
+        type: 'object',
+        properties: {
+          labels: { type: 'object', properties: {}, additionalProperties: { type: 'string' } },
+        },
+      } as PageInputs,
+      undefined
+    );
+    expect(ui.labels['ui:field']).toBe(JsonObjectField);
+  });
+
   it('picks a date, time, or URL widget from the string format', () => {
     const formats: PageInputs = {
       type: 'object',

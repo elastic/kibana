@@ -8,6 +8,7 @@
 import type { RJSFSchema, UiSchema, Widget } from '@rjsf/utils';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 import { i18n } from '@kbn/i18n';
+import { mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema } from '@kbn/workflows/spec/builtin_workflow_input_definitions';
 import type {
   PageInputs,
   PageUi,
@@ -125,9 +126,11 @@ const toFormField = (field: JSONSchema7): JSONSchema7 => {
     // The form does not show a password default. The run still applies it.
     ...(defaultValue !== undefined && !isPassword(field) ? { default: defaultValue } : {}),
     ...(properties ? { properties: toFormFields(properties) } : {}),
-    ...(isSchemaObject(items as JSONSchema7Definition) && !Array.isArray(items)
-      ? { items: toFormField(items as JSONSchema7) }
-      : {}),
+    ...(Array.isArray(items)
+      ? { items: items.map((item) => (isSchemaObject(item) ? toFormField(item) : item)) }
+      : isSchemaObject(items as JSONSchema7Definition)
+        ? { items: toFormField(items as JSONSchema7) }
+        : {}),
     // RJSF passes the choices to a checkbox group only for a list of unique items.
     ...(isChoiceList(field) ? { uniqueItems: true } : {}),
   };
@@ -148,7 +151,12 @@ const toFormFields = (properties: unknown): FieldSchemas =>
  */
 export const toFormSchema = (inputs: PageInputs | undefined): RJSFSchema => {
   const { properties, ...rest } = inputs ?? {};
-  return { type: 'object', ...rest, properties: toFormFields(properties) } as RJSFSchema;
+  // RJSF resolves a `$ref` from the schema root, so the root carries the built-in definitions.
+  return mergeKibanaBuiltinWorkflowInputDefinitionsIntoRootSchema({
+    type: 'object',
+    ...rest,
+    properties: toFormFields(properties),
+  }) as RJSFSchema;
 };
 
 /** Resolves the widget component of one field, and of the fields in an object or a list item. */
@@ -162,10 +170,11 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
   }
   const { properties } = field;
   // The validator keeps the keys of a map only when `additionalProperties` allows them.
-  if (field.type === 'object' && !properties && field.additionalProperties) {
+  const hasFields = Object.keys(properties ?? {}).length > 0;
+  if (field.type === 'object' && !hasFields && field.additionalProperties) {
     return { ...fieldUi, 'ui:field': JsonObjectField };
   }
-  if (field.type === 'object' && properties) {
+  if (field.type === 'object' && properties && hasFields) {
     const nested: UiSchema = { ...fieldUi };
     for (const [name, child] of Object.entries(properties)) {
       if (isSchemaObject(child)) {

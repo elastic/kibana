@@ -158,7 +158,29 @@ const resolvePage = async (
   return trigger ? { workflow: result.workflow, trigger } : { reason: 'trigger_missing' };
 };
 
-/** Only what the visitor needs to fill the form. Never the steps, the YAML, or other triggers. */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Removes the `default` of every password field, at any depth. The run still applies it. */
+const omitPasswordDefaults = (schema: unknown): unknown => {
+  if (Array.isArray(schema)) {
+    return schema.map(omitPasswordDefaults);
+  }
+  if (!isRecord(schema)) {
+    return schema;
+  }
+  const isPassword = schema.type === 'string' && schema.format === 'password';
+  return Object.fromEntries(
+    Object.entries(schema)
+      .filter(([key]) => !(isPassword && key === 'default'))
+      .map(([key, value]) => [key, omitPasswordDefaults(value)])
+  );
+};
+
+/**
+ * Only what the visitor needs to fill the form. Never the steps, the YAML, other triggers, or a
+ * password default.
+ */
 export const toPageDefinition = ({
   title,
   description,
@@ -167,7 +189,7 @@ export const toPageDefinition = ({
 }: PageTrigger): WorkflowPageDefinition => ({
   title,
   ...(description === undefined ? {} : { description }),
-  ...(inputs === undefined ? {} : { inputs }),
+  ...(inputs === undefined ? {} : { inputs: omitPasswordDefaults(inputs) as typeof inputs }),
   ...(ui === undefined ? {} : { ui }),
 });
 

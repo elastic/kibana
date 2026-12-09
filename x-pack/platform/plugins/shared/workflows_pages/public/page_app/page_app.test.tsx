@@ -63,9 +63,9 @@ describe('PageApp', () => {
     expect(notice).toHaveTextContent(PHISHING_NOTICE_WARNING);
   });
 
-  it('shows the not found prompt when the definition does not load', async () => {
+  it('shows the not found prompt when the definition API returns 404', async () => {
     const http = httpServiceMock.createSetupContract();
-    http.get.mockRejectedValue(new Error('Not Found'));
+    http.get.mockRejectedValue({ response: { status: 404 } });
     render(
       <I18nProvider>
         <PageApp http={http} page={page} />
@@ -73,6 +73,39 @@ describe('PageApp', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Page not available' })).toBeInTheDocument();
+  });
+
+  it('offers a retry, not "not found", when the definition hits a limit', async () => {
+    const http = httpServiceMock.createSetupContract();
+    http.get.mockRejectedValueOnce({ response: { status: 429 } }).mockResolvedValue(definition);
+    render(
+      <I18nProvider>
+        <PageApp http={http} page={page} />
+      </I18nProvider>
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'The page could not load' })
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('heading', { name: 'Report a bug' })).toBeInTheDocument();
+    expect(http.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('renders a field that uses a Kibana built-in definition', async () => {
+    setup({
+      title: 'Notify',
+      inputs: {
+        type: 'object',
+        properties: {
+          group: { title: 'Group', $ref: '#/kibana/definitions/alertingV2NotificationGroup' },
+        },
+      },
+    } as WorkflowPageDefinition);
+
+    expect(await screen.findByTestId('workflowPageSubmit')).toBeInTheDocument();
+    expect(screen.queryByText(/could not find|unable to/i)).toBeNull();
   });
 
   it('shows field errors from the shared validator and posts nothing', async () => {
