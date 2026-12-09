@@ -12,6 +12,7 @@ import { kqlPluginMock } from '@kbn/kql/public/mocks';
 import { monaco, YAML_LANG_ID } from '@kbn/monaco';
 import { WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/workflows';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
+import { useAgentBuilderIntegration } from './hooks/use_agent_builder_integration';
 import type { WorkflowYAMLEditorProps } from './workflow_yaml_editor';
 import { WorkflowYAMLEditor } from './workflow_yaml_editor';
 import { useSaveYaml } from '../../../entities/workflows/model/use_save_yaml';
@@ -374,6 +375,34 @@ describe('WorkflowYAMLEditor', () => {
       expect(queryByTestId('workflowYamlEditorMinimapContainer')).not.toBeInTheDocument();
       expect(getComputedStyle(editorContainer).paddingRight).not.toBe(`${MINIMAP_RESERVE_PX}px`);
       expect(mockYamlEditorOptions?.scrollbar?.vertical).not.toBe('hidden');
+    });
+  });
+
+  describe('the document a proposal starts from', () => {
+    const storeYaml = ['version: "1"', 'name: from-the-store', 'triggers: []', 'steps: []'].join(
+      '\n'
+    );
+
+    const latestYamlFor = async (isActive: boolean) => {
+      const store = createMockStore();
+      store.dispatch(setYamlString(storeYaml));
+      store.dispatch(setActiveTab('workflow'));
+      render(<WorkflowYAMLEditor {...defaultProps} isActive={isActive} />, {
+        wrapper: getTestProvider({ store }),
+      });
+      await waitFor(() =>
+        expect(document.querySelector('[data-testid="yaml-editor"]')).toBeInTheDocument()
+      );
+      const { calls } = jest.mocked(useAgentBuilderIntegration).mock;
+      return calls[calls.length - 1][0].getLatestYaml?.();
+    };
+
+    it('is left to the visible editor, whose model is ahead of the store while it is typed in', async () => {
+      expect(await latestYamlFor(true)).toBeUndefined();
+    });
+
+    it('is the store while the graph hides the editor and its model trails', async () => {
+      expect(await latestYamlFor(false)).toBe(storeYaml);
     });
   });
 
