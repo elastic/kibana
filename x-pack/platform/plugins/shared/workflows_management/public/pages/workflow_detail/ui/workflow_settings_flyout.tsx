@@ -160,7 +160,13 @@ export const WorkflowSettingsFlyout = ({
       if (readOnly) {
         return;
       }
-      const nextYaml = updateWorkflowYamlFields(yamlString, patch);
+      // A cleared description leaves the document; the shared helper would write `description: ""`.
+      const { description: nextDescription, ...rest } = patch;
+      const patched = updateWorkflowYamlFields(yamlString, rest);
+      const nextYaml =
+        nextDescription === ''
+          ? writeRootYamlMapping(patched, 'description', undefined)
+          : updateWorkflowYamlFields(patched, { description: nextDescription });
       if (nextYaml !== yamlString) {
         dispatch(setYamlString(nextYaml));
       }
