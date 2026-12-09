@@ -6,7 +6,6 @@
  */
 
 import qs from 'query-string';
-import { MAX_TAG_LENGTH } from '@kbn/alerting-v2-constants';
 import {
   MAX_DESCRIPTION_LENGTH,
   MAX_NAME_LENGTH,
@@ -19,7 +18,6 @@ import { ENVIRONMENT_ALL_VALUE, TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import { Sha256 } from '@kbn/crypto-browser';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { ALERT_RULE_INPUT_FIELD, buildAlertRuleInputEval } from './alert_rule_input_field';
 import { applicationConditions } from './application_esql';
 import { CORE_WEB_VITAL_THRESHOLDS } from './core_web_vitals';
 import { cleanedValue, esqlEnvironmentCondition } from './esql_values';
@@ -74,10 +72,8 @@ import {
   DEFAULT_ALERT_EVERY,
   DEFAULT_ALERT_LOOKBACK,
   DEFAULT_ALERT_MAX_GROUPS,
-  DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX,
   DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
   DIGITAL_EXPERIENCE_ALERT_TAG,
-  DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX,
   MAX_ALERT_GROUPS,
   MAX_ALERT_SAMPLE_SESSIONS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
@@ -400,6 +396,24 @@ export const buildAlertSessionUrl = ({
   return addSpaceIdToPath('', spaceId, appPath);
 };
 
+// ES|QL has no URL encoding, so escape what would break a query param value; `%` goes first.
+const URL_ESCAPES: ReadonlyArray<[pattern: string, replacement: string]> = [
+  ['%', '%25'],
+  ['&', '%26'],
+  ['#', '%23'],
+  ['\\+', '%2B'],
+  ['\\?', '%3F'],
+  ['=', '%3D'],
+  [' ', '%20'],
+];
+
+const esqlUrlEncode = (expr: string): string =>
+  URL_ESCAPES.reduce(
+    (encoded, [pattern, replacement]) =>
+      `REPLACE(${encoded}, ${escapeStringValue(pattern)}, ${escapeStringValue(replacement)})`,
+    expr
+  );
+
 const buildViewUrlEsqlExpr = (
   baseViewUrl: string,
   groupBy: readonly AlertGroupByField[],
@@ -415,68 +429,16 @@ const buildViewUrlEsqlExpr = (
   ];
   // A rule scoped to an environment or release only produces that group value, already in the URL.
   if (groupBy.includes('environment') && !baseQuery.environment) {
-    parts.push(escapeStringValue('&environment='), 'environment');
+    parts.push(escapeStringValue('&environment='), esqlUrlEncode('environment'));
   }
   if (isMobile && groupBy.includes('version') && !baseQuery.release) {
-    parts.push(escapeStringValue('&release='), 'version');
+    parts.push(escapeStringValue('&release='), esqlUrlEncode('version'));
   }
   return `CONCAT(${parts.join(', ')})`;
 };
 
-/** The tag naming a rule's application; `undefined` when the name is too long for a tag. */
-export const buildAlertAppTag = (serviceName: string): string | undefined => {
-  const appTag = `${DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX}${serviceName}`;
-  return appTag.length <= MAX_TAG_LENGTH ? appTag : undefined;
-};
-
-/** Tags attached to every Digital Experience rule so the app can list and classify its own rules. */
-export const buildAlertRuleTags = (templateId: AlertTemplateId, serviceName: string): string[] => {
-  const appTag = buildAlertAppTag(serviceName);
-  return [
-    DIGITAL_EXPERIENCE_ALERT_TAG,
-    `${DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX}${templateId}`,
-    ...(appTag ? [appTag] : []),
-  ];
-};
-
-export const alertTemplateIdFromTags = (tags?: readonly string[]): AlertTemplateId | null => {
-  const tagged = tags?.find((tag) => tag.startsWith(DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX));
-  if (!tagged) {
-    return null;
-  }
-  const id = tagged.slice(DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX.length);
-  return isAlertTemplateId(id) ? id : null;
-};
-
-export const alertServiceNameFromTags = (tags?: readonly string[]): string | null => {
-  const tagged = tags?.find((tag) => tag.startsWith(DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX));
-  if (!tagged) {
-    return null;
-  }
-  const name = tagged.slice(DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX.length);
-  return name.length > 0 ? name : null;
-};
-
-export const alertServiceNameFromQuery = (query: string): string | null => {
-  const match =
-    query.match(/resource\.attributes\.service\.name\s*==\s*"((?:\\.|[^"\\])+)"/) ??
-    query.match(/service\.name\s*==\s*"((?:\\.|[^"\\])+)"/);
-  if (!match) {
-    return null;
-  }
-  return match[1].replace(/\\(["\\])/g, '$1');
-};
-
-export const alertServiceNameFromRule = (
-  rule: Pick<RuleResponse, 'metadata' | 'query'>
-): string | null =>
-  alertServiceNameFromTags(rule.metadata.tags) ?? alertServiceNameFromQuery(rule.query.base);
-
-// Saving a rule in the Rules page's ES|QL mode clears its builder type, so fall back to our tags.
 export const isDigitalExperienceRule = ({ metadata }: Pick<RuleResponse, 'metadata'>): boolean =>
-  metadata.builder?.type === DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE ||
-  (Boolean(metadata.tags?.includes(DIGITAL_EXPERIENCE_ALERT_TAG)) &&
-    alertTemplateIdFromTags(metadata.tags) !== null);
+  metadata.builder?.type === DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE;
 
 const formatGroupSuffix = (
   groupBy: readonly AlertGroupByField[],
@@ -542,17 +504,18 @@ const formatByClause = (
   extraGroupColumns: readonly string[] = []
 ): string => [`application = ${applicationField}`, ...groupBy, ...extraGroupColumns].join(', ');
 
-const buildRecovery = ({
+/** The rule's recovery: back past the custom recovery threshold, else once it stops breaching. */
+export const buildAlertRuleRecovery = ({
   templateId,
   recoveryThreshold,
-}: CreateAlertRuleInput): CreateRuleData['recovery'] => {
+}: Pick<CreateAlertRuleInput, 'templateId' | 'recoveryThreshold'>): CreateRuleData['recovery'] => {
   if (recoveryThreshold === undefined || !Number.isFinite(recoveryThreshold)) {
     return { strategy: recoveryStrategy.no_breach };
   }
   const operator = getAlertTemplateComparison(templateId) === 'gt' ? '<=' : '>=';
   return {
     strategy: recoveryStrategy.condition,
-    segment: `WHERE value ${operator} ${recoveryThreshold} | DROP ${ALERT_RULE_INPUT_FIELD}`,
+    segment: `WHERE value ${operator} ${recoveryThreshold}`,
   };
 };
 
@@ -874,7 +837,6 @@ export const buildAlertRuleData = (
     metadata: {
       name,
       description: truncate(description, MAX_DESCRIPTION_LENGTH),
-      tags: buildAlertRuleTags(input.templateId, input.serviceName),
       routing_tags: routingTags,
       builder: { type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE },
     },
@@ -882,11 +844,10 @@ export const buildAlertRuleData = (
     time_field: '@timestamp',
     schedule: { every, lookback },
     query: {
-      base: `${baseQuery}\n${buildAlertRuleInputEval(input)}`,
-      // Keeps the settings column out of the alert data.
-      breach: { segment: `${breachSegment} | DROP ${ALERT_RULE_INPUT_FIELD}` },
+      base: baseQuery,
+      breach: { segment: breachSegment },
     },
-    recovery: buildRecovery(input),
+    recovery: buildAlertRuleRecovery(input),
     no_data: noData,
     grouping: { fields: groupingFields },
   };

@@ -21,6 +21,7 @@ describe('useCreateAlertMenuItem', () => {
       available: true,
       canReadRules: true,
       canManageRules,
+      canReadAlerts: true,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,

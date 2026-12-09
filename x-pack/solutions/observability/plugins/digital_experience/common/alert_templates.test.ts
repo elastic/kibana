@@ -12,13 +12,10 @@ import {
   getRecoverEsqlQuery,
   validateEsqlQuery,
 } from '@kbn/alerting-v2-schemas';
+import { parseAlertRuleQuery } from './alert_rule_query';
 import {
-  alertServiceNameFromQuery,
-  alertServiceNameFromTags,
-  alertTemplateIdFromTags,
   buildAlertGroupViewUrl,
   buildAlertRuleData,
-  buildAlertRuleTags,
   buildAlertSessionUrl,
   buildAlertViewUrl,
   getAlertTemplateDefaults,
@@ -32,7 +29,6 @@ import {
   DEFAULT_ALERT_LOOKBACK,
   DEFAULT_ALERT_MAX_GROUPS,
   DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
-  DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_GROUPS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
   type AlertGroupByField,
@@ -131,8 +127,12 @@ describe('buildAlertRuleData schema and ES|QL validation', () => {
         expect(validateEsqlQuery(breachQuery)).toBeUndefined();
 
         expect(rule.metadata.builder).toEqual({ type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE });
-        expect(rule.metadata.tags).toContain(DIGITAL_EXPERIENCE_ALERT_TAG);
-        expect(rule.metadata.tags).toContain(`digital-experience:template:${templateId}`);
+        expect(rule.metadata).not.toHaveProperty('tags');
+
+        const reparsed = parseAlertRuleQuery(breachQuery);
+        expect(reparsed && getBreachEsqlQuery(buildAlertRuleData(reparsed).query)).toBe(
+          breachQuery
+        );
 
         const expectedGrouping =
           templateId === 'error_group_spike'
@@ -178,7 +178,7 @@ describe('buildAlertRuleData recovery', () => {
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
     expect(rule.recovery).toEqual({
       strategy: 'condition',
-      segment: `${where} | DROP digital_experience_rule`,
+      segment: where,
     });
     const recoveryQuery = getRecoverEsqlQuery(rule.query, rule.recovery) ?? '';
     expect(recoveryQuery).not.toBe('');
@@ -381,16 +381,16 @@ describe('template-specific ES|QL queries', () => {
     });
     expect(rule.query.base).toContain('release=8.4.0');
     expect(rule.query.base).toContain('environment=production');
-    expect(rule.query.base).not.toContain('"&release=", version');
-    expect(rule.query.base).not.toContain('"&environment=", environment');
+    expect(rule.query.base).not.toContain('"&release="');
+    expect(rule.query.base).not.toContain('"&environment="');
 
     const unscoped = buildAlertRuleData({
       templateId: 'mobile_crash_free_sessions',
       serviceName: 'shop-mobile',
       groupBy: ['version', 'environment'],
     });
-    expect(unscoped.query.base).toContain('"&release=", version');
-    expect(unscoped.query.base).toContain('"&environment=", environment');
+    expect(unscoped.query.base).toContain('"&release=", REPLACE(');
+    expect(unscoped.query.base).toContain('"&environment=", REPLACE(');
   });
 
   it('builds mobile_freeze_rate for Android ANRs and iOS hangs per #67', () => {
@@ -462,16 +462,11 @@ describe('grouping cap, view links, tags, and escaping', () => {
     ).toBe('/app/digital_experience/shop-mobile?applicationType=mobile&osName=Android&source=otel');
   });
 
-  it('omits the app tag when serviceName exceeds Universal Alerting tag length and falls back to query parsing', () => {
-    const longService = 'a'.repeat(MAX_TAG_LENGTH);
-    const tags = buildAlertRuleTags('web_vital', longService);
-    expect(tags).toEqual([DIGITAL_EXPERIENCE_ALERT_TAG, 'digital-experience:template:web_vital']);
-    expect(alertTemplateIdFromTags(tags)).toBe('web_vital');
-    expect(alertServiceNameFromTags(tags)).toBeNull();
-
+  it('keeps service names longer than a tag', () => {
+    const longService = 'a'.repeat(MAX_TAG_LENGTH + 1);
     const rule = buildAlertRuleData({ templateId: 'web_vital', serviceName: longService });
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
-    expect(alertServiceNameFromQuery(rule.query.base)).toBe(longService);
+    expect(parseAlertRuleQuery(getBreachEsqlQuery(rule.query))?.serviceName).toBe(longService);
   });
 
   it('escapes quotes and backslashes in service names and error types', () => {
@@ -481,7 +476,24 @@ describe('grouping cap, view links, tags, and escaping', () => {
       errorType: 'Err"1',
     });
     expect(createRuleDataSchema.safeParse(rule).success).toBe(true);
-    expect(alertServiceNameFromQuery(rule.query.base)).toBe('shop "v2" \\ prod');
+    expect(parseAlertRuleQuery(getBreachEsqlQuery(rule.query))).toMatchObject({
+      serviceName: 'shop "v2" \\ prod',
+      errorType: 'Err"1',
+    });
+  });
+
+  it('URL-encodes the environment and release group values it adds to the view link', () => {
+    const encoded = (column: string) =>
+      `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(${column}, "%", "%25"), "&", "%26"), "#", "%23"), "\\\\+", "%2B"), "\\\\?", "%3F"), "=", "%3D"), " ", "%20")`;
+    const rule = buildAlertRuleData({
+      templateId: 'mobile_crash_free_sessions',
+      serviceName: 'shop-mobile',
+      groupBy: ['version', 'environment'],
+    });
+
+    expect(rule.query.base).toContain(`"&environment=", ${encoded('environment')}`);
+    expect(rule.query.base).toContain(`"&release=", ${encoded('version')}`);
+    expect(validateEsqlQuery(getBreachEsqlQuery(rule.query))).toBeUndefined();
   });
 
   it('includes up to 5 sample_sessions and time range params in every template query', () => {

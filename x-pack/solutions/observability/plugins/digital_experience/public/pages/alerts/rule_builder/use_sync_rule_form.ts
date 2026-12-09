@@ -5,20 +5,11 @@
  * 2.0.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFormContext, type UseFormGetValues } from 'react-hook-form';
 import { recoveryStrategy, type CreateRuleData } from '@kbn/alerting-v2-schemas';
 import type { FormValues, RuleBuilderStepProps } from '@kbn/alerting-v2-rule-form';
-import {
-  DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX,
-  DIGITAL_EXPERIENCE_ALERT_TAG,
-  DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX,
-} from '../../../../common/types/alerts';
-
-const isManagedTag = (tag: string): boolean =>
-  tag === DIGITAL_EXPERIENCE_ALERT_TAG ||
-  tag.startsWith(DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX) ||
-  tag.startsWith(DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX);
+import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../../../common/types/alerts';
 
 interface GeneratedValues {
   isNewRule: boolean;
@@ -63,20 +54,22 @@ interface SyncRuleFormOptions {
 }
 
 /**
- * Writes the rule the builder generates into the rule form: the query, grouping, custom recovery
- * and our tags always; the name, description and schedule only while the user hasn't changed
- * them, and the no-data handling and routing tags only on a new rule the user hasn't changed.
+ * Writes the rule the builder generates into the rule form: the query, grouping and custom
+ * recovery always; the name, description and schedule only while the user hasn't changed them,
+ * and the no-data handling and routing tags only on a new rule the user hasn't changed. Signal
+ * rules get the whole query and none of the alert lifecycle settings.
  */
 export const useSyncRuleForm = ({ rule, queryCommitted, dispatch }: SyncRuleFormOptions): void => {
-  const { control, getValues, setValue } = useFormContext<FormValues>();
+  const { control, getValues, setValue, watch } = useFormContext<FormValues>();
   const [generated] = useState(() => getGeneratedValues(control, getValues));
   const { isNewRule } = generated.current;
+  const isAlert = watch('kind') === 'alert';
 
   useEffect(() => {
-    if (isNewRule && (getValues('metadata.routingTags') ?? []).length === 0) {
+    if (isAlert && isNewRule && (getValues('metadata.routingTags') ?? []).length === 0) {
       setValue('metadata.routingTags', [DIGITAL_EXPERIENCE_ALERT_TAG]);
     }
-  }, [isNewRule, getValues, setValue]);
+  }, [isAlert, isNewRule, getValues, setValue]);
 
   useEffect(() => {
     if (!rule) {
@@ -86,18 +79,20 @@ export const useSyncRuleForm = ({ rule, queryCommitted, dispatch }: SyncRuleForm
       return;
     }
 
-    setValue('query', {
-      base: rule.query.base,
-      breach: { segment: rule.query.breach?.segment ?? '' },
-    });
+    const segment = rule.query.breach?.segment ?? '';
+    setValue(
+      'query',
+      isAlert
+        ? { base: rule.query.base, breach: { segment } }
+        : {
+            base: segment ? `${rule.query.base}\n| ${segment}` : rule.query.base,
+            breach: { segment: '' },
+          }
+    );
     setValue('timeField', rule.time_field);
     setValue('grouping', rule.grouping);
-    setValue('metadata.tags', [
-      ...(rule.metadata.tags ?? []),
-      ...(getValues('metadata.tags') ?? []).filter((tag) => !isManagedTag(tag)),
-    ]);
 
-    if (rule.recovery?.strategy === recoveryStrategy.condition) {
+    if (isAlert && rule.recovery?.strategy === recoveryStrategy.condition) {
       setValue('recovery', rule.recovery);
     }
 
@@ -135,7 +130,7 @@ export const useSyncRuleForm = ({ rule, queryCommitted, dispatch }: SyncRuleForm
         );
       }
       const { no_data: noData } = rule;
-      if (noData) {
+      if (isAlert && noData) {
         replaceIfGenerated(
           'noData',
           JSON.stringify(getValues('noData') ?? null),
@@ -148,5 +143,25 @@ export const useSyncRuleForm = ({ rule, queryCommitted, dispatch }: SyncRuleForm
     if (!queryCommitted) {
       dispatch({ type: 'COMMIT_QUERY' });
     }
-  }, [rule, isNewRule, generated, queryCommitted, dispatch, getValues, setValue]);
+  }, [rule, isAlert, isNewRule, generated, queryCommitted, dispatch, getValues, setValue]);
+};
+
+/** Writes only the custom recovery the builder generates, as the Outcome step owns nothing else. */
+export const useSyncRuleRecovery = (recovery: CreateRuleData['recovery'] | undefined): void => {
+  const { getValues, setValue } = useFormContext<FormValues>();
+  const syncStarted = useRef(false);
+
+  useEffect(() => {
+    if (recovery?.strategy !== recoveryStrategy.condition) {
+      return;
+    }
+    // The first sync only normalizes the stored segment; later ones follow the user's edits.
+    const shouldDirty = syncStarted.current;
+    syncStarted.current = true;
+    const current = getValues('recovery');
+    if (current?.strategy !== recoveryStrategy.condition || current.segment === recovery.segment) {
+      return;
+    }
+    setValue('recovery', recovery, { shouldDirty });
+  }, [recovery, getValues, setValue]);
 };

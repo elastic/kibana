@@ -5,12 +5,13 @@
  * 2.0.
  */
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useController, useFormContext } from 'react-hook-form';
 import { EuiFieldNumber, EuiFormRow } from '@elastic/eui';
 import type { FormValues, RuleBuilderRecoveryStepProps } from '@kbn/alerting-v2-rule-form';
 import { recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import { i18n } from '@kbn/i18n';
+import { buildAlertRuleRecovery } from '../../../../common/alert_templates';
 import { getAlertTemplateComparison } from '../../../../common/types/alerts';
 import { getThresholdUnitLabel, isPercentageTemplate } from '../alert_template_meta';
 import {
@@ -18,13 +19,10 @@ import {
   parseBuilderRecoveryThreshold,
   type AlertRuleBuilderState,
 } from './builder_state';
-import { useAlertRuleData } from './use_alert_rule_data';
-import { useSyncRuleForm } from './use_sync_rule_form';
+import { useSyncRuleRecovery } from './use_sync_rule_form';
 
 /** The custom recovery of a Digital Experience rule: the value a group must get back to. */
 export const AlertRuleRecoveryStep = ({
-  state: flyoutState,
-  dispatch,
   builderState: state,
   setBuilderState,
   initBuilderState,
@@ -41,14 +39,17 @@ export const AlertRuleRecoveryStep = ({
     }
   }, [state, initBuilderState]);
 
-  const { rule } = useAlertRuleData(state);
-  useSyncRuleForm({ rule, queryCommitted: flyoutState.queryCommitted, dispatch });
-
   const { templateId, vital, metric, threshold } = state;
+  const recoveryThreshold = parseBuilderRecoveryThreshold(state);
+  const recovery = useMemo(
+    () => buildAlertRuleRecovery({ templateId, recoveryThreshold }),
+    [templateId, recoveryThreshold]
+  );
+  useSyncRuleRecovery(recovery);
+
   const isAbove = getAlertTemplateComparison(templateId) === 'gt';
   const unitLabel = getThresholdUnitLabel({ templateId, vital, metric });
-  const isInvalid =
-    state.recoveryThreshold !== undefined && parseBuilderRecoveryThreshold(state) === undefined;
+  const isInvalid = state.recoveryThreshold !== undefined && recoveryThreshold === undefined;
   const sideError = isAbove
     ? i18n.translate('xpack.digitalExperience.alerts.recovery.mustBeAtOrBelow', {
         defaultMessage: 'Enter a value at or below the alert threshold.',

@@ -33,7 +33,10 @@ import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
-import { useAlertingRuleHrefOf } from '../../hooks/use_alerting_rule_href';
+import {
+  useAlertingEpisodeHrefOf,
+  useAlertingRuleHrefOf,
+} from '../../hooks/use_alerting_rule_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { CREATE_ALERT_LABEL } from '../../labels';
 import { ALERT_TEMPLATE_LABELS, formatAlertValue } from './alert_template_meta';
@@ -71,6 +74,7 @@ export function AlertsTab({
     available,
     canReadRules,
     canManageRules,
+    canReadAlerts,
     isStatusLoading,
     openCreateAlert,
     rulesRevision,
@@ -94,14 +98,16 @@ export function AlertsTab({
             params: { query: { serviceName } },
             signal,
           }),
-          apiClient.fetch('GET /internal/digital_experience/alerts/active', {
-            params: { query: { serviceName } },
-            signal,
-          }),
+          canReadAlerts
+            ? apiClient.fetch('GET /internal/digital_experience/alerts/active', {
+                params: { query: { serviceName } },
+                signal,
+              })
+            : undefined,
         ]);
         if (!signal?.aborted) {
           setRules(rulesResponse.rules);
-          setActiveAlerts(activeResponse.alerts);
+          setActiveAlerts(activeResponse?.alerts ?? []);
         }
       } catch (err: unknown) {
         if (!signal?.aborted) {
@@ -113,7 +119,7 @@ export function AlertsTab({
         }
       }
     },
-    [apiClient, serviceName]
+    [apiClient, canReadAlerts, serviceName]
   );
 
   useEffect(() => {
@@ -184,6 +190,7 @@ export function AlertsTab({
   }, [apiClient, deletingRule, notifications.toasts]);
 
   const ruleHrefOf = useAlertingRuleHrefOf();
+  const episodeHrefOf = useAlertingEpisodeHrefOf();
 
   // Server-generated alert/session URLs already carry `/s/{spaceId}` when in a non-default space.
   const prependServerBasePath = useCallback(
@@ -200,7 +207,11 @@ export function AlertsTab({
         }),
         render: (ruleName: string, rule: AlertRuleSummary) => (
           <div>
-            <EuiLink href={ruleHrefOf(rule.id)} data-test-subj="digitalExperienceAlertRuleLink">
+            <EuiLink
+              href={ruleHrefOf(rule.id)}
+              target="_blank"
+              data-test-subj="digitalExperienceAlertRuleLink"
+            >
               {ruleName}
             </EuiLink>
             {rule.description && (
@@ -339,7 +350,7 @@ export function AlertsTab({
           <p>
             {i18n.translate('xpack.digitalExperience.alerts.tab.noPrivilegesBody', {
               defaultMessage:
-                'Viewing the alert rules and active alerts of this application requires the Universal Alerting Rules Read privilege. Ask your administrator for access.',
+                'Viewing the alert rules of this application requires the Universal Alerting Rules Read privilege. Ask your administrator for access.',
             })}
           </p>
         }
@@ -436,7 +447,20 @@ export function AlertsTab({
         </EuiFlexGroup>
         <EuiSpacer size="s" />
 
-        {activeAlerts.length === 0 ? (
+        {!canReadAlerts ? (
+          <EuiText
+            size="s"
+            color="subdued"
+            data-test-subj="digitalExperienceActiveAlertsNoPrivileges"
+          >
+            <p>
+              {i18n.translate('xpack.digitalExperience.alerts.tab.activeNoPrivileges', {
+                defaultMessage:
+                  'Viewing active alerts requires the Universal Alerting Alerts Read privilege.',
+              })}
+            </p>
+          </EuiText>
+        ) : activeAlerts.length === 0 ? (
           <EuiText size="s" color="subdued">
             <p>
               {isLoading
@@ -477,7 +501,8 @@ export function AlertsTab({
                           <EuiFlexItem grow={false}>
                             <EuiLink
                               data-test-subj="digitalExperienceAlertsTabLink"
-                              href={ruleHrefOf(alert.ruleId)}
+                              href={episodeHrefOf(alert.episodeId)}
+                              target="_blank"
                             >
                               <strong>{alert.ruleName}</strong>
                             </EuiLink>

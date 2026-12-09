@@ -20,22 +20,29 @@ import {
 } from './route';
 
 describe('alertsRouteRepository', () => {
-  it('requires read privilege for status/preview, Universal Alerting rules read for list/active and rules write for mutations', () => {
+  it('requires read privilege for status/preview, Universal Alerting rules read for the list, alerts read for active alerts and rules write for mutations', () => {
     for (const endpoint of [ALERT_RULES_STATUS_ENDPOINT, ALERT_RULES_PREVIEW_ENDPOINT] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
       });
     }
-    for (const endpoint of [ALERT_RULES_LIST_ENDPOINT, ALERT_RULES_ACTIVE_ENDPOINT] as const) {
-      expect(alertsRouteRepository[endpoint].security).toEqual({
-        authz: {
-          requiredPrivileges: [
-            DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
-            ALERTING_V2_API_PRIVILEGES.rules.read,
-          ],
-        },
-      });
-    }
+    expect(alertsRouteRepository[ALERT_RULES_LIST_ENDPOINT].security).toEqual({
+      authz: {
+        requiredPrivileges: [
+          DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+          ALERTING_V2_API_PRIVILEGES.rules.read,
+        ],
+      },
+    });
+    expect(alertsRouteRepository[ALERT_RULES_ACTIVE_ENDPOINT].security).toEqual({
+      authz: {
+        requiredPrivileges: [
+          DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+          ALERTING_V2_API_PRIVILEGES.rules.read,
+          ALERTING_V2_API_PRIVILEGES.alerts.read,
+        ],
+      },
+    });
     for (const endpoint of [ALERT_RULE_SET_ENABLED_ENDPOINT, ALERT_RULE_DELETE_ENDPOINT] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: {

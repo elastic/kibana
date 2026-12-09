@@ -98,6 +98,8 @@ interface CreateAlertContextValue {
   canReadRules: boolean;
   /** Universal Alerting is available and the user has its Rules `all` privilege. */
   canManageRules: boolean;
+  /** The user can also read the rules' alerts, which takes Universal Alerting's Alerts privilege. */
+  canReadAlerts: boolean;
   isStatusLoading: boolean;
   openCreateAlert: (prefill: CreateAlertPrefill) => void;
   rulesRevision: number;
@@ -107,6 +109,7 @@ const DEFAULT_CONTEXT: CreateAlertContextValue = {
   available: false,
   canReadRules: false,
   canManageRules: false,
+  canReadAlerts: false,
   isStatusLoading: false,
   openCreateAlert: () => {},
   rulesRevision: 0,
@@ -124,6 +127,7 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const [available, setAvailable] = useState(false);
   const canReadRules = available && hasAlertingV2Capability(services, 'rules', 'read');
   const canManageRules = available && hasAlertingV2Capability(services, 'rules', 'all');
+  const canReadAlerts = canReadRules && hasAlertingV2Capability(services, 'alerts', 'read');
   const [isStatusLoading, setIsStatusLoading] = useState(true);
   const [builderState, setBuilderState] = useState<AlertRuleBuilderState | null>(null);
   const [rulesRevision, setRulesRevision] = useState(0);
@@ -174,11 +178,20 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
       available,
       canReadRules,
       canManageRules,
+      canReadAlerts,
       isStatusLoading,
       openCreateAlert,
       rulesRevision,
     }),
-    [available, canReadRules, canManageRules, isStatusLoading, openCreateAlert, rulesRevision]
+    [
+      available,
+      canReadRules,
+      canManageRules,
+      canReadAlerts,
+      isStatusLoading,
+      openCreateAlert,
+      rulesRevision,
+    ]
   );
 
   return (

@@ -359,13 +359,13 @@ export function ApplicationsListPage() {
   // place of the setup docs or the environment's empty state, and of the partial access warning.
   const showsMobileUnreadableDataPrompt =
     mobileAvailability === 'partial' && !hasMobileApplications;
-  const { canReadRules } = useCreateAlert();
+  const { canReadAlerts } = useCreateAlert();
   const { value: activeAlertsResponse, refresh: refreshActiveAlerts } = useAbortableAsync(
     async ({ signal }) =>
-      canReadRules
+      canReadAlerts
         ? apiClient.fetch('GET /internal/digital_experience/alerts/active', { signal })
         : undefined,
-    [apiClient, canReadRules],
+    [apiClient, canReadAlerts],
     { unsetValueOnError: true }
   );
   const activeAlertCounts = activeAlertsResponse?.countsByServiceName;

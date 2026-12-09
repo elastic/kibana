@@ -7,14 +7,10 @@
 
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
-import { MAX_TAG_LENGTH } from '@kbn/alerting-v2-constants';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
-import {
-  DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX,
-  DIGITAL_EXPERIENCE_ALERT_TAG,
-} from '../../../common/types/alerts';
+import { DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE } from '../../../common/types/alerts';
 import {
   deleteAlertRule,
   getAlertRulesStatus,
@@ -78,7 +74,6 @@ describe('alerts_service', () => {
     const foreignRule = makeRuleResponse('rule-other', {
       metadata: {
         name: 'Foreign rule',
-        tags: [DIGITAL_EXPERIENCE_ALERT_TAG],
         routing_tags: [],
         builder: { type: 'other_builder' },
       },
@@ -95,7 +90,7 @@ describe('alerts_service', () => {
     expect(all.available).toBe(true);
     expect(all.rules.map((r) => r.id)).toEqual(['rule-shop', 'rule-docs']);
     expect(findRules).toHaveBeenCalledWith({
-      filter: `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"`,
+      filter: `metadata.builder.type: "${DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE}"`,
       page: 1,
       perPage: 100,
       sortField: 'name',
@@ -108,14 +103,39 @@ describe('alerts_service', () => {
       serviceName: 'docs-web',
     });
     expect(filtered.rules.map((r) => r.id)).toEqual(['rule-docs']);
-    expect(findRules).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        filter: `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}" AND metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX}docs-web"`,
-      })
-    );
+    expect(filtered.rules[0]).toMatchObject({
+      templateId: 'traffic_drop',
+      serviceName: 'docs-web',
+    });
   });
 
-  it('keeps listing a rule whose builder type was cleared by an ES|QL edit', async () => {
+  it('reads the template and application from the query, whatever the tags say', async () => {
+    const shopRule = makeRuleResponse('rule-shop', {
+      metadata: {
+        name: 'Renamed',
+        tags: ['digital-experience:app:docs-web'],
+        builder: { type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE },
+      },
+    });
+    const findRules = jest
+      .fn()
+      .mockResolvedValue({ items: [shopRule], total: 1, page: 1, per_page: 100 });
+
+    const { rules } = await listAlertRules({
+      services: makeServices({ findRules }),
+      request: makeRequest(),
+      serviceName: 'otel-shop',
+    });
+    expect(rules).toEqual([
+      expect.objectContaining({
+        id: 'rule-shop',
+        templateId: 'web_vital',
+        serviceName: 'otel-shop',
+      }),
+    ]);
+  });
+
+  it('leaves out a rule saved in ES|QL mode, which cleared its builder type', async () => {
     const shopRule = makeRuleResponse('rule-shop');
     const editedRule = { ...shopRule, metadata: { ...shopRule.metadata, builder: undefined } };
     const findRules = jest
@@ -125,23 +145,8 @@ describe('alerts_service', () => {
     const { rules } = await listAlertRules({
       services: makeServices({ findRules }),
       request: makeRequest(),
-      serviceName: 'otel-shop',
     });
-    expect(rules).toEqual([expect.objectContaining({ id: 'rule-shop', templateId: 'web_vital' })]);
-  });
-
-  it('falls back to the generic tag for an application name too long for a tag', async () => {
-    const findRules = jest.fn().mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 });
-
-    await listAlertRules({
-      services: makeServices({ findRules }),
-      request: makeRequest(),
-      serviceName: 'a'.repeat(MAX_TAG_LENGTH),
-    });
-
-    expect(findRules).toHaveBeenCalledWith(
-      expect.objectContaining({ filter: `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"` })
-    );
+    expect(rules).toEqual([]);
   });
 
   it('enables, disables, and deletes only rules owned by Digital Experience', async () => {
@@ -180,7 +185,6 @@ describe('alerts_service', () => {
     const foreignRule = makeRuleResponse('rule-foreign', {
       metadata: {
         name: 'Other rule',
-        tags: [],
         routing_tags: [],
         builder: { type: 'other_builder' },
       },
@@ -294,8 +298,8 @@ describe('alerts_service', () => {
             { name: 'group_hash' },
             { name: 'last_timestamp' },
             { name: 'first_timestamp' },
-            { name: 'episode_id' },
-            { name: 'episode_status' },
+            { name: 'alert_id' },
+            { name: 'alert_status' },
             { name: 'severity' },
             { name: 'reason' },
             { name: 'data_json' },
@@ -334,6 +338,7 @@ describe('alerts_service', () => {
         },
       }),
     } as unknown as ElasticsearchClient;
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-08T12:00:00.000Z'));
 
     const result = await listActiveAlerts({
       services: makeServices({ findRules }),
@@ -341,11 +346,18 @@ describe('alerts_service', () => {
       request: makeRequest('obs'),
       logger: loggingSystemMock.createLogger(),
     });
+    now.mockRestore();
 
     expect(result.available).toBe(true);
     expect(esClient.esql.query).toHaveBeenCalledWith(
       expect.objectContaining({
-        query: expect.stringContaining('BY rule_id = rule.id, group_hash'),
+        query: expect.stringContaining('BY rule_id = rule.id, group_hash, alert_id = alert.id'),
+        filter: { range: { '@timestamp': { gte: '2026-12-07T12:00:00.000Z' } } },
+      })
+    );
+    expect(esClient.esql.query).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.stringContaining('alert_status = LAST(alert.status, @timestamp)'),
       })
     );
     expect(esClient.esql.query).toHaveBeenCalledWith(
@@ -398,7 +410,7 @@ describe('alerts_service', () => {
           columns: [
             { name: 'group_hash' },
             { name: 'last_timestamp' },
-            { name: 'episode_id' },
+            { name: 'alert_id' },
             { name: 'data_json' },
             { name: 'rule_id' },
           ],

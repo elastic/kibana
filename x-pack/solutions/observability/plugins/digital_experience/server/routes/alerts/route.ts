@@ -76,6 +76,17 @@ const RULES_READ_SECURITY = {
   },
 };
 
+// Active alerts are read from the alert events, which only Universal Alerting's Alerts privilege reads.
+const ACTIVE_ALERTS_SECURITY = {
+  authz: {
+    requiredPrivileges: [
+      DIGITAL_EXPERIENCE_API_PRIVILEGES.read,
+      ALERTING_V2_API_PRIVILEGES.rules.read,
+      ALERTING_V2_API_PRIVILEGES.alerts.read,
+    ],
+  },
+};
+
 const RULES_WRITE_SECURITY = {
   authz: {
     requiredPrivileges: [
@@ -204,7 +215,7 @@ export const alertsRouteRepository = {
   ...createDigitalExperienceServerRoute({
     endpoint: ALERT_RULES_ACTIVE_ENDPOINT,
     options: OPTIONS,
-    security: RULES_READ_SECURITY,
+    security: ACTIVE_ALERTS_SECURITY,
     params: lazySchema(() =>
       z.object({
         query: z

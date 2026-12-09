@@ -13,7 +13,7 @@ import type {
   RuleBuilderStepProps,
 } from '@kbn/alerting-v2-rule-form';
 import { i18n } from '@kbn/i18n';
-import { readAlertRuleInput } from '../../../../common/alert_rule_input_field';
+import { parseAlertRuleQuery } from '../../../../common/alert_rule_query';
 import { DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE } from '../../../../common/types/alerts';
 import type { DigitalExperienceServices } from '../../../types';
 import {
@@ -86,13 +86,8 @@ export const createAlertRuleBuilder = (
         ? toAlertRuleInput(builderState) !== null && isBuilderRecoveryValid(builderState)
         : false,
     parseState: ({ query, recoveryQuery }) => {
-      const input = readAlertRuleInput(query);
-      if (!input) {
-        return null;
-      }
-      // Clearing a custom recovery doesn't rewrite the query's settings, so the rule's strategy wins.
-      const { recoveryThreshold: _, ...withoutRecovery } = input;
-      return fromAlertRuleInput(recoveryQuery ? input : withoutRecovery);
+      const input = parseAlertRuleQuery(query, recoveryQuery);
+      return input ? fromAlertRuleInput(input) : null;
     },
   };
 };

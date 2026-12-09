@@ -54,6 +54,9 @@ describe('AlertsTab', () => {
   const addSuccess = jest.fn();
   const addDanger = jest.fn();
   const getRuleRedirectUrl = jest.fn(({ ruleId }: { ruleId: string }) => `/app/r?rule=${ruleId}`);
+  const getEpisodeRedirectUrl = jest.fn(
+    ({ episodeId }: { episodeId: string }) => `/app/a?episode=${episodeId}`
+  );
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -70,10 +73,20 @@ describe('AlertsTab', () => {
         },
       },
       notifications: { toasts: { addSuccess, addDanger } },
-      share: { url: { locators: { get: () => ({ getRedirectUrl: getRuleRedirectUrl }) } } },
+      share: {
+        url: {
+          locators: {
+            get: (id: string) => ({
+              getRedirectUrl:
+                id === 'ALERTING_V2_EPISODES_LOCATOR' ? getEpisodeRedirectUrl : getRuleRedirectUrl,
+            }),
+          },
+        },
+      },
       alertingVTwo: {
-        createAlertingV2HostApp: (app: string, paths: { rules: string }) => ({
+        createAlertingV2HostApp: (app: string, paths: { rules: string; alerts: string }) => ({
           rules: { app, pathPrefix: paths.rules },
+          alerts: { app, pathPrefix: paths.alerts },
         }),
       },
     } as never);
@@ -81,6 +94,7 @@ describe('AlertsTab', () => {
       available: true,
       canReadRules: true,
       canManageRules: true,
+      canReadAlerts: true,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,
@@ -92,6 +106,7 @@ describe('AlertsTab', () => {
       available: false,
       canReadRules: false,
       canManageRules: false,
+      canReadAlerts: false,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,
@@ -165,7 +180,19 @@ describe('AlertsTab', () => {
     );
     expect(screen.getByTestId('digitalExperienceAlertsTabLink')).toHaveAttribute(
       'href',
+      '/app/a?episode=ep-1'
+    );
+    expect(screen.getByTestId('digitalExperienceAlertsTabLink')).toHaveAttribute(
+      'target',
+      '_blank'
+    );
+    expect(screen.getByTestId('digitalExperienceAlertRuleLink')).toHaveAttribute(
+      'href',
       '/app/r?rule=rule-1'
+    );
+    expect(screen.getByTestId('digitalExperienceAlertRuleLink')).toHaveAttribute(
+      'target',
+      '_blank'
     );
     expect(getRuleRedirectUrl).toHaveBeenCalledWith({
       ruleId: 'rule-1',
@@ -190,6 +217,7 @@ describe('AlertsTab', () => {
       available: true,
       canReadRules: false,
       canManageRules: false,
+      canReadAlerts: false,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,
@@ -201,11 +229,37 @@ describe('AlertsTab', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('lists rules without fetching active alerts when the user cannot read alerts', async () => {
+    jest.mocked(useCreateAlert).mockReturnValue({
+      available: true,
+      canReadRules: true,
+      canManageRules: true,
+      canReadAlerts: false,
+      isStatusLoading: false,
+      openCreateAlert,
+      rulesRevision: 0,
+    });
+    fetch.mockResolvedValue({ available: true, rules: [RULE] });
+
+    renderTab({ serviceName: 'otel-shop' });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('digitalExperienceAlertRuleLink')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('digitalExperienceActiveAlertsNoPrivileges')).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalledWith(
+      'GET /internal/digital_experience/alerts/active',
+      expect.anything()
+    );
+  });
+
   it('lists rules read-only without the Universal Alerting Rules all privilege', async () => {
     jest.mocked(useCreateAlert).mockReturnValue({
       available: true,
       canReadRules: true,
       canManageRules: false,
+      canReadAlerts: true,
       isStatusLoading: false,
       openCreateAlert,
       rulesRevision: 0,

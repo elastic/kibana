@@ -12,14 +12,8 @@ import type { OverviewFilters } from '../overview_filters';
 /** Universal Alerting `metadata.builder.type` registered by Digital Experience. */
 export const DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE = 'digital_experience' as const;
 
-/** Tag stamped on every Digital Experience alert rule so the app can list its own rules. */
+/** Default routing tag of new Digital Experience alert rules, so action policies can match them. */
 export const DIGITAL_EXPERIENCE_ALERT_TAG = 'digital-experience' as const;
-
-/** Tag prefix recording which template created a rule, e.g. `digital-experience:template:web_vital`. */
-export const DIGITAL_EXPERIENCE_ALERT_TEMPLATE_TAG_PREFIX = 'digital-experience:template:' as const;
-
-/** Tag prefix recording which application a rule watches, when it fits Universal Alerting's tag cap. */
-export const DIGITAL_EXPERIENCE_ALERT_APP_TAG_PREFIX = 'digital-experience:app:' as const;
 
 export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
@@ -81,9 +75,6 @@ export const durationToMs = (duration: string): number | undefined => {
 export const DEFAULT_ALERT_MAX_GROUPS = 50;
 export const MAX_ALERT_GROUPS = 100;
 export const MAX_ALERT_SAMPLE_SESSIONS = 5;
-
-export const MAX_ALERT_ERROR_TYPE_LENGTH = 1024;
-export const MAX_ALERT_ERROR_STACKTRACE_LENGTH = 4096;
 
 interface BaseAlertRuleInput {
   serviceName: string;
