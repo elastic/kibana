@@ -7,12 +7,14 @@
 
 import type {
   BareNote,
+  BulkCreateAlertNotesRequestBody,
+  BulkCreateAlertNotesResponse,
   GetNotesResponse,
   PersistNoteRouteResponse,
 } from '../../../common/api/timeline';
 import type { AssociatedFilter } from '../../../common/notes/constants';
 import { KibanaServices } from '../../common/lib/kibana';
-import { NOTE_URL } from '../../../common/constants';
+import { BULK_CREATE_ALERT_NOTES_URL, NOTE_URL } from '../../../common/constants';
 
 /**
  * Adds a new note.
@@ -105,3 +107,12 @@ export const deleteNotes = async (noteIds: string[]) => {
   });
   return response;
 };
+
+/**
+ * Adds the same note to many alerts, one independent note per alert
+ */
+export const bulkCreateAlertNotes = async (body: BulkCreateAlertNotesRequestBody) =>
+  KibanaServices.get().http.post<BulkCreateAlertNotesResponse>(BULK_CREATE_ALERT_NOTES_URL, {
+    body: JSON.stringify(body),
+    version: '1',
+  });
