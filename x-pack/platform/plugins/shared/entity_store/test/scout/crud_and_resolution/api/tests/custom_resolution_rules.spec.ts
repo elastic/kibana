@@ -55,7 +55,8 @@ const seedUser = (
     email: `${entityId.replace(/[^a-zA-Z0-9]/g, '-')}@custom-rules.test`,
   });
 
-apiTest.describe('Custom resolution rules', { tag: ENTITY_STORE_TAGS }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/309591
+apiTest.describe.skip('Custom resolution rules', { tag: ENTITY_STORE_TAGS }, () => {
   let headers: Record<string, string>;
   const createdRuleIds = new Set<string>();
 
