@@ -85,19 +85,13 @@ import { createEventFilters } from './handlers/create_event_filters';
 import type { ProductFeaturesService } from '../lib/product_features_service/product_features_service';
 import { removeProtectionUpdatesNote } from './handlers/remove_protection_updates_note';
 import { catchAndWrapError } from '../endpoint/utils';
-import { EndpointIntegrationFleetError } from './handlers/errors';
+import { EndpointIntegrationFleetError, isApiPassThroughError } from './handlers/errors';
 
 const isEndpointPackagePolicy = <T extends { package?: { name: string } }>(
   packagePolicy: T
 ): boolean => {
   return packagePolicy.package?.name === 'endpoint';
 };
-
-const isApiPassThroughError = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  'apiPassThrough' in error &&
-  Boolean(error.apiPassThrough);
 
 const getEndpointPolicyForAgentPolicy = async (
   fleetServices: EndpointInternalFleetServicesInterface,
@@ -355,6 +349,16 @@ export const getPackagePolicyUpdateCallback = (
 
     const endpointIntegrationData = newPackagePolicy as NewPolicyData;
 
+    // Read at most once, and only once a check needs it; each caller handles errors its own way
+    let storedPolicyRead: Promise<PackagePolicy | null> | undefined;
+    const getStoredPackagePolicy = (): Promise<PackagePolicy | null> => {
+      storedPolicyRead ??= endpointServices
+        .getInternalFleetServices()
+        .packagePolicy.get(soClient, endpointIntegrationData.id as string);
+
+      return storedPolicyRead;
+    };
+
     try {
       rejectResponseActionsInOverridesIfEnabled(
         newPackagePolicy,
@@ -460,9 +464,7 @@ export const getPackagePolicyUpdateCallback = (
           policy: exportProvidersPolicyValue,
           packagePolicyId,
           getStoredPolicy: () =>
-            endpointServices
-              .getInternalFleetServices()
-              .packagePolicy.get(soClient, packagePolicyId)
+            getStoredPackagePolicy()
               .then((storedPolicy) => storedPolicy ?? undefined)
               .catch((error) => {
                 if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
@@ -501,10 +503,7 @@ export const getPackagePolicyUpdateCallback = (
     if (endpointIntegrationData.id) {
       await notifyProtectionFeatureUsage(
         endpointIntegrationData,
-        (await endpointServices
-          .getInternalFleetServices()
-          .packagePolicy.get(soClient, endpointIntegrationData.id as string)
-          .catch(catchAndWrapError)) as PolicyData,
+        (await getStoredPackagePolicy().catch(catchAndWrapError)) as PolicyData,
         featureUsageService
       );
     }

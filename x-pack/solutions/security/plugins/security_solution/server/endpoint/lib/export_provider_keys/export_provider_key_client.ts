@@ -26,7 +26,7 @@ import {
   EXPORT_PROVIDER_KEY_DELETE_AUDIT_ACTION,
   EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
 } from './constants';
-import { getExportProviderKeyDestinationMismatch } from './key_destination';
+import { getExportProviderKeyDestinationMismatch } from '../../../../common/endpoint/service/response_actions/export_providers';
 import type {
   ExportProviderKeyAttributes,
   ExportProviderKeyClientInterface,

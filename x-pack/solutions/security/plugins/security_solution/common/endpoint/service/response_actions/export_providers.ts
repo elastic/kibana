@@ -6,6 +6,7 @@
  */
 
 import type { ExportProvider } from '../../types';
+import { RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS } from './constants';
 
 /** Maximum length of an export provider `id`, the value sent in a response action's `parameters.export` */
 export const EXPORT_PROVIDER_ID_MAX_LENGTH = 64;
@@ -231,4 +232,41 @@ export const isValidExportPath = (path: string): boolean => {
     return false;
   }
   return !path.split('/').some((segment) => segment === '.' || segment === '..');
+};
+
+/** Days an export SAS stays valid for uploading after its response action expires */
+export const EXPORT_SAS_UPLOAD_WINDOW_DAYS = 1;
+
+/**
+ * Days an export SAS can stay valid: each SAS is signed until its response action expires, plus the
+ * upload window.
+ */
+export const EXPORT_SAS_MAX_LIFETIME_DAYS =
+  RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS + EXPORT_SAS_UPLOAD_WINDOW_DAYS;
+
+/** The provider fields a key object is bound to */
+export type ExportProviderKeyDestinationField = 'account_name' | 'container' | 'service_url';
+
+/**
+ * The first destination field where `provider` differs from what `key` was saved for, or
+ * `undefined` when they match. An absent `service_url` only matches an absent one, and a non-string
+ * value (from an unvalidated policy) counts as different.
+ */
+export const getExportProviderKeyDestinationMismatch = (
+  key: { account_name: string; container: string; service_url?: string },
+  provider: { account_name?: unknown; container?: unknown; service_url?: unknown }
+): ExportProviderKeyDestinationField | undefined => {
+  if (provider.account_name !== key.account_name) {
+    return 'account_name';
+  }
+
+  if (provider.container !== key.container) {
+    return 'container';
+  }
+
+  if ((provider.service_url ?? null) !== (key.service_url ?? null)) {
+    return 'service_url';
+  }
+
+  return undefined;
 };

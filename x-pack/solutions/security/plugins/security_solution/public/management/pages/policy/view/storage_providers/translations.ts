@@ -12,6 +12,7 @@ import type {
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import {
   EXPORT_PROVIDER_ID_MAX_LENGTH,
+  EXPORT_SAS_MAX_LIFETIME_DAYS,
   EXPORT_PROVIDER_SERVICE_URL_MAX_LENGTH,
   MAX_EXPORT_PROVIDERS_PER_POLICY,
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
@@ -118,7 +119,8 @@ export const KEY_REVOCATION_NOTICE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.keyRevocationNotice',
   {
     defaultMessage:
-      "Removing or replacing the key here doesn't revoke it. To revoke access, regenerate the key in Azure. Exports already sent keep working until they expire (up to 2 weeks), unless you regenerate the key.",
+      "Removing or replacing the key here doesn't revoke it. To revoke access, regenerate the key in Azure. Exports already sent keep working until they expire (up to {maxLifetimeDays} days), unless you regenerate the key.",
+    values: { maxLifetimeDays: EXPORT_SAS_MAX_LIFETIME_DAYS },
   }
 );
 

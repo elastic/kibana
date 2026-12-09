@@ -201,6 +201,19 @@ describe('PUT export provider key route', () => {
       body: expect.any(EndpointAuthorizationError),
     });
     expect(fleetServices.packagePolicy.get).not.toHaveBeenCalled();
+
+    const auditLog = securityMock.audit.asScoped(httpRequestMock).log;
+
+    expect(auditLog).toHaveBeenCalledTimes(1);
+    expect(auditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: `Failed attempt to set the storage account key of export provider [id=${PROVIDER_1_ID}] in Elastic Defend policy [id=${PACKAGE_POLICY_ID}]`,
+        event: expect.objectContaining({
+          action: EXPORT_PROVIDER_KEY_SET_AUDIT_ACTION,
+          outcome: 'failure',
+        }),
+      })
+    );
   });
 
   describe('happy path', () => {
@@ -444,6 +457,26 @@ describe('PUT export provider key route', () => {
     );
   });
 
+  it('rejects a key with the wrong format with a 400 before checking the policy version', async () => {
+    httpRequestMock.body = {
+      ...httpRequestMock.body,
+      account_key: 'not-a-valid-key',
+      package_policy_version: 'a-stale-version',
+    };
+
+    await callRoute();
+
+    expect(httpResponseMock.customError).toHaveBeenCalledTimes(1);
+    expect(httpResponseMock.customError).toHaveBeenCalledWith({
+      statusCode: 400,
+      body: expect.objectContaining({
+        message: `account_key must be the storage account's access key (88 characters, base64)`,
+      }),
+    });
+    expect(fleetServices.packagePolicy.get).not.toHaveBeenCalled();
+    expect(keyClient.createAccountKey).not.toHaveBeenCalled();
+  });
+
   it('responds with 404 when the provider id is not in the policy', async () => {
     httpRequestMock.params = {
       package_policy_id: PACKAGE_POLICY_ID,
@@ -549,6 +582,29 @@ describe('PUT export provider key route', () => {
       }),
     });
     expect(keyClient.createAccountKey).not.toHaveBeenCalled();
+  });
+
+  it('responds with 400, audits the failure and creates no key object when the policy is managed', async () => {
+    fleetServices.packagePolicy.get.mockResolvedValue({ ...basePolicy, is_managed: true });
+
+    await callRoute();
+
+    expect(httpResponseMock.customError).toHaveBeenCalledWith({
+      statusCode: 400,
+      body: expect.objectContaining({
+        message: `Elastic Defend policy [${PACKAGE_POLICY_ID}] is managed by an external orchestration solution, so its storage account keys can't be changed here`,
+      }),
+    });
+    expect(keyClient.createAccountKey).not.toHaveBeenCalled();
+    expect(fleetServices.packagePolicy.update).not.toHaveBeenCalled();
+    expect(securityMock.audit.asScoped(httpRequestMock).log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          action: EXPORT_PROVIDER_KEY_SET_AUDIT_ACTION,
+          outcome: 'failure',
+        }),
+      })
+    );
   });
 
   it('responds with 409 and creates no key object when the policy version is stale', async () => {

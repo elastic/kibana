@@ -94,17 +94,11 @@ interface FlyoutState {
    */
   provider?: ExportProvider;
   /**
-   * The policy `version` the provider was last checked against (when the flyout opened, or after
-   * loading the latest policy); used for a key-only save (no field changes)
-   */
-  openedPolicyVersion: string;
-  /**
    * Set once only the key is left to save: the provider's fields were saved, or a key-only save
-   * failed. The flyout's fields become read-only and the next Save only retries the key, pinned to
-   * this version (the latest one after a conflict on the key save, if the provider is unchanged).
+   * failed. The flyout's fields become read-only and the next Save only retries the key, on the
+   * store's policy version once the provider is known to be unchanged in it.
    */
   keyRetry?: {
-    packagePolicyVersion: string;
     /** Why the key save failed; undefined while the first attempt after the fields runs */
     errorMessage?: string;
     successMessage: string;
@@ -261,15 +255,15 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
 
   const openAddFlyout = useCallback(() => {
     resetDialogErrors();
-    setFlyoutState({ openedPolicyVersion: policy.version ?? '' });
-  }, [policy.version, resetDialogErrors]);
+    setFlyoutState({});
+  }, [resetDialogErrors]);
 
   const openEditFlyout = useCallback(
     (provider: ExportProvider) => {
       resetDialogErrors();
-      setFlyoutState({ provider, openedPolicyVersion: policy.version ?? '' });
+      setFlyoutState({ provider });
     },
-    [policy.version, resetDialogErrors]
+    [resetDialogErrors]
   );
 
   const openDeleteModal = useCallback(
@@ -286,11 +280,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
    * Returns whether it's unchanged.
    */
   const checkEditedProvider = useCallback(
-    (
-      opened: ExportProvider,
-      latestProviders: readonly ExportProvider[],
-      latestVersion: string
-    ): boolean => {
+    (opened: ExportProvider, latestProviders: readonly ExportProvider[]): boolean => {
       const latest = latestProviders.find(({ id }) => id === opened.id);
       if (!latest) {
         setFlyoutState(undefined);
@@ -304,15 +294,10 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       // Whole providers, `credentials` included: both sides carry the reference as the server
       // stored it, so a key that wasn't touched doesn't count as a change
       if (!isEqual(latest, opened)) {
-        setFlyoutState({ provider: latest, openedPolicyVersion: latestVersion });
+        setFlyoutState({ provider: latest });
         setDialogError(PROVIDER_CHANGED_ERROR_MESSAGE);
         return false;
       }
-      setFlyoutState((prev) =>
-        prev && prev.openedPolicyVersion !== latestVersion
-          ? { ...prev, openedPolicyVersion: latestVersion }
-          : prev
-      );
       return true;
     },
     [toasts]
@@ -372,21 +357,19 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
             latestPolicy &&
             !checkEditedProvider(
               provider,
-              getExportProviders(latestPolicy.inputs[0].config.policy.value),
-              latestPolicy.version ?? ''
+              getExportProviders(latestPolicy.inputs[0].config.policy.value)
             )
           ) {
             return;
           }
-          // The provider's fields are already saved; only the key save is retried, with the same
-          // version, or the latest one once the provider is known to be unchanged in it
+          // The provider's fields are already saved; only the key save is retried, on the store's
+          // policy version (the latest one after a conflict) once the provider is unchanged in it
           setFlyoutState((prev) =>
             prev
               ? {
                   ...prev,
                   provider,
                   keyRetry: {
-                    packagePolicyVersion: latestPolicy?.version ?? packagePolicyVersion,
                     successMessage,
                     errorMessage: latestPolicy
                       ? KEY_CONFLICT_ERROR_MESSAGE
@@ -433,8 +416,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
               ? {
                   ...prev,
                   provider: storedProvider,
-                  openedPolicyVersion: packagePolicyVersion,
-                  keyRetry: { packagePolicyVersion, successMessage },
+                  keyRetry: { successMessage },
                 }
               : prev
           );
@@ -459,7 +441,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
 
       // Saving over a provider changed since the flyout opened (elsewhere, or by an earlier save
       // that finished after the tab was left) would silently undo that change
-      if (opened && !checkEditedProvider(opened, providers, policy.version ?? '')) {
+      if (opened && !checkEditedProvider(opened, providers)) {
         return;
       }
 
@@ -469,7 +451,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
           saveProviderKey({
             provider,
             accountKey,
-            packagePolicyVersion: keyRetry.packagePolicyVersion,
+            packagePolicyVersion: policy.version ?? '',
             successMessage: keyRetry.successMessage,
           });
         }
@@ -498,11 +480,11 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       const nextProviders = opened
         ? providers.map((existing) => (existing.id === opened.id ? provider : existing))
         : [...providers, provider];
-      const onConflict = (latestProviders: readonly ExportProvider[], latestVersion: string) => {
+      const onConflict = (latestProviders: readonly ExportProvider[]) => {
         if (!opened) {
           // Nothing to overwrite; the name check now runs against the latest providers
           setDialogError(ADD_CONFLICT_ERROR_MESSAGE);
-        } else if (checkEditedProvider(opened, latestProviders, latestVersion)) {
+        } else if (checkEditedProvider(opened, latestProviders)) {
           setDialogError(EDIT_CONFLICT_ERROR_MESSAGE);
         }
       };

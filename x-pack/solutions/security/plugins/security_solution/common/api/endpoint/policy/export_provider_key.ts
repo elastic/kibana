@@ -10,6 +10,7 @@ import { schema } from '@kbn/config-schema';
 import {
   EXPORT_PROVIDER_ACCOUNT_KEY_MAX_LENGTH,
   EXPORT_PROVIDER_ID_MAX_LENGTH,
+  EXPORT_PROVIDER_ID_PATTERN,
 } from '../../../endpoint/service/response_actions/export_providers';
 import type { PolicyData } from '../../../endpoint/types';
 
@@ -17,7 +18,16 @@ import type { PolicyData } from '../../../endpoint/types';
 export const SetExportProviderKeyRequestSchema = {
   params: schema.object({
     package_policy_id: schema.savedObjectId(),
-    provider_id: schema.boundedString({ minLength: 1, maxLength: EXPORT_PROVIDER_ID_MAX_LENGTH }),
+    // The rule of a provider `id`, so only possible ids reach the handler and its audit events.
+    // A fixed message: the error doesn't repeat the value.
+    provider_id: schema.boundedString({
+      minLength: 1,
+      maxLength: EXPORT_PROVIDER_ID_MAX_LENGTH,
+      validate: (value) =>
+        EXPORT_PROVIDER_ID_PATTERN.test(value)
+          ? undefined
+          : 'must contain only letters, digits, "_" and "-"',
+    }),
   }),
   body: schema.object({
     type: schema.literal('account_key'),
