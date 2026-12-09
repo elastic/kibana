@@ -7,7 +7,7 @@
 
 import React, { useMemo } from 'react';
 import type { PartialTheme } from '@elastic/charts';
-import { Chart, LineSeries, ScaleType, Settings, Tooltip, TooltipType } from '@elastic/charts';
+import { LineSeries, Chart, ScaleType, Settings, Tooltip, TooltipType } from '@elastic/charts';
 import { EuiIcon, EuiLoadingChart, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -50,6 +50,7 @@ export const MetricSparkline = ({ series, isLoading }: MetricSparklineProps) => 
           showLegend={false}
           locale={i18n.getLocale()}
         />
+
         <LineSeries
           id="metricSparkline"
           xScaleType={ScaleType.Time}
@@ -57,7 +58,7 @@ export const MetricSparkline = ({ series, isLoading }: MetricSparklineProps) => 
           xAccessor="x"
           yAccessors={['y']}
           data={points}
-          color={baseTheme.colors.defaultVizColor}
+          color={euiTheme.colors.primary}
         />
       </Chart>
     );

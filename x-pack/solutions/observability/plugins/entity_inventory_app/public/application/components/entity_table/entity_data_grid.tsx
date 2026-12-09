@@ -51,7 +51,7 @@ const GRID_STYLE: EuiDataGridStyle = {
 const LAST_SEEN_COLUMN_WIDTH = 230;
 
 /** Holds the value beside its sparkline, leaving the identity columns to absorb the remaining grid width. */
-const METRIC_COLUMN_WIDTH = 240;
+const METRIC_COLUMN_WIDTH = 180;
 
 const COLUMN_WIDTH_BY_KIND: Readonly<Partial<Record<OutputColumnKind, number>>> = {
   last_seen: LAST_SEEN_COLUMN_WIDTH,

@@ -59,6 +59,9 @@ const DateCell = ({ value, dateFormat }: CellRendererProps) =>
     <TextCell value={value} dateFormat={dateFormat} />
   );
 
+/** A fixed width keeps every sparkline the same size, whatever the width of the column. */
+const SPARKLINE_WIDTH = 64;
+
 const MetricCell = ({ value, unit, series, isSeriesLoading = false }: CellRendererProps) => {
   const text = formatMetricValue(value, unit);
   if (text === null) {
@@ -66,11 +69,16 @@ const MetricCell = ({ value, unit, series, isSeriesLoading = false }: CellRender
   }
   return (
     <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-      <EuiFlexItem grow={2} className="eui-textTruncate" css={css({ textAlign: 'right' })}>
+      <EuiFlexItem grow={false} className="eui-textTruncate">
         {text}
       </EuiFlexItem>
       {/* Decorative: the value beside it is what screen readers announce. */}
-      <EuiFlexItem grow={3} aria-hidden={true} data-test-subj="entityInventoryMetricSparkline">
+      <EuiFlexItem
+        grow={false}
+        aria-hidden={true}
+        css={css({ width: SPARKLINE_WIDTH })}
+        data-test-subj="entityInventoryMetricSparkline"
+      >
         <MetricSparkline series={series} isLoading={isSeriesLoading} />
       </EuiFlexItem>
     </EuiFlexGroup>
