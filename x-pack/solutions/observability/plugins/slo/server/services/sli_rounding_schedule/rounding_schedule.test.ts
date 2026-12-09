@@ -38,8 +38,8 @@ describe('toDatedSliIndexRounding', () => {
     expect(toDatedSliIndexRounding(requested, 'd')).toBe(rounding);
   });
 
-  it('uses the automatic rounding for automatic', () => {
-    expect(toDatedSliIndexRounding('automatic', 'w')).toBe('w');
+  it('uses the automatic rounding when no rounding is requested', () => {
+    expect(toDatedSliIndexRounding(undefined, 'w')).toBe('w');
   });
 });
 

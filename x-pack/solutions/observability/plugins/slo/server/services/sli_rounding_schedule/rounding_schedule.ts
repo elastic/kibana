@@ -28,7 +28,7 @@ export interface RoundingSegment {
 export type RoundingSchedule = readonly RoundingSegment[];
 
 const REQUESTED_TO_DATED_ROUNDING: Readonly<
-  Record<Exclude<SliIndexRounding['rounding'], 'automatic'>, DatedSliIndexRounding>
+  Record<SliIndexRounding['rounding'], DatedSliIndexRounding>
 > = {
   monthly: 'M',
   weekly: 'w',
@@ -36,10 +36,10 @@ const REQUESTED_TO_DATED_ROUNDING: Readonly<
 };
 
 export const toDatedSliIndexRounding = (
-  requested: SliIndexRounding['rounding'],
+  requested: SliIndexRounding['rounding'] | undefined,
   automatic: DatedSliIndexRounding
 ): DatedSliIndexRounding =>
-  requested === 'automatic' ? automatic : REQUESTED_TO_DATED_ROUNDING[requested];
+  requested === undefined ? automatic : REQUESTED_TO_DATED_ROUNDING[requested];
 
 const startOfUtcMonth = (now: Date, monthOffset: number): number =>
   Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + monthOffset, 1);

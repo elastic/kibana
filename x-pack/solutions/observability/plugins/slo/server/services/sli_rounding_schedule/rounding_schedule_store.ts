@@ -44,7 +44,10 @@ const internalStateSchema = lazySchema(() =>
 
 const storedStateSchema = lazySchema(() =>
   z.object({
-    sliIndexRounding: z.object({ rounding: z.enum(SLI_INDEX_ROUNDINGS) }).optional(),
+    sliIndexRounding: z
+      .object({ rounding: z.enum(SLI_INDEX_ROUNDINGS) })
+      .nullable()
+      .optional(),
     internal: internalStateSchema.optional(),
   })
 );
@@ -53,7 +56,8 @@ type InternalState = z.output<typeof internalStateSchema>;
 type StoredState = z.input<typeof storedStateSchema>;
 
 export interface RoundingScheduleState {
-  requested: SliIndexRounding['rounding'];
+  // undefined when no rounding is saved: the automatic rounding applies.
+  requested: SliIndexRounding['rounding'] | undefined;
   internal: InternalState;
   // The saved object version, undefined when the saved object does not exist.
   version: string | undefined;
@@ -81,7 +85,7 @@ export class RoundingScheduleStore {
       ));
     } catch (err) {
       if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
-        return { requested: 'automatic', internal: {}, version: undefined };
+        return { requested: undefined, internal: {}, version: undefined };
       }
       throw err;
     }
@@ -94,7 +98,7 @@ export class RoundingScheduleStore {
     }
 
     const { sliIndexRounding, internal = {} } = result.data;
-    return { requested: sliIndexRounding?.rounding ?? 'automatic', internal, version };
+    return { requested: sliIndexRounding?.rounding, internal, version };
   }
 
   /** Creates the schedule, or converges it toward the requested rounding, and returns it. */

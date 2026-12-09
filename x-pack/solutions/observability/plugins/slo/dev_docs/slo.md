@@ -150,15 +150,15 @@ The SLI rollup data of every SLO is written to dated SLI indices (`.slo-observab
 
 ### Setting the rounding
 
-`PUT /api/observability/slo_settings/global` with `{ "sliIndexRounding": { "rounding": "weekly" } }`, one of `automatic` (default), `monthly`, `weekly` or `daily`. Requires SLO `All` on all spaces (the `delete_index` privilege is only needed to change the SLI retention). There is no `kibana.yml` override.
+`PUT /api/observability/slo_settings/global` with `{ "sliIndexRounding": { "rounding": "weekly" } }`, one of `monthly`, `weekly` or `daily`. With no saved value, the automatic rounding applies, and `{ "sliIndexRounding": null }` removes the saved value. Requires SLO `All` on all spaces (the `delete_index` privilege is only needed to change the SLI retention). There is no `kibana.yml` override.
 
-`automatic` uses the rounding measured when the rounding schedule was created: the documents written per day over the latest 7 complete UTC days, summed across the dated SLI indices of every `v3.x` version. Below 6M documents per day it is monthly, below 27M weekly, and daily above. When the volume cannot be measured, it is monthly.
+The automatic rounding is the rounding measured once, when the rounding schedule was created, and it is not measured again: the documents written per day over the latest 7 complete UTC days, summed across the dated SLI indices of every `v3.x` version. Below 6M documents per day it is monthly, below 27M weekly, and daily above. When the volume cannot be measured, it is monthly.
 
 A rounding change applies from the next UTC day: the PUT runs the `slo:resources-reconcile-task` task soon, and its hourly run is the fallback. `GET /api/observability/slo_settings/global` returns the rounding schedule in `sliIndexRounding.schedule`.
 
 ### Sizing guidance
 
-An SLI document is about 130 bytes. A shard of ~50 GB holds ~390M documents, so a monthly index fits about 12M documents per day and a weekly one about 55M. Every SLO instance writes one document per minute (1,440 per day). Keep `automatic` unless the SLI data grows a lot after the schedule was created: then pick `weekly` above ~6M documents per day (about 4,000 SLO instances) and `daily` above ~27M (about 19,000 SLO instances).
+An SLI document is about 130 bytes. A shard of ~50 GB holds ~390M documents, so a monthly index fits about 12M documents per day and a weekly one about 55M. Every SLO instance writes one document per minute (1,440 per day). Keep the default unless the SLI data grows a lot after the schedule was created: then pick `weekly` above ~6M documents per day (about 4,000 SLO instances) and `daily` above ~27M (about 19,000 SLO instances).
 
 ### Rounding schedule
 

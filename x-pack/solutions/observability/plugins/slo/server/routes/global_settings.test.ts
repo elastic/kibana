@@ -51,7 +51,8 @@ describe('global SLO settings routes', () => {
           effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
         }),
         sliIndexRounding: {
-          rounding: 'automatic',
+          rounding: 'monthly',
+          source: 'default',
           updatedAt: null,
           schedule: [{ from: null, rounding: 'monthly' }],
         },
