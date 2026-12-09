@@ -88,6 +88,10 @@ export class WorkflowRepository {
           : undefined;
       const managedVersion =
         typeof source.managedVersion === 'number' ? source.managedVersion : undefined;
+      const managedTemplateValues =
+        source.managedTemplateValues && typeof source.managedTemplateValues === 'object'
+          ? (source.managedTemplateValues as Record<string, unknown>)
+          : undefined;
       return {
         id: workflowId,
         name: source.name as string,
@@ -107,6 +111,7 @@ export class WorkflowRepository {
         ...(billable !== undefined ? { billable } : {}),
         ...(originManagedWorkflowId !== undefined ? { originManagedWorkflowId } : {}),
         ...(managedVersion !== undefined ? { managedVersion } : {}),
+        ...(managedTemplateValues !== undefined ? { managedTemplateValues } : {}),
         ...pickWorkflowDocumentVersion(source),
       };
     } catch (error) {
