@@ -66,12 +66,13 @@ interface SuggestionSource {
  * shown only as "via Nightshift agent". The worked-out source is the shared helper's.
  */
 export const suggestionSource = (
-  view: Pick<SuggestionView, 'source' | 'evidence'>,
+  view: Pick<SuggestionView, 'source' | 'evidence' | 'evidenceSource'>,
   resolve: (id: string) => { id: string; name: string; icon: IconType },
   toConnector: (source: string) => string | undefined
 ): SuggestionSource => {
   const found = resolveObservationSource({
     source: view.source ?? 'unknown',
+    evidence_source: view.evidenceSource,
     evidence: view.evidence,
   });
   const connected = toConnector(found.label) ?? toConnector(found.id);

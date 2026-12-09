@@ -43,7 +43,7 @@ const ROLE_LABEL: Record<BadgeRole, string> = {
 const stateLabel = (isSuggested: boolean) =>
   isSuggested
     ? i18n.translate('xpack.agenticInvestigations.cardBadges.suggested', {
-        defaultMessage: 'Suggested',
+        defaultMessage: 'Discovered',
       })
     : i18n.translate('xpack.agenticInvestigations.cardBadges.confirmed', {
         defaultMessage: 'Confirmed',

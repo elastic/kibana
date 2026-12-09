@@ -40,6 +40,8 @@ export interface SuggestionView {
   team?: { slug: string; name: string };
   source?: string;
   evidence?: string;
+  /** The system the evidence was read in (`github`, `pagerduty`...), when the source named it. */
+  evidenceSource?: string;
   seenAt?: string;
   /** Another value is there already, so the answer is "keep current" rather than "dismiss". */
   differs: boolean;
@@ -47,13 +49,15 @@ export interface SuggestionView {
 }
 
 /**
- * A suggested or seen-only service has one decision, Confirm in the header, so its own "new
- * service" item is left out unless several teams are suggested (then each stays, on Owner).
+ * A suggested service with no owner has one decision, Confirm in the header, so its own
+ * "suggested service" item is left out. A suggested owner is always kept, on Owner: it is a
+ * suggestion with evidence a person can read, and accepting it confirms the owner link, the
+ * service and the team.
  */
 export const serviceItemsBesidesConfirm = (service: ServiceRecord): ReviewItem[] => {
   const items = serviceReviewItems(service);
-  const own = items.filter(({ kind }) => kind === 'suggested_service' || kind === 'new_service');
-  return serviceState(service) !== 'confirmed' && own.length <= 1
+  const own = items.filter(({ kind }) => kind === 'suggested_service');
+  return serviceState(service) !== 'confirmed'
     ? items.filter((item) => !own.includes(item))
     : items;
 };
@@ -69,7 +73,8 @@ const viewOf = (item: ReviewItem, ownerOf: 'service' | 'team'): SuggestionView |
         current: item.current,
         suggested: item.suggestion.value,
         source: item.suggestion.source,
-        evidence: item.suggestion.evidence,
+        evidence: item.suggestion.evidence ?? item.suggestion.summary,
+        evidenceSource: item.suggestion.evidence_source,
         seenAt: item.suggestion.seen_at,
         differs: Boolean(item.current),
         item,
@@ -128,20 +133,40 @@ const viewOf = (item: ReviewItem, ownerOf: 'service' | 'team'): SuggestionView |
   }
 };
 
-/** A service's suggestions, with the current owner filled in on the owner ones. */
+/**
+ * A service's suggestions, with the current owner filled in on the owner ones. A suggested owner
+ * carries what its source saw (the owner observation), so the person can read why before
+ * accepting.
+ */
 export const serviceSuggestions = (service: ServiceRecord): SuggestionView[] =>
   serviceItemsBesidesConfirm(service)
     .map((item) => viewOf(item, 'service'))
     .filter((view): view is SuggestionView => Boolean(view))
-    .map((view) =>
-      view.field === 'owner' && view.current === undefined && service.owner
+    .map((view) => {
+      if (view.field !== 'owner') {
+        return view;
+      }
+      const isThePendingOwner =
+        view.item.kind === 'new_service' && view.team?.slug === service.owner?.team;
+      const seen = isThePendingOwner ? service.meta?.owner?.observation : undefined;
+      const withEvidence: SuggestionView = seen
         ? {
             ...view,
-            current: service.owner.name,
-            differs: service.owner.team !== view.team?.slug,
+            source: seen.source,
+            evidence: seen.evidence ?? seen.summary,
+            evidenceSource: seen.evidence_source,
+            seenAt: seen.seen_at,
           }
-        : view
-    );
+        : view;
+      // The owner being suggested is not "current": it is not confirmed yet.
+      return withEvidence.current === undefined && service.owner && !isThePendingOwner
+        ? {
+            ...withEvidence,
+            current: service.owner.name,
+            differs: service.owner.team !== withEvidence.team?.slug,
+          }
+        : withEvidence;
+    });
 
 /**
  * A team's suggestions: values for its own fields, and moves of its services (away, or to it).

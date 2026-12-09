@@ -24,7 +24,7 @@ describe('groupFilterOptions', () => {
       ...options,
       { value: 'k', label: 'Known one', group: 'known', count: 3 },
     ]);
-    expect(groups.map(({ label }) => label)).toEqual(['Active', 'Suggested']);
+    expect(groups.map(({ label }) => label)).toEqual(['Active', 'Discovered']);
     expect(groups[0].options.map(({ label }) => label)).toEqual([
       'Control Plane - Serverless Core',
       'Known one',
@@ -61,8 +61,10 @@ describe('GroupedFilter', () => {
     const panel = screen.getByTestId('teamFilterPanel');
     const text = panel.textContent ?? '';
     expect(text.indexOf('Any')).toBeLessThan(text.indexOf('Active'));
-    expect(text.indexOf('Control Plane - Serverless Core')).toBeLessThan(text.indexOf('Suggested'));
-    expect(text.indexOf('Suggested')).toBeLessThan(text.indexOf('Zeta'));
+    expect(text.indexOf('Control Plane - Serverless Core')).toBeLessThan(
+      text.indexOf('Discovered')
+    );
+    expect(text.indexOf('Discovered')).toBeLessThan(text.indexOf('Zeta'));
     expect(screen.getAllByTestId('badge-confirmed')).toHaveLength(3);
     expect(screen.getAllByTestId('badge-suggested')).toHaveLength(2);
     expect(screen.getByTestId('teamFilterOption-c-big')).toHaveTextContent('5');
@@ -120,7 +122,7 @@ describe('GroupedFilter, multi-select', () => {
     const text = screen.getByTestId('teamFilterPanel').textContent ?? '';
     expect(screen.queryByTestId('teamFilterOption-__any__')).not.toBeInTheDocument();
     expect(text.indexOf('No team')).toBeLessThan(text.indexOf('Active'));
-    expect(text.indexOf('Active')).toBeLessThan(text.indexOf('Suggested'));
+    expect(text.indexOf('Active')).toBeLessThan(text.indexOf('Discovered'));
   });
 
   it('adds and removes values without closing', () => {

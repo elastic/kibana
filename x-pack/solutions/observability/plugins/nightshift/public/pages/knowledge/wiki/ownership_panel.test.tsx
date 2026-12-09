@@ -62,9 +62,9 @@ describe('TeamOwnershipPanel', () => {
   it('shows the status, the services with their own status, and where the team is reached', () => {
     render_(<TeamOwnershipPanel team={team} canManage />);
 
-    expect(screen.getByTestId('nightshiftTeamOwnershipPanel')).toHaveTextContent('Suggested');
+    expect(screen.getByTestId('nightshiftTeamOwnershipPanel')).toHaveTextContent('Discovered');
     expect(screen.getByText('from PagerDuty')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftTeamService-autoops')).toHaveTextContent('Suggested');
+    expect(screen.getByTestId('nightshiftTeamService-autoops')).toHaveTextContent('Discovered');
     expect(screen.getByTestId('nightshiftTeamService-analyzer')).toHaveTextContent('Confirmed');
     expect(screen.getByText(/Opex escalation/)).toBeInTheDocument();
   });

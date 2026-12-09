@@ -55,6 +55,49 @@ const storedState = (value: unknown): InvestigationRoutingState | undefined =>
 /** Stored states that need no suggested owner to be true. */
 const NO_OWNER_STATES: InvestigationRoutingState[] = ['no_owner', 'not_recorded', 'no_subject'];
 
+/**
+ * The stored view with what the ownership records say now: for an investigation nobody owns
+ * (routed by an accepted owner link), the owners suggested for its service and the teams that own
+ * its other impacted services, each with the proof. Never routes: a person confirms from the
+ * header. A routed investigation is returned as it is.
+ */
+export const withLiveRouting = (
+  stored: OwnershipView,
+  live: InvestigationRoutingView | null | undefined,
+  removedTeams: readonly string[] = []
+): OwnershipView => {
+  if (!live || stored.responsible.some(({ reason }) => reason !== 'fallback')) {
+    return stored;
+  }
+  const responsibleIds = new Set(stored.responsible.map(({ team_id: id }) => id));
+  const suggested = live.suggested.filter(({ team }) => !responsibleIds.has(team));
+  const suggestedAffected = (live.suggested_affected ?? []).filter(
+    ({ team }) =>
+      !stored.affected.some(({ team_id: id }) => id === team) &&
+      !responsibleIds.has(team) &&
+      !removedTeams.includes(team) &&
+      !suggested.some(({ team: id }) => id === team)
+  );
+  const service = stored.service ?? live.service;
+  let state: InvestigationRoutingState;
+  if (stored.responsible.length > 0) {
+    state = 'fallback';
+  } else if (suggested.length > 0) {
+    state = suggested.length === 1 ? 'owner_not_confirmed' : 'several_suggested';
+  } else if (NO_OWNER_STATES.includes(live.state)) {
+    state = live.state;
+  } else {
+    state = service ? 'no_owner' : 'no_subject';
+  }
+  return {
+    ...stored,
+    state,
+    service,
+    suggested,
+    suggested_affected: suggestedAffected,
+  };
+};
+
 export const readOwnership = (metadata: RawMetadata | undefined = {}): OwnershipView => {
   const base = {
     team: text(metadata.team),

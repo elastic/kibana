@@ -189,6 +189,8 @@ export interface DropdownFilter {
   /** List the options under Confirmed and Suggested headings (Team). */
   grouped?: boolean;
   emptyState?: FilterEmptyState;
+  /** The options are still being fetched: a spinner, never the empty state. */
+  isLoading?: boolean;
   /** Options are teams or services: View on each, Confirm on suggested ones. */
   optionActions?: 'team' | 'service';
 }
@@ -264,6 +266,7 @@ export const ListFilterBar = ({
             options={dropdown.options}
             grouped={dropdown.grouped}
             emptyState={dropdown.emptyState}
+            isLoading={dropdown.isLoading}
             optionActions={dropdown.optionActions}
             value={dropdown.value}
             onChange={(value) => onChange({ [dropdown.key]: value })}
@@ -281,7 +284,7 @@ export const FILTER_WRAP_WIDTH = 900;
 
 export const STATUS_LABELS: Record<'suggested' | 'accepted' | 'dismissed', string> = {
   suggested: i18n.translate('xpack.nightshift.ownershipPages.status.suggested', {
-    defaultMessage: 'Suggested',
+    defaultMessage: 'Discovered',
   }),
   accepted: i18n.translate('xpack.nightshift.ownershipPages.status.accepted', {
     defaultMessage: 'Accepted',

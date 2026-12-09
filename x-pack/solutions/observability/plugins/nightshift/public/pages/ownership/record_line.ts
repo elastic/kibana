@@ -81,11 +81,11 @@ export const recordLine = (record: MarkedRecord, now: Date = new Date()): string
 const importName = (source: string) =>
   IMPORTS.includes(source.trim().toLowerCase())
     ? i18n.translate('xpack.nightshift.recordLine.suggestedImport', {
-        defaultMessage: 'Suggested · found by the {source} import · not confirmed yet',
+        defaultMessage: 'Discovered · found by the {source} import · not confirmed yet',
         values: { source },
       })
     : i18n.translate('xpack.nightshift.recordLine.suggestedBy', {
-        defaultMessage: 'Suggested · found by {source} · not confirmed yet',
+        defaultMessage: 'Discovered · found by {source} · not confirmed yet',
         values: { source },
       });
 
@@ -110,7 +110,7 @@ export const stateTooltip = (
     return source && source !== 'person'
       ? importName(source)
       : i18n.translate('xpack.nightshift.recordLine.suggestedOnly', {
-          defaultMessage: 'Suggested · not confirmed yet',
+          defaultMessage: 'Discovered · not confirmed yet',
         });
   }
   return undefined;

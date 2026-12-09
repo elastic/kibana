@@ -22,7 +22,7 @@ export const STATE_LABELS: Record<KnownState, string> = {
     defaultMessage: 'Known',
   }),
   suggested: i18n.translate('xpack.nightshift.ownershipPages.state.suggested', {
-    defaultMessage: 'Suggested',
+    defaultMessage: 'Discovered',
   }),
 };
 
@@ -124,7 +124,7 @@ export const stateMarkLabel = ({
   }
   return sources && sources.length > 0
     ? i18n.translate('xpack.nightshift.stateMark.suggestedFrom', {
-        defaultMessage: 'Suggested, found in {sources}',
+        defaultMessage: 'Discovered, found in {sources}',
         values: { sources: sources.join(', ') },
       })
     : STATE_LABELS.suggested;

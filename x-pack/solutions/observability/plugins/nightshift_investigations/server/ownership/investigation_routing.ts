@@ -89,6 +89,7 @@ export const getRoutingView = async (
     ownership.getFallbackTeam(request).catch(() => undefined),
   ]);
   const roles = readMetadata(metadata);
+  const otherServices = splitServices(asList(metadata.services));
   const responsible = responsibleRoles(roles).map((role) => ({
     ...role,
     name: nameOf(teams, role.team_id),
@@ -114,9 +115,19 @@ export const getRoutingView = async (
     teams,
     knownServices: services.map(({ name }) => name),
     removed: roles.removed_teams,
+    // The other impacted services: their owners are offered as affected teams.
+    impactServices: otherServices,
+    suggestFor: otherServices[0],
   });
   const [subject] = splitServices(subjects);
   const service = live.service ?? subject;
+  // Teams the live records offer as affected that the investigation does not have yet.
+  const suggestedAffected = live.suggestedAffected.filter(
+    ({ team }) =>
+      !affected.some(({ team_id: id }) => id === team) &&
+      !responsible.some(({ team_id: id }) => id === team) &&
+      !live.suggested.some(({ team: id }) => id === team)
+  );
 
   const routedBy = responsible.filter(({ reason }) => reason !== 'fallback');
   if (routedBy.length > 0) {
@@ -127,7 +138,16 @@ export const getRoutingView = async (
         : routedBy.every(({ set_by: by }) => by === 'person')
           ? 'person'
           : 'routed';
-    return { state, service, responsible, affected, suggested: [], fallback, handover };
+    return {
+      state,
+      service,
+      responsible,
+      affected,
+      suggested: [],
+      suggested_affected: suggestedAffected,
+      fallback,
+      handover,
+    };
   }
 
   // An owner confirmed after the investigation began: offered, never applied by itself.
@@ -148,6 +168,7 @@ export const getRoutingView = async (
     responsible,
     affected,
     suggested,
+    suggested_affected: suggestedAffected,
     fallback,
     handover,
   };

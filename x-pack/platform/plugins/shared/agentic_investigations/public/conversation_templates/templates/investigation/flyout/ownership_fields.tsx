@@ -32,7 +32,7 @@ import type {
   HeaderBlockDescriptor,
   HeaderBlocksRenderProps,
 } from '@kbn/agentic-investigations-common';
-import type { InvestigationTeamRole } from '../../../../../common';
+import type { InvestigationSuggestedTeam, InvestigationTeamRole } from '../../../../../common';
 import { useCanManageInvestigations } from '../../../../investigations/hooks/use_can_manage_investigations';
 import {
   getTeamProvider,
@@ -53,6 +53,7 @@ import {
 import { affectedWhy, WhoIsInvolved } from './responsible_blocks';
 import { OwnershipOptionActions } from './ownership_option_actions';
 import { useOpenOwnershipObject } from './use_open_ownership_object';
+import { SuggestedTeamEvidence } from './suggested_team_evidence';
 import { useOwnership, useOwnershipChange } from './use_ownership';
 
 export const RESPONSIBLE_TITLE = i18n.translate(
@@ -130,7 +131,7 @@ const now = () => new Date().toISOString();
 const nameFrom = (teams: TeamSummary[], slug: string, fallback = slug) =>
   teams.find((team) => team.slug === slug)?.name ?? fallback;
 
-/** A team picker in Active and Suggested sections, with the current team checked. */
+/** A team picker in Active and Discovered sections, a state icon on each row, the current team checked. */
 const TeamList = ({
   teams,
   isLoading,
@@ -149,43 +150,53 @@ const TeamList = ({
   onToggle: (slug: string, isOn: boolean) => void;
   testSubj: string;
 }) => {
-  // Teams confirmed from this list show as Active at once, before the list is read again.
+  // Teams confirmed from this list show as confirmed at once, before the list is read again.
   const [confirmed, setConfirmed] = useState<string[]>([]);
   const statusOf = (team: TeamSummary) =>
     confirmed.includes(team.slug) ? 'accepted' : (team.status ?? 'accepted');
+  const toOption = (team: TeamSummary): EuiSelectableOption => {
+    const status = statusOf(team);
+    const state = status === 'suggested' ? 'suggested' : 'confirmed';
+    const icon = SERVICE_STATE_ICON[state];
+    const mark = marked.find(({ team: slug }) => slug === team.slug);
+    return {
+      key: team.slug,
+      label: team.name,
+      checked: checked.includes(team.slug) ? 'on' : undefined,
+      prepend: (
+        <EuiIcon
+          type={icon.type}
+          color={icon.color}
+          size="s"
+          title={SERVICE_STATE_LABEL[state]}
+          data-test-subj={`${testSubj}-state-${team.slug}`}
+        />
+      ),
+      append: (
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+          {mark ? (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="hollow">{mark.label}</EuiBadge>
+            </EuiFlexItem>
+          ) : null}
+          <EuiFlexItem grow={false}>
+            <OwnershipOptionActions
+              target={{ kind: 'team', id: team.slug }}
+              name={team.name}
+              suggested={status === 'suggested'}
+              onConfirmed={(id) => setConfirmed((current) => [...current, id])}
+              testSubj={testSubj}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      ),
+      'data-test-subj': `${testSubj}-option-${team.slug}`,
+    };
+  };
   const section = (status: 'accepted' | 'suggested', title: string): EuiSelectableOption[] => {
     const inSection = teams.filter((team) => statusOf(team) === status);
     return inSection.length > 0
-      ? [
-          { label: title, isGroupLabel: true },
-          ...inSection.map((team): EuiSelectableOption => {
-            const mark = marked.find(({ team: slug }) => slug === team.slug);
-            return {
-              key: team.slug,
-              label: team.name,
-              checked: checked.includes(team.slug) ? 'on' : undefined,
-              append: (
-                <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
-                  {mark ? (
-                    <EuiFlexItem grow={false}>
-                      <EuiBadge color="hollow">{mark.label}</EuiBadge>
-                    </EuiFlexItem>
-                  ) : null}
-                  <EuiFlexItem grow={false}>
-                    <OwnershipOptionActions
-                      target={{ kind: 'team', id: team.slug }}
-                      name={team.name}
-                      suggested={status === 'suggested'}
-                      onConfirmed={(id) => setConfirmed((current) => [...current, id])}
-                      testSubj={testSubj}
-                    />
-                  </EuiFlexItem>
-                </EuiFlexGroup>
-              ),
-              'data-test-subj': `${testSubj}-option-${team.slug}`,
-            };
-          }),
-        ]
+      ? [{ label: title, isGroupLabel: true }, ...inSection.map(toOption)]
       : [];
   };
   const options = [
@@ -198,7 +209,7 @@ const TeamList = ({
     ...section(
       'suggested',
       i18n.translate('xpack.agenticInvestigations.routing.picker.suggested', {
-        defaultMessage: 'Suggested',
+        defaultMessage: 'Discovered',
       })
     ),
   ];
@@ -303,6 +314,9 @@ export const responsibleWhy = (view: OwnershipView, names: (slug: string) => str
       });
 };
 
+const SHOW_EVIDENCE = i18n.translate('xpack.agenticInvestigations.ownership.showEvidence', {
+  defaultMessage: 'Why is this team suggested?',
+});
 const CHANGE_RESPONSIBLE = i18n.translate(
   'xpack.agenticInvestigations.ownership.changeResponsible',
   {
@@ -366,6 +380,17 @@ export const ResponsibleField: React.FC<FieldProps> = ({
     );
   };
 
+  const rejectOwner = (team: string) => {
+    if (!service || !provider?.rejectOwner) {
+      return;
+    }
+    close();
+    void run(
+      { suggested_owners: suggested.filter(({ team: slug }) => slug !== team).map((s) => s.team) },
+      () => provider.rejectOwner!(service, team)
+    );
+  };
+
   let label: string;
   // The fallback team carries the warning colour: nobody who owns the service has it.
   let color: 'default' | 'hollow' | 'warning' = 'hollow';
@@ -388,23 +413,30 @@ export const ResponsibleField: React.FC<FieldProps> = ({
   const why = responsibleWhy(view, (slug) =>
     names(slug, suggested.find(({ team }) => team === slug)?.name)
   );
+  // A suggested owner is not a confirmed one: its badge is dashed, and opens the evidence.
+  const isSuggestedBadge = shown.length === 0 && suggested.length > 0;
+  const hasPopover = canSet || isSuggestedBadge;
   const badge = (
     <EuiBadge
       color={color}
       css={[
         badgeCss,
+        isSuggestedBadge &&
+          css`
+            border-style: dashed;
+          `,
         isMuted &&
           css`
             font-weight: normal;
             opacity: 0.8;
           `,
       ]}
-      {...(canSet
+      {...(hasPopover
         ? {
             iconType: 'chevronSingleDown',
             iconSide: 'right' as const,
             onClick: () => setIsOpen((current) => !current),
-            onClickAriaLabel: CHANGE_RESPONSIBLE,
+            onClickAriaLabel: canSet ? CHANGE_RESPONSIBLE : SHOW_EVIDENCE,
             isDisabled: isBusy,
           }
         : shown.length > 0
@@ -534,16 +566,48 @@ export const ResponsibleField: React.FC<FieldProps> = ({
             defaultMessage: 'Or choose the responsible team',
           });
 
+  const evidence =
+    shown.length === 0 && service
+      ? suggested.map((suggestion) => (
+          <div
+            key={`evidence-${suggestion.team}`}
+            css={css`
+              padding: 8px 12px;
+            `}
+          >
+            <SuggestedTeamEvidence
+              suggestion={suggestion}
+              heading={i18n.translate('xpack.agenticInvestigations.ownership.evidence.ownerOf', {
+                defaultMessage: '{team} may own {service}',
+                values: { team: names(suggestion.team, suggestion.name), service },
+              })}
+              acceptLabel={i18n.translate('xpack.agenticInvestigations.ownership.evidence.accept', {
+                defaultMessage: 'Accept',
+              })}
+              rejectLabel={i18n.translate('xpack.agenticInvestigations.ownership.evidence.reject', {
+                defaultMessage: 'Reject',
+              })}
+              onAccept={canSet ? () => makeResponsible(suggestion.team, true) : undefined}
+              onReject={
+                canSet && provider?.rejectOwner ? () => rejectOwner(suggestion.team) : undefined
+              }
+              isBusy={isBusy}
+              testSubject={`investigationResponsibleEvidence-${suggestion.team}`}
+            />
+          </div>
+        ))
+      : [];
+
   return (
     <div css={valueCss} data-test-subj={`investigationResponsible-${state}`}>
-      {canSet ? (
+      {hasPopover ? (
         <EuiPopover
           isOpen={isOpen}
           closePopover={close}
           panelPaddingSize="none"
           anchorPosition="downLeft"
           button={badge}
-          aria-label={CHANGE_RESPONSIBLE}
+          aria-label={canSet ? CHANGE_RESPONSIBLE : SHOW_EVIDENCE}
           data-test-subj="investigationResponsiblePopover"
         >
           <div css={menuCss}>
@@ -558,28 +622,38 @@ export const ResponsibleField: React.FC<FieldProps> = ({
               {why}
             </EuiText>
             <EuiHorizontalRule margin="none" />
-            {firstItems.length > 0 ? (
+            {mode === 'responsible' && evidence.length > 0 ? (
               <>
-                {firstItems}
+                {evidence}
                 <EuiHorizontalRule margin="none" />
               </>
             ) : null}
-            <EuiPopoverTitle paddingSize="s">
-              <EuiText size="xs">{listTitle}</EuiText>
-            </EuiPopoverTitle>
-            <TeamList
-              teams={teams}
-              isLoading={isLoading}
-              checked={shown.map(({ team_id: id }) => id)}
-              marked={suggested.map(({ team }) => ({
-                team,
-                label: i18n.translate('xpack.agenticInvestigations.ownership.suggestedOwner', {
-                  defaultMessage: 'Suggested owner',
-                }),
-              }))}
-              onToggle={(slug) => makeResponsible(slug, mode === 'owner')}
-              testSubj="investigationResponsibleTeams"
-            />
+            {canSet ? (
+              <>
+                {firstItems.length > 0 ? (
+                  <>
+                    {firstItems}
+                    <EuiHorizontalRule margin="none" />
+                  </>
+                ) : null}
+                <EuiPopoverTitle paddingSize="s">
+                  <EuiText size="xs">{listTitle}</EuiText>
+                </EuiPopoverTitle>
+                <TeamList
+                  teams={teams}
+                  isLoading={isLoading}
+                  checked={shown.map(({ team_id: id }) => id)}
+                  marked={suggested.map(({ team }) => ({
+                    team,
+                    label: i18n.translate('xpack.agenticInvestigations.ownership.suggestedOwner', {
+                      defaultMessage: 'Suggested owner',
+                    }),
+                  }))}
+                  onToggle={(slug) => makeResponsible(slug, mode === 'owner')}
+                  testSubj="investigationResponsibleTeams"
+                />
+              </>
+            ) : null}
           </div>
         </EuiPopover>
       ) : (
@@ -593,6 +667,77 @@ export const ResponsibleField: React.FC<FieldProps> = ({
         </EuiToolTip>
       ) : null}
     </div>
+  );
+};
+
+/** A team that owns another impacted service, not affected yet: dashed, with its evidence. */
+const SuggestedAffectedBadge: React.FC<{
+  suggestion: InvestigationSuggestedTeam;
+  canEdit: boolean;
+  isBusy?: boolean;
+  onAccept: () => void;
+  onReject: () => void;
+}> = ({ suggestion, canEdit, isBusy, onAccept, onReject }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const decide = (answer: () => void) => () => {
+    setIsOpen(false);
+    answer();
+  };
+  return (
+    <EuiPopover
+      isOpen={isOpen}
+      closePopover={() => setIsOpen(false)}
+      anchorPosition="downLeft"
+      aria-label={SHOW_EVIDENCE}
+      button={
+        <EuiBadge
+          color="hollow"
+          css={[
+            badgeCss,
+            css`
+              border-style: dashed;
+            `,
+          ]}
+          iconType="chevronSingleDown"
+          iconSide="right"
+          onClick={() => setIsOpen((current) => !current)}
+          onClickAriaLabel={SHOW_EVIDENCE}
+          data-test-subj={`investigationAffectedSuggested-${suggestion.team}`}
+        >
+          {`${suggestion.name}?`}
+        </EuiBadge>
+      }
+    >
+      <div css={menuCss}>
+        <SuggestedTeamEvidence
+          suggestion={suggestion}
+          heading={
+            suggestion.service
+              ? i18n.translate('xpack.agenticInvestigations.ownership.evidence.affectedBy', {
+                  defaultMessage: '{team} may own {service}, which is impacted',
+                  values: { team: suggestion.name, service: suggestion.service },
+                })
+              : suggestion.name
+          }
+          acceptLabel={i18n.translate(
+            'xpack.agenticInvestigations.ownership.evidence.addAffected',
+            {
+              defaultMessage: 'Add as affected',
+            }
+          )}
+          rejectLabel={i18n.translate(
+            'xpack.agenticInvestigations.ownership.evidence.notAffected',
+            {
+              defaultMessage: 'Not affected',
+            }
+          )}
+          onAccept={canEdit ? decide(onAccept) : undefined}
+          onReject={canEdit ? decide(onReject) : undefined}
+          isBusy={isBusy}
+          testSubject={`investigationAffectedEvidence-${suggestion.team}`}
+        />
+      </div>
+    </EuiPopover>
   );
 };
 
@@ -614,11 +759,12 @@ export const AffectedField: React.FC<FieldProps> = ({
   const provider = getTeamProvider();
   const open = useOpenOwnershipObject();
   const { view, metadata } = useOwnership(conversationId, conversationMetadata);
-  const { run } = useOwnershipChange(conversationId, refetchConversation);
+  const { run, isBusy } = useOwnershipChange(conversationId, refetchConversation);
   const [isOpen, setIsOpen] = useState(false);
   const { teams, isLoading } = useTeamList({ enabled: isOpen });
   const canEdit = canManage && Boolean(provider?.setAffected);
   const { affected, responsible } = view;
+  const suggestedAffected = view.suggested_affected ?? [];
   const hidden = affected.slice(VISIBLE_AFFECTED);
   const responsibleIds = responsible.map(({ team_id: id }) => id);
   // Teams the list does not know (removed since) still show, so they can be taken off.
@@ -629,10 +775,8 @@ export const AffectedField: React.FC<FieldProps> = ({
       .map(({ team_id: id, name }) => ({ slug: id, name })),
   ].filter(({ slug }) => !responsibleIds.includes(slug));
 
-  const toggle = (slug: string, isOn: boolean) => {
-    const change = isOn
-      ? { add: [{ team: slug, name: nameFrom(options, slug) }] }
-      : { remove: [slug] };
+  const toggle = (slug: string, isOn: boolean, name = nameFrom(options, slug)) => {
+    const change = isOn ? { add: [{ team: slug, name }] } : { remove: [slug] };
     void run(affectedPatch(metadata, change, now()), () =>
       provider!.setAffected!(conversationId, isOn ? { add: [slug] } : { remove: [slug] })
     );
@@ -640,10 +784,11 @@ export const AffectedField: React.FC<FieldProps> = ({
 
   return (
     <div css={valueCss} data-test-subj="investigationAffectedField">
-      {affected.length === 0 ? (
-        <EuiText size="s" color="subdued" data-test-subj="investigationAffectedNone">
+      {affected.length === 0 && suggestedAffected.length === 0 && !canEdit ? (
+        // The same hollow badge as Responsible, so both empty fields read alike.
+        <EuiBadge color="hollow" css={badgeCss} data-test-subj="investigationAffectedNone">
           {NONE}
-        </EuiText>
+        </EuiBadge>
       ) : null}
       {affected.slice(0, VISIBLE_AFFECTED).map((role) => (
         <EuiToolTip key={role.team_id} content={affectedWhy(role, view.service)}>
@@ -661,6 +806,16 @@ export const AffectedField: React.FC<FieldProps> = ({
           </EuiBadge>
         </EuiToolTip>
       ))}
+      {suggestedAffected.map((suggestion) => (
+        <SuggestedAffectedBadge
+          key={suggestion.team}
+          suggestion={suggestion}
+          canEdit={canEdit}
+          isBusy={isBusy}
+          onAccept={() => toggle(suggestion.team, true, suggestion.name)}
+          onReject={() => toggle(suggestion.team, false, suggestion.name)}
+        />
+      ))}
       {hidden.length > 0 ? (
         <EuiToolTip content={affected.map(({ name }) => name).join(', ')}>
           <EuiBadge color="hollow" tabIndex={0} data-test-subj="investigationAffectedMore">
@@ -676,14 +831,28 @@ export const AffectedField: React.FC<FieldProps> = ({
           anchorPosition="downLeft"
           aria-label={CHANGE_AFFECTED}
           button={
-            <EuiButtonIcon
-              iconType="chevronSingleDown"
-              size="xs"
-              color="text"
-              aria-label={CHANGE_AFFECTED}
-              onClick={() => setIsOpen((current) => !current)}
-              data-test-subj="investigationAffectedEdit"
-            />
+            affected.length === 0 && suggestedAffected.length === 0 ? (
+              <EuiBadge
+                color="hollow"
+                css={badgeCss}
+                iconType="chevronSingleDown"
+                iconSide="right"
+                onClick={() => setIsOpen((current) => !current)}
+                onClickAriaLabel={CHANGE_AFFECTED}
+                data-test-subj="investigationAffectedNone"
+              >
+                {NONE}
+              </EuiBadge>
+            ) : (
+              <EuiButtonIcon
+                iconType="chevronSingleDown"
+                size="xs"
+                color="text"
+                aria-label={CHANGE_AFFECTED}
+                onClick={() => setIsOpen((current) => !current)}
+                data-test-subj="investigationAffectedEdit"
+              />
+            )
           }
         >
           <div css={menuCss}>
@@ -710,7 +879,7 @@ const SERVICE_STATE_LABEL: Record<ServiceSummary['state'], string> = {
     defaultMessage: 'Known',
   }),
   suggested: i18n.translate('xpack.agenticInvestigations.services.state.suggested', {
-    defaultMessage: 'Suggested',
+    defaultMessage: 'Discovered',
   }),
 };
 /** The icon of each state, as on the Services page: solid tick, outlined tick, dashed circle. */

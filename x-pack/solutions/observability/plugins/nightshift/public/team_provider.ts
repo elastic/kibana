@@ -137,6 +137,11 @@ export const registerNightshiftTeamProvider = (
         }
       );
     },
+    rejectOwner: async (service, team) => {
+      await http.post(`/internal/ownership/services/${encodeURIComponent(service)}/_dismiss`, {
+        body: JSON.stringify({ team }),
+      });
+    },
     decideHandover: async (conversationId, accept) => {
       await http.post(
         `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/_handover`,

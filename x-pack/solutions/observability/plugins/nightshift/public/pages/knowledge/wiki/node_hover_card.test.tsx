@@ -139,7 +139,7 @@ describe('NodeHoverCard state', () => {
     renderCard(serviceNodeId('payment'));
     expect(screen.getByTestId(`nightshiftEntryState-${serviceNodeId('payment')}`)).toHaveAttribute(
       'aria-label',
-      'Suggested'
+      'Discovered'
     );
   });
 

@@ -24,7 +24,7 @@ export const teamLabels = {
 
 /**
  * The teams an automation belongs to, picked by typing to filter: Active teams first, then
- * Suggested, each with its state mark. Empty reads "None". A saved slug no record matches is
+ * Discovered, each with its state mark. Empty reads "None". A saved slug no record matches is
  * still shown, so it is not lost on save.
  */
 export const AutomationTeamsField = ({

@@ -119,6 +119,8 @@ export const applyOwnership = async ({
     knownServices,
     fallbackTeam,
     removed,
+    // An alert that names no service still gets its first service's owner suggested.
+    suggestFor: services[0],
     now,
   });
 

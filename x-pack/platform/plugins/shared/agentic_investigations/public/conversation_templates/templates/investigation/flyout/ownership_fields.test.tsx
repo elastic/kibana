@@ -152,7 +152,10 @@ describe('header blocks: instant, one layout', () => {
     wrap(<Probe />);
     expect(blocks.map(({ title, titleTooltip }) => [title, titleTooltip])).toEqual([
       ['Responsible team', 'The team that takes action to remediate this investigation.'],
-      ['Affected teams', 'Teams whose services are impacted. They are informed but do not need to act.'],
+      [
+        'Affected teams',
+        'Teams whose services are impacted. They are informed but do not need to act.',
+      ],
       ['Causal service', 'The service causing the problem, which needs the fix.'],
       ['Impacted services', 'Services affected by the problem.'],
     ]);
@@ -209,7 +212,12 @@ describe('Responsible', () => {
     await waitFor(() => expect(teams.listTeams).toHaveBeenCalledTimes(1));
     const list = await screen.findByTestId('investigationResponsibleTeams');
     expect(within(list).getByText('Active')).toBeInTheDocument();
-    expect(within(list).getByText('Suggested')).toBeInTheDocument();
+    expect(within(list).getByText('Discovered')).toBeInTheDocument();
+    // A state icon on each row.
+    expect(list.querySelectorAll('[role="option"]').length).toBeGreaterThan(1);
+    list.querySelectorAll('[role="option"]').forEach((row) => {
+      expect(row.querySelector('[data-euiicon-type]')).not.toBeNull();
+    });
     fireEvent.click(await within(list).findByText('Platform Billing'));
 
     // Optimistic: the badge changes before the server answers.
@@ -252,6 +260,144 @@ describe('Responsible', () => {
         confirmLink: true,
       })
     );
+  });
+
+  it('suggested from the records now: click the dashed badge for the evidence, then accept or reject', async () => {
+    const live = {
+      state: 'owner_not_confirmed' as const,
+      service: 'kibana',
+      responsible: [],
+      affected: [],
+      suggested: [
+        {
+          team: 'kibana',
+          name: 'Kibana',
+          service: 'kibana',
+          source: 'GitHub',
+          evidence: {
+            source: 'GitHub',
+            evidence_source: 'github',
+            summary: 'CODEOWNERS lists @elastic/kibana',
+            evidence: 'https://github.com/elastic/kibana/blob/main/.github/CODEOWNERS',
+          },
+        },
+      ],
+    };
+    const teams = provider({
+      getRouting: jest.fn().mockResolvedValue(live),
+      rejectOwner: jest.fn().mockResolvedValue(undefined),
+    });
+    registerTeamProvider(teams);
+    // The run stored nothing: the scan came after it.
+    wrap(field(ResponsibleField, { services: ['kibana'], routing: 'no_owner' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana?')
+    );
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+    const evidence = await screen.findByTestId('investigationResponsibleEvidence-kibana');
+    expect(evidence).toHaveTextContent('Kibana may own kibana');
+    expect(evidence).toHaveTextContent('From GitHub');
+    expect(evidence).toHaveTextContent('CODEOWNERS lists @elastic/kibana');
+    expect(screen.getByTestId('investigationResponsibleEvidence-kibana-link')).toHaveTextContent(
+      'Open in GitHub'
+    );
+
+    fireEvent.click(screen.getByTestId('investigationResponsibleEvidence-kibana-reject'));
+    await waitFor(() => expect(teams.rejectOwner).toHaveBeenCalledWith('kibana', 'kibana'));
+    expect(teams.setResponsible).not.toHaveBeenCalled();
+  });
+
+  it('accepting the evidence confirms the owner link and makes the team responsible', async () => {
+    const teams = provider({
+      getRouting: jest.fn().mockResolvedValue({
+        state: 'owner_not_confirmed',
+        service: 'kibana',
+        responsible: [],
+        affected: [],
+        suggested: [{ team: 'kibana', name: 'Kibana', service: 'kibana' }],
+      }),
+    });
+    registerTeamProvider(teams);
+    wrap(field(ResponsibleField, { services: ['kibana'], routing: 'no_owner' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana?')
+    );
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+    // No detail from the source: it says so rather than showing nothing.
+    expect(
+      await screen.findByTestId('investigationResponsibleEvidence-kibana-why')
+    ).toHaveTextContent('It sent no further detail');
+    fireEvent.click(screen.getByTestId('investigationResponsibleEvidence-kibana-accept'));
+
+    await waitFor(() =>
+      expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
+        team: 'kibana',
+        service: 'kibana',
+        confirmLink: true,
+      })
+    );
+  });
+
+  it('a person who cannot manage still reads the evidence, without accept or reject', async () => {
+    (useCanManageInvestigations as jest.Mock).mockReturnValue(false);
+    registerTeamProvider(
+      provider({
+        getRouting: jest.fn().mockResolvedValue({
+          state: 'owner_not_confirmed',
+          service: 'kibana',
+          responsible: [],
+          affected: [],
+          suggested: [{ team: 'kibana', name: 'Kibana', service: 'kibana' }],
+        }),
+      })
+    );
+    wrap(field(ResponsibleField, { services: ['kibana'], routing: 'no_owner' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana?')
+    );
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+
+    expect(
+      await screen.findByTestId('investigationResponsibleEvidence-kibana')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByTestId('investigationResponsibleEvidence-kibana-accept')
+    ).not.toBeInTheDocument();
+  });
+
+  it('affected: a team owning another impacted service is offered with its evidence, and added on accept', async () => {
+    const teams = provider({
+      getRouting: jest.fn().mockResolvedValue({
+        state: 'no_owner',
+        service: 'kibana',
+        responsible: [],
+        affected: [],
+        suggested: [],
+        suggested_affected: [
+          {
+            team: 'billing',
+            name: 'Platform Billing',
+            service: 'elasticsearch',
+            evidence: { source: 'PagerDuty', evidence_source: 'pagerduty', summary: 'On call' },
+          },
+        ],
+      }),
+    });
+    registerTeamProvider(teams);
+    wrap(field(AffectedField, { services: ['kibana', 'elasticsearch'], routing: 'no_owner' }));
+
+    const badge = await screen.findByTestId('investigationAffectedSuggested-billing');
+    expect(badge).toHaveTextContent('Platform Billing?');
+    fireEvent.click(badge);
+    expect(await screen.findByTestId('investigationAffectedEvidence-billing')).toHaveTextContent(
+      'From PagerDuty'
+    );
+    fireEvent.click(screen.getByTestId('investigationAffectedEvidence-billing-accept'));
+
+    await waitFor(() => expect(teams.setAffected).toHaveBeenCalledWith('c1', { add: ['billing'] }));
   });
 
   it('several suggested: "2 possible owners" with a Confirm for each', async () => {

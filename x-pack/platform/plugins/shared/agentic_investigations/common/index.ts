@@ -225,8 +225,10 @@ export {
   serializeTeamRoles,
 } from './investigations/team_roles';
 export type {
+  InvestigationOwnerEvidence,
   InvestigationRoutingState,
   InvestigationRoutingView,
+  InvestigationSuggestedTeam,
   InvestigationTeamRole,
   InvestigationTeamRoleName,
   InvestigationTeamRoleReason,

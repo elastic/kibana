@@ -24,7 +24,7 @@ export const entryStateLabel = (state: KnownState): string =>
     : state === 'known'
       ? i18n.translate('xpack.nightshift.knowledge.state.known', { defaultMessage: 'Known' })
       : i18n.translate('xpack.nightshift.knowledge.state.suggested', {
-          defaultMessage: 'Suggested',
+          defaultMessage: 'Discovered',
         });
 
 /** What the mark's tooltip and accessible name say: "Known: seen in data". */

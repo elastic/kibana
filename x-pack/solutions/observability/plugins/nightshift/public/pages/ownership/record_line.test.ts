@@ -89,7 +89,7 @@ describe('stateTooltip', () => {
         'suggested',
         now
       )
-    ).toBe('Suggested · found by the PagerDuty import · not confirmed yet');
-    expect(stateTooltip({}, 'suggested', now)).toBe('Suggested · not confirmed yet');
+    ).toBe('Discovered · found by the PagerDuty import · not confirmed yet');
+    expect(stateTooltip({}, 'suggested', now)).toBe('Discovered · not confirmed yet');
   });
 });

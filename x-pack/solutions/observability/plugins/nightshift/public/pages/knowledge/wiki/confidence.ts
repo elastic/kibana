@@ -108,11 +108,11 @@ export const confidenceOf = (node: KnowledgeNode): Confidence => {
       score: 0.45,
       reason: node.source
         ? i18n.translate('xpack.nightshift.knowledge.confidence.suggestedFrom', {
-            defaultMessage: 'Suggested from {source}, not confirmed',
+            defaultMessage: 'Discovered from {source}, not confirmed',
             values: { source: node.source },
           })
         : i18n.translate('xpack.nightshift.knowledge.confidence.suggested', {
-            defaultMessage: 'Suggested, not confirmed',
+            defaultMessage: 'Discovered, not confirmed',
           }),
     };
   }

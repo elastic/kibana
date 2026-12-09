@@ -105,6 +105,8 @@ export interface TeamProvider {
     conversationId: string,
     change: { add?: string[]; remove?: string[] }
   ) => Promise<void>;
+  /** Rejects a suggested owner ("not theirs"): the link is dismissed and not suggested again. */
+  rejectOwner?: (service: string, team: string) => Promise<void>;
   /** Accepts or declines the hand-off to the team that owns the cause. */
   decideHandover?: (conversationId: string, accept: boolean) => Promise<void>;
   /** The services a person can pick for an investigation, with how well each is known. */

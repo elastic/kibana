@@ -6,18 +6,41 @@
  */
 
 import type {
+  InvestigationOwnerEvidence,
   InvestigationRoutingState,
+  InvestigationSuggestedTeam,
   InvestigationTeamRole,
 } from '@kbn/agentic-investigations-plugin/common';
-import { isAccepted, splitServices, type Team } from '../../common/ownership';
+import { isAccepted, splitServices, type OwnedService, type Team } from '../../common/ownership';
 import { normalizeService } from './resolve_team';
 
-/** A team suggested (not confirmed) as owner of the alerted-on service, and who said so. */
-export interface SuggestedOwner {
-  team: string;
-  name: string;
-  source?: string;
-}
+/** A team suggested (not confirmed) as owner of a service, who said so, and the proof. */
+export type SuggestedOwner = InvestigationSuggestedTeam;
+
+/** What the source that linked the team to the service saw, when it kept it. */
+const evidenceOf = (owned: OwnedService): InvestigationOwnerEvidence | undefined => {
+  const seen = owned.meta?.owner?.observation;
+  return seen
+    ? {
+        source: seen.source,
+        ...(seen.evidence_source ? { evidence_source: seen.evidence_source } : {}),
+        ...(seen.summary ? { summary: seen.summary } : {}),
+        ...(seen.evidence ? { evidence: seen.evidence } : {}),
+        seen_at: seen.seen_at,
+      }
+    : undefined;
+};
+
+const suggestedTeam = (team: Team, owned: OwnedService, service: string): SuggestedOwner => {
+  const evidence = evidenceOf(owned);
+  return {
+    team: team.slug,
+    name: team.name,
+    ...(owned.source ? { source: owned.source } : {}),
+    service,
+    ...(evidence ? { evidence } : {}),
+  };
+};
 
 export interface RoutingDecision {
   state: InvestigationRoutingState;
@@ -27,6 +50,8 @@ export interface RoutingDecision {
   affected: InvestigationTeamRole[];
   /** Suggested owners of the alerted-on service: shown for a person to confirm, never routed. */
   suggested: SuggestedOwner[];
+  /** Owners of the impacted services, with the proof, for a person to add as affected. */
+  suggestedAffected: SuggestedOwner[];
   /** In words, for `team_source`. */
   source?: string;
 }
@@ -58,6 +83,7 @@ export const resolveRouting = ({
   knownServices = [],
   fallbackTeam,
   removed = [],
+  suggestFor,
   now = new Date(),
 }: {
   /** The alerted-on services, in order. */
@@ -71,6 +97,11 @@ export const resolveRouting = ({
   fallbackTeam?: string;
   /** Teams a person removed from the investigation. */
   removed?: readonly string[];
+  /**
+   * The service to suggest an owner for when the alert names none (the first service the findings
+   * name). Only ever suggests: nothing is routed by it.
+   */
+  suggestFor?: string;
   now?: Date;
 }): RoutingDecision => {
   const at = now.toISOString();
@@ -93,12 +124,25 @@ export const resolveRouting = ({
     }
   }
 
+  const [suggestService] = subjects.length === 0 ? splitServices(suggestFor ?? []) : [];
   const affected: InvestigationTeamRole[] = [];
+  const suggestedAffected: SuggestedOwner[] = [];
   for (const service of splitServices(impactServices)) {
-    if (subjects.includes(service)) {
+    // The service an owner is suggested for has its owners offered as responsible, not affected.
+    if (
+      subjects.includes(service) ||
+      (service === suggestService &&
+        linksOf(teams, service, removed).some(({ owned }) => owned.status === 'suggested'))
+    ) {
       continue;
     }
-    for (const { team } of linksOf(teams, service, removed)) {
+    for (const { team, owned } of linksOf(teams, service, removed)) {
+      if (
+        !responsible.some(({ team_id: id }) => id === team.slug) &&
+        !suggestedAffected.some(({ team: id }) => id === team.slug)
+      ) {
+        suggestedAffected.push(suggestedTeam(team, owned, service));
+      }
       if (
         !responsible.some(({ team_id: id }) => id === team.slug) &&
         !affected.some(({ team_id: id }) => id === team.slug)
@@ -124,21 +168,22 @@ export const resolveRouting = ({
       responsible,
       affected,
       suggested: [],
+      suggestedAffected,
       source: `${first.service} is owned by ${first.name}`,
     };
   }
 
   // Nobody confirmed owns an alerted-on service: say why, about the first one.
-  const [service] = subjects;
-  const suggested: SuggestedOwner[] = service
-    ? linksOf(teams, service, removed)
+  const [subject] = subjects;
+  const candidate = subject ?? suggestService;
+  const suggested: SuggestedOwner[] = candidate
+    ? linksOf(teams, candidate, removed)
         .filter(({ owned }) => owned.status === 'suggested')
-        .map(({ team, owned }) => ({
-          team: team.slug,
-          name: team.name,
-          ...(owned.source ? { source: owned.source } : {}),
-        }))
+        .map(({ team, owned }) => suggestedTeam(team, owned, candidate))
     : [];
+  // Without an alerted-on service, a service only the findings name is talked about only when
+  // someone is suggested for it.
+  const service = subject ?? (suggested.length > 0 ? candidate : undefined);
   const recorded =
     service !== undefined &&
     (knownServices.some((name) => normalizeService(name) === service) ||
@@ -175,10 +220,18 @@ export const resolveRouting = ({
       ],
       affected: affected.filter(({ team_id: id }) => id !== fallback.slug),
       suggested,
+      suggestedAffected,
       source: service
         ? `${service} has no confirmed owner; routed to the fallback team ${fallback.name}`
         : `Routed to the fallback team ${fallback.name}`,
     };
   }
-  return { state, service, responsible: [], affected, suggested };
+  return {
+    state,
+    service,
+    responsible: [],
+    affected,
+    suggested,
+    suggestedAffected,
+  };
 };

@@ -41,7 +41,7 @@ export const SetTeamButton = ({ onSelect, testSubject }: SetTeamButtonProps) => 
         prepend: <StateMark state="confirmed" testSubject={`${testSubject}Mark-${team.slug}`} />,
         'data-test-subj': `${testSubject}Option-${team.slug}`,
       }));
-    // Only accepted teams can be set, so Active is the one section; Suggested ones are left out.
+    // Only accepted teams can be set, so Active is the one section; Discovered ones are left out.
     return active.length === 0
       ? []
       : [{ key: 'group-active', label: ACTIVE, isGroupLabel: true }, ...active];

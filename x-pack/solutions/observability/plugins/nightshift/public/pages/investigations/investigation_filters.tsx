@@ -34,14 +34,14 @@ interface Props {
 
 /**
  * Team filter for Investigations: teams responsible for or affected by an investigation, many at
- * a time, split under Confirmed and Suggested like the Services page. A team no ownership record knows about is listed under Other.
+ * a time, split under Active and Discovered like the Services page. A team no ownership record knows about is listed under Other.
  */
 export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Props) => {
   // Options are fetched when the list first opens (or at once, to name a picked team).
   const [opened, setOpened] = useState(false);
   const enabled = opened || selected.length > 0;
-  const { counts, none } = useFetchInvestigationTeams({ enabled });
-  const { data } = useOwnershipTeams({ enabled });
+  const { counts, none, isLoading: countsLoading } = useFetchInvestigationTeams({ enabled });
+  const { data, isLoading: recordsLoading } = useOwnershipTeams({ enabled });
   const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
@@ -86,6 +86,7 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
       emptyState={empty.team}
       optionActions="team"
       options={options}
+      isLoading={countsLoading || recordsLoading}
       multiple
       grouped
       onOpenChange={(isOpen) => isOpen && setOpened(true)}
@@ -156,14 +157,14 @@ export const matchesTeamFilter = (
 };
 
 /**
- * Service filter for Investigations: Confirmed, Known (seen in the data) and Suggested from
+ * Service filter for Investigations: Confirmed, Known (seen in the data) and Discovered from
  * the ownership records; a service only investigations mention goes under Other.
  */
 export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: Props) => {
   const [opened, setOpened] = useState(false);
   const enabled = opened || selected.length > 0;
-  const { services } = useFetchInvestigationServices({ enabled });
-  const { data } = useOwnershipServices({ enabled });
+  const { services, isLoading: countsLoading } = useFetchInvestigationServices({ enabled });
+  const { data, isLoading: recordsLoading } = useOwnershipServices({ enabled });
   const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
@@ -184,9 +185,8 @@ export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: 
       (name) => !records.has(name)
     );
     return [
-      ...[...records.values()].filter(
-        ({ value, count }) => (count ?? 0) > 0 || selected.includes(value)
-      ),
+      // Every service the ownership records know, with its investigation count (0 when none).
+      ...records.values(),
       ...extra.map((name) => ({
         value: name,
         label: name,
@@ -202,6 +202,7 @@ export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: 
       emptyState={empty.service}
       optionActions="service"
       options={options}
+      isLoading={countsLoading || recordsLoading}
       multiple
       grouped
       onOpenChange={(isOpen) => isOpen && setOpened(true)}

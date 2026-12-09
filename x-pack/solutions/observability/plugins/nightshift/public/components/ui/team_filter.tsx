@@ -31,8 +31,8 @@ interface TeamFilterProps {
  * with how many investigations each has, plus "No team" for investigations nobody owns.
  */
 export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps) => {
-  const { counts, none } = useFetchInvestigationTeams();
-  const { data } = useTeams();
+  const { counts, none, isLoading: countsLoading } = useFetchInvestigationTeams();
+  const { data, isLoading: recordsLoading } = useTeams();
   const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
@@ -65,6 +65,7 @@ export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps)
       emptyState={empty.team}
       optionActions="team"
       options={options}
+      isLoading={countsLoading || recordsLoading}
       multiple
       grouped
       values={selected}

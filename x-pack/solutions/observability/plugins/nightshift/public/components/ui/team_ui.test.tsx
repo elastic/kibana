@@ -76,7 +76,7 @@ describe('TeamFilter', () => {
     expect(labels[2]).toMatch(/Opex Team.*2$/);
   });
 
-  it('splits teams under Active and Suggested headings, each option with its state mark', () => {
+  it('splits teams under Active and Discovered headings, each option with its state mark', () => {
     (useTeams as jest.Mock).mockReturnValue({
       data: {
         teams: [
@@ -97,7 +97,7 @@ describe('TeamFilter', () => {
     fireEvent.click(screen.getByTestId('teams'));
 
     expect(screen.getByTestId('teamsGroup-active')).toHaveTextContent('Active');
-    expect(screen.getByTestId('teamsGroup-suggested')).toHaveTextContent('Suggested');
+    expect(screen.getByTestId('teamsGroup-suggested')).toHaveTextContent('Discovered');
     expect(screen.getByTestId('teamsGroup-active').querySelector('[role="img"]')).toBeNull();
     expect(
       within(screen.getByTestId('teamsOption-platform')).getByTestId('teamsMark-platform')

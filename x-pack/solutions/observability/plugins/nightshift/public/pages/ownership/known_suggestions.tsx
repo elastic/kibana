@@ -42,7 +42,7 @@ export const ViewSwitch = ({
   <EuiTabs
     size="m"
     aria-label={i18n.translate('xpack.nightshift.ownershipPages.viewLegend', {
-      defaultMessage: 'Active or suggested',
+      defaultMessage: 'Active or discovered',
     })}
     data-test-subj={`${testSubject}ViewSwitch`}
   >

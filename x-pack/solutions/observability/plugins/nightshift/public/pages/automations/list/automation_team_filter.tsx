@@ -42,7 +42,7 @@ export const AutomationTeamFilter = ({
 }) => {
   // Names are fetched when the list first opens (or at once, to name a picked team).
   const [opened, setOpened] = useState(false);
-  const { data } = useOwnershipTeams({ enabled: opened || selected.length > 0 });
+  const { data, isLoading } = useOwnershipTeams({ enabled: opened || selected.length > 0 });
   const empty = useFilterEmptyStates();
 
   const options = useMemo<FilterDropdownOption[]>(() => {
@@ -83,6 +83,7 @@ export const AutomationTeamFilter = ({
       emptyState={empty.team}
       optionActions="team"
       options={options}
+      isLoading={isLoading}
       multiple
       grouped
       onOpenChange={(isOpen) => isOpen && setOpened(true)}

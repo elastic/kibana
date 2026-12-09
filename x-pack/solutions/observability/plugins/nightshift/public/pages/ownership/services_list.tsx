@@ -217,7 +217,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   };
 
   // Every team, so Active is never missing on the Suggestions tab; the count is of this tab's rows.
-  const { data: teamsData } = useOwnershipTeams();
+  const { data: teamsData, isLoading: teamsLoading } = useOwnershipTeams();
   const ownedIn = inThisView.reduce((counts, row) => {
     if (row.owner) {
       counts.set(row.owner.team, (counts.get(row.owner.team) ?? 0) + 1);
@@ -604,6 +604,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
                 grouped: true,
                 optionActions: 'team' as const,
                 emptyState: filterEmpty.team,
+                isLoading: teamsLoading || isLoading,
               },
               {
                 key: 'owner',

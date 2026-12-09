@@ -168,7 +168,7 @@ export const FilterDropdown = ({
   /** Multiple choice: the picked values. */
   values?: readonly string[];
   multiple?: boolean;
-  /** List the options under Active and Suggested headings (a mark on each option tells confirmed from known) (with `group` on each). */
+  /** List the options under Active and Discovered headings (a mark on each option tells confirmed from known) (with `group` on each). */
   grouped?: boolean;
   /** No filter group of its own: the caller puts several in one EuiFilterGroup bar. */
   bare?: boolean;

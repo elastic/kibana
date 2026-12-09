@@ -165,6 +165,29 @@ export const affectedRoles = (metadata: {
   });
 };
 
+/** What a source said when it suggested a team owns a service: the proof behind a suggestion. */
+export interface InvestigationOwnerEvidence {
+  /** Who reported it (an import, an agent, an investigation). */
+  source: string;
+  /** The system the evidence was read in: `github`, `pagerduty`, `rootly`... */
+  evidence_source?: string;
+  /** A short line saying what was seen. */
+  summary?: string;
+  /** The source's own words, which may carry a link. */
+  evidence?: string;
+  seen_at?: string;
+}
+
+/** A team suggested for the investigation, with why. Never routes by itself. */
+export interface InvestigationSuggestedTeam {
+  team: string;
+  name: string;
+  source?: string;
+  /** The service the team is suggested to own. */
+  service?: string;
+  evidence?: InvestigationOwnerEvidence;
+}
+
 /**
  * Who an investigation goes to as the page shows it: the stored roles, plus what the ownership
  * records say now about the alerted-on service (so a person can confirm its owner).
@@ -185,7 +208,12 @@ export interface InvestigationRoutingView {
    * Owners of the alerted-on service a person can confirm. `accepted` when the link was confirmed
    * after the investigation began (it is never re-routed by itself).
    */
-  suggested: Array<{ team: string; name: string; source?: string; accepted?: boolean }>;
+  suggested: Array<InvestigationSuggestedTeam & { accepted?: boolean }>;
+  /**
+   * Teams that own the other impacted services and are not affected yet: offered for a person to
+   * add as affected (told for their information; never routing).
+   */
+  suggested_affected?: InvestigationSuggestedTeam[];
   /** The space's fallback team, when one is set. */
   fallback?: { team: string; name: string };
   /** The findings place the cause in a service another team owns. */

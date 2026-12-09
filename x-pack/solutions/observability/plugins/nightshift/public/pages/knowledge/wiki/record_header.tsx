@@ -92,7 +92,7 @@ export const RecordHeader = ({
           <EuiFlexItem grow={false}>
             <EuiBadge color="hollow">
               {i18n.translate('xpack.nightshift.knowledge.record.suggested', {
-                defaultMessage: 'Suggested',
+                defaultMessage: 'Discovered',
               })}
             </EuiBadge>
           </EuiFlexItem>

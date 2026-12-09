@@ -12,6 +12,7 @@ import {
   readOwnership,
   responsiblePatch,
   servicesPatch,
+  withLiveRouting,
 } from './ownership_view';
 
 const role = (overrides: Partial<InvestigationTeamRole>): InvestigationTeamRole => ({
@@ -219,5 +220,52 @@ describe('the causal and impacted services', () => {
       services_set_by_person: true,
     });
     expect(servicesPatch({}, [], ['fleet']).services).toEqual(['fleet']);
+  });
+});
+
+describe('withLiveRouting', () => {
+  const live = {
+    state: 'owner_not_confirmed' as const,
+    service: 'kibana',
+    responsible: [],
+    affected: [],
+    suggested: [{ team: 'kibana', name: 'Kibana', service: 'kibana', source: 'PagerDuty' }],
+    suggested_affected: [{ team: 'search', name: 'Search', service: 'elasticsearch' }],
+  };
+
+  it('adds the owner a scan found after the run, and the owners of other impacted services', () => {
+    const stored = readOwnership({ services: ['kibana', 'elasticsearch'], routing: 'no_owner' });
+    expect(stored.state).toBe('no_owner');
+
+    const view = withLiveRouting(stored, live);
+
+    expect(view.state).toBe('owner_not_confirmed');
+    expect(view.suggested.map(({ team }) => team)).toEqual(['kibana']);
+    expect(view.suggested_affected?.map(({ team }) => team)).toEqual(['search']);
+    // Suggestions never route: nobody is responsible yet.
+    expect(view.responsible).toEqual([]);
+  });
+
+  it('drops an owner that was rejected, and a team already affected or removed', () => {
+    const stored = readOwnership({
+      services: ['kibana'],
+      suggested_owners: ['kibana'],
+      team_roles: [role({ team_id: 'search', name: 'Search', role: 'affected', reason: 'person' })],
+    });
+
+    const view = withLiveRouting(stored, { ...live, suggested: [] }, ['gone']);
+
+    expect(view.state).toBe('no_owner');
+    expect(view.suggested).toEqual([]);
+    expect(view.suggested_affected).toEqual([]);
+  });
+
+  it('leaves a routed investigation as it is', () => {
+    const stored = readOwnership({
+      team: 'kibana',
+      teams: ['kibana'],
+      team_roles: serializeTeamRoles([role({})]),
+    });
+    expect(withLiveRouting(stored, live)).toBe(stored);
   });
 });

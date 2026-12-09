@@ -61,6 +61,8 @@ jest.mock('../../data/ownership/use_ownership_api', () => ({
     data: {
       services: [
         { name: 'checkout', status: 'accepted' },
+        // No investigation has it, and it is still listed (with a count of 0).
+        { name: 'idle', status: 'accepted' },
         { name: 'indexer', status: 'suggested' },
         {
           name: 'seen',
@@ -94,7 +96,7 @@ const rows = (panel: string) =>
   );
 
 describe('InvestigationTeamFilter', () => {
-  it('reads Team: Any and splits teams into Active, Suggested and Other', () => {
+  it('reads Team: Any and splits teams into Active, Discovered and Other', () => {
     wrap(<InvestigationTeamFilter selected={[]} onChange={jest.fn()} testSubject="team" />);
     expect(screen.getByTestId('team')).toHaveTextContent('Team: Any');
     fireEvent.click(screen.getByTestId('team'));
@@ -103,7 +105,7 @@ describe('InvestigationTeamFilter', () => {
       'No team3',
       'Active',
       'Payments5',
-      'Suggested',
+      'Discovered',
       'Search2Confirm',
       'Other',
       'ghost1',
@@ -228,7 +230,8 @@ describe('InvestigationServiceFilter', () => {
       'Active',
       'checkout5',
       'seen1',
-      'Suggested',
+      'idle0',
+      'Discovered',
       'indexer2Confirm',
       'Other',
       'orphan1',

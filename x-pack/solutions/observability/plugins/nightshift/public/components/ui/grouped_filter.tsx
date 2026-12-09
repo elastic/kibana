@@ -18,7 +18,7 @@ import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
 
 /**
- * A filter whose options are split under "Active" and "Suggested" headings, each
+ * A filter whose options are split under "Active" and "Discovered" headings, each
  * option with a badge and a count, and a search box that looks across both groups. One component
  * for the Team and Service filters, so every page that has them reads the same. Single-choice by
  * default (with an "Any" row); pass `multiple` for a multi-select filter button, as the
@@ -45,12 +45,12 @@ const GROUP_LABELS = {
     defaultMessage: 'Active',
   }),
   suggested: i18n.translate('xpack.nightshift.groupedFilter.suggested', {
-    defaultMessage: 'Suggested',
+    defaultMessage: 'Discovered',
   }),
 };
 
 /**
- * Active (confirmed and known) first, then Suggested, matching the two tabs; within a group by
+ * Active (confirmed and known) first, then Discovered, matching the two tabs; within a group by
  * count, then name. Empty groups are kept here and left out by the callers.
  */
 export const groupFilterOptions = (options: readonly GroupedFilterOption[]) =>

@@ -49,7 +49,7 @@ const StatusBadge = ({
       css={{ borderStyle: 'dashed' }}
       data-test-subj="nightshiftSuggestedBadge"
     >
-      {i18n.translate('xpack.nightshift.ownership.suggested', { defaultMessage: 'Suggested' })}
+      {i18n.translate('xpack.nightshift.ownership.suggested', { defaultMessage: 'Discovered' })}
     </EuiBadge>
   );
 

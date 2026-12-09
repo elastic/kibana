@@ -124,8 +124,123 @@ describe('investigation routing view', () => {
       state: 'owner_not_confirmed',
       service: 'frontend',
       responsible: [],
-      suggested: [{ team: 'billing', name: 'BILLING', source: 'PagerDuty' }],
+      suggested: [{ team: 'billing', name: 'BILLING', source: 'PagerDuty', service: 'frontend' }],
     });
+  });
+
+  it('offers a team a scan linked after the investigation ran, with its evidence', async () => {
+    const { deps } = setup(
+      [
+        {
+          slug: 'kibana',
+          name: 'Kibana',
+          status: 'suggested',
+          services: [
+            {
+              name: 'kibana',
+              status: 'suggested',
+              source: 'GitHub',
+              meta: {
+                owner: {
+                  observation: {
+                    value: 'Kibana',
+                    source: 'GitHub',
+                    evidence_source: 'github',
+                    evidence:
+                      'CODEOWNERS https://github.com/elastic/kibana/blob/main/.github/CODEOWNERS',
+                    seen_at: '2026-12-02T00:00:00.000Z',
+                  },
+                },
+              },
+            },
+          ],
+        },
+        {
+          slug: 'search',
+          name: 'Search',
+          services: [{ name: 'elasticsearch', status: 'accepted' }],
+        },
+      ],
+      // Stored by the run, before the scan: no team, no suggestion.
+      { services: ['kibana', 'elasticsearch'], routing: 'no_owner', suggested_owners: [] }
+    );
+    const view = await getRoutingView({ ...deps, alertServices: async () => ['kibana'] }, 'c1');
+
+    expect(view.state).toBe('owner_not_confirmed');
+    expect(view.responsible).toEqual([]);
+    expect(view.suggested).toEqual([
+      expect.objectContaining({
+        team: 'kibana',
+        name: 'Kibana',
+        service: 'kibana',
+        evidence: expect.objectContaining({ evidence_source: 'github' }),
+      }),
+    ]);
+    expect(view.suggested_affected).toEqual([
+      expect.objectContaining({ team: 'search', service: 'elasticsearch' }),
+    ]);
+  });
+
+  it('suggests the first impacted service owner when the alert names no service', async () => {
+    const { deps } = setup(
+      [
+        {
+          slug: 'kibana',
+          name: 'Kibana',
+          status: 'suggested',
+          services: [{ name: 'kibana', status: 'suggested', source: 'PagerDuty' }],
+        },
+      ],
+      { services: ['kibana'] }
+    );
+
+    const view = await getRoutingView({ ...deps, alertServices: async () => [] }, 'c1');
+
+    expect(view).toMatchObject({
+      state: 'owner_not_confirmed',
+      service: 'kibana',
+      responsible: [],
+      suggested: [{ team: 'kibana', service: 'kibana' }],
+    });
+  });
+
+  it('does not offer a team a person removed from the investigation', async () => {
+    const { deps } = setup(
+      [
+        { slug: 'search', services: [{ name: 'elasticsearch', status: 'suggested' }] },
+        { slug: 'billing', services: [{ name: 'frontend', status: 'accepted' }] },
+      ],
+      { services: ['frontend', 'elasticsearch'], removed_teams: ['search'] }
+    );
+
+    const view = await getRoutingView(deps, 'c1');
+
+    expect(view.suggested_affected).toEqual([]);
+  });
+
+  it('accepting the suggested owner confirms the link, the service and the team', async () => {
+    const { deps, client, metadata } = setup(
+      [
+        {
+          slug: 'kibana',
+          name: 'Kibana',
+          status: 'suggested',
+          services: [{ name: 'kibana', status: 'suggested', source: 'PagerDuty' }],
+        },
+      ],
+      { services: ['kibana'] }
+    );
+
+    await setResponsibleTeam({ ...deps, alertServices: async () => ['kibana'] }, 'c1', {
+      team: 'kibana',
+      service: 'kibana',
+      confirmLink: true,
+    });
+
+    const [kibana] = await client.listTeams(request);
+    expect(kibana.status).toBe('accepted');
+    expect(kibana.services[0].status).toBe('accepted');
+    expect(metadata()).toMatchObject({ team: 'kibana', routing: 'person' });
   });
 
   it('says when nobody owns the service, or it is not recorded', async () => {

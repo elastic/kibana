@@ -7,13 +7,21 @@
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
 import { i18n } from '@kbn/i18n';
-import { useQueryClient } from '@kbn/react-query';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
 import { investigationQueryKeys } from '../../../../investigations/query_keys';
-import { refreshTeams } from '../../../../investigations/team_provider';
-import { readOwnership, type OwnershipView, type RawMetadata } from './ownership_view';
+import { getTeamProvider, refreshTeams } from '../../../../investigations/team_provider';
+import {
+  readOwnership,
+  withLiveRouting,
+  type OwnershipView,
+  type RawMetadata,
+} from './ownership_view';
+
+const routingQueryKey = (conversationId: string) =>
+  ['agenticInvestigations', 'routing', conversationId] as const;
 
 /**
  * Changes a person made that the server has not answered yet, per investigation. Shared by the
@@ -59,12 +67,33 @@ export const useOwnershipMetadata = (
   return useMemo(() => ({ ...base, ...patch }), [base, patch]);
 };
 
+/**
+ * The view the header shows. It is the stored one at once; while nobody owns the investigation
+ * (no accepted owner link routed it), what the records say now is read in the background and
+ * added, so an owner a scan found after the investigation ran is offered with its evidence.
+ */
 export const useOwnership = (
   conversationId: string,
   conversationMetadata?: RawMetadata
 ): { view: OwnershipView; metadata: RawMetadata } => {
   const metadata = useOwnershipMetadata(conversationId, conversationMetadata);
-  return useMemo(() => ({ view: readOwnership(metadata), metadata }), [metadata]);
+  const stored = useMemo(() => readOwnership(metadata), [metadata]);
+  const provider = getTeamProvider();
+  const isRouted = stored.responsible.some(({ reason }) => reason !== 'fallback');
+  const { data: live } = useQuery({
+    queryKey: routingQueryKey(conversationId),
+    queryFn: async () => (await provider!.getRouting!(conversationId)) ?? null,
+    enabled: Boolean(provider?.getRouting) && !isRouted,
+    staleTime: 15_000,
+  });
+  const removed = metadata.removed_teams;
+  return useMemo(
+    () => ({
+      view: withLiveRouting(stored, live, Array.isArray(removed) ? (removed as string[]) : []),
+      metadata,
+    }),
+    [stored, live, removed, metadata]
+  );
 };
 
 const SAVE_ERROR = i18n.translate('xpack.agenticInvestigations.routing.saveError', {
@@ -105,6 +134,7 @@ export const useOwnershipChange = (
           queryClient.invalidateQueries({
             queryKey: investigationQueryKeys.detail(conversationId),
           }),
+          queryClient.invalidateQueries({ queryKey: routingQueryKey(conversationId) }),
           refetchConversation?.(),
         ]);
       } catch (e) {

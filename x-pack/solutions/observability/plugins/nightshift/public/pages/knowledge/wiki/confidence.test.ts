@@ -53,7 +53,7 @@ describe('confidenceOf', () => {
     expect(confidenceOf(node({ kind: 'team', certainty: 'confirmed' })).level).toBe('high');
     expect(confidenceOf(node({ kind: 'service', source: 'PagerDuty' }))).toMatchObject({
       level: 'medium',
-      reason: 'Suggested from PagerDuty, not confirmed',
+      reason: 'Discovered from PagerDuty, not confirmed',
     });
     expect(confidenceOf(node({ kind: 'service', cluster: UNOWNED_CLUSTER }))).toMatchObject({
       level: 'low',

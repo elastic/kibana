@@ -214,7 +214,10 @@ describe('WikiTab: state on teams and services', () => {
       'aria-label',
       expect.stringContaining('Known: seen in data')
     );
-    expect(stateOf('team:sre')).toHaveAttribute('aria-label', expect.stringContaining('Suggested'));
+    expect(stateOf('team:sre')).toHaveAttribute(
+      'aria-label',
+      expect.stringContaining('Discovered')
+    );
     // A service with only a wiki page has no ownership record; runbooks and alerts have no state.
     expect(stateOf('service:orphan')).toBeNull();
     expect(stateOf('page:wiki_runbook_a')).toBeNull();
@@ -227,10 +230,10 @@ describe('WikiTab: state on teams and services', () => {
     expect(stateOf('service:orphan')).toBeNull();
   });
 
-  it('filters to a state from the URL, as a "State: Suggested" pill', () => {
+  it('filters to a state from the URL, as a "State: Discovered" pill', () => {
     renderTab('?group=none&state=suggested');
     expect(screen.getByTestId('nightshiftKnowledgePill-state-suggested')).toHaveTextContent(
-      'State: Suggested'
+      'State: Discovered'
     );
     expect(rowIds()).toEqual(['team:sre']);
   });

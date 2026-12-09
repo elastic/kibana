@@ -333,7 +333,7 @@ describe('state', () => {
     expect(vocabulary.get('state')?.map((entry) => entry.label)).toEqual([
       'Confirmed',
       'Known',
-      'Suggested',
+      'Discovered',
     ]);
     const suggestions = buildSuggestions({
       input: 'state:sug',

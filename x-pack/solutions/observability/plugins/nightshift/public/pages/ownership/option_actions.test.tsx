@@ -96,3 +96,37 @@ describe('option actions in a team dropdown', () => {
     expect(screen.queryByTestId('fView-payments')).not.toBeInTheDocument();
   });
 });
+
+describe('a dropdown still loading its options', () => {
+  const renderEmpty = (isLoading: boolean) => {
+    render(
+      <EuiProvider>
+        <I18nProvider>
+          <FilterDropdown
+            label="Service"
+            multiple
+            grouped
+            isLoading={isLoading}
+            emptyState={{ title: 'No services yet' }}
+            values={[]}
+            options={[]}
+            testSubject="s"
+          />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    fireEvent.click(screen.getByTestId('s'));
+  };
+
+  it('shows the loading state, never the empty state, until the first load completes', () => {
+    renderEmpty(true);
+    expect(screen.getByTestId('sLoading')).toBeInTheDocument();
+    expect(screen.queryByText('No services yet')).not.toBeInTheDocument();
+  });
+
+  it('shows the empty state once loaded with nothing to list', () => {
+    renderEmpty(false);
+    expect(screen.getByText('No services yet')).toBeInTheDocument();
+    expect(screen.queryByTestId('sLoading')).not.toBeInTheDocument();
+  });
+});

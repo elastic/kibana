@@ -68,7 +68,68 @@ describe('resolveRouting', () => {
 
     expect(decision.state).toBe('owner_not_confirmed');
     expect(decision.responsible).toEqual([]);
-    expect(decision.suggested).toEqual([{ team: 'billing', name: 'BILLING', source: 'PagerDuty' }]);
+    expect(decision.suggested).toEqual([
+      { team: 'billing', name: 'BILLING', source: 'PagerDuty', service: 'frontend' },
+    ]);
+  });
+
+  it('carries what the source saw as the evidence of a suggested owner', () => {
+    const linked = team('billing', [['frontend', 'suggested', 'GitHub']]);
+    linked.services[0].meta = {
+      owner: {
+        observation: {
+          value: 'BILLING',
+          source: 'GitHub',
+          evidence_source: 'github',
+          summary: 'CODEOWNERS lists @elastic/billing for frontend',
+          evidence: 'https://github.com/elastic/frontend/blob/main/CODEOWNERS',
+          seen_at: '2026-12-01T00:00:00.000Z',
+        },
+      },
+    };
+
+    const decision = resolveRouting({ subjectServices: ['frontend'], teams: [linked] });
+
+    expect(decision.suggested[0].evidence).toEqual({
+      source: 'GitHub',
+      evidence_source: 'github',
+      summary: 'CODEOWNERS lists @elastic/billing for frontend',
+      evidence: 'https://github.com/elastic/frontend/blob/main/CODEOWNERS',
+      seen_at: '2026-12-01T00:00:00.000Z',
+    });
+  });
+
+  it('suggests the owner of the first impacted service when the alert names no service', () => {
+    const decision = resolveRouting({
+      subjectServices: [],
+      impactServices: ['kibana', 'elasticsearch'],
+      teams: [
+        team('kibana', [['kibana', 'suggested', 'PagerDuty']]),
+        team('search', [['elasticsearch', 'accepted']]),
+      ],
+      suggestFor: 'kibana',
+    });
+
+    // Suggested, never routed; the owner of the other impacted service is affected.
+    expect(decision.state).toBe('owner_not_confirmed');
+    expect(decision.service).toBe('kibana');
+    expect(decision.responsible).toEqual([]);
+    expect(decision.suggested.map(({ team: slug }) => slug)).toEqual(['kibana']);
+    expect(decision.affected.map(({ team_id: id }) => id)).toEqual(['search']);
+    expect(decision.suggestedAffected.map(({ team: slug }) => slug)).toEqual(['search']);
+  });
+
+  it('keeps no_subject when the alert names no service and nobody is suggested', () => {
+    const decision = resolveRouting({
+      subjectServices: [],
+      impactServices: ['kibana'],
+      teams: [team('kibana', [['kibana', 'accepted']])],
+      suggestFor: 'kibana',
+    });
+
+    expect(decision.state).toBe('no_subject');
+    expect(decision.responsible).toEqual([]);
+    expect(decision.service).toBeUndefined();
   });
 
   it('lists several suggested owners for a person to pick one', () => {

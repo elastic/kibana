@@ -302,10 +302,10 @@ export function WikiTab() {
   const resolveSource = useSourceResolver();
 
   const { data, isLoading, isError } = useWikiPages();
-  const { data: ownership } = useTeams();
+  const { data: ownership, isLoading: teamsLoading } = useTeams();
   // The same read the Services list makes (shared cache): "seen in data" lives on these records.
-  const { data: serviceRecords } = useOwnershipServices();
-  const { services: serviceCounts } = useFetchInvestigationServices();
+  const { data: serviceRecords, isLoading: servicesLoading } = useOwnershipServices();
+  const { services: serviceCounts, isLoading: countsLoading } = useFetchInvestigationServices();
   const { memories } = useAllMemoryPages();
   const { data: treeData } = useDecisionTrees();
   const askMessage = useAskNightshiftMessage();
@@ -1125,6 +1125,7 @@ export function WikiTab() {
             defaultMessage: 'Team',
           })}
           emptyState={filterEmpty.team}
+          isLoading={teamsLoading}
           optionActions="team"
           options={dropdownOptions(
             'team',
@@ -1143,6 +1144,7 @@ export function WikiTab() {
             defaultMessage: 'Service',
           })}
           emptyState={filterEmpty.service}
+          isLoading={servicesLoading || countsLoading}
           optionActions="service"
           options={dropdownOptions('service', serviceOptions)}
           values={liveFilters.service ?? []}

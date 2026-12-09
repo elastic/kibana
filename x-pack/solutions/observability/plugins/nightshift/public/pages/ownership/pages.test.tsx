@@ -1260,7 +1260,7 @@ describe('ServicesList', () => {
       ).toHaveTextContent('0');
     });
 
-    it('the Team filter splits Active from Suggested teams', () => {
+    it('the Team filter splits Active from Discovered teams', () => {
       (useOwnershipServices as jest.Mock).mockReturnValue({
         data: {
           services: [
@@ -1280,8 +1280,8 @@ describe('ServicesList', () => {
       fireEvent.click(screen.getByTestId('nightshiftServicesFilter-team'));
       const text = screen.getByTestId('nightshiftServicesFilter-teamPanel').textContent ?? '';
       expect(text.indexOf('Confirmed')).toBeLessThan(text.indexOf('Calm'));
-      expect(text.indexOf('Calm')).toBeLessThan(text.indexOf('Suggested'));
-      expect(text.indexOf('Suggested')).toBeLessThan(text.indexOf('Opex Team'));
+      expect(text.indexOf('Calm')).toBeLessThan(text.indexOf('Discovered'));
+      expect(text.indexOf('Discovered')).toBeLessThan(text.indexOf('Opex Team'));
       const panel = screen.getByTestId('nightshiftServicesFilter-teamPanel');
       expect(
         within(panel).getByTestId('nightshiftServicesFilter-teamGroup-active')
@@ -2250,7 +2250,7 @@ describe('A clean header, and Evidence one click away', () => {
       )
     );
     expect(
-      await screen.findByText('Suggested · found by the PagerDuty import · not confirmed yet')
+      await screen.findByText('Discovered · found by the PagerDuty import · not confirmed yet')
     ).toBeInTheDocument();
   });
 });
@@ -2781,7 +2781,7 @@ describe('State marks instead of pills', () => {
     renderTeam('/teams?team=opex');
     const header = screen.getByTestId('nightshiftTeamFlyoutHeader');
     const state = within(header).getByTestId('nightshiftState-suggested');
-    expect(state).toHaveTextContent('Suggested');
+    expect(state).toHaveTextContent('Discovered');
     expect(state).toHaveClass('euiBadge');
     expect(state.querySelector('[data-euiicon-type="dashedCircle"]')).not.toBeNull();
   });
@@ -2808,7 +2808,7 @@ describe('State marks instead of pills', () => {
       stateMarkLabel({ state: 'confirmed', lastSet: { by: 'elastic', via: 'ui', at: daysAgo(0) } })
     ).toBe('Confirmed by elastic in the UI');
     expect(stateMarkLabel({ state: 'suggested', sources: ['PagerDuty'] })).toBe(
-      'Suggested, found in PagerDuty'
+      'Discovered, found in PagerDuty'
     );
   });
 });
