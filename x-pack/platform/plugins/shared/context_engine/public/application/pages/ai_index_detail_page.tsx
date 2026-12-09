@@ -172,11 +172,9 @@ export const AiIndexDetailPage = () => {
   // Latched per AI index: the mounted panel retries the query, which clears the error again and
   // would otherwise unmount the panel that shows it.
   const [spendFailedForId, setSpendFailedForId] = useState<string>();
-  useEffect(() => {
-    if (spendError !== undefined && aiIndex?.id !== undefined) {
-      setSpendFailedForId(aiIndex.id);
-    }
-  }, [spendError, aiIndex?.id]);
+  if (spendError !== undefined && aiIndex?.id !== undefined && spendFailedForId !== aiIndex.id) {
+    setSpendFailedForId(aiIndex.id);
+  }
   const hasSpendFailed = spendFailedForId !== undefined && spendFailedForId === aiIndex?.id;
 
   const agentConnection = useAgentConnection({
