@@ -450,6 +450,19 @@ describe('scoreAlertsRetrieved', () => {
       ).toBeUndefined();
     });
 
+    it('labels a partial short count MODEL_FAULT when the missing batches were refused', () => {
+      const result = scoreAlertsRetrieved(
+        expected,
+        artifacts({
+          ...base,
+          alertsAnalyzed: 1,
+          generationFault: { kind: 'refused', message: '1 of 2 batches: the model refused' },
+        })
+      );
+      expect(result).toMatchObject({ score: 0, label: MODEL_FAULT_LABEL });
+      expect(result.explanation).toContain('1 of 2 batches');
+    });
+
     it('still fails a short count on an empty generation, which did read its batches', () => {
       const result = scoreAlertsRetrieved(
         expected,

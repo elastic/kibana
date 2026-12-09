@@ -1076,6 +1076,37 @@ describe('readGenerationFault', () => {
     });
   });
 
+  describe('when only some batches failed', () => {
+    const partial = runCompleted({
+      run_outcome: 'degraded_partial',
+      alerts_analyzed: 56,
+      batches_total: 2,
+      batches_failed: 1,
+    });
+
+    it('is refused when every failed batch was refused by the model, naming the share', async () => {
+      const getChildren = jest.fn().mockResolvedValue([batchChild([undefined, REFUSAL])]);
+      await expect(read(partial, getChildren)).resolves.toEqual({
+        kind: 'refused',
+        message: `1 of 2 batches: ${REFUSAL}`,
+      });
+    });
+
+    it.each([
+      ['another failure', [undefined, 'connector timed out']],
+      ['an unreadable failure', [undefined, undefined]],
+      ['the generation-attempt limit', [undefined, 'Maximum generation attempts (3) reached.']],
+    ])('is undefined when the failed batch was %s', async (_case, errors) => {
+      const getChildren = jest.fn().mockResolvedValue([batchChild(errors)]);
+      await expect(read(partial, getChildren)).resolves.toBeUndefined();
+    });
+
+    it('is undefined when the children cannot be read', async () => {
+      const getChildren = jest.fn().mockRejectedValue(new Error('404'));
+      await expect(read(partial, getChildren)).resolves.toBeUndefined();
+    });
+  });
+
   it('is empty when every batch succeeded over the alerts and found no attack', async () => {
     const getChildren = jest.fn();
     await expect(

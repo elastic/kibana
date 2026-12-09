@@ -513,9 +513,10 @@ const readBatchErrors = async ({
 };
 
 /**
- * Why generation produced nothing, from the runner's own `ad_worker_run_completed` event: every
- * batch failed (`refused` only when each readable batch error is a model refusal), or every batch
- * succeeded over the alerts and the model found no attack (`empty`). Undefined otherwise.
+ * Why generation produced nothing or fell short, from the runner's own `ad_worker_run_completed`
+ * event: every batch failed (`refused` only when each readable batch error is a model refusal),
+ * some batches failed and every failed one was the model's (`refused` or `exhausted`), or every
+ * batch succeeded over the alerts and the model found no attack (`empty`). Undefined otherwise.
  */
 export const readGenerationFault = async ({
   client,
@@ -541,7 +542,11 @@ export const readGenerationFault = async ({
   ) {
     return { kind: 'empty' };
   }
-  if (event?.runOutcome !== 'failed_all_batches' || total === 0 || failed < total) {
+  const allBatchesFailed =
+    event?.runOutcome === 'failed_all_batches' && total > 0 && failed >= total;
+  const someBatchesFailed =
+    event?.runOutcome === 'degraded_partial' && failed > 0 && failed < total;
+  if (!allBatchesFailed && !someBatchesFailed) {
     return undefined;
   }
   const messages = (await readBatchErrors({ client, run, spaceId, log })) ?? [];
@@ -557,6 +562,11 @@ export const readGenerationFault = async ({
     return undefined;
   };
   const kind = modelKindOf(messages);
+  // A partial run analyzed the batches that succeeded, so only a model-caused shortfall is a
+  // fault; any other failed batch leaves the short count to gate as a retrieval miss.
+  if (someBatchesFailed) {
+    return kind ? { kind, message: `${failed} of ${total} batches: ${messages[0]}` } : undefined;
+  }
   // The first non-model error explains why the exemption did not apply; a run whose readable
   // errors are all model errors but whose failures are not all accounted for (some batch errors
   // were missing) says so instead of citing a model refusal as the gating cause.
