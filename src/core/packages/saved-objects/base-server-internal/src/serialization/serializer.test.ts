@@ -9,6 +9,7 @@
 
 import _ from 'lodash';
 import type { SavedObjectsRawDoc } from '@kbn/core-saved-objects-server';
+import type { StoredAcl } from '@kbn/ols';
 import { SavedObjectsSerializer } from './serializer';
 import { encodeVersion } from '../version';
 import { LEGACY_URL_ALIAS_TYPE } from '../legacy_alias';
@@ -18,19 +19,15 @@ const createMockedTypeRegistry = ({
   isNamespaceAgnostic,
   isSingleNamespace,
   isMultiNamespace,
-  accessControlEnabled = true, // default to true
 }: {
   isNamespaceAgnostic: boolean;
   isSingleNamespace: boolean;
   isMultiNamespace: boolean;
-  accessControlEnabled?: boolean;
 }): ISavedObjectTypeRegistryInternal => {
   const typeRegistry: Partial<ISavedObjectTypeRegistryInternal> = {
     isNamespaceAgnostic: jest.fn().mockReturnValue(isNamespaceAgnostic),
     isSingleNamespace: jest.fn().mockReturnValue(isSingleNamespace),
     isMultiNamespace: jest.fn().mockReturnValue(isMultiNamespace),
-    setAccessControlEnabled: jest.fn(),
-    isAccessControlEnabled: jest.fn().mockReturnValue(accessControlEnabled),
   };
   return typeRegistry as ISavedObjectTypeRegistryInternal;
 };
@@ -55,22 +52,6 @@ typeRegistry = typeRegistry = createMockedTypeRegistry({
   isMultiNamespace: true,
 });
 const multiNamespaceSerializer = new SavedObjectsSerializer(typeRegistry);
-
-typeRegistry = typeRegistry = createMockedTypeRegistry({
-  isNamespaceAgnostic: false,
-  isSingleNamespace: false,
-  isMultiNamespace: true,
-  accessControlEnabled: false,
-});
-const accessControlDisabledSerializer = new SavedObjectsSerializer(typeRegistry);
-
-typeRegistry = typeRegistry = createMockedTypeRegistry({
-  isNamespaceAgnostic: false,
-  isSingleNamespace: false,
-  isMultiNamespace: true,
-  accessControlEnabled: true,
-});
-const accessControlEnabledSerializer = new SavedObjectsSerializer(typeRegistry);
 
 const sampleTemplate = {
   _id: 'foo:bar',
@@ -703,49 +684,31 @@ describe('#rawToSavedObject', () => {
   });
 
   describe('accessControl property', () => {
-    describe('Access control feature enabled', () => {
-      test('it copies the accessControl property from _source.accessControl', () => {
-        const actual = accessControlEnabledSerializer.rawToSavedObject({
-          _id: 'foo:bar',
-          _source: {
-            type: 'foo',
-            accessControl: {
-              owner: 'my_user_id',
-              accessMode: 'write_restricted',
-            },
+    test('it copies the accessControl property from _source.accessControl', () => {
+      const actual = multiNamespaceSerializer.rawToSavedObject({
+        _id: 'foo:bar',
+        _source: {
+          type: 'foo',
+          accessControl: {
+            owner: 'my_user_id',
+            accessMode: 'write_restricted',
           },
-        });
-        expect(actual).toHaveProperty('accessControl', {
-          owner: 'my_user_id',
-          accessMode: 'write_restricted',
-        });
+        },
       });
-
-      test('it does not create the accessControl property if not present in _source.accessControl', () => {
-        const actual = accessControlEnabledSerializer.rawToSavedObject({
-          _id: 'foo:bar',
-          _source: {
-            type: 'foo',
-          },
-        });
-        expect(actual).not.toHaveProperty('accessControl');
+      expect(actual).toHaveProperty('accessControl', {
+        owner: 'my_user_id',
+        accessMode: 'write_restricted',
       });
     });
 
-    describe('Access control feature disabled', () => {
-      test('it strips the accessControl property if the feature is disabled', () => {
-        const actual = accessControlDisabledSerializer.rawToSavedObject({
-          _id: 'foo:bar',
-          _source: {
-            type: 'foo',
-            accessControl: {
-              owner: 'my_user_id',
-              accessMode: 'write_restricted',
-            },
-          },
-        });
-        expect(actual).not.toHaveProperty('accessControl');
+    test('it does not create the accessControl property if not present in _source.accessControl', () => {
+      const actual = multiNamespaceSerializer.rawToSavedObject({
+        _id: 'foo:bar',
+        _source: {
+          type: 'foo',
+        },
       });
+      expect(actual).not.toHaveProperty('accessControl');
     });
   });
 });
@@ -1501,5 +1464,112 @@ describe('#generateRawLegacyUrlAliasId', () => {
       const id = namespaceAgnosticSerializer.generateRawLegacyUrlAliasId('foo', 'bar', 'baz');
       expect(id).toEqual(expected);
     });
+  });
+});
+
+describe('the stored ACL', () => {
+  const ADDED_AT = '2026-01-01T00:00:00.000Z';
+  const STORED_ACL: StoredAcl = {
+    version: [1],
+    owner: { type: ['user'], id: ['u_owner'] },
+    general: { access: ['view', 'none'] },
+    entries: [{ type: ['user'], id: ['u_alice'], access: ['edit'], added_at: [ADDED_AT] }],
+  };
+  const rawDoc = (source: Record<string, unknown>): SavedObjectsRawDoc => ({
+    _id: 'foo:bar',
+    _source: { type: 'foo', foo: {}, ...source } as SavedObjectsRawDoc['_source'],
+  });
+  const withAcl = { includeAcl: true };
+
+  it('leaves the ACL out unless the caller sets includeAcl', () => {
+    const doc = rawDoc({ acl: { version: 1, owner: { type: 'user', id: 'u_owner' } } });
+    expect(namespaceAgnosticSerializer.rawToSavedObject(doc)).not.toHaveProperty('acl');
+    expect(namespaceAgnosticSerializer.rawToSavedObject(doc, withAcl).acl).toBeDefined();
+  });
+
+  it('reads the ACL from the `acl` object, dotted root keys, and arrays', () => {
+    const actual = namespaceAgnosticSerializer.rawToSavedObject(
+      rawDoc({
+        acl: {
+          version: 1,
+          owner: { type: 'user' },
+          general: { access: ['view', 'none'] },
+          entries: [{ type: 'user', id: 'u_alice', access: 'edit', added_at: ADDED_AT }],
+        },
+        'acl.owner.id': 'u_owner',
+      }),
+      withAcl
+    );
+    expect(actual.acl).toEqual(STORED_ACL);
+  });
+
+  it('reads the ACL for every namespace type', () => {
+    const source = { acl: { version: 1, owner: { type: 'user', id: 'u_owner' } } };
+    expect(multiNamespaceSerializer.rawToSavedObject(rawDoc(source), withAcl).acl).toBeDefined();
+    expect(singleNamespaceSerializer.rawToSavedObject(rawDoc(source), withAcl).acl).toBeDefined();
+  });
+
+  it.each([
+    ['no ACL', {}],
+    ['an empty ACL object', { acl: {} }],
+    ['a null ACL', { acl: null }],
+  ])('reads no ACL from a document with %s', (description, source) => {
+    expect(
+      namespaceAgnosticSerializer.rawToSavedObject(rawDoc(source), withAcl)
+    ).not.toHaveProperty('acl');
+  });
+
+  it('writes an ACL in the `Acl` shape with the same values as the stored shape', () => {
+    const write = (acl: unknown) =>
+      namespaceAgnosticSerializer.savedObjectToRaw({
+        type: 'foo',
+        id: 'bar',
+        attributes: {},
+        references: [],
+        acl: acl as StoredAcl,
+      })._source;
+
+    expect(
+      write({
+        version: 1,
+        owner: { type: 'user', id: 'u_owner' },
+        general: { access: 'none' },
+        entries: [{ type: 'user', id: 'u_alice', access: 'edit', added_at: ADDED_AT }],
+      }).acl
+    ).toEqual({
+      version: 1,
+      owner: { type: 'user', id: 'u_owner' },
+      general: { access: 'none' },
+      entries: [{ type: 'user', id: 'u_alice', access: 'edit', added_at: ADDED_AT }],
+    });
+    expect(write({ version: 1 }).acl).toEqual({ version: 1 });
+    expect(write({})).not.toHaveProperty('acl');
+  });
+
+  it('writes the ACL as one `acl` object that indexes to the same values', () => {
+    const actual = namespaceAgnosticSerializer.savedObjectToRaw({
+      type: 'foo',
+      id: 'bar',
+      attributes: {},
+      references: [],
+      acl: STORED_ACL,
+    });
+    expect(actual._source.acl).toEqual({
+      version: 1,
+      owner: { type: 'user', id: 'u_owner' },
+      general: { access: ['view', 'none'] },
+      entries: [{ type: 'user', id: 'u_alice', access: 'edit', added_at: ADDED_AT }],
+    });
+    expect(Object.keys(actual._source).filter((key) => key.startsWith('acl.'))).toEqual([]);
+  });
+
+  it('keeps the ACL through a round trip', () => {
+    const saved = namespaceAgnosticSerializer.rawToSavedObject(
+      rawDoc({ acl: { version: 1, owner: { type: 'user' } }, 'acl.owner.id': 'u_owner' }),
+      withAcl
+    );
+    const raw = namespaceAgnosticSerializer.savedObjectToRaw(saved);
+    expect(namespaceAgnosticSerializer.rawToSavedObject(raw, withAcl).acl).toEqual(saved.acl);
+    expect(raw._source).not.toHaveProperty(['acl.owner.id']);
   });
 });

@@ -115,7 +115,7 @@ export interface FlyoutUrlWriter {
  * Parameterized by `(urlParamKey, historyKey)` so the page-flyout context and the
  * Timeline-flyout context are two independent instantiations of the same mechanism.
  *
- * Creates `createKbnUrlStateStorage` (following the legacy expandable-flyout pattern) and
+ * Creates `createKbnUrlStateStorage` and
  * exposes it for use by the restore hook (T-003). Writes use `history.replace` (never `push`)
  * to avoid creating extra Back/Forward stops.
  *
@@ -130,9 +130,8 @@ export const useFlyoutV2UrlWriter = (urlParamKey: string, historyKey: symbol): F
   const hasUsableHistory = !!history?.location && typeof history.replace === 'function';
   const isDocViewerChain = historyKey === DOC_VIEWER_FLYOUT_HISTORY_KEY;
 
-  // createKbnUrlStateStorage is the Kibana-standard URL state layer used by the legacy
-  // expandable-flyout package. We create it here (a) for consistency with that pattern,
-  // (b) so the restore hook (T-003) can share the same storage instance when reading back
+  // createKbnUrlStateStorage is the Kibana-standard URL state layer. We create it here
+  // so the restore hook (T-003) can share the same storage instance when reading back
   // on mount via `change$` / `get`. Write-side uses direct history.replace (synchronous)
   // so tests can assert the URL immediately without waiting on microtask batching.
   const urlStorage = useMemo(() => {

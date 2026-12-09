@@ -15,6 +15,7 @@ import {
   EuiSkeletonTitle,
   EuiText,
   EuiTitle,
+  useEuiFontSize,
   useEuiTheme,
 } from '@elastic/eui';
 
@@ -51,6 +52,9 @@ export function KpiPanel({
   'data-test-subj': string;
 }) {
   const { euiTheme } = useEuiTheme();
+  // One line of the label: the Discover button (24px) and the hint (16px) center on it, so they
+  // line up with each other and with the label's first line, however many lines it takes.
+  const iconCellCss = { blockSize: useEuiFontSize('s').lineHeight, justifyContent: 'center' };
 
   return (
     <EuiFlexItem css={{ minInlineSize: euiTheme.base * 9 }}>
@@ -70,9 +74,13 @@ export function KpiPanel({
                 {label}
               </EuiText>
             </EuiFlexItem>
-            {discoverAction && <EuiFlexItem grow={false}>{discoverAction}</EuiFlexItem>}
+            {discoverAction && (
+              <EuiFlexItem grow={false} css={iconCellCss}>
+                {discoverAction}
+              </EuiFlexItem>
+            )}
             {hint && (
-              <EuiFlexItem grow={false}>
+              <EuiFlexItem grow={false} css={iconCellCss}>
                 <EuiIconTip
                   content={hint}
                   type="info"

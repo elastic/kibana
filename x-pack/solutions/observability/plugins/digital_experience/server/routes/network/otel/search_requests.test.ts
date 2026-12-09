@@ -70,8 +70,28 @@ describe('httpRequestsSearch', () => {
       size: 10,
       collect_mode: 'breadth_first',
     });
-    expect(Object.keys(requests.aggs)).toEqual(['withOutcome', 'failed', 'duration']);
+    expect(Object.keys(requests.aggs)).toEqual(['withOutcome', 'failed', 'duration', 'slowest']);
     expect(requests.aggs.duration.percentiles).toMatchObject({ field: 'duration', percents: [95] });
+  });
+
+  it('takes the slowest request of each group, and the slowest failed one, that has a trace', () => {
+    const { requests } = httpRequestsSearch(PARAMS).aggs.inEnvironment.aggs;
+    const slowestWithTrace = {
+      filter: { exists: { field: 'trace_id' } },
+      aggs: {
+        request: {
+          top_hits: {
+            size: 1,
+            _source: false,
+            fields: ['trace_id', '@timestamp', 'duration'],
+            sort: [{ duration: { order: 'desc' } }],
+          },
+        },
+      },
+    };
+
+    expect(requests.aggs.slowest).toEqual(slowestWithTrace);
+    expect(requests.aggs.failed.aggs).toEqual({ slowest: slowestWithTrace });
   });
 
   it('lists every environment for the picker and filters the requests to the selected one', () => {

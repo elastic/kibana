@@ -1,5 +1,5 @@
 {
-  "sha1": "3d916add1e10904d5ef5669396873fd98417c689",
+  "sha1": "6dc710c43ecb9332fc41538865cfce8b2dd3b507",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -41,6 +41,54 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/agent_policy_tamper_protection_essentials.spec.ts",
         "line": 15,
         "column": 15
+      }
+    },
+    {
+      "id": "b443cc660f320b8-22faa57973c5d12",
+      "title": "Policy details - OS settings persists Windows Detect across save and reload without changing other OSs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
+        "line": 20,
+        "column": 25
+      }
+    },
+    {
+      "id": "b443cc660f320b8-0073848a09084b1",
+      "title": "Policy details - OS settings persists a Windows custom YARA signatures change across save and reload without changing other OSs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
+        "line": 50,
+        "column": 15
+      }
+    },
+    {
+      "id": "e37bb1f0da89caf-982241f4054dffc",
+      "title": "Policy details - policy settings unsaved changes guard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_settings_unsaved_changes.spec.ts",
+        "line": 16,
+        "column": 25
       }
     },
     {

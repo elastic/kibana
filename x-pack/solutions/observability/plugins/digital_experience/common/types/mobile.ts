@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { HangDurationBin } from '../mobile/freezes';
 import type { FacetBucket, SessionTimelineEvent } from '../sessions';
 import type { ComparedValue, HistogramBuckets, MobilePlatform } from './applications';
 
@@ -14,8 +15,21 @@ export interface MobileReleaseRow {
   isOther: boolean;
   sessions: number;
   users: number;
+  /** Share of sessions with a crash, 0 to 1; `null` below the session floor. */
+  crashRate: number | null;
   /** Exceptions per session; `null` below the session floor. */
   errorRate: number | null;
+  /**
+   * Whether the release has sessions on a platform whose SDK reported a freeze of its kind (an ANR
+   * on Android, a hang on iOS) in the range or `FREEZE_REPORTS_LOOKBACK_MS` before its end; `null`
+   * when that couldn't be read, so the rest of the release's health still shows.
+   */
+  freezesReported: boolean | null;
+  /**
+   * Share of the sessions on those platforms with an ANR or a hang, 0 to 1; `null` below the
+   * session floor, or without `freezesReported`, as the SDKs may not detect freezes.
+   */
+  freezeRate: number | null;
   /** Average cold start in milliseconds; `null` without cold starts. */
   coldStart: number | null;
   coldStarts: number;
@@ -25,6 +39,8 @@ export interface MobileReleasePoint {
   /** Start of the bucket, in epoch milliseconds. */
   timestamp: number;
   sessions: number;
+  /** Share of sessions with a crash in the bucket, 0 to 1; `null` below `MIN_BUCKET_SESSIONS`. */
+  crashRate: number | null;
   /** Exceptions per session in the bucket; `null` below `MIN_BUCKET_SESSIONS`. */
   errorRate: number | null;
 }
@@ -78,6 +94,104 @@ export interface MobileAppStartsResponse {
   points: MobileAppStartPoint[];
 }
 
+export interface MobileCrashRatePoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  sessions: number;
+  crashedSessions: number;
+  /** Share of sessions with a crash in the bucket, 0 to 1; `null` without sessions. */
+  crashRate: number | null;
+}
+
+/** The crash rate of a mobile application over the time range, for the Stability section. */
+export interface MobileCrashRateResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, with a `null` crash rate where the bucket has no sessions. */
+  points: MobileCrashRatePoint[];
+}
+
+/** The freezes of one bucket, by kind: ANRs come from EDOT Android, hangs from EDOT iOS. */
+export interface MobileFreezesPoint {
+  /** Start of the bucket, in epoch milliseconds. */
+  timestamp: number;
+  anr: number;
+  hang: number;
+}
+
+/** The ANRs and hangs of a mobile application over the time range. */
+export interface MobileFreezesResponse {
+  histogram: HistogramBuckets;
+  /** One per bucket, empty buckets included; none without freezes. */
+  points: MobileFreezesPoint[];
+  /** The freezes of the whole range, the sum of the points. */
+  totals: { anr: number; hang: number };
+}
+
+/** A day's Android users and those with a user-perceived ANR. */
+export interface MobileAnrRatePoint {
+  /** Start of the day, in epoch milliseconds. */
+  timestamp: number;
+  users: number;
+  anrUsers: number;
+  /** `anrUsers` over `users`, null without users. */
+  rate: number | null;
+}
+
+/**
+ * The ANR rate of an Android device model: per day and averaged when the ANR rate is daily, over
+ * the range otherwise.
+ */
+export interface MobileDeviceAnrRate {
+  model: string;
+  /** The average daily users when daily, rounded. */
+  users: number;
+  /** The average daily users with a user-perceived ANR when daily, rounded. */
+  anrUsers: number;
+  /** When daily, the average of the days with `MIN_DAY_USERS`; else null below `MIN_RANGE_USERS`. */
+  rate: number | null;
+}
+
+/** The freeze rates of a mobile application over the time range, each platform on its own. */
+export interface MobileFreezeRatesResponse {
+  /** The Android user-perceived ANR rate, as Google Play computes it. */
+  anr: {
+    /** Whether the application has Android users in the range. */
+    hasUsers: boolean;
+    /**
+     * Whether the application reported an ANR in the range or `FREEZE_REPORTS_LOOKBACK_MS` before
+     * its end; without one, the rate and the points are left out, as its SDK may not detect ANRs.
+     */
+    isReported: boolean;
+    /** Per day, as Google Play's rate, for ranges of at least `MIN_DAILY_ANR_RANGE_MS`. */
+    isDaily: boolean;
+    histogram: HistogramBuckets;
+    /** One per day with `MIN_DAY_USERS`; none for a range under `MIN_DAILY_ANR_RANGE_MS`. */
+    points: MobileAnrRatePoint[];
+    /**
+     * The average of the points of the days whole in the range, or the range's when not daily; null
+     * without users or a report.
+     */
+    rate: number | null;
+  };
+  /** The iOS users and sessions, and the shares of them with a hang. */
+  hang: {
+    /** As `anr.isReported`, of a hang; without one, the rates are null. */
+    isReported: boolean;
+    users: number;
+    sessions: number;
+    /** Share of the iOS users with a hang, null without users or a report. */
+    userRate: number | null;
+    /** Share of the iOS sessions with a hang, null without sessions or a report. */
+    sessionRate: number | null;
+  };
+  /** The Android device models with the most users, the most first; none without a report. */
+  devices: MobileDeviceAnrRate[];
+  /** The hangs that report their duration, per `HANG_DURATION_BINS` bin, every bin included. */
+  hangDurations: Array<{ bin: HangDurationBin; hangs: number }>;
+  /** The hang thresholds the SDKs reported, in milliseconds, lowest first. */
+  hangThresholds: number[];
+}
+
 /** The KPI row of a mobile application's page, each value against the previous period. */
 export interface MobileKpisResponse {
   /** Whether the application has mobile data in the time range and filters. */
@@ -86,6 +200,12 @@ export interface MobileKpisResponse {
   isPartial: boolean;
   sessions: ComparedValue;
   users: ComparedValue;
+  /** Share of sessions with a crash, 0 to 1; `null` without sessions. */
+  crashRate: ComparedValue;
+  /** Share of sessions without a crash, 0 to 1; `null` without sessions. */
+  crashFreeSessions: ComparedValue;
+  /** Share of installations without a crash, 0 to 1; `null` without installations. */
+  crashFreeUsers: ComparedValue;
   /** Exceptions per session. */
   errorRate: ComparedValue;
   coldStart: ComparedAppStart;
@@ -116,6 +236,8 @@ export interface MobileCrashGroup {
   type: string | null;
   /** The latest crash's. */
   message: string | null;
+  /** A freeze group's first frame, which its message, only a duration, can't tell; `null` for crashes. */
+  topFrame: string | null;
   /** Installations that crashed, so a device stuck in a crash loop counts once. */
   users: number;
   events: number;
@@ -166,6 +288,12 @@ export interface MobileCrash {
   osVersion: string | null;
   deviceModel: string | null;
   sessionId: string | null;
+  /** Of a freeze, in milliseconds: how long the main thread was blocked. */
+  durationMs: number | null;
+  /** Of a freeze, in milliseconds: how long a block takes for the SDK to report it. */
+  thresholdMs: number | null;
+  /** Of a freeze: whether the app was killed during it. */
+  fatal: boolean | null;
 }
 
 export interface MobileCrashGroupDetailResponse {

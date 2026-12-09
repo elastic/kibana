@@ -38,6 +38,8 @@
  *   with a signed-in user (see `digital_experience_browser`)
  * - frustration (boolean, default: true): report rage, dead and error clicks in EDOT Browser
  *   sessions (see `digital_experience_browser`)
+ * - idleRequests (boolean, default: true): background requests of the tabs of expired EDOT Browser
+ *   sessions, which carry no session ID (see `digital_experience_browser`)
  * - scale (number, default: 1): multiplies the number of sessions/page loads per minute
  * - seed (string or number, default: the run's `from` in milliseconds): makes the data
  *   reproducible
