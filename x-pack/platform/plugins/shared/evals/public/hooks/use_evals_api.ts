@@ -476,11 +476,15 @@ export const useDeleteRemote = () => {
   });
 };
 
-export const useEvaluationExperiments = (filters: ExperimentsListFilters = {}) => {
+export const useEvaluationExperiments = (
+  filters: ExperimentsListFilters = {},
+  { enabled = true }: { enabled?: boolean } = {}
+) => {
   const { services } = useKibana();
 
   return useQuery({
     queryKey: queryKeys.experiments.list(filters),
+    enabled,
     queryFn: async (): Promise<GetEvaluationExperimentsResponse> => {
       const query: Record<string, string | number> = {};
       if (filters.suiteId) query.suite_id = filters.suiteId;

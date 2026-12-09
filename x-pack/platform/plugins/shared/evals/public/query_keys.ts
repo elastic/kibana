@@ -31,6 +31,18 @@ export const queryKeys = {
     all: ['evals', 'remotes'] as const,
     list: () => ['evals', 'remotes', 'list'] as const,
   },
+  ciRuns: {
+    all: ['evals', 'ciRuns'] as const,
+    token: () => ['evals', 'ciRuns', 'token'] as const,
+    models: () => ['evals', 'ciRuns', 'models'] as const,
+    suites: (ref: string) => ['evals', 'ciRuns', 'suites', ref] as const,
+    lists: () => ['evals', 'ciRuns', 'list'] as const,
+    list: (filters: { scope: string; state?: string; suiteId?: string; page: number }) =>
+      ['evals', 'ciRuns', 'list', filters] as const,
+    detail: (buildNumber: number) => ['evals', 'ciRuns', 'detail', buildNumber] as const,
+    baseline: (suiteId: string, modelId: string) =>
+      ['evals', 'ciRuns', 'baseline', suiteId, modelId] as const,
+  },
   experiments: {
     all: ['evals', 'experiments'] as const,
     list: (filters?: {

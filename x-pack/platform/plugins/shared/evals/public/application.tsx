@@ -22,6 +22,8 @@ import type { AppMountParameters, ChromeBreadcrumb } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
 import { useHistory, useLocation } from 'react-router-dom';
 import { APP_TITLE } from './translations';
+import { ON_DEMAND_RUNS_PATH } from './hooks/use_app_link';
+import { useOnDemandRunsEnabled } from './hooks/use_on_demand_runs_enabled';
 import { ExperimentsListPage } from './pages/experiments_list';
 import { DatasetsListPage } from './pages/datasets_list';
 import { OnlineEvalsListPage } from './pages/online_evals_list';
@@ -60,6 +62,16 @@ const CompareExperimentsPage = React.lazy(async () => {
 const RunOverviewPage = React.lazy(async () => {
   const mod = await import('./pages/run_overview');
   return { default: mod.RunOverviewPage };
+});
+
+const OnDemandRunsPage = React.lazy(async () => {
+  const mod = await import('./pages/on_demand_runs');
+  return { default: mod.OnDemandRunsPage };
+});
+
+const OnDemandRunDetailPage = React.lazy(async () => {
+  const mod = await import('./pages/on_demand_run_detail');
+  return { default: mod.OnDemandRunDetailPage };
 });
 
 const EvaluatorsPage = React.lazy(async () => {
@@ -104,6 +116,16 @@ const remotesTabLabel = i18n.translate('xpack.evals.navigation.remotes', {
 const tracingTabLabel = i18n.translate('xpack.evals.navigation.tracing', {
   defaultMessage: 'Tracing',
 });
+
+const onDemandRunsTabLabel = i18n.translate('xpack.evals.navigation.onDemandRuns', {
+  defaultMessage: 'On-demand runs',
+});
+
+const getOnDemandRunBreadcrumb = (buildNumber: string) =>
+  i18n.translate('xpack.evals.breadcrumbs.onDemandRun', {
+    defaultMessage: 'Build #{buildNumber}',
+    values: { buildNumber },
+  });
 
 const onlineTabLabel = i18n.translate('xpack.evals.navigation.online', {
   defaultMessage: 'Online Evaluations',
@@ -212,6 +234,18 @@ const getBreadcrumbs = ({
     return [{ text: leaderboardTabLabel }];
   }
 
+  if (pathname === ON_DEMAND_RUNS_PATH) {
+    return [{ text: onDemandRunsTabLabel }];
+  }
+
+  if (pathname.startsWith(`${ON_DEMAND_RUNS_PATH}/`)) {
+    const buildNumber = pathname.slice(ON_DEMAND_RUNS_PATH.length + 1);
+    return [
+      { text: onDemandRunsTabLabel, href: getHref(ON_DEMAND_RUNS_PATH) },
+      { text: getOnDemandRunBreadcrumb(buildNumber) },
+    ];
+  }
+
   if (pathname === REMOTES_PATH) {
     return [{ text: remotesTabLabel }];
   }
@@ -249,13 +283,16 @@ const EvalsNavigation: React.FC = () => {
   const isRemotesSelected = pathname.startsWith(REMOTES_PATH);
   const isOnlineSelected = pathname.startsWith(ONLINE_PATH);
   const isLeaderboardSelected = pathname.startsWith(LEADERBOARD_PATH);
+  const isOnDemandRunsEnabled = useOnDemandRunsEnabled();
+  const isOnDemandRunsSelected = isOnDemandRunsEnabled && pathname.startsWith(ON_DEMAND_RUNS_PATH);
   const isExperimentsSelected =
     !isLeaderboardSelected &&
     !isTracingSelected &&
     !isDatasetsSelected &&
     !isEvaluatorsSelected &&
     !isRemotesSelected &&
-    !isOnlineSelected;
+    !isOnlineSelected &&
+    !isOnDemandRunsSelected;
 
   return (
     <div style={{ flex: '0 0 auto' }}>
@@ -263,6 +300,15 @@ const EvalsNavigation: React.FC = () => {
         <EuiTab isSelected={isExperimentsSelected} onClick={() => history.push(ROOT_PATH)}>
           {experimentsTabLabel}
         </EuiTab>
+        {isOnDemandRunsEnabled && (
+          <EuiTab
+            isSelected={isOnDemandRunsSelected}
+            onClick={() => history.push(ON_DEMAND_RUNS_PATH)}
+            data-test-subj="evalsOnDemandRunsTab"
+          >
+            {onDemandRunsTabLabel}
+          </EuiTab>
+        )}
         <EuiTab isSelected={isDatasetsSelected} onClick={() => history.push(DATASETS_PATH)}>
           {datasetsTabLabel}
         </EuiTab>
@@ -327,6 +373,7 @@ export const EvalsApp: React.FC<{
   getHref: (path: string) => string;
   breadcrumbPrefix?: ChromeBreadcrumb[];
 }> = ({ history, setBreadcrumbs, getHref, breadcrumbPrefix }) => {
+  const isOnDemandRunsEnabled = useOnDemandRunsEnabled();
   return (
     <Router history={history}>
       <div>
@@ -347,6 +394,16 @@ export const EvalsApp: React.FC<{
               <Route exact path={LEADERBOARD_PATH} component={LeaderboardPage} />
               <Route exact path={DATASETS_PATH} component={DatasetsListPage} />
               <Route exact path={EVALUATORS_PATH} component={EvaluatorsPage} />
+              {isOnDemandRunsEnabled && (
+                <Route exact path={ON_DEMAND_RUNS_PATH} component={OnDemandRunsPage} />
+              )}
+              {isOnDemandRunsEnabled && (
+                <Route
+                  exact
+                  path={`${ON_DEMAND_RUNS_PATH}/:buildNumber`}
+                  component={OnDemandRunDetailPage}
+                />
+              )}
               <Route path="/datasets/:datasetId" component={DatasetDetailPage} />
               <Route exact path={REMOTES_PATH} component={RemotesListPage} />
               <Route path="/experiments/:experimentId" component={ExperimentDetailPage} />
