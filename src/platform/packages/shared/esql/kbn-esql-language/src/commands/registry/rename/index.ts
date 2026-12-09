@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { ICommandMethods } from '../registry';
 import { autocomplete } from './autocomplete';
 import { columnsAfter } from './columns_after';
-import { validate } from './validate';
+import { validateCommandArguments } from '../../definitions/utils/validation';
 import { summary } from './summary';
 import type { ICommandContext } from '../types';
 import { Commands } from '../../definitions/keywords';
@@ -18,7 +18,7 @@ import { Commands } from '../../definitions/keywords';
 const renameCommandMethods: ICommandMethods<ICommandContext> = {
   autocomplete,
   columnsAfter,
-  validate,
+  validate: validateCommandArguments,
   summary,
 };
 
@@ -27,7 +27,7 @@ export const renameCommand = {
   methods: renameCommandMethods,
   metadata: {
     docPreserving: true,
-    description: i18n.translate('kbn-esql-language.esql.definitions.renameDoc', {
+    description: i18n.translate('esqlLanguage.esql.definitions.renameDoc', {
       defaultMessage: 'Renames an old column to a new one',
     }),
     declaration: 'RENAME old_name1 AS new_name1[, ..., old_nameN AS new_nameN]',

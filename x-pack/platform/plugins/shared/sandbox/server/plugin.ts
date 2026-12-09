@@ -94,9 +94,12 @@ export interface SandboxPluginStart {
   getSessionForSpace(spaceId: string, sessionId: string): SandboxSession;
 }
 
-export class SandboxPlugin
-  implements Plugin<SandboxPluginSetup, SandboxPluginStart, {}, SandboxPluginStartDeps>
-{
+export class SandboxPlugin implements Plugin<
+  SandboxPluginSetup,
+  SandboxPluginStart,
+  {},
+  SandboxPluginStartDeps
+> {
   private readonly logger: Logger;
   private apiClient?: SandboxApiClient;
   private readonly sessions = new Map<string, SandboxSession>();
@@ -147,7 +150,13 @@ export class SandboxPlugin
 
     const { host, port, api_key: apiKey } = pluginConfig;
 
-    this.apiClient = new SandboxApiClient({ host, port, apiKey, ...tlsCredentials });
+    this.apiClient = new SandboxApiClient({
+      host,
+      port,
+      apiKey,
+      logger: this.logger.get('client'),
+      ...tlsCredentials,
+    });
 
     const apiClient = this.apiClient;
     const sessions = this.sessions;

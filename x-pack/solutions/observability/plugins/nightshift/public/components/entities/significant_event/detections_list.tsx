@@ -28,16 +28,16 @@ import type {
   EventLifecycleResponse,
   SignificantEvent,
 } from '@kbn/significant-events-schema';
-import { useFetchEventLifecycle } from '../../../hooks/use_fetch_event_lifecycle';
+import { useFetchEventLifecycle } from '../../../data/significant_events/use_fetch_event_lifecycle';
 import { getImpactedServices } from '../../../common/impacted_services';
-import { useFormatTimestamp } from '../../../common/format_timestamp';
+import { useFormatTimestamp } from '../../../hooks/use_format_timestamp';
 import {
   filterOccurrencesForDetection,
   getChangePointLabel,
   type OccurrencePoint,
-} from '../detection/change_point';
+} from '../../../common/change_point';
 import { ChangePointSparkline } from '../detection/change_point_visualization';
-
+import { SkippedDetectionBadge } from '../detection/skipped_detection';
 import { nightshiftBackgroundTransition } from '../../../common/transition';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 
@@ -46,8 +46,8 @@ const SPARKLINE_SKELETON_HEIGHT = 32;
 /** Placeholder rows on first load before any lifecycle data exists. */
 const INITIAL_DETECTION_SKELETON_COUNT = 2;
 const MAX_VISIBLE_ENTITY_PILLS = 2;
-/** Detection cards shown before the list collapses behind a `+{n} more` toggle. */
-export const MAX_VISIBLE_DETECTIONS = 3;
+/** Detection cards shown before the list collapses behind a show-more toggle. */
+export const MAX_VISIBLE_DETECTIONS = 5;
 
 export interface DetectionsListProps {
   event: SignificantEvent;
@@ -126,12 +126,15 @@ function DetectionCard({
       onClick={onClick ? handleClick : undefined}
       onKeyDown={onClick ? handleKeyDown : undefined}
       css={css`
-        background: ${isSelected
-          ? euiTheme.colors.backgroundBaseInteractiveSelect
-          : euiTheme.colors.backgroundBasePlain};
+        background: ${
+          isSelected
+            ? euiTheme.colors.backgroundBaseInteractiveSelect
+            : euiTheme.colors.backgroundBasePlain
+        };
         padding: ${euiTheme.size.m};
-        ${onClick
-          ? `
+        ${
+          onClick
+            ? `
         cursor: pointer;
         transition: ${nightshiftBackgroundTransition(euiTheme)};
 
@@ -148,7 +151,8 @@ function DetectionCard({
           outline-offset: ${euiTheme.border.width.thin};
         }
         `
-          : ''}
+            : ''
+        }
       `}
     >
       <EuiFlexGroup
@@ -205,6 +209,11 @@ function DetectionCard({
                 {detection.change_point_type && (
                   <EuiFlexItem grow={false}>
                     <EuiBadge color="default">{changePointLabel}</EuiBadge>
+                  </EuiFlexItem>
+                )}
+                {detection.skip && (
+                  <EuiFlexItem grow={false}>
+                    <SkippedDetectionBadge skip={detection.skip} />
                   </EuiFlexItem>
                 )}
                 {visibleEntityLabels.map((label) => (
@@ -352,7 +361,7 @@ function DetectionsOverflowToggle({
             defaultMessage: 'Show less',
           })
         : i18n.translate('xpack.nightshift.flyout.detectionsShowMore', {
-            defaultMessage: '+{count} more',
+            defaultMessage: 'Show {count} more',
             values: { count: hiddenCount },
           })}
     </EuiButtonEmpty>
@@ -407,12 +416,11 @@ export function DetectionsList({
   const { data, isLoading, isError, refetch } = lifecycleQuery;
   const [isExpanded, setIsExpanded] = useState(false);
 
-  // Most recent detection first — it is the most actionable one during an incident.
   const detections = useMemo(
     () =>
       [...(data?.detections ?? [])].sort(
         (first, second) =>
-          parseTimestamp(second['@timestamp']) - parseTimestamp(first['@timestamp'])
+          parseTimestamp(first['@timestamp']) - parseTimestamp(second['@timestamp'])
       ),
     [data]
   );
@@ -496,7 +504,7 @@ export function DetectionsList({
               key={detection.detection_id}
               detection={detection}
               occurrences={filterOccurrencesForDetection(
-                detection.rule_uuid ? occurrencesByRuleUuid?.get(detection.rule_uuid) ?? [] : [],
+                detection.rule_uuid ? (occurrencesByRuleUuid?.get(detection.rule_uuid) ?? []) : [],
                 detection['@timestamp']
               )}
               impactedServiceLabels={impactedServiceLabels}

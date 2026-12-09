@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/security-plugin'
   - '@kbn/licensing-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/spaces-plugin'
   - '@kbn/i18n'
   - '@kbn/core-saved-objects-server'
@@ -64,18 +63,18 @@ dependsOn:
   - '@kbn/alerting-v2-utils'
   - '@kbn/kql'
   - '@kbn/data-views-plugin'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - server/**/*
     - public/**/*
     - common/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

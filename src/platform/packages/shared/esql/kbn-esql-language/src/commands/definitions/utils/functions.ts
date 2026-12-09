@@ -70,7 +70,7 @@ export const buildFieldsDefinitions = (
       label,
       text: getSafeInsertText(label),
       kind: 'Variable',
-      detail: i18n.translate('kbn-esql-language.esql.autocomplete.fieldDefinition', {
+      detail: i18n.translate('esqlLanguage.esql.autocomplete.fieldDefinition', {
         defaultMessage: `Field specified by the input table`,
       }),
       category: SuggestionCategory.FIELD,
@@ -82,20 +82,6 @@ export const buildFieldsDefinitions = (
 export function getFunctionDefinition(name: string) {
   return buildFunctionLookup().get(name.toLowerCase());
 }
-
-export const filterFunctionSignatures = (
-  signatures: FunctionDefinition['signatures'],
-  hasMinimumLicenseRequired: ((minimumLicenseRequired: LicenseType) => boolean) | undefined
-): FunctionDefinition['signatures'] => {
-  if (!hasMinimumLicenseRequired) {
-    return signatures;
-  }
-
-  return signatures.filter((signature) => {
-    if (!signature.license) return true;
-    return hasMinimumLicenseRequired(signature.license.toLocaleLowerCase() as LicenseType);
-  });
-};
 
 export const filterFunctionDefinitions = (
   functions: FunctionDefinition[],
@@ -193,7 +179,7 @@ export function getAllFunctions(options?: {
   return result.filter((fn) => types.has(fn.type));
 }
 
-export function printArguments(
+function printArguments(
   {
     name,
     type,
@@ -367,7 +353,7 @@ export const buildColumnSuggestions = (
   const fieldsSuggestions = columns.map((column) => {
     const fieldType = column.type.charAt(0).toUpperCase() + column.type.slice(1);
     const unmmapedSuffix = column.isUnmappedField
-      ? i18n.translate('kbn-esql-language.esql.autocomplete.unmappedFieldTypeSuffix', {
+      ? i18n.translate('esqlLanguage.esql.autocomplete.unmappedFieldTypeSuffix', {
           defaultMessage: ' - Unmapped Field',
         })
       : '';

@@ -11,7 +11,7 @@ import type {
   RuleFormServices,
 } from '@kbn/alerting-v2-rule-form';
 import { ESQLMenu, EsqlEditorActionsProvider, EsqlEditorActionsRegister } from '@kbn/esql/public';
-import { ComposeDiscoverFlyout, RULE_BUILDER_REGISTRY } from '@kbn/alerting-v2-rule-form';
+import { ComposeDiscoverFlyout } from '@kbn/alerting-v2-rule-form';
 import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { PluginStart } from '@kbn/core-di';
 import { CoreStart, useService } from '@kbn/core-di-browser';
@@ -22,10 +22,13 @@ import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import { i18n } from '@kbn/i18n';
 import type { LensPublicStart } from '@kbn/lens-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { applyRuleBuilderRegistrations } from '../rule_builder_registration';
+import { ruleBuilderRegistry } from '../rule_builder_registry';
 import { getMinimumScheduleInterval } from '../kibana_services';
 import type { RuleApiResponse } from '../services/rules_api';
 import { useAlertingLocators } from '../application/locator_context';
+import type { AlertingV2RulesLocatorParams } from '../../common/locators';
 import { CreateActionPolicyFormFlyout } from '../components/action_policy/form_flyout/create_action_policy_form_flyout';
 import { useBuilderToEsqlTransition } from './use_builder_to_esql_transition';
 import { useCreateActionPolicyDisabledReason } from './use_create_action_policy_disabled_reason';
@@ -67,6 +70,13 @@ interface UseComposeDiscoverFlyoutOptions {
   onDismiss?: () => void;
 }
 
+type RulesLocatorPage = NonNullable<AlertingV2RulesLocatorParams['page']>;
+
+/** Builders that author on their own page instead of the flyout, keyed by builder type. */
+const PAGE_BUILDERS: Record<string, { editPage: RulesLocatorPage; clonePage: RulesLocatorPage }> = {
+  sequence: { editPage: 'sequence_edit', clonePage: 'sequence_clone' },
+};
+
 export const useComposeDiscoverFlyout = ({
   createSuccessRedirectPath,
   historyKey: sharedHistoryKey,
@@ -88,7 +98,7 @@ export const useComposeDiscoverFlyout = ({
     | undefined;
   const cps = useService(PluginStart('cps'), { optional: true }) as CPSPluginStart | undefined;
   const createActionPolicyDisabledReason = useCreateActionPolicyDisabledReason();
-  const { actionPolicyLocators } = useAlertingLocators();
+  const { actionPolicyLocators, rulesLocators } = useAlertingLocators();
   const getActionPolicyEditHref = useCallback(
     (actionPolicyId: string) =>
       actionPolicyLocators.getRedirectUrl({ page: 'edit', actionPolicyId }),
@@ -220,26 +230,40 @@ export const useComposeDiscoverFlyout = ({
     openSession('create');
   }, [openSession]);
 
+  useEffect(() => {
+    void applyRuleBuilderRegistrations();
+  }, []);
+
   const openCreateBuilderFlyout = useCallback(
     (type: string) => {
-      if (!RULE_BUILDER_REGISTRY[type]) {
-        notifications.toasts.addWarning({
-          title: i18n.translate('xpack.alertingV2.useComposeDiscoverFlyout.unknownBuilderTitle', {
-            defaultMessage: 'Unknown rule builder type',
-          }),
-          text: i18n.translate('xpack.alertingV2.useComposeDiscoverFlyout.unknownBuilderText', {
-            defaultMessage: 'No builder registered for type "{type}". Opening ES|QL mode instead.',
-            values: { type },
-          }),
-        });
-        openCreateFlyout();
+      const open = () => {
+        if (!ruleBuilderRegistry.has(type)) {
+          notifications.toasts.addWarning({
+            title: i18n.translate('xpack.alertingV2.useComposeDiscoverFlyout.unknownBuilderTitle', {
+              defaultMessage: 'Unknown rule builder type',
+            }),
+            text: i18n.translate('xpack.alertingV2.useComposeDiscoverFlyout.unknownBuilderText', {
+              defaultMessage:
+                'No builder registered for type "{type}". Opening ES|QL mode instead.',
+              values: { type },
+            }),
+          });
+          openCreateFlyout();
+          return;
+        }
+        setSource(NEW_SOURCE);
+        setFlyoutMode('create');
+        setBuilderType(type);
+        setInitialBuilderState(undefined);
+        openSession('create');
+      };
+
+      if (ruleBuilderRegistry.has(type)) {
+        open();
         return;
       }
-      setSource(NEW_SOURCE);
-      setFlyoutMode('create');
-      setBuilderType(type);
-      setInitialBuilderState(undefined);
-      openSession('create');
+
+      void applyRuleBuilderRegistrations().then(open);
     },
     [notifications.toasts, openCreateFlyout, openSession]
   );
@@ -263,13 +287,31 @@ export const useComposeDiscoverFlyout = ({
   );
 
   const openEditFlyout = useCallback(
-    (rule: RuleApiResponse) => openRuleFlyout(rule, 'edit'),
-    [openRuleFlyout]
+    (rule: RuleApiResponse) => {
+      const pageBuilder = rule.metadata?.builder
+        ? PAGE_BUILDERS[rule.metadata.builder.type]
+        : undefined;
+      if (pageBuilder) {
+        rulesLocators.navigateSync({ page: pageBuilder.editPage, ruleId: rule.id });
+        return;
+      }
+      openRuleFlyout(rule, 'edit');
+    },
+    [openRuleFlyout, rulesLocators]
   );
 
   const openCloneFlyout = useCallback(
-    (rule: RuleApiResponse) => openRuleFlyout(rule, 'clone'),
-    [openRuleFlyout]
+    (rule: RuleApiResponse) => {
+      const pageBuilder = rule.metadata?.builder
+        ? PAGE_BUILDERS[rule.metadata.builder.type]
+        : undefined;
+      if (pageBuilder) {
+        rulesLocators.navigateSync({ page: pageBuilder.clonePage, ruleId: rule.id });
+        return;
+      }
+      openRuleFlyout(rule, 'clone');
+    },
+    [openRuleFlyout, rulesLocators]
   );
 
   const openCreateFromTemplateFlyout = useCallback(
@@ -303,6 +345,7 @@ export const useComposeDiscoverFlyout = ({
       stackedOnPicker={stackedOnPicker}
       services={ruleFormServices}
       builderType={builderType ?? undefined}
+      ruleBuilderRegistry={ruleBuilderRegistry}
       initialBuilderState={initialBuilderState}
       onSwitchToEsql={builderType ? requestSwitchToEsql : undefined}
       onCreateRule={(payload) =>

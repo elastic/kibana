@@ -13,7 +13,7 @@ import { catchError, tap } from 'rxjs';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import type { SqlQueryResponse } from '@elastic/elasticsearch/lib/api/types';
 import { type SqlQuerySqlFormat } from '@elastic/elasticsearch/lib/api/types';
-import { getKbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { getKbnServerError } from '@kbn/kibana-utils-server';
 import { getKbnSearchError } from '../../report_search_error';
 import type { ISearchStrategy, SearchStrategyDependencies } from '../../types';
 import type {
@@ -57,7 +57,12 @@ export const sqlSearchStrategyProvider = (
             ...getDefaultAsyncGetParams(searchConfig, options),
             id,
           },
-          { ...options.transport, signal: options.abortSignal, meta: true }
+          {
+            ...options.transport,
+            signal: options.abortSignal,
+            meta: true,
+            requestTimeout: 600_000, // large enough to never interfere with `wait_for_completion_timeout`, which should control the timeout of the poll
+          }
         ));
       } else {
         ({ headers, body, meta } = await client.sql.query(

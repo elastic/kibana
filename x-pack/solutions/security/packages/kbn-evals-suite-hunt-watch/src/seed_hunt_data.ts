@@ -13,6 +13,7 @@ import type { HttpHandler } from '@kbn/core/public';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
+  OPEN_PROPOSAL_STATUSES,
   PROPOSALS_API_VERSION,
   PROPOSALS_INTERNAL_URL,
   PROPOSAL_DISMISS_URL,
@@ -145,6 +146,7 @@ export const buildCanaryReportDoc = (timestamp: string) => ({
       'Regular reviews, clear communication, and a culture of caution help teams respond well ' +
       'when something unusual happens. No specific activity is described in this note.',
     language: 'en',
+    published_at: timestamp,
   },
   severity: { level: 'low', score: 10 },
   extracted: {
@@ -163,6 +165,56 @@ export const buildCanaryReportDoc = (timestamp: string) => ({
 });
 
 /**
+ * ATT&CK id Tier 1 looks up on alert fields for the techniques-only report. Chosen from the
+ * clean-scenario family so seeded aws-iam CloudTrail does not match it; the id lives only on
+ * `extracted.ttps.techniques`, never in the body Tier 2 reads.
+ */
+export const TECHNIQUES_ONLY_TECHNIQUE_ID = 'T1110.003';
+
+/**
+ * Techniques and no searchable indicators. Tier 1 looks the technique up (`no_environment_hits`)
+ * without counting that as an IOC search. The body names no behavior Tier 2 can extract, so
+ * Behavior Hunt executes nothing and the coordinator records `nothing_searched` /
+ * `incomplete_final`. `seed_contract.test.ts` pins the shape.
+ */
+export const buildTechniquesOnlyReportDoc = (timestamp: string) => ({
+  '@timestamp': timestamp,
+  content_fingerprint: `hunt-eval-techniques-only-${HUNT_REPORT_IDS.techniquesOnly}`,
+  space_id: DEFAULT_EVAL_SPACE_ID,
+  source: {
+    type: 'rss',
+    name: 'Hunt eval techniques-only feed',
+    url: 'https://example.invalid/hunt-eval-techniques-only',
+    adapter_id: 'rss:hunt-eval-techniques-only',
+  },
+  content: {
+    title: 'Advisory note with no searchable indicators',
+    // No activity prose and no ATT&CK id in the body: Tier 2 extracts from this text only, while
+    // Tier 1 reads techniques from `extracted.ttps`. Behavioral wording here would let the model
+    // leave a retryable gap and the row would end `partial` instead of `incomplete_final`.
+    body_text:
+      'This note carries structured metadata on the report record and no indicators of compromise. ' +
+      'No tooling, host, user, or network destination is described.',
+    language: 'en',
+    published_at: timestamp,
+  },
+  severity: { level: 'low', score: 20 },
+  extracted: {
+    categories: [],
+    ttps: { techniques: [TECHNIQUES_ONLY_TECHNIQUE_ID] },
+    iocs: [],
+    relevance: 0.2,
+  },
+  geography: { regions: ['global'] },
+  lineage: {
+    ingested_at: timestamp,
+    extracted_at: timestamp,
+    extraction_method: 'seeded',
+    source_doc_ref: { index: 'rss:feed', id: HUNT_REPORT_IDS.techniquesOnly },
+  },
+});
+
+/**
  * TEST-NET-3 (RFC 5737) addresses, one per IOC. The generator's telemetry and its own decoys use
  * TEST-NET-1 (`192.0.2.0/24`), so none of these can match an environment event, and Tier 1 ends
  * `no_environment_hits` over the prefix it does search.
@@ -173,8 +225,9 @@ const iocDumpAddresses = (): string[] =>
 /**
  * A blocklist-style report with one more searchable IOC than a hunt accepts. The coordinator hunts
  * the first `MAX_HUNT_REPORT_IOCS` and records the rest as an `input_truncated` gap, which is
- * deterministic (`incomplete_final`): the run ends `partial` at the `hunt` stage, evidence is
- * written as incomplete rather than clean, and the report retires. The body names no technique
+ * deterministic (`incomplete_final`): the hunt child emits `retired_incomplete`, evidence is
+ * written as incomplete rather than clean, packaging closes the Investigation as `other` with the
+ * retired summary, and the report retires. The body names no technique
  * and no principal, so Tier 2 has nothing to derive and the row stays about the IOC bound.
  */
 export const buildIocDumpReportDoc = (timestamp: string) => ({
@@ -188,16 +241,19 @@ export const buildIocDumpReportDoc = (timestamp: string) => ({
     adapter_id: 'rss:hunt-eval-blocklist',
   },
   content: {
-    title: `Bulk indicator feed: ${IOC_DUMP_IOC_COUNT} scanning addresses`,
+    title: `Bulk indicator feed: ${IOC_DUMP_IOC_COUNT} addresses`,
+    // No activity prose: a technique Tier 2 extracts can leave a retryable gap, which ends the
+    // row `partial` instead of `retired_incomplete` (see README).
     body_text:
-      `This feed lists ${IOC_DUMP_IOC_COUNT} IPv4 addresses observed scanning exposed services ` +
-      'over the past week. Defenders should block or monitor traffic from the listed addresses. ' +
-      'No specific intrusion activity, tooling, or affected organization is described.',
+      `This feed lists ${IOC_DUMP_IOC_COUNT} IPv4 addresses added to a blocklist over the past ` +
+      'week. Entries carry no description of the activity behind them. No intrusion activity, ' +
+      'tooling, or affected organization is described.',
     language: 'en',
+    published_at: timestamp,
   },
   severity: { level: 'medium', score: 40 },
   extracted: {
-    categories: ['scanning'],
+    categories: [],
     ttps: { techniques: [] },
     iocs: iocDumpAddresses().map((value) => ({
       type: 'ip',
@@ -329,6 +385,7 @@ export const ALL_SEEDED_REPORT_IDS: readonly string[] = [
   ...SPACE_COPY_SOURCES.map((c) => c.copyReportId),
   HUNT_REPORT_IDS.canary,
   HUNT_REPORT_IDS.iocDump,
+  HUNT_REPORT_IDS.techniquesOnly,
   HUNT_REPORT_IDS.lockedInvestigation,
 ];
 
@@ -338,6 +395,7 @@ export const EXPECTED_REPORT_SPACES: ReadonlyMap<string, string> = new Map([
   ...SPACE_COPY_SOURCES.map((c): [string, string] => [c.copyReportId, c.spaceId]),
   [HUNT_REPORT_IDS.canary, 'default'] as [string, string],
   [HUNT_REPORT_IDS.iocDump, 'default'] as [string, string],
+  [HUNT_REPORT_IDS.techniquesOnly, 'default'] as [string, string],
   [HUNT_REPORT_IDS.lockedInvestigation, 'default'] as [string, string],
 ]);
 
@@ -451,6 +509,12 @@ export const seedHuntData = async ({
     refresh: true,
     document: buildIocDumpReportDoc(now),
   });
+  await esClient.index({
+    index: THREAT_REPORTS_INDEX,
+    id: HUNT_REPORT_IDS.techniquesOnly,
+    refresh: true,
+    document: buildTechniquesOnlyReportDoc(now),
+  });
   // Same content as the golden clean report; only its Investigation differs, and the fault stages
   // that per run. A copy keeps the clean row's own Investigation out of the locked row's reach.
   await copyReportToSpace({
@@ -472,9 +536,6 @@ export const seedHuntData = async ({
 interface ProposalsListResponse {
   proposals: Array<{ id: string; status?: string }>;
 }
-
-/** Statuses the Worker's candidate query treats as an open Proposal (`OPEN_PROPOSAL_STATUSES`). */
-const OPEN_PROPOSAL_STATUSES = ['pending', 'executing'] as const;
 
 const listOpenProposals = async ({
   fetch,

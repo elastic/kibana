@@ -63,8 +63,28 @@ describe('source helpers', () => {
         isServerless: true,
       })
     ).toBe(
-      'https://cluster.ingest.us-central1.gcp.elastic.cloud/inputs/prometheus-remote-write/prometheus-remote-write-prod-app-metrics-abc123/api/v1/write'
+      'https://cluster.ingest.us-central1.gcp.elastic.cloud/sources/prometheus-remote-write/prometheus-remote-write-prod-app-metrics-abc123/api/v1/write'
     );
+  });
+
+  it('builds only the selected managed OTLP signal endpoints', () => {
+    expect(
+      resolveSourceCapabilities({
+        type: 'otlp',
+        sourceId: 'otlp-prod-app-logs-abc123',
+        signals: ['logs', 'traces'],
+        managedInputBaseUrl: 'https://cluster.ingest.elastic.cloud',
+      }).endpoints
+    ).toEqual([
+      {
+        id: 'logs',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/logs',
+      },
+      {
+        id: 'traces',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/traces',
+      },
+    ]);
   });
 
   it('builds each managed OTLP signal endpoint', () => {
@@ -77,27 +97,42 @@ describe('source helpers', () => {
     ).toEqual([
       {
         id: 'logs',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/logs',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/logs',
       },
       {
         id: 'metrics',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/metrics',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/metrics',
       },
       {
         id: 'traces',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/traces',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/traces',
       },
     ]);
   });
 
-  it('uses the managed Elasticsearch-compatible bulk endpoint', () => {
+  it('uses the source scoped bulk endpoints', () => {
     expect(
-      createSourceEndpoint({
+      resolveSourceCapabilities({
         type: 'async_bulk',
-        sourceId: 'async-bulk-prod-app-logs-abc123',
-        managedInputBaseUrl: 'https://cluster.ingest.elastic.cloud',
+        sourceId: 'orders',
+        managedInputBaseUrl: 'https://cluster.ingest.elastic.cloud/',
       })
-    ).toBe('https://cluster.ingest.elastic.cloud/_es/_bulk');
+    ).toEqual(
+      expect.objectContaining({
+        endpoint: 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/_bulk',
+        endpoints: [
+          {
+            id: 'bulk',
+            url: 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/_bulk',
+          },
+          {
+            id: 'bulkTarget',
+            url: 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/<target>/_bulk',
+          },
+        ],
+        isAvailable: true,
+      })
+    );
   });
 
   it('treats managed Prometheus as unavailable without its capability', () => {
@@ -204,6 +239,9 @@ describe('source helpers', () => {
         sourceId: 'otlp-prod-app-logs-abc123',
       })
     ).toBeUndefined();
+    expect(resolveSourceCapabilities({ type: 'async_bulk', sourceId: 'orders' })).toEqual(
+      expect.objectContaining({ endpoint: undefined, endpoints: [], isAvailable: false })
+    );
   });
 
   it.each([
@@ -263,11 +301,11 @@ describe('source helpers', () => {
       })
     ).toEqual({
       endpoint:
-        'https://cluster.ingest.elastic.cloud/inputs/prometheus-remote-write/source-id/api/v1/write',
+        'https://cluster.ingest.elastic.cloud/sources/prometheus-remote-write/source-id/api/v1/write',
       endpoints: [
         {
           id: 'default',
-          url: 'https://cluster.ingest.elastic.cloud/inputs/prometheus-remote-write/source-id/api/v1/write',
+          url: 'https://cluster.ingest.elastic.cloud/sources/prometheus-remote-write/source-id/api/v1/write',
         },
       ],
       apiKeyStrategy: 'source_scoped',
@@ -283,12 +321,12 @@ describe('source helpers', () => {
         isCloudEnabled: true,
         isServerless: true,
       })
-    ).toEqual(['async_bulk', 'otlp', 'prometheus_remote_write', 'bulk']);
+    ).toEqual(['async_bulk', 'otlp', 'prometheus_remote_write']);
 
     expect(
       getAvailableSourceTypes({
         elasticsearchBaseUrl: 'https://localhost:9200',
       })
-    ).toEqual(['bulk']);
+    ).toEqual([]);
   });
 });

@@ -138,8 +138,8 @@ export function resolveNodeColors(
   const cardBorderColor = isSuccess
     ? colors.success
     : isFailed
-    ? colors.danger
-    : colors.borderBasePlain;
+      ? colors.danger
+      : colors.borderBasePlain;
 
   const outcome = toChipOutcome({ isRunning, isSuccess, isFailed });
   const chip = getStepChipPalette(euiTheme, family, outcome);
@@ -354,10 +354,10 @@ function NodeStatusIcon({
         isRunning
           ? i18n.translate('workflowsUi.graphNode.statusRunning', { defaultMessage: 'Running' })
           : isSuccess
-          ? i18n.translate('workflowsUi.graphNode.statusSuccess', {
-              defaultMessage: 'Completed successfully',
-            })
-          : i18n.translate('workflowsUi.graphNode.statusFailed', { defaultMessage: 'Failed' })
+            ? i18n.translate('workflowsUi.graphNode.statusSuccess', {
+                defaultMessage: 'Completed successfully',
+              })
+            : i18n.translate('workflowsUi.graphNode.statusFailed', { defaultMessage: 'Failed' })
       }
     >
       {isRunning ? (
@@ -415,7 +415,7 @@ function WorkflowGraphNodeInner(node: NodeProps<Node<WorkflowGraphNodeData>>) {
   const { stepType, label, isTrigger, stepExecution, preview, step } = node.data;
   const { euiTheme } = useEuiTheme();
   const isTriggerNode = isTrigger || TRIGGER_STEP_TYPES.has(stepType);
-  // Display-only: trigger labels are already human-readable (getTriggerLabel);
+  // Display-only: trigger labels are already human-readable (getTriggerName);
   // step labels are frequently authored as slugs, so deslugify for display.
   // `label` itself must stay untouched — it's used to key execution status.
   const displayLabel = isTriggerNode ? label : deslugifyStepName(label);

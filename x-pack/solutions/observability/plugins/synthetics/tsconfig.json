@@ -10,6 +10,7 @@
     "public/**/*",
     "server/**/*",
     "test/scout/**/*",
+    "test/agent_image/**/*",
     "test/scout_synthetics_agent_e2e/**/*",
     "test/scenarios/**/*",
     "../../../../../typings/**/*"
@@ -34,7 +35,6 @@
     "@kbn/home-plugin",
     "@kbn/embeddable-plugin",
     "@kbn/data-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/inspector-plugin",
     "@kbn/cases-plugin",
     "@kbn/cloud-plugin",
@@ -97,7 +97,6 @@
     "@kbn/core-application-browser",
     "@kbn/dashboard-plugin",
     "@kbn/search-types",
-    "@kbn/slo-schema",
     "@kbn/alerting-types",
     "@kbn/swc-register",
     "@kbn/slo-plugin",
@@ -142,6 +141,10 @@
     "@kbn/app-header",
     "@kbn/app-menu",
     "@kbn/config",
+    "@kbn/slo-constants",
+    "@kbn/core-test-helpers-model-versions",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": ["target/**/*"]
 }

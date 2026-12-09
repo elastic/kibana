@@ -1,3 +1,10 @@
+# Pulled into the prepared image during the River bake, which holds the registry
+# credential only for the pull. Sessions have no registry credential, so
+# `pnpm es serverless` uses these local copies (see maybePullDockerImage).
+images:
+  - docker.elastic.co/kibana-ci/elasticsearch-serverless:latest-verified
+  - docker.elastic.co/kibana-ci/uiam:latest-verified
+  - docker.elastic.co/kibana-ci/uiam-azure-cosmos-emulator:latest-verified
 services:
   elasticsearch:
     # Services can't declare dependency ordering, so wait for bootstrap to link
@@ -18,8 +25,28 @@ services:
         echo "Waiting for bootstrap to finish before starting Kibana..."
         sleep 5
       done
-      pnpm start --no-base-path --server.host=0.0.0.0 --csp.strict=false
+      pnpm start --no-base-path --server.host=0.0.0.0 --csp.strict=false --telemetry.optIn=false --telemetry.allowChangingOptInStatus=false
     port: 5601
     ready: |
       until curl -sf -o /dev/null http://localhost:5601/api/status; do sleep 5; done
       curl -sf -o /dev/null http://localhost:5601/login
+
+# River repairs failures of these checks on pull requests labelled
+# `river:steward`.
+steward:
+  checks:
+    - kibana-ci
+
+network:
+  allowed:
+    - cdn.cypress.io
+    - cdn.playwright.dev
+    - download.cypress.io
+    - epr.elastic.co
+    - github.com
+    - googlechromelabs.github.io
+    - playwright.download.prss.microsoft.com
+    - raw.githubusercontent.com
+    - registry.npmjs.org
+    - release-assets.githubusercontent.com
+    - storage.googleapis.com

@@ -8,7 +8,10 @@
  */
 
 import { setTimeout as delay } from 'timers/promises';
-import { createSAMLResponse as createMockedSAMLResponse } from '@kbn/mock-idp-utils';
+import {
+  createSAMLResponse as createMockedSAMLResponse,
+  parseSAMLRequest,
+} from '@kbn/mock-idp-utils';
 import type { ToolingLog } from '@kbn/tooling-log';
 import util from 'util';
 import * as cheerio from 'cheerio';
@@ -20,6 +23,7 @@ import { isValidUrl } from './helper';
 import type {
   CloudSamlSessionParams,
   CreateSamlSessionParams,
+  CustomRealmSamlSessionParams,
   LocalSamlSessionParams,
   RetryParams,
   SAMLCallbackParams,
@@ -155,7 +159,12 @@ export const createCloudSession = async (
   );
 };
 
-export const createSAMLRequest = async (kbnUrl: string, kbnVersion: string, log: ToolingLog) => {
+export const createSAMLRequest = async (
+  kbnUrl: string,
+  kbnVersion: string,
+  log: ToolingLog,
+  providerName: string = 'cloud-saml-kibana'
+) => {
   const url = kbnUrl + '/internal/security/login';
   let samlResponse: Response;
   try {
@@ -168,7 +177,7 @@ export const createSAMLRequest = async (kbnUrl: string, kbnVersion: string, log:
       },
       body: JSON.stringify({
         providerType: 'saml',
-        providerName: 'cloud-saml-kibana',
+        providerName,
         currentURL: kbnUrl + '/login?next=%2F"',
       }),
       redirect: 'manual',
@@ -337,8 +346,42 @@ export const getSecurityProfile = async ({
 };
 
 export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => {
-  const { hostname, email, password, kbnHost, kbnVersion, log } = params;
+  const { hostname, email, password, kbnHost, kbnVersion, log, sessionCache } = params;
+  const cacheKey = { hostname, email };
+
+  // Returns nothing when Cloud rejected the session, e.g. because it was revoked before the cached
+  // lifetime was over. Only 'createSAMLResponse' sends the session, so failures of the Kibana
+  // requests around it are thrown as they are instead of discarding a working session.
+  const createSessionFromCachedToken = async (ecSession: string) => {
+    const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
+
+    let samlResponse: string;
+    try {
+      samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
+    } catch (err) {
+      log.warning(
+        `Cached cloud session for '${email}' did not work, creating the new one: ${err.message}`
+      );
+      return undefined;
+    }
+
+    const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
+    return new Session(cookie, email);
+  };
+
+  const cachedSession = await sessionCache?.get(cacheKey);
+  if (cachedSession) {
+    const session = await createSessionFromCachedToken(cachedSession);
+    if (session) {
+      return session;
+    }
+
+    await sessionCache?.delete(cacheKey);
+  }
+
   const ecSession = await createCloudSession({ hostname, email, password, log });
+  await sessionCache?.set(cacheKey, ecSession);
+
   const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
   const samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
   const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
@@ -356,4 +399,43 @@ export const createLocalSAMLSession = async (params: LocalSamlSessionParams) => 
   });
   const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, log });
   return new Session(cookie, email);
+};
+
+/**
+ * Creates a Cloud session through a custom SAML realm that trusts the mock IdP. The login is
+ * SP-initiated because Kibana stops at the first SAML provider that fails an IdP-initiated login.
+ */
+export const createCustomRealmSAMLSession = async (params: CustomRealmSamlSessionParams) => {
+  const { providerName, username, email, fullname, role, kbnHost, kbnVersion, log } = params;
+  const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log, providerName);
+
+  const authnRequest = await parseSAMLRequest(location);
+  if (!authnRequest) {
+    throw new Error(
+      `Failed to parse SAML AuthnRequest from '${providerName}' redirect: ${location}`
+    );
+  }
+
+  const samlResponse = await createMockedSAMLResponse({
+    authnRequestId: authnRequest.requestId,
+    acsUrl: authnRequest.acsUrl ?? `${kbnHost}/api/security/saml/callback`,
+    username,
+    full_name: fullname,
+    email,
+    roles: [role],
+  });
+
+  try {
+    const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
+    return new Session(cookie, email);
+  } catch (ex) {
+    if (ex?.cause?.status === 401) {
+      throw new Error(
+        `${ex.message}\nThe '${providerName}' SAML realm rejected the mock IdP response. Make sure the IdP metadata ` +
+          `configured for the realm contains the certificate from '@kbn/dev-utils' (certs/kibana.crt) used to sign it.`,
+        { cause: ex }
+      );
+    }
+    throw ex;
+  }
 };

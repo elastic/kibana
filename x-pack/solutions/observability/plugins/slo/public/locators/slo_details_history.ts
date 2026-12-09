@@ -10,11 +10,9 @@ import {
   sloDetailsHistoryLocatorID,
   type SloDetailsHistoryLocatorParams,
 } from '@kbn/deeplinks-observability';
-import { ALL_VALUE } from '@kbn/slo-schema/src/schema/common';
+import { ALL_VALUE } from '@kbn/slo-constants';
 
-export class SloDetailsHistoryLocatorDefinition
-  implements LocatorDefinition<SloDetailsHistoryLocatorParams>
-{
+export class SloDetailsHistoryLocatorDefinition implements LocatorDefinition<SloDetailsHistoryLocatorParams> {
   public readonly id = sloDetailsHistoryLocatorID;
 
   public readonly getLocation = async ({

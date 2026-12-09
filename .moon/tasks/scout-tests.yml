@@ -1,0 +1,36 @@
+$schema: https://moonrepo.dev/schemas/v2/tasks.json
+
+inheritedBy:
+  tags:
+    - scout-tests
+
+fileGroups:
+  scoutConfigs:
+    - '**/test/scout*/**/*playwright.config.ts'
+
+tasks:
+  scoutConfigs:
+    command: noop
+    args:
+      - '@files(scoutConfigs)'
+    tags:
+      - scout-tests
+    deps:
+      - target: '~:test-source-upstream'
+        cacheStrategy: hash
+      - target: '@kbn/scout:test-source-upstream'
+        cacheStrategy: hash
+    inputs:
+      - '@group(default)'
+      - '!**/README.{md,mdx,asciidoc,txt}'
+      - '!**/CHANGELOG*'
+      - '!**/*.md'
+      - '!**/*.test.{js,mjs,ts,tsx}'
+      - '!**/jest.config.{js,cjs,json}'
+      - '!**/jest.integration.config.{js,cjs,json}'
+      - '!**/integration_tests*/**/*'
+      - '!test/{functional,ftr}/**/*'
+      - '@group(scoutConfigs)'
+      - '@group(scoutGlobals)'
+    options:
+      runFromWorkspaceRoot: true

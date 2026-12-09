@@ -35,6 +35,7 @@ const alertTriage: Worker = {
   state: 'ok',
   settingsRevision: 1,
   workflowId: `${SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID}-default`,
+  workflowOutdated: false,
   blockingReasons: [],
   settings: {
     workerId: SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
@@ -107,7 +108,9 @@ describe('AlertTriageSettings', () => {
       'combobox'
     );
 
-    await userEvent.type(input, `${'a'.repeat(EXCLUDED_RULE_TAG_MAX_LENGTH + 1)}{enter}`);
+    await userEvent.click(input);
+    await userEvent.paste('a'.repeat(EXCLUDED_RULE_TAG_MAX_LENGTH + 1));
+    await userEvent.keyboard('{enter}');
 
     expect(onExtrasChange).not.toHaveBeenCalled();
     expect(screen.getByTestId('alertZeroExcludedRuleTagsError')).toBeInTheDocument();

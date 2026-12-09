@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/inspector-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/navigation-plugin'
   - '@kbn/share-plugin'
   - '@kbn/developer-examples-plugin'
@@ -40,11 +39,13 @@ dependsOn:
   - '@kbn/ui-callout'
   - '@kbn/scout'
   - '@kbn/core-http-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - private
+  - scout-tests
 fileGroups:
   src:
     - index.ts

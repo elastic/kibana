@@ -5,7 +5,7 @@
  * 2.0.
  */
 import type { IToasts } from '@kbn/core/public';
-import { usePerformanceContext } from '@kbn/ebt-tools';
+import { usePerformanceContext } from '@kbn/ebt-tools/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { fireEvent, render, screen, waitForElementToBeRemoved } from '@testing-library/react';
@@ -99,8 +99,8 @@ jest.mock('@kbn/alerts-ui-shared', () => ({
   ...jest.requireActual('@kbn/alerts-ui-shared'),
   MaintenanceWindowCallout: jest.fn(() => <></>),
 }));
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const originalModule = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const originalModule = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...originalModule,
     createKbnUrlStateStorage: jest.fn(() => ({
@@ -110,7 +110,7 @@ jest.mock('@kbn/kibana-utils-plugin/public', () => {
   };
 });
 jest.mock('react-use/lib/useLocalStorage', () => jest.fn(() => [null, () => null]));
-jest.mock('@kbn/ebt-tools');
+jest.mock('@kbn/ebt-tools/react');
 jest.mock('@kbn/cps-utils', () => ({
   ...jest.requireActual('@kbn/cps-utils'),
   useRouteBasedCpsPickerAccess: jest.fn(),

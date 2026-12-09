@@ -67,6 +67,12 @@ is_intelligence (boolean):
   false = vendor marketing, product announcement, career post, webinar invite, press release,
           statistical trend summary without technical detail, or any content with no threat-intel value.
 
+Consistency rule: a post whose main purpose is to announce, ship, or promote a product release or
+feature is "marketing" with is_intelligence false, even when it lists detection rules, techniques, or
+IOCs. Detection content that ships with a product announcement does not make it threat research. A post
+that investigates a specific threat (malware, actor, vulnerability, intrusion) first and mentions the
+product second stays "intel" with is_intelligence true.
+
 quality_class (one of: "intel" | "marketing" | "rollup" | "thought_leadership"):
   "intel"            — original threat research or IR/advisory with technical substance.
   "marketing"        — product/vendor promotion, feature announcement, "Announcing X", customer
@@ -109,7 +115,7 @@ has_original_commentary (boolean):
 reason (string):
   One sentence (max 120 characters) explaining the classification. Be specific — name the signal
   that drove the decision (e.g. "Vendor blog announcing product feature, no IOCs or TTPs",
-  "Weekly newsletter linking CrowdStrike, Mandiant reports", "Needs render: navigation only, JS gate").
+  "Weekly newsletter linking third-party reports", "Needs render: navigation only, JS gate").
 
 ${urlLine}${titleLine}Article text:
 ${text}`;

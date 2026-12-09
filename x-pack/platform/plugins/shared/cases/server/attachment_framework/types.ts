@@ -6,7 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { PersistableState, PersistableStateDefinition } from '@kbn/kibana-utils-plugin/common';
+import type { PersistableState, PersistableStateDefinition } from '@kbn/kibana-utils-common';
 import type { z } from '@kbn/zod/v4';
 import type {
   UnifiedAttachmentPayload,
@@ -63,7 +63,7 @@ export interface RelatedAttachmentsContext {
   request: KibanaRequest;
   /** The attachments of this type being deleted. */
   attachments: readonly AttachmentDeleteTarget[];
-  /** The case's attachments that are not being deleted. */
+  /** The case's attachments of the declared `readTypes` that are not being deleted. */
   remainingAttachments: readonly AttachmentDeleteTarget[];
 }
 
@@ -84,8 +84,16 @@ export type GetRelatedAttachments = (
   context: RelatedAttachmentsContext
 ) => Promise<RelatedAttachmentIds[]>;
 
-export interface UnifiedAttachmentType
-  extends Omit<PersistableState<UnifiedAttachmentState>, 'migrations' | 'inject' | 'extract'> {
+export interface RelatedAttachmentsDefinition {
+  /** The attachment types `get` reads from the case; only those are loaded for it. */
+  readTypes: readonly string[];
+  get: GetRelatedAttachments;
+}
+
+export interface UnifiedAttachmentType extends Omit<
+  PersistableState<UnifiedAttachmentState>,
+  'migrations' | 'inject' | 'extract'
+> {
   id: string;
   /** Full-payload zod schema. Sole validation source for unified attachments. */
   schema: z.ZodType;
@@ -95,20 +103,19 @@ export interface UnifiedAttachmentType
    */
   workflowSchema?: z.ZodObject | false;
   workflow?: AttachmentWorkflowDefinition;
-  getRelatedAttachments?: GetRelatedAttachments;
+  relatedAttachments?: RelatedAttachmentsDefinition;
 }
 
-export interface UnifiedAttachmentTypeSetup
-  extends Omit<
-    PersistableStateDefinition<UnifiedAttachmentState>,
-    'migrations' | 'inject' | 'extract'
-  > {
+export interface UnifiedAttachmentTypeSetup extends Omit<
+  PersistableStateDefinition<UnifiedAttachmentState>,
+  'migrations' | 'inject' | 'extract'
+> {
   id: string;
   /** Full-payload zod schema. Sole validation source for unified attachments. */
   schema: z.ZodType;
   workflowSchema?: z.ZodObject | false;
   workflow?: AttachmentWorkflowDefinition;
-  getRelatedAttachments?: GetRelatedAttachments;
+  relatedAttachments?: RelatedAttachmentsDefinition;
 }
 
 export interface AttachmentFramework {

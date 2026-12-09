@@ -6,6 +6,7 @@
  */
 
 import type { ExceptionListSchema } from '@kbn/securitysolution-io-ts-list-types';
+import { set } from '@kbn/safer-lodash-set';
 
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import {
@@ -72,6 +73,7 @@ import type {
 import type { ManifestSchema } from '../../common/endpoint/schema/manifest';
 import type {
   GetAgentPoliciesResponseItem,
+  PackagePolicyConfigRecord,
   PostDeletePackagePoliciesResponse,
 } from '@kbn/fleet-plugin/common';
 import {
@@ -86,6 +88,7 @@ import {
   disableProtections,
   resetCustomNotifications,
 } from '../../common/endpoint/models/policy_config_helpers';
+import { setExportProviders } from '../../common/endpoint/models/export_providers';
 import type { ProductFeaturesService } from '../lib/product_features_service/product_features_service';
 import { createProductFeaturesServiceMock } from '../lib/product_features_service/mocks';
 import * as moment from 'moment';
@@ -177,7 +180,6 @@ describe('Fleet integrations', () => {
       customYaraSignaturesEnabled: true,
       linuxRansomwareProtection: true,
       endpointAiDataCollection: true,
-      perOsPolicySettings: true,
       registryCredentialHardening: true,
     } as ExperimentalFeatures;
     productFeaturesService = endpointAppContextStartContract.productFeaturesService;
@@ -472,6 +474,200 @@ describe('Fleet integrations', () => {
         const packagePolicy = await invokeCallback(manifestManager);
 
         expect(packagePolicy.inputs[0].config!.policy.value.linux.events.dns).toBeUndefined();
+      });
+    });
+
+    describe('export providers without a request context', () => {
+      // Without a request context, the incoming policy is kept instead of being replaced by the defaults
+      const invokeWithoutRequest = (
+        policyValue: PolicyConfig,
+        otherConfig: PackagePolicyConfigRecord = {}
+      ): Promise<NewPackagePolicy> => {
+        const callback = getPackagePolicyCreateCallback(
+          logger,
+          buildManifestManagerMock(),
+          securitySolutionRequestContextFactory,
+          endpointAppContextStartContract.alerting,
+          licenseService,
+          cloudService,
+          productFeaturesService,
+          telemetryConfigProviderMock,
+          experimentalFeatures
+        );
+
+        return callback(
+          {
+            ...createNewPackagePolicyMock(),
+            inputs: [
+              {
+                type: 'endpoint',
+                enabled: true,
+                streams: [],
+                config: { ...otherConfig, policy: { value: policyValue } },
+              },
+            ],
+          },
+          soClient,
+          esClient
+        );
+      };
+
+      const provider = {
+        id: 'azure-1',
+        type: 'azure_blob',
+        account_name: 'acct',
+        container: 'dumps',
+      } as const;
+      // `set()` with an array path writes a literal (dotted) key instead of expanding it
+      const dottedKeyCases: Array<[string, string[], unknown]> = [
+        [
+          'windows.response_actions',
+          ['windows.response_actions'],
+          { export_providers: [provider] },
+        ],
+        [
+          'response_actions.export_providers',
+          ['linux', 'response_actions.export_providers'],
+          [provider],
+        ],
+      ];
+      const responseActionsConfigKey = {
+        'policy.windows.response_actions': { value: { export_providers: [provider] } },
+      };
+
+      describe('when export providers are enabled', () => {
+        beforeEach(() => {
+          licenseEmitter.next(Enterprise);
+          experimentalFeatures = {
+            ...experimentalFeatures,
+            responseActionsEndpointFileExport: true,
+          };
+        });
+
+        it('should reject an input config key that sets response_actions', async () => {
+          await expect(
+            invokeWithoutRequest(policyFactory(), responseActionsConfigKey)
+          ).rejects.toMatchObject({
+            statusCode: 400,
+            apiPassThrough: true,
+            message:
+              'response_actions can\'t be set through the input config key "policy.windows.response_actions"',
+          });
+        });
+
+        it('should reject invalid export providers', async () => {
+          await expect(
+            invokeWithoutRequest(
+              setExportProviders(policyFactory(), [
+                { ...provider, service_url: 'https://example.com' },
+              ])
+            )
+          ).rejects.toMatchObject({
+            statusCode: 400,
+            apiPassThrough: true,
+            message:
+              'export_providers[0] "azure-1": service_url must be an Azure Blob Storage endpoint (*.blob.core.windows.net, *.blob.core.usgovcloudapi.net or *.blob.core.chinacloudapi.cn)',
+          });
+        });
+
+        it('should reject export providers below an Enterprise license', async () => {
+          licenseEmitter.next(Platinum);
+
+          await expect(
+            invokeWithoutRequest(setExportProviders(policyFactory(), [provider]))
+          ).rejects.toMatchObject({
+            statusCode: 403,
+            apiPassThrough: true,
+            message: 'Platinum license does not support this action. Please upgrade your license.',
+          });
+        });
+
+        it('should not check the rest of the policy against the license', async () => {
+          licenseEmitter.next(Gold);
+          const policyValue = policyFactory();
+
+          const packagePolicy = await invokeWithoutRequest(policyValue);
+
+          expect(packagePolicy.inputs[0].config!.policy.value).toBe(policyValue);
+        });
+
+        it.each(dottedKeyCases)('should reject the dotted key %s', async (key, path, value) => {
+          await expect(
+            invokeWithoutRequest(set(policyFactory(), path, value))
+          ).rejects.toMatchObject({
+            statusCode: 400,
+            apiPassThrough: true,
+            message: `response_actions can't be set with a dotted key ("${key}")`,
+          });
+        });
+
+        it('should return the incoming policy as it is when it has no dotted keys', async () => {
+          const policyValue = setExportProviders(policyFactory(), [provider]);
+
+          const packagePolicy = await invokeWithoutRequest(policyValue);
+
+          expect(packagePolicy.inputs[0].config!.policy.value).toBe(policyValue);
+        });
+      });
+
+      describe.each<[string, () => void]>([
+        [
+          'the feature flag is off',
+          () => {
+            experimentalFeatures = {
+              ...experimentalFeatures,
+              responseActionsEndpointFileExport: false,
+            };
+          },
+        ],
+        [
+          'the endpointResponseActions product feature is disabled',
+          () => {
+            experimentalFeatures = {
+              ...experimentalFeatures,
+              responseActionsEndpointFileExport: true,
+            };
+            productFeaturesService = createProductFeaturesServiceMock(
+              ALL_PRODUCT_FEATURE_KEYS.filter((key) => key !== 'endpoint_response_actions')
+            );
+          },
+        ],
+      ])('when %s', (_, setUp) => {
+        beforeEach(() => {
+          setUp();
+        });
+
+        it.each(dottedKeyCases)(
+          'should remove the dotted key %s without an error',
+          async (_key, path, value) => {
+            const packagePolicy = await invokeWithoutRequest(set(policyFactory(), path, value));
+
+            expect(packagePolicy.inputs[0].config!.policy.value).not.toHaveProperty(path);
+          }
+        );
+
+        it('should remove export providers from every OS', async () => {
+          const packagePolicy = await invokeWithoutRequest(
+            setExportProviders(policyFactory(), [provider])
+          );
+          const policy: PolicyConfig = packagePolicy.inputs[0].config!.policy.value;
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(policy[os]).not.toHaveProperty('response_actions');
+          }
+        });
+
+        it('should remove an input config key that sets response_actions without an error', async () => {
+          const packagePolicy = await invokeWithoutRequest(
+            policyFactory(),
+            responseActionsConfigKey
+          );
+
+          expect(packagePolicy.inputs[0].config).not.toHaveProperty([
+            'policy.windows.response_actions',
+          ]);
+          expect(packagePolicy.inputs[0].config!.policy.value).toEqual(policyFactory());
+        });
       });
     });
   });
@@ -789,6 +985,24 @@ describe('Fleet integrations', () => {
 
       beforeEach(() => {
         licenseEmitter.next(Enterprise); // set license level to enterprise
+      });
+
+      it('resolves an update with absent macOS ransomware settings', async () => {
+        const mockPolicy = policyFactory();
+        Reflect.deleteProperty(mockPolicy.mac, 'ransomware');
+        Reflect.deleteProperty(mockPolicy.mac.popup, 'ransomware');
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        policyConfig.inputs[0]!.config!.policy.value = mockPolicy;
+
+        await expect(
+          callback(policyConfig, soClient, esClient, requestContextMock.convertContext(ctx), req)
+        ).resolves.toBeDefined();
       });
 
       it('should throw if endpointProtectionUpdates productFeature is disabled and user modifies global_manifest_version', async () => {
@@ -1647,16 +1861,8 @@ describe('Fleet integrations', () => {
         licenseEmitter.next(Enterprise);
       });
 
-      it.each([
-        ['linuxRansomwareProtection', { linuxRansomwareProtection: false }],
-        ['perOsPolicySettings', { perOsPolicySettings: false }],
-      ])('should strip linux.ransomware from the policy when %s is off', async (_flag, flags) => {
-        experimentalFeatures = {
-          ...experimentalFeatures,
-          linuxRansomwareProtection: true,
-          perOsPolicySettings: true,
-          ...flags,
-        };
+      it('should strip linux.ransomware from the policy when linuxRansomwareProtection is off', async () => {
+        experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: false };
 
         const mockPolicy = policyFactory();
         const callback = getPackagePolicyUpdateCallback(
@@ -1682,7 +1888,7 @@ describe('Fleet integrations', () => {
         expect(linux.popup).not.toHaveProperty('ransomware');
       });
 
-      it('should keep linux.ransomware on the policy when both experimental flags are on', async () => {
+      it('should keep linux.ransomware on the policy when linuxRansomwareProtection is on', async () => {
         const mockPolicy = policyFactory();
         const callback = getPackagePolicyUpdateCallback(
           endpointAppContextServiceMock,
@@ -1748,12 +1954,8 @@ describe('Fleet integrations', () => {
           );
         });
 
-        it('should strip linux ransomware before product-feature validation when the flags are off', async () => {
-          experimentalFeatures = {
-            ...experimentalFeatures,
-            linuxRansomwareProtection: false,
-            perOsPolicySettings: false,
-          };
+        it('should strip linux ransomware before product-feature validation when the flag is off', async () => {
+          experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: false };
           const callback = getPackagePolicyUpdateCallback(
             endpointAppContextServiceMock,
             cloudService,
@@ -1774,12 +1976,8 @@ describe('Fleet integrations', () => {
           expect(linux.popup).not.toHaveProperty('ransomware');
         });
 
-        it('should reject the custom linux ransomware message when the flags are on', async () => {
-          experimentalFeatures = {
-            ...experimentalFeatures,
-            linuxRansomwareProtection: true,
-            perOsPolicySettings: true,
-          };
+        it('should reject the custom linux ransomware message when the flag is on', async () => {
+          experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: true };
           const callback = getPackagePolicyUpdateCallback(
             endpointAppContextServiceMock,
             cloudService,
@@ -1818,19 +2016,15 @@ describe('Fleet integrations', () => {
             req
           );
         };
-        const setFlags = (enabled: boolean) => {
-          experimentalFeatures = {
-            ...experimentalFeatures,
-            linuxRansomwareProtection: enabled,
-            perOsPolicySettings: enabled,
-          };
+        const setFlag = (enabled: boolean) => {
+          experimentalFeatures = { ...experimentalFeatures, linuxRansomwareProtection: enabled };
         };
         const deleteLinuxPopup = (policy: PolicyConfig) => {
           delete (policy.linux as Partial<PolicyConfig['linux']>).popup;
         };
 
-        it('should reject with a license 403 under Gold when flags are off and linux.popup is missing', async () => {
-          setFlags(false);
+        it('should reject with a license 403 under Gold when the flag is off and linux.popup is missing', async () => {
+          setFlag(false);
           licenseEmitter.next(Gold);
           const mockPolicy = policyFactoryWithoutPaidFeatures(policyFactory());
           mockPolicy.windows.memory_protection = {
@@ -1846,8 +2040,8 @@ describe('Fleet integrations', () => {
           });
         });
 
-        it('should reject with a license 403 under Platinum when flags are on and linux.popup is missing', async () => {
-          setFlags(true);
+        it('should reject with a license 403 under Platinum when the flag is on and linux.popup is missing', async () => {
+          setFlag(true);
           licenseEmitter.next(Platinum);
           const mockPolicy = policyFactoryWithoutPaidEnterpriseFeatures();
           mockPolicy.windows.device_control = {
@@ -1862,8 +2056,8 @@ describe('Fleet integrations', () => {
           });
         });
 
-        it('should reject with a license 403 under Platinum when flags are on and linux.ransomware is null', async () => {
-          setFlags(true);
+        it('should reject with a license 403 under Platinum when the flag is on and linux.ransomware is null', async () => {
+          setFlag(true);
           licenseEmitter.next(Platinum);
           const mockPolicy = policyFactoryWithoutPaidEnterpriseFeatures();
           mockPolicy.linux.ransomware = null as unknown as PolicyConfig['linux']['ransomware'];
@@ -1874,8 +2068,8 @@ describe('Fleet integrations', () => {
           });
         });
 
-        it('should strip a null linux.ransomware under Platinum when flags are off', async () => {
-          setFlags(false);
+        it('should strip a null linux.ransomware under Platinum when the flag is off', async () => {
+          setFlag(false);
           licenseEmitter.next(Platinum);
           const mockPolicy = policyFactoryWithoutPaidEnterpriseFeatures();
           mockPolicy.linux.ransomware = null as unknown as PolicyConfig['linux']['ransomware'];
@@ -1891,9 +2085,9 @@ describe('Fleet integrations', () => {
           ['on', true],
           ['off', false],
         ])(
-          'should reject with a 400 under Gold when flags are %s, behavior protection is Platinum-only and linux.popup is missing',
+          'should reject with a 400 under Gold when the flag is %s, behavior protection is Platinum-only and linux.popup is missing',
           async (_label, enabled) => {
-            setFlags(enabled);
+            setFlag(enabled);
             licenseEmitter.next(Gold);
             const mockPolicy = policyFactoryWithoutPaidFeatures(policyFactory());
             mockPolicy.windows.behavior_protection = {
@@ -1912,7 +2106,7 @@ describe('Fleet integrations', () => {
         );
 
         it('should reject with a 400 under Gold when an otherwise compliant policy is missing linux.popup', async () => {
-          setFlags(false);
+          setFlag(false);
           licenseEmitter.next(Gold);
           const mockPolicy = policyFactoryWithoutPaidFeatures(policyFactory());
           deleteLinuxPopup(mockPolicy);
@@ -1955,11 +2149,8 @@ describe('Fleet integrations', () => {
         licenseEmitter.next(Enterprise);
       });
 
-      it.each([
-        ['endpointAiDataCollection', { endpointAiDataCollection: false }],
-        ['perOsPolicySettings', { perOsPolicySettings: false }],
-      ])('should strip ai_data_collection from every OS when %s is off', async (_flag, flags) => {
-        experimentalFeatures = { ...experimentalFeatures, ...flags };
+      it('should strip ai_data_collection from every OS when endpointAiDataCollection is off', async () => {
+        experimentalFeatures = { ...experimentalFeatures, endpointAiDataCollection: false };
 
         const policy = await runUpdate();
 
@@ -1968,12 +2159,200 @@ describe('Fleet integrations', () => {
         }
       });
 
-      it('should keep ai_data_collection when both experimental flags are on', async () => {
+      it('should keep ai_data_collection when endpointAiDataCollection is on', async () => {
         const policy = await runUpdate();
 
         for (const os of ['windows', 'mac', 'linux'] as const) {
           expect(policy[os].ai_data_collection).toEqual({ enabled: true });
         }
+      });
+    });
+
+    describe('Export providers', () => {
+      const soClient = savedObjectsClientMock.create();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      const provider = {
+        id: 'azure-1',
+        type: 'azure_blob',
+        account_name: 'acct',
+        container: 'dumps',
+      } as const;
+      // Not literals at the call sites, so the extra `credentials` key needs no cast
+      const providerWithCredentials = { ...provider, credentials: { account_key: 'key' } };
+      // `set()` with an array path writes a literal (dotted) key instead of expanding it
+      const dottedKeyCases: Array<[string, string[], unknown]> = [
+        [
+          'windows.response_actions',
+          ['windows.response_actions'],
+          { export_providers: [provider] },
+        ],
+        [
+          'response_actions.export_providers',
+          ['mac', 'response_actions.export_providers'],
+          [provider],
+        ],
+      ];
+
+      const responseActionsConfigKey = {
+        'policy.windows.response_actions': { value: { export_providers: [provider] } },
+      };
+
+      const runUpdateWithConfig = async (
+        policy: PolicyConfig,
+        otherConfig: PackagePolicyConfigRecord = {}
+      ): Promise<PackagePolicyConfigRecord> => {
+        const callback = getPackagePolicyUpdateCallback(
+          endpointAppContextServiceMock,
+          cloudService,
+          productFeaturesService,
+          experimentalFeatures
+        );
+        const policyConfig = generator.generatePolicyPackagePolicy();
+        Object.assign(policyConfig.inputs[0]!.config!, otherConfig);
+        policyConfig.inputs[0]!.config!.policy.value = policy;
+
+        const updatedPolicyConfig = await callback(
+          policyConfig,
+          soClient,
+          esClient,
+          requestContextMock.convertContext(ctx),
+          req
+        );
+
+        return updatedPolicyConfig.inputs[0]!.config!;
+      };
+
+      const runUpdate = async (policy: PolicyConfig): Promise<PolicyConfig> =>
+        (await runUpdateWithConfig(policy)).policy.value;
+
+      beforeEach(() => {
+        licenseEmitter.next(Enterprise);
+        experimentalFeatures = { ...experimentalFeatures, responseActionsEndpointFileExport: true };
+      });
+
+      describe.each<[string, () => void]>([
+        [
+          'the feature flag is off',
+          () => {
+            experimentalFeatures = {
+              ...experimentalFeatures,
+              responseActionsEndpointFileExport: false,
+            };
+          },
+        ],
+        [
+          'the endpointResponseActions product feature is disabled',
+          () => {
+            productFeaturesService = createProductFeaturesServiceMock(
+              ALL_PRODUCT_FEATURE_KEYS.filter((key) => key !== 'endpoint_response_actions')
+            );
+          },
+        ],
+      ])('when %s', (_, setUp) => {
+        beforeEach(() => {
+          setUp();
+        });
+
+        it('should remove export providers from every OS and keep the rest of the policy', async () => {
+          const policy = await runUpdate(setExportProviders(policyFactory(), [provider]));
+
+          for (const os of ['windows', 'mac', 'linux'] as const) {
+            expect(policy[os]).not.toHaveProperty('response_actions');
+          }
+          expect(policy.windows.malware).toEqual(policyFactory().windows.malware);
+        });
+
+        it('should remove invalid export providers without an error', async () => {
+          const invalidProvider = { ...providerWithCredentials, id: 'not valid' };
+          const policy = await runUpdate(setExportProviders(policyFactory(), [invalidProvider]));
+
+          expect(policy.windows).not.toHaveProperty('response_actions');
+        });
+
+        it('should not apply the license check to removed export providers', async () => {
+          licenseEmitter.next(Platinum);
+
+          const policy = await runUpdate(
+            setExportProviders(policyFactoryWithoutPaidEnterpriseFeatures(), [provider])
+          );
+
+          expect(policy.windows).not.toHaveProperty('response_actions');
+        });
+
+        it.each(dottedKeyCases)(
+          'should remove the dotted key %s without an error',
+          async (_key, path, value) => {
+            const policy = await runUpdate(set(policyFactory(), path, value));
+
+            expect(policy).not.toHaveProperty(path);
+            expect(policy.windows.malware).toEqual(policyFactory().windows.malware);
+          }
+        );
+
+        it('should remove an input config key that sets response_actions without an error', async () => {
+          const config = await runUpdateWithConfig(policyFactory(), responseActionsConfigKey);
+
+          expect(config).not.toHaveProperty(['policy.windows.response_actions']);
+          expect(config.artifact_manifest).toBeDefined();
+        });
+      });
+
+      it('should save valid export providers on every OS', async () => {
+        const policy = await runUpdate(setExportProviders(policyFactory(), [provider]));
+
+        for (const os of ['windows', 'mac', 'linux'] as const) {
+          expect(policy[os].response_actions).toEqual({ export_providers: [provider] });
+        }
+      });
+
+      it('should reject export providers with credentials', async () => {
+        const policy = setExportProviders(policyFactory(), [providerWithCredentials]);
+
+        await expect(runUpdate(policy)).rejects.toMatchObject({
+          statusCode: 400,
+          apiPassThrough: true,
+          message: 'export_providers[0] "azure-1": credentials are not supported yet',
+        });
+      });
+
+      it('should reject export providers that differ between OSes', async () => {
+        const policy = setExportProviders(policyFactory(), [provider]);
+        policy.mac.response_actions = { export_providers: [] };
+
+        await expect(runUpdate(policy)).rejects.toMatchObject({
+          statusCode: 400,
+          message: 'response_actions.export_providers must be the same for windows, mac and linux',
+        });
+      });
+
+      it('should reject export providers below an Enterprise license', async () => {
+        licenseEmitter.next(Platinum);
+
+        await expect(
+          runUpdate(setExportProviders(policyFactoryWithoutPaidEnterpriseFeatures(), [provider]))
+        ).rejects.toMatchObject({
+          statusCode: 403,
+          message: 'Platinum license does not support this action. Please upgrade your license.',
+        });
+      });
+
+      it.each(dottedKeyCases)('should reject the dotted key %s', async (key, path, value) => {
+        await expect(runUpdate(set(policyFactory(), path, value))).rejects.toMatchObject({
+          statusCode: 400,
+          apiPassThrough: true,
+          message: `response_actions can't be set with a dotted key ("${key}")`,
+        });
+      });
+
+      it('should reject an input config key that sets response_actions', async () => {
+        await expect(
+          runUpdateWithConfig(policyFactory(), responseActionsConfigKey)
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          apiPassThrough: true,
+          message:
+            'response_actions can\'t be set through the input config key "policy.windows.response_actions"',
+        });
       });
     });
 
