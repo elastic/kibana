@@ -232,6 +232,11 @@ steps:
       - label: 'API MKI - siem_migrations_rules:qa:serverless'
         command: .buildkite/scripts/pipelines/security_solution_quality_gate/api_integration/api-integration-tests.sh siem_migrations_rules:qa:serverless
         key: siem_migrations_rules:qa:serverless
+        # Only step in the periodic schedule that reports to GitHub. The failures are routed to
+        # the owning team off the resulting issue; the rest of the schedule is too noisy for it.
+        env:
+          REPORT_FAILED_TESTS_TO_GITHUB: 'true'
+          PREPEND_FAILURE_TITLE: '[MKI][QA][Periodic]'
         agents:
           image: family/kibana-ubuntu-2404
           imageProject: elastic-images-prod
