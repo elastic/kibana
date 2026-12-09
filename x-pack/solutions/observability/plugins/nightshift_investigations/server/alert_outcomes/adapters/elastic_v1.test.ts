@@ -292,13 +292,11 @@ describe('elastic v1 alerts adapter', () => {
 
     it('treats transient search errors as retryable instead of permanent untrackable', async () => {
       const { context } = createContext({
-        execute: jest
-          .fn()
-          .mockResolvedValue({
-            status: 'error',
-            message: 'failed',
-            serviceMessage: 'connect ECONNREFUSED',
-          }),
+        execute: jest.fn().mockResolvedValue({
+          status: 'error',
+          message: 'failed',
+          serviceMessage: 'connect ECONNREFUSED',
+        }),
       });
       await expect(
         elasticV1AlertsAdapter.resolve(proposal(), { postReceivedAt: POST }, context)
