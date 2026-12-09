@@ -457,6 +457,10 @@ const AlertsTableContent = typedForwardRef(
       queryClient.invalidateQueries(queryKeys.casesBulkGet(caseIds));
       queryClient.invalidateQueries(alertsQueryKeys.getAlertSnoozeState(ruleIds));
       queryClient.invalidateQueries(queryKeys.maintenanceWindowsBulkGet(maintenanceWindowIds));
+      // So a field that was mapped after the table mounted becomes sortable on refresh. Invalidated
+      // by prefix: depending on the `ruleTypeIds` array would change `refresh` on every render for
+      // consumers that pass it inline, and `refresh` is part of the context given to `onUpdate`.
+      queryClient.invalidateQueries(queryKeys.alertsIndexFieldsRoot());
     }, [
       pageIndex,
       queryClient,
