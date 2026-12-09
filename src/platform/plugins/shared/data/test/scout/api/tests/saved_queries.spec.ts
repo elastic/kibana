@@ -440,6 +440,18 @@ apiTest.describe('Saved queries API', { tag: tags.deploymentAgnostic }, () => {
       expected: ['cannot x'],
     },
     {
+      name: 'accented Latin stored with combining marks',
+      search: 'caf\u00e9',
+      titles: ['cafe\u0301 noir', 'cafe noir', 'unrelated'],
+      expected: ['cafe\u0301 noir'],
+    },
+    {
+      name: 'accented Latin typed and stored with combining marks',
+      search: 'cafe\u0301',
+      titles: ['cafe\u0301 noir', 'cafe noir', 'unrelated'],
+      expected: ['cafe\u0301 noir'],
+    },
+    {
       name: 'Arabic',
       search: 'استعلام',
       titles: ['استعلام محفوظ', 'اسم آخر', 'unrelated'],

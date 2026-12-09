@@ -19,7 +19,7 @@ import { omit } from 'lodash';
 import type { SavedQueryAttributes } from '../../common';
 import { isQuery } from '../../common';
 import { extract, inject } from '../../common/query/filters/persistable_state';
-import { buildTitleSearchFilter } from './build_title_search_filter';
+import { buildTextSearchFilter } from './build_text_search_filter';
 import type { SavedQueryRestResponse } from './route_types';
 
 export interface InternalSavedQueryAttributes extends Omit<
@@ -210,7 +210,7 @@ export async function registerSavedQueryRouteHandlerContext(context: RequestHand
         type: 'query',
         page,
         perPage,
-        filter: buildTitleSearchFilter(search),
+        filter: buildTextSearchFilter({ field: 'query.attributes.title', search }),
         sortField: 'titleKeyword',
         sortOrder: 'asc',
       });

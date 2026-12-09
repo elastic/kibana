@@ -409,11 +409,17 @@ describe('saved query route handler context', () => {
         );
       });
 
-      it('should keep letters of other scripts and accented characters', async () => {
+      it('should keep letters of other scripts', async () => {
         expect(await findFilterFor('Привет')).toBe(
           'query.attributes.title:((*Привет* OR "Привет"))'
         );
-        expect(await findFilterFor('café')).toBe('query.attributes.title:((*café* OR "café"))');
+      });
+
+      it('should search words with accents in both precomposed and decomposed forms', async () => {
+        const expected =
+          'query.attributes.title:((*caf\u00e9* OR "caf\u00e9" OR *cafe\u0301* OR "cafe\u0301"))';
+        expect(await findFilterFor('caf\u00e9')).toBe(expected);
+        expect(await findFilterFor('cafe\u0301')).toBe(expected);
       });
 
       it('should not read standalone and/or words as operators', async () => {
