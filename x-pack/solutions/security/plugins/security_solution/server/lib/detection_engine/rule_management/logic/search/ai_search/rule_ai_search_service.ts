@@ -279,13 +279,6 @@ export class RuleAiSearchService {
       ...this.getWorkflowScope(spaceId),
       values: { serviceAccountId },
     });
-    // Install is best effort, so check that the workflow exists and runs as the account.
-    const workflow = await workflowsManagement.getWorkflow(workflowId, spaceId, request);
-    if (workflow?.definition?.settings?.run_as !== serviceAccountId) {
-      throw new Error(
-        `The AI search workflow of space [${spaceId}] is not installed or does not run as the service account. Try again.`
-      );
-    }
 
     await ensureRuleSearchIndex(this.esClient);
     await writeRuleSearchMarker(this.esClient, {
