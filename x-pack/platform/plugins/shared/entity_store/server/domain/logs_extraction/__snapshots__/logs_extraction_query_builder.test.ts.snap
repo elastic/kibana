@@ -132,6 +132,7 @@ FROM test-index-*
 | EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
+| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen
 | EVAL entity.name = COALESCE(recent.entity.name, entity.name),
  event.module = CASE(recent.event.module IS NOT NULL, MV_SLICE(MV_UNION(recent.event.module, event.module), 0, 49)),
  event.dataset = CASE(recent.event.dataset IS NOT NULL, MV_SLICE(MV_UNION(recent.event.dataset, event.dataset), 0, 49)),
@@ -362,7 +363,9 @@ asset.business_unit,
 entity.EngineMetadata.UntypedId,
 entity.hashedId,
 entity.EngineMetadata.Type,
-entity.EngineMetadata.ExtractionContentHash"
+entity.EngineMetadata.ExtractionContentHash,
+stored_timestamp,
+stored_last_seen"
 `;
 
 exports[`buildLogsExtractionEsqlQuery generates the expected query for host entity description 1`] = `
@@ -519,6 +522,7 @@ FROM test-index-*
 | EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
+| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen
 | EVAL entity.name = COALESCE(recent.entity.name, entity.name),
  host.entity.id = COALESCE(host.entity.id, recent.host.entity.id),
  host.name = CASE(recent.host.name IS NOT NULL, MV_SLICE(MV_UNION(recent.host.name, host.name), 0, 49)),
@@ -784,7 +788,9 @@ entity.id,
 entity.EngineMetadata.UntypedId,
 entity.hashedId,
 entity.EngineMetadata.Type,
-entity.EngineMetadata.ExtractionContentHash"
+entity.EngineMetadata.ExtractionContentHash,
+stored_timestamp,
+stored_last_seen"
 `;
 
 exports[`buildLogsExtractionEsqlQuery generates the expected query for host with pagination 1`] = `
@@ -942,6 +948,7 @@ FROM test-index-*
 | EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
+| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen
 | EVAL entity.name = COALESCE(recent.entity.name, entity.name),
  host.entity.id = COALESCE(host.entity.id, recent.host.entity.id),
  host.name = CASE(recent.host.name IS NOT NULL, MV_SLICE(MV_UNION(recent.host.name, host.name), 0, 49)),
@@ -1207,7 +1214,9 @@ entity.id,
 entity.EngineMetadata.UntypedId,
 entity.hashedId,
 entity.EngineMetadata.Type,
-entity.EngineMetadata.ExtractionContentHash"
+entity.EngineMetadata.ExtractionContentHash,
+stored_timestamp,
+stored_last_seen"
 `;
 
 exports[`buildLogsExtractionEsqlQuery generates the expected query for service entity description 1`] = `
@@ -1327,6 +1336,7 @@ FROM test-index-*
 | EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
+| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen
 | EVAL entity.name = COALESCE(recent.entity.name, entity.name),
  service.entity.id = COALESCE(service.entity.id, recent.service.entity.id),
  service.name = CASE(recent.service.name IS NOT NULL, MV_SLICE(MV_UNION(recent.service.name, service.name), 0, 49)),
@@ -1530,7 +1540,9 @@ entity.id,
 entity.EngineMetadata.UntypedId,
 entity.hashedId,
 entity.EngineMetadata.Type,
-entity.EngineMetadata.ExtractionContentHash"
+entity.EngineMetadata.ExtractionContentHash,
+stored_timestamp,
+stored_last_seen"
 `;
 
 exports[`buildLogsExtractionEsqlQuery generates the expected query for user entity description 1`] = `
@@ -1685,6 +1697,7 @@ TRUE, _euid_branch_2_formula, NULL)
 | EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
+| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen
 | WHERE TO_STRING(entity.id) IS NOT NULL OR TO_STRING(recent.entity.namespace) == \\"local\\" OR MV_CONTAINS(TO_STRING(recent.event.kind), \\"asset\\") 
 | SORT recent.entity.EngineMetadata.UntypedId ASC
 | LIMIT 10000
@@ -1914,7 +1927,9 @@ entity.id,
 entity.EngineMetadata.UntypedId,
 entity.hashedId,
 entity.EngineMetadata.Type,
-entity.EngineMetadata.ExtractionContentHash"
+entity.EngineMetadata.ExtractionContentHash,
+stored_timestamp,
+stored_last_seen"
 `;
 
 exports[`buildLogsExtractionEsqlQuery sampling stage emits SAMPLE after the source clause and before EVAL when the rate is below 1 1`] = `
@@ -2071,6 +2086,7 @@ TRUE, _euid_branch_2_formula, NULL)
 | EVAL entity.EngineMetadata.ExtractionContentHash = TO_STRING(null)
 | LOOKUP JOIN _coordinator:latest-index
       ON recent.entity.id == entity.id
+| EVAL stored_timestamp = @timestamp, stored_last_seen = entity.lifecycle.last_seen
 | WHERE TO_STRING(entity.id) IS NOT NULL OR TO_STRING(recent.entity.namespace) == \\"local\\" OR MV_CONTAINS(TO_STRING(recent.event.kind), \\"asset\\") 
 | SORT recent.entity.EngineMetadata.UntypedId ASC
 | LIMIT 10000
@@ -2300,5 +2316,7 @@ entity.id,
 entity.EngineMetadata.UntypedId,
 entity.hashedId,
 entity.EngineMetadata.Type,
-entity.EngineMetadata.ExtractionContentHash"
+entity.EngineMetadata.ExtractionContentHash,
+stored_timestamp,
+stored_last_seen"
 `;

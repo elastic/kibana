@@ -13,11 +13,7 @@ import { AssetManagerClient } from '../domain/asset_manager';
 import { LogsExtractionClient } from '../domain/logs_extraction';
 import { EngineDescriptorClient, EntityStoreGlobalStateClient } from '../domain/saved_objects';
 import type { TelemetryReporter } from '../telemetry/events';
-import {
-  getLegacySecurityAssetsMigrationFlag,
-  isChangeDetectionEnabled,
-  isDualProcessEnabled,
-} from '../infra/feature_flags';
+import { getLegacySecurityAssetsMigrationFlag, isDualProcessEnabled } from '../infra/feature_flags';
 import { SystemEventsWriter } from '../domain/system_events';
 
 export interface LogsExtractionClientFactoryResult {
@@ -68,7 +64,6 @@ export async function createLogsExtractionClient({
     engineDescriptorClient: new EngineDescriptorClient(soClient, namespace, logger),
     globalStateClient: new EntityStoreGlobalStateClient(soClient, namespace, logger),
     extractionMode,
-    isChangeDetectionEnabled,
   });
 
   return { logsExtractionClient };

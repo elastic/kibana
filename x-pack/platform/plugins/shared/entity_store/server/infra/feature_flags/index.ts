@@ -12,7 +12,6 @@ export {
   getLegacySecurityAssetsMigrationFlag,
   subscribeToLegacySecurityAssetsMigrationFlag,
 } from './legacy_security_assets_migration';
-export { isChangeDetectionEnabled, subscribeToChangeDetectionFlag } from './change_detection';
 export { isDualProcessEnabled, subscribeToDualProcessFlag } from './dual_process';
 
 export class FeatureFlags {

@@ -397,8 +397,8 @@ describe('buildLogsExtractionEsqlQuery', () => {
     expect(afterStatsEvalIdx).toBeGreaterThan(lookupIdx);
     expect(mergeCoalesceIdx).toBeGreaterThan(afterStatsEvalIdx);
   });
-  describe('changeDetectionEnabled', () => {
-    const build = (type: EntityType, changeDetectionEnabled?: boolean) =>
+  describe('change detection columns', () => {
+    const build = (type: EntityType) =>
       buildLogsExtractionEsqlQuery({
         indexPatterns: ['test-index-*'],
         latestIndex: 'latest-index',
@@ -406,20 +406,12 @@ describe('buildLogsExtractionEsqlQuery', () => {
         docsLimit: 10000,
         fromDateISO: '2022-01-01T00:00:00.000Z',
         toDateISO: '2022-01-01T23:59:59.999Z',
-        ...(changeDetectionEnabled === undefined ? {} : { changeDetectionEnabled }),
       });
 
     it.each(Object.values(EntityType.enum))(
-      '%s: off leaves the query byte-identical to not passing the option',
-      (type) => {
-        expect(build(type, false)).toEqual(build(type));
-      }
-    );
-
-    it.each(Object.values(EntityType.enum))(
-      '%s: on reads the stored timestamps right after the join, before the merge, and keeps them',
+      '%s: reads the stored timestamps right after the join, before the merge, and keeps them',
       async (type) => {
-        const query = build(type, true);
+        const query = build(type);
 
         const joinIdx = query.indexOf('LOOKUP JOIN');
         const carryIdx = query.indexOf(

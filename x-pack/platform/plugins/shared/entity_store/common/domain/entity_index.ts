@@ -14,12 +14,14 @@ export const ENTITY_BASE_PREFIX = 'entities';
 
 export const ENTITY_SCHEMA_VERSION_V2 = 'v2';
 
-// Bump this integer whenever entity index mappings change.
+// Bump this integer only for changes that cannot be applied to an existing index (a field type change,
+// analyzers, settings). It is the index-name suffix, so a bump points every query at a new, empty index
+// and the data must be reindexed. To add a field, bump LATEST_INDEX_MAPPINGS_VERSION instead.
 export const MAPPING_VERSION = 1;
 
 // Bump this integer whenever the properties of the latest index mappings change (any definition field
-// with a mapping). Stored in the latest index `_meta`; existing indices are updated in place on startup.
-// Unrelated to MAPPING_VERSION, which is the index-name suffix.
+// with a mapping). Stored in the latest index `_meta`; existing indices are updated in place (`putMapping`),
+// without renaming or reindexing them. Unrelated to MAPPING_VERSION, which is the index-name suffix.
 export const LATEST_INDEX_MAPPINGS_VERSION = 2;
 export const LATEST_INDEX_MAPPINGS_VERSION_META_KEY = 'latestMappingsVersion';
 

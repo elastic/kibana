@@ -13,6 +13,7 @@ import type { ESQLSearchResponse } from '@kbn/es-types';
 import moment from 'moment';
 import { executeEsqlQuery } from '../../infra/elasticsearch/esql';
 import { ingestEntities } from '../../infra/elasticsearch/ingest';
+import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD as CONTENT_HASH_FIELD } from '../../../common/domain/entity_content_hash';
 import { HASHED_ID_FIELD } from './logs_extraction_query_builder';
 import { ENGINE_METADATA_UNTYPED_ID_FIELD, TIMESTAMP_FIELD } from './query_builder_commons';
 import {
@@ -91,13 +92,7 @@ jest.mock('../../infra/elasticsearch/ingest');
 const mockExecuteEsqlQuery = executeEsqlQuery as jest.MockedFunction<typeof executeEsqlQuery>;
 const mockIngestEntities = ingestEntities as jest.MockedFunction<typeof ingestEntities>;
 
-const NO_INGEST_CHANGES = {
-  created: 0,
-  updated: 0,
-  noop: 0,
-  timestampUpdated: 0,
-  timestampUpdateMissing: 0,
-};
+const NO_INGEST_CHANGES = { created: 0, updated: 0, noop: 0 };
 
 function createMockEngineDescriptor(
   type: EntityType = 'user',
@@ -321,16 +316,19 @@ describe('LogsExtractionClient', () => {
       // The sweep extraction after the terminal empty probe ingests 0 rows but still calls
       // ingestEntities unconditionally (see ingestEntityPagesWithinCurrentLogPage).
       expect(mockIngestEntities).toHaveBeenCalledTimes(2);
-      expect(mockIngestEntities).toHaveBeenCalledWith({
-        esClient: mockEsClient,
-        esqlResponse: mockEsqlResponse,
-        esIdField: HASHED_ID_FIELD,
-        targetIndex: expect.stringContaining('.entities.v2.latest.default'),
-        logger: expect.any(Object),
-        abortController: undefined,
-        refresh: true,
-        onDropped: expect.any(Function),
-      });
+      // Rows with no stored entity are written in full, each with its content hash.
+      expect(mockIngestEntities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          esClient: mockEsClient,
+          esqlResponse: {
+            columns: [...mockEsqlResponse.columns, { name: CONTENT_HASH_FIELD, type: 'keyword' }],
+            values: mockEsqlResponse.values.map((row) => [...row, expect.any(String)]),
+          },
+          esIdField: HASHED_ID_FIELD,
+          targetIndex: expect.stringContaining('.entities.v2.latest.default'),
+          refresh: true,
+        })
+      );
 
       expect(mockEngineDescriptorClient.update).toHaveBeenCalledWith(
         'user',
@@ -562,7 +560,12 @@ describe('LogsExtractionClient', () => {
       expect(mockExecuteEsqlQuery).toHaveBeenCalledTimes(2);
       expect(mockIngestEntities).toHaveBeenCalledTimes(1);
       expect(mockIngestEntities).toHaveBeenCalledWith(
-        expect.objectContaining({ esqlResponse: realDocsResponse })
+        expect.objectContaining({
+          esqlResponse: {
+            columns: [...realDocsResponse.columns, { name: CONTENT_HASH_FIELD, type: 'keyword' }],
+            values: realDocsResponse.values.map((row) => [...row, expect.any(String)]),
+          },
+        })
       );
     });
 

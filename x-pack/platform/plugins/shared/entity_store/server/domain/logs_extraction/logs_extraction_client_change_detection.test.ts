@@ -70,8 +70,9 @@ class FakeLatestIndex {
   public readonly entities = new Map<string, StoredEntity>();
   public logs: LogEntity[] = [];
   public failIngestOnce = false;
-  public readonly writtenRowsPerIngest: string[][] = [];
-  public readonly timestampUpdatesPerCall: Array<Array<{ id: string; timestamp: string }>> = [];
+  /** The rows sent to each bulk write: a row without a name only carries timestamps. */
+  public readonly writesPerIngest: Array<Array<{ id: string; kind: 'full' | 'timestampOnly' }>> =
+    [];
 
   public extractionResponse(): ESQLSearchResponse {
     return {
@@ -107,10 +108,8 @@ class FakeLatestIndex {
 
     mockIngestEntities.mockImplementation((async ({
       esqlResponse,
-      timestampUpdates = [],
     }: {
       esqlResponse: ESQLSearchResponse;
-      timestampUpdates?: Array<{ id: string; timestamp: string }>;
     }) => {
       if (this.failIngestOnce) {
         this.failIngestOnce = false;
@@ -118,36 +117,27 @@ class FakeLatestIndex {
       }
       const { columns, values } = esqlResponse;
       const idx = (name: string) => columns.findIndex((c) => c.name === name);
-      this.writtenRowsPerIngest.push(values.map((row) => row[idx('entity.hashedId')] as string));
+      const writes: Array<{ id: string; kind: 'full' | 'timestampOnly' }> = [];
+      // Like the real bulk write, null columns are skipped: the stored document keeps its values.
       for (const row of values) {
-        this.entities.set(row[idx('entity.hashedId')] as string, {
-          name: row[idx('entity.name')] as string,
-          hash: (row[idx(ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD)] as string | null) ?? null,
+        const id = row[idx('entity.hashedId')] as string;
+        const name = row[idx('entity.name')] as string | null;
+        const hash = row[idx(ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD)] as string | null;
+        const stored = this.entities.get(id);
+        this.entities.set(id, {
+          name: name ?? stored?.name ?? '',
+          hash: hash ?? stored?.hash ?? null,
           timestamp: row[idx('@timestamp')] as string,
         });
+        writes.push({ id, kind: name === null ? 'timestampOnly' : 'full' });
       }
-      if (timestampUpdates.length > 0) {
-        this.timestampUpdatesPerCall.push(
-          timestampUpdates.map(({ id, timestamp }) => ({ id, timestamp }))
-        );
-      }
-      for (const { id, timestamp } of timestampUpdates) {
-        const stored = this.entities.get(id);
-        if (stored) stored.timestamp = timestamp;
-      }
-      return {
-        created: 0,
-        updated: values.length,
-        noop: 0,
-        timestampUpdated: timestampUpdates.length,
-        timestampUpdateMissing: 0,
-      };
+      this.writesPerIngest.push(writes);
+      return { created: 0, updated: values.length, noop: 0 };
     }) as never);
   }
 }
 
-const setup = (initiallyEnabled: boolean) => {
-  const flag = { enabled: initiallyEnabled };
+const setup = () => {
   jest.clearAllMocks();
   mockExecuteEsqlQuery.mockReset();
   mockIngestEntities.mockReset();
@@ -194,7 +184,6 @@ const setup = (initiallyEnabled: boolean) => {
       findOrThrow: jest.fn().mockResolvedValue(globalState),
       findLogExtractionOverrides: jest.fn().mockResolvedValue(logsExtraction),
     } as unknown as EntityStoreGlobalStateClient,
-    isChangeDetectionEnabled: () => flag.enabled,
   });
 
   const forceRun = () => client.extractLogs('host', { specificWindow: WINDOW });
@@ -208,7 +197,7 @@ const setup = (initiallyEnabled: boolean) => {
       )
       .filter((state): state is Record<string, unknown> => state !== undefined);
 
-  return { index, flag, forceRun, scheduledRun, persistedStates };
+  return { index, forceRun, scheduledRun, persistedStates };
 };
 
 describe('LogsExtractionClient change detection', () => {
@@ -219,109 +208,72 @@ describe('LogsExtractionClient change detection', () => {
     jest.useRealTimers();
   });
 
-  describe('when change detection is disabled', () => {
-    it('runs the unchanged query, writes every row and sends no timestamp updates', async () => {
-      const { index, forceRun } = setup(false);
-      index.logs = [{ id: 'a', name: 'web-1', timestamp: T1 }];
+  it('writes new and changed entities, skips identical ones, and only updates the timestamps of newer ones', async () => {
+    const { index, forceRun } = setup();
+    index.logs = [
+      { id: 'a', name: 'web-1', timestamp: T1 },
+      { id: 'b', name: 'web-2', timestamp: T1 },
+    ];
 
-      await forceRun();
-      await forceRun();
+    // 1. nothing stored yet: both are written in full, with a hash
+    await forceRun();
+    expect(index.writesPerIngest.at(-1)).toEqual([
+      { id: 'hashed-a', kind: 'full' },
+      { id: 'hashed-b', kind: 'full' },
+    ]);
+    expect([...index.entities.values()].every(({ hash }) => hash !== null)).toBe(true);
+    const hashes = [...index.entities.values()].map(({ hash }) => hash);
 
-      const queries = mockExecuteEsqlQuery.mock.calls.map(([{ query }]) => query);
-      expect(queries.some((query) => query.includes('stored_timestamp'))).toBe(false);
-      expect(index.writtenRowsPerIngest.flat()).toEqual(['hashed-a', 'hashed-a']);
-      expect(index.timestampUpdatesPerCall).toEqual([]);
-    });
+    // 2. the same logs again: nothing is written
+    await forceRun();
+    expect(index.writesPerIngest.at(-1)).toEqual([]);
+
+    // 3. newer logs, same content: only the timestamps move, content and hash stay
+    index.logs = index.logs.map((log) => ({ ...log, timestamp: T2 }));
+    await forceRun();
+    expect(index.writesPerIngest.at(-1)).toEqual([
+      { id: 'hashed-a', kind: 'timestampOnly' },
+      { id: 'hashed-b', kind: 'timestampOnly' },
+    ]);
+    expect([...index.entities.values()].map(({ timestamp }) => timestamp)).toEqual([T2, T2]);
+    expect([...index.entities.values()].map(({ name }) => name)).toEqual(['web-1', 'web-2']);
+    expect([...index.entities.values()].map(({ hash }) => hash)).toEqual(hashes);
+
+    // 4. one entity changes content: it alone is written again, in full
+    index.logs = [
+      { id: 'a', name: 'web-1-renamed', timestamp: T2 },
+      { id: 'b', name: 'web-2', timestamp: T2 },
+    ];
+    await forceRun();
+    expect(index.writesPerIngest.at(-1)).toEqual([{ id: 'hashed-a', kind: 'full' }]);
+    expect(index.entities.get('hashed-a')?.name).toBe('web-1-renamed');
   });
 
-  describe('switching the setting off after it was on', () => {
-    it('clears the stored hash when it rewrites a row, so a hash never outlives its content', async () => {
-      const { index, flag, forceRun } = setup(true);
-      index.logs = [{ id: 'a', name: 'web-1', timestamp: T1 }];
-      await forceRun();
-      flag.enabled = false;
-      index.logs = [{ id: 'a', name: 'web-1-renamed', timestamp: T2 }];
+  it('keeps the checkpoint when the bulk write fails, and the retry converges', async () => {
+    const { index, forceRun, scheduledRun, persistedStates } = setup();
+    index.logs = [
+      { id: 'a', name: 'web-1', timestamp: T1 },
+      { id: 'b', name: 'web-2', timestamp: T1 },
+    ];
+    await forceRun();
+    index.logs = index.logs.map((log) => ({ ...log, timestamp: T2 }));
+    index.failIngestOnce = true;
 
-      await forceRun();
+    const failed = await scheduledRun();
 
-      const lastIngest = mockIngestEntities.mock.lastCall?.[0];
-      expect(
-        lastIngest?.transformDocument?.({
-          'entity.name': 'x',
-          [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: 'old',
-        })
-      ).toEqual({
-        'entity.name': 'x',
-        [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: null,
-      });
-    });
-  });
+    expect(failed.success).toBe(false);
+    expect(persistedStates()).toEqual([]);
+    expect([...index.entities.values()].map(({ timestamp }) => timestamp)).toEqual([T1, T1]);
 
-  describe('when change detection is enabled', () => {
-    it('writes new and changed entities, skips identical ones, and only updates the timestamps of newer ones', async () => {
-      const { index, forceRun } = setup(true);
-      index.logs = [
-        { id: 'a', name: 'web-1', timestamp: T1 },
-        { id: 'b', name: 'web-2', timestamp: T1 },
-      ];
+    const retried = await scheduledRun();
 
-      // 1. nothing stored yet: both are written, with a hash
-      await forceRun();
-      expect([...index.entities.values()].every(({ hash }) => hash !== null)).toBe(true);
-
-      // 2. the same logs again: nothing is written and nothing is deferred
-      await forceRun();
-      expect(index.writtenRowsPerIngest.at(-1)).toEqual([]);
-      expect(index.timestampUpdatesPerCall).toEqual([]);
-
-      // 3. newer logs, same content: only the timestamps move
-      index.logs = index.logs.map((log) => ({ ...log, timestamp: T2 }));
-      await forceRun();
-      expect(index.writtenRowsPerIngest.at(-1)).toEqual([]);
-      expect(index.timestampUpdatesPerCall).toHaveLength(1);
-      expect(index.timestampUpdatesPerCall[0].map(({ id }) => id).sort()).toEqual([
-        'hashed-a',
-        'hashed-b',
-      ]);
-      expect([...index.entities.values()].map(({ timestamp }) => timestamp)).toEqual([T2, T2]);
-
-      // 4. one entity changes content: it alone is written again
-      index.logs = [
-        { id: 'a', name: 'web-1-renamed', timestamp: T2 },
-        { id: 'b', name: 'web-2', timestamp: T2 },
-      ];
-      await forceRun();
-      expect(index.writtenRowsPerIngest.at(-1)).toEqual(['hashed-a']);
-      expect(index.entities.get('hashed-a')?.name).toBe('web-1-renamed');
-    });
-
-    it('keeps the checkpoint when the bulk write fails, and the retry converges', async () => {
-      const { index, forceRun, scheduledRun, persistedStates } = setup(true);
-      index.logs = [
-        { id: 'a', name: 'web-1', timestamp: T1 },
-        { id: 'b', name: 'web-2', timestamp: T1 },
-      ];
-      await forceRun();
-      index.logs = index.logs.map((log) => ({ ...log, timestamp: T2 }));
-      index.failIngestOnce = true;
-
-      const failed = await scheduledRun();
-
-      expect(failed.success).toBe(false);
-      expect(persistedStates()).toEqual([]);
-      expect([...index.entities.values()].map(({ timestamp }) => timestamp)).toEqual([T1, T1]);
-
-      const retried = await scheduledRun();
-
-      expect(retried.success).toBe(true);
-      expect(persistedStates().length).toBeGreaterThan(0);
-      expect([...index.entities.values()].map(({ timestamp }) => timestamp)).toEqual([T2, T2]);
-      // the retry derived the same timestamp updates: the failed attempt left nothing behind to drift
-      expect(index.timestampUpdatesPerCall).toHaveLength(1);
-      expect(index.timestampUpdatesPerCall[0].map(({ id }) => id).sort()).toEqual([
-        'hashed-a',
-        'hashed-b',
-      ]);
-    });
+    expect(retried.success).toBe(true);
+    expect(persistedStates().length).toBeGreaterThan(0);
+    expect([...index.entities.values()].map(({ timestamp }) => timestamp)).toEqual([T2, T2]);
+    // the retry derived the same timestamp updates: the failed attempt left nothing behind to drift
+    expect(index.writesPerIngest.at(-1)).toEqual([
+      { id: 'hashed-a', kind: 'timestampOnly' },
+      { id: 'hashed-b', kind: 'timestampOnly' },
+    ]);
   });
 });

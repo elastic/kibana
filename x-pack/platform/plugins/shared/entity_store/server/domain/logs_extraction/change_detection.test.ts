@@ -7,7 +7,7 @@
 
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import { ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD } from '../../../common/domain/entity_content_hash';
-import { clearStoredContentHash, detectRowChanges } from './change_detection';
+import { detectRowChanges } from './change_detection';
 
 const COLUMNS: ESQLSearchResponse['columns'] = [
   { name: '@timestamp', type: 'date' },
@@ -70,7 +70,7 @@ const plan = (esqlResponse: ESQLSearchResponse) => detectRowChanges({ esqlRespon
 describe('detectRowChanges', () => {
   describe('which rows need a write', () => {
     it('writes an entity that has no stored document yet, with its hash', () => {
-      const { rowsToWrite, timestampUpdates, counts } = plan(page({ id: 'a' }));
+      const { rowsToWrite, counts } = plan(page({ id: 'a' }));
 
       expect(counts).toEqual({
         contentChanged: 1,
@@ -78,7 +78,6 @@ describe('detectRowChanges', () => {
         unchangedWithinWindow: 0,
         timestampOnly: 0,
       });
-      expect(timestampUpdates).toEqual([]);
       expect(rowsToWrite.values).toHaveLength(1);
       expect(rowsToWrite.values[0][hashIdx]).toEqual(expect.any(String));
     });
@@ -112,9 +111,7 @@ describe('detectRowChanges', () => {
     it('skips an entity identical to the stored one, timestamps included', () => {
       const storedHash = storedHashOf({ id: 'a' });
 
-      const { rowsToWrite, timestampUpdates, counts } = plan(
-        page({ id: 'a', storedHash, storedTimestamp: T1 })
-      );
+      const { rowsToWrite, counts } = plan(page({ id: 'a', storedHash, storedTimestamp: T1 }));
 
       expect(counts).toEqual({
         contentChanged: 0,
@@ -123,13 +120,12 @@ describe('detectRowChanges', () => {
         timestampOnly: 0,
       });
       expect(rowsToWrite.values).toEqual([]);
-      expect(timestampUpdates).toEqual([]);
     });
 
     it('only updates the timestamps of an entity with the same content and newer timestamps', () => {
       const storedHash = storedHashOf({ id: 'a' });
 
-      const { rowsToWrite, timestampUpdates, counts } = plan(
+      const { rowsToWrite, counts } = plan(
         page({ id: 'a', timestamp: T2, storedHash, storedTimestamp: T1 })
       );
 
@@ -139,14 +135,17 @@ describe('detectRowChanges', () => {
         unchangedWithinWindow: 0,
         timestampOnly: 1,
       });
-      expect(rowsToWrite.values).toEqual([]);
-      expect(timestampUpdates).toEqual([{ id: 'hashed-a', timestamp: T2, lastSeen: T2 }]);
+      // Only the id and the two timestamps are sent; the null columns are skipped by the ingest,
+      // so the stored content and hash are left as they are.
+      expect(rowsToWrite.values).toEqual([
+        [T2, null, 'hashed-a', T2, null, null, null, null, null],
+      ]);
     });
 
     it('does not write older timestamps back when a manual window re-reads old logs', () => {
       const storedHash = storedHashOf({ id: 'a' });
 
-      const { counts, timestampUpdates } = plan(
+      const { counts, rowsToWrite } = plan(
         page({ id: 'a', timestamp: T1, storedHash, storedTimestamp: T2 })
       );
 
@@ -156,14 +155,14 @@ describe('detectRowChanges', () => {
         unchangedWithinWindow: 0,
         timestampOnly: 0,
       });
-      expect(timestampUpdates).toEqual([]);
+      expect(rowsToWrite.values).toEqual([]);
     });
 
     it('splits a mixed page by group', () => {
       const same = storedHashOf({ id: 'same' });
       const moved = storedHashOf({ id: 'moved' });
 
-      const { rowsToWrite, timestampUpdates, counts } = plan(
+      const { rowsToWrite, counts } = plan(
         page(
           { id: 'new' },
           { id: 'same', storedHash: same, storedTimestamp: T1 },
@@ -177,8 +176,10 @@ describe('detectRowChanges', () => {
         unchangedWithinWindow: 0,
         timestampOnly: 1,
       });
-      expect(rowsToWrite.values.map(([, id]) => id)).toEqual(['host:new']);
-      expect(timestampUpdates.map(({ id }) => id)).toEqual(['hashed-moved']);
+      expect(rowsToWrite.values.map(([, , hashedId]) => hashedId)).toEqual([
+        'hashed-new',
+        'hashed-moved',
+      ]);
     });
   });
 
@@ -192,7 +193,7 @@ describe('detectRowChanges', () => {
     };
 
     it('skips a row newer than the stored one by less than the window, without a write', () => {
-      const { counts, rowsToWrite, timestampUpdates } = classify(minutesAfter(4));
+      const { counts, rowsToWrite } = classify(minutesAfter(4));
 
       expect(counts).toEqual({
         contentChanged: 0,
@@ -201,13 +202,12 @@ describe('detectRowChanges', () => {
         timestampOnly: 0,
       });
       expect(rowsToWrite.values).toEqual([]);
-      expect(timestampUpdates).toEqual([]);
     });
 
     it.each([5, 6, 60])(
       'only updates the timestamps of a row newer by %i minutes, the window or more',
       (minutes) => {
-        const { counts, timestampUpdates } = classify(minutesAfter(minutes));
+        const { counts, rowsToWrite } = classify(minutesAfter(minutes));
 
         expect(counts).toEqual({
           contentChanged: 0,
@@ -215,7 +215,7 @@ describe('detectRowChanges', () => {
           unchangedWithinWindow: 0,
           timestampOnly: 1,
         });
-        expect(timestampUpdates).toHaveLength(1);
+        expect(rowsToWrite.values).toHaveLength(1);
       }
     );
 
@@ -310,18 +310,5 @@ describe('detectRowChanges', () => {
       unchangedWithinWindow: 0,
       timestampOnly: 0,
     });
-  });
-});
-
-describe('clearStoredContentHash', () => {
-  it('nulls a carried-over stored hash and leaves other documents alone', () => {
-    const doc = { 'host.name': 'a', [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: 'old' };
-
-    expect(clearStoredContentHash(doc)).toEqual({
-      'host.name': 'a',
-      [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: null,
-    });
-    const untouched = { 'host.name': 'a' };
-    expect(clearStoredContentHash(untouched)).toBe(untouched);
   });
 });

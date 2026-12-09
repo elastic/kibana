@@ -317,16 +317,6 @@ export const entityStoreMetrics = {
     valueType: ValueType.INT,
   }),
 
-  extractionTimestampUpdateMissing: counter<ExtractionAttributes>(
-    m('extraction.timestamp_update.missing'),
-    {
-      description:
-        'Timestamp-only updates for entities deleted since they were read. They are not recreated',
-      unit: '{document}',
-      valueType: ValueType.INT,
-    }
-  ),
-
   extractionBulkDropped: counter<ExtractionAttributes>(m('extraction.bulk.dropped'), {
     description:
       'Entity documents rejected by the ES bulk API during ingest (mapping error, version conflict, etc.)',

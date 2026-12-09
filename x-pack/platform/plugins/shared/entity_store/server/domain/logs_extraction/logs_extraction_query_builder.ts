@@ -78,7 +78,6 @@ interface LogsExtractionQueryParams {
   logsPageCursorStart?: LogSlicePaginationParams;
   logsPageCursorEnd?: LogSlicePaginationParams;
   samplingRate?: number;
-  changeDetectionEnabled?: boolean;
 }
 
 const LAST_SEEN_FIELD = 'entity.lifecycle.last_seen';
@@ -94,7 +93,6 @@ export function buildLogsExtractionEsqlQuery({
   logsPageCursorStart,
   logsPageCursorEnd,
   samplingRate,
-  changeDetectionEnabled = false,
 }: LogsExtractionQueryParams): string {
   const { type, extraction } = entityDefinition;
   const { fields, entityTypeFallback, postAggFilter } = extraction;
@@ -182,10 +180,9 @@ export function buildLogsExtractionEsqlQuery({
   parts.push(`| LOOKUP JOIN _coordinator:${latestIndex}
       ON ${recentData(MAIN_ENTITY_ID_FIELD)} == ${MAIN_ENTITY_ID_FIELD}`);
 
-  // If change detection is on, add the stored `@timestamp` and `entity.lifecycle.last_seen` as two extra columns,
+  // Add the stored `@timestamp` and `entity.lifecycle.last_seen` as two extra columns,
   // so they can be used on the change detection comparison.
-  const carriesStoredTimestamps =
-    changeDetectionEnabled && fields.some(({ destination }) => destination === LAST_SEEN_FIELD);
+  const carriesStoredTimestamps = fields.some(({ destination }) => destination === LAST_SEEN_FIELD);
   if (carriesStoredTimestamps) {
     parts.push(
       `| EVAL ${STORED_TIMESTAMP_COLUMN} = ${TIMESTAMP_FIELD}, ${STORED_LAST_SEEN_COLUMN} = ${LAST_SEEN_FIELD}`

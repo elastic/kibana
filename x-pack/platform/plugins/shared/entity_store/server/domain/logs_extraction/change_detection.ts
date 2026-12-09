@@ -11,7 +11,6 @@ import {
   ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD,
   isExcludedFromContentHash,
 } from '../../../common/domain/entity_content_hash';
-import type { TimestampUpdate } from '../../infra/elasticsearch/ingest';
 
 /**
  * Change detection: the extraction query returns, for every entity of a page, the merged row that would
@@ -23,7 +22,8 @@ import type { TimestampUpdate } from '../../infra/elasticsearch/ingest';
  *   - `unchangedWithinWindow`: same hash and newer timestamps, but by less than the staleness window.
  *     Nothing to write: the stored `last_seen` may lag by up to the window.
  *   - `timestampOnly`: same hash and timestamps newer by the window or more. Only `@timestamp` and
- *     `entity.lifecycle.last_seen` are updated.
+ *     `entity.lifecycle.last_seen` are updated: the row is sent with every other column null,
+ *     and the ingest skips null columns.
  */
 
 /**
@@ -46,7 +46,6 @@ export type RowChange = 'contentChanged' | 'unchanged' | 'unchangedWithinWindow'
 export type RowChangeCounts = Record<RowChange, number>;
 export interface RowChanges {
   rowsToWrite: ESQLSearchResponse;
-  timestampUpdates: TimestampUpdate[];
   counts: RowChangeCounts;
 }
 
@@ -139,8 +138,8 @@ export const classifyRow = ({
 /**
  * Compares every row of one extraction page with its stored entity.
  *
- * Only rows whose content changed stay in `rowsToWrite`; rows that only need a newer timestamp come
- * back as `timestampUpdates`, and unchanged rows are in neither.
+ * `rowsToWrite` keeps the rows whose content changed, with their new hash, and the rows that only
+ * need a newer timestamp, reduced to the id and the two timestamps. Unchanged rows are left out.
  */
 export const detectRowChanges = ({
   esqlResponse,
@@ -177,7 +176,6 @@ export const detectRowChanges = ({
     .filter(({ name }) => !isVolatileColumn(name));
 
   const rowsToWrite: ESQLSearchResponse['values'] = [];
-  const timestampUpdates: TimestampUpdate[] = [];
 
   for (const row of values) {
     const hash = computeRowHash(hashedColumns, row);
@@ -194,11 +192,12 @@ export const detectRowChanges = ({
     counts[change]++;
 
     if (change === 'timestampOnly') {
-      timestampUpdates.push({
-        id: row[idIdx] as string,
-        timestamp: row[timestampIdx] as string,
-        lastSeen: row[lastSeenIdx] as string,
-      });
+      const timestampRow = new Array(outColumns.length).fill(null);
+      timestampRow[idIdx] = row[idIdx];
+      timestampRow[timestampIdx] = row[timestampIdx];
+      timestampRow[lastSeenIdx] = row[lastSeenIdx];
+      rowsToWrite.push(timestampRow as ESQLSearchResponse['values'][number]);
+      continue;
     }
     if (change !== 'contentChanged') continue;
 
@@ -209,19 +208,6 @@ export const detectRowChanges = ({
 
   return {
     rowsToWrite: { ...esqlResponse, columns: outColumns, values: rowsToWrite },
-    timestampUpdates,
     counts,
   };
-};
-
-export const clearStoredContentHash = (doc: Record<string, unknown>): Record<string, unknown> =>
-  doc[ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD] == null
-    ? doc
-    : { ...doc, [ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD]: null };
-
-export const hasStoredContentHash = (esqlResponse: ESQLSearchResponse): boolean => {
-  const index = esqlResponse.columns.findIndex(
-    ({ name }) => name === ENGINE_METADATA_EXTRACTION_CONTENT_HASH_FIELD
-  );
-  return index !== -1 && esqlResponse.values.some((row) => row[index] != null);
 };
