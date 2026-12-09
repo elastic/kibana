@@ -55,4 +55,49 @@ describe('GET /internal/digital_experience/applications/{serviceName}/network', 
     await expect(getBackendIndices()).resolves.toBe('traces-apm*,apm-*-span*');
     expect(getApmIndices).toHaveBeenCalledWith(savedObjectsClient);
   });
+
+  it('looks for the backend spans on the remote clusters the space searches too', async () => {
+    const getApmIndices = jest
+      .fn()
+      .mockResolvedValue({ transaction: 'traces-apm*', span: 'apm-*-span*' });
+    // The space searches every remote cluster.
+    const savedObjectsClient = {
+      get: jest.fn().mockResolvedValue({
+        attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+      }),
+    };
+    jest.mocked(getOtelNetwork).mockResolvedValue({} as never);
+
+    await (
+      networkRouteRepository[APPLICATION_NETWORK_ENDPOINT].handler as (
+        resources: unknown
+      ) => Promise<unknown>
+    )({
+      params: {
+        path: { serviceName: 'shop' },
+        query: { start: '2021-01-18T12:00:00.000Z', end: '2021-01-18T13:00:00.000Z' },
+      },
+      context: {
+        core: Promise.resolve({
+          elasticsearch: { client: { asCurrentUser: {} } },
+          savedObjects: { client: savedObjectsClient },
+          featureFlags: { getBooleanValue: async () => true },
+        }),
+      },
+      request: { events: { aborted$: NEVER } },
+      plugins: { apmDataAccess: { getApmIndices } },
+      logger: loggingSystemMock.createLogger(),
+      isCrossProjectSearch: () => false,
+    });
+
+    const [[{ getBackendIndices, getApmIndices: readApmIndices }]] =
+      jest.mocked(getOtelNetwork).mock.calls;
+    await expect(getBackendIndices()).resolves.toBe(
+      'traces-apm*,apm-*-span*,*:traces-apm*,*:apm-*-span*'
+    );
+    // APM opens a trace through its transaction indices, this cluster's alone, not its span ones.
+    await expect(readApmIndices?.()).resolves.toBe('traces-apm*');
+    await readApmIndices?.();
+    expect(getApmIndices).toHaveBeenCalledTimes(2);
+  });
 });
