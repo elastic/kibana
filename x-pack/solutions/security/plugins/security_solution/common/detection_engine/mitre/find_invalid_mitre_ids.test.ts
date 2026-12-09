@@ -7,7 +7,6 @@
 
 import type { Threats } from '@kbn/securitysolution-io-ts-alerting-types';
 import {
-  findInvalidMitreIds,
   findInvalidMitreIdsByFramework,
   buildValidMitreIdsFromBuckets,
 } from './find_invalid_mitre_ids';
@@ -85,13 +84,13 @@ describe('buildValidMitreIdsFromBuckets', () => {
   });
 });
 
-describe('findInvalidMitreIds', () => {
-  it('returns empty array for undefined threats', () => {
-    expect(findInvalidMitreIds(undefined, validIds)).toEqual([]);
+describe('findInvalidMitreIdsByFramework', () => {
+  it('returns empty object for undefined threats', () => {
+    expect(findInvalidMitreIdsByFramework(undefined, validIds)).toEqual({});
   });
 
-  it('returns empty array for empty threats array', () => {
-    expect(findInvalidMitreIds([], validIds)).toEqual([]);
+  it('returns empty object for empty threats array', () => {
+    expect(findInvalidMitreIdsByFramework([], validIds)).toEqual({});
   });
 
   it('returns empty array when all IDs are valid', () => {
@@ -113,7 +112,7 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('reports an unknown tactic ID', () => {
@@ -126,7 +125,7 @@ describe('findInvalidMitreIds', () => {
         },
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['TA9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({ enterprise: ['TA9999'] });
   });
 
   it('reports an unknown technique ID', () => {
@@ -141,7 +140,7 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['T9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({ enterprise: ['T9999'] });
   });
 
   it('reports an unknown subtechnique ID', () => {
@@ -163,7 +162,9 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['T1548.999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['T1548.999'],
+    });
   });
 
   it('reports all invalid IDs from mixed valid+invalid entries in traversal order', () => {
@@ -195,7 +196,9 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['T1548.999', 'T9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['T1548.999', 'T9999'],
+    });
   });
 
   it('skips entries whose framework is not recognized', () => {
@@ -206,12 +209,12 @@ describe('findInvalidMitreIds', () => {
         technique: [],
       },
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('handles threat entries with no techniques', () => {
     const threats: Threats = [makeThreat({ technique: [] })];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('handles threat entries with no subtechniques', () => {
@@ -226,7 +229,7 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
   });
 
   it('reports invalid IDs across multiple threat items', () => {
@@ -238,7 +241,9 @@ describe('findInvalidMitreIds', () => {
         tactic: { id: 'TA9999', name: 'Fake Tactic 2', reference: 'https://example.com' },
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['TA9998', 'TA9999']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['TA9998', 'TA9999'],
+    });
   });
 
   it('deduplicates invalid IDs that appear multiple times across threats', () => {
@@ -268,7 +273,9 @@ describe('findInvalidMitreIds', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, validIds)).toEqual(['TA9999', 'T9999', 'T9999.001']);
+    expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({
+      enterprise: ['TA9999', 'T9999', 'T9999.001'],
+    });
   });
 
   describe('multiple frameworks', () => {
@@ -291,7 +298,7 @@ describe('findInvalidMitreIds', () => {
           ],
         }),
       ];
-      expect(findInvalidMitreIds(threats, validIdsAllFrameworks)).toEqual([]);
+      expect(findInvalidMitreIdsByFramework(threats, validIdsAllFrameworks)).toEqual({});
     });
 
     it('flags an unknown ATLAS technique id when atlas sets are provided', () => {
@@ -306,7 +313,9 @@ describe('findInvalidMitreIds', () => {
           ],
         }),
       ];
-      expect(findInvalidMitreIds(threats, validIdsAllFrameworks)).toEqual(['AML.T9999']);
+      expect(findInvalidMitreIdsByFramework(threats, validIdsAllFrameworks)).toEqual({
+        atlas: ['AML.T9999'],
+      });
     });
 
     it('does not flag ATLAS ids when only enterprise sets are provided', () => {
@@ -318,7 +327,7 @@ describe('findInvalidMitreIds', () => {
           ],
         }),
       ];
-      expect(findInvalidMitreIds(threats, validIds)).toEqual([]);
+      expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({});
     });
 
     it('still flags ATT&CK ids when only enterprise sets are provided alongside ATLAS entries', () => {
@@ -332,7 +341,7 @@ describe('findInvalidMitreIds', () => {
           technique: [{ id: 'T9999', name: 'Fake Technique', reference: 'https://example.com' }],
         }),
       ];
-      expect(findInvalidMitreIds(threats, validIds)).toEqual(['T9999']);
+      expect(findInvalidMitreIdsByFramework(threats, validIds)).toEqual({ enterprise: ['T9999'] });
     });
   });
 });
@@ -375,7 +384,7 @@ describe('ICS framework', () => {
         ],
       }),
     ];
-    expect(findInvalidMitreIds(threats, idsWithIcs)).toEqual([]);
+    expect(findInvalidMitreIdsByFramework(threats, idsWithIcs)).toEqual({});
   });
 
   it('rejects an Enterprise id under ICS by membership, not by id shape', () => {

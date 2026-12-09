@@ -40,7 +40,8 @@ export const buildValidMitreIdsFromBuckets = (buckets: {
 /**
  * Returns, per framework, the unique MITRE IDs (tactic, technique, or subtechnique)
  * referenced by a rule's threat mappings that are not present in the valid id sets of
- * their framework. Frameworks with no invalid ids are omitted.
+ * their framework. Frameworks with no invalid ids are omitted. Keys are `MitreFramework` ids;
+ * the record is typed by `string` to match the coverage overview response shape.
  *
  * Each entity is checked against `validIdsByFramework[entity.framework]`. When no sets
  * are provided for a framework (e.g. its data could not be loaded), entities from that
@@ -53,7 +54,7 @@ export const buildValidMitreIdsFromBuckets = (buckets: {
 export const findInvalidMitreIdsByFramework = (
   threats: Threats | undefined,
   validIdsByFramework: ValidMitreIdSetsByFramework
-): Partial<Record<MitreFramework, string[]>> => {
+): Record<string, string[]> => {
   const invalidIdsByFramework = new Map<MitreFramework, Set<string>>();
 
   for (const { type, id, framework } of iterateMitreThreatEntities(threats)) {
@@ -65,31 +66,9 @@ export const findInvalidMitreIdsByFramework = (
     }
   }
 
-  const result: Partial<Record<MitreFramework, string[]>> = {};
+  const result: Record<string, string[]> = {};
   for (const [framework, invalidIds] of invalidIdsByFramework) {
     result[framework] = Array.from(invalidIds);
   }
   return result;
-};
-
-/**
- * Returns the unique MITRE IDs (tactic, technique, or subtechnique) referenced by a
- * rule's threat mappings that are not present in the valid id sets of their framework,
- * flattened across frameworks. Returns an empty array when all referenced IDs are known.
- * See `findInvalidMitreIdsByFramework` for the per-framework form and the handling of
- * unavailable framework data.
- *
- * Each invalid ID is reported at most once even if it is referenced multiple
- * times across the `threats` array, so callers can safely use the result to
- * key React elements.
- */
-export const findInvalidMitreIds = (
-  threats: Threats | undefined,
-  validIdsByFramework: ValidMitreIdSetsByFramework
-): string[] => {
-  const invalidIds = new Set<string>();
-  for (const ids of Object.values(findInvalidMitreIdsByFramework(threats, validIdsByFramework))) {
-    ids.forEach((id) => invalidIds.add(id));
-  }
-  return Array.from(invalidIds);
 };

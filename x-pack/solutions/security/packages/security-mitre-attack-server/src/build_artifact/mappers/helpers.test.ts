@@ -66,6 +66,28 @@ describe('getMitreReference', () => {
     expect(getMitreReference(getMockTacticEntity(), ATLAS_STIX_SOURCE)).toBeNull();
   });
 
+  it('throws when more than one usable reference matches the accepted source names', () => {
+    const entity: StixEntity = {
+      id: 'attack-pattern--both-refs',
+      type: 'attack-pattern',
+      external_references: [
+        {
+          source_name: 'mitre-attack',
+          external_id: 'T0800',
+          url: 'https://attack.mitre.org/techniques/T0800',
+        },
+        {
+          source_name: 'mitre-ics-attack',
+          external_id: 'T0800',
+          url: 'https://attack.mitre.org/techniques/T0800',
+        },
+      ],
+    };
+    expect(() => getMitreReference(entity, ICS_STIX_SOURCE)).toThrow(
+      /attack-pattern--both-refs.*mitre-attack:T0800, mitre-ics-attack:T0800/
+    );
+  });
+
   it('returns null when there is no mitre-attack external reference', () => {
     const entity: StixEntity = {
       id: 'attack-pattern--no-ref',

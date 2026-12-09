@@ -130,18 +130,35 @@ const normalizeThreatReference = (reference: string): string => {
 };
 
 /**
- * Returns the MITRE ID and normalized URL from the entity's first external reference whose
+ * Returns the MITRE ID and normalized URL from the entity's external reference whose
  * source_name is one of `source.sourceNames`, or null when it has none (such entities are
  * skipped during the build). Matching is exact, so an ATLAS technique's secondary
  * 'mitre-attack' reference is never picked up when building the ATLAS framework.
+ * Throws when more than one usable reference matches, since the canonical one would be ambiguous.
  */
 export const getMitreReference = (
   stixEntity: StixEntity,
   source: StixFrameworkSource
 ): { id: string; reference: string } | null => {
-  const mitreRef = stixEntity.external_references?.find((externalRef) =>
-    source.sourceNames.some((sourceName) => sourceName === externalRef.source_name)
+  const matchingRefs = (stixEntity.external_references ?? []).filter(
+    (externalRef) =>
+      source.sourceNames.some((sourceName) => sourceName === externalRef.source_name) &&
+      externalRef.external_id &&
+      externalRef.url
   );
+  if (matchingRefs.length > 1) {
+    const refs = matchingRefs.map(
+      ({ source_name: sourceName, external_id: externalId }) => `${sourceName}:${externalId}`
+    );
+    throw new Error(
+      `STIX object ${stixEntity.id} has ${
+        matchingRefs.length
+      } external references matching [${source.sourceNames.join(', ')}] (${refs.join(
+        ', '
+      )}); expected at most one`
+    );
+  }
+  const [mitreRef] = matchingRefs;
   if (mitreRef == null || !mitreRef.external_id || !mitreRef.url) {
     return null;
   }

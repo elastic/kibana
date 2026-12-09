@@ -151,7 +151,7 @@ function appendRuleToResponse(
     validIdsByFramework
   );
   if (Object.keys(invalidIdsByFramework).length > 0) {
-    response.invalid_mitre_ids[rule.id] = invalidIdsByFramework as Record<string, string[]>;
+    response.invalid_mitre_ids[rule.id] = invalidIdsByFramework;
   }
 
   response.rules_data[rule.id] = {

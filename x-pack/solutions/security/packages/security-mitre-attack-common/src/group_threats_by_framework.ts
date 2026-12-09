@@ -7,11 +7,7 @@
 
 import { DEFAULT_MITRE_FRAMEWORK, MITRE_FRAMEWORKS_ENABLED_IN_CONSUMERS } from './constants';
 import type { MitreFramework } from './schema';
-import {
-  THREAT_FRAMEWORK_DISPLAY_NAME,
-  getMitreFrameworkByThreatName,
-  isMitreFrameworkEnabledInConsumers,
-} from './threat_framework';
+import { THREAT_FRAMEWORK_DISPLAY_NAME, getMitreFrameworkByThreatName } from './threat_framework';
 
 export interface ThreatFrameworkGroup<T> {
   /** Known framework, or undefined when `framework` string is not recognized. */
@@ -43,11 +39,12 @@ export const groupThreatsByFramework = <T extends { framework?: string }>(
     if (threat != null) {
       const rawFramework = threat.framework?.trim() ? threat.framework : undefined;
       // Only frameworks enabled in consumers count as known; others (ICS) stay unrecognized.
+      const knownFramework = getMitreFrameworkByThreatName(rawFramework);
       const framework =
         rawFramework === undefined
           ? DEFAULT_MITRE_FRAMEWORK
-          : isMitreFrameworkEnabledInConsumers(rawFramework)
-            ? getMitreFrameworkByThreatName(rawFramework)
+          : knownFramework && MITRE_FRAMEWORKS_ENABLED_IN_CONSUMERS.includes(knownFramework)
+            ? knownFramework
             : undefined;
       if (framework !== undefined) {
         knownGroups.set(framework, [...(knownGroups.get(framework) ?? []), threat]);
