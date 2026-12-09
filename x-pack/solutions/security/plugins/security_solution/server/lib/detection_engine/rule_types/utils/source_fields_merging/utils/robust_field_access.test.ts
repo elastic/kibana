@@ -37,6 +37,42 @@ describe('robust field access', () => {
     it('returns an array if the key exists', () => {
       expect(robustGet({ key: 'a.b', document: { a: { b: ['my-value'] } } })).toEqual(['my-value']);
     });
+
+    it('finds the full dotted key when a shorter nested branch exists without the leaf', () => {
+      expect(
+        robustGet({
+          key: 'threat.indicator.domain',
+          document: { threat: { feed: { name: 'feed' } }, 'threat.indicator.domain': 'my-value' },
+        })
+      ).toEqual('my-value');
+    });
+
+    it('keeps trying longer dotted prefixes when a shorter nested branch lacks the leaf', () => {
+      expect(
+        robustGet({
+          key: 'threat.indicator.domain',
+          document: {
+            threat: { feed: { name: 'feed' } },
+            'threat.indicator': { domain: 'my-value' },
+          },
+        })
+      ).toEqual('my-value');
+    });
+
+    it('keeps trying longer dotted prefixes when a shorter prefix holds a non-object', () => {
+      expect(
+        robustGet({ key: 'a.b.c', document: { a: 'scalar', 'a.b': { c: 'my-value' } } })
+      ).toEqual('my-value');
+    });
+
+    it('returns undefined when no branch holds the leaf', () => {
+      expect(
+        robustGet({
+          key: 'threat.indicator.domain',
+          document: { threat: { feed: { name: 'feed' } }, 'threat.indicator': { type: 'domain' } },
+        })
+      ).toEqual(undefined);
+    });
   });
 
   describe('set', () => {

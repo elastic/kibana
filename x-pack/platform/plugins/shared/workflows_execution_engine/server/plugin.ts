@@ -1737,24 +1737,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       };
     };
 
-    /** Not awaited: regular polling still claims the child's task when the request fails. */
-    const requestFastResumeChildClaim = (
-      workflowExecution: Partial<EsWorkflowExecution>,
-      taskId: string
-    ): void => {
-      if (
-        !isWorkflowStepTriggered(workflowExecution.triggeredBy) ||
-        !isFastResume(workflowExecution.context)
-      ) {
-        return;
-      }
-      workflowTaskManager.requestImmediateClaim(taskId).catch((error) => {
-        this.logger.debug(
-          `Could not request an immediate claim for task ${taskId}: ${error.message}`
-        );
-      });
-    };
-
     const scheduleDeps = {
       taskManager: plugins.taskManager,
       workflowExecutionRepository,
@@ -1877,8 +1859,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       } else {
         // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
         const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
-        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest);
-        requestFastResumeChildClaim(workflowExecution, taskInstance.id);
+        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest, {
+          requestImmediateClaim:
+            isWorkflowStepTriggered(workflowExecution.triggeredBy) &&
+            isFastResume(workflowExecution.context),
+        });
         this.logger.debug(
           `Scheduling workflow task for workflow ${workflow.id}, execution ${workflowExecution.id}${
             isChildExecution ? ' (child execution)' : ''

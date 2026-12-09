@@ -83,6 +83,24 @@ export interface GetBoostRulesResponse {
   rules: BoostRuleListItem[];
 }
 
+export interface BoostPeriodSizes {
+  recent: number;
+  standard: number;
+  background: number;
+}
+
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
+
+export type SimulateBoostRequest =
+  | { rule: Omit<BoostRule, 'is_builtin'> }
+  | { profile: DistributiveOmit<BoostProfile, 'is_builtin'> };
+
+export interface SimulateBoostResponse {
+  /** Left out if any data stream couldn't be sized. */
+  periodSizes?: BoostPeriodSizes;
+  storageSizes: Record<string, number>;
+}
+
 export interface AffectedTarget {
   name: string;
 }
@@ -97,6 +115,39 @@ export interface FallbackTarget extends AffectedTarget {
 export interface DeletedRule {
   name: string;
   fallbacks: FallbackTarget[];
+}
+
+export interface GetRuleFallbacksResponse {
+  fallbacks: FallbackTarget[];
+}
+
+export interface GetProfileDeletedRulesResponse {
+  /** The custom rules that deleting the profile also deletes. */
+  rules: DeletedRule[];
+}
+
+/** A request about a rule or profile that failed, such as deleting one of a profile's rules. */
+export interface BoostRequestFailure {
+  name: string;
+  /** The HTTP status Elasticsearch responded with, such as "403 Forbidden". */
+  status?: string;
+  reason: string;
+}
+
+/** The `attributes` of the error when deleting a profile stopped after trying to delete its rules. */
+export interface DeleteProfileErrorAttributes {
+  /** How many custom rules used the profile, all of which were to be deleted first. */
+  ruleCount: number;
+  /** The rules that couldn't be deleted, which kept the profile. Empty when only the profile failed. */
+  failures: BoostRequestFailure[];
+  /** Rules that started using the profile after it was confirmed, so nothing was deleted. */
+  unconfirmedRuleNames?: string[];
+}
+
+/** The body of a request to delete a profile. */
+export interface DeleteProfileRequestBody {
+  /** The rules that use the profile, as confirmed. Any other rule stops the deletion. */
+  ruleNames: string[];
 }
 
 export interface ProfileTarget extends AffectedTarget {

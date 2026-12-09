@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/** The shared sandbox account of local Kibanas, minted on the eval sandbox cluster. */
+/** The shared sandbox account of local Kibanas, stored in QA Vault for ECP QA sandbox-api. */
 export const LOCAL_DEV_SANDBOX_USERNAME = 'kibana-local-dev';
 
 /** The default superusers of a local stack, tried in turn when `--kibana-auth` is not passed. */
@@ -18,9 +18,9 @@ export const DEFAULT_KIBANA_AUTH = ['elastic:changeme', 'elastic_serverless:chan
  */
 export const LOCAL_SERVERLESS_UIAM_ORGANIZATION_ID = 'org1234567890';
 
-/** The eval sandbox-api, which local Kibanas share with the eval runs. */
-export const EVAL_SANDBOX_HOST = 'eval-sandbox-api.elastic-observability-ocp.elastic.dev';
-export const EVAL_SANDBOX_PORT = 9090;
+/** The ECP QA sandbox-api, which local Kibanas share with the eval runs. */
+export const EVAL_SANDBOX_HOST = 'sandbox-api.zt.qa.elastic.cloud';
+export const EVAL_SANDBOX_PORT = 443;
 
 /**
  * Dev Vault secret names, under `secret/kibana-issues/dev/kbn-evals/`. `nightshift-local-dev` holds
