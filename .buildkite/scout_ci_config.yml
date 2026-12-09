@@ -13,6 +13,7 @@ plugins:
     - automatic_import
     - banners
     - canvas
+    - cases
     - cloud_integrations/cloud_links
     - cloud_security_posture
     - console

@@ -1885,6 +1885,12 @@ x-pack/solutions/observability/plugins/observability/server/lib/esql_extensions 
 /x-pack/solutions/observability/plugins/observability/server/saved_objects/threshold.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/server/services @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/api @elastic/nightshift-sre-agent-team
+/x-pack/solutions/observability/plugins/observability/test/scout/api/fixtures/cases_requests.ts @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/api/fixtures/cases_roles.ts @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/bulk_get_user_profiles.spec.ts @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/case_privileges_crud.spec.ts @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/case_privileges_updates.spec.ts @elastic/security-investigations
+/x-pack/solutions/observability/plugins/observability/test/scout/api/tests/suggest_user_profiles.spec.ts @elastic/security-investigations
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rule_details_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout/ui/fixtures/page_objects/rules_page.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/test/scout_nightshift_investigations @elastic/nightshift
@@ -2913,11 +2919,9 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 /x-pack/platform/plugins/shared/stack_connectors/server/connector_types/xsoar @elastic/security-investigations
 /src/platform/packages/shared/kbn-connector-schemas/xsoar @elastic/security-investigations
 
-/x-pack/solutions/observability/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/solutions/observability/test/serverless/api_integration/test_suites/cases/ @elastic/security-investigations
 /x-pack/solutions/observability/test/serverless/functional/test_suites/cases @elastic/security-investigations
 
-/x-pack/platform/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/platform/test/cases_api_integration/ @elastic/security-investigations
 /x-pack/platform/test/fixtures/es_archives/cases @elastic/security-investigations
 /x-pack/platform/test/functional/fixtures/kbn_archives/cases @elastic/security-investigations
@@ -2928,7 +2932,6 @@ x-pack/platform/plugins/shared/agent_builder_platform/server/skills/ai_index_aut
 
 /x-pack/solutions/search/test/serverless/functional/test_suites/cases/ @elastic/security-investigations
 
-/x-pack/solutions/security/test/api_integration/apis/cases/ @elastic/security-investigations
 /x-pack/solutions/security/test/api_integration_basic/apis/security_solution/index.ts @elastic/security-investigations
 /x-pack/solutions/security/test/api_integration_basic/apis/security_solution/cases_privileges.ts @elastic/security-investigations
 /x-pack/solutions/security/test/cases_api_integration/ @elastic/security-investigations
@@ -3095,6 +3098,7 @@ x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_su
 /x-pack/solutions/security/plugins/security_solution/public/common/components/navigation @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/onboarding @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/public/reports @elastic/security-investigations
+/x-pack/solutions/security/plugins/security_solution/test/scout/cases/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout/reports/ @elastic/security-investigations
 /x-pack/solutions/security/plugins/security_solution/test/scout_ai_value_report/ @elastic/security-investigations
 x-pack/solutions/security/plugins/security_solution/common/trial_companion/ @elastic/security-investigations
