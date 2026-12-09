@@ -25,7 +25,7 @@ import type {
 } from '../datasources/operations';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
 import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
-import { DEFAULT_STATIC_VALUE } from './constants';
+import { DEFAULT_STATIC_VALUE, ESQL_MAX_RESULT_ROWS } from './constants';
 import { convertToAbsoluteDateRange } from './date_range';
 import { resolveTimeShift } from './time_shift';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
@@ -1138,6 +1138,12 @@ export function generateEsqlQuery(
   // Add EVAL statements for static values after STATS/SORT
   if (staticValueEvals.length > 0) {
     queryParts.push(`EVAL ${staticValueEvals.join(', ')}`);
+  }
+
+  // Without a LIMIT, ES|QL returns at most 1,000 rows, so a date histogram split by another
+  // dimension could silently lose its last rows. The form-based chart returns them all.
+  if (hasDateHistogram && validBuckets.length > 1) {
+    queryParts.push(`LIMIT ${ESQL_MAX_RESULT_ROWS}`);
   }
 
   const queryString = queryParts.join(' | ');
