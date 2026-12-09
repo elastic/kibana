@@ -38,7 +38,7 @@ Username
 :   The SSH account. Commands and file transfers run as this account.
 
 Authentication
-:   A private key, or a password. Password authentication requires a pinned host key.
+:   Select **Private key** and paste the key in **SSH private key**, or select **Password** and enter the password. Password authentication requires a host key, so you can't skip host key verification with it.
 
 Host key
 :   The server public key, as an OpenSSH line (`ssh-ed25519 AAAA...`) or the base64 key from that line. {{kib}} compares the key the server presents with this pin before login. Skip verification is off unless you turn it on. Skipping verification does not authenticate the server.
