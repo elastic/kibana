@@ -68,7 +68,6 @@ const createMockConfig = (overrides: Partial<ScoutTestConfig> = {}): ScoutTestCo
   manifest: {
     path: 'plugin/test/scout/.meta/ui/standard.json',
     exists: true,
-    sha1: 'abc123',
     testChannels: [],
     tests: [
       {
@@ -178,7 +177,6 @@ describe('identifyTestLoads', () => {
       manifest: {
         path: 'matching/.meta/ui/standard.json',
         exists: true,
-        sha1: 'abc',
         testChannels: [],
         tests: [
           {
@@ -197,7 +195,6 @@ describe('identifyTestLoads', () => {
       manifest: {
         path: 'non-matching/.meta/ui/standard.json',
         exists: true,
-        sha1: 'def',
         testChannels: [],
         tests: [
           {
@@ -489,7 +486,6 @@ describe('identifyTestLoads', () => {
           manifest: {
             path: 'plugin-a/.meta/ui/standard.json',
             exists: true,
-            sha1: 'abc',
             testChannels: ['ci-on-commit'],
             tests: [
               {
@@ -508,7 +504,6 @@ describe('identifyTestLoads', () => {
           manifest: {
             path: 'plugin-b/.meta/ui/standard.json',
             exists: true,
-            sha1: 'def',
             testChannels: ['ci-batch-daily'],
             tests: [
               {
@@ -543,7 +538,6 @@ describe('identifyTestLoads', () => {
           manifest: {
             path: 'plugin/.meta/ui/standard.json',
             exists: true,
-            sha1: 'abc',
             testChannels: ['ci-on-commit'],
             tests: [
               {
@@ -575,7 +569,6 @@ describe('identifyTestLoads', () => {
           manifest: {
             path: 'plugin/.meta/ui/standard.json',
             exists: true,
-            sha1: 'abc',
             testChannels: ['ci-on-commit'],
             tests: [
               {
@@ -612,7 +605,6 @@ describe('identifyTestLoads', () => {
           manifest: {
             path: `${configPath}.meta.json`,
             exists: true,
-            sha1: 'abc',
             testChannels: [],
             tests: tests.map(({ id, tags }) => ({
               id,

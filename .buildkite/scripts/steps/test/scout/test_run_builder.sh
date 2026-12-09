@@ -25,11 +25,6 @@ fi
 echo '--- Verify Playwright CLI is functional'
 node scripts/scout run-playwright-test-check
 
-echo '--- Update Scout Test Config Manifests'
-# Updates **/test/scout/.meta (manifest) files. Those paths are excluded from affected-packages
-# so they do not cause extra modules to be considered "changed" in the next step.
-node scripts/scout.js update-test-config-manifests --concurrencyLimit 3
-
 # Resolve Scout's selective-testing scope once, before either distribution
 # strategy runs. Both artifacts produced below (code_changes.json and
 # testing_scope.json) are consumed by the configs/lanes branches further down
@@ -125,6 +120,12 @@ if [[ "${BUILDKITE_PIPELINE_SLUG:-}" == "kibana-on-merge" && "${ON_MERGE_SELECTI
   resolve_on_merge_shadow_scope || echo "On-merge Scout shadow scope failed (ignored)"
 fi
 
+echo '--- Update Scout Test Config Manifests'
+node scripts/scout.js update-test-config-manifests \
+  --testing-scope "$TESTING_SCOPE_FILE" \
+  --concurrencyLimit 4 \
+  --noSummary
+
 SCOUT_TEST_DISTRIBUTION_STRATEGY="${SCOUT_TEST_DISTRIBUTION_STRATEGY:-configs}"
 
 if [[ "$SCOUT_TEST_DISTRIBUTION_STRATEGY" == "lanes" ]]; then
@@ -162,6 +163,7 @@ if [[ "$SCOUT_TEST_DISTRIBUTION_STRATEGY" == "lanes" ]]; then
     --targetRuntimeMinutes "${SCOUT_TEST_LANE_TARGET_RUNTIME_MINUTES:-15}" \
     --combineShortLanes \
     --testing-scope "$TESTING_SCOPE_FILE" \
+    --skip-manifest-update \
     "${TEST_TARGET_FLAGS[@]}" \
     "${TARGET_ATTRIBUTE_FLAGS[@]+"${TARGET_ATTRIBUTE_FLAGS[@]}"}" \
     --showMultiTrackSummary
@@ -177,6 +179,7 @@ else
     --include-custom-servers \
     --target "$SCOUT_DISCOVERY_TARGET" \
     --testing-scope "$TESTING_SCOPE_FILE" \
+    --skip-manifest-update \
     "${TARGET_ATTRIBUTE_FLAGS[@]+"${TARGET_ATTRIBUTE_FLAGS[@]}"}" \
     --save
   cp .scout/test_configs/scout_playwright_configs.json scout_playwright_configs.json

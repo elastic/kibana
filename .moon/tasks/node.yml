@@ -32,6 +32,7 @@ tasks:
       - '!**/*.spec.{js,mjs,ts,tsx}'
       - '!**/__snapshots__/**/*'
       - '!test/scout*/**/*playwright.config.ts'
+      - '!test/scout*/**/.meta/**/*'
       - '!tests/**/*'
     deps:
       - target: '^:test-source-upstream'

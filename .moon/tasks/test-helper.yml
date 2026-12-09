@@ -1,0 +1,28 @@
+$schema: https://moonrepo.dev/schemas/v2/tasks.json
+
+inheritedBy:
+  tags:
+    - test-helper
+
+tasks:
+  scoutTestHelper:
+    command: noop
+    inputs:
+      - '@group(default)'
+      - '!**/README.{md,mdx,asciidoc,txt}'
+      - '!**/CHANGELOG*'
+      - '!**/*.md'
+      - '!**/*.test.{js,mjs,ts,tsx}'
+      - '!**/*.spec.{js,mjs,ts,tsx}'
+      - '!**/__snapshots__/**/*'
+      - '!**/jest.config.{js,cjs,json}'
+      - '!**/jest.integration.config.{js,cjs,json}'
+      - '!**/integration_tests*/**/*'
+      - '!test/{functional,ftr}/**/*'
+      - '!test/scout*/**/*'
+    deps:
+      - target: '^:scoutTestHelper'
+        cacheStrategy: hash
+        optional: true
+    options:
+      internal: true

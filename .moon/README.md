@@ -84,3 +84,10 @@ schedulers. Scout's
 `scoutGlobals` group covers its runner and dependency manifests. Integration
 and Scout config tasks are no-ops, so they can participate in CI affected queries
 without running their test suites.
+
+The inherited `scoutManifests` task generates and caches `test/scout*/**/.meta/**/*.json`
+manifests per Scout project via `scripts/moon_scout_manifests.js`. It hashes the
+owning project's files alongside `scout-tooling:hash`, direct `test-helper`
+dependencies via `scoutTestHelper`, and upstream Scout `fixtures/` directories
+via `scoutFixtures`. Generated `.meta` files are excluded from `test-source-upstream`,
+`jest`, and `scoutConfigs` so manifest hydration leaves test selection hashes stable.

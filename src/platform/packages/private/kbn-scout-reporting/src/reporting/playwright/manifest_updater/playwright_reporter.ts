@@ -14,7 +14,6 @@ import path from 'node:path';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { testChannels } from '@kbn/scout-info';
 import { computeTestID } from '../../../helpers/test_id_generator';
-import { getGitSHA1ForPath } from '../../../registry/manifest';
 import type { ScoutTestConfig } from '../../../registry';
 import { testConfig } from '../../../registry';
 
@@ -29,8 +28,11 @@ export class ScoutManifestUpdater implements Reporter {
     });
   }
 
-  onBegin(config: FullConfig, suite: Suite) {
-    this.scoutConfig = testConfig.fromPath(config.configFile!);
+  onBegin(config: FullConfig, suite: Suite): void {
+    if (!config.configFile) {
+      throw new Error('Playwright configFile path is required to update Scout manifest');
+    }
+    this.scoutConfig = testConfig.fromPath(config.configFile);
 
     const testChannelsFromConfig = config.metadata?.scout?.testChannels;
 
@@ -66,14 +68,13 @@ export class ScoutManifestUpdater implements Reporter {
     });
   }
 
-  async onExit() {
+  async onExit(): Promise<void> {
     mkdirSync(path.dirname(this.scoutConfig.manifest.path), { recursive: true });
 
     writeFileSync(
       this.scoutConfig.manifest.path,
       JSON.stringify(
         {
-          sha1: await getGitSHA1ForPath(path.dirname(this.scoutConfig.path)),
           testChannels: this.scoutConfig.manifest.testChannels,
           tests: this.scoutConfig.manifest.tests,
         },

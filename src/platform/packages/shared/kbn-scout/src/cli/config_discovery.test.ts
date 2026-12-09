@@ -179,7 +179,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginA/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'abc123',
               testChannels: [],
               tests: [
                 {
@@ -214,7 +213,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginA/test/scout/ui/parallel.playwright.config.ts',
               exists: true,
-              sha1: 'def456',
               testChannels: [],
               tests: [
                 {
@@ -247,7 +245,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/shared/pluginB/test/scout/api/playwright.config.ts',
               exists: true,
-              sha1: 'ghi789',
               testChannels: [],
               tests: [
                 {
@@ -280,7 +277,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'src/platform/packages/shared/packageA/test/scout/api/playwright.config.ts',
               exists: true,
-              sha1: 'jkl012',
               testChannels: [],
               tests: [
                 {
@@ -463,7 +459,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
               manifest: {
                 path: customPath,
                 exists: true,
-                sha1: 'custom123',
                 testChannels: [],
                 tests: [
                   {
@@ -664,7 +659,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
           manifest: {
             path: 'x-pack/platform/plugins/private/pluginLocalServerless/test/scout/ui/playwright.config.ts',
             exists: true,
-            sha1: 'local789',
             testChannels: [],
             tests: [
               {
@@ -734,7 +728,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginCustom/test/scout_custom/ui/playwright.config.ts',
               exists: true,
-              sha1: 'custom123',
               testChannels: [],
               tests: [
                 {
@@ -758,7 +751,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginCustom/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'normal456',
               testChannels: [],
               tests: [
                 {
@@ -819,7 +811,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/solutions/security/plugins/cloud_security_posture/test/scout_cspm_agentless/.meta/ui/parallel.json',
               exists: true,
-              sha1: 'exclude123',
               testChannels: [],
               tests: [
                 {
@@ -843,7 +834,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/solutions/security/plugins/cloud_security_posture/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'include456',
               testChannels: [],
               tests: [
                 {
@@ -935,7 +925,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginNoMatch/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'mno345',
               testChannels: [],
               tests: [
                 {
@@ -1010,7 +999,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginChannels/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'channels123',
               testChannels: ['ci-on-commit', 'ci-batch-daily'],
               tests: [
                 {
@@ -1077,7 +1065,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginNoTests/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'pqr678',
               testChannels: [],
               tests: [
                 {
@@ -1134,7 +1121,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginMixedTests/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'stu901',
               testChannels: [],
               tests: [
                 {
@@ -1241,7 +1227,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginTestModes/test/scout/ui/playwright.config.ts',
               exists: true,
-              sha1: 'vwx234',
               testChannels: [],
               tests: [
                 {
@@ -1269,7 +1254,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
             manifest: {
               path: 'x-pack/platform/plugins/private/pluginTestModes/test/scout/api/playwright.config.ts',
               exists: true,
-              sha1: 'yza567',
               testChannels: [],
               tests: [
                 {
@@ -1323,7 +1307,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
               manifest: {
                 path: 'x-pack/platform/plugins/private/pluginSearch/test/scout/ui/playwright.config.ts',
                 exists: true,
-                sha1: 'bcd234',
                 testChannels: [],
                 tests: [
                   {
@@ -1347,7 +1330,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
               manifest: {
                 path: 'x-pack/platform/plugins/private/pluginSearch/test/scout/api/playwright.config.ts',
                 exists: true,
-                sha1: 'cde345',
                 testChannels: [],
                 tests: [
                   {
@@ -1380,7 +1362,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
               manifest: {
                 path: 'x-pack/platform/plugins/private/pluginPlatform/test/scout/ui/playwright.config.ts',
                 exists: true,
-                sha1: 'def456',
                 testChannels: [],
                 tests: [
                   {
@@ -1413,7 +1394,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
               manifest: {
                 path: 'x-pack/solutions/observability/plugins/pluginOblt/test/scout/ui/playwright.config.ts',
                 exists: true,
-                sha1: 'efg567',
                 testChannels: [],
                 tests: [
                   {
@@ -1632,7 +1612,6 @@ describe('runDiscoverPlaywrightConfigs', () => {
               manifest: {
                 path: 'x-pack/platform/plugins/private/pluginMultiMode/test/scout/ui/playwright.config.ts',
                 exists: true,
-                sha1: 'fgh678',
                 testChannels: [],
                 tests: [
                   {

@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { simpleGit, type SimpleGit } from 'simple-git';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { TestCase } from '@playwright/test/reporter';
 import { globSync } from 'fast-glob';
@@ -15,20 +14,9 @@ import path from 'node:path';
 import { SCOUT_CONFIG_MANIFEST_PATH_GLOB } from '@kbn/scout-info';
 import type { ScoutTestChannel } from '@kbn/scout-info';
 
-let git: SimpleGit;
-
-// Awaited inside ScoutManifestUpdater.onExit, which Playwright does not time out.
-const GIT_COMMAND_TIMEOUT_MS = 30_000;
-
-export const getGitSHA1ForPath = async (p: string) => {
-  if (git === undefined) git = simpleGit(REPO_ROOT, { timeout: { block: GIT_COMMAND_TIMEOUT_MS } });
-  return (await git.raw(['ls-tree', '--object-only', 'HEAD', p])).trim();
-};
-
 export interface ScoutConfigManifest {
   path: string;
   exists: boolean;
-  sha1: string;
   testChannels: ScoutTestChannel[];
   tests: {
     id: string;
@@ -40,9 +28,20 @@ export interface ScoutConfigManifest {
 }
 
 export const testConfigManifests = {
-  findPaths(): string[] {
+  findPaths(projectSourceRoot?: string): string[] {
+    if (projectSourceRoot) {
+      const normalizedRoot = projectSourceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+      const cwd = path.resolve(REPO_ROOT, normalizedRoot);
+      const relativeMatches = globSync('**/test/scout*/**/.meta/{api,ui}/*.json', {
+        cwd,
+        dot: true,
+        onlyFiles: true,
+      });
+      return relativeMatches.map((relPath) => path.posix.join(normalizedRoot, relPath)).sort();
+    }
+
     const pattern = path.join(REPO_ROOT, SCOUT_CONFIG_MANIFEST_PATH_GLOB);
-    const configPaths = globSync(pattern, { onlyFiles: true });
-    return configPaths.map((configPath) => path.relative(REPO_ROOT, configPath));
+    const configPaths = globSync(pattern, { dot: true, onlyFiles: true });
+    return configPaths.map((configPath) => path.relative(REPO_ROOT, configPath)).sort();
   },
 };

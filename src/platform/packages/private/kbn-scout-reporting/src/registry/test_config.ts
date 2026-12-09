@@ -37,7 +37,7 @@ const loadScoutManifestFile = (
   manifestPath: string
 ):
   | ({ exists: true } & Omit<ScoutConfigManifest, 'exists'>)
-  | ({ exists: false } & Pick<ScoutConfigManifest, 'sha1' | 'testChannels' | 'tests'>) => {
+  | ({ exists: false } & Pick<ScoutConfigManifest, 'testChannels' | 'tests'>) => {
   const absoluteManifestPath = path.join(REPO_ROOT, manifestPath);
   const manifestExists = existsSync(absoluteManifestPath);
 
@@ -55,7 +55,6 @@ const loadScoutManifestFile = (
   }
   return {
     exists: false,
-    sha1: '000000000000000-000000000000000',
     testChannels: [],
     tests: [],
   };
@@ -160,7 +159,6 @@ export const testConfig = {
       manifest: {
         path: manifestPath,
         exists: manifestFileData.exists,
-        sha1: manifestFileData.sha1,
         testChannels:
           manifestFileData.testChannels.length > 0
             ? manifestFileData.testChannels
