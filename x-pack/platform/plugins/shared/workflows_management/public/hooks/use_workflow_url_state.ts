@@ -15,8 +15,11 @@ import {
   ExecutionTypeValues,
   type LayoutDirection,
 } from '@kbn/workflows';
-import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
-import { useWorkflowsExperimentalFeatures } from './use_workflows_experimental_features';
+import {
+  WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH,
+  WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
+} from '@kbn/workflows/common/constants';
+import { useWorkflowsExperimentalUiSetting } from './use_workflows_experimental_ui_setting';
 import {
   getStoredEditorView,
   getStoredGraphDirection,
@@ -135,7 +138,9 @@ export function useWorkflowUrlState() {
   const location = useLocation();
   // The visual editor is the default view while the experimental features are on; otherwise the
   // YAML editor is, and the graph is a read-only view the user can switch to.
-  const isVisualEditorDefault = useWorkflowsExperimentalFeatures();
+  const isVisualEditorDefault = useWorkflowsExperimentalUiSetting(
+    WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
+  );
   const defaultView: WorkflowEditorView = isVisualEditorDefault ? 'graph' : 'yaml';
   // The stored view beats the URL, and a switch to the default view leaves the URL unchanged, so
   // `location.search` alone cannot tell when the view changed: follow the stored value itself.
