@@ -95,9 +95,9 @@ describe('GET /internal/digital_experience/applications/{serviceName}/network', 
     await expect(getBackendIndices()).resolves.toBe(
       'traces-apm*,apm-*-span*,*:traces-apm*,*:apm-*-span*'
     );
-    // What APM is configured to read decides whether it can open a trace: this cluster's alone,
-    // and read once for both.
-    await expect(readApmIndices?.()).resolves.toBe('traces-apm*,apm-*-span*');
-    expect(getApmIndices).toHaveBeenCalledTimes(1);
+    // APM opens a trace through its transaction indices, this cluster's alone, not its span ones.
+    await expect(readApmIndices?.()).resolves.toBe('traces-apm*');
+    await readApmIndices?.();
+    expect(getApmIndices).toHaveBeenCalledTimes(2);
   });
 });

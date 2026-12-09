@@ -22,6 +22,11 @@ export const BACKEND_SPANS_SEARCH_SPAN_NAME = 'get_digital_experience_backend_sp
 /** The trace indices read where APM's own settings are not available: APM Server's and OTel's. */
 export const DEFAULT_BACKEND_TRACE_INDICES = `traces-apm*,${OTEL_TRACES_INDEX}`;
 
+const joinPatterns = (...settings: string[]): string => {
+  const patterns = settings.flatMap((setting) => setting.split(','));
+  return [...new Set(patterns.map((pattern) => pattern.trim()).filter(Boolean))].join(',');
+};
+
 /**
  * The indices backend services write their spans to: the transaction and span indices APM is
  * configured with, which is where APM itself reads a trace from, so what is counted here is what
@@ -35,8 +40,22 @@ export const getBackendTraceIndices = async (
     return DEFAULT_BACKEND_TRACE_INDICES;
   }
   const { transaction, span } = await apmDataAccess.getApmIndices(savedObjectsClient);
-  const indices = [transaction, span].flatMap((pattern) => pattern.split(','));
-  return [...new Set(indices.map((index) => index.trim()).filter(Boolean))].join(',');
+  return joinPatterns(transaction, span);
+};
+
+/**
+ * The indices APM looks a trace up in to open it: its transaction setting alone, as its trace link
+ * searches transactions only, so a span in the span setting does not make a trace openable.
+ */
+export const getApmTransactionIndices = async (
+  apmDataAccess: ApmDataAccessPluginSetup | undefined,
+  savedObjectsClient: SavedObjectsClientContract
+): Promise<string> => {
+  if (!apmDataAccess) {
+    return DEFAULT_BACKEND_TRACE_INDICES;
+  }
+  const { transaction } = await apmDataAccess.getApmIndices(savedObjectsClient);
+  return joinPatterns(transaction);
 };
 
 /**
@@ -168,8 +187,9 @@ export const getBackendTracesOfRequests = async ({
   /** The indices backend spans are in; read only when there is a trace to look for. */
   getBackendIndices: () => Promise<string>;
   /**
-   * The indices APM is configured to read, which decide whether it can open a trace: they are the
-   * ones of `getBackendIndices` alone unless that adds remote clusters APM was not configured for.
+   * The indices APM looks a trace up in to open it, its transaction setting: they are the ones of
+   * `getBackendIndices` alone unless that adds remote clusters, or the span setting, which APM
+   * does not search for this.
    */
   getApmIndices?: () => Promise<string>;
   logger: Logger;

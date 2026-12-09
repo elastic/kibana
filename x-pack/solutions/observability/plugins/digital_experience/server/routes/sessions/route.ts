@@ -53,7 +53,7 @@ import { getSessionsStatusResponse } from '../../services/sessions/sessions_stat
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
-import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
+import { getApmTransactionIndices, getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
@@ -536,10 +536,19 @@ const visitsRoute = createDigitalExperienceServerRoute({
     if (!visits) {
       throw notFound(sessionNotFoundMessage(params.path.sessionId));
     }
+    // What APM is configured to read, once each: the transaction and span indices the spans are
+    // counted in, and the transaction ones alone, which decide whether APM can open a trace.
+    let backendIndices: Promise<string> | undefined;
+    const getBackendTracesIndices = () => {
+      backendIndices ??= context.core.then(({ savedObjects }) =>
+        getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client)
+      );
+      return backendIndices;
+    };
     let apmIndices: Promise<string> | undefined;
     const getApmIndices = () => {
       apmIndices ??= context.core.then(({ savedObjects }) =>
-        getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client)
+        getApmTransactionIndices(plugins.apmDataAccess, savedObjects.client)
       );
       return apmIndices;
     };
@@ -550,8 +559,8 @@ const visitsRoute = createDigitalExperienceServerRoute({
       }),
       // The backend spans of a session found on a remote cluster are on that cluster.
       getBackendIndices: async () =>
-        addRemoteClusters(await getApmIndices(), indices.remoteClusters),
-      // What APM is configured to read decides whether it can open a trace.
+        addRemoteClusters(await getBackendTracesIndices(), indices.remoteClusters),
+      // APM's transaction indices decide whether it can open a trace.
       getApmIndices,
       logger,
     });

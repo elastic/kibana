@@ -12,6 +12,7 @@ import { createTracedEsClientMock } from '../create_digital_experience_traced_es
 import {
   DEFAULT_BACKEND_TRACE_INDICES,
   backendSpansSearch,
+  getApmTransactionIndices,
   getBackendTraceIndices,
   getBackendTraces,
   getBackendTracesOfRequests,
@@ -444,5 +445,42 @@ describe('getBackendTraceIndices', () => {
       DEFAULT_BACKEND_TRACE_INDICES
     );
     expect(DEFAULT_BACKEND_TRACE_INDICES).toBe('traces-apm*,traces-*.otel-*');
+  });
+});
+
+describe('getApmTransactionIndices', () => {
+  const savedObjectsClient = savedObjectsClientMock.create();
+
+  it("reads APM's transaction setting alone, as its trace link does not search spans", async () => {
+    const apmDataAccess = {
+      getApmIndices: jest.fn().mockResolvedValue({
+        transaction: 'traces-apm*, custom-transactions-*',
+        span: 'traces-apm*,eu-west:traces-apm*',
+      }),
+    } as unknown as ApmDataAccessPluginSetup;
+
+    await expect(getApmTransactionIndices(apmDataAccess, savedObjectsClient)).resolves.toBe(
+      'traces-apm*,custom-transactions-*'
+    );
+  });
+
+  it('is the indices the spans are counted in when the settings are the same, so no second search is made', async () => {
+    const settings = {
+      transaction: 'traces-apm*, apm-*,traces-*.otel-*',
+      span: 'traces-apm*,apm-*,traces-*.otel-*',
+    };
+    const apmDataAccess = {
+      getApmIndices: jest.fn().mockResolvedValue(settings),
+    } as unknown as ApmDataAccessPluginSetup;
+
+    await expect(getApmTransactionIndices(apmDataAccess, savedObjectsClient)).resolves.toBe(
+      await getBackendTraceIndices(apmDataAccess, savedObjectsClient)
+    );
+  });
+
+  it("falls back to APM Server's and OTel's trace indices without the APM plugin", async () => {
+    await expect(getApmTransactionIndices(undefined, savedObjectsClient)).resolves.toBe(
+      DEFAULT_BACKEND_TRACE_INDICES
+    );
   });
 });
