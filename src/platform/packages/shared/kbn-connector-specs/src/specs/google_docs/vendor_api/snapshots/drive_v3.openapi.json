@@ -864,32 +864,21 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "upload_protocol",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "$.xgafv",
-            "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -910,7 +899,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -930,6 +919,31 @@
           },
           {
             "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "prettyPrint",
             "schema": {
               "default": "true",
@@ -938,14 +952,22 @@
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "includeLabels",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "acknowledgeAbuse",
+            "schema": {
+              "default": "false",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includePermissionsForView",
             "schema": {
               "type": "string"
             }
@@ -962,32 +984,10 @@
           },
           {
             "in": "query",
-            "name": "includeLabels",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "supportsAllDrives",
             "schema": {
               "default": "false",
               "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "acknowledgeAbuse",
-            "schema": {
-              "default": "false",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includePermissionsForView",
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -1005,13 +1005,41 @@
         "security": [
           {
             "Oauth2": [
-              "https://www.googleapis.com/auth/drive",
-              "https://www.googleapis.com/auth/drive.appdata",
-              "https://www.googleapis.com/auth/drive.file",
-              "https://www.googleapis.com/auth/drive.meet.readonly",
-              "https://www.googleapis.com/auth/drive.metadata",
-              "https://www.googleapis.com/auth/drive.metadata.readonly",
-              "https://www.googleapis.com/auth/drive.photos.readonly",
+              "https://www.googleapis.com/auth/drive"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.appdata"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.file"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.meet.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.metadata"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.metadata.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
+              "https://www.googleapis.com/auth/drive.photos.readonly"
+            ]
+          },
+          {
+            "Oauth2": [
               "https://www.googleapis.com/auth/drive.readonly"
             ]
           }

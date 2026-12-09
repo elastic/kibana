@@ -1,0 +1,34 @@
+{
+  "sha1": "956cae0042e47015065f8604ba35b05a918c23a1",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "2b20bbdb45ab6a6-ac3e63460c318aa",
+      "title": "Fleet Add integration modal lets the host open the catalogue, search it and get the selected integration",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fleet_add_integration_modal/ui/tests/add_integration_modal.spec.ts",
+        "line": 60,
+        "column": 5
+      }
+    },
+    {
+      "id": "2b20bbdb45ab6a6-2311d456fce3009",
+      "title": "Fleet Add integration modal reports a close to the host without changing its URL",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/fleet/test/scout_fleet_add_integration_modal/ui/tests/add_integration_modal.spec.ts",
+        "line": 80,
+        "column": 5
+      }
+    }
+  ]
+}

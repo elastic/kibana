@@ -15,6 +15,7 @@ import type {
   InvestigationSubjectTriggerType,
   InvestigationSubjectType,
   SlackThreadSubject,
+  SubjectVia,
 } from '../subjects/subject';
 import {
   DEFAULT_INVESTIGATIONS_PAGE_SIZE,
@@ -124,6 +125,8 @@ export interface InvestigationSubjectResponse {
   id: string;
   summary?: string;
   trigger_type?: InvestigationSubjectTriggerType;
+  /** What the subject triggered the investigation through (e.g. an automation); UI marks Trigger (automated). */
+  via?: SubjectVia;
   snapshot?: AlertSubjectSnapshot;
   slack?: SlackThreadSubject;
   created_at: string;
@@ -182,8 +185,8 @@ export interface InvestigationSummary {
   agent_id: string;
   metadata: InvestigationMetadata;
   /**
-   * A worker is still running for it: it is open, no proposal awaits a decision, and one of its
-   * `workflow_execution_ids` is not in a terminal status.
+   * A worker is still running for it: it is open, and one of its `workflow_execution_ids` is not in
+   * a terminal status, and neither it nor a run below it in its sub-workflow chain waits for input.
    */
   in_progress: boolean;
   subjects: InvestigationSubjectResponse[];

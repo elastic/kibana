@@ -17,6 +17,7 @@ project:
   owner: '@elastic/rna-project-team'
   sourceRoot: x-pack/platform/plugins/shared/alerting_v2
 dependsOn:
+  - '@kbn/actions-plugin'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/core'
   - '@kbn/task-manager-plugin'
@@ -32,6 +33,7 @@ dependsOn:
   - '@kbn/logging'
   - '@kbn/core-di'
   - '@kbn/core-di-browser'
+  - '@kbn/connector-specs'
   - '@kbn/core-di-server'
   - '@kbn/esql'
   - '@kbn/esql-utils'
@@ -52,6 +54,7 @@ dependsOn:
   - '@kbn/safer-lodash-set'
   - '@kbn/core-di-internal'
   - '@kbn/i18n'
+  - '@kbn/ui-ai-components'
   - '@kbn/ui-callout'
   - '@kbn/zod-helpers'
   - '@kbn/core-saved-objects-api-server-mocks'
@@ -92,7 +95,6 @@ dependsOn:
   - '@kbn/response-ops-alert-snooze'
   - '@kbn/rule-data-utils'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/field-formats-plugin'
@@ -122,6 +124,7 @@ dependsOn:
   - '@kbn/agent-builder-browser'
   - '@kbn/agent-builder-sml-plugin'
   - '@kbn/core-saved-objects-api-server'
+  - '@kbn/core-saved-objects-utils-server'
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/core-user-profile-browser'
@@ -166,6 +169,8 @@ dependsOn:
   - '@kbn/ftr-llm-proxy'
   - '@kbn/code-editor'
   - '@kbn/code-editor-mock'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/user-profile-components'
 tags:
   - plugin
   - prod

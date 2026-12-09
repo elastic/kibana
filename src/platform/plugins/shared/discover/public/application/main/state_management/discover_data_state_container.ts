@@ -20,12 +20,13 @@ import {
   tap,
 } from 'rxjs';
 import type { AutoRefreshDoneFn } from '@kbn/data-plugin/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { AggregateQuery, Query, TimeRange } from '@kbn/es-query';
 import { isEmptyEsqlQuery, isOfAggregateQueryType } from '@kbn/es-query';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
+import type { IDslPagination } from '@kbn/search-types';
 import {
   DEFAULT_COLUMNS_SETTING,
   SEARCH_ON_PAGE_LOAD_SETTING,
@@ -34,7 +35,7 @@ import {
   getSidebarHidden,
 } from '@kbn/discover-utils';
 import type { DataSource } from '@kbn/data-source';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import { getESQLStatsQueryMeta } from '@kbn/esql-utils';
 import { isEqual, sortBy } from 'lodash';
 import type { DiscoverServices } from '../../../build_services';
@@ -88,6 +89,7 @@ export interface DataDocumentsMsg extends DataMsg {
   dataSource?: DataSource;
   esqlHeaderWarning?: string;
   interceptedWarnings?: SearchResponseWarning[]; // warnings (like shard failures)
+  pagination?: IDslPagination<true>;
   approximationApplied?: boolean;
 }
 
@@ -276,7 +278,12 @@ export function getDataStateContainer({
     searchSessionManager,
   }).pipe(
     filter(() => validateTimeRange(timefilter.getTime(), toastNotifications)),
-    tap(() => inspectorAdapters.requests.reset()),
+    tap((val) => {
+      // Don't reset inspector on pagination requests to preserve initial request
+      if (val !== 'fetch_more') {
+        inspectorAdapters.requests.reset();
+      }
+    }),
     map((val) => ({
       options: {
         initial: val === 'initial',
@@ -580,13 +587,19 @@ export function getDataStateContainer({
             reset: options.reset,
             abortController,
             onFetchRecordsComplete: async () => {
+              const { dataSource } = dataSubjects.documents$.getValue();
+              if (dataSource?.kind === 'esql') {
+                internalState.dispatch(
+                  injectCurrentTab(internalStateActions.publishFetchedEsqlSource)({ dataSource })
+                );
+              }
+
               const { profileAppStateDefaults: currentProfileAppStateDefaults } = getCurrentTab();
 
               if (currentProfileAppStateDefaults.resetId !== profileAppStateDefaults.resetId) {
                 return;
               }
 
-              const { dataSource } = dataSubjects.documents$.getValue();
               const defaultColumns = uiSettings.get<string[]>(DEFAULT_COLUMNS_SETTING, []);
               const postFetchStateUpdate = resolvedProfileAppStateDefaults?.getPostFetchState({
                 defaultColumns,

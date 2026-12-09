@@ -50,6 +50,7 @@ describe('huntCompletenessOf', () => {
     'refs_unavailable',
     'nothing_searched',
     'input_truncated',
+    'catalog_disabled',
   ])('treats %s as final, so the report is retired rather than re-swept', (reason) => {
     expect(huntCompletenessOf([gap(reason)])).toBe('incomplete_final');
     // Retired, because re-running reproduces the same gap and re-spends the run.
@@ -174,5 +175,12 @@ describe('retryableReasonsOf', () => {
         { finalTechniqueIds: new Set(['T1059']) }
       )
     ).toEqual(['search_partial']);
+  });
+
+  it('treats index_not_searched as final, and lets a retryable gap beside it win', () => {
+    expect(huntCompletenessOf([gap('index_not_searched')])).toBe('incomplete_final');
+    expect(huntCompletenessOf([gap('index_not_searched'), gap('execute_failed')])).toBe(
+      'incomplete_retryable'
+    );
   });
 });

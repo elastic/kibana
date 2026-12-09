@@ -14,6 +14,9 @@ import {
 import { OtelCollectorConfigSchema } from '../models';
 import { ACKNOWLEDGE_BREAKING_CHANGES_DESCRIPTION } from '../../../common/constants';
 
+const SKIP_ASSET_VERIFICATION_DESCRIPTION =
+  'When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.';
+
 export const GetCategoriesRequestSchema = {
   query: schema.object({
     prerelease: schema.maybe(
@@ -125,7 +128,10 @@ export const InstallationInfoSchema = schema.object(
     namespaces: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 100 })),
     installed_kibana: schema.arrayOf(KibanaAssetReferenceSchema, { maxSize: 10000 }),
     additional_spaces_installed_kibana: schema.maybe(
-      schema.recordOf(schema.string(), schema.arrayOf(KibanaAssetReferenceSchema, { maxSize: 100 }))
+      schema.recordOf(
+        schema.string(),
+        schema.arrayOf(KibanaAssetReferenceSchema, { maxSize: 10000 })
+      )
     ),
     installed_es: schema.arrayOf(EsAssetReferenceSchema, { maxSize: 10000 }),
     name: schema.string(),
@@ -203,7 +209,7 @@ const PackageInfoInstallationInfoSchema = InstallationInfoSchema.extends(
     additional_spaces_installed_kibana: schema.maybe(
       schema.recordOf(
         schema.string({ maxLength: 255 }),
-        schema.arrayOf(PackageInfoKibanaAssetReferenceSchema, { maxSize: 100 })
+        schema.arrayOf(PackageInfoKibanaAssetReferenceSchema, { maxSize: 10000 })
       )
     ),
     installed_es: schema.arrayOf(PackageInfoEsAssetReferenceSchema, { maxSize: 10000 }),
@@ -626,6 +632,22 @@ export const GetOneBulkOperationPackagesResponseSchema = schema.object(
           name: schema.string(),
           success: schema.boolean(),
           error: schema.maybe(schema.object({ message: schema.string() })),
+          skipped_package_policies: schema.maybe(
+            schema.arrayOf(
+              schema.object({
+                id: schema.string(),
+                name: schema.maybe(schema.string()),
+                version_condition: schema.maybe(schema.string()),
+              }),
+              {
+                maxSize: 10000,
+                meta: {
+                  description:
+                    'Package policies not upgraded because some of their active agents do not satisfy the agent version condition of the new package version.',
+                },
+              }
+            )
+          ),
         }),
         { maxSize: 10000 }
       )
@@ -1099,6 +1121,13 @@ export const InstallPackageFromRegistryRequestSchema = {
             availability: { since: '9.5.0', stability: 'stable' },
           },
         }),
+        skip_asset_verification: schema.boolean({
+          defaultValue: false,
+          meta: {
+            description: SKIP_ASSET_VERIFICATION_DESCRIPTION,
+            availability: { since: '9.7.0', stability: 'stable' },
+          },
+        }),
       },
       { meta: { id: 'install_package_from_registry_request' } }
     )
@@ -1170,6 +1199,13 @@ export const BulkInstallPackagesFromRegistryRequestSchema = {
         meta: {
           description: ACKNOWLEDGE_BREAKING_CHANGES_DESCRIPTION,
           availability: { since: '9.5.0', stability: 'stable' },
+        },
+      }),
+      skip_asset_verification: schema.boolean({
+        defaultValue: false,
+        meta: {
+          description: SKIP_ASSET_VERIFICATION_DESCRIPTION,
+          availability: { since: '9.7.0', stability: 'stable' },
         },
       }),
     },
@@ -1265,6 +1301,13 @@ export const InstallPackageByUploadRequestSchema = {
     skipDataStreamRollover: schema.boolean({
       defaultValue: false,
       meta: { description: 'When true, skip data stream rollover after installation' },
+    }),
+    skipAssetVerification: schema.boolean({
+      defaultValue: false,
+      meta: {
+        description: SKIP_ASSET_VERIFICATION_DESCRIPTION,
+        availability: { since: '9.7.0', stability: 'stable' },
+      },
     }),
   }),
   body: schema.buffer(),
