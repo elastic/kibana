@@ -15,6 +15,8 @@ const isBlank = (value: unknown) =>
   (Array.isArray(value) && value.length === 0) ||
   (typeof value === 'object' && !Array.isArray(value) && Object.keys(value!).length === 0);
 
+const UNRESTRICTED_FIELD_SECURITY = { grant: ['*'] };
+
 /**
  * Puts a role into a shape that can be compared for equality:
  *
@@ -24,6 +26,8 @@ const isBlank = (value: unknown) =>
  * - The form fills in blank values as the user interacts with it — clearing the description leaves
  *   `undefined` where the role had `''`, an untouched index privilege has empty `names` and
  *   `privileges` — none of which are changes. Blank values are therefore dropped.
+ * - Enabling field level security on an index privilege grants `*` by default, which is the same
+ *   access as having no field security. That default is therefore dropped too.
  */
 const normalize = (value: unknown): unknown => {
   if (Array.isArray(value)) {
@@ -34,7 +38,14 @@ const normalize = (value: unknown): unknown => {
   }
 
   if (value && typeof value === 'object') {
-    return omitBy(mapValues(value as Record<string, unknown>, normalize), isBlank);
+    return omitBy(mapValues(value as Record<string, unknown>, normalize), (entry, key) => {
+      // Granting `*` with no exceptions is the same unrestricted access as no field security.
+      if (key === 'field_security' && isEqual(entry, UNRESTRICTED_FIELD_SECURITY)) {
+        return true;
+      }
+      // An explicitly empty FLS grant means no fields, rather than unrestricted access.
+      return !(key === 'grant' && Array.isArray(entry)) && isBlank(entry);
+    });
   }
 
   return value;

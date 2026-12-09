@@ -6,6 +6,7 @@
  */
 
 import { omit } from 'lodash';
+import { MISSING_UIAM_API_KEY_TAG } from '@kbn/alerting-plugin/common';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ApiClientFixture } from '@kbn/scout-oblt';
 import { DYNAMIC_SETTINGS_DEFAULTS } from '../../../../../common/constants/settings_defaults';
@@ -41,6 +42,12 @@ const OMIT_RULE_FIELDS = [
   'viewInAppRelativeUrl',
   'isSnoozedUntil',
 ];
+
+/** Drops the fields above and the system tag alerting adds to a rule that has no UIAM API key. */
+const toComparableRule = (rule: object) => {
+  const { tags = [], ...comparable } = omit(rule, OMIT_RULE_FIELDS) as { tags?: string[] };
+  return { ...comparable, tags: tags.filter((tag) => tag !== MISSING_UIAM_API_KEY_TAG) };
+};
 
 /**
  * Ported from FTR
@@ -104,10 +111,19 @@ apiTest.describe(
       expect(res).toHaveStatusCode(200);
     });
 
-    apiTest.afterAll(async ({ apiServices, kbnClient }) => {
+    apiTest.afterAll(async ({ apiClient, apiServices, kbnClient }) => {
+      // Restore the default-rule settings this suite disables so they don't leak into sibling
+      // specs. Only the settings this suite changes are sent, to avoid the task-settings 409.
+      const settingsRes = await putDynamicSettings(apiClient, {
+        defaultStatusRuleEnabled: DYNAMIC_SETTINGS_DEFAULTS.defaultStatusRuleEnabled,
+        defaultTLSRuleEnabled: DYNAMIC_SETTINGS_DEFAULTS.defaultTLSRuleEnabled,
+        defaultConnectors: DYNAMIC_SETTINGS_DEFAULTS.defaultConnectors,
+      });
       await kbnClient.savedObjects.clean({ types: ['synthetics-monitor-multi-space'] });
       await apiServices.alerting.cleanup.deleteAllConnectors();
       await apiServices.syntheticsPrivateLocations.cleanUpPrivateLocationsAndPolicies();
+      // Assert last so a failed reset does not skip the cleanup above.
+      expect(settingsRes).toHaveStatusCode(200);
     });
 
     const addHttpMonitor = async (apiClient: ApiClientFixture) =>
@@ -136,11 +152,11 @@ apiTest.describe(
 
       const body = apiResponse.body as { statusRule: object; tlsRule: object };
 
-      expect(omit(body.statusRule, OMIT_RULE_FIELDS)).toStrictEqual(
-        omit(defaultAlertRules.statusRule, OMIT_RULE_FIELDS)
+      expect(toComparableRule(body.statusRule)).toStrictEqual(
+        toComparableRule(defaultAlertRules.statusRule)
       );
-      expect(omit(body.tlsRule, OMIT_RULE_FIELDS)).toStrictEqual(
-        omit(defaultAlertRules.tlsRule, OMIT_RULE_FIELDS)
+      expect(toComparableRule(body.tlsRule)).toStrictEqual(
+        toComparableRule(defaultAlertRules.tlsRule)
       );
     });
 

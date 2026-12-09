@@ -27,7 +27,7 @@ test('it renders without crashing', () => {
         privileges: [],
         query: '',
         field_security: {
-          grant: [],
+          grant: ['*'],
         },
       }}
       formIndex={0}
@@ -47,6 +47,8 @@ test('it renders without crashing', () => {
 
 test('it allows for custom index privileges', () => {
   const onChange = jest.fn();
+  const indicesAPIClient = indicesAPIClientMock.create();
+  indicesAPIClient.getFields.mockResolvedValue([]);
   const wrapper = mountWithIntl(
     <IndexPrivilegeForm
       indexType="indices"
@@ -60,7 +62,7 @@ test('it allows for custom index privileges', () => {
       }}
       formIndex={0}
       indexPatterns={[]}
-      indicesAPIClient={indicesAPIClientMock.create()}
+      indicesAPIClient={indicesAPIClient}
       availableIndexPrivileges={['all', 'read', 'write', 'index']}
       isRoleReadOnly={false}
       allowDocumentLevelSecurity={true}
@@ -444,6 +446,38 @@ describe('field level security', () => {
     const wrapper = mountWithIntl(<IndexPrivilegeForm {...props} />);
     expect(wrapper.find('div.indexPrivilegeForm__grantedFieldsRow')).toHaveLength(1);
     expect(wrapper.find('div.indexPrivilegeForm__deniedFieldsRow')).toHaveLength(1);
+    expect(wrapper.find('div.euiFormHelpText')).toHaveLength(0);
+  });
+
+  test('it explains that `*` already grants all fields when combined with other patterns', () => {
+    const testProps = {
+      ...props,
+      indexPrivilege: {
+        ...props.indexPrivilege,
+        field_security: {
+          grant: ['*', 'foo'],
+        },
+      },
+    };
+
+    const wrapper = mountWithIntl(<IndexPrivilegeForm {...testProps} />);
+    const helpText = wrapper.find('div.indexPrivilegeForm__grantedFieldsRow div.euiFormHelpText');
+    expect(helpText).toHaveLength(1);
+    expect(helpText.text()).toBe('* already grants access to all fields.');
+  });
+
+  test('it does not explain `*` when it is the only granted pattern', () => {
+    const testProps = {
+      ...props,
+      indexPrivilege: {
+        ...props.indexPrivilege,
+        field_security: {
+          grant: ['*'],
+        },
+      },
+    };
+
+    const wrapper = mountWithIntl(<IndexPrivilegeForm {...testProps} />);
     expect(wrapper.find('div.euiFormHelpText')).toHaveLength(0);
   });
 });

@@ -18,8 +18,11 @@ export type OnboardingStepStatus = 'complete' | 'current' | 'disabled';
 
 export interface OnboardingStepState {
   status: OnboardingStepStatus;
+  /** Shows the check although the step is not behind the current one, e.g. its goal is already met. */
+  isComplete?: boolean;
   /** Makes the step title a link to that step. */
   onClick?: () => void;
+  isDisabled?: boolean;
   /** Short line under the step title. */
   hint?: string;
 }
@@ -54,15 +57,23 @@ export const ONBOARDING_STEP_IDS: OnboardingStepId[] = [
 export function OnboardingStepsCard({
   steps,
   action,
+  embedded = false,
 }: {
   steps: Record<OnboardingStepId, OnboardingStepState>;
   action?: React.ReactNode;
+  /** Drops the card's own border, for a stepper that sits inside another card. */
+  embedded?: boolean;
 }): React.ReactElement {
   const { euiTheme } = useEuiTheme();
   const indicatorSize = euiTheme.size.xl;
 
   return (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="nightshiftOnboardingSteps">
+    <EuiPanel
+      hasBorder={!embedded}
+      color={embedded ? 'transparent' : 'plain'}
+      paddingSize="l"
+      data-test-subj="nightshiftOnboardingSteps"
+    >
       <EuiTitle size="xs">
         <h2>
           {i18n.translate('xpack.nightshift.onboarding.getStartedTitle', {
@@ -78,8 +89,8 @@ export function OnboardingStepsCard({
         `}
       >
         {ONBOARDING_STEP_IDS.map((stepId, index) => {
-          const { status, onClick, hint } = steps[stepId];
-          const isComplete = status === 'complete';
+          const { status, isComplete: isGoalMet, onClick, isDisabled, hint } = steps[stepId];
+          const isComplete = status === 'complete' || isGoalMet === true;
           const isCurrent = status === 'current';
           const isLast = index === ONBOARDING_STEP_IDS.length - 1;
           const title = STEP_TITLES[stepId];
@@ -112,16 +123,20 @@ export function OnboardingStepsCard({
                     height: ${indicatorSize};
                     justify-content: center;
                     width: ${indicatorSize};
-                    background: ${isComplete
-                      ? euiTheme.colors.backgroundLightSuccess
-                      : isCurrent
-                      ? euiTheme.colors.backgroundLightPrimary
-                      : euiTheme.colors.backgroundBaseDisabled};
-                    color: ${isComplete
-                      ? euiTheme.colors.textSuccess
-                      : isCurrent
-                      ? euiTheme.colors.textPrimary
-                      : euiTheme.colors.textSubdued};
+                    background: ${
+                      isComplete
+                        ? euiTheme.colors.backgroundLightSuccess
+                        : isCurrent
+                          ? euiTheme.colors.backgroundLightPrimary
+                          : euiTheme.colors.backgroundBaseDisabled
+                    };
+                    color: ${
+                      isComplete
+                        ? euiTheme.colors.textSuccess
+                        : isCurrent
+                          ? euiTheme.colors.textPrimary
+                          : euiTheme.colors.textSubdued
+                    };
                   `}
                 >
                   {isComplete ? <EuiIcon type="check" size="m" aria-hidden={true} /> : index + 1}
@@ -152,9 +167,9 @@ export function OnboardingStepsCard({
                   size="s"
                   color={isCurrent || isComplete ? 'default' : 'subdued'}
                   css={css`
-                    font-weight: ${isCurrent
-                      ? euiTheme.font.weight.semiBold
-                      : euiTheme.font.weight.regular};
+                    font-weight: ${
+                      isCurrent ? euiTheme.font.weight.semiBold : euiTheme.font.weight.regular
+                    };
                     ${hint ? '' : `line-height: ${indicatorSize};`}
                   `}
                 >
@@ -162,6 +177,7 @@ export function OnboardingStepsCard({
                     <EuiLink
                       color="text"
                       onClick={onClick}
+                      disabled={isDisabled}
                       data-test-subj={`nightshiftOnboardingStepLink-${stepId}`}
                       {...getEbtProps({
                         action: NIGHTSHIFT_EBT_ACTIONS.VIEW_ONBOARDING_STEP,

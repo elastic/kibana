@@ -96,7 +96,7 @@ export function OnboardingFirstInvestigationStep({
 
   // A failed run and a run with nothing to suggest look the same: an empty state with a retry.
   const suggestions = useMemo(
-    () => (execution.status === 'failed' ? [] : execution.suggestions ?? []),
+    () => (execution.status === 'failed' ? [] : (execution.suggestions ?? [])),
     [execution.status, execution.suggestions]
   );
   const hasSuggestions = suggestions.length > 0;
@@ -216,7 +216,7 @@ export function OnboardingFirstInvestigationStep({
                 size="s"
                 iconType="refresh"
                 isLoading={retry.isLoading}
-                onClick={() => retry.mutate()}
+                onClick={() => retry.start()}
                 data-test-subj="nightshiftOnboardingRetryButton"
                 {...getEbtProps({
                   action: NIGHTSHIFT_EBT_ACTIONS.RETRY_ONBOARDING_SUGGESTIONS,

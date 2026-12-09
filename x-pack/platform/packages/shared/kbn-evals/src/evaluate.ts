@@ -318,6 +318,32 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
       const gitMetadata = getGitMetadata();
       const hostName = osHostname();
 
+      // Ingest failures only warn (an eval run is still useful with a score missing), but
+      // a baseline pin is not: the count is published to Buildkite metadata so the pin
+      // step can refuse to bless a partially exported run.
+      let scoreIngestFailures = 0;
+      // Each score write skips the index refresh wait (5s per request). Refreshing once each
+      // experiment ends makes its scores searchable by the time `runExperiment` resolves.
+      // A Kibana without the refresh route still waits on every write, so it needs no refresh.
+      let refreshSupported = true;
+      const refreshScores = async (): Promise<void> => {
+        if (!refreshSupported) {
+          return;
+        }
+        try {
+          refreshSupported = await evalsClient.refreshScores();
+          if (!refreshSupported) {
+            log.info(
+              'The evaluations Kibana has no score refresh route, so each score write waits for a refresh instead'
+            );
+          }
+        } catch (error) {
+          log.warning(
+            `Refreshing scores failed, so scores written in the last few seconds may be missing from the summary: ${error}`
+          );
+        }
+      };
+
       const executorClient = new KibanaEvalsClient({
         log,
         model,
@@ -335,6 +361,7 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
             examples: dataset.examples.map(toDatasetRouteExample),
           }),
         getDatasetByName: (datasetName: string) => evalsClient.getDatasetByName(datasetName),
+        onExperimentComplete: refreshScores,
         onExperimentStart: async ({ experimentId }) => {
           workerExperimentId.current = experimentId;
         },
@@ -354,10 +381,13 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               log,
             });
             const results = await Promise.all(
-              ingestRequests.map((ingestRequest) => evalsClient.ingestScores(ingestRequest))
+              ingestRequests.map((ingestRequest) =>
+                evalsClient.ingestScores(ingestRequest, { waitForRefresh: false })
+              )
             );
             for (const result of results) {
               if (result.failed.length > 0) {
+                scoreIngestFailures += result.failed.length;
                 log.warning(
                   `Score ingest partially failed for example ${event.exampleId}: ${result.failed
                     .map((f) => f.reason)
@@ -366,12 +396,16 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               }
             }
           } catch (error) {
+            scoreIngestFailures += 1;
             log.warning(`Score ingest failed for example ${event.exampleId}: ${error}`);
           }
         },
       });
 
       await use(executorClient);
+      // Experiments refresh as they end. This catches anything written after that, such as
+      // by jobs still running when an experiment failed.
+      await refreshScores();
 
       const datasetRunResults = await executorClient.getDatasetRunResults();
       if (datasetRunResults.length > 0 && executionId) {
@@ -417,6 +451,24 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               ['meta-data', 'set', `kbn-evals:execution-id:${suiteId}:${connectorId}`, executionId],
               { stdio: 'ignore' }
             );
+            // Any worker reporting a failure marks the execution unpinnable: the flag's
+            // presence is the signal, so concurrent workers overwriting it is harmless.
+            // Keyed by job so a clean retry of the step starts unmarked (Buildkite
+            // metadata is build-scoped and a key can never be unset).
+            if (scoreIngestFailures > 0) {
+              execFileSync(
+                'buildkite-agent',
+                [
+                  'meta-data',
+                  'set',
+                  `kbn-evals:score-ingest-failures:${suiteId}:${connectorId}:${
+                    process.env.BUILDKITE_JOB_ID ?? ''
+                  }`,
+                  String(scoreIngestFailures),
+                ],
+                { stdio: 'ignore' }
+              );
+            }
           }
           execFileSync(
             'buildkite-agent',
@@ -426,6 +478,17 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
         } catch {
           // Not running inside Buildkite; skip silently.
         }
+      }
+
+      // On a baseline-pinning run the exported scores ARE the deliverable: a hole in them
+      // must fail the step itself rather than ride on the metadata marker, whose write or
+      // read could fail and let the pin proceed on an incomplete execution.
+      if (scoreIngestFailures > 0 && process.env.EVAL_PIN_BASELINE === '1') {
+        throw new Error(
+          `${scoreIngestFailures} score(s) failed to export on a baseline-pinning run ` +
+            `(EVAL_PIN_BASELINE=1); failing the run so an incomplete execution cannot be ` +
+            `pinned as the baseline.`
+        );
       }
     },
     {
