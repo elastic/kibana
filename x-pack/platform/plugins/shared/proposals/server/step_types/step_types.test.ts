@@ -11,11 +11,7 @@ import { createProposalStepInputSchema } from '@kbn/proposals-common';
 import { updateProposalStepInputSchema } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
 import type { ProposalPrivilegesChecker } from '../services/check_proposal_privileges';
-import {
-  ProposalConflictError,
-  ProposalForbiddenError,
-  ProposalNotFoundError,
-} from '../services/errors';
+import { ProposalForbiddenError, ProposalNotFoundError } from '../services/errors';
 import { getCheckDecidePrivilegesStepDefinition } from './check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from './clone_proposal_step';
 import { getCreateProposalStepDefinition } from './create_proposal_step';
@@ -637,18 +633,13 @@ describe('proposals.updateProposal step', () => {
     jest.clearAllMocks();
   });
 
-  const updateDefinition = (
-    update: jest.Mock,
-    privileges = allowAll(),
-    getAuditLogger: jest.Mock = jest.fn().mockResolvedValue(undefined)
-  ) =>
+  const updateDefinition = (update: jest.Mock, privileges = allowAll()) =>
     getUpdateProposalStepDefinition({
       getProposalsService: () => ({ update }) as unknown as ProposalsService,
       getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
-      getAuditLogger,
     });
 
   it('should record the outcome against the space from the step context', async () => {
@@ -886,195 +877,6 @@ describe('proposals.updateProposal step', () => {
       )
     ).rejects.toMatchObject({ type: 'PermissionError' });
     expect(update).not.toHaveBeenCalled();
-  });
-
-  describe('action audit', () => {
-    const ACTION_WORKFLOW_ID = 'isolate-host';
-
-    /** A step wired to an audit logger, so what it logs can be asserted. */
-    const auditedDefinition = (update: jest.Mock) => {
-      const auditLogger = { log: jest.fn() };
-      const getAuditLogger = jest.fn().mockResolvedValue(auditLogger);
-      const definition = updateDefinition(update, allowAll(), getAuditLogger);
-      return { auditLogger, getAuditLogger, definition };
-    };
-
-    it('should audit the start of an approved action, naming who approved it and how', async () => {
-      const update = jest.fn().mockResolvedValue({
-        id: 'proposal-1',
-        status: 'executing',
-        decision: 'approved',
-        actionWorkflowId: ACTION_WORKFLOW_ID,
-        decidedBy: { username: 'analyst', fullName: 'Ana List', email: null },
-        decisionMode: 'manual',
-        actionInput: { hostId: 'prod-web-1', reason: 'compromised' },
-      });
-      const { auditLogger, getAuditLogger, definition } = auditedDefinition(update);
-
-      await definition.handler(
-        createContext({
-          proposalId: 'proposal-1',
-          decision: 'approved',
-          status: 'executing',
-          decidedBy: 'analyst',
-        })
-      );
-
-      expect(getAuditLogger).toHaveBeenCalledWith(FAKE_REQUEST);
-      expect(auditLogger.log).toHaveBeenCalledTimes(1);
-      const [event] = auditLogger.log.mock.calls[0];
-      expect(event).toMatchObject({
-        message: expect.stringContaining('proposal-1'),
-        event: {
-          action: 'proposal_action_start',
-          outcome: 'unknown',
-        },
-        kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
-        labels: {
-          action_workflow_id: ACTION_WORKFLOW_ID,
-          decided_by: 'analyst',
-          decision_mode: 'manual',
-        },
-      });
-      // The input is the action's payload and can hold anything; an audit log
-      // is not the place for it.
-      expect(JSON.stringify(event)).not.toContain('prod-web-1');
-    });
-
-    it('should audit the end of a succeeded action, naming the execution that ran', async () => {
-      const update = jest.fn().mockResolvedValue({
-        id: 'proposal-1',
-        status: 'succeeded',
-        actionWorkflowId: ACTION_WORKFLOW_ID,
-        actionExecutionId: 'action-exec-1',
-      });
-      const { auditLogger, definition } = auditedDefinition(update);
-
-      await definition.handler(createContext({ proposalId: 'proposal-1', status: 'succeeded' }));
-
-      expect(auditLogger.log).toHaveBeenCalledTimes(1);
-      expect(auditLogger.log.mock.calls[0][0]).toMatchObject({
-        event: { action: 'proposal_action_end', outcome: 'success' },
-        labels: {
-          action_workflow_id: ACTION_WORKFLOW_ID,
-          action_execution_id: 'action-exec-1',
-        },
-      });
-      expect(auditLogger.log.mock.calls[0][0].error).toBeUndefined();
-    });
-
-    it('should audit the end of a failed action with its error', async () => {
-      const update = jest.fn().mockResolvedValue({
-        id: 'proposal-1',
-        status: 'failed',
-        actionWorkflowId: ACTION_WORKFLOW_ID,
-        actionExecutionId: 'action-exec-1',
-        executionError: 'action exploded',
-      });
-      const { auditLogger, definition } = auditedDefinition(update);
-
-      await definition.handler(createContext({ proposalId: 'proposal-1', status: 'failed' }));
-
-      expect(auditLogger.log).toHaveBeenCalledTimes(1);
-      expect(auditLogger.log.mock.calls[0][0]).toMatchObject({
-        event: { action: 'proposal_action_end', outcome: 'failure' },
-        error: { message: 'action exploded' },
-      });
-    });
-
-    it('should audit the end of a failed action when its error is missing', async () => {
-      const update = jest.fn().mockResolvedValue({
-        id: 'proposal-1',
-        status: 'failed',
-        actionWorkflowId: ACTION_WORKFLOW_ID,
-      });
-      const { auditLogger, definition } = auditedDefinition(update);
-
-      await definition.handler(createContext({ proposalId: 'proposal-1', status: 'failed' }));
-
-      expect(auditLogger.log.mock.calls[0][0]).toMatchObject({
-        event: { action: 'proposal_action_end', outcome: 'failure' },
-      });
-      expect(auditLogger.log.mock.calls[0][0].error).toBeUndefined();
-    });
-
-    it.each<[string, Record<string, unknown>]>([
-      ['no_action', { status: 'no_action', actionWorkflowId: ACTION_WORKFLOW_ID }],
-      ['a dismissal', { status: 'no_action', decision: 'dismissed', actionWorkflowId: undefined }],
-      ['no action at all', { status: 'succeeded' }],
-    ])('should audit nothing for %s', async (_, returned) => {
-      const update = jest.fn().mockResolvedValue({ id: 'proposal-1', ...returned });
-      const { auditLogger, getAuditLogger, definition } = auditedDefinition(update);
-
-      const result = await definition.handler(
-        createContext({ proposalId: 'proposal-1', status: returned.status })
-      );
-
-      expect(auditLogger.log).not.toHaveBeenCalled();
-      expect(getAuditLogger).not.toHaveBeenCalled();
-      expect(result.output).toEqual({
-        proposalId: 'proposal-1',
-        status: returned.status,
-        decision: returned.decision,
-      });
-    });
-
-    it('should audit nothing when the update fails, so a refused move is never reported as done', async () => {
-      const update = jest.fn().mockRejectedValue(new ProposalConflictError('already settled'));
-      const { auditLogger, definition } = auditedDefinition(update);
-
-      await expect(
-        definition.handler(createContext({ proposalId: 'proposal-1', status: 'succeeded' }))
-      ).rejects.toMatchObject({ type: 'ConflictError' });
-      expect(auditLogger.log).not.toHaveBeenCalled();
-    });
-
-    it('should not fail the step when the audit logger cannot be resolved, and warn instead', async () => {
-      const update = jest.fn().mockResolvedValue({
-        id: 'proposal-1',
-        status: 'executing',
-        actionWorkflowId: ACTION_WORKFLOW_ID,
-      });
-      const getAuditLogger = jest.fn().mockRejectedValue(new Error('audit service down'));
-      const definition = updateDefinition(update, allowAll(), getAuditLogger);
-      const context = createContext({ proposalId: 'proposal-1', status: 'executing' });
-
-      const result = await definition.handler(context);
-
-      // The update has already landed: failing here would report a written
-      // proposal as a failed step.
-      expect(result.output).toEqual({
-        proposalId: 'proposal-1',
-        status: 'executing',
-        decision: undefined,
-      });
-      expect(context.logger.warn).toHaveBeenCalledTimes(1);
-      expect(context.logger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('audit service down')
-      );
-    });
-
-    it('should not fail the step when logging the event throws', async () => {
-      const update = jest.fn().mockResolvedValue({
-        id: 'proposal-1',
-        status: 'succeeded',
-        actionWorkflowId: ACTION_WORKFLOW_ID,
-      });
-      const auditLogger = { log: jest.fn().mockImplementation(() => {
-        throw new Error('sink closed');
-      }) };
-      const definition = updateDefinition(
-        update,
-        allowAll(),
-        jest.fn().mockResolvedValue(auditLogger)
-      );
-      const context = createContext({ proposalId: 'proposal-1', status: 'succeeded' });
-
-      const result = await definition.handler(context);
-
-      expect(result.output?.status).toBe('succeeded');
-      expect(context.logger.warn).toHaveBeenCalledWith(expect.stringContaining('sink closed'));
-    });
   });
 });
 

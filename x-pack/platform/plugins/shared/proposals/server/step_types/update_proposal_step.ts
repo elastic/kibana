@@ -6,10 +6,8 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { AuditEvent, AuditLogger } from '@kbn/core-security-server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { updateProposalStepCommonDefinition } from '@kbn/proposals-common';
-import { proposalActionAuditEvent } from '../audit/audit_events';
 import type { ProposalsService } from '../services/proposals_service';
 import type { ResolveProposalUser } from '../services/resolve_proposal_user';
 import type { ResolveWorkerUser } from '../services/resolve_worker_user';
@@ -19,47 +17,18 @@ import { parseStepInput } from './parse_step_input';
 import { resolveStepUser } from './resolve_step_user';
 import { toStepError } from './to_step_error';
 
-type GetAuditLogger = (request: KibanaRequest) => Promise<AuditLogger | undefined>;
-
-/** The step logger, narrowed to the one method the audit path uses. */
-interface StepWarnLogger {
-  warn(message: string): void;
-}
-
-/**
- * Audits an action starting or ending. Never throws: the update has already
- * landed, so a fault in auditing must not turn a written proposal into a
- * failed step.
- */
-const auditAction = async (
-  getAuditLogger: GetAuditLogger | undefined,
-  request: KibanaRequest,
-  event: AuditEvent,
-  logger: StepWarnLogger
-): Promise<void> => {
-  try {
-    const auditLogger = await getAuditLogger?.(request);
-    auditLogger?.log(event);
-  } catch (error) {
-    logger.warn(`Failed to audit proposal action: ${error}`);
-  }
-};
-
 export const getUpdateProposalStepDefinition = ({
   getProposalsService,
   getSpaceId,
   resolveUser,
   resolveWorkerUser,
   privileges,
-  getAuditLogger,
 }: {
   getProposalsService: () => ProposalsService;
   getSpaceId: (request: KibanaRequest) => string;
   resolveUser: ResolveProposalUser;
   resolveWorkerUser: ResolveWorkerUser;
   privileges: ProposalPrivilegesChecker;
-  /** Optional so a caller without an audit service, as in tests, audits nothing. */
-  getAuditLogger?: GetAuditLogger;
 }) =>
   createServerStepDefinition({
     ...updateProposalStepCommonDefinition,
@@ -118,11 +87,6 @@ export const getUpdateProposalStepDefinition = ({
           // This step runs in the gate's resolve run, whose direct child is the action.
           { linkActionExecution: true }
         );
-
-        const auditEvent = proposalActionAuditEvent(proposal);
-        if (auditEvent) {
-          await auditAction(getAuditLogger, request, auditEvent, context.logger);
-        }
 
         return {
           output: {

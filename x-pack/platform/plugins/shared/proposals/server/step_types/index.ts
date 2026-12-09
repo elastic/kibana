@@ -6,7 +6,6 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
-import type { AuditLogger } from '@kbn/core-security-server';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
 import type { ProposalsService } from '../services/proposals_service';
 import type { ResolveProposalUser } from '../services/resolve_proposal_user';
@@ -27,7 +26,6 @@ export const registerStepDefinitions = ({
   resolveUser,
   resolveWorkerUser,
   privileges,
-  getAuditLogger,
 }: {
   workflowsExtensions: WorkflowsExtensionsServerPluginSetup;
   getProposalsService: () => ProposalsService;
@@ -35,7 +33,6 @@ export const registerStepDefinitions = ({
   resolveUser: ResolveProposalUser;
   resolveWorkerUser: ResolveWorkerUser;
   privileges: ProposalPrivilegesChecker;
-  getAuditLogger: (request: KibanaRequest) => Promise<AuditLogger | undefined>;
 }) => {
   workflowsExtensions.registerStepDefinition(
     getCreateProposalStepDefinition({
@@ -53,7 +50,6 @@ export const registerStepDefinitions = ({
       resolveUser,
       resolveWorkerUser,
       privileges,
-      getAuditLogger,
     })
   );
   workflowsExtensions.registerStepDefinition(
