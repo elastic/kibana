@@ -54,7 +54,7 @@ import { Controls } from '../controls/controls';
 import { LayersPanel } from '../controls/layers_panel';
 import { KeyboardShortcutsPanel } from '../controls/keyboard_shortcuts_panel';
 import { GraphKeyboardShortcuts } from '../controls/graph_keyboard_shortcuts';
-import { GRAPH_KEYBOARD_SHORTCUTS } from '../controls/keyboard_shortcuts';
+import { GRAPH_KEYBOARD_SHORTCUTS, KEYBOARD_SHORTCUTS_TITLE } from '../controls/keyboard_shortcuts';
 import {
   GraphDisplayOptionsContext,
   DEFAULT_GRAPH_DISPLAY_OPTIONS,
@@ -104,7 +104,7 @@ export interface GraphProps extends CommonProps {
    */
   onCenterGraphAfterRefresh?: (newNodes: NodeViewModel[]) => 'fit-view' | string[] | void;
   /**
-   * Callback invoked by the "Open search" keyboard shortcut in interactive graphs.
+   * Callback invoked by the "Toggle search" keyboard shortcut in interactive graphs.
    * When undefined, the shortcut is disabled and hidden from the keyboard shortcuts panel.
    */
   onToggleSearch?: () => void;
@@ -132,12 +132,6 @@ const fitViewOptions: FitViewOptions<Node<NodeViewModel>> = {
 const LayersLabel = i18n.translate('securitySolutionPackages.csp.graph.controls.layers', {
   defaultMessage: 'Layers',
 });
-
-const KeyboardShortcutsLabel = i18n.translate(
-  'securitySolutionPackages.csp.graph.controls.keyboardShortcuts',
-  { defaultMessage: 'Keyboard shortcuts' }
-);
-
 const nonInteractiveFitViewOptions: FitViewOptions<Node<NodeViewModel>> = {
   ...fitViewOptions,
   maxZoom: 0.85,
@@ -238,14 +232,15 @@ export const Graph = memo<GraphProps>(
       [nodes]
     );
 
+    const hasToggleSearch = onToggleSearch !== undefined;
+    const hasOriginNodes = originNodeIds.length > 0;
     const availableKeyboardShortcuts = useMemo(
       () =>
         GRAPH_KEYBOARD_SHORTCUTS.filter(
           ({ id }) =>
-            (id !== 'openSearch' || onToggleSearch !== undefined) &&
-            (id !== 'centerGraph' || originNodeIds.length > 0)
+            (id !== 'toggleSearch' || hasToggleSearch) && (id !== 'focusOnOrigin' || hasOriginNodes)
         ),
-      [onToggleSearch, originNodeIds.length]
+      [hasToggleSearch, hasOriginNodes]
     );
 
     useEffect(() => {
@@ -361,7 +356,8 @@ export const Graph = memo<GraphProps>(
 
     return (
       <GraphDisplayOptionsContext.Provider value={displayOptions}>
-        <div ref={graphRootRef} {...rest}>
+        {/* Focusable so that clicking the canvas scopes keyboard shortcuts to this graph */}
+        <div ref={graphRootRef} tabIndex={-1} {...rest}>
           <SvgDefsMarker />
           <ReactFlow
             key={reactFlowKey}
@@ -424,17 +420,17 @@ export const Graph = memo<GraphProps>(
                 >
                   <EuiFlexItem grow={false}>
                     <EuiPopover
-                      aria-label={KeyboardShortcutsLabel}
+                      aria-label={KEYBOARD_SHORTCUTS_TITLE}
                       isOpen={isKeyboardShortcutsPanelOpen}
                       closePopover={() => setIsKeyboardShortcutsPanelOpen(false)}
                       anchorPosition="upCenter"
                       panelPaddingSize="none"
                       panelRef={setKeyboardShortcutsPanelRef}
                       button={
-                        <EuiToolTip content={KeyboardShortcutsLabel} disableScreenReaderOutput>
+                        <EuiToolTip content={KEYBOARD_SHORTCUTS_TITLE} disableScreenReaderOutput>
                           <EuiButtonIcon
                             iconType="keyboard"
-                            aria-label={KeyboardShortcutsLabel}
+                            aria-label={KEYBOARD_SHORTCUTS_TITLE}
                             size="m"
                             color={isKeyboardShortcutsPanelOpen ? 'primary' : 'text'}
                             data-test-subj={GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID}

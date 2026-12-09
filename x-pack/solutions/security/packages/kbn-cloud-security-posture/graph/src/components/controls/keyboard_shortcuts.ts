@@ -7,13 +7,18 @@
 
 import { i18n } from '@kbn/i18n';
 
+export const KEYBOARD_SHORTCUTS_TITLE = i18n.translate(
+  'securitySolutionPackages.csp.graph.keyboardShortcutsPanel.title',
+  { defaultMessage: 'Keyboard shortcuts' }
+);
+
 export type GraphKeyboardShortcutId =
-  | 'openSearch'
-  | 'displayOptions'
+  | 'toggleSearch'
+  | 'toggleLayers'
   | 'zoomIn'
   | 'zoomOut'
   | 'fitToScreen'
-  | 'centerGraph';
+  | 'focusOnOrigin';
 
 export interface GraphKeyboardShortcut {
   readonly id: GraphKeyboardShortcutId;
@@ -28,19 +33,24 @@ export interface GraphKeyboardShortcut {
 
 export const GRAPH_KEYBOARD_SHORTCUTS: readonly GraphKeyboardShortcut[] = [
   {
-    id: 'openSearch',
-    label: i18n.translate('securitySolutionPackages.csp.graph.keyboardShortcutsPanel.openSearch', {
-      defaultMessage: 'Open search',
-    }),
+    id: 'toggleSearch',
+    label: i18n.translate(
+      'securitySolutionPackages.csp.graph.keyboardShortcutsPanel.toggleSearch',
+      {
+        defaultMessage: 'Toggle search',
+      }
+    ),
     displayKey: 'S',
     keys: ['s'],
     repeatable: false,
   },
   {
-    id: 'displayOptions',
+    id: 'toggleLayers',
     label: i18n.translate(
-      'securitySolutionPackages.csp.graph.keyboardShortcutsPanel.displayOptions',
-      { defaultMessage: 'Display options' }
+      'securitySolutionPackages.csp.graph.keyboardShortcutsPanel.toggleLayers',
+      {
+        defaultMessage: 'Toggle layers',
+      }
     ),
     displayKey: 'D',
     keys: ['d'],
@@ -75,10 +85,11 @@ export const GRAPH_KEYBOARD_SHORTCUTS: readonly GraphKeyboardShortcut[] = [
     repeatable: false,
   },
   {
-    id: 'centerGraph',
-    label: i18n.translate('securitySolutionPackages.csp.graph.keyboardShortcutsPanel.centerGraph', {
-      defaultMessage: 'Center graph',
-    }),
+    id: 'focusOnOrigin',
+    label: i18n.translate(
+      'securitySolutionPackages.csp.graph.keyboardShortcutsPanel.focusOnOrigin',
+      { defaultMessage: 'Focus on origin' }
+    ),
     displayKey: 'C',
     keys: ['c'],
     repeatable: false,

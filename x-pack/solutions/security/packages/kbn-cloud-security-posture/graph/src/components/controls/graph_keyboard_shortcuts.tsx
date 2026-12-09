@@ -26,19 +26,16 @@ const isTextEntryTarget = (target: Element): boolean => {
 };
 
 /**
- * Keys pressed inside an overlay unrelated to the graph (e.g. a modal opened on top of it) must not
- * drive the graph. The graph's own popovers are dialogs that do not contain it, so they are allowed
- * explicitly through `ownPanelRefs`.
+ * Only keys pressed while focus is inside this graph may drive it, so that other mounted graphs
+ * (e.g. hidden in flyout history) and unrelated overlays are left alone. The graph's own popovers are
+ * portaled outside the graph root, so they are allowed explicitly through `ownPanelRefs`.
  */
 const isWithinGraphScope = (
   target: Element,
   graphRoot: HTMLElement,
   ownPanelRefs: ReadonlyArray<RefObject<HTMLElement>>
-): boolean => {
-  if (ownPanelRefs.some(({ current }) => current?.contains(target))) return true;
-  const dialog = target.closest('[role="dialog"]');
-  return !dialog || dialog.contains(graphRoot);
-};
+): boolean =>
+  graphRoot.contains(target) || ownPanelRefs.some(({ current }) => current?.contains(target));
 
 export interface GraphKeyboardShortcutsProps {
   /** Whether shortcuts are handled, e.g. false while the graph is locked. */
@@ -68,12 +65,12 @@ export const GraphKeyboardShortcuts = ({
   });
 
   const handlers: Partial<Record<GraphKeyboardShortcutId, () => void>> = {
-    openSearch: onToggleSearch,
-    displayOptions: onToggleDisplayOptions,
+    toggleSearch: onToggleSearch,
+    toggleLayers: onToggleDisplayOptions,
     zoomIn,
     zoomOut,
     fitToScreen: fitView,
-    centerGraph: canCenter ? center : undefined,
+    focusOnOrigin: canCenter ? center : undefined,
   };
 
   // Read through a ref so the document listener is not re-attached on every render
@@ -91,10 +88,8 @@ export const GraphKeyboardShortcuts = ({
 
       // Leave modifier combos (e.g. Cmd/Ctrl + `+` browser zoom) to the browser
       if (defaultPrevented || ctrlKey || metaKey || altKey || !graphRoot) return;
-      if (target instanceof Element) {
-        if (isTextEntryTarget(target)) return;
-        if (!isWithinGraphScope(target, graphRoot, ownPanelRefsRef.current)) return;
-      }
+      if (!(target instanceof Element) || isTextEntryTarget(target)) return;
+      if (!isWithinGraphScope(target, graphRoot, ownPanelRefsRef.current)) return;
 
       const shortcut = getGraphKeyboardShortcut(key);
       if (!shortcut || (repeat && !shortcut.repeatable)) return;

@@ -17,6 +17,7 @@ import {
   GRAPH_CONTROLS_LAYERS_ID,
   GRAPH_KEYBOARD_SHORTCUTS_PANEL_CLOSE_ID,
   GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID,
+  GRAPH_ID,
 } from '../test_ids';
 
 // Turn off the optimization that hides elements that are not visible in the viewport
@@ -984,12 +985,12 @@ describe('<Graph />', () => {
       await waitFor(() => {
         const panel = getByTestId(GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID);
         [
-          'Open search',
-          'Display options',
+          'Toggle search',
+          'Toggle layers',
           'Zoom in',
           'Zoom out',
           'Fit to screen',
-          'Center graph',
+          'Focus on origin',
         ].forEach((label) => expect(panel).toHaveTextContent(label));
       });
     });
@@ -1010,8 +1011,8 @@ describe('<Graph />', () => {
       await waitFor(() => {
         const panel = getByTestId(GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID);
         expect(panel).toHaveTextContent('Zoom in');
-        expect(panel).not.toHaveTextContent('Open search');
-        expect(panel).not.toHaveTextContent('Center graph');
+        expect(panel).not.toHaveTextContent('Toggle search');
+        expect(panel).not.toHaveTextContent('Focus on origin');
       });
     });
 
@@ -1028,14 +1029,32 @@ describe('<Graph />', () => {
         expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument()
       );
 
-      fireEvent.keyDown(document.body, { key: 's' });
+      fireEvent.keyDown(getByTestId(GRAPH_ID), { key: 's' });
 
       expect(onToggleSearch).toHaveBeenCalledTimes(1);
     });
 
+    it('should not handle shortcuts while focus is outside the graph', async () => {
+      const onToggleSearch = jest.fn();
+      const { getByTestId } = renderGraphPreview({
+        nodes: keyboardShortcutsNodes,
+        edges: [],
+        interactive: true,
+        onToggleSearch,
+      });
+
+      await waitFor(() =>
+        expect(getByTestId(GRAPH_CONTROLS_KEYBOARD_SHORTCUTS_ID)).toBeInTheDocument()
+      );
+
+      fireEvent.keyDown(document.body, { key: 's' });
+
+      expect(onToggleSearch).not.toHaveBeenCalled();
+    });
+
     it('should not handle shortcuts when the graph is not interactive', async () => {
       const onToggleSearch = jest.fn();
-      const { container } = renderGraphPreview({
+      const { container, getByTestId } = renderGraphPreview({
         nodes: keyboardShortcutsNodes,
         edges: [],
         interactive: false,
@@ -1044,7 +1063,7 @@ describe('<Graph />', () => {
 
       await waitFor(() => expect(container.querySelector('[data-id="entity1"]')).not.toBeNull());
 
-      fireEvent.keyDown(document.body, { key: 's' });
+      fireEvent.keyDown(getByTestId(GRAPH_ID), { key: 's' });
 
       expect(onToggleSearch).not.toHaveBeenCalled();
     });
@@ -1058,7 +1077,7 @@ describe('<Graph />', () => {
 
       await waitFor(() => expect(getByTestId(GRAPH_CONTROLS_LAYERS_ID)).toBeInTheDocument());
 
-      fireEvent.keyDown(document.body, { key: 'd' });
+      fireEvent.keyDown(getByTestId(GRAPH_ID), { key: 'd' });
 
       await waitFor(() =>
         expect(getByRole('checkbox', { name: 'Asset criticality' })).toBeInTheDocument()

@@ -115,9 +115,7 @@ export const Controls = ({
     background-color: ${euiTheme.colors.backgroundBasePlain};
   `;
 
-  const showCenter = canCenter;
-
-  if (!showZoom && !showCenter && !showFitView) {
+  if (!showZoom && !canCenter && !showFitView) {
     return null;
   }
 
@@ -155,7 +153,7 @@ export const Controls = ({
           </EuiFlexItem>
         </>
       )}
-      {showCenter && (
+      {canCenter && (
         <EuiFlexItem grow={false}>
           {showZoom ? <EuiHorizontalRule size="full" margin="none" /> : null}
           <EuiToolTip content={CenterLabel} disableScreenReaderOutput>
@@ -173,7 +171,7 @@ export const Controls = ({
       )}
       {showFitView && (
         <EuiFlexItem grow={false}>
-          {showZoom || showCenter ? <EuiHorizontalRule size="full" margin="none" /> : null}
+          {showZoom || canCenter ? <EuiHorizontalRule size="full" margin="none" /> : null}
           <EuiToolTip content={FitViewLabel} disableScreenReaderOutput>
             <EuiButtonIcon
               iconType={fitToViewIconFn}

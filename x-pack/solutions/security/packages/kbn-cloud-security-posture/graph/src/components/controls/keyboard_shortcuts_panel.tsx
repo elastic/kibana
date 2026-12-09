@@ -22,14 +22,11 @@ import {
   GRAPH_KEYBOARD_SHORTCUTS_PANEL_CLOSE_ID,
   GRAPH_KEYBOARD_SHORTCUTS_PANEL_ID,
 } from '../test_ids';
-import { GRAPH_KEYBOARD_SHORTCUTS, type GraphKeyboardShortcut } from './keyboard_shortcuts';
-
-const titleLabel = i18n.translate(
-  'securitySolutionPackages.csp.graph.keyboardShortcutsPanel.title',
-  {
-    defaultMessage: 'Keyboard shortcuts',
-  }
-);
+import {
+  GRAPH_KEYBOARD_SHORTCUTS,
+  KEYBOARD_SHORTCUTS_TITLE,
+  type GraphKeyboardShortcut,
+} from './keyboard_shortcuts';
 
 const closeLabel = i18n.translate(
   'securitySolutionPackages.csp.graph.keyboardShortcutsPanel.close',
@@ -84,7 +81,7 @@ export const KeyboardShortcutsPanel = ({
       >
         <EuiFlexItem grow={false}>
           <EuiTitle size="xxs">
-            <h3>{titleLabel}</h3>
+            <h3>{KEYBOARD_SHORTCUTS_TITLE}</h3>
           </EuiTitle>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
