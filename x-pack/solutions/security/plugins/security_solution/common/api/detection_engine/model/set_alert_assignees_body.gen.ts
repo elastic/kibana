@@ -41,17 +41,19 @@ export type SetAlertAssigneesByIds = z.infer<typeof SetAlertAssigneesByIds>;
 export const SetAlertAssigneesByQuery = lazySchema(() =>
   z.object({
     /**
-     * Details about the assignees to assign and unassign.
+     * Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.
      */
-    assignees: AlertAssignees.describe('Details about the assignees to assign and unassign.'),
+    assignees: AlertAssignees.describe(
+      'Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.'
+    ),
     /**
-     * An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it. The query size and nesting depth are limited.
+     * An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.
      */
     query: z
       .object({})
       .catchall(z.unknown())
       .describe(
-        'An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it. The query size and nesting depth are limited.'
+        'An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.'
       ),
     /**
      * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.

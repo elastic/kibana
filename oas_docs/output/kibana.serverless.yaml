@@ -210076,7 +210076,7 @@ components:
       properties:
         assignees:
           $ref: '#/components/schemas/Security_Detections_API_AlertAssignees'
-          description: Details about the assignees to assign and unassign.
+          description: Details about the assignees to assign and unassign. A request can add or remove at most 100 assignees.
         conflicts:
           default: proceed
           description: How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.
@@ -210086,7 +210086,7 @@ components:
           type: string
         query:
           additionalProperties: true
-          description: An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it. The query size and nesting depth are limited.
+          description: An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.
           type: object
       required:
         - assignees

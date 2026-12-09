@@ -24,14 +24,14 @@ const openAlertsQuery = {
   bool: { filter: [{ term: { 'kibana.alert.workflow_status': 'open' } }] },
 };
 
+const userIds = (count: number): string[] =>
+  Array.from({ length: count }, (_unused, index) => `user-${index}`);
+
 const getQueryRequestBody = (overrides: Record<string, unknown> = {}) => ({
   assignees: { add: ['assignee-id-1'], remove: [] },
   query: openAlertsQuery,
   ...overrides,
 });
-
-const nestedQuery = (depth: number): Record<string, unknown> =>
-  depth <= 1 ? {} : { bool: nestedQuery(depth - 1) };
 
 describe('setAlertAssigneesRoute', () => {
   let server: ReturnType<typeof serverMock.create>;
@@ -52,9 +52,9 @@ describe('setAlertAssigneesRoute', () => {
 
   describe('OpenAPI metadata', () => {
     test('keeps the body validator readable by the OpenAPI generator', () => {
-      // Encoding WHY: the generator recovers the Zod schema from `_sourceSchema` on the
-      // validator. The selector check wraps that validator, so the wrapper must carry the
-      // property, or the route documents an empty request body.
+      // The generator recovers the Zod schema from `_sourceSchema` on the validator. The selector
+      // check wraps that validator, so the wrapper must carry the property, or the route documents
+      // an empty request body.
       const route = server.router.versioned.getRoute('post', DETECTION_ENGINE_ALERT_ASSIGNEES_URL);
       const { validate } = Object.values(route.versions)[0].config;
       if (!validate || typeof validate === 'function' || !validate.request) {
@@ -114,6 +114,28 @@ describe('setAlertAssigneesRoute', () => {
         ],
         status_code: 400,
       });
+    });
+
+    test('accepts more assignees than the limit when selecting by ids', async () => {
+      // The `ids` path is public and unrestrained today. The limit belongs to the new `query` path
+      // only, so an existing caller keeps working.
+      request = requestMock.create({
+        method: 'post',
+        path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
+        body: getSetAlertAssigneesRequestMock(
+          userIds(MAX_ASSIGNEES_PER_OPERATION + 1),
+          [],
+          ['alert-id']
+        ),
+      });
+
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse(
+        getSuccessfulSignalUpdateResponse()
+      );
+
+      const response = await server.inject(request, requestContextMock.convertContext(context));
+
+      expect(response.status).toEqual(200);
     });
 
     test('rejects if no alert ids are provided', async () => {
@@ -182,8 +204,8 @@ describe('setAlertAssigneesRoute', () => {
     });
 
     test('rejects a request that has both ids and query', () => {
-      // Encoding WHY: the generated union accepts both keys and silently drops one. The caller
-      // could then assign far more or fewer alerts than they meant to.
+      // The generated union accepts both keys and silently drops one. The caller could then assign
+      // far more or fewer alerts than they meant to.
       const result = server.validate(postQuery(getQueryRequestBody({ ids: ['alert-id'] })));
 
       expect(result.badRequest).toHaveBeenCalledWith(
@@ -219,25 +241,19 @@ describe('setAlertAssigneesRoute', () => {
       expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
     });
 
-    test('returns 400 when the query is nested too deeply', async () => {
+    test('returns 400 when the request holds more assignees than the limit', async () => {
+      // The prefetch builds one clause for each assignee to add and the update script carries both
+      // lists to every matched alert, so the query path must be restrained.
       const response = await server.inject(
-        postQuery(getQueryRequestBody({ query: nestedQuery(11) })),
+        postQuery(
+          getQueryRequestBody({
+            assignees: { add: userIds(MAX_ASSIGNEES_PER_OPERATION + 1), remove: [] },
+          })
+        ),
         requestContextMock.convertContext(context)
       );
 
       expect(response.status).toEqual(400);
-      expect(response.body.message).toContain('nested deeper');
-      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
-    });
-
-    test('returns 400 when the query is too large', async () => {
-      const response = await server.inject(
-        postQuery(getQueryRequestBody({ query: { a: 'x'.repeat(64 * 1024) } })),
-        requestContextMock.convertContext(context)
-      );
-
-      expect(response.status).toEqual(400);
-      expect(response.body.message).toContain('larger than the limit');
       expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
     });
 
@@ -333,8 +349,8 @@ describe('setAlertAssigneesRoute', () => {
     });
 
     test('computes actual delta — only emits assignees that would change at least one document', async () => {
-      // Encoding WHY: the event must not report 'existing-uid' as added because alert-1
-      // already has it; only 'new-uid' is genuinely absent and should appear in assigneesAdded.
+      // The event must not report 'existing-uid' as added because alert-1 already has it; only
+      // 'new-uid' is genuinely absent and should appear in assigneesAdded.
       context.core.elasticsearch.client.asCurrentUser.search.mockResolvedValueOnce({
         hits: {
           hits: [
@@ -365,10 +381,10 @@ describe('setAlertAssigneesRoute', () => {
     });
 
     test('emits when the only changed assignee is beyond the operation cap', async () => {
-      // Encoding WHY: the change predicate must use the full request arrays, not the capped
-      // ones. If the first MAX_ASSIGNEES_PER_OPERATION assignees are already on the alert
-      // (all no-ops) but an assignee beyond the cap is genuinely absent, the trigger must
-      // still fire. Without this, the trigger is suppressed even though the mutation ran.
+      // The change predicate must use the full request arrays, not the capped ones. If the first
+      // MAX_ASSIGNEES_PER_OPERATION assignees are already on the alert (all no-ops) but an assignee
+      // beyond the cap is genuinely absent, the trigger must still fire. Without this, the trigger
+      // is suppressed even though the mutation ran.
       const existingUids = Array.from(
         { length: MAX_ASSIGNEES_PER_OPERATION },
         (_, i) => `uid-${i}`
@@ -408,9 +424,9 @@ describe('setAlertAssigneesRoute', () => {
     });
 
     test('emits when the only changed assignee is over-length — fires trigger with empty payload and truncated=true', async () => {
-      // Encoding WHY: raw request arrays drive change detection so an over-length UID that
-      // would genuinely change a document still triggers the event; the length filter applies
-      // only to the schema-bounded payload, leaving assigneesAdded empty and truncated=true.
+      // Raw request arrays drive change detection so an over-length UID that would genuinely change
+      // a document still triggers the event; the length filter applies only to the
+      // schema-restrained payload, leaving assigneesAdded empty and truncated=true.
       const overLengthUid = 'x'.repeat(MAX_ASSIGNEE_UID_LENGTH + 1);
       // Default beforeEach mock: alert-1 has [] — does not have overLengthUid → would change.
       request = requestMock.create({
@@ -462,8 +478,8 @@ describe('setAlertAssigneesRoute', () => {
       });
 
       test('marks the event truncated when more alerts match than the trigger cap', async () => {
-        // Encoding WHY: the prefetch reads at most MAX_ALERTS_PER_TRIGGER alerts, but the update
-        // changes them all. Consumers must know the id list is partial.
+        // The prefetch reads at most MAX_ALERTS_PER_TRIGGER alerts, but the update changes them
+        // all. Consumers must know the id list is partial.
         context.core.elasticsearch.client.asCurrentUser.search.mockResolvedValueOnce({
           hits: {
             hits: [
@@ -507,9 +523,9 @@ describe('setAlertAssigneesRoute', () => {
     });
 
     test('does not emit when the prefetch fails', async () => {
-      // Encoding WHY: if fetchAllAlertIdIndexWithSource throws, the actual delta is unknown.
-      // Emitting the capped request arrays as assigneesAdded/assigneesRemoved would publish
-      // intent as observed fact, violating the fact-style payload contract. Suppress instead.
+      // If fetchAllAlertIdIndexWithSource throws, the actual delta is unknown. Emitting the capped
+      // request arrays as assigneesAdded/assigneesRemoved would publish intent as observed fact,
+      // violating the fact-style payload contract. Suppress instead.
       context.core.elasticsearch.client.asCurrentUser.search.mockRejectedValueOnce(
         new Error('ES unavailable')
       );

@@ -20,11 +20,11 @@ import {
   DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
 } from '../../../../../common/constants';
 import { buildSiemResponse } from '../utils';
-import { validateAlertAssigneesArrays } from '../common/validators/validate_alert_arrays';
 import {
-  hasExactlyOneAlertSelector,
-  validateAlertQuery,
-} from '../common/validators/validate_alert_query';
+  validateAlertAssigneesArrays,
+  validateAlertAssigneesCount,
+} from '../common/validators/validate_alert_arrays';
+import { hasExactlyOneAlertSelector } from '../common/validators/validate_alert_selector';
 import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
 import { updateAlertsAssignees } from '../common/operations/update_alerts_assignees';
 import { withSiemErrorHandling } from '../with_siem_error_handling';
@@ -81,14 +81,16 @@ export const setAlertAssigneesRoute = (
         const { body } = request;
         const { assignees } = body;
 
-        const queryError = 'query' in body ? validateAlertQuery(body.query) : undefined;
-        if (queryError) {
-          return siemResponse.error({ statusCode: 400, body: queryError });
-        }
-
         const validationErrors = validateAlertAssigneesArrays(assignees);
         if (validationErrors.length) {
           return siemResponse.error({ statusCode: 400, body: validationErrors });
+        }
+
+        // Only the `query` path is restrained. The `ids` path is already public, and a limit there
+        // would reject requests that work today.
+        const countError = 'query' in body ? validateAlertAssigneesCount(assignees) : undefined;
+        if (countError) {
+          return siemResponse.error({ statusCode: 400, body: countError });
         }
 
         const securitySolution = await context.securitySolution;

@@ -6,6 +6,7 @@
  */
 
 import type { AlertTags, AlertAssignees } from '../../../../../../common/api/detection_engine';
+import { MAX_ASSIGNEES_PER_OPERATION } from '../../../../../../common/workflows/triggers';
 import * as i18n from '../../signals/translations';
 
 export const validateAlertTagsArrays = (tags: AlertTags, ids: string[]) => {
@@ -19,6 +20,22 @@ export const validateAlertTagsArrays = (tags: AlertTags, ids: string[]) => {
     validationErrors.push(i18n.ALERT_TAGS_VALIDATION_ERROR(JSON.stringify(duplicates)));
   }
   return validationErrors;
+};
+
+/**
+ * Returns a string when either assignee list is longer than the limit, otherwise `undefined`.
+ * The update script runs both lists against every matched alert, so the work grows with the list
+ * length times the alert count. The prefetch also makes one query clause for each entry, and too
+ * many clauses make the Elasticsearch search throw error.
+ */
+export const validateAlertAssigneesCount = (assignees: AlertAssignees): string | undefined => {
+  const { add: assigneesToAdd, remove: assigneesToRemove } = assignees;
+  if (
+    assigneesToAdd.length > MAX_ASSIGNEES_PER_OPERATION ||
+    assigneesToRemove.length > MAX_ASSIGNEES_PER_OPERATION
+  ) {
+    return i18n.ALERT_ASSIGNEES_COUNT_VALIDATION_ERROR(MAX_ASSIGNEES_PER_OPERATION);
+  }
 };
 
 export const validateAlertAssigneesArrays = (assignees: AlertAssignees) => {
