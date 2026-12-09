@@ -37,12 +37,6 @@ const trigger = {
       kind: { type: 'string', enum: ['ui', 'api'] },
     },
     required: ['summary'],
-    allOf: [
-      {
-        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
-        then: { properties: { endpoint: { type: 'string' } }, required: ['endpoint'] },
-      },
-    ],
   },
   ui: { summary: { 'ui:widget': 'textarea' } },
 } as unknown as PageTrigger;
@@ -158,33 +152,15 @@ describe('submitPage', () => {
     );
   });
 
-  it('drops the values of hidden conditional fields and unknown fields', async () => {
+  it('drops the values of unknown fields', async () => {
     const deps = setup();
 
-    await submitPage(deps, request, {
-      summary: 'Login fails',
-      kind: 'ui',
-      endpoint: '/left/over',
-      injected: 'x',
-    });
+    await submitPage(deps, request, { summary: 'Login fails', kind: 'ui', injected: 'x' });
 
     expect(deps.executeWorkflowAsServiceAccount).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ page: { inputs: { summary: 'Login fails', kind: 'ui' } } })
     );
-  });
-
-  it('requires a field that an active rule adds', async () => {
-    const deps = setup();
-
-    const result = await submitPage(deps, request, { summary: 'Login fails', kind: 'api' });
-
-    expect(result).toEqual({
-      status: 'invalid',
-      outcome: 'invalid_input',
-      issues: [{ path: ['endpoint'], message: expect.any(String) }],
-    });
-    expect(deps.executeWorkflowAsServiceAccount).not.toHaveBeenCalled();
   });
 
   it('returns every field issue and starts no run on invalid input', async () => {

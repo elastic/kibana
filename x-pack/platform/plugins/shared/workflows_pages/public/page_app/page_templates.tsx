@@ -32,7 +32,7 @@ import type {
 import { getSubmitButtonOptions } from '@rjsf/utils';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { CheckboxesWidget, HiddenWidget, RadioWidget } from './page_widgets';
+import { CheckboxesWidget, HiddenWidget, JsonObjectField, RadioWidget } from './page_widgets';
 
 const moveUpLabel = i18n.translate('workflowsPages.form.array.moveUp', {
   defaultMessage: 'Move up',
@@ -77,12 +77,13 @@ const FieldTemplate = ({
   if (hidden || uiSchema?.['ui:widget'] === HiddenWidget) {
     return <div hidden>{children}</div>;
   }
-  // An object lays out its own fields. Only a leaf field or a list gets a form row.
-  if (schema.type === 'object') {
+  // An object lays out its own fields. A leaf field, a list, or a JSON object gets a form row.
+  const isJsonObject = uiSchema?.['ui:field'] === JsonObjectField;
+  if (schema.type === 'object' && !isJsonObject) {
     return children;
   }
-  // RJSF hides the label of a list, but the list needs its name above it.
-  const showLabel = displayLabel || schema.type === 'array';
+  // RJSF hides the label of a list and a JSON object, but they need their name above them.
+  const showLabel = displayLabel || schema.type === 'array' || isJsonObject;
   // EUI help pattern: the description is the hint under the field, and `ui:help` is a tooltip
   // next to the label. A field without a label row (a checkbox) shows both under the field.
   const showHelpTip = showLabel && Boolean(rawHelp);

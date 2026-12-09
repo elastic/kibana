@@ -15,14 +15,9 @@ const inputs: PageInputs = {
   properties: {
     kind: { type: 'string', enum: ['bug', 'idea'] },
     email: { type: 'string', format: 'email' },
+    steps: { type: 'string', minLength: 5 },
   },
-  required: ['kind'],
-  allOf: [
-    {
-      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
-      then: { properties: { steps: { type: 'string', minLength: 5 } }, required: ['steps'] },
-    },
-  ],
+  required: ['kind', 'steps'],
 };
 
 const validator = new PageFormValidator(inputs);
@@ -31,9 +26,9 @@ const formSchema = { type: 'object' } as RJSFSchema;
 describe('PageFormValidator', () => {
   it.each([
     ['an empty form', {}],
-    ['a missing conditional field', { kind: 'bug' }],
-    ['a short conditional field and a bad email', { kind: 'bug', steps: 'x', email: 'nope' }],
-    ['a valid form', { kind: 'idea', email: 'me@example.com' }],
+    ['a missing field', { kind: 'bug' }],
+    ['a short field and a bad email', { kind: 'bug', steps: 'x', email: 'nope' }],
+    ['a valid form', { kind: 'idea', steps: 'Open the app', email: 'me@example.com' }],
   ])('reports the same issues as the server for %s', (_, formData) => {
     const server = validatePageInputs(inputs, formData);
     const { errorSchema, errors } = validator.validateFormData(formData, formSchema);
@@ -47,12 +42,6 @@ describe('PageFormValidator', () => {
   it('puts each issue under its field', () => {
     const { errorSchema } = validator.validateFormData({ kind: 'bug' }, formSchema);
     expect(errorSchema.steps?.__errors).toEqual(['This field is required']);
-  });
-
-  it('checks if conditions for RJSF', () => {
-    const condition = { properties: { kind: { const: 'bug' } }, required: ['kind'] } as RJSFSchema;
-    expect(validator.isValid(condition, { kind: 'bug' })).toBe(true);
-    expect(validator.isValid(condition, { kind: 'idea' })).toBe(false);
   });
 
   it('matches a const option for RJSF', () => {

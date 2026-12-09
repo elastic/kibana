@@ -9,8 +9,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 
-import { withJsonModelRootRefinements } from '../common/json_model_schema';
-import { JsonModelRootShapeSchema, JsonModelShapeSchema } from '../common/json_model_shape_schema';
+import { JsonModelSchema } from '../common/json_model_schema';
 
 const PAGE_TRIGGER_TYPE = 'page';
 const PAGE_TRIGGER_ID_MAX_LENGTH = 64;
@@ -18,36 +17,13 @@ const PAGE_TITLE_MAX_LENGTH = 200;
 const PAGE_DESCRIPTION_MAX_LENGTH = 1000;
 export const DEFAULT_PAGE_TRIGGER_ID = 'default';
 
-export const PAGE_INPUT_RULES_MAX = 50;
 export const PAGE_UI_FIELDS_MAX = 100;
 export const PAGE_UI_TEXT_MAX_LENGTH = 1000;
 export const PAGE_UI_KEY_MAX_LENGTH = 256;
 const PAGE_UI_ROWS_MAX = 50;
 
-/**
- * One conditional rule of a page form. When the visitor's values match `if`, `then` applies.
- * Otherwise `else` applies. A branch can add fields and make fields required, so a field that
- * only a branch declares shows only while that branch applies.
- */
-export const PageInputRuleSchema = lazySchema(() =>
-  z
-    .object({
-      if: JsonModelShapeSchema,
-      then: JsonModelShapeSchema.optional(),
-      else: JsonModelShapeSchema.optional(),
-    })
-    .strict()
-);
-export type PageInputRule = z.infer<typeof PageInputRuleSchema>;
-
-/** Page inputs: JSON Schema with an optional root `allOf` of `if`/`then`/`else` rules. */
-export const PageInputsSchema = lazySchema(() =>
-  withJsonModelRootRefinements(
-    JsonModelRootShapeSchema.extend({
-      allOf: z.array(PageInputRuleSchema).max(PAGE_INPUT_RULES_MAX).optional(),
-    })
-  )
-);
+/** Page inputs: the JSON Schema of the form fields. */
+export const PageInputsSchema = JsonModelSchema;
 export type PageInputs = z.infer<typeof PageInputsSchema>;
 
 /** The widgets the page form ships. The YAML can pick only from this list. */

@@ -42,22 +42,13 @@ const inputs: PageInputs = {
     },
     steps: { type: 'array', items: { type: 'object', properties: { note: { type: 'string' } } } },
   },
-  allOf: [
-    {
-      if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
-      then: { properties: { reason: { type: 'string', format: 'email' } } },
-    },
-  ],
 };
 
-const allFields = new Set(['name', 'email', 'count', 'agree', 'kind', 'tags', 'contact', 'steps']);
-
 describe('toFormSchema', () => {
-  it('keeps the inputs as they are, with the conditional rules', () => {
+  it('keeps the inputs as they are', () => {
     const schema = toFormSchema(inputs);
     expect(schema.type).toBe('object');
     expect(JSON.stringify(schema)).toContain('"format":"email"');
-    expect(schema.allOf).toHaveLength(1);
   });
 
   it('makes inputs without a type an object form', () => {
@@ -110,7 +101,7 @@ describe('toFormUiSchema', () => {
         id: { type: 'string', format: 'uuid' },
       },
     } as PageInputs;
-    const ui = toFormUiSchema(formats, undefined, new Set(['day', 'slot', 'start', 'site', 'id']));
+    const ui = toFormUiSchema(formats, undefined);
     expect(ui.day['ui:widget']).toBe(DateWidget);
     expect(ui.slot['ui:widget']).toBe(DateTimeWidget);
     expect(ui.start['ui:widget']).toBe(TimeWidget);
@@ -119,7 +110,7 @@ describe('toFormUiSchema', () => {
   });
 
   it('picks a default widget component per field type', () => {
-    const ui = toFormUiSchema(inputs, undefined, allFields);
+    const ui = toFormUiSchema(inputs, undefined);
     expect(ui.name['ui:widget']).toBe(TextWidget);
     expect(ui.email['ui:widget']).toBe(EmailWidget);
     expect(ui.count['ui:widget']).toBe(UpDownWidget);
@@ -128,74 +119,34 @@ describe('toFormUiSchema', () => {
     expect(ui.tags['ui:widget']).toBe(CheckboxesWidget);
     expect(ui.contact.phone['ui:widget']).toBe(TextWidget);
     expect(ui.steps.items.note['ui:widget']).toBe(TextWidget);
-    // A field that only a branch declares gets a widget too.
-    expect(ui.reason['ui:widget']).toBe(EmailWidget);
   });
 
   it('maps every named widget to its component', () => {
-    const ui = toFormUiSchema(
-      inputs,
-      {
-        name: { 'ui:widget': 'textarea', 'ui:options': { rows: 3 } },
-        kind: { 'ui:widget': 'radio' },
-        agree: { 'ui:widget': 'toggle' },
-        email: { 'ui:widget': 'hidden' },
-      },
-      allFields
-    );
+    const ui = toFormUiSchema(inputs, {
+      name: { 'ui:widget': 'textarea', 'ui:options': { rows: 3 } },
+      kind: { 'ui:widget': 'radio' },
+      agree: { 'ui:widget': 'toggle' },
+      email: { 'ui:widget': 'hidden' },
+    });
     expect(ui.name).toEqual({ 'ui:widget': TextareaWidget, 'ui:options': { rows: 3 } });
     expect(ui.kind['ui:widget']).toBe(RadioWidget);
     expect(ui.agree['ui:widget']).toBe(ToggleWidget);
     expect(ui.email['ui:widget']).toBe(HiddenWidget);
   });
 
-  it('keeps only active fields in ui:order and adds the rest wildcard', () => {
-    const ui = toFormUiSchema(
-      inputs,
-      { 'ui:order': ['reason', 'kind', 'name'] } as PageUi,
-      new Set(['kind', 'name'])
-    );
+  it('keeps only declared fields in ui:order and adds the rest wildcard', () => {
+    const ui = toFormUiSchema(inputs, { 'ui:order': ['reason', 'kind', 'name'] } as PageUi);
     expect(ui['ui:order']).toEqual(['kind', 'name', '*']);
   });
 
-  it('puts the fields of a branch right after the field its condition checks', () => {
-    const conditional = {
-      type: 'object',
-      properties: {
-        name: { type: 'string' },
-        attendance: { type: 'string' },
-        notes: { type: 'string' },
-      },
-      allOf: [
-        {
-          if: { properties: { attendance: { const: 'in person' } } },
-          then: { properties: { city: { type: 'string' } } },
-          else: { properties: { link: { type: 'string' } } },
-        },
-        {
-          if: { properties: { attendance: { const: 'in person' } } },
-          then: { properties: { diet: { type: 'string' } } },
-        },
-      ],
-    } as PageInputs;
-    const ui = toFormUiSchema(
-      conditional,
-      undefined,
-      new Set(['name', 'attendance', 'notes', 'city', 'diet'])
-    );
-    expect(ui['ui:order']).toEqual(['name', 'attendance', 'city', 'diet', 'notes', '*']);
-  });
-
   it('sets a default submit text and keeps the author text', () => {
-    expect(toFormUiSchema(inputs, undefined, allFields)['ui:submitButtonOptions']).toEqual({
+    expect(toFormUiSchema(inputs, undefined)['ui:submitButtonOptions']).toEqual({
       submitText: 'Submit',
     });
     expect(
-      toFormUiSchema(
-        inputs,
-        { 'ui:submitButtonOptions': { submitText: 'Send' } } as PageUi,
-        allFields
-      )['ui:submitButtonOptions']
+      toFormUiSchema(inputs, { 'ui:submitButtonOptions': { submitText: 'Send' } } as PageUi)[
+        'ui:submitButtonOptions'
+      ]
     ).toEqual({ submitText: 'Send' });
   });
 });

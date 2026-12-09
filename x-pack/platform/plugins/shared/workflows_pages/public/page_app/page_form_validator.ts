@@ -19,7 +19,7 @@ import { ErrorSchemaBuilder, toErrorList } from '@rjsf/utils';
 import type { JSONSchema7 } from 'json-schema';
 import { convertJsonSchemaToZod } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import type { PageInputIssue } from '@kbn/workflows/spec/lib/page_inputs';
-import { matchesPageInputCondition, validatePageInputs } from '@kbn/workflows/spec/lib/page_inputs';
+import { validatePageInputs } from '@kbn/workflows/spec/lib/page_inputs';
 import type { PageInputs } from '@kbn/workflows/spec/schema/triggers/page_trigger_schema';
 
 /** The values of a page form. The shared validator checks every value. */
@@ -40,12 +40,27 @@ export const toErrorSchema = (issues: PageInputIssue[]): ErrorSchema<PageFormDat
  * The RJSF validator, backed by the code that checks the submission on the server.
  *
  * `@rjsf/validator-ajv8` can't run here: Ajv compiles schemas with `new Function`, and the
- * Kibana CSP forbids it. Sharing `validatePageInputs` also means the form and the server agree
- * on what the `if`/`then`/`else` rules require.
+ * Kibana CSP forbids it. Sharing `validatePageInputs` also means the form and the server report
+ * the same issues.
  */
 export class PageFormValidator implements ValidatorType<PageFormData, RJSFSchema> {
-  /** @param inputs The page inputs with their `allOf` rules. RJSF passes its own copy, which this ignores. */
+  /** @param inputs The page inputs. RJSF passes its own copy of the schema, which this ignores. */
   constructor(private readonly inputs: PageInputs | undefined) {}
+
+  private readonly fieldIssues = new Map<string, PageInputIssue>();
+
+  /**
+   * A field whose text does not parse reports it here. RJSF drops a value of the wrong type, so
+   * the form data cannot carry the text to the check.
+   */
+  setFieldIssue(path: string[], message?: string): void {
+    const key = JSON.stringify(path);
+    if (message) {
+      this.fieldIssues.set(key, { path, message });
+    } else {
+      this.fieldIssues.delete(key);
+    }
+  }
 
   validateFormData(
     formData: PageFormData | undefined,
@@ -55,7 +70,13 @@ export class PageFormValidator implements ValidatorType<PageFormData, RJSFSchema
     uiSchema?: UiSchema<PageFormData, RJSFSchema>
   ): ValidationData<PageFormData> {
     const result = validatePageInputs(this.inputs, formData);
-    const issues = result.success ? [] : result.issues;
+    const fieldIssues = [...this.fieldIssues.values()];
+    const issues = [
+      ...(result.success ? [] : result.issues).filter(
+        ({ path }) => !this.fieldIssues.has(JSON.stringify(path))
+      ),
+      ...fieldIssues,
+    ];
     let errors: RJSFValidationError[] = issues.map(({ path, message }) => {
       const property = toProperty(path);
       return { name: 'page', message, property, stack: `${property} ${message}`.trim() };
@@ -70,13 +91,9 @@ export class PageFormValidator implements ValidatorType<PageFormData, RJSFSchema
     return toErrorList<PageFormData>(errorSchema, fieldPath);
   }
 
-  /** RJSF calls it to check `if` conditions and to match `oneOf` and `anyOf` options. */
+  /** RJSF calls it to match `oneOf` and `anyOf` options. */
   isValid(schema: RJSFSchema, formData: PageFormData | undefined): boolean {
-    const jsonSchema = schema as JSONSchema7;
-    if (jsonSchema.properties || jsonSchema.required) {
-      return matchesPageInputCondition(jsonSchema, formData);
-    }
-    return convertJsonSchemaToZod(jsonSchema).safeParse(formData).success;
+    return convertJsonSchemaToZod(schema as JSONSchema7).safeParse(formData).success;
   }
 
   rawValidation<Result = unknown>(_schema: RJSFSchema, formData?: PageFormData) {

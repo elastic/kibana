@@ -11,7 +11,6 @@ import { getTriggerSchema } from '.';
 import {
   DEFAULT_PAGE_TRIGGER_ID,
   MULTIPLE_PAGE_TRIGGERS_ERROR,
-  PAGE_INPUT_RULES_MAX,
   PAGE_TRIGGER_ID_ERROR,
   PAGE_UI_FIELDS_MAX,
   PAGE_UI_TEXT_MAX_LENGTH,
@@ -95,47 +94,19 @@ describe('PageTriggerSchema', () => {
   });
 });
 
-describe('PageTriggerSchema conditional inputs', () => {
-  const conditionalInputs = {
-    type: 'object',
-    properties: { kind: { type: 'string', enum: ['a', 'b'] } },
-    required: ['kind'],
-    allOf: [
-      {
-        if: { properties: { kind: { const: 'a' } }, required: ['kind'] },
-        then: { properties: { details: { type: 'string' } }, required: ['details'] },
-        else: { properties: { reason: { type: 'string' } } },
+describe('PageTriggerSchema inputs', () => {
+  it('drops a root allOf: pages do not support if/then/else rules yet', () => {
+    const result = PageTriggerSchema.safeParse({
+      type: 'page',
+      title: 'Page',
+      inputs: {
+        type: 'object',
+        properties: { kind: { type: 'string', enum: ['a', 'b'] } },
+        allOf: [{ if: { properties: { kind: { const: 'a' } } }, then: { required: ['kind'] } }],
       },
-    ],
-  };
-  const parse = (inputs: unknown) =>
-    PageTriggerSchema.safeParse({ type: 'page', title: 'Page', inputs });
-
-  it('accepts a root allOf of if/then/else rules', () => {
-    const result = parse(conditionalInputs);
+    });
     expect(result.success).toBe(true);
-    expect(result.data?.inputs).toEqual(conditionalInputs);
-  });
-
-  it('rejects a rule without if', () => {
-    expect(parse({ ...conditionalInputs, allOf: [{ then: { required: ['kind'] } }] }).success).toBe(
-      false
-    );
-  });
-
-  it('rejects unknown keywords in a rule', () => {
-    expect(parse({ ...conditionalInputs, allOf: [{ if: {}, not: {} }] }).success).toBe(false);
-  });
-
-  it(`rejects more than ${PAGE_INPUT_RULES_MAX} rules`, () => {
-    const [rule] = conditionalInputs.allOf;
-    expect(
-      parse({ ...conditionalInputs, allOf: Array(PAGE_INPUT_RULES_MAX + 1).fill(rule) }).success
-    ).toBe(false);
-  });
-
-  it('still checks that root required fields exist in properties', () => {
-    expect(parse({ ...conditionalInputs, required: ['details'] }).success).toBe(false);
+    expect(result.data?.inputs).not.toHaveProperty('allOf');
   });
 });
 
