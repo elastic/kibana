@@ -117,12 +117,10 @@ describe('toApplication', () => {
     expect(application.crashFreeSessions.value).toBeNull();
   });
 
-  it('lists the environments of both fields, once each, up to 10', () => {
+  it('lists the environments once each, up to 10', () => {
     expect(
-      toApplication(
-        { ...row, environments: ['production', 'staging'], environment_names: 'production' },
-        null
-      ).environments
+      toApplication({ ...row, environments: ['production', 'staging', 'production'] }, null)
+        .environments
     ).toEqual(['production', 'staging']);
     expect(
       toApplication(

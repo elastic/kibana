@@ -207,7 +207,7 @@ const MOBILE_SESSION_STATS: Stat[] = [
  * Each id with its lowercase and uppercase: the sessions are keyed by the lowercased id, while the
  * events keep the case their SDK sent, and `IN` compares case-sensitively.
  */
-const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
+export const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
   ...new Set(sessionIds.flatMap((id) => [id, id.toLowerCase(), id.toUpperCase()])),
 ];
 

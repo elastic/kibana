@@ -925,8 +925,8 @@ const hasFixtureSummaries = async (esClient: EsClient): Promise<boolean> => {
 
 /**
  * Writes the raw events a few hours back, sets the sessions up and runs the mobile summaries task
- * until it has summarized them, resolving to when the first session starts. A mobile task already
- * set up has run past the events, so it is scheduled again, without a checkpoint, to backfill them.
+ * until it has summarized them, resolving to when the first session starts. The mobile sessions
+ * must not be set up before it: their task would have run past the events.
  */
 export const indexMobileSummariesFixture = async (
   esClient: EsClient,
@@ -950,9 +950,13 @@ export const indexMobileSummariesFixture = async (
   if (errors) {
     throw new Error(`Could not ingest the mobile summaries events: ${JSON.stringify(items)}`);
   }
+  // A task set up before has run past the events, and resetting it would rebuild every other
+  // application's summaries, so the fixture needs servers where no one set mobile sessions up yet.
   const { createdMobile } = await getMobileSummariesSetup(kbnClient);
   if (!createdMobile) {
-    await removeSessionsTask(kbnClient, [MOBILE_SESSIONS_TASK_ID]);
+    throw new Error(
+      'Mobile sessions were already set up, so their task has run past the fixture events: run these tests on servers without them'
+    );
   }
   await kbnClient.request({
     ...internalRequest,

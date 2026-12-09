@@ -30,15 +30,14 @@ import {
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
 } from '../../../common/otel_source_fields';
-import { MOBILE_SESSION_ATTRIBUTE_FIELDS, mobileSessionEvents } from './mobile_summary_queries';
+import {
+  MOBILE_SESSION_ATTRIBUTE_FIELDS,
+  mobileSessionEvents,
+  sessionIdVariants,
+} from './mobile_summary_queries';
 import { ESQL_MAX_ROWS, PAGE_KEY_COLUMN, texts, type CompanionQueryOf } from './summary_queries';
 
 const PAGE_KEY_SEPARATOR = '\n';
-
-/** Each id with its lowercase and uppercase, as the session query does: `IN` is case-sensitive. */
-const sessionIdVariants = (sessionIds: readonly string[]): string[] => [
-  ...new Set(sessionIds.flatMap((id) => [id, id.toLowerCase(), id.toUpperCase()])),
-];
 
 /**
  * One row per crash or freeze group of each session of `sessionIds`, from the on-time crash and

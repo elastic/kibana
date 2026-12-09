@@ -170,9 +170,9 @@ describe('MobileSummariesCallout', () => {
     // 8 days of summaries: a 7 day range's previous period starts 14 days back.
     renderCallout({ ...HEALTHY, retentionDays: 8 }, { hasNoComparison: true });
 
-    expect(screen.getByTestId('digitalExperienceMobileSummariesNoComparison')).toHaveTextContent(
-      'Mobile sessions cover the last 8 days'
-    );
+    const callout = screen.getByTestId('digitalExperienceMobileSummariesNoComparison');
+    expect(callout).toHaveTextContent('No comparison available');
+    expect(callout).toHaveTextContent('Mobile sessions cover the last 8 days');
   });
 
   it('says nothing about a comparison before the summaries are set up', () => {

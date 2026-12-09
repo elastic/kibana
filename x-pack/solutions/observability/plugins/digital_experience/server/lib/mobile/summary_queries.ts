@@ -41,7 +41,7 @@ import {
 } from '../../../common/sessions';
 import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../../../common/top_rows';
 import type { HistogramInterval } from '../../../common/types/applications';
-import { sessionOverlapFilters } from '../../routes/sessions/list_sessions';
+import { sessionOverlapFilters } from '../helpers/session_overlap';
 import { MAX_ENVIRONMENTS } from '../constants';
 import { withLatestReleases } from './queries';
 import { runEsql } from '../esql';

@@ -157,16 +157,19 @@ on serverless and stateful.
   bucket of the range: `TBUCKET` leaves out the empty ones, so a `size: 0` date histogram
   (`min_doc_count: 0`, `extended_bounds`, same time zone) lists them all, both of an hour repeated
   when clocks fall back included, and the route fills them with no sessions and no rates, so the
-  charts never draw across them. A release **first appears** at its first document with that
-  `service.version` in the selected environment: its first one in the range, which comes with its
-  stats, unless it has one in the 30 days before the range, which a separate query checks over those
-  days only; one seen before the range start gets no marker, and releases first seen in the same
-  bucket share one (e.g. `2.3.0, 2.2.1`, or `2.3.0 +2` for more). The section loads apart from the
+  charts never draw across them. A release **first appears** at the start of its first session
+  summary in the selected environment and OS, of any time (`mobileReleaseFirstSeenQuery`, not
+  filtered by release). A top release gets a marker when it first appears in the range, is numeric
+  (`RELEASE_VERSION_PATTERN`, so `2024.12.1-beta` gets none), first appears more than
+  `RELEASE_MARKER_MIN_GAP_MS` (24 hours) after the application's first summary (so not on its first
+  day of data), and is above every numeric release that first appeared before it (so a `1.9.1`
+  hotfix after `2.0` gets none). Releases first seen in the same bucket share one marker (e.g.
+  `2.3.0, 2.2.1`, or `2.3.0 +2` for more). The section loads apart from the
   KPIs (`GET .../mobile_applications/{serviceName}/releases`, the KPI route's params and `timeZone`)
   and has its own error state with a retry; the toolbar's refresh reloads both. The route ranks the
   releases with their stats in one query (one more than the top 5, which tells whether any are left
   for "Other", whose stats a second query counts only then), then reads the series, capped at 10,000
-  rows, and the releases seen before the range; with the release filter, all at once. Releases with
+  rows, and when each release first appeared; with the release filter, all at once. Releases with
   equal sessions keep their order (the highest first) and their colours, which follow every
   release's rank, so a release keeps its colour when the page is filtered to it; the table's sort
   survives a reload.
@@ -271,8 +274,9 @@ on serverless and stateful.
   `MIN_RANGE_USERS` users or `MIN_RANGE_SESSIONS` (100) sessions, with no reference line:
   Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
   configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
-  application to have reported a freeze of its kind (whatever the OS and release filters) in the
-  range or the 30 days before its end (`FREEZE_REPORTS_LOOKBACK_MS`, `getFreezeReports`): without
+  application to have reported a freeze of its kind (whatever the OS and release filters) in a
+  session running in the 30 days before the range's end (`FREEZE_REPORTS_LOOKBACK_MS`,
+  `getMobileFreezeReports`), however long the range: without
   one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
   SDK may not detect them. The route reads those reports first, so it skips the device and hang
   duration queries of a platform without them, and reads its users over the range only. A platform without users or sessions has no tiles; without either, the

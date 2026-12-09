@@ -126,6 +126,9 @@ export function MobileSummariesCallout({
             data-test-subj="digitalExperienceMobileSummariesNoComparison"
             size="s"
             title={i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonTitle', {
+              defaultMessage: 'No comparison available',
+            })}
+            text={i18n.translate('xpack.digitalExperience.mobile.summaries.noComparisonText', {
               defaultMessage:
                 'Mobile sessions cover the last {days} days and the previous period starts before that, so there is nothing to compare with.',
               values: { days: retentionDays },

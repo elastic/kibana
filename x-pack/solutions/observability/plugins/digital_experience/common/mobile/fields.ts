@@ -6,11 +6,7 @@
  */
 
 import { Builder, esql } from '@elastic/esql';
-import type {
-  ESQLAstExpression,
-  ESQLBinaryExpression,
-  ESQLColumn,
-} from '@elastic/esql/types';
+import type { ESQLAstExpression, ESQLBinaryExpression, ESQLColumn } from '@elastic/esql/types';
 import {
   EXCEPTION_MESSAGE,
   EXCEPTION_TYPE,
@@ -135,7 +131,6 @@ export const RESULT_COLUMNS = {
   bucket: 'bucket',
   osName: 'os_name',
   environments: 'environments',
-  environmentNames: 'environment_names',
   crashTime: 'crash_time',
   releaseEnd: 'release_end',
   crashRelease: 'crash_release',
