@@ -70,6 +70,8 @@ dependsOn:
   - '@kbn/rison'
   - '@kbn/session-replay-player'
   - '@kbn/share-plugin'
+  - '@kbn/cps'
+  - '@kbn/cps-utils'
   - '@kbn/shared-ux-column-presets'
   - '@kbn/shared-ux-link-redirect-app'
   - '@kbn/ui-callout'
