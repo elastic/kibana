@@ -554,6 +554,13 @@ const EntryContent = ({
         isLoading={isLoading}
         investigations={investigations}
         investigationTitle={investigationTitle}
+        learnedIn={
+          shownNode.learnedInChanges?.length
+            ? shownNode.learnedInChanges
+            : shownNode.learnedIn
+              ? [shownNode.learnedIn]
+              : undefined
+        }
         sources={sources}
         evidence={evidence}
         kindBody={kindBody}

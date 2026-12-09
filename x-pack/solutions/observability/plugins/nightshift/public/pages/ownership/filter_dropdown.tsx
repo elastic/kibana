@@ -51,6 +51,10 @@ export interface FilterDropdownOption {
   group?: 'confirmed' | 'known' | 'suggested' | 'other';
   /** With `grouped`: listed first, outside both headings (for example "No team"). */
   pinned?: boolean;
+  /** A heading row, not a choice ("Recent scans"). Listed where it is, whatever `grouped` says. */
+  heading?: boolean;
+  /** A muted second line of text after the label, e.g. "9 teams · 140 services". */
+  hint?: string;
 }
 
 export const FilterDropdown = ({
@@ -67,6 +71,10 @@ export const FilterDropdown = ({
   onChangeMany,
   onClear,
   testSubject,
+  searchable: forceSearchable = false,
+  wide = false,
+  onSearchChange,
+  isLoading = false,
 }: {
   label: string;
   anyLabel?: string;
@@ -87,6 +95,12 @@ export const FilterDropdown = ({
   /** Multiple choice: shows a Clear link in the footer while something is picked. */
   onClear?: () => void;
   testSubject: string;
+  /** Always show the search box. With `onSearchChange` the options are searched by the caller. */
+  searchable?: boolean;
+  wide?: boolean;
+  /** The search text changed; the caller replaces `options` with what matches (async search). */
+  onSearchChange?: (search: string) => void;
+  isLoading?: boolean;
 }) => {
   const [isOpen, setIsOpenState] = useState(false);
   const setIsOpen = (next: boolean | ((open: boolean) => boolean)) => {
@@ -98,7 +112,16 @@ export const FilterDropdown = ({
   const picked = chosen
     .map((id) => options.find((option) => option.value === id)?.label ?? id)
     .filter(Boolean);
-  const toItem = (option: FilterDropdownOption): EuiSelectableOption => ({
+  const toItem = (option: FilterDropdownOption): EuiSelectableOption =>
+    option.heading
+      ? ({
+          key: option.value,
+          label: option.label,
+          isGroupLabel: true,
+          'data-test-subj': `${testSubject}Heading-${option.value}`,
+        } as EuiSelectableOption)
+      : toChoice(option);
+  const toChoice = (option: FilterDropdownOption): EuiSelectableOption => ({
     key: option.value,
     label: option.label,
     title: option.label,
@@ -110,9 +133,11 @@ export const FilterDropdown = ({
         <StateMark state={option.group} testSubject={`${testSubject}Mark-${option.value}`} />
       ) : undefined),
     append:
-      option.count !== undefined ? (
+      option.count !== undefined || option.hint ? (
         <EuiText size="xs" color="subdued">
-          {option.count}
+          {[option.hint, option.count]
+            .filter((part) => part !== undefined && part !== '')
+            .join(' · ')}
         </EuiText>
       ) : undefined,
     checked: chosen.includes(option.value) ? 'on' : undefined,
@@ -183,6 +208,10 @@ export const FilterDropdown = ({
     option: EuiSelectableOption;
     normalizedSearchValue: string;
   }) => {
+    // Searched by the caller: what it lists matches already.
+    if (onSearchChange) {
+      return true;
+    }
     if (!option.isGroupLabel) {
       return option.label.toLowerCase().includes(normalizedSearchValue);
     }
@@ -196,7 +225,7 @@ export const FilterDropdown = ({
           next.label.toLowerCase().includes(normalizedSearchValue)
       );
   };
-  const searchable = options.length > FILTER_SEARCH_MIN;
+  const searchable = forceSearchable || options.length > FILTER_SEARCH_MIN;
   const popover = (
     <EuiPopover
       isOpen={isOpen}
@@ -238,10 +267,12 @@ export const FilterDropdown = ({
                   values: { label: label.toLowerCase() },
                 }),
                 'data-test-subj': `${testSubject}Search`,
+                ...(onSearchChange ? { onChange: (value: string) => onSearchChange(value) } : {}),
               },
             }
           : {})}
         options={items}
+        isLoading={isLoading}
         optionMatcher={optionMatcher}
         singleSelection={multiple ? false : 'always'}
         listProps={{ isVirtualized: false, bordered: false, rowHeight: 32 }}
@@ -262,7 +293,7 @@ export const FilterDropdown = ({
         {(list, search) => (
           <div
             data-test-subj={`${testSubject}Panel`}
-            style={{ width: grouped ? WIDE : WIDTH }}
+            style={{ width: grouped || wide ? WIDE : WIDTH }}
             className={css`
               max-width: 90vw;
             `}

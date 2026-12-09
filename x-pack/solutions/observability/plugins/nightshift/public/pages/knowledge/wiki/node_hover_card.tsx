@@ -24,6 +24,7 @@ import { confidenceOf, getConfidenceLabel, type ConfidenceLevel } from './confid
 import { ConfidenceMeter } from './confidence_indicator';
 import type { Breakdown } from './facets';
 import type { EntryFilterActions } from './entry_filter';
+import { EntryState } from './entry_state';
 import { relationshipCount } from './relationships';
 import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
 import { getKindLabel, getKindSingularLabel } from './kind_labels';
@@ -196,6 +197,17 @@ export const NodeHoverCard = ({
             `}
             data-test-subj="nightshiftKnowledgeHoverCardTitle"
           >
+            {node.state ? (
+              <span
+                className={css`
+                  display: inline-flex;
+                  vertical-align: middle;
+                  margin-inline-end: ${euiTheme.size.xs};
+                `}
+              >
+                <EntryState node={node} />
+              </span>
+            ) : null}
             {data.title}
           </EuiText>
         </EuiFlexItem>

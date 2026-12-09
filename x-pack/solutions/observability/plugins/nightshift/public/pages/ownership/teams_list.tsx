@@ -71,6 +71,8 @@ import {
   type TeamSortField,
 } from './sorting';
 import { useRunDecisions } from './use_run_decisions';
+import { LearnedInFilter } from './learned_in_filter';
+import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
 
 /** Teams: the ones a person confirmed, and suggestions found in GitHub, PagerDuty and Rootly. */
 export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
@@ -92,8 +94,11 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       { push: true }
     );
   const view = parseView(params.get('view'));
+  const learnedIn = learnedInFromParams(params);
   const filters: TeamFilters = {
     needsReview: params.get('review') === '1',
+    learnedIn: learnedIn.runIds,
+    learnedInKinds: learnedIn.kinds,
     source: params.get('source') ?? undefined,
     confidence: parseConfidence(params.get('confidence')),
     query: params.get('q') ?? '',
@@ -335,12 +340,23 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
               },
             ]}
             extra={
-              <ConfidenceFilter
-                rows={inThisView}
-                selected={filters.confidence ?? []}
-                onChange={set}
-                testSubject="nightshiftTeamsFilter-confidence"
-              />
+              <>
+                <ConfidenceFilter
+                  rows={inThisView}
+                  selected={filters.confidence ?? []}
+                  onChange={set}
+                  testSubject="nightshiftTeamsFilter-confidence"
+                />
+                <LearnedInFilter
+                  runIds={learnedIn.runIds}
+                  kinds={learnedIn.kinds}
+                  onChange={(runIds, kinds) =>
+                    set({ learned_in: runIds.join(','), learned_in_kind: kinds.join(',') })
+                  }
+                  kindCounts={countByKind(inThisView.map((row) => carrierOf(row.team)))}
+                  testSubject="nightshiftTeamsFilter-learnedIn"
+                />
+              </>
             }
             onChange={set}
             testSubject="nightshiftTeams"

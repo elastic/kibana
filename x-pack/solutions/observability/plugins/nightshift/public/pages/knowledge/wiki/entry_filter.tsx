@@ -9,6 +9,7 @@ import React from 'react';
 import { EuiButtonIcon, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { FilterKey } from './facets';
+import type { StateFilterActions } from './entry_state';
 import type { KnowledgeNode } from './knowledge_graph';
 
 /**
@@ -26,6 +27,8 @@ export interface EntryFilterActions {
   /** Whether the wiki is already filtered by this entry. */
   isActive: (node: KnowledgeNode) => boolean;
   toggle: (node: KnowledgeNode) => void;
+  /** Clicking a team's or service's state icon: show only that state. */
+  state?: StateFilterActions;
 }
 
 /** The one icon for "filter by this entry", the same wherever an entry appears. */

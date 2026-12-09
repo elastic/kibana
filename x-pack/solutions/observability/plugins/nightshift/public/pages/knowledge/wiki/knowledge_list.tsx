@@ -7,7 +7,9 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  EuiBadge,
   EuiButtonEmpty,
+  EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -35,6 +37,9 @@ import { SourceLogos } from './sources';
 import { investigationLabel, useInvestigationInfo } from './use_investigation_infos';
 import { useElementWidth } from './use_element_width';
 import { FilterByEntryButton, type EntryFilterActions } from './entry_filter';
+import { EntryState } from './entry_state';
+import { useRunView, type RunView } from './run_view';
+import { isConfirmable } from './run_view_model';
 
 const MAX_RELATED = 3;
 
@@ -153,7 +158,7 @@ export const COLUMN_FOR_GROUP: Partial<Record<Dimension, ColumnKey>> = {
   type: 'type',
   confidence: 'confidence',
   source: 'sources',
-  investigation: 'foundIn',
+  learned_in: 'foundIn',
 };
 
 /** The columns left inside a group of the given dimension. */
@@ -176,6 +181,70 @@ export interface KnowledgeListProps {
   /** The one-click "filter by this entry" icon at the end of each title; shown on row hover. */
   onFilterEntry?: EntryFilterActions;
 }
+
+/**
+ * What a scan did to a row, when the wiki is looking at what the scan found: New or Updated, a
+ * service nobody owns, and a tick and a cross for what it suggested.
+ */
+const RunMarks = ({ node, view }: { node: KnowledgeNode; view: RunView }) => {
+  const change = view.change(node);
+  return (
+    <span
+      data-test-subj={`nightshiftRunMarks-${node.id}`}
+      className={css`
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-inline-start: 6px;
+        vertical-align: middle;
+      `}
+    >
+      {change ? (
+        <EuiBadge
+          color={change === 'created' ? 'success' : 'hollow'}
+          data-test-subj={`nightshiftRunChange-${node.id}`}
+        >
+          {change === 'created'
+            ? i18n.translate('xpack.nightshift.runView.new', { defaultMessage: 'New' })
+            : i18n.translate('xpack.nightshift.runView.updated', { defaultMessage: 'Updated' })}
+        </EuiBadge>
+      ) : null}
+      {view.needsOwner(node) ? (
+        <EuiBadge color="warning" data-test-subj={`nightshiftNeedsOwner-${node.id}`}>
+          {i18n.translate('xpack.nightshift.runView.needsOwner', {
+            defaultMessage: 'Needs an owner',
+          })}
+        </EuiBadge>
+      ) : null}
+      {view.canManage && isConfirmable(node) ? (
+        <>
+          <EuiButtonIcon
+            iconType="check"
+            size="xs"
+            color="success"
+            aria-label={i18n.translate('xpack.nightshift.runView.confirmOne', {
+              defaultMessage: 'Confirm {name}',
+              values: { name: node.label },
+            })}
+            onClick={() => view.decide(node, true)}
+            data-test-subj={`nightshiftRunConfirm-${node.id}`}
+          />
+          <EuiButtonIcon
+            iconType="cross"
+            size="xs"
+            color="danger"
+            aria-label={i18n.translate('xpack.nightshift.runView.dismissOne', {
+              defaultMessage: 'Dismiss {name}',
+              values: { name: node.label },
+            })}
+            onClick={() => view.decide(node, false)}
+            data-test-subj={`nightshiftRunDismiss-${node.id}`}
+          />
+        </>
+      ) : null}
+    </span>
+  );
+};
 
 /** A small button on a row: "Found in <title> — filter the wiki by it". */
 const InvestigationFilterButton = ({
@@ -221,6 +290,7 @@ export const KnowledgeList = ({
   groupedBy,
   onFilterEntry,
 }: KnowledgeListProps) => {
+  const runView = useRunView();
   // Newest first; the table's own sorting only applies once someone clicks a header.
   const rows = useMemo(() => {
     const own =
@@ -267,12 +337,24 @@ export const KnowledgeList = ({
           `}
         >
           <span className="nightshiftKnowledgeTitleCell">
+            {row.node.state ? (
+              <span
+                className={css`
+                  display: inline-flex;
+                  vertical-align: middle;
+                  margin-inline-end: 4px;
+                `}
+              >
+                <EntryState node={row.node} filter={onFilterEntry?.state} />
+              </span>
+            ) : null}
             <EuiLink
               onClick={() => onOpen(row.node)}
               data-test-subj={`nightshiftKnowledgeListOpen-${row.id}`}
             >
               {title}
             </EuiLink>
+            {runView ? <RunMarks node={row.node} view={runView} /> : null}
             {onFilterEntry ? (
               <FilterByEntryButton
                 node={row.node}

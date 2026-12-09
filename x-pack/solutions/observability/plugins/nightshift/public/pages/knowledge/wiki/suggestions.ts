@@ -11,6 +11,8 @@ import { CONFIDENCE_LEVELS, getConfidenceLabel } from './confidence';
 import type { KnowledgeGraph, KnowledgeNodeKind } from './knowledge_graph';
 import { getKindSingularLabel } from './kind_labels';
 import { FILTER_KEYS, type FilterKey, type FilterValues } from './facets';
+import { KIND_LABELS } from './learned_in';
+import { ENTRY_STATES, entryStateLabel } from './entry_state';
 
 /** Per key in the dropdown, so one busy key does not crowd out the rest. */
 export const MAX_PER_KEY = 8;
@@ -51,9 +53,13 @@ export const getKeyLabel = (key: FilterKey): string => {
       return i18n.translate('xpack.nightshift.knowledge.search.key.source', {
         defaultMessage: 'source',
       });
-    case 'investigation':
-      return i18n.translate('xpack.nightshift.knowledge.search.key.investigation', {
-        defaultMessage: 'investigation',
+    case 'learned_in':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.learnedIn', {
+        defaultMessage: 'Learned in',
+      });
+    case 'learned_in_kind':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.learnedInKind', {
+        defaultMessage: 'Learned in (kind)',
       });
     case 'confidence':
       return i18n.translate('xpack.nightshift.knowledge.search.key.confidence', {
@@ -80,6 +86,10 @@ export const getKeyLabel = (key: FilterKey): string => {
     case 'record':
       return i18n.translate('xpack.nightshift.knowledge.search.key.record', {
         defaultMessage: 'record',
+      });
+    case 'state':
+      return i18n.translate('xpack.nightshift.knowledge.search.key.state', {
+        defaultMessage: 'State',
       });
   }
 };
@@ -115,11 +125,18 @@ export const buildVocabulary = (
     }
     for (const id of node.foundIn ?? []) {
       add({
-        key: 'investigation',
+        key: 'learned_in',
         value: id,
         label: resolveInvestigation(id),
         recency: investigationRecency(id),
       });
+    }
+    for (const run of [
+      ...(node.learnedInChanges ?? []),
+      ...(node.learnedIn ? [node.learnedIn] : []),
+    ]) {
+      add({ key: 'learned_in', value: run.id, label: run.label, recency: run.at });
+      add({ key: 'learned_in_kind', value: run.kind, label: KIND_LABELS[run.kind].one });
     }
     for (const tag of node.tags ?? []) {
       add({ key: 'tag', value: tag, label: tag });
@@ -134,6 +151,9 @@ export const buildVocabulary = (
       defaultMessage: 'Not in Teams or Services yet',
     }),
   });
+  for (const state of ENTRY_STATES) {
+    add({ key: 'state', value: state, label: entryStateLabel(state) });
+  }
   for (const team of teams) {
     add({ key: 'team', value: team.slug, label: team.name, kind: 'team' });
     if (team.services.length > 0) {
@@ -149,10 +169,19 @@ export const buildVocabulary = (
   return vocabulary;
 };
 
-/** "type:", "team: resil" — a known key typed before a colon narrows to that key. */
+/** Spellings people type for a key: `learned-in:`, `learned_in:` and the older `investigation:`. */
+const KEY_ALIASES: Record<string, FilterKey> = {
+  'learned-in': 'learned_in',
+  learned: 'learned_in',
+  investigation: 'learned_in',
+  'learned-in-kind': 'learned_in_kind',
+};
+
+/** "type:", "team: resil", "learned-in: github" — a known key typed before a colon narrows to it. */
 export const parseKeyPrefix = (input: string): { key?: FilterKey; text: string } => {
-  const match = /^\s*([a-z]+)\s*:\s*(.*)$/i.exec(input);
-  const key = match?.[1].toLowerCase() as FilterKey | undefined;
+  const match = /^\s*([a-z_-]+)\s*:\s*(.*)$/i.exec(input);
+  const typed = match?.[1].toLowerCase();
+  const key = (typed ? (KEY_ALIASES[typed] ?? typed) : undefined) as FilterKey | undefined;
   return key && (FILTER_KEYS as readonly string[]).includes(key)
     ? { key, text: match![2].trim() }
     : { text: input.trim() };
@@ -211,7 +240,7 @@ export const buildSuggestions = ({
         const startsB = Number(b.label.toLowerCase().startsWith(needle));
         return (
           Number(b.count > 0) - Number(a.count > 0) ||
-          (key === 'investigation' ? (b.recency ?? '').localeCompare(a.recency ?? '') : 0) ||
+          (key === 'learned_in' ? (b.recency ?? '').localeCompare(a.recency ?? '') : 0) ||
           startsB - startsA ||
           b.count - a.count ||
           a.label.localeCompare(b.label)

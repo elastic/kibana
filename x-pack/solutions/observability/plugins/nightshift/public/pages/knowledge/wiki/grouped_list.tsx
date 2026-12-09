@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { EuiIcon, EuiSpacer, type IconType } from '@elastic/eui';
+import { EuiButtonEmpty, EuiIcon, EuiLink, EuiSpacer, type IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { ConfidenceLevel } from './confidence';
 import { ConfidenceMeter } from './confidence_indicator';
@@ -17,6 +17,9 @@ import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
 import { getKindLabel } from './kind_labels';
 import { KIND_ICONS } from './kind_style';
 import { KnowledgeList, type KnowledgeListProps } from './knowledge_list';
+import { confirmAllLabel } from './learned_in';
+import { isConfirmable } from './run_view_model';
+import { useRunView } from './run_view';
 import {
   GROUP_PAGE_SIZE,
   GroupCard,
@@ -53,6 +56,8 @@ export interface GroupedListProps extends Omit<KnowledgeListProps, 'nodes' | 'pa
   onOpenGroupEntry?: (value: string) => void;
   /** A type chip on a group row: that value and that type, together. */
   onFilterGroupType?: (value: string, kind: KnowledgeNodeKind) => void;
+  /** What the group of entries with no value is called; "Other" unless the grouping says. */
+  otherLabel?: string;
 }
 
 /** Types shown on a group row before "+N". */
@@ -75,8 +80,10 @@ export const GroupedList = ({
   onFilterGroup,
   onOpenGroupEntry,
   onFilterGroupType,
+  otherLabel,
   ...tableProps
 }: GroupedListProps) => {
+  const runView = useRunView();
   const selectedKey = selectedValues.join('\u0000');
   const groups = useMemo(
     () => groupNodes(nodes, dimension, index, selectedKey ? selectedKey.split('\u0000') : []),
@@ -121,9 +128,11 @@ export const GroupedList = ({
         const description =
           group.value === OTHER_GROUP
             ? {
-                label: i18n.translate('xpack.nightshift.knowledge.group.other', {
-                  defaultMessage: 'Other',
-                }),
+                label:
+                  otherLabel ??
+                  i18n.translate('xpack.nightshift.knowledge.group.other', {
+                    defaultMessage: 'Other',
+                  }),
               }
             : describe(group.value);
         const isFiltered = selectedValues.includes(group.value);
@@ -132,6 +141,40 @@ export const GroupedList = ({
             '{isFiltered, select, true {Remove the filter} other {Filter by}} {field}: {value}',
           values: { isFiltered, field: dimensionLabel, value: description.label },
         });
+        // Looking at what a scan found: Teams and Services groups can confirm what it suggested,
+        // and Services can ask for owners for those nobody owns.
+        const groupActions = (entries: EntryGroup) => {
+          if (!runView || dimension !== 'type' || !['team', 'service'].includes(entries.value)) {
+            return undefined;
+          }
+          const confirmable = entries.nodes.filter(isConfirmable);
+          const unowned = entries.nodes.filter(runView.needsOwner);
+          return confirmable.length > 0 || (unowned.length > 0 && runView.findOwners) ? (
+            <>
+              {confirmable.length > 0 && runView.canManage ? (
+                <EuiButtonEmpty
+                  size="xs"
+                  iconType="check"
+                  onClick={() => runView.confirmAll(confirmable)}
+                  data-test-subj={`nightshiftConfirmAll-${entries.value}`}
+                >
+                  {confirmAllLabel(confirmable.length)}
+                </EuiButtonEmpty>
+              ) : null}
+              {unowned.length > 0 && runView.findOwners ? (
+                <EuiLink
+                  onClick={() => runView.findOwners?.(unowned)}
+                  data-test-subj="nightshiftHelpFindOwners"
+                >
+                  {i18n.translate('xpack.nightshift.runView.helpFindOwners', {
+                    defaultMessage: 'Help me find owners for {count}',
+                    values: { count: unowned.length },
+                  })}
+                </EuiLink>
+              ) : null}
+            </>
+          ) : undefined;
+        };
         const typeItems =
           dimension === 'type'
             ? []
@@ -174,6 +217,7 @@ export const GroupedList = ({
                 ? () => onOpenGroupEntry(group.value)
                 : undefined
             }
+            actions={groupActions(group)}
             items={typeItems}
             summary={typeItems.map(({ label }) => label).join(', ') || undefined}
             bar={<ConfidenceBar breakdown={group.breakdown} height={4} />}

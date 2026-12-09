@@ -21,6 +21,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
+import type { LearnedIn } from '@kbn/nightshift-investigations-plugin/common';
 import { pageMarkdownCss } from '../page_markdown';
 import type { KnowledgeGraph, KnowledgeNode } from './knowledge_graph';
 import { getKindSingularLabel } from './kind_labels';
@@ -79,6 +80,8 @@ export interface EntryLayoutProps {
   investigations: string[];
   /** The title of the first one, when known. */
   investigationTitle?: string;
+  /** The runs the entry says wrote it (investigations, scans, chats), for the Evidence tab. */
+  learnedIn?: LearnedIn[];
   /** Source ids the store recorded: connector ids, `slack`, `pagerduty-import`, `person`. */
   sources?: string[];
   /** What was read to write the entry, each with a link to it in that system when recorded. */
@@ -152,6 +155,7 @@ export const EntryLayout = ({
   isLoading = false,
   investigations,
   investigationTitle,
+  learnedIn,
   sources = [],
   evidence = [],
   kindBody,
@@ -182,7 +186,7 @@ export const EntryLayout = ({
     setShownFor(node.id);
     setTab('overview');
   }
-  const evidenceCount = entryEvidenceCount(sources, evidence, investigations);
+  const evidenceCount = entryEvidenceCount(sources, evidence, investigations, learnedIn);
   const confirmation = node.confirmedBy?.[node.confirmedBy.length - 1];
   // Headings in the content sit below the entry's own title.
   const markdownCss = css`
@@ -402,6 +406,7 @@ export const EntryLayout = ({
           evidence={evidence}
           investigations={investigations}
           investigationTitle={investigationTitle}
+          learnedIn={learnedIn}
           confirmation={confirmation}
           updatedAt={node.updatedAt}
           filters={filters}

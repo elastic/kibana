@@ -114,21 +114,21 @@ describe('investigation facet', () => {
 
   it('counts how many entries each investigation found, within the other filters', () => {
     const facets = createFacets(graph, index, {}, { showEmpty: false });
-    const counts = facets.countsFor('investigation');
+    const counts = facets.countsFor('learned_in');
     expect(counts.get('conv-a')).toBe(2);
     expect(counts.get('conv-b')).toBe(1);
     const narrowed = createFacets(graph, index, { type: ['alert'] }, { showEmpty: false });
-    expect(narrowed.countsFor('investigation').get('conv-a')).toBe(1);
-    expect(narrowed.countsFor('investigation').get('conv-b')).toBeUndefined();
+    expect(narrowed.countsFor('learned_in').get('conv-a')).toBe(1);
+    expect(narrowed.countsFor('learned_in').get('conv-b')).toBeUndefined();
   });
 
   it('filters to the entries an investigation found, with other investigations ORed', () => {
-    const only = createFacets(graph, index, { investigation: ['conv-b'] }, { showEmpty: false });
+    const only = createFacets(graph, index, { learned_in: ['conv-b'] }, { showEmpty: false });
     expect(only.matching.map((node) => node.id)).toEqual([pageNodeId('wiki_runbook_ship')]);
     const either = createFacets(
       graph,
       index,
-      { investigation: ['conv-a', 'conv-b'] },
+      { learned_in: ['conv-a', 'conv-b'] },
       { showEmpty: false }
     );
     expect(either.matching).toHaveLength(2);

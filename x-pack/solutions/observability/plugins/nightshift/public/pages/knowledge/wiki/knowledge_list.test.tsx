@@ -111,3 +111,68 @@ describe('KnowledgeList', () => {
     );
   });
 });
+
+describe('KnowledgeList state icons', () => {
+  const stateGraph = buildKnowledgeGraph({
+    teams,
+    serviceCounts: [],
+    pages: [
+      page('wiki_alert_quote', 'Shipping quote failures', 'alert', '2026-12-01T00:00:00.000Z'),
+    ],
+    services: [
+      {
+        id: 'quote',
+        name: 'quote',
+        status: 'suggested',
+        seen_in_data: { last_seen: '2026-12-09T00:00:00.000Z' },
+      },
+    ] as never,
+  });
+  const idOf = (name: string) => stateGraph.nodes.find((node) => node.label === name)!.id;
+
+  it('marks teams and services Confirmed, Known or Suggested, and other types with nothing', () => {
+    wrap(<KnowledgeList graph={stateGraph} nodes={stateGraph.nodes} onOpen={jest.fn()} />);
+    const label = (name: string) =>
+      screen.getByTestId(`nightshiftEntryState-${idOf(name)}`).getAttribute('aria-label');
+    expect(label('SRE')).toBe('Confirmed');
+    expect(label('shipping')).toBe('Confirmed');
+    expect(label('quote')).toBe('Known: seen in data');
+    expect(
+      screen.queryByTestId(`nightshiftEntryState-${idOf('Shipping quote failures')}`)
+    ).toBeNull();
+  });
+
+  it('shows no icon for a service with no ownership record', () => {
+    const none = buildKnowledgeGraph({
+      teams: [],
+      serviceCounts: [{ service: 'lonely', count: 1 }],
+      pages: [],
+    });
+    wrap(<KnowledgeList graph={none} nodes={none.nodes} onOpen={jest.fn()} />);
+    expect(screen.queryByTestId(`nightshiftEntryState-${serviceNodeId('lonely')}`)).toBeNull();
+  });
+
+  it('toggles the state filter when the icon is clicked', () => {
+    const toggle = jest.fn();
+    wrap(
+      <KnowledgeList
+        graph={stateGraph}
+        nodes={stateGraph.nodes}
+        onOpen={jest.fn()}
+        onFilterEntry={{
+          isActive: () => false,
+          toggle: jest.fn(),
+          state: { isActive: (state) => state === 'known', toggle },
+        }}
+      />
+    );
+    const known = screen.getByTestId(`nightshiftEntryState-${idOf('quote')}`);
+    expect(known).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(known);
+    expect(toggle).toHaveBeenCalledWith('known');
+    expect(screen.getByTestId(`nightshiftEntryState-${idOf('SRE')}`)).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+  });
+});

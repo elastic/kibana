@@ -196,3 +196,37 @@ describe('the map hover card', () => {
     expect(screen.queryByTestId('nightshiftKnowledgeHoverCard')).not.toBeInTheDocument();
   });
 });
+
+describe('NodeHoverCard state', () => {
+  const renderCard = (id: string) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <EuiProvider>
+          <I18nProvider>
+            <NodeHoverCard graph={graph} node={graph.byId.get(id)!} />
+          </I18nProvider>
+        </EuiProvider>
+      </QueryClientProvider>
+    );
+
+  it('shows the state beside the name of a team or service', () => {
+    renderCard(serviceNodeId('payment'));
+    expect(screen.getByTestId(`nightshiftEntryState-${serviceNodeId('payment')}`)).toHaveAttribute(
+      'aria-label',
+      'Suggested'
+    );
+  });
+
+  it('shows a confirmed team as Confirmed', () => {
+    renderCard(teamNodeId('sre'));
+    expect(screen.getByTestId(`nightshiftEntryState-${teamNodeId('sre')}`)).toHaveAttribute(
+      'aria-label',
+      'Confirmed'
+    );
+  });
+
+  it('shows nothing on a runbook', () => {
+    renderCard(pageNodeId('wiki_runbook_a'));
+    expect(screen.queryByTestId(/^nightshiftEntryState-/)).toBeNull();
+  });
+});

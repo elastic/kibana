@@ -413,9 +413,9 @@ describe('suggestions', () => {
   );
   const withInvestigations = new Map(vocabulary);
   withInvestigations.set(
-    'investigation',
+    'learned_in',
     ['old', 'new', 'mid'].map((id) => ({
-      key: 'investigation' as const,
+      key: 'learned_in' as const,
       value: id,
       label: `Investigation ${id}`,
       recency: { old: '2026-01-01', mid: '2026-06-01', new: '2026-12-01' }[id],
@@ -429,13 +429,11 @@ describe('suggestions', () => {
       countWith: () => 1,
     });
 
-  it('suggests investigations by title, newest first, after investigation:', () => {
-    expect(suggest('investigation:').map((suggestion) => suggestion.value)).toEqual([
-      'new',
-      'mid',
-      'old',
-    ]);
-    expect(suggest('investigation: mid').map((suggestion) => suggestion.value)).toEqual(['mid']);
+  it('suggests runs by title, newest first, after learned-in: (and the older investigation:)', () => {
+    for (const typed of ['learned-in:', 'learned_in:', 'investigation:']) {
+      expect(suggest(typed).map((suggestion) => suggestion.value)).toEqual(['new', 'mid', 'old']);
+    }
+    expect(suggest('learned-in: mid').map((suggestion) => suggestion.value)).toEqual(['mid']);
   });
 
   it('suggests entries by title after related:, and only then', () => {

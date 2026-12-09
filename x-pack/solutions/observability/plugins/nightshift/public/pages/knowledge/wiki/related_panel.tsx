@@ -20,7 +20,7 @@ import {
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
-import { StateMark } from '../../ownership/state_badge';
+import { EntryState } from './entry_state';
 import { ConfidenceMeter } from './confidence_indicator';
 import { confidenceOf } from './confidence';
 import { FilterByEntryButton, type EntryFilterActions } from './entry_filter';
@@ -68,16 +68,7 @@ export const RelatedRow = ({
         </EuiFlexItem>
         {node.kind === 'team' || node.kind === 'service' ? (
           <EuiFlexItem grow={false}>
-            <StateMark
-              state={
-                node.record === 'accepted'
-                  ? 'confirmed'
-                  : node.record === 'suggested'
-                    ? 'suggested'
-                    : 'known'
-              }
-              testSubject={`nightshiftKnowledgeRelatedState-${node.id}`}
-            />
+            <EntryState node={node} filter={entryFilter?.state} />
           </EuiFlexItem>
         ) : null}
         <EuiFlexItem

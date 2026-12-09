@@ -122,10 +122,10 @@ describe('InvestigationMethod', () => {
       expect.stringContaining('investigationId=conv-12345678')
     );
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMethodFilter-conv-12345678'));
-    expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
-    expect(actions.isActive('investigation', 'conv-12345678')).toBe(true);
+    expect(toggle).toHaveBeenLastCalledWith('learned_in', 'conv-12345678');
+    expect(actions.isActive('learned_in', 'conv-12345678')).toBe(true);
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMethodFilter-conv-12345678'));
-    expect(actions.isActive('investigation', 'conv-12345678')).toBe(false);
+    expect(actions.isActive('learned_in', 'conv-12345678')).toBe(false);
   });
 });
 
@@ -179,7 +179,7 @@ describe('EntryLayout actions', () => {
     expect(await screen.findByText('Checkout is failing')).toBeInTheDocument();
     expect(evidence).toHaveTextContent('Slack');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMethodFilter-conv-12345678'));
-    expect(toggle).toHaveBeenLastCalledWith('investigation', 'conv-12345678');
+    expect(toggle).toHaveBeenLastCalledWith('learned_in', 'conv-12345678');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEvidenceFilter-slack'));
     expect(toggle).toHaveBeenLastCalledWith('source', 'slack');
   });

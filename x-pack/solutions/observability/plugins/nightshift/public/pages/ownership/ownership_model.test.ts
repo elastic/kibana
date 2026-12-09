@@ -357,3 +357,55 @@ describe('confidence on rows', () => {
     expect(filterTeamRows(rows, { confidence: [] })).toHaveLength(1);
   });
 });
+
+describe('Learned in filters', () => {
+  const scan = {
+    kind: 'scan' as const,
+    id: 'scan-1',
+    label: 'GitHub scan · 9 Dec',
+    at: '2026-12-09T10:00:00.000Z',
+  };
+  const chat = { kind: 'chat' as const, id: 'chat-1', label: 'Chat', at: seen };
+  const fromScan: OwnershipTeam = {
+    ...payments,
+    slug: 'from-scan',
+    name: 'From scan',
+    learned_in: scan,
+    learned_in_changes: [{ ...scan, change: 'created' }],
+  };
+  const fromChat: OwnershipTeam = {
+    ...quiet,
+    slug: 'from-chat',
+    name: 'From chat',
+    learned_in: chat,
+    learned_in_changes: [{ ...chat, change: 'updated' }],
+  };
+  const teamRows = buildTeamRows([fromScan, fromChat, quiet]);
+
+  it('keeps the teams learned in a run, or in a kind of run; one a person added has none', () => {
+    const slugs = (filters: Parameters<typeof filterTeamRows>[1]) =>
+      filterTeamRows(teamRows, filters).map(({ slug }) => slug);
+    expect(slugs({ learnedIn: ['scan-1'] })).toEqual(['from-scan']);
+    expect(slugs({ learnedIn: ['scan-1', 'chat-1'] }).sort()).toEqual(['from-chat', 'from-scan']);
+    expect(slugs({ learnedInKinds: ['chat'] })).toEqual(['from-chat']);
+    expect(slugs({ learnedIn: ['scan-1'], learnedInKinds: ['chat'] })).toEqual([]);
+    expect(slugs({ learnedIn: [], learnedInKinds: [] })).toHaveLength(3);
+  });
+
+  it('does the same for services', () => {
+    const serviceRows = buildServiceRows([
+      service({
+        name: 'found',
+        learned_in: scan,
+        learned_in_changes: [{ ...scan, change: 'created' }],
+      }),
+      service({ name: 'by-hand' }),
+    ]);
+    expect(
+      filterServiceRows(serviceRows, { learnedIn: ['scan-1'] }).map(({ name }) => name)
+    ).toEqual(['found']);
+    expect(
+      filterServiceRows(serviceRows, { learnedInKinds: ['investigation'] }).map(({ name }) => name)
+    ).toEqual([]);
+  });
+});

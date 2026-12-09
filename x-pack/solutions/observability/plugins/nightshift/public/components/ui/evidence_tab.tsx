@@ -241,7 +241,7 @@ export const EvidenceTab = ({
       ? [
           {
             name: i18n.translate('xpack.nightshift.evidenceTab.method', {
-              defaultMessage: 'Method',
+              defaultMessage: 'Learned in',
             }),
             width: '24%',
             render: (item: EvidenceItem) => (

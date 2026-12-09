@@ -12,13 +12,17 @@ import {
   ConnectSourcesGrid,
   isAdditionalType,
 } from '../../../components/entities/sandbox_connector/connect_sources_grid';
+import { ScanMapPanel } from '../../../components/entities/sandbox_connector/scan_map_panel';
 
 export const CONNECT_SOURCES_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.connectSources.title',
   { defaultMessage: 'Connect other sources' }
 );
 
-/** The optional "Connect other sources" step: the other sandbox-capable connector types. */
+/**
+ * The optional "Connect other sources" step: the other sandbox-capable connector types, and under
+ * them, once a scan runs, one live map of what the scans are finding.
+ */
 export function OnboardingConnectSourcesStep(): React.ReactElement {
   return (
     <div data-test-subj="nightshiftOnboardingConnectSourcesStep">
@@ -26,6 +30,7 @@ export function OnboardingConnectSourcesStep(): React.ReactElement {
         ebtElement={NIGHTSHIFT_EBT_ELEMENTS.ONBOARDING_CONNECTORS}
         filter={isAdditionalType}
       />
+      <ScanMapPanel />
     </div>
   );
 }

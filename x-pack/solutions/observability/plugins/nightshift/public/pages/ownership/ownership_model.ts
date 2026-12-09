@@ -21,6 +21,7 @@ import {
 } from '@kbn/nightshift-investigations-plugin/common';
 import { recordConfidence, type RecordConfidence, type RecordConfidenceLevel } from './confidence';
 import { sortSignals } from './seen_in_data';
+import { carrierOf, matchesLearnedIn } from '../knowledge/wiki/learned_in';
 
 /**
  * What the Teams and Services pages show, worked out from the records the API returns. Pure, so
@@ -319,6 +320,9 @@ export const teamNeedsReview = (row: TeamRow) => row.toReview > 0;
 
 export interface TeamFilters {
   needsReview?: boolean;
+  /** Learned in these runs (investigations, scans, chats) or these kinds of run. */
+  learnedIn?: string[];
+  learnedInKinds?: string[];
   source?: string;
   status?: 'suggested' | 'accepted';
   /** Any of these levels; empty or missing is every level. */
@@ -341,6 +345,7 @@ export const filterTeamRows = (rows: readonly TeamRow[], filters: TeamFilters): 
     (row) =>
       (!filters.needsReview || teamNeedsReview(row)) &&
       (!filters.source || row.connectors.includes(filters.source)) &&
+      matchesLearnedIn(carrierOf(row.team), filters.learnedIn, filters.learnedInKinds) &&
       matchesConfidence(row.confidence.level, filters.confidence) &&
       (!filters.status ||
         (filters.status === 'accepted' ? isAccepted(row.status) : isPending(row.status))) &&
@@ -471,6 +476,9 @@ export const parseOwnerFilter = (
 
 export interface ServiceFilters {
   needsReview?: boolean;
+  /** Learned in these runs (investigations, scans, chats) or these kinds of run. */
+  learnedIn?: string[];
+  learnedInKinds?: string[];
   /** An owning team's id, accepted or suggested. */
   team?: string;
   /** Has an accepted or suggested owner, or has none. */
@@ -501,6 +509,7 @@ export const filterServiceRows = (
       (!filters.team || row.owner?.team === filters.team) &&
       (!filters.owner || Boolean(row.owner) === (filters.owner === 'has')) &&
       (!filters.state || row.state === filters.state) &&
+      matchesLearnedIn(carrierOf(row.service), filters.learnedIn, filters.learnedInKinds) &&
       matchesConfidence(row.confidence.level, filters.confidence) &&
       matchesSources(row.sourceIds, filters.sources) &&
       (!filters.telemetry || row.telemetry.length > 0 === (filters.telemetry === 'has')) &&

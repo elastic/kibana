@@ -55,6 +55,16 @@ const pulse = keyframes`
   100% { stroke-opacity: 0; stroke-width: 14px; }
 `;
 
+const scaleIn = keyframes`
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: scale(1); }
+`;
+
+const secondSourcePulse = keyframes`
+  0% { stroke-opacity: 1; stroke-width: 3px; }
+  100% { stroke-opacity: 0; stroke-width: 16px; }
+`;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /** Below this width the key and the Found in panel start folded. */
@@ -118,8 +128,21 @@ export interface KnowledgeMapProps {
   alsoIn?: Map<string, string[]>;
   /** With no grouping there are no clusters, just the links. */
   showClusters?: boolean;
-  /** What colours the nodes: their type, or how sure we are (high, medium, low). */
-  colorBy?: 'type' | 'confidence';
+  /** What colours the nodes: their type, how sure we are (high, medium, low) or their source. */
+  colorBy?: 'type' | 'confidence' | 'source';
+  /** With `colorBy: 'source'`: the colour of each source. */
+  sourceColors?: Map<string, string>;
+  /**
+   * With `colorBy: 'source'`: the sources that found each node. The first colours the node; a
+   * second (and more) shows as a ring around it.
+   */
+  nodeSources?: Map<string, string[]>;
+  /** Nodes that just gained a second source: they pulse once. */
+  pulseIds?: ReadonlySet<string>;
+  /** Nodes that arrived since the map first drew: they fade and scale in. */
+  enteringIds?: ReadonlySet<string>;
+  /** Read-only and small: no full screen button. */
+  compact?: boolean;
   /** Controlled full screen, so the page can keep it across filter changes. */
   fullScreen?: boolean;
   onFullScreenChange?: (fullScreen: boolean) => void;
@@ -149,6 +172,11 @@ export function KnowledgeMap({
   alsoIn,
   showClusters = true,
   colorBy = 'type',
+  sourceColors,
+  nodeSources,
+  pulseIds,
+  enteringIds,
+  compact = false,
   fullScreen: fullScreenProp,
   onFullScreenChange,
   toolbar,
@@ -724,7 +752,21 @@ export function KnowledgeMap({
               }
               // Type colours by default; or one colour per confidence level, as in the list.
               const level = confidenceOf(node).level;
-              const color = colorBy === 'confidence' ? levelColors[level] : colors[node.kind];
+              const found = nodeSources?.get(node.id) ?? [];
+              const color =
+                colorBy === 'confidence'
+                  ? levelColors[level]
+                  : colorBy === 'source'
+                    ? (sourceColors?.get(found[0] ?? '') ?? euiTheme.colors.mediumShade)
+                    : colors[node.kind];
+              const ringColors =
+                colorBy === 'source'
+                  ? found
+                      .slice(1)
+                      .map((source) => sourceColors?.get(source))
+                      .filter((ring): ring is string => ring !== undefined)
+                  : [];
+              const entering = enteringIds?.has(node.id) ?? false;
               const isCenter = node.id === centerId;
               // One shape for every type: the icon says which. Far out, nodes shrink to dots.
               const radius = position.r * (isCenter ? CENTER_SCALE : 1);
@@ -748,6 +790,12 @@ export function KnowledgeMap({
                   className={css`
                     cursor: pointer;
                     transition: opacity 150ms;
+                    ${
+                      entering
+                        ? `transform-box: fill-box; transform-origin: center; animation: ${scaleIn} 400ms ease-out;
+                         @media (prefers-reduced-motion: reduce) { animation: none; }`
+                        : ''
+                    }
                   `}
                   tabIndex={0}
                   role="button"
@@ -795,6 +843,34 @@ export function KnowledgeMap({
                       fill="none"
                       stroke={euiTheme.colors.warning}
                       strokeWidth={2 / t.k}
+                    />
+                  )}
+                  {ringColors.map((ring, ringIndex) => (
+                    <circle
+                      key={ringIndex}
+                      cx={position.x}
+                      cy={position.y}
+                      r={drawn + (3 + ringIndex * 3) / t.k}
+                      fill="none"
+                      stroke={ring}
+                      strokeWidth={2 / t.k}
+                      data-test-subj={`nightshiftKnowledgeMapRing-${node.id}`}
+                    />
+                  ))}
+                  {pulseIds?.has(node.id) && (
+                    <circle
+                      cx={position.x}
+                      cy={position.y}
+                      r={drawn + 3 / t.k}
+                      fill="none"
+                      stroke={ringColors[ringColors.length - 1] ?? color}
+                      className={css`
+                        animation: ${secondSourcePulse} 1.2s ease-out 2;
+                        @media (prefers-reduced-motion: reduce) {
+                          animation: none;
+                        }
+                      `}
+                      data-test-subj={`nightshiftKnowledgeMapPulse-${node.id}`}
                     />
                   )}
                   {isCenter && (
@@ -880,16 +956,18 @@ export function KnowledgeMap({
           onClick={fit}
           data-test-subj="nightshiftKnowledgeMapFit"
         />
-        <EuiToolTip content={fullScreenLabel} disableScreenReaderOutput>
-          <EuiButtonIcon
-            buttonRef={fullScreenButton}
-            iconType={fullScreen ? 'fullScreenExit' : 'fullScreen'}
-            aria-label={fullScreenLabel}
-            aria-pressed={fullScreen}
-            onClick={() => setFullScreen((current) => !current)}
-            data-test-subj="nightshiftKnowledgeMapFullScreen"
-          />
-        </EuiToolTip>
+        {compact ? null : (
+          <EuiToolTip content={fullScreenLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              buttonRef={fullScreenButton}
+              iconType={fullScreen ? 'fullScreenExit' : 'fullScreen'}
+              aria-label={fullScreenLabel}
+              aria-pressed={fullScreen}
+              onClick={() => setFullScreen((current) => !current)}
+              data-test-subj="nightshiftKnowledgeMapFullScreen"
+            />
+          </EuiToolTip>
+        )}
       </EuiPanel>
       {renderHoverCard && cardId && !drag.current?.moved ? (
         <HoverCardShell

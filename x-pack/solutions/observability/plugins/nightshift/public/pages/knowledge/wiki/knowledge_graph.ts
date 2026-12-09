@@ -5,10 +5,17 @@
  * 2.0.
  */
 
-import type { Team } from '@kbn/nightshift-investigations-plugin/common';
+import type {
+  LearnedIn,
+  LearnedInChange,
+  ServiceRecord,
+  Team,
+} from '@kbn/nightshift-investigations-plugin/common';
+import { serviceState, teamState, type KnownState } from '../../ownership/ownership_model';
 import type { DecisionTreeSummary } from '../decision_trees/types';
 import type { MemorySummary } from '../memory/types';
 import type { WikiEntityType, WikiEvidence, WikiPageSummary } from './types';
+import { mergeChanges } from './learned_in';
 
 /**
  * Teams and services are nodes even without a wiki page. Wiki pages bring their own entity type;
@@ -37,6 +44,11 @@ export interface KnowledgeNode {
    * wrote about it, or the data shows it, but nobody added it). Only set on teams and services.
    */
   record?: 'accepted' | 'suggested' | 'none';
+  /**
+   * Confirmed, known (seen in data) or suggested, as the Teams and Services lists work it out.
+   * Only teams and services with an ownership record have one.
+   */
+  state?: KnownState;
   /** A short excerpt, shown in the details panel and searched. */
   description?: string;
   /** Everything searchable about the node beyond its label and excerpt. */
@@ -50,6 +62,10 @@ export interface KnowledgeNode {
   evidence?: WikiEvidence[];
   /** Ids of the investigations that found this entry, newest evidence first. */
   foundIn?: string[];
+  /** The Nightshift work that last created or changed it (Learned in); none when a person added it. */
+  learnedIn?: LearnedIn;
+  /** Every run that created or changed it, newest last, each marked created or updated. */
+  learnedInChanges?: LearnedInChange[];
   /** Memory tags, without the store's own `memory` tag. */
   tags?: string[];
   /** People who said a wiki page is correct, newest last. */
@@ -130,6 +146,29 @@ const excerptOf = (text: string | undefined): string | undefined => {
   return clean.length > EXCERPT_LENGTH ? `${clean.slice(0, EXCERPT_LENGTH - 1)}…` : clean;
 };
 
+/** Learned in from a stored record or page; a record a person added has none. */
+const learnedInOf = (entry: {
+  learned_in?: LearnedIn;
+  learned_in_changes?: LearnedInChange[];
+}): Pick<KnowledgeNode, 'learnedIn' | 'learnedInChanges'> => ({
+  ...(entry.learned_in ? { learnedIn: entry.learned_in } : {}),
+  ...(entry.learned_in_changes?.length ? { learnedInChanges: entry.learned_in_changes } : {}),
+});
+
+/** Adds a record's runs to a node that already has some (a service owned by several teams). */
+const addLearnedIn = (
+  node: KnowledgeNode,
+  entry: { learned_in?: LearnedIn; learned_in_changes?: LearnedInChange[] }
+) => {
+  const added = learnedInOf(entry);
+  if (added.learnedIn && (!node.learnedIn || added.learnedIn.at > node.learnedIn.at)) {
+    node.learnedIn = added.learnedIn;
+  }
+  if (added.learnedInChanges) {
+    node.learnedInChanges = mergeChanges(node.learnedInChanges, added.learnedInChanges);
+  }
+};
+
 const uniqueIds = (ids: Array<string | undefined>): string[] | undefined => {
   const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   return unique.length > 0 ? unique : undefined;
@@ -162,10 +201,13 @@ export const buildKnowledgeGraph = ({
   serviceCounts,
   memories = [],
   trees = [],
+  services = [],
 }: {
   pages: WikiPageSummary[];
   teams: Team[];
   serviceCounts: Array<{ service: string; count: number }>;
+  /** The service records, for "seen in data"; without them a service is confirmed or suggested. */
+  services?: ServiceRecord[];
   memories?: MemorySummary[];
   trees?: DecisionTreeSummary[];
 }): KnowledgeGraph => {
@@ -221,6 +263,7 @@ export const buildKnowledgeGraph = ({
       record: team.status === 'confirmed' ? 'accepted' : 'suggested',
       investigations: 0,
       source: team.source,
+      ...learnedInOf(team),
     });
   }
 
@@ -233,6 +276,7 @@ export const buildKnowledgeGraph = ({
           continue;
         }
         const node = ensureService(owned.name);
+        addLearnedIn(node, owned);
         if (confirmed) {
           node.certainty = 'confirmed';
           node.record = 'accepted';
@@ -265,6 +309,7 @@ export const buildKnowledgeGraph = ({
       updatedAt: page.updated_at,
       conversationId: page.conversation_id ?? page.authored_by?.[0],
     };
+    const pageLearnedIn = learnedInOf(page);
     if (page.entity_type === 'team') {
       const slug = page.id.startsWith(TEAM_PAGE_PREFIX)
         ? page.id.slice(TEAM_PAGE_PREFIX.length)
@@ -280,11 +325,13 @@ export const buildKnowledgeGraph = ({
         record: 'none' as const,
         investigations: 0,
       };
-      byId.set(id, {
+      const merged = {
         ...node,
         ...pageFacts,
         certainty: established ? 'confirmed' : node.certainty,
-      });
+      };
+      byId.set(id, merged);
+      addLearnedIn(merged, page);
       continue;
     }
     if (page.entity_type === 'service') {
@@ -294,6 +341,7 @@ export const buildKnowledgeGraph = ({
       // The page title is often the friendlier name; match on either.
       const node = byId.get(serviceNodeId(slug)) ?? ensureService(page.title);
       Object.assign(node, pageFacts);
+      addLearnedIn(node, page);
       if (established) {
         node.certainty = 'confirmed';
       }
@@ -307,6 +355,7 @@ export const buildKnowledgeGraph = ({
       cluster: KNOWLEDGE_CLUSTER,
       investigations: 0,
       ...pageFacts,
+      ...pageLearnedIn,
     });
   }
 
@@ -389,6 +438,27 @@ export const buildKnowledgeGraph = ({
         if (node.cluster === KNOWLEDGE_CLUSTER) {
           node.cluster = target.cluster;
         }
+      }
+    }
+  }
+
+  // State, from the ownership records already loaded: the same rules as the Teams and Services lists.
+  const serviceRecords = new Map(services.map((record) => [nameKey(record.name), record]));
+  const teamsBySlug = new Map(teams.map((team) => [team.slug, team]));
+  for (const node of byId.values()) {
+    if (node.kind === 'team') {
+      const team = node.teamSlug ? teamsBySlug.get(node.teamSlug) : undefined;
+      const state = team ? teamState(team) : undefined;
+      node.state = state && state !== 'dismissed' ? state : undefined;
+    } else if (node.kind === 'service') {
+      const record = serviceRecords.get(nameKey(node.service ?? node.label));
+      if (record && !record.no_record) {
+        const state = serviceState(record);
+        node.state = state === 'dismissed' ? undefined : state;
+      } else if (node.record === 'accepted') {
+        node.state = 'confirmed';
+      } else if (node.record === 'suggested') {
+        node.state = 'suggested';
       }
     }
   }

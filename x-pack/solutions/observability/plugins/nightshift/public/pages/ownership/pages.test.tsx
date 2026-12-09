@@ -52,6 +52,11 @@ const scrollIntoView = jest.fn();
 const mockNavigateToUrl = jest.fn();
 const mockOpenChat = jest.fn();
 jest.mock('../../data/ownership/use_ownership_api');
+// The Learned in dropdown on Teams and Services asks the server for runs only when it is opened.
+jest.mock('../knowledge/wiki/use_learned_in', () => ({
+  ...jest.requireActual('../knowledge/wiki/use_learned_in'),
+  useLearnedInRuns: () => ({ data: undefined, isFetching: false }),
+}));
 jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
   useFetchInvestigationServices: () => ({
     services: [{ service: 'payments-api', count: 4 }],
@@ -456,6 +461,34 @@ describe('TeamsList', () => {
     expect(screen.getByTestId('nightshiftTeamsFilter-review')).toHaveTextContent(
       'Review: Needs review'
     );
+  });
+
+  it('has a Learned in dropdown that narrows to a scan or a kind of run, kept in the URL', () => {
+    const scan = {
+      kind: 'scan' as const,
+      id: 'scan-1',
+      label: 'GitHub scan · 9 Dec',
+      at: '2026-12-09T10:00:00.000Z',
+    };
+    (useOwnershipTeams as jest.Mock).mockReturnValue({
+      data: {
+        teams: [
+          { ...checkout, learned_in: scan, learned_in_changes: [{ ...scan, change: 'created' }] },
+          calm,
+        ],
+      },
+      isLoading: false,
+    });
+    const history = renderAt('/teams?learned_in=scan-1', '/teams', TeamsList);
+    expect(screen.getByTestId('nightshiftTeamsFilter-learnedIn')).toHaveTextContent('Learned in');
+    expect(rowNames('nightshiftTeamsTable')).toEqual(['Checkout']);
+    fireEvent.click(screen.getByTestId('nightshiftTeamsFilter-learnedIn'));
+    fireEvent.click(screen.getByTestId('nightshiftTeamsFilter-learnedInOption-run:scan-1'));
+    expect(history.location.search).toBe('');
+    expect(rowNames('nightshiftTeamsTable')).toEqual(['Calm', 'Checkout']);
+    fireEvent.click(screen.getByTestId('nightshiftTeamsFilter-learnedInOption-kind:scan'));
+    expect(history.location.search).toBe('?learned_in_kind=scan');
+    expect(rowNames('nightshiftTeamsTable')).toEqual(['Checkout']);
   });
 
   it('the Source filter offers only connected sources, never a stored string', () => {
@@ -889,6 +922,30 @@ describe('TeamPage', () => {
 });
 
 describe('ServicesList', () => {
+  it('has a Learned in dropdown that narrows to what a scan found', () => {
+    const scan = {
+      kind: 'scan' as const,
+      id: 'scan-1',
+      label: 'GitHub scan · 9 Dec',
+      at: '2026-12-09T10:00:00.000Z',
+    };
+    (useOwnershipServices as jest.Mock).mockReturnValue({
+      data: {
+        services: services.map((service) =>
+          service.name === 'cart'
+            ? { ...service, learned_in: scan, learned_in_changes: [{ ...scan, change: 'created' }] }
+            : service
+        ),
+      },
+      isLoading: false,
+    });
+    const history = renderAt('/services', '/services', ServicesList);
+    fireEvent.click(screen.getByTestId('nightshiftServicesFilter-learnedIn'));
+    fireEvent.click(screen.getByTestId('nightshiftServicesFilter-learnedInOption-kind:scan'));
+    expect(history.location.search).toBe('?learned_in_kind=scan');
+    expect(rowNames('nightshiftServicesTable')).toEqual(['cart']);
+  });
+
   it('lists the known services with their owner and a Confirmed badge', () => {
     renderAt('/services', '/services', ServicesList);
     expect(rowNames('nightshiftServicesTable')).toEqual(['accounting', 'cart', 'payments-api']);

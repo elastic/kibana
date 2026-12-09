@@ -131,9 +131,7 @@ describe('EntryLayout', () => {
       screen.getByTestId('nightshiftKnowledgeRelatedRow-service:ingress-proxy')
     ).toHaveTextContent('name match');
     // Applies-to rows carry the kind's icon and a state mark; a team or service opens on a click.
-    expect(
-      screen.getByTestId('nightshiftKnowledgeRelatedState-service:ingress-proxy')
-    ).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftEntryState-service:ingress-proxy')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeRelated-service:ingress-proxy'));
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ id: serviceNodeId('ingress-proxy') })

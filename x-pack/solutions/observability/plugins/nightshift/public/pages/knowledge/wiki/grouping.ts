@@ -16,21 +16,15 @@ import {
 } from './facets';
 import type { KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
 
-/**
- * What the list and the overview can be grouped by. Investigations are not here: there are too
- * many to be groups, so they only filter.
- */
-export type GroupBy = 'none' | Exclude<Dimension, 'investigation'>;
-export const GROUP_OPTIONS: readonly GroupBy[] = [
-  'none',
-  ...(GROUP_DIMENSIONS as Array<Exclude<Dimension, 'investigation'>>),
-];
+/** What the list and the overview can be grouped by. */
+export type GroupBy = 'none' | Dimension;
+export const GROUP_OPTIONS: readonly GroupBy[] = ['none', ...GROUP_DIMENSIONS];
 
 /** Teams come first in how people look for knowledge, so the wiki opens grouped by them. */
 export const DEFAULT_GROUP: GroupBy = 'team';
 const GROUP_STORAGE_KEY = 'nightshift.wiki.groupBy';
 
-/** A grouping from the URL or storage; anything unknown, an investigation included, is no choice. */
+/** A grouping from the URL or storage; anything unknown is no choice. */
 export const parseGroup = (value: string | null | undefined): GroupBy | undefined =>
   (GROUP_OPTIONS as readonly string[]).includes(value ?? '') ? (value as GroupBy) : undefined;
 
@@ -75,9 +69,12 @@ export const hasOnlyTypeFilter = (filters: Partial<Record<string, string[]>>): b
  */
 export const resolveGroup = (
   param: string | null | undefined,
-  filters: Partial<Record<string, string[]>> = {}
+  filters: Partial<Record<string, string[]>> = {},
+  /** Looking at what one scan found: by type, so teams, services and entries read apart. */
+  whatWeFound = false
 ): GroupBy =>
   parseGroup(param) ??
+  (whatWeFound && !chosenThisSession ? 'type' : undefined) ??
   (hasOnlyTypeFilter(filters) && !chosenThisSession ? 'service' : undefined) ??
   readSavedGroup() ??
   DEFAULT_GROUP;

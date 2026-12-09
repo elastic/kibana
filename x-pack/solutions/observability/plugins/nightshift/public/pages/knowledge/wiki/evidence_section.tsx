@@ -16,6 +16,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { LearnedIn, LearnedInKind } from '@kbn/nightshift-investigations-plugin/common';
 import { EvidenceTab, type EvidenceItem } from '../../../components/ui/evidence_tab';
 import type { WikiEvidence } from './types';
 import { useSourceResolver } from './sources';
@@ -52,15 +53,94 @@ export const buildEvidenceRows = (
   return [...rows.filter((row) => row.url), ...rows.filter((row) => !row.url)];
 };
 
+/** One run an entry was learned in: an investigation, a scan or a chat. */
+export interface EvidenceRun {
+  kind: LearnedInKind;
+  id: string;
+  label?: string;
+  at?: string;
+}
+
+/**
+ * The runs the entry was learned in: what it recorded (`learnedIn`), then the investigations it
+ * was found in that the record does not name (pages written before Learned in existed).
+ */
+export const evidenceRuns = (
+  investigations: readonly string[] = [],
+  learnedIn: readonly LearnedIn[] = []
+): EvidenceRun[] => [
+  ...learnedIn,
+  ...investigations
+    .filter((id) => !learnedIn.some((run) => run.id === id))
+    .map((id): EvidenceRun => ({ kind: 'investigation', id })),
+];
+
 /**
  * How many items the Evidence tab lists: the status line, each source row and one row for each
- * investigation the entry was learned in.
+ * run (investigation, scan or chat) the entry was learned in.
  */
 export const entryEvidenceCount = (
   sources: readonly string[],
   evidence: readonly WikiEvidence[],
-  investigations: readonly string[] = []
-): number => 1 + buildEvidenceRows(sources, evidence).length + investigations.length;
+  investigations: readonly string[] = [],
+  learnedIn: readonly LearnedIn[] = []
+): number =>
+  1 + buildEvidenceRows(sources, evidence).length + evidenceRuns(investigations, learnedIn).length;
+
+/**
+ * The "Learned in" of an evidence row for a scan or a chat. A scan opens the wiki filtered to what
+ * it found; a chat opens its conversation. Without a way to open it, it is plain text.
+ */
+export const RunMethod = ({ run, filters }: { run: EvidenceRun; filters?: FilterActions }) => {
+  const conversationUrl = useInvestigationUrl();
+  const label =
+    run.label ??
+    (run.kind === 'scan'
+      ? i18n.translate('xpack.nightshift.knowledge.method.scan', { defaultMessage: 'Scan' })
+      : i18n.translate('xpack.nightshift.knowledge.method.chat', { defaultMessage: 'Chat' }));
+  const text = (
+    <EuiText size="s" css={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      {label}
+    </EuiText>
+  );
+  return (
+    <div data-test-subj={`nightshiftKnowledgeMethod-${run.id}`} css={{ minInlineSize: 0 }}>
+      {run.kind === 'scan' && filters ? (
+        <EuiText
+          size="s"
+          css={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
+          <EuiLink
+            title={label}
+            onClick={() => {
+              if (!filters.isActive('learned_in', run.id)) {
+                filters.toggle('learned_in', run.id);
+              }
+            }}
+            data-test-subj={`nightshiftKnowledgeMethodScan-${run.id}`}
+          >
+            {label}
+          </EuiLink>
+        </EuiText>
+      ) : run.kind === 'chat' ? (
+        <EuiText
+          size="s"
+          css={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        >
+          <EuiLink
+            href={conversationUrl(run.id)}
+            title={label}
+            data-test-subj={`nightshiftKnowledgeMethodChat-${run.id}`}
+          >
+            {label}
+          </EuiLink>
+        </EuiText>
+      ) : (
+        text
+      )}
+    </div>
+  );
+};
 
 /**
  * The Method of an evidence row learned in an investigation: its title (it opens the
@@ -70,7 +150,7 @@ export const InvestigationMethod = ({ id, filters }: { id: string; filters?: Fil
   const info = useInvestigationInfo(id);
   const investigationUrl = useInvestigationUrl();
   const title = investigationLabel(info, id);
-  const active = filters?.isActive('investigation', id) ?? false;
+  const active = filters?.isActive('learned_in', id) ?? false;
   return (
     <EuiFlexGroup
       gutterSize="xs"
@@ -114,7 +194,7 @@ export const InvestigationMethod = ({ id, filters }: { id: string; filters?: Fil
                 defaultMessage: 'Filter the wiki by the investigation {title}',
                 values: { title },
               })}
-              onClick={() => filters.toggle('investigation', id)}
+              onClick={() => filters.toggle('learned_in', id)}
               data-test-subj={`nightshiftKnowledgeMethodFilter-${id}`}
             />
           </EuiToolTip>
@@ -136,11 +216,14 @@ export const EntryEvidence = ({
   updatedAt,
   filters,
   investigations = [],
+  learnedIn = [],
 }: {
   sources?: string[];
   evidence?: WikiEvidence[];
   /** The investigations it was learned in: one row each, with the investigation as its Method. */
   investigations?: string[];
+  /** The runs the record says wrote it: investigations, scans and chats. */
+  learnedIn?: LearnedIn[];
   investigationTitle?: string;
   /** The latest person who confirmed it. */
   confirmation?: { user: string; at: string };
@@ -181,15 +264,29 @@ export const EntryEvidence = ({
           at: updatedAt,
           timeNote: updatedAt ? pageUpdated : undefined,
         },
-    ...investigations.map((id): EvidenceItem => ({
-      key: `investigation-${id}`,
+    ...evidenceRuns(investigations, learnedIn).map((run): EvidenceItem => ({
+      key: `${run.kind}-${run.id}`,
       source: { id: 'nightshift', label: 'Nightshift', icon: 'sparkles' },
-      method: <InvestigationMethod id={id} filters={filters} />,
-      title: i18n.translate('xpack.nightshift.knowledge.evidence.learnedInInvestigation', {
-        defaultMessage: 'Learned in an investigation',
-      }),
-      at: updatedAt,
-      timeNote: updatedAt ? pageUpdated : undefined,
+      method:
+        run.kind === 'investigation' ? (
+          <InvestigationMethod id={run.id} filters={filters} />
+        ) : (
+          <RunMethod run={run} filters={filters} />
+        ),
+      title:
+        run.kind === 'scan'
+          ? i18n.translate('xpack.nightshift.knowledge.evidence.learnedInScan', {
+              defaultMessage: 'Learned in a scan',
+            })
+          : run.kind === 'chat'
+            ? i18n.translate('xpack.nightshift.knowledge.evidence.learnedInChat', {
+                defaultMessage: 'Learned in a chat',
+              })
+            : i18n.translate('xpack.nightshift.knowledge.evidence.learnedInInvestigation', {
+                defaultMessage: 'Learned in an investigation',
+              }),
+      at: run.kind === 'investigation' ? updatedAt : (run.at ?? updatedAt),
+      timeNote: run.kind === 'investigation' && updatedAt ? pageUpdated : undefined,
       links: [],
     })),
     ...rows.map((row): EvidenceItem => {

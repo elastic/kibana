@@ -69,6 +69,51 @@ describe('buildEvidenceRows', () => {
   });
 });
 
+describe('EntryEvidence: Learned in a scan or a chat', () => {
+  const scan = {
+    kind: 'scan' as const,
+    id: 'scan-1',
+    label: 'GitHub scan · 9 Dec',
+    at: '2026-12-09T10:00:00.000Z',
+  };
+  const chat = {
+    kind: 'chat' as const,
+    id: 'chat-1',
+    label: 'Chat with Roshan',
+    at: '2026-12-02T10:00:00.000Z',
+  };
+
+  it('counts a row for each run, and one older investigation id once', () => {
+    expect(entryEvidenceCount([], [], [], [scan, chat])).toBe(3);
+    expect(
+      entryEvidenceCount(
+        [],
+        [],
+        ['conv-1'],
+        [{ kind: 'investigation', id: 'conv-1', label: 'x', at: scan.at }]
+      )
+    ).toBe(2);
+  });
+
+  it('shows a scan as a link that filters the wiki to what that scan found', () => {
+    const toggle = jest.fn();
+    wrap(<EntryEvidence learnedIn={[scan]} filters={{ isActive: () => false, toggle }} />);
+    expect(screen.getByTestId('nightshiftEvidenceRow-scan-scan-1')).toHaveTextContent(
+      'Learned in a scan'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeMethodScan-scan-1'));
+    expect(toggle).toHaveBeenCalledWith('learned_in', 'scan-1');
+  });
+
+  it('shows a chat as a link to its conversation', () => {
+    wrap(<EntryEvidence learnedIn={[chat]} />);
+    expect(screen.getByTestId('nightshiftKnowledgeMethodChat-chat-1')).toHaveAttribute(
+      'href',
+      expect.stringContaining('investigationId=chat-1')
+    );
+  });
+});
+
 describe('EntryEvidence (the Evidence tab)', () => {
   it('has a status line even with no sources, and counts it', () => {
     wrap(<EntryEvidence sources={[]} evidence={[]} />);
@@ -89,7 +134,7 @@ describe('EntryEvidence (the Evidence tab)', () => {
       />
     );
     const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
-    expect(headers).toEqual(['When', 'Source', 'Method', 'What', 'Details']);
+    expect(headers).toEqual(['When', 'Source', 'Learned in', 'What', 'Details']);
     expect(screen.getByTestId('nightshiftEvidenceRow-status')).toHaveTextContent(
       'Written by Nightshift'
     );

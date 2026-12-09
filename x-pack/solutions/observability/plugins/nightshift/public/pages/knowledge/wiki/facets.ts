@@ -6,7 +6,9 @@
  */
 
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
+import type { LearnedInKind } from '@kbn/nightshift-investigations-plugin/common';
 import { confidenceOf, type ConfidenceLevel } from './confidence';
+import { learnedInIdsOf, learnedInKindsOf } from './learned_in';
 import {
   matchesQuery,
   nameKey,
@@ -28,7 +30,8 @@ export const FILTER_KEYS = [
   'service',
   'owner',
   'source',
-  'investigation',
+  'learned_in',
+  'learned_in_kind',
   'confidence',
   'status',
   'tag',
@@ -36,6 +39,7 @@ export const FILTER_KEYS = [
   'text',
   'related',
   'record',
+  'state',
 ] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 export type FilterValues = Partial<Record<FilterKey, string[]>>;
@@ -45,12 +49,7 @@ export type MatchMode = 'any' | 'all';
 export type MatchModes = Partial<Record<FilterKey, MatchMode>>;
 
 /** The keys where an entry can have several values, so "all of them" means something. */
-export const MULTI_VALUED_KEYS: readonly FilterKey[] = [
-  'team',
-  'service',
-  'source',
-  'investigation',
-];
+export const MULTI_VALUED_KEYS: readonly FilterKey[] = ['team', 'service', 'source', 'learned_in'];
 
 /**
  * The value that stands for "has none": the "No team" group, and the filter it applies. Entries
@@ -66,7 +65,7 @@ export type Dimension =
   | 'confidence'
   | 'source'
   | 'tag'
-  | 'investigation';
+  | 'learned_in';
 export const DIMENSIONS: readonly Dimension[] = [
   'type',
   'team',
@@ -74,7 +73,7 @@ export const DIMENSIONS: readonly Dimension[] = [
   'confidence',
   'source',
   'tag',
-  'investigation',
+  'learned_in',
 ];
 
 export interface Breakdown {
@@ -177,8 +176,8 @@ export const valuesOf = (
       return node.sources ?? [];
     case 'tag':
       return node.tags ?? [];
-    case 'investigation':
-      return node.foundIn ?? [];
+    case 'learned_in':
+      return learnedInIdsOf(node, node.foundIn);
   }
 };
 
@@ -197,10 +196,12 @@ export const matchesValue = (
     case 'confidence':
     case 'source':
     case 'tag':
-    case 'investigation':
+    case 'learned_in':
       return value === NO_VALUE
         ? valuesOf(index, node, key).length === 0
         : valuesOf(index, node, key).includes(value);
+    case 'learned_in_kind':
+      return learnedInKindsOf(node, node.foundIn).includes(value as LearnedInKind);
     case 'related':
       return relatedScope(graph, value).has(node.id);
     case 'record':
@@ -209,6 +210,9 @@ export const matchesValue = (
         (node.kind === 'team' || node.kind === 'service') &&
         (value === 'none' ? node.record === 'none' : node.record === value)
       );
+    case 'state':
+      // Only teams and services have one; other types never match a state filter.
+      return node.state === value;
     case 'owner':
       return node.kind === 'service' && (index.ownersOf.get(node.id) ?? []).includes(value);
     case 'status':
@@ -293,10 +297,8 @@ export const sortOptions = <Value extends string>(
 /** Service names, normalised, for "owner" and "service" suggestions. */
 export const serviceKey = nameKey;
 
-/** What can be grouped by: investigations are too many to be groups, so they only filter. */
-export const GROUP_DIMENSIONS: readonly Dimension[] = DIMENSIONS.filter(
-  (dimension) => dimension !== 'investigation'
-);
+/** What can be grouped by. */
+export const GROUP_DIMENSIONS: readonly Dimension[] = DIMENSIONS;
 
 /**
  * The facets the wiki shows. While the relationships view is on, the set is the entry and its

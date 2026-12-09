@@ -89,6 +89,8 @@ import {
   type ServiceSortField,
 } from './sorting';
 import { useRunDecisions } from './use_run_decisions';
+import { LearnedInFilter } from './learned_in_filter';
+import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
 import { askOwnersFromGithub } from './ask_missing';
 import { NeedsOwnerNudge, countGithubServicesNeedingOwner } from './needs_owner_nudge';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
@@ -140,8 +142,11 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const [settingOwnerOf, setSettingOwnerOf] = useState<string>();
   const view = parseView(params.get('view'));
+  const learnedIn = learnedInFromParams(params);
   const filters: ServiceFilters = {
     needsReview: params.get('review') === '1',
+    learnedIn: learnedIn.runIds,
+    learnedInKinds: learnedIn.kinds,
     owner: parseOwnerFilter(params.get('owner'), params.get('unowned')),
     state: (['confirmed', 'known', 'suggested'] as const).find(
       (state) => state === params.get('state')
@@ -630,6 +635,15 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
                   selected={filters.confidence ?? []}
                   onChange={set}
                   testSubject="nightshiftServicesFilter-confidence"
+                />
+                <LearnedInFilter
+                  runIds={learnedIn.runIds}
+                  kinds={learnedIn.kinds}
+                  onChange={(runIds, kinds) =>
+                    set({ learned_in: runIds.join(','), learned_in_kind: kinds.join(',') })
+                  }
+                  kindCounts={countByKind(inThisView.map((row) => carrierOf(row.service)))}
+                  testSubject="nightshiftServicesFilter-learnedIn"
                 />
               </>
             }

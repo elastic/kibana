@@ -52,7 +52,7 @@ describe('columnsForGroup', () => {
     ['type', 'type'],
     ['confidence', 'confidence'],
     ['source', 'sources'],
-    ['investigation', 'foundIn'],
+    ['learned_in', 'foundIn'],
   ] as const)('leaves out the column a list grouped by %s repeats', (dimension, column) => {
     expect(columnsForGroup(1100, dimension)).toEqual(all.filter((key) => key !== column));
   });

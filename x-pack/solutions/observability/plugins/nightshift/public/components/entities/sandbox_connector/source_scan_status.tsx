@@ -17,6 +17,9 @@ import {
   wikiPath,
 } from '../../../data/source_scan/scan_summary';
 
+/** The Settings page, General tab, where every connector's scan is listed. */
+const SETTINGS_PATH = '/settings';
+
 /**
  * One line on a source's card about its first scan: "Scanning…" with what it has found so far,
  * then what it found with links to review the suggestions and to see what went to the wiki.
@@ -36,6 +39,7 @@ export function SourceScanStatusLine({
       <EuiFlexGroup
         gutterSize="s"
         alignItems="center"
+        wrap
         responsive={false}
         data-test-subj={`${testSubjectPrefix}-scanRunning`}
       >
@@ -46,6 +50,19 @@ export function SourceScanStatusLine({
           <EuiText size="xs" color="subdued" role="status">
             {describeRunning(status)}
           </EuiText>
+        </EuiFlexItem>
+        {/* The scan never blocks the page: where to watch it is one click away. */}
+        <EuiFlexItem grow={false}>
+          <EuiLink
+            onClick={() => go(SETTINGS_PATH)}
+            data-test-subj={`${testSubjectPrefix}-scanTrack`}
+          >
+            <EuiText size="xs" component="span">
+              {i18n.translate('xpack.nightshift.sourceScan.trackProgress', {
+                defaultMessage: 'Track progress in Settings › Connectors',
+              })}
+            </EuiText>
+          </EuiLink>
         </EuiFlexItem>
       </EuiFlexGroup>
     );

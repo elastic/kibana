@@ -16,7 +16,13 @@ import {
 } from './knowledge_graph';
 import { buildFacetIndex, createFacets, hasKnowledge, sortOptions } from './facets';
 import { buildSuggestions, buildVocabulary, parseKeyPrefix } from './suggestions';
-import { decodePill, encodePill, filtersFromPills, pillsFromFilters } from './search_bar';
+import {
+  decodePill,
+  encodePill,
+  filtersFromPills,
+  parseStateInput,
+  pillsFromFilters,
+} from './search_bar';
 import { filtersFromParams, modesFromParams } from './tab';
 import type { WikiPageSummary } from './types';
 
@@ -270,5 +276,73 @@ describe('pills and the URL', () => {
     expect(
       filtersFromParams(new URLSearchParams('type=runbook&teamFilter=sre&svc=shipping&q=disk'))
     ).toEqual({ type: ['runbook'], team: ['sre'], service: ['shipping'], text: ['disk'] });
+  });
+});
+
+describe('state', () => {
+  const stateGraph = buildKnowledgeGraph({
+    teams,
+    serviceCounts: [],
+    pages: [page('wiki_alert_x', 'Shipping alert', 'alert')],
+    services: [
+      {
+        id: 'shipping',
+        name: 'shipping',
+        status: 'suggested',
+        seen_in_data: { last_seen: '2026-12-09T00:00:00.000Z' },
+      },
+    ] as never,
+  });
+  const stateIndex = buildFacetIndex(stateGraph, teams);
+  const run = (state: string[]) =>
+    createFacets(stateGraph, stateIndex, { state }, { showEmpty: true }).matching.map(
+      (node) => node.id
+    );
+
+  it('works out each state as the Teams and Services lists do', () => {
+    const state = (id: string) => stateGraph.byId.get(id)?.state;
+    expect(state(teamNodeId('sre'))).toBe('confirmed');
+    expect(state(teamNodeId('resilience'))).toBe('suggested');
+    // Seen in data and not accepted: known. Accepted wins; with no record at all there is no state.
+    expect(state(serviceNodeId('shipping'))).toBe('known');
+    expect(state(serviceNodeId('payment'))).toBe('confirmed');
+    expect(state(serviceNodeId('allocator'))).toBe('suggested');
+    expect(state(pageNodeId('wiki_alert_x'))).toBeUndefined();
+  });
+
+  it('only teams and services match a state filter', () => {
+    expect(run(['suggested']).sort()).toEqual(
+      [teamNodeId('resilience'), serviceNodeId('allocator'), serviceNodeId('quiet-service')].sort()
+    );
+    expect(run(['known'])).toEqual([serviceNodeId('shipping')]);
+    expect(run(['known', 'suggested'])).toContain(serviceNodeId('shipping'));
+    expect(run(['confirmed'])).not.toContain(pageNodeId('wiki_alert_x'));
+  });
+
+  it('is read from and written to the state= URL param, and offered as a search key', () => {
+    expect(filtersFromParams(new URLSearchParams('state=known&state=suggested')).state).toEqual([
+      'known',
+      'suggested',
+    ]);
+    expect(parseKeyPrefix('state: sugg')).toEqual({ key: 'state', text: 'sugg' });
+    expect(parseStateInput('state:known,suggested')).toEqual(['known', 'suggested']);
+    expect(parseStateInput('state:Known')).toEqual(['known']);
+    expect(parseStateInput('state:nope')).toBeUndefined();
+    expect(parseStateInput('team:sre')).toBeUndefined();
+    const vocabulary = buildVocabulary(stateGraph, teams, (id) => id);
+    expect(vocabulary.get('state')?.map((entry) => entry.label)).toEqual([
+      'Confirmed',
+      'Known',
+      'Suggested',
+    ]);
+    const suggestions = buildSuggestions({
+      input: 'state:sug',
+      vocabulary,
+      active: {},
+      countWith: (key, value) =>
+        createFacets(stateGraph, stateIndex, {}, { showEmpty: true }).countWith(key, value),
+    });
+    expect(suggestions.map((s) => `${s.key}:${s.value}`)).toEqual(['state:suggested']);
+    expect(pillsFromFilters({ state: ['known'] })).toEqual([encodePill('state', 'known')]);
   });
 });

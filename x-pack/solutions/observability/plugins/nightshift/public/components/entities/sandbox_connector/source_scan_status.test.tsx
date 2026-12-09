@@ -56,7 +56,21 @@ describe('SourceScanStatusLine', () => {
     renderLine(
       status({ state: 'running', counts: { ...EMPTY_SCAN_COUNTS }, finished_at: undefined })
     );
-    expect(screen.getByTestId('card-scanRunning')).toHaveTextContent(/^Scanning…$/);
+    expect(screen.getByTestId('card-scanRunning')).toHaveTextContent(/^Scanning…/);
+  });
+
+  it('says where to track a running scan, and goes to Settings without waiting', () => {
+    renderLine(status({ state: 'running', finished_at: undefined }));
+    expect(screen.getByTestId('card-scanTrack')).toHaveTextContent(
+      'Track progress in Settings › Connectors'
+    );
+    fireEvent.click(screen.getByTestId('card-scanTrack'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/settings');
+  });
+
+  it('has no hand-off line once the scan is done', () => {
+    renderLine(status());
+    expect(screen.queryByTestId('card-scanTrack')).not.toBeInTheDocument();
   });
 
   it('shows what was found, and links to review it and to the wiki, narrowed to the source', () => {

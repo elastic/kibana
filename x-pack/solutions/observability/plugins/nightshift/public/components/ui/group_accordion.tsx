@@ -112,6 +112,8 @@ export interface GroupCardProps {
   openEntryLabel?: string;
   onOpenEntry?: () => void;
   items?: GroupBreakdownItem[];
+  /** Buttons after the name ("Confirm all 9"); a click on them does not toggle the card. */
+  actions?: React.ReactNode;
   /** Said of the group as a whole in its tooltip, e.g. "9 services, 35 postmortems". */
   summary?: string;
   bar?: React.ReactNode;
@@ -138,6 +140,7 @@ export const GroupCard = ({
   openEntryLabel,
   onOpenEntry,
   items = [],
+  actions,
   summary,
   bar,
   children,
@@ -211,6 +214,18 @@ export const GroupCard = ({
                     onClick={stopped(onOpenEntry)}
                     data-test-subj={`${testSubject}Open-${value}`}
                   />
+                </EuiFlexItem>
+              ) : null}
+              {actions ? (
+                <EuiFlexItem grow={false}>
+                  {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+                  <span
+                    onClick={stopped()}
+                    onKeyDown={(event) => event.stopPropagation()}
+                    data-test-subj={`${testSubject}Actions-${value}`}
+                  >
+                    {actions}
+                  </span>
                 </EuiFlexItem>
               ) : null}
               {shown.map((item) => (

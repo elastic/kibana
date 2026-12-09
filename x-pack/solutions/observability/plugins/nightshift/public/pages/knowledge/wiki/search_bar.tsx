@@ -19,10 +19,12 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
+import { isEntryState } from './entry_state';
 import { FILTER_KEYS, type FilterKey, type FilterValues } from './facets';
 import {
   buildSuggestions,
   getKeyLabel,
+  parseKeyPrefix,
   type Suggestion,
   type SuggestionValue,
 } from './suggestions';
@@ -32,6 +34,23 @@ const SEPARATOR = '\u0000';
 const PAUSED_TEXT = i18n.translate('xpack.nightshift.knowledge.search.paused', {
   defaultMessage: 'Paused while viewing relationships',
 });
+
+/** `state:known,suggested` typed in full: the states it names, or undefined if it is not that. */
+export const parseStateInput = (input: string): string[] | undefined => {
+  const { key, text } = parseKeyPrefix(input);
+  if (key !== 'state') {
+    return undefined;
+  }
+  const states = [
+    ...new Set(
+      text
+        .split(/[,\s|]+/)
+        .map((word) => word.trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  ];
+  return states.length > 0 && states.every(isEntryState) ? states : undefined;
+};
 
 export const encodePill = (key: FilterKey, value: string) => `${key}${SEPARATOR}${value}`;
 export const decodePill = (encoded: string): { key: FilterKey; value: string } => {
@@ -202,7 +221,14 @@ export const SearchPills = ({
         // Enter on free text searches the text, as the plain "Search text" suggestion would.
         onCreateOption={(text) => {
           const value = text.trim();
-          if (value.length > 0) {
+          const states = parseStateInput(value);
+          if (states) {
+            const current = filters.state ?? [];
+            onChange({
+              ...filters,
+              state: [...current, ...states.filter((s) => !current.includes(s))],
+            });
+          } else if (value.length > 0) {
             onChange({ ...filters, text: [...(filters.text ?? []), value] });
           }
           setInput('');
