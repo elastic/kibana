@@ -740,6 +740,7 @@ describe('sessions routes', () => {
           withJsErrors: true,
           withFailedRequests: false,
           withFrustration: true,
+          withoutUser: true,
           frustrationTarget: '#buy',
           frustrationPage: '/cart',
           minDurationMs: 10_000,
@@ -766,6 +767,7 @@ describe('sessions routes', () => {
         withJsErrors: true,
         withFailedRequests: false,
         withFrustration: true,
+        withoutUser: true,
         frustrationTarget: '#buy',
         frustrationPage: '/cart',
         minDurationMs: 10_000,
@@ -842,6 +844,13 @@ describe('sessions routes', () => {
         querySchemaOf().safeParse({ ...range, minDurationMs: '60000', maxDurationMs: '60000' })
           .success
       ).toBe(false);
+    });
+
+    it('parses the no-user filter as a boolean', () => {
+      expect(querySchemaOf().parse({ ...range, withoutUser: 'true' })).toMatchObject({
+        withoutUser: true,
+      });
+      expect(querySchemaOf().safeParse({ ...range, withoutUser: 'maybe' }).success).toBe(false);
     });
 
     it('parses the frustration filters and bounds the target and page', () => {

@@ -227,11 +227,12 @@ export const emptyHuntForThreatResult = (
   resolved_techniques: string[],
   time_range: { from: string; to: string },
   message: string
-): HuntForThreatResult => ({
+): HuntForThreatServiceResult => ({
   status,
   has_confirmed_hit: false,
   searched_iocs: resolved_iocs.length,
   searched_techniques: resolved_techniques.length,
+  searched_ioc_count: 0,
   resolved_iocs,
   resolved_techniques,
   time_range,
