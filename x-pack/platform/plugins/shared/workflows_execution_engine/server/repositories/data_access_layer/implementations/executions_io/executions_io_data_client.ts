@@ -66,9 +66,19 @@ type StepIoHit = GetExecutionsByIdsResponse<EsWorkflowStepExecution>['items'][nu
 type StepSourceIncludes = ExecutionSourceProjectionField<EsWorkflowStepExecution>[];
 
 /**
+ * False while a rolling upgrade still reads input and output from the step document.
+ * `bulkCreate` follows this flag: the step document, or the executions IO data stream.
+ */
+export let WRITE_IO_TO_STREAM = false;
+
+/** Flips {@link WRITE_IO_TO_STREAM} from tests. The binding is local to this module. */
+export const setWriteIoToStream = (enabled: boolean): void => {
+  WRITE_IO_TO_STREAM = enabled;
+};
+
+/**
  * Reads step input and output from the executions IO data stream, then from step
- * documents through the step client. `bulkCreate` upserts input and output on the
- * step execution until the next serverless release.
+ * documents through the step client. `bulkCreate` writes where {@link WRITE_IO_TO_STREAM} says.
  */
 export class ExecutionsIoDataClient implements ExecutionsIoClient {
   constructor(private readonly deps: ExecutionsIoDataClientDeps) {}
@@ -101,7 +111,7 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
   }
 
   /**
-   * Upserts input and output on the step execution.
+   * Writes input and output where {@link WRITE_IO_TO_STREAM} says.
    * Per-item errors stay on the response.
    */
   public async bulkCreate(request: ExecutionsIoBulkCreateRequest): Promise<BulkResponse> {
@@ -116,11 +126,54 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
       '@timestamp': document['@timestamp'] || timestamp,
     }));
     const writtenById = new Map<string, BulkItemResponse>();
-    const groups = coalesceStepPayloads(documents);
 
-    // Temporary. After this branch is in serverless, remove this step write.
-    // One write per step so a conflict retry cannot drop the other side, and a
-    // script replaces the payload instead of merging a partial object.
+    if (WRITE_IO_TO_STREAM) {
+      const response = await this.deps.esClient.bulk<EsExecutionIo>({
+        refresh: request.refresh,
+        operations: documents.flatMap((document) => [
+          {
+            create: {
+              _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
+              _id: document.id,
+            },
+          },
+          document,
+        ]),
+      });
+
+      documents.forEach((document, index) => {
+        writtenById.set(document.id, toBulkItemResponse(document.id, response.items[index]));
+      });
+
+      // Step inputs are still rewritten after the first write. Overwrite the
+      // existing IO document until those writes move to step state.
+      // https://github.com/elastic/security-team/issues/20687
+      await this.updateConflictingDocs(documents, writtenById, request.refresh);
+    } else {
+      await this.writePayloadsOnStepExecutions(documents, writtenById, request.refresh);
+    }
+
+    const items = documents.map(
+      (document): BulkItemResponse =>
+        writtenById.get(document.id) ?? {
+          id: document.id,
+          index: '',
+          error: { type: 'unknown_error', reason: 'Missing bulk response item' },
+        }
+    );
+    return { items, errors: items.some((item) => item.error !== undefined) };
+  }
+
+  /**
+   * One write per step so a conflict retry cannot drop the other side, and a
+   * script replaces the payload instead of merging a partial object.
+   */
+  private async writePayloadsOnStepExecutions(
+    documents: IdentifiedExecutionIoDocument[],
+    writtenById: Map<string, BulkItemResponse>,
+    refresh: ExecutionsIoBulkCreateRequest['refresh']
+  ): Promise<void> {
+    const groups = coalesceStepPayloads(documents);
     const located = await this.deps.stepExecutionsDataClient.getByIds([...groups.keys()], {
       sourceIncludes: ['id'],
     });
@@ -136,7 +189,7 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
 
     if (present.length > 0) {
       const response = await this.deps.esClient.bulk({
-        refresh: request.refresh,
+        refresh,
         operations: present.flatMap((group) => {
           const index = indexByExecutionId.get(group.executionId);
           if (index === undefined) {
@@ -173,7 +226,7 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
 
     if (missing.length > 0) {
       const stepResponse = await this.deps.stepExecutionsDataClient.bulk({
-        refresh: request.refresh,
+        refresh,
         items: missing.map((group) => ({
           operation: 'upsert' as const,
           document: {
@@ -193,48 +246,6 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
         }
       });
     }
-
-    // Next serverless release: delete the step upsert above and uncomment this create.
-    // A rolling upgrade still runs nodes from the previous version, and those nodes read
-    // input and output from the step document. Writing only to this data stream leaves
-    // the templates blank, with no error.
-    /*
-    const response = await this.deps.esClient.bulk<EsExecutionIo>({
-      refresh: request.refresh,
-      operations: documents.flatMap((document) => [
-        {
-          create: {
-            _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
-            _id: document.id,
-          },
-        },
-        document,
-      ]),
-    });
-
-    documents.forEach((document, index) => {
-      writtenById.set(document.id, toBulkItemResponse(document.id, response.items[index]));
-    });
-
-    // Step inputs are still rewritten after the first write. Overwrite the
-    // existing IO document until those writes move to step state.
-    // https://github.com/elastic/security-team/issues/20687
-    await this.updateConflictingDocs(documents, writtenById, request.refresh);
-    */
-
-    // The commented stream create above is the only caller. This reference keeps the
-    // helper typechecked until that create is restored.
-    void this.updateConflictingDocs;
-
-    const items = documents.map(
-      (document): BulkItemResponse =>
-        writtenById.get(document.id) ?? {
-          id: document.id,
-          index: '',
-          error: { type: 'unknown_error', reason: 'Missing bulk response item' },
-        }
-    );
-    return { items, errors: items.some((item) => item.error !== undefined) };
   }
 
   private async updateConflictingDocs(

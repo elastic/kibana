@@ -9,14 +9,20 @@ import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 
 import { WORKFLOWS_EXECUTIONS_IO_DATA_STREAM } from './constants';
-import { ExecutionsIoDataClient } from './executions_io_data_client';
-import type { StepExecutionIoStore } from './executions_io_data_client';
+import {
+  ExecutionsIoDataClient,
+  setWriteIoToStream,
+  type StepExecutionIoStore,
+} from './executions_io_data_client';
 import type { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
 const NEWER_INDEX = '.ds-workflows-executions-io-000002';
 const OLDER_INDEX = '.ds-workflows-executions-io-000001';
 
 describe('ExecutionsIoDataClient', () => {
+  afterEach(() => {
+    setWriteIoToStream(false);
+  });
   const logger = loggerMock.create();
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let stepExecutionsDataClient: { bulk: jest.Mock; getByIds: jest.Mock };
@@ -425,5 +431,113 @@ describe('ExecutionsIoDataClient', () => {
     });
     expect(result.errors).toBe(false);
     expect(result.items.map((item) => item.id)).toEqual(['input:step-1']);
+  });
+
+  describe('when WRITE_IO_TO_STREAM is set', () => {
+    beforeEach(() => {
+      setWriteIoToStream(true);
+    });
+
+    it('creates documents on the IO data stream and skips the step client', async () => {
+      esClient.bulk.mockResolvedValue({
+        errors: false,
+        items: [
+          {
+            create: {
+              _id: 'input:step-1',
+              _index: NEWER_INDEX,
+              result: 'created',
+            },
+          },
+        ],
+      } as never);
+
+      const result = await client.bulkCreate({
+        refresh: 'wait_for',
+        documents: [{ executionId: 'step-1', type: 'input', value: { a: 1 }, size: 8 }],
+      });
+
+      expect(stepExecutionsDataClient.bulk).not.toHaveBeenCalled();
+      expect(stepExecutionsDataClient.getByIds).not.toHaveBeenCalled();
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
+      expect(esClient.bulk).toHaveBeenCalledWith(
+        expect.objectContaining({
+          refresh: 'wait_for',
+          operations: [
+            {
+              create: {
+                _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
+                _id: 'input:step-1',
+              },
+            },
+            expect.objectContaining({
+              id: 'input:step-1',
+              executionId: 'step-1',
+              type: 'input',
+              value: { a: 1 },
+              size: 8,
+            }),
+          ],
+        })
+      );
+      expect(result.errors).toBe(false);
+      expect(result.items.map((item) => item.id)).toEqual(['input:step-1']);
+    });
+
+    it('replaces the stored value when the create conflicts', async () => {
+      esClient.bulk
+        .mockResolvedValueOnce({
+          errors: true,
+          items: [
+            {
+              create: {
+                _id: 'input:step-1',
+                _index: NEWER_INDEX,
+                error: { type: 'version_conflict_engine_exception', reason: 'exists' },
+              },
+            },
+          ],
+        } as never)
+        .mockResolvedValueOnce({
+          errors: false,
+          items: [
+            {
+              update: {
+                _id: 'input:step-1',
+                _index: NEWER_INDEX,
+                result: 'updated',
+              },
+            },
+          ],
+        } as never);
+
+      const result = await client.bulkCreate({
+        documents: [{ executionId: 'step-1', type: 'input', value: { a: 3 }, size: 8 }],
+      });
+
+      expect(esClient.bulk).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          operations: [
+            {
+              update: {
+                _index: NEWER_INDEX,
+                _id: 'input:step-1',
+                retry_on_conflict: 3,
+              },
+            },
+            {
+              script: {
+                source: 'ctx._source.value = params.value; ctx._source.size = params.size;',
+                params: { value: { a: 3 }, size: 8 },
+              },
+            },
+          ],
+        })
+      );
+      expect(stepExecutionsDataClient.bulk).not.toHaveBeenCalled();
+      expect(result.errors).toBe(false);
+      expect(result.items[0]?.result).toBe('updated');
+    });
   });
 });
