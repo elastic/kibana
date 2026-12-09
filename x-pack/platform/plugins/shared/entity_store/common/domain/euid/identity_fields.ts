@@ -27,6 +27,10 @@ export interface IdentitySourceFields {
    * This can be used to extract the ID fields from the document.
    */
   identitySourceFields: string[];
+  /** Other document fields the EUID evaluation reads: conditions, gates, namespace sources and
+   * overrides. Disjoint from `identitySourceFields`; request both to evaluate an EUID in memory.
+   */
+  evaluationSourceFields: string[];
 }
 
 export interface NamespaceSourceFields {
@@ -50,7 +54,8 @@ export interface NamespaceSourceFields {
  * Field evaluation destinations (e.g. entity.namespace) are excluded, since they are computed and not stored.
  *
  * @param definition - The entity definition
- * @returns requiresOneOf (same as identitySourceFields) and identitySourceFields from euidRanking
+ * @returns requiresOneOf (same as identitySourceFields), identitySourceFields from euidRanking, and
+ * the evaluationSourceFields the evaluation reads besides them
  */
 export function getEuidSourceFields(definition: EntityDefinitionWithoutId): IdentitySourceFields {
   const { identityField } = definition;
@@ -60,6 +65,7 @@ export function getEuidSourceFields(definition: EntityDefinitionWithoutId): Iden
     return {
       requiresOneOf: [field],
       identitySourceFields: [field],
+      evaluationSourceFields: [],
     };
   }
 
@@ -75,9 +81,13 @@ export function getEuidSourceFields(definition: EntityDefinitionWithoutId): Iden
     )
   );
   const identitySourceFields = allFields.filter((field) => !evaluationDestinations.has(field));
+  const evaluationSourceFields = collectReferencedFields(definition).filter(
+    (field) => !identitySourceFields.includes(field) && !evaluationDestinations.has(field)
+  );
   return {
     requiresOneOf: identitySourceFields,
     identitySourceFields,
+    evaluationSourceFields,
   };
 }
 
@@ -186,8 +196,7 @@ const collectOverrideFields = (
     Object.values(overrideFields).forEach((value) => collectFieldValueFields(value, fields));
   });
 
-/** Returns every document field the in-memory EUID evaluation of a definition can read. */
-export function getEuidSourceEvaluationFields(definition: EntityDefinitionWithoutId): string[] {
+const collectReferencedFields = (definition: EntityDefinitionWithoutId): string[] => {
   const { identityField } = definition;
   if (isSingleFieldIdentity(identityField)) {
     return [identityField.singleField];
@@ -223,4 +232,4 @@ export function getEuidSourceEvaluationFields(definition: EntityDefinitionWithou
   collectOverrideFields(getPostStatsFieldOverrides(definition), fields);
 
   return [...fields];
-}
+};

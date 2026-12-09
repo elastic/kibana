@@ -9,7 +9,6 @@ import { EntityType } from '../definitions/entity_schema';
 import { getBuiltInEntityDefinition } from '../definitions/registry';
 import { getEuidFromObject, getEuidFromObjectForSearch } from './memory';
 import {
-  getEuidSourceEvaluationFields,
   getEuidSourceFields,
   getEuidNamespaceSourceFields,
   getEuidNamespaceSourcePrefix,
@@ -151,33 +150,33 @@ describe('getEuidNamespaceSourcePrefix', () => {
   });
 });
 
-describe('getEuidSourceEvaluationFields', () => {
-  it('returns the single field of a single-field identity', () => {
+describe('getEuidSourceFields evaluationSourceFields', () => {
+  it('is empty for a single-field identity', () => {
     expect(
-      getEuidSourceEvaluationFields(getBuiltInEntityDefinition(EntityType.enum.service))
-    ).toEqual(['service.name']);
+      getEuidSourceFields(getBuiltInEntityDefinition(EntityType.enum.service))
+        .evaluationSourceFields
+    ).toEqual([]);
   });
 
-  it('includes the fields of conditions, evaluations and gates, not only the ranking fields', () => {
-    const result = getEuidSourceEvaluationFields(getBuiltInEntityDefinition(EntityType.enum.user));
+  it('holds the fields of conditions, evaluations and gates, apart from the identity fields', () => {
+    const { identitySourceFields, evaluationSourceFields } = getEuidSourceFields(
+      getBuiltInEntityDefinition(EntityType.enum.user)
+    );
 
-    expect(result).toEqual(
+    expect(evaluationSourceFields).toEqual(
       expect.arrayContaining([
-        'user.name',
-        'host.id',
-        'user.entity.id',
         'event.module',
         'data_stream.dataset',
         'event.kind',
+        'event.outcome',
         'cloud.provider',
       ])
     );
-    expect(result).toEqual(
-      expect.arrayContaining(
-        getEuidSourceFields(getBuiltInEntityDefinition(EntityType.enum.user)).identitySourceFields
-      )
+    expect(evaluationSourceFields).not.toContain('entity.namespace');
+    expect(evaluationSourceFields.filter((field) => identitySourceFields.includes(field))).toEqual(
+      []
     );
-    expect(result).toHaveLength(new Set(result).size);
+    expect(evaluationSourceFields).toHaveLength(new Set(evaluationSourceFields).size);
   });
 
   const docs: Record<string, Array<Record<string, unknown>>> = {
@@ -212,7 +211,8 @@ describe('getEuidSourceEvaluationFields', () => {
 
   describe.each(Object.keys(docs))('for %s', (type) => {
     const definition = getBuiltInEntityDefinition(type as typeof EntityType.enum.host);
-    const fields = getEuidSourceEvaluationFields(definition);
+    const { identitySourceFields, evaluationSourceFields } = getEuidSourceFields(definition);
+    const fields = [...identitySourceFields, ...evaluationSourceFields];
     const trim = (doc: Record<string, unknown>) =>
       Object.fromEntries(Object.entries(doc).filter(([field]) => fields.includes(field)));
 

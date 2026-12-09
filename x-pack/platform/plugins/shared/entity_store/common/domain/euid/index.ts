@@ -33,7 +33,6 @@ export {
 export { applyFieldEvaluations, getIdentityFieldEvaluations } from './field_evaluations';
 export {
   getEuidSourceFields,
-  getEuidSourceEvaluationFields,
   getEuidNamespaceSourceFields,
   getEuidNamespaceSourcePrefix,
   type IdentitySourceFields,
