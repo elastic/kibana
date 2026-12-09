@@ -51,13 +51,16 @@ import {
 } from '../../services/sessions/sessions_platforms';
 import { getSessionsStatusResponse } from '../../services/sessions/sessions_status';
 import { MAX_ENVIRONMENT_LENGTH } from '../../lib/constants';
+import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { describeError } from '../../lib/helpers/errors';
+import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
 import { InvalidReplayCursorError, getSessionReplayEvents } from './session_replay';
+import { withBackendSpans } from './with_backend_spans';
 
 export const SESSIONS_STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 export const SESSIONS_ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
@@ -507,7 +510,7 @@ const visitsRoute = createDigitalExperienceServerRoute({
       }),
     })
   ),
-  handler: async ({ context, params, logger }): Promise<SessionVisitsResponse> => {
+  handler: async ({ context, params, logger, plugins }): Promise<SessionVisitsResponse> => {
     const { elasticsearch } = await context.core;
     let visits: SessionVisitsResponse | null;
     try {
@@ -522,7 +525,17 @@ const visitsRoute = createDigitalExperienceServerRoute({
     if (!visits) {
       throw notFound(sessionNotFoundMessage(params.path.sessionId));
     }
-    return visits;
+    return withBackendSpans(visits, {
+      esClient: createDigitalExperienceTracedEsClient({
+        client: elasticsearch.client.asCurrentUser,
+        logger,
+      }),
+      getBackendIndices: async () => {
+        const { savedObjects } = await context.core;
+        return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
+      },
+      logger,
+    });
   },
 });
 

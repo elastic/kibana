@@ -563,6 +563,23 @@ export interface SessionRequest {
   protocol: string | null;
   traceId: string | null;
   spanId: string | null;
+  /**
+   * The spans of other services in the request's trace, counted for the requests of the visits
+   * loaded: `0` when no backend service reported one, for example because it is not instrumented,
+   * did not get the trace context, or its spans were sampled out or have expired. Unset when they
+   * were not counted: the request has no trace, or the count could not be made.
+   */
+  backendSpanCount?: number;
+  /**
+   * Whether APM can open the trace: a backend service reported a transaction for it. `false` for the
+   * spans of an OpenTelemetry SDK alone, which APM has no trace for. Unset with the count.
+   */
+  openableInApm?: boolean;
+  /**
+   * The indices the spans of the trace were counted in, which APM's settings name, to read them in
+   * Discover when APM can't open the trace. `null` when it can, or when no service wrote a span.
+   */
+  traceIndices?: string | null;
   /** The index of the page visit the request belongs to, in `pageVisits`. */
   visitIndex: number;
 }
