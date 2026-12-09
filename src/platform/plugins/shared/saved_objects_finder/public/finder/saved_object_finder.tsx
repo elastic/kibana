@@ -67,7 +67,7 @@ interface SavedObjectFinderState {
   isFetchingItems: boolean;
 }
 
-export interface SavedObjectFinderSearchParams {
+export type SavedObjectFinderFindItems = (params: {
   /** Saved object types to search. */
   types: string[];
   /** Search text. Already formatted as a prefix query, e.g. `foo*`. */
@@ -76,15 +76,7 @@ export interface SavedObjectFinderSearchParams {
   tags?: { included?: string[] };
   /** Maximum number of items to return. */
   limit?: number;
-}
-
-export interface SavedObjectFinderSearchResult {
-  hits: Array<SavedObjectCommon<FinderAttributes>>;
-}
-
-export type SavedObjectFinderFindItems = (
-  params: SavedObjectFinderSearchParams
-) => Promise<SavedObjectFinderSearchResult>;
+}) => Promise<{ hits: Array<SavedObjectCommon<FinderAttributes>> }>;
 
 interface SavedObjectFinderServices {
   savedObjectsTagging?: SavedObjectsTaggingApi;

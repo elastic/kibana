@@ -29,7 +29,5 @@ export type {
   SavedObjectMetaData,
   SavedObjectFinderProps,
   SavedObjectFinderFindItems,
-  SavedObjectFinderSearchParams,
-  SavedObjectFinderSearchResult,
 } from './saved_object_finder';
 export { SavedObjectFinder };
