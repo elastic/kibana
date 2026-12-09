@@ -25,10 +25,7 @@ import { createAppServicesMock, MockEntityInventoryProvider } from '../../../moc
 import { SPARKLINES_LOAD_ERROR_TOAST_TITLE } from '../../translations';
 import type { EntityDataGridProps } from './entity_data_grid';
 import { EntityDataGrid } from './entity_data_grid';
-import {
-  NO_VALUE_LABEL,
-  RESET_TO_DEFAULT_LABEL,
-} from './translations';
+import { NO_VALUE_LABEL, RESET_TO_DEFAULT_LABEL } from './translations';
 import type { EntityTablePreferences } from './use_entity_table_state';
 import { DEFAULT_PAGE_SIZE, NO_PREFERENCES } from './use_entity_table_state';
 
@@ -555,6 +552,22 @@ describe('EntityDataGrid', () => {
 
       expect(getEntityDetails).not.toHaveBeenCalled();
       expect(notifications.toasts.addError).not.toHaveBeenCalled();
+    });
+
+    it('requests the series once', async () => {
+      const getEntityDetails = createGetEntityDetails();
+      // After the first call a request never answers, so a request loop stops growing here and the
+      // assertion below fails with the call count, instead of the test never finishing.
+      getEntityDetails
+        .mockImplementationOnce(() => respondWith(seriesFor(['host:1', 'host:0'])))
+        .mockImplementation(() => new Promise<DetailsResponse>(() => {}));
+      renderMetricTable(metricList(2), getEntityDetails);
+
+      // The response renders the grid again; each flush gives a request loop another turn to start.
+      await flushRequests();
+
+      expect(getSparkline(0).getByRole('graphics-document', { hidden: true })).toBeInTheDocument();
+      expect(getEntityDetails).toHaveBeenCalledTimes(1);
     });
 
     it("requests the series of the new page's entities when a page is picked", async () => {
