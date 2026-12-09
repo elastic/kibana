@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React from 'react';
 import {
   EuiFormRow,
   EuiHealth,
@@ -16,25 +16,8 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import type { GetRuleAiSearchStatusResponse } from '../../../../../common/api/detection_engine/rule_management';
-import { useRuleAiSearchStatusQuery } from '../../../rule_management/api/hooks/use_rule_ai_search_status_query';
-import { useToggleRuleAiSearchMutation } from '../../../rule_management/api/hooks/use_toggle_rule_ai_search_mutation';
 import { GATE_REASONS } from '../rules_table/ai_search/translations';
 import * as i18n from './translations';
-
-export const useRuleAiSearchSetting = () => {
-  const { data: status } = useRuleAiSearchStatusQuery();
-  const { mutateAsync, isLoading: isSaving } = useToggleRuleAiSearchMutation();
-  const [draft, setDraft] = useState<boolean>();
-  const savedOn = status?.enabled === true;
-
-  const save = useCallback(async () => {
-    if (draft !== undefined && draft !== savedOn) {
-      await mutateAsync(draft);
-    }
-  }, [draft, savedOn, mutateAsync]);
-
-  return { status, checked: draft ?? savedOn, setChecked: setDraft, isSaving, save };
-};
 
 const RuleAiSearchStatus = ({ status }: { status: GetRuleAiSearchStatusResponse }) =>
   status.first_sync_complete ? (
@@ -52,6 +35,7 @@ const RuleAiSearchStatus = ({ status }: { status: GetRuleAiSearchStatusResponse 
   );
 
 interface RuleAiSearchSettingsProps {
+  isShown: boolean;
   status: GetRuleAiSearchStatusResponse | undefined;
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -59,11 +43,15 @@ interface RuleAiSearchSettingsProps {
 }
 
 export const RuleAiSearchSettings = ({
+  isShown,
   status,
   checked,
   onChange,
   isDisabled,
 }: RuleAiSearchSettingsProps) => {
+  if (!isShown) {
+    return null;
+  }
   const gateReason = status?.gate.reason;
   return (
     <div data-test-subj="ruleAiSearchSettings">
