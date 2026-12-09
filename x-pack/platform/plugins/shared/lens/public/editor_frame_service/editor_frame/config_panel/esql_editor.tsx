@@ -587,13 +587,11 @@ function InnerESQLEditor({
       <div
         css={css`
           ${showTopBorder ? `border-top: ${euiTheme.border.thin};` : ''}
+          > * {
+            padding-inline: ${euiTheme.size.base};
+          }
         `}
       >
-        <div
-          css={css`
-            padding-inline: ${euiTheme.size.base};
-          `}
-        >
         <ESQLLangEditor
           query={query}
           onTextLangQueryChange={(nextQuery) => {
@@ -642,7 +640,6 @@ function InnerESQLEditor({
             }
           }}
         />
-        </div>
       </div>
     </EuiFlexItem>
   );
