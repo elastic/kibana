@@ -1905,11 +1905,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "1251566fcf7566305186b2ab3fe16abe819c7962e1092e981eba720dfacac1d2"
+      "sha256": "315442d267b74ef86305fbebe1d6d6bb4286799553abe6ea53a505c1b1695a02"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "ab9dca4c01594caa6d1b38f64a6ed1526abbfaa9e170983c1131fe8f4c7b5087"
+      "sha256": "88c0653413d16dabb5631b01b739400858c3db3a2fad5828cb3731fa032cb922"
     }
   }
 }
