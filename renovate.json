@@ -130,8 +130,7 @@
         "table",
         "cache-manager",
         "cache-manager-fs-hash",
-        "keyv",
-        "@types/cache-manager-fs-hash"
+        "keyv"
       ],
       "reviewers": ["team:search-ml-ux"],
       "matchBaseBranches": ["main"],
@@ -2562,6 +2561,15 @@
     {
       "groupName": "ioredis",
       "matchDepNames": ["ioredis"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
+      "groupName": "ldapts",
+      "matchDepNames": ["ldapts"],
       "reviewers": ["team:response-ops"],
       "matchBaseBranches": ["main"],
       "addLabels": ["Team:ResponseOps"],
