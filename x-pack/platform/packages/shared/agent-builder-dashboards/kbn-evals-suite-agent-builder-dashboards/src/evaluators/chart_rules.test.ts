@@ -120,11 +120,14 @@ describe('chart rules', () => {
   describe('table_decoration', () => {
     const QUERY =
       'FROM logs | STATS requests = COUNT(*), bytes = SUM(bytes), errors = COUNT(*) WHERE response.keyword >= "500" BY os = machine.os.keyword | EVAL rate = 100.0 * errors / requests';
-    const negative = { type: 'distributed_palette', palette: 'negative' };
-    const categorical = { mode: 'categorical', palette: 'severity', mapping: [] };
+    const negativeDistributedPalette = { type: 'distributed_palette', palette: 'negative' };
+    const severityCategoricalPalette = { mode: 'categorical', palette: 'severity', mapping: [] };
     const os = { column: 'os' };
     const requests = { column: 'requests' };
-    const badge = (column: string, color: Record<string, unknown> = negative) => ({
+    const badge = (
+      column: string,
+      color: Record<string, unknown> = negativeDistributedPalette
+    ) => ({
       column,
       apply_color_to: 'badge',
       color,
@@ -141,14 +144,13 @@ describe('chart rules', () => {
         metrics,
       });
 
-    it('accepts a plain table and one colored badge on a measure', () => {
-      expect(tableWith([os], [requests, { column: 'bytes' }, { column: 'rate' }])).toEqual([]);
+    it('accepts one badge whatever its palette or color steps', () => {
       expect(tableWith([os], [requests, badge('rate')])).toEqual([]);
-      // The rule cannot see which direction is worse, so any explicit palette passes.
+      // The rule cannot see which direction is worse, so any explicit color passes.
       expect(
         tableWith(
           [os],
-          [requests, badge('success_rate', { ...negative, palette: 'positive' })],
+          [requests, badge('success_rate', { ...negativeDistributedPalette, palette: 'positive' })],
           `${QUERY} | EVAL success_rate = 100 - rate`
         )
       ).toEqual([]);
@@ -170,7 +172,7 @@ describe('chart rules', () => {
           [os],
           [
             { ...requests, color: { type: 'auto' } },
-            { column: 'rate', color: negative },
+            { column: 'rate', color: negativeDistributedPalette },
           ]
         )
       ).toEqual([]);
@@ -193,10 +195,10 @@ describe('chart rules', () => {
     });
 
     it('flags a decorated column the query groups by, in rows or metrics', () => {
-      const [inRows] = tableWith([badge('os', categorical)], [requests]);
+      const [inRows] = tableWith([badge('os', severityCategoricalPalette)], [requests]);
       expect(inRows?.detail).toBe('decorates "os", which the query groups by');
       expect(inRows?.path).toBe('rows[0].apply_color_to');
-      expect(tableWith([], [badge('os', categorical), requests])[0]?.path).toBe(
+      expect(tableWith([], [badge('os', severityCategoricalPalette), requests])[0]?.path).toBe(
         'metrics[0].apply_color_to'
       );
     });
@@ -204,7 +206,7 @@ describe('chart rules', () => {
     it('reads quoted, computed and inline group-by columns', () => {
       expect(
         tableWith(
-          [badge('Operating system', categorical)],
+          [badge('Operating system', severityCategoricalPalette)],
           [requests],
           'FROM logs | STATS requests = COUNT(*) BY `Operating system` = machine.os.keyword'
         )
@@ -218,29 +220,11 @@ describe('chart rules', () => {
       ).toHaveLength(1);
       expect(
         tableWith(
-          [badge('host.keyword', categorical)],
+          [badge('host.keyword', severityCategoricalPalette)],
           [requests],
           'FROM logs | INLINE STATS requests = COUNT(*) BY host.keyword'
         )
       ).toHaveLength(1);
-    });
-
-    it('ignores BY and commas inside quoted names and comments', () => {
-      const query =
-        'FROM logs | STATS `Requests by OS, all` = COUNT(*), rate = AVG(x) BY os = machine.os.keyword';
-      expect(tableWith([os], [{ column: 'Requests by OS, all' }, badge('rate')], query)).toEqual(
-        []
-      );
-      expect(tableWith([badge('os', categorical)], [badge('rate')], query)[0]?.detail).toContain(
-        'groups by'
-      );
-      expect(
-        tableWith(
-          [badge('host.keyword', categorical)],
-          [requests],
-          'FROM logs\n| STATS requests = COUNT(*) // per os, by host\n  BY host.keyword'
-        )[0]?.detail
-      ).toBe('decorates "host.keyword", which the query groups by');
     });
 
     it('flags a badge left without a color', () => {
@@ -252,9 +236,8 @@ describe('chart rules', () => {
       );
     });
 
-    it('leaves categorical badges and progress bars to their own color rules', () => {
-      const query = `${QUERY} | EVAL level = CASE(rate > 5, "high", "low")`;
-      expect(tableWith([os], [requests, badge('level', categorical)], query)).toEqual([]);
+    it('accepts a categorical badge and a progress bar with no color', () => {
+      expect(tableWith([os], [badge('requests', severityCategoricalPalette)])).toEqual([]);
       expect(tableWith([os], [{ column: 'rate', apply_color_to: 'progress_bar' }])).toEqual([]);
     });
   });

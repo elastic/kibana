@@ -265,7 +265,8 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
           path: `${decorated[1].path}.apply_color_to`,
         };
       }
-      // A stored config has `color` defaulted to `{ type: 'auto' }`, which is no color either.
+      // `color` may be omitted, and a decorated column without a palette is exported as `auto`.
+      // Both leave the colors to Lens's defaults.
       // Progress bars are left out: the table guidance has no rule for their color yet.
       const uncolored = decorated.find(
         ({ entry: { apply_color_to: applyColorTo, color } }) =>
