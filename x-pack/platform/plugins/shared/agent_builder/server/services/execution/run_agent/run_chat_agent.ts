@@ -350,7 +350,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     }),
     ...chatInputEvents,
   ];
-  await attachmentDynamicTools.prepare(renderedAttachmentEvents);
+  // Their definitions are prepared below, alongside the tool selection.
   processedConversation.boundToolDefinitions = (event) => attachmentDynamicTools.get(event);
   // The tools of the active attachments no rendered event describes get a notice ahead of the
   // history: a conversation stored before attachment events existed carries its attachments on
@@ -409,19 +409,29 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     const previousDynamicToolIds = (conversation?.state?.dynamic_tool_ids ?? []).filter((id) =>
       describedToolIds.has(id)
     );
-    const { staticTools, dynamicTools: dynamicSkillsTools } = await selectTools({
-      conversation: processedConversation,
-      previousDynamicToolIds,
-      filteredSkills,
-      skills,
-      toolProvider,
-      agentConfiguration,
-      capabilities: resolvedConfiguration.capabilities,
-      attachmentsService: attachments,
-      request,
-      spaceId: context.spaceId,
-      runner: context.runner,
-    });
+    const [{ staticTools, dynamicTools: dynamicSkillsTools }, conversationTemplate] =
+      await Promise.all([
+        selectTools({
+          conversation: processedConversation,
+          previousDynamicToolIds,
+          filteredSkills,
+          skills,
+          toolProvider,
+          agentConfiguration,
+          capabilities: resolvedConfiguration.capabilities,
+          attachmentsService: attachments,
+          request,
+          spaceId: context.spaceId,
+          runner: context.runner,
+        }),
+        conversation?.template_id
+          ? context.conversationTemplates.get(conversation.template_id)
+          : undefined,
+        // Nothing reads the prepared definitions before the first prompt build, so this overlaps
+        // the tool selection. It is done before the attachment tools are synced: the tool calls'
+        // events are prepared after these, so a type tool's owner stays the same.
+        attachmentDynamicTools.prepare(renderedAttachmentEvents),
+      ]);
 
     // `execute_dynamic_tool` first: always bound, so the native tool list stays the same however
     // many dynamic tools appear, and ahead of the configured tools, so one whose id maps to its
@@ -457,10 +467,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
               },
             })
         : undefined;
-
-    const conversationTemplate = conversation?.template_id
-      ? await context.conversationTemplates.get(conversation.template_id)
-      : undefined;
 
     await registerInternalTools({
       context,

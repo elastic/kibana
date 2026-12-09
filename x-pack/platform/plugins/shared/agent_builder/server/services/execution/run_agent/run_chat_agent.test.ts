@@ -95,7 +95,7 @@ jest.mock('./utils/image_resolver', () => ({
 
 // One instance per run; `mock`-prefixed so the hoisted factory below may close over it.
 const mockAttachmentDynamicTools = {
-  prepare: jest.fn(),
+  prepare: jest.fn().mockResolvedValue(undefined),
   get: jest.fn(),
   unannouncedDefinitions: jest.fn().mockResolvedValue([]),
   sync: jest.fn(),
@@ -2069,6 +2069,26 @@ describe('runDefaultAgentMode attachment bound tools', () => {
         sync.mock.invocationCallOrder.at(-1)!
       );
     });
+  });
+
+  it('selects the tools while the definitions resolve, and syncs once they are', async () => {
+    const order: string[] = [];
+    prepare.mockReturnValueOnce(
+      new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => {
+        order.push('prepared');
+      })
+    );
+    selectToolsMock.mockImplementationOnce(async () => {
+      order.push('selectTools');
+      return { staticTools: [], dynamicTools: [] } as any;
+    });
+    sync.mockImplementationOnce(async () => {
+      order.push('sync');
+    });
+
+    await run();
+
+    expect(order).toEqual(['selectTools', 'prepared', 'sync']);
   });
 });
 
