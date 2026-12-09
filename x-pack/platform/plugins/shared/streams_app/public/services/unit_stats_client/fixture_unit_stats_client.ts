@@ -427,7 +427,7 @@ export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.S
     },
     meta: META,
   },
-  // `otlp-input` refuses everything with a 401, `prw-input` has some 429s and 400s.
+  // `otlp-input` refuses everything with a 401, `prw-input` has a few 401s and some 429s and 400s.
   sourceFailures: {
     components: {
       destinations: {},
@@ -439,13 +439,14 @@ export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.S
           requests: {
             rate: perSecondRequests(2),
             failed: {
-              ...requestFailure(0.3, 15),
-              authentication: requestFailure(0, 0),
+              ...requestFailure(0.34, 17),
+              authentication: requestFailure(0.04, 2),
               authorization: requestFailure(0, 0),
               throttled: requestFailure(0.2, 10),
               breakdown: [
                 { status_code: 429, ...requestFailure(0.2, 10) },
                 { status_code: 400, ...requestFailure(0.1, 5) },
+                { status_code: 401, ...requestFailure(0.04, 2) },
               ],
             },
             series: {
@@ -455,24 +456,24 @@ export const STATS_FIXTURE_RESPONSES: Record<StatsFixtureScenario, StreamsUnit.S
                 {
                   start: '2026-10-27T12:00:00.000Z',
                   total: 600,
-                  failed: 60,
-                  authentication: 0,
+                  failed: 72,
+                  authentication: 12,
                   authorization: 0,
                   throttled: 40,
                 },
                 {
                   start: '2026-10-27T12:05:00.000Z',
                   total: 600,
-                  failed: 90,
-                  authentication: 0,
+                  failed: 102,
+                  authentication: 12,
                   authorization: 0,
                   throttled: 60,
                 },
                 {
                   start: '2026-10-27T12:10:00.000Z',
                   total: 600,
-                  failed: 120,
-                  authentication: 0,
+                  failed: 132,
+                  authentication: 12,
                   authorization: 0,
                   throttled: 80,
                 },

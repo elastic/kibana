@@ -79,6 +79,39 @@ describe('SourceRequestsPanel', () => {
     );
   });
 
+  it('shows the chart first, then each class with failures, its cause and the other statuses', () => {
+    const throttled = { rate: 0.2, unit: '{request}', percentage: 10 };
+    renderView({
+      rate: 2,
+      failed: {
+        total: { rate: 0.3, unit: '{request}', percentage: 15 },
+        authentication: none,
+        authorization: none,
+        throttled,
+        breakdown: [
+          { statusCode: 429, ...throttled },
+          { statusCode: 400, rate: 0.1, unit: '{request}', percentage: 5 },
+        ],
+      },
+      series: SERIES,
+    });
+
+    const chart = screen.getByTestId('streamsSourceRequestsChart');
+    const rate = screen.getByTestId('streamsSourceRequestsRate');
+    expect(chart.compareDocumentPosition(rate)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId('streamsSourceRequestsFailedPercentage').textContent).toContain(
+      '15%'
+    );
+    expect(screen.getByTestId('streamsSourceRequestsThrottledCause').textContent).toBe(
+      'Requests are being throttled. The sender should retry later.'
+    );
+    expect(isShown('streamsSourceRequestsAuthentication')).toBe(false);
+    expect(screen.getByTestId('streamsSourceRequestsOtherStatusesTitle').textContent).toBe(
+      'Other failures'
+    );
+    expect(screen.getByTestId('streamsSourceRequestsOtherStatuses').textContent).toContain('400');
+  });
+
   it('keeps the chart that loaded next to the warning when part of the stats failed', () => {
     renderView({ ...EMPTY_SOURCE_REQUESTS, series: SERIES }, 'The source requests query failed.');
 

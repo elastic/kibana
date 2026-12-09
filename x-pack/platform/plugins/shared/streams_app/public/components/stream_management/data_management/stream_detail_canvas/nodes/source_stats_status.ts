@@ -7,7 +7,7 @@
 
 import type { SourceStatsView } from '../../../../../services/unit_stats_client/types';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
-import { shouldFlagSourceFailures } from '../../../../streams_layout/sources/source_failures';
+import { hasSourceAuthFailures } from '../../../../streams_layout/sources/source_failures';
 import type { SourceType } from '../../../../streams_layout/sources/types';
 
 export type SourceFlowStatus = 'live' | 'rejecting' | 'waiting' | 'unknown';
@@ -25,10 +25,9 @@ export const SOURCE_TYPES_WITH_STATS: ReadonlyArray<SourceType> = [
 
 /**
  * - `live`: the accepted rate is above 0.
- * - `rejecting`: no item accepted, and a request failed authentication or authorization, or was
- *   throttled.
- * - `waiting`: the result has no data, or no item accepted and none of those failures. Other
- *   failures do not count here.
+ * - `rejecting`: no item accepted, and a request failed authentication or authorization.
+ * - `waiting`: the result has no data, or no item accepted and no such failure. Throttled and
+ *   other failures do not count here.
  * - `unknown`: nothing is known yet, the request failed, or a partial result is neither of the
  *   above. The node shows no status, so a load or a failure never claims that it is waiting.
  *
@@ -48,7 +47,7 @@ export const getSourceFlowStatus = (
       if (!entry.stats) return 'unknown';
       const { acceptedRate, requests } = entry.stats;
       if (acceptedRate !== null && acceptedRate > 0) return 'live';
-      if (shouldFlagSourceFailures(requests.failed)) return 'rejecting';
+      if (hasSourceAuthFailures(requests.failed)) return 'rejecting';
       return entry.error ? 'unknown' : 'waiting';
     }
     case 'loading':

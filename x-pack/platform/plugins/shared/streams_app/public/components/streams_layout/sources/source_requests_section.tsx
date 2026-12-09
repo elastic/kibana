@@ -127,13 +127,7 @@ function RequestRate({ rate }: { rate: number }) {
   );
 }
 
-function RequestFailures({
-  requests,
-  chart,
-}: {
-  requests: SourceRequestsView;
-  chart: React.ReactNode;
-}) {
+function RequestFailures({ requests }: { requests: SourceRequestsView }) {
   const { failed } = requests;
   const otherStatuses = getOtherFailureStatuses(failed);
 
@@ -183,31 +177,22 @@ function RequestFailures({
           />
         </>
       )}
-      {chart && (
-        <>
-          <EuiSpacer size="m" />
-          {chart}
-        </>
-      )}
     </>
   );
 }
 
-/** Failed requests first, then a partial load, then no requests, then all accepted. */
+/** Under the chart: failed requests first, then a partial load, no requests, all accepted. */
 function RequestsOutcome({
   requests,
   hasPartialError,
-  chart,
 }: {
   requests: SourceRequestsView;
   hasPartialError: boolean;
-  chart: React.ReactNode;
 }) {
-  if (hasSourceFailures(requests.failed))
-    return <RequestFailures requests={requests} chart={chart} />;
+  if (hasSourceFailures(requests.failed)) return <RequestFailures requests={requests} />;
 
   // Whether anything failed is unknown, but the series is its own query and shows what it has.
-  if (hasPartialError) return <>{chart}</>;
+  if (hasPartialError) return null;
 
   if (requests.rate === null) {
     return (
@@ -220,15 +205,11 @@ function RequestsOutcome({
   }
 
   return (
-    <>
-      {chart}
-      {chart && <EuiSpacer size="m" />}
-      <EmptyStateMessage dataTestSubj="streamsSourceRequestsNone">
-        {i18n.translate('xpack.streams.sources.requests.noFailures', {
-          defaultMessage: 'No failed requests in this time range.',
-        })}
-      </EmptyStateMessage>
-    </>
+    <EmptyStateMessage dataTestSubj="streamsSourceRequestsNone">
+      {i18n.translate('xpack.streams.sources.requests.noFailures', {
+        defaultMessage: 'No failed requests in this time range.',
+      })}
+    </EmptyStateMessage>
   );
 }
 
@@ -301,12 +282,14 @@ export function SourceRequestsPanel({
             <EuiSpacer size="m" />
           </>
         )}
+        {chart && (
+          <>
+            {chart}
+            <EuiSpacer size="m" />
+          </>
+        )}
         {requests.rate !== null && <RequestRate rate={requests.rate} />}
-        <RequestsOutcome
-          requests={requests}
-          hasPartialError={partialError !== undefined}
-          chart={chart}
-        />
+        <RequestsOutcome requests={requests} hasPartialError={partialError !== undefined} />
       </>
     );
   };

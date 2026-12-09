@@ -17,13 +17,24 @@ const CLASS_STATUS_CODES: readonly number[] = [401, 403, 429];
 
 export const hasSourceFailures = ({ total }: SourceFailedView): boolean => hasFailures(total);
 
-/** Only authentication, authorization and throttled failures mark the source on the Map. */
-export const shouldFlagSourceFailures = ({
+/** Only authentication and authorization failures mark the source on the Map. */
+export const hasSourceAuthFailures = ({
   authentication,
   authorization,
-  throttled,
-}: SourceFailedView): boolean =>
-  [authentication, authorization, throttled].some((failure) => hasFailures(failure));
+}: SourceFailedView): boolean => hasFailures(authentication) || hasFailures(authorization);
+
+const sumOrNull = (a: number | null, b: number | null): number | null =>
+  a === null && b === null ? null : (a ?? 0) + (b ?? 0);
+
+/** Authentication and authorization failures together, as one share of all requests. */
+export const getSourceAuthFailure = ({
+  authentication,
+  authorization,
+}: SourceFailedView): FailureRateView => ({
+  rate: sumOrNull(authentication.rate, authorization.rate),
+  unit: authentication.unit,
+  percentage: sumOrNull(authentication.percentage, authorization.percentage),
+});
 
 export const getOtherFailureStatuses = ({
   breakdown,
@@ -76,12 +87,6 @@ export const getSourceFailureClasses = (failed: SourceFailedView): SourceFailure
 
   return classes.filter(({ failure }) => hasFailures(failure));
 };
-
-export const getSourceFailureSubtitle = (minutes: number): string =>
-  i18n.translate('xpack.streams.unitStats.sourceFailures.subtitleLastMinutes', {
-    defaultMessage: 'Of requests in the last {minutes, plural, one {minute} other {# minutes}}',
-    values: { minutes },
-  });
 
 export const getSourceFailureRangeSubtitle = (): string =>
   i18n.translate('xpack.streams.unitStats.sourceFailures.subtitleSelectedRange', {

@@ -8,9 +8,10 @@
 import { EMPTY_SOURCE_REQUESTS } from '../../../services/unit_stats_client/map_stats_response';
 import type { FailureRateView, SourceFailedView } from '../../../services/unit_stats_client/types';
 import {
+  getSourceAuthFailure,
   getSourceFailureClasses,
+  hasSourceAuthFailures,
   hasSourceFailures,
-  shouldFlagSourceFailures,
 } from './source_failures';
 
 const requests = (rate: number, percentage: number): FailureRateView => ({
@@ -27,19 +28,44 @@ const failedWith = (failed: Partial<SourceFailedView>): SourceFailedView => ({
   ...failed,
 });
 
-describe('shouldFlagSourceFailures', () => {
-  it('flags authentication, authorization and throttled failures only', () => {
-    const serverErrors = { statusCode: 500, ...requests(0.05, 5) };
-    const onlyServerErrors = failedWith({ total: requests(0.05, 5), breakdown: [serverErrors] });
-    const withRefused = failedWith({
-      total: requests(0.1, 10),
-      authentication: requests(0.05, 5),
-      breakdown: [{ statusCode: 401, ...requests(0.05, 5) }, serverErrors],
+describe('hasSourceAuthFailures', () => {
+  it('counts authentication and authorization failures, and no other failure', () => {
+    const throttled = failedWith({
+      total: requests(0.2, 10),
+      throttled: requests(0.2, 10),
+      breakdown: [{ statusCode: 429, ...requests(0.2, 10) }],
+    });
+    const serverErrors = failedWith({
+      total: requests(0.05, 5),
+      breakdown: [{ statusCode: 500, ...requests(0.05, 5) }],
+    });
+    const refused = failedWith({ total: requests(0.05, 5), authentication: requests(0.05, 5) });
+    const forbidden = failedWith({ total: requests(0.05, 5), authorization: requests(0.05, 5) });
+
+    expect(hasSourceFailures(throttled)).toBe(true);
+    expect(hasSourceAuthFailures(throttled)).toBe(false);
+    expect(hasSourceAuthFailures(serverErrors)).toBe(false);
+    expect(hasSourceAuthFailures(refused)).toBe(true);
+    expect(hasSourceAuthFailures(forbidden)).toBe(true);
+  });
+});
+
+describe('getSourceAuthFailure', () => {
+  it('adds authentication and authorization into one share of all requests', () => {
+    const failed = failedWith({
+      authentication: requests(0.5, 2),
+      authorization: requests(0.25, 1),
+      throttled: requests(1, 4),
     });
 
-    expect(hasSourceFailures(onlyServerErrors)).toBe(true);
-    expect(shouldFlagSourceFailures(onlyServerErrors)).toBe(false);
-    expect(shouldFlagSourceFailures(withRefused)).toBe(true);
+    expect(getSourceAuthFailure(failed)).toEqual({ rate: 0.75, unit: '{request}', percentage: 3 });
+  });
+
+  it('has no rate and no share when neither class has one', () => {
+    expect(getSourceAuthFailure(EMPTY_SOURCE_REQUESTS.failed)).toMatchObject({
+      rate: null,
+      percentage: null,
+    });
   });
 });
 

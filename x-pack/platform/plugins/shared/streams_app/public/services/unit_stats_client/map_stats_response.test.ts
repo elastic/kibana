@@ -97,13 +97,14 @@ describe('mapStatsResponse', () => {
         requests: {
           rate: 2,
           failed: {
-            total: { rate: 0.3, unit: '{request}', percentage: 15 },
-            authentication: { rate: 0, unit: '{request}', percentage: 0 },
+            total: { rate: 0.34, unit: '{request}', percentage: 17 },
+            authentication: { rate: 0.04, unit: '{request}', percentage: 2 },
             authorization: { rate: 0, unit: '{request}', percentage: 0 },
             throttled: { rate: 0.2, unit: '{request}', percentage: 10 },
             breakdown: [
               { statusCode: 429, rate: 0.2, unit: '{request}', percentage: 10 },
               { statusCode: 400, rate: 0.1, unit: '{request}', percentage: 5 },
+              { statusCode: 401, rate: 0.04, unit: '{request}', percentage: 2 },
             ],
           },
           series: {
@@ -114,24 +115,24 @@ describe('mapStatsResponse', () => {
               {
                 start: '2026-10-27T12:00:00.000Z',
                 total: 600,
-                failed: 60,
-                authentication: 0,
+                failed: 72,
+                authentication: 12,
                 authorization: 0,
                 throttled: 40,
               },
               {
                 start: '2026-10-27T12:05:00.000Z',
                 total: 600,
-                failed: 90,
-                authentication: 0,
+                failed: 102,
+                authentication: 12,
                 authorization: 0,
                 throttled: 60,
               },
               {
                 start: '2026-10-27T12:10:00.000Z',
                 total: 600,
-                failed: 120,
-                authentication: 0,
+                failed: 132,
+                authentication: 12,
                 authorization: 0,
                 throttled: 80,
               },
@@ -194,6 +195,24 @@ describe('mapStatsResponse', () => {
     const result = mapStatsResponse(seriesOnly, [source('otlp-input')]);
 
     expect(result.sources['otlp-input']).toMatchObject({ status: 'ready', error });
+  });
+
+  it('maps a source result without requests, from an older server, as no requests', () => {
+    const response = STATS_FIXTURE_RESPONSES.data;
+    const olderServer = {
+      ...response,
+      components: {
+        ...response.components,
+        sources: { 'otlp-input': { events: response.components.sources['otlp-input'].events } },
+      },
+    };
+
+    const result = mapStatsResponse(olderServer, [source('otlp-input')]);
+
+    expect(result.sources['otlp-input']).toEqual({
+      status: 'ready',
+      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 3700 },
+    });
   });
 
   it('maps every instance of a processor with its pipeline and route', () => {

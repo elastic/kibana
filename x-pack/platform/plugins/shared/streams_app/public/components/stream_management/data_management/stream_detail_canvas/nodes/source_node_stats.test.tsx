@@ -136,10 +136,10 @@ const REFUSING: SourceStatsView['requests'] = {
 };
 
 describe('a source whose requests fail', () => {
-  it('shows the failure badge, and not Waiting for data..., when it accepts nothing', () => {
+  it('shows the auth failures badge with its share, and not Waiting for data..., when it accepts nothing', () => {
     renderFooter({ status: 'ready', stats: { acceptedRate: 0, requests: REFUSING } });
 
-    expect(text('streamsCanvasSourceFailures')).toBe('Failures');
+    expect(text('streamsCanvasSourceFailures')).toBe('100% Auth failures');
     expect(isShown('streamsCanvasSourceWaiting')).toBe(false);
     expect(isShown('streamsCanvasSourceLive')).toBe(false);
   });

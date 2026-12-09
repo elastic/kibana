@@ -89,6 +89,23 @@ describe('a source whose requests fail', () => {
       getSourceFlowStatus({ status: 'ready', stats: { acceptedRate: 4, requests: REFUSING } })
     ).toBe('live');
   });
+
+  it('is waiting, not rejecting, when it accepts no item and its requests are only throttled', () => {
+    const throttled = { rate: 0.5, unit: '{request}', percentage: 100 };
+    const requests: SourceStatsView['requests'] = {
+      rate: 0.5,
+      failed: {
+        ...EMPTY_SOURCE_REQUESTS.failed,
+        total: throttled,
+        throttled,
+        breakdown: [{ statusCode: 429, ...throttled }],
+      },
+    };
+
+    expect(getSourceFlowStatus({ status: 'ready', stats: { acceptedRate: 0, requests } })).toBe(
+      'waiting'
+    );
+  });
 });
 
 describe('SOURCE_TYPES_WITH_STATS', () => {
