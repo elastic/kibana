@@ -79,8 +79,7 @@ export default function (providerContext: FtrProviderContext) {
       expect(upgraded.version).to.be('0.2.0');
     });
 
-    // Failing: See https://github.com/elastic/kibana/issues/310201
-    describe.skip('skip_asset_verification', () => {
+    describe('skip_asset_verification', () => {
       it('is accepted by the install API', async () => {
         await supertest
           .post(`/api/fleet/epm/packages/${pkgName}/0.1.0`)
