@@ -2336,6 +2336,9 @@ importers:
       '@kbn/files-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/shared/files
+      '@kbn/fleet-add-integration-modal-host-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/test_plugins/fleet_add_integration_modal_host
       '@kbn/fleet-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/fleet
@@ -4781,6 +4784,9 @@ importers:
       langsmith:
         specifier: 0.11.1
         version: 0.11.1(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.1(@opentelemetry/api@1.10.0))(openai@4.104.0(ws@8.23.1)(zod@4.6.5))(ws@8.23.1)
+      ldapts:
+        specifier: 9.3.6
+        version: 9.3.6
       liquidjs:
         specifier: 10.28.0
         version: 10.28.0
@@ -9743,6 +9749,8 @@ importers:
   x-pack/platform/test_plugins/cloud_integration/saml_provider: {}
 
   x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin: {}
+
+  x-pack/platform/test_plugins/fleet_add_integration_modal_host: {}
 
   x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test: {}
 
@@ -20336,6 +20344,10 @@ packages:
     resolution: {integrity: sha512-YiGkH6EnGrDGqLMITnGjXtGmNtjoXw9SVUzcaos8RBi7Ps0VBylkq+vOcY9QE5poLasPCR849ucFUkl0UzUyOw==}
     engines: {node: '>=0.10.0'}
 
+  ldapts@9.3.6:
+    resolution: {integrity: sha512-ioiqQpJbirNCI7KOEsJbfV5t84Fi95rpcwZxwRrEUWNWDixKAbB5l8yx1LN70VnnHCNuw4GPbAxSvIOcjfR4og==}
+    engines: {node: '>=22'}
+
   lead@4.0.0:
     resolution: {integrity: sha512-DpMa59o5uGUWWjruMp71e6knmwKU3jRBBn1kjuLWN9EeIOxNeSAwvHf03WIl8g/ZMR2oSQC9ej3yeLBwdDc/pg==}
     engines: {node: '>=10.13.0'}
@@ -23727,6 +23739,9 @@ packages:
 
   streamx@2.28.1:
     resolution: {integrity: sha512-zEzXb0s5Cds7tqMH6rhZ05lcJydCWiQPEwiNngVqzsxCc962vLY4Uw+mW7od8kDH258k2Uz/JrOkdIAAhSh9VA==}
+
+  strict-event-emitter-types@2.0.0:
+    resolution: {integrity: sha512-Nk/brWYpD85WlOgzw5h173aci0Teyv8YdIAEtV+N88nDB0dLlazZyJMIsN6eo1/AR61l+p6CJTG1JIyFaoNEEA==}
 
   strict-event-emitter@0.5.1:
     resolution: {integrity: sha512-vMgjE/GGEPEFnhFub6pa4FmJBRBVOLpIII2hvCZ8Kzb7K0hlHo7mQv6xYrBvCL2LtAIBwFUK8wvuJgTVSQ5MFQ==}
@@ -37327,6 +37342,10 @@ snapshots:
     dependencies:
       invert-kv: 1.0.0
 
+  ldapts@9.3.6:
+    dependencies:
+      strict-event-emitter-types: 2.0.0
+
   lead@4.0.0: {}
 
   leven@2.1.0: {}
@@ -41401,6 +41420,8 @@ snapshots:
     transitivePeerDependencies:
       - bare-abort-controller
       - react-native-b4a
+
+  strict-event-emitter-types@2.0.0: {}
 
   strict-event-emitter@0.5.1: {}
 
