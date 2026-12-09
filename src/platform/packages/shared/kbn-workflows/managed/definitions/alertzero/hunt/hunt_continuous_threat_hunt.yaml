@@ -234,11 +234,19 @@ steps:
             conversation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
             message: |-
               {% assign nothing_searched = steps.hunt.output.coverage_gaps | where: 'reason', 'nothing_searched' | size -%}
+              {% assign gap_count = steps.hunt.output.coverage_gaps | size -%}
+              {% assign unlinked = steps.hunt.output.coverage_gaps | where: 'reason', 'unlinked_to_report' | size -%}
               {% if steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and nothing_searched > 0 -%}
               ### Hunt Watch run completed: nothing was searched
               - **Report:** `{{ foreach.item }}`
               - **Packaging:** {{ steps.package_report.output.summary | strip }}
               - **What this means:** no search ran, so this says nothing about whether the environment is clean. The report will not be swept again on its own; a manual run targeting this report replays it.
+              {% elsif steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' and unlinked > 0 and unlinked == gap_count -%}
+              ### Hunt Watch run completed: some matches could not be tied to the report
+              - **Report:** `{{ foreach.item }}`
+              - **Hunt:** {{ steps.hunt.output.headline }}.
+              - **Packaging:** {{ steps.package_report.output.summary | strip }}
+              - **What this means:** {% if steps.hunt.output.hit == true %}confirmed hit(s) were packaged.{% else %}no confirmed hits.{% endif %} Every search ran, but some queries matched events that nothing ties to this report, so they are not counted as a hit and this run does not say whether they are benign. The report will not be swept again on its own; a manual run targeting this report replays it.
               {% elsif steps.resolve_run_outcome.output.outcome == 'completed' and steps.hunt.output.status == 'retired_incomplete' -%}
               ### Hunt Watch run completed: the report is retired without a full search
               - **Report:** `{{ foreach.item }}`
