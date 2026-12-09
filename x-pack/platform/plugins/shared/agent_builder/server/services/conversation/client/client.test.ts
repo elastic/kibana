@@ -224,6 +224,28 @@ describe('ConversationClient', () => {
     });
   };
 
+  /** Serves each document by its id, and not found for any other id. */
+  const serveDocuments = (...documents: Document[]) => {
+    const byId = new Map(documents.map((document) => [document._id, document]));
+
+    mockRawEsClient.get.mockImplementation(async ({ id }: { id: string }) => {
+      const document = byId.get(id);
+
+      if (!document) {
+        throw Object.assign(new Error('not found'), { meta: { statusCode: 404 } });
+      }
+
+      return {
+        _id: id,
+        _index: TEST_CONVERSATION_INDEX,
+        _source: document._source,
+        _seq_no: document._seq_no,
+        _primary_term: document._primary_term,
+        found: true,
+      };
+    });
+  };
+
   const mockGetDocumentNotFound = () => {
     mockRawEsClient.get.mockRejectedValue(
       Object.assign(new Error('not found'), { meta: { statusCode: 404 } })
@@ -808,28 +830,6 @@ describe('ConversationClient', () => {
       accessMode?: ConversationAccessControlMode;
       entries?: ConversationAccessControlEntry[];
     } = {}) => createConversationDocument({ id: PARENT_ID, userId, username, accessMode, entries });
-
-    /** Serves each document by its id, and not found for any other id. */
-    const serveDocuments = (...documents: Document[]) => {
-      const byId = new Map(documents.map((document) => [document._id, document]));
-
-      mockRawEsClient.get.mockImplementation(async ({ id }: { id: string }) => {
-        const document = byId.get(id);
-
-        if (!document) {
-          throw Object.assign(new Error('not found'), { meta: { statusCode: 404 } });
-        }
-
-        return {
-          _id: id,
-          _index: TEST_CONVERSATION_INDEX,
-          _source: document._source,
-          _seq_no: document._seq_no,
-          _primary_term: document._primary_term,
-          found: true,
-        };
-      });
-    };
 
     const createAdminClient = () =>
       createClient({
@@ -3165,8 +3165,8 @@ describe('ConversationClient', () => {
         id: 'conversation-1',
         relation: ConversationParentRelation.subagent,
       };
-      mockGetDocumentResponseOnce(createConversationDocument());
-      mockGetDocumentResponseOnce(
+      serveDocuments(
+        createConversationDocument(),
         createConversationDocument({ id: 'conversation-child', parentConversation })
       );
       mockEsClient.search
