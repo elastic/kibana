@@ -11,6 +11,8 @@ applies_to:
 
 The SSH connector opens an SSH session from {{kib}} to a remote host. A workflow or an agent can run a shell command or transfer a file as the account saved on the connector.
 
+You can use this connector in **Agent Builder** and **Workflows**.
+
 Workflow steps are `ssh.run`, `ssh.uploadFile`, and `ssh.downloadFile`.
 
 ## Create connectors in {{kib}} [define-ssh-ui]
