@@ -52,10 +52,6 @@ export function getFieldMetaFromDatatable(table: Datatable | undefined, accessor
   return getDatatableColumn(table, accessor)?.meta;
 }
 
-export function getFieldTypeFromDatatable(table: Datatable | undefined, accessor: string) {
-  return getFieldMetaFromDatatable(table, accessor)?.type;
-}
-
 /**
  * Returns true for numerical fields, excluding ranges
  *

@@ -12,6 +12,13 @@ import { AgentPolicyInvalidError, FleetUnauthorizedError } from '../../errors';
 import { appContextService, licenseService } from '..';
 import { checkTargetVersionsValidity } from '../../../common/services/agent_utils';
 
+export function isAutomaticAgentUpgradesAvailable(): boolean {
+  return (
+    !!appContextService.getExperimentalFeatures().enableAutomaticAgentUpgrades &&
+    !!licenseService.isEnterprise()
+  );
+}
+
 export function validateRequiredVersions(
   name: string,
   requiredVersions?: AgentTargetVersion[] | null,

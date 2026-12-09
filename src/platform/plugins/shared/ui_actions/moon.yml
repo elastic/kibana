@@ -18,7 +18,6 @@ project:
   sourceRoot: src/platform/plugins/shared/ui_actions
 dependsOn:
   - '@kbn/core'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/utility-types'
   - '@kbn/i18n'
@@ -29,6 +28,7 @@ dependsOn:
   - '@kbn/react-kibana-mount'
   - '@kbn/std'
   - '@kbn/presentation-publishing'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

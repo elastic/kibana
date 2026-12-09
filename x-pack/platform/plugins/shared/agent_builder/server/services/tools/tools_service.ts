@@ -10,6 +10,7 @@ import type {
   Logger,
   UiSettingsServiceStart,
   SavedObjectsServiceStart,
+  SecurityServiceStart,
 } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { Runner } from '@kbn/agent-builder-server';
@@ -47,6 +48,7 @@ export interface ToolsServiceStartDeps {
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   actions: ActionsPluginStart;
+  security: SecurityServiceStart;
   securityPlugin: SecurityPluginStart | undefined;
   /** Identifies the caller for availability results cached per principal. */
   getPrincipalKey: PrincipalKeyResolver;
@@ -83,6 +85,7 @@ export class ToolsService {
     uiSettings,
     savedObjects,
     actions,
+    security,
     securityPlugin,
     getPrincipalKey,
   }: ToolsServiceStartDeps): ToolsServiceStart {
@@ -91,6 +94,7 @@ export class ToolsService {
     const toolTypes = getToolTypeDefinitions({
       workflowsManagement,
       security: securityPlugin,
+      coreSecurity: security,
       actions,
       indexSearchDeps: {
         uiSettings,

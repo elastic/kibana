@@ -135,7 +135,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
       expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
-      expect(getOptions.query).toEqual({ spec_version: expectedVersion });
+      expect(getOptions.query).toEqual({ version: expectedVersion });
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1);
@@ -195,7 +195,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
       expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
-      expect(getOptions).not.toHaveProperty(['query', 'spec_version']);
+      expect(getOptions).not.toHaveProperty(['query', 'version']);
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1);
@@ -259,7 +259,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(get.mock.calls[0][0]).toBe(specPath);
-      expect(get.mock.calls[0][1]).not.toHaveProperty(['query', 'spec_version']);
+      expect(get.mock.calls[0][1]).not.toHaveProperty(['query', 'version']);
       expect(put.mock.calls[0][0]).toBe(updatePath);
       expect(JSON.parse(put.mock.calls[0][1].body)).not.toHaveProperty('spec_version');
       expect(onConnectorUpdated).toHaveBeenCalledWith(expect.objectContaining({ specVersion }));
@@ -267,7 +267,7 @@ describe('spec connector edit flyout Test tab', () => {
       await waitFor(() => {
         expect(get).toHaveBeenCalledWith(
           specPath,
-          expect.objectContaining({ query: { spec_version: specVersion } })
+          expect.objectContaining({ query: { version: specVersion } })
         );
       });
 
@@ -331,7 +331,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
       expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
-      expect(getOptions).not.toHaveProperty(['query', 'spec_version']);
+      expect(getOptions).not.toHaveProperty(['query', 'version']);
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1);
@@ -361,7 +361,7 @@ describe('spec connector edit flyout Test tab', () => {
       expect(await screen.findByTestId('test-connector-form')).toBeInTheDocument();
       expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledWith(
         '/internal/actions/connector_types/spec-connector-test/spec',
-        expect.objectContaining({ query: { spec_version: '2.1' } })
+        expect.objectContaining({ query: { version: '2.1' } })
       );
     });
   });

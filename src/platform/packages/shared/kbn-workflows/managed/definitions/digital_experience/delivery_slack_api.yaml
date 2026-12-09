@@ -1,0 +1,7 @@
+  - name: send_slack
+    type: slack_api.postMessage
+    if: "${{ steps.scorecard.output.should_send == true }}"
+    connector-id: __SLACK_CONNECTOR_ID__
+    with:
+      __SLACK_CHANNEL_FIELD__: __SLACK_CHANNEL_LIST__
+      text: '{{ steps.scorecard.output.slack_summary }}'

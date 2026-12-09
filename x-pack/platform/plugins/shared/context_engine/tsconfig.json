@@ -88,6 +88,9 @@
     "@kbn/cloud-plugin",
     "@kbn/core-chrome-browser-context-mocks",
     "@kbn/router-utils",
-    "@kbn/test"
+    "@kbn/test",
+    "@kbn/ftr-llm-proxy",
+    "@kbn/dev-cli-errors",
+    "@kbn/context-engine-common"
   ]
 }
