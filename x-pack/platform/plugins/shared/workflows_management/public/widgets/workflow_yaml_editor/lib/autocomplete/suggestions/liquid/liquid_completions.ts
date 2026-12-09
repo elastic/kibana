@@ -225,10 +225,9 @@ export const LIQUID_FILTERS = [
   },
   {
     name: 'jwt_sign',
-    description: 'Signs a JSON payload as an HS256 JWT using the given secret',
+    description: 'Signs a claims object as an HS256 JWT using the given secret',
     insertText: 'jwt_sign: "${1:secret}"',
-    example:
-      '{{ {"sub": "123"} | jwt_sign: "secret" }} => "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."',
+    example: '{{ claims | jwt_sign: "secret" }} => "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."',
   },
   {
     name: 'jwt_verify',

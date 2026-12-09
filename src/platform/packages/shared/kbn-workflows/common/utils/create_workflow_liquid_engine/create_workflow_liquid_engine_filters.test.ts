@@ -87,7 +87,7 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
     it('requires a payload and secret, including the nil literal', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       expect(() => engine.evalValueSync('nil | jwt_sign: "secret"')).toThrow(
-        'JWT payload is required'
+        'JWT payload must be an object'
       );
       expect(() => engine.evalValueSync('payload | jwt_sign: nil', { payload: {} })).toThrow(
         'JWT secret is required'
@@ -106,8 +106,35 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       for (let depth = 0; depth < 40; depth++) {
         payload = [payload, payload];
       }
-      expect(() => engine.evalValueSync('payload | jwt_sign: "secret"', { payload })).toThrow(
-        'memory alloc limit exceeded'
+      expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', { payload: { data: payload } })
+      ).toThrow('memory alloc limit exceeded');
+    });
+
+    it('only signs and returns claims objects', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(() => engine.evalValueSync('"sub" | jwt_sign: "secret"')).toThrow(
+        'JWT payload must be an object'
+      );
+      expect(() =>
+        engine.evalValueSync('payload | jwt_sign: "secret"', { payload: ['sub'] })
+      ).toThrow('JWT payload must be an object');
+      const stringPayloadToken =
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.InN1YiI.Iip_IAR9SchOy3gzDb05ZkVaeRWtq5-xNt-rAiYU7nE';
+      expect(() => engine.evalValueSync(`"${stringPayloadToken}" | jwt_verify: "secret"`)).toThrow(
+        'Invalid JWT'
+      );
+    });
+
+    it('signs with a secret that contains a lone surrogate like Node does', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(
+        engine.evalValueSync('payload | jwt_sign: secret', {
+          payload: { sub: '123' },
+          secret: '\uD83D',
+        })
+      ).toBe(
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjMifQ.mwP7rp_7eC13KcDyoLetQT23OVUCDYCySKOuH3auNWY'
       );
     });
 

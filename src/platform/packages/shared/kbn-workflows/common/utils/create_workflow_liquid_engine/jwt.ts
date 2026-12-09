@@ -16,11 +16,15 @@ import 'node-forge/lib/sha256';
 
 const HEADER = '{"alg":"HS256","typ":"JWT"}';
 
+// forge's UTF-8 encoder throws on lone surrogates; TextEncoder replaces them like Node does.
+const utf8Bytes = (text: string): string =>
+  forge.util.binary.raw.encode(new TextEncoder().encode(text));
+
 /** Returns the raw HMAC-SHA256 bytes as a binary string. */
 const hmacSha256 = (secret: string, data: string): string => {
   const mac = forge.hmac.create();
-  mac.start('sha256', forge.util.encodeUtf8(secret));
-  mac.update(forge.util.encodeUtf8(data));
+  mac.start('sha256', utf8Bytes(secret));
+  mac.update(utf8Bytes(data));
   return mac.digest().bytes();
 };
 
@@ -52,9 +56,12 @@ const sameBytes = (left: string, right: string): boolean => {
   return difference === 0;
 };
 
+const isClaimsObject = (payload: unknown): payload is object =>
+  typeof payload === 'object' && payload !== null && !Array.isArray(payload);
+
 const assertTimeClaims = (payload: unknown): void => {
-  if (typeof payload !== 'object' || payload === null) {
-    return;
+  if (!isClaimsObject(payload)) {
+    throw new Error('Invalid JWT');
   }
   const { exp, nbf } = payload as { exp?: unknown; nbf?: unknown };
   if (
@@ -119,8 +126,8 @@ const requireSecret = (secret: unknown): string => {
 export const registerJwtFilters = (engine: Liquid): void => {
   engine.registerFilter('jwt_sign', function (value: unknown, secret: unknown): string {
     const payload: unknown = toValue(value);
-    if (payload == null) {
-      throw new Error('JWT payload is required');
+    if (!isClaimsObject(payload)) {
+      throw new Error('JWT payload must be an object');
     }
     const secretText = requireSecret(secret);
     const { memoryLimit } = this.context;
