@@ -39,7 +39,7 @@ const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): strin
   if (!status.enabled) {
     return i18n.STATUS_OFF;
   }
-  if (status.firstSyncComplete) {
+  if (status.first_sync_complete) {
     return i18n.STATUS_READY;
   }
   return status.progress
@@ -48,7 +48,7 @@ const getStatusText = (status: GetRuleAiSearchStatusResponse | undefined): strin
 };
 
 const StatusDetails = ({ status }: { status: GetRuleAiSearchStatusResponse }) => {
-  const { firstSyncComplete, progress, lastSyncAt } = status;
+  const { first_sync_complete: firstSyncComplete, progress, last_sync_at: lastSyncAt } = status;
   const isStale =
     lastSyncAt != null &&
     Date.now() - new Date(lastSyncAt).getTime() > RULE_AI_SEARCH_STALE_SYNC_MS;
@@ -147,7 +147,7 @@ export const RuleAiSearchSettings = () => {
             <EuiFlexItem grow={false}>
               <EuiLink
                 href={application.getUrlForApp('workflows', {
-                  path: `/${encodeURIComponent(status.workflowId)}`,
+                  path: `/${encodeURIComponent(status.workflow_id)}`,
                 })}
                 target="_blank"
                 data-test-subj="ruleAiSearchWorkflowLink"

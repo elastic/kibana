@@ -17,7 +17,11 @@ import {
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import { APP_ID } from '../../../../../../../common/constants';
-import type { GetRuleAiSearchStatusResponse } from '../../../../../../../common/api/detection_engine/rule_management';
+import type {
+  EnableRuleAiSearchResponse,
+  GetRuleAiSearchStatusResponse,
+  RunRuleAiSearchResponse,
+} from '../../../../../../../common/api/detection_engine/rule_management';
 import type { ProductFeaturesService } from '../../../../../product_features_service';
 import type { RuleAlertType } from '../../../../rule_schema';
 import { findRules } from '../find_rules';
@@ -194,7 +198,7 @@ export class RuleAiSearchService {
     const gate = await this.checkGate(request);
     // Without the license, the Workflows API rejects every call, and no sync can run.
     if (!gate.open && (gate.reason === 'feature_flag_off' || gate.reason === 'license')) {
-      return { gate, enabled: false, workflowId, firstSyncComplete: false };
+      return { gate, enabled: false, workflow_id: workflowId, first_sync_complete: false };
     }
     const [enabled, marker] = await Promise.all([
       this.isEnabledInSpace(spaceId),
@@ -208,9 +212,9 @@ export class RuleAiSearchService {
     return {
       gate,
       enabled,
-      workflowId,
-      firstSyncComplete,
-      ...(marker?.last_sync_at ? { lastSyncAt: marker.last_sync_at } : {}),
+      workflow_id: workflowId,
+      first_sync_complete: firstSyncComplete,
+      ...(marker?.last_sync_at ? { last_sync_at: marker.last_sync_at } : {}),
       ...(progress ? { progress } : {}),
     };
   }
@@ -279,7 +283,7 @@ export class RuleAiSearchService {
   }: {
     request: KibanaRequest;
     spaceId: string;
-  }): Promise<{ workflowId: string; executionId?: string }> {
+  }): Promise<EnableRuleAiSearchResponse> {
     await this.assertGateOpen(request);
     await this.assertCanManageServiceAccounts(request);
     const { workflowsExtensions, workflowsManagement } = this.deps;
@@ -288,7 +292,7 @@ export class RuleAiSearchService {
     }
     const workflowId = getSecurityInstalledRuleSearchWorkflowId(spaceId);
     if (await this.isEnabledInSpace(spaceId)) {
-      return { workflowId };
+      return { workflow_id: workflowId };
     }
 
     const serviceAccountId = await this.ensureServiceAccount(request);
@@ -321,7 +325,7 @@ export class RuleAiSearchService {
       triggeredBy: 'manual',
       inputs: { rebuild: false },
     });
-    return { workflowId, executionId };
+    return { workflow_id: workflowId, execution_id: executionId };
   }
 
   /** Turns the workflow of the space off. The documents of the space stay. */
@@ -353,7 +357,7 @@ export class RuleAiSearchService {
     request: KibanaRequest;
     spaceId: string;
     rebuild: boolean;
-  }): Promise<{ executionId: string }> {
+  }): Promise<RunRuleAiSearchResponse> {
     await this.assertGateOpen(request);
     if (!(await this.isEnabledInSpace(spaceId))) {
       throw new RuleAiSearchError('not_enabled');
@@ -369,7 +373,7 @@ export class RuleAiSearchService {
         SECURITY_INSTALLED_RULE_SEARCH_WORKFLOW_ID,
         { ...this.getWorkflowScope(spaceId), triggeredBy: 'manual', inputs: { rebuild } }
       );
-      return { executionId };
+      return { execution_id: executionId };
     } catch (error) {
       if (marker) {
         await writeRuleSearchMarker(this.esClient, marker);

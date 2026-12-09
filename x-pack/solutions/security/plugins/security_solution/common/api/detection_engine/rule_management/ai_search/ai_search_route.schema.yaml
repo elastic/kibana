@@ -26,21 +26,21 @@ paths:
                 required:
                   - gate
                   - enabled
-                  - workflowId
-                  - firstSyncComplete
+                  - workflow_id
+                  - first_sync_complete
                 properties:
                   gate:
                     $ref: '#/components/schemas/RuleAiSearchGate'
                   enabled:
                     type: boolean
                     description: The workflow of the space is installed, on and able to run.
-                  workflowId:
+                  workflow_id:
                     type: string
                     description: The id of the workflow of the space, for its run history in the Workflows UI.
-                  firstSyncComplete:
+                  first_sync_complete:
                     type: boolean
                     description: The first full sync of the space, or the last Rebuild, ended with no error.
-                  lastSyncAt:
+                  last_sync_at:
                     type: string
                     format: date-time
                     description: The time of the last full sync that ended with no error.
@@ -68,7 +68,8 @@ paths:
       summary: Turn on AI search for installed rules in the space
       description: |
         Creates the service account if it does not exist, installs or turns on the workflow of the
-        space, and starts the first sync. Requires the `manage_security` cluster privilege.
+        space, and starts the first sync. Requires the `manage_security` cluster privilege and a Kibana
+        privilege in all spaces.
       tags:
         - Rules API
       responses:
@@ -80,11 +81,11 @@ paths:
                 type: object
                 additionalProperties: false
                 required:
-                  - workflowId
+                  - workflow_id
                 properties:
-                  workflowId:
+                  workflow_id:
                     type: string
-                  executionId:
+                  execution_id:
                     type: string
                     description: The id of the first sync run, when the workflow was off or not installed.
         '400':
@@ -94,7 +95,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RuleAiSearchErrorResponse'
         '403':
-          description: The user does not have the `manage_security` cluster privilege.
+          description: The user does not have the `manage_security` cluster privilege or a Kibana privilege in all spaces.
 
   /internal/detection_engine/rules/ai_search/_disable:
     post:
@@ -105,7 +106,7 @@ paths:
       summary: Turn off AI search for installed rules in the space
       description: |
         Turns off the workflow of the space. The rule documents of the space stay in the index.
-        Requires the `manage_security` cluster privilege.
+        Requires the `manage_security` cluster privilege and a Kibana privilege in all spaces.
       tags:
         - Rules API
       responses:
@@ -118,7 +119,7 @@ paths:
                 additionalProperties: false
                 properties: {}
         '403':
-          description: The user does not have the `manage_security` cluster privilege.
+          description: The user does not have the `manage_security` cluster privilege or a Kibana privilege in all spaces.
 
   /internal/detection_engine/rules/ai_search/_run:
     post:
@@ -153,9 +154,9 @@ paths:
                 type: object
                 additionalProperties: false
                 required:
-                  - executionId
+                  - execution_id
                 properties:
-                  executionId:
+                  execution_id:
                     type: string
         '400':
           description: AI search cannot run until a setting changes, or it is off in the space.

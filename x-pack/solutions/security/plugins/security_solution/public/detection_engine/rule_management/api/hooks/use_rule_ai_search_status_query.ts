@@ -21,14 +21,14 @@ export const useRuleAiSearchStatusQuery = () => {
     enabled: isFeatureEnabled,
     retry: false,
     refetchInterval: (data) =>
-      data?.enabled && !data.firstSyncComplete ? SYNC_POLL_INTERVAL_MS : false,
+      data?.enabled && !data.first_sync_complete ? SYNC_POLL_INTERVAL_MS : false,
   });
 };
 
 /** The Rules table offers AI search only when it can run: gate open, on, first sync complete. */
 export const useIsRuleAiSearchAvailable = (): boolean => {
   const { data } = useRuleAiSearchStatusQuery();
-  return data?.gate.open === true && data.enabled && data.firstSyncComplete;
+  return data?.gate.open === true && data.enabled && data.first_sync_complete;
 };
 
 export const useInvalidateRuleAiSearchStatusQuery = () => {

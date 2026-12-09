@@ -81,11 +81,11 @@ export type DisableRuleAiSearchResponse = z.infer<typeof DisableRuleAiSearchResp
 export const EnableRuleAiSearchResponse = lazySchema(() =>
   z
     .object({
-      workflowId: z.string(),
+      workflow_id: z.string(),
       /**
        * The id of the first sync run, when the workflow was off or not installed.
        */
-      executionId: z
+      execution_id: z
         .string()
         .optional()
         .describe('The id of the first sync run, when the workflow was off or not installed.'),
@@ -105,19 +105,19 @@ export const GetRuleAiSearchStatusResponse = lazySchema(() =>
       /**
        * The id of the workflow of the space, for its run history in the Workflows UI.
        */
-      workflowId: z
+      workflow_id: z
         .string()
         .describe('The id of the workflow of the space, for its run history in the Workflows UI.'),
       /**
        * The first full sync of the space, or the last Rebuild, ended with no error.
        */
-      firstSyncComplete: z
+      first_sync_complete: z
         .boolean()
         .describe('The first full sync of the space, or the last Rebuild, ended with no error.'),
       /**
        * The time of the last full sync that ended with no error.
        */
-      lastSyncAt: isoDateTime()
+      last_sync_at: isoDateTime()
         .optional()
         .describe('The time of the last full sync that ended with no error.'),
       /**
@@ -154,7 +154,7 @@ export type RunRuleAiSearchRequestBodyInput = z.input<typeof RunRuleAiSearchRequ
 export const RunRuleAiSearchResponse = lazySchema(() =>
   z
     .object({
-      executionId: z.string(),
+      execution_id: z.string(),
     })
     .strict()
 );
