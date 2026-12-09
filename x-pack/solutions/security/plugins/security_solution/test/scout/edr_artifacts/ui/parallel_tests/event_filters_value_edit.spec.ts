@@ -5,23 +5,15 @@
  * 2.0.
  */
 
-import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest } from '../fixtures';
 import type { ArtifactTabTestFixtures, ArtifactTabWorkerFixtures } from '../fixtures';
-import { ARTIFACT_LIST_PAGE_TAGS, describeArtifactListPage } from '../fixtures/artifact_list_suite';
-import { describeArtifactTabPolicyDetails } from '../fixtures/artifact_tabs_suite';
+import { ARTIFACT_LIST_PAGE_TAGS } from '../fixtures/artifact_list_suite';
 import { getArtifactTabCase } from '../fixtures/artifact_tabs_test_data';
 
 const eventFilters = getArtifactTabCase('eventFilters');
 
-// This is the only spec file that writes the agnostic `endpoint_event_filters`
-// list, so it owns the shared-list suites: they wipe the list and assert on
-// the empty states, which the item-scoped suites cannot.
-describeArtifactTabPolicyDetails(eventFilters);
-describeArtifactListPage(eventFilters, { minimalWriteRole: true });
-
-const { pagePrefix, listId, listType, osTypes, entries } = eventFilters;
+const { pagePrefix, listId, osTypes, entries } = eventFilters;
 const SEEDED_VALUE = 'notepad.exe';
 const EDITED_VALUE = `${SEEDED_VALUE}.lnk`;
 // Not the value `global.setup.ts` seeds, so a `notepad.exe` option can only be
@@ -71,20 +63,15 @@ const openEditForNewItem = async (
 
 // Regression tests for #192196: the condition value can be edited by typing
 // into it, and value suggestions come back after it is cleared.
+//
+// `global.setup.ts` creates the agnostic `endpoint_event_filters` list once, and
+// no spec wipes it, so each test only creates and deletes its own item. The
+// list-page and policy-tab suites write the same list, possibly on other
+// workers at the same time.
 spaceTest.describe(
   'Event Filters — edit the condition value',
   { tag: ARTIFACT_LIST_PAGE_TAGS },
   () => {
-    spaceTest.beforeEach(async ({ apiServices }) => {
-      // The shared-list suites above delete the list after each of their tests.
-      await apiServices.endpointArtifacts.ensureList({
-        listId,
-        type: listType,
-        name: ENDPOINT_ARTIFACT_LISTS.eventFilters.name,
-        description: ENDPOINT_ARTIFACT_LISTS.eventFilters.description,
-      });
-    });
-
     spaceTest(
       'updates the value after typing a space, Backspace and a suffix',
       async ({ browserAuth, pageObjects, endpointArtifactItems, endpointPolicy }) => {
