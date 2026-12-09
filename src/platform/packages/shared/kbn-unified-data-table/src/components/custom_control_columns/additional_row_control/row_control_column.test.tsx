@@ -10,6 +10,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { RowControlColumn } from '@kbn/discover-utils';
 import { RowControlCell } from './row_control_column';
 import { dataTableContextMock } from '../../../../__mocks__/table_context';
 import { UnifiedDataTableContext } from '../../../table_context';
@@ -19,16 +20,12 @@ describe('RowControlCell', () => {
     ...dataTableContextMock,
   };
 
-  it('should render the Control button', () => {
-    const mockClick = jest.fn();
-    const rowControlColumn = {
-      id: 'test_row_control',
-      render: jest.fn((Control, rowProps) => (
-        <Control label={`test-${rowProps.rowIndex}`} iconType="heart" onClick={mockClick} />
-      )),
-    };
+  const renderCell = (
+    rowControlColumn: RowControlColumn,
+    context: typeof contextMock = contextMock
+  ) =>
     render(
-      <UnifiedDataTableContext.Provider value={contextMock}>
+      <UnifiedDataTableContext.Provider value={context}>
         <RowControlCell
           rowControlColumn={rowControlColumn}
           rowIndex={1}
@@ -41,16 +38,25 @@ describe('RowControlCell', () => {
         />
       </UnifiedDataTableContext.Provider>
     );
+
+  it('should render the Control button', async () => {
+    const mockClick = jest.fn();
+    renderCell({
+      id: 'test_row_control',
+      render: jest.fn((Control, rowProps) => (
+        <Control label={`test-${rowProps.rowIndex}`} iconType="heart" onClick={mockClick} />
+      )),
+    });
     const button = screen.getByTestId('unifiedDataTable_rowControl_test_row_control');
     expect(button).toBeInTheDocument();
 
-    button.click();
+    await userEvent.click(button);
 
     expect(mockClick).toHaveBeenCalledWith({ record: contextMock.getRowByIndex(1), rowIndex: 1 });
   });
 
   it('should wrap the Control button with a tooltip when tooltipContent is passed', async () => {
-    const rowControlColumn = {
+    renderCell({
       id: 'test_row_control',
       render: jest.fn((Control, rowProps) => (
         <Control
@@ -60,21 +66,7 @@ describe('RowControlCell', () => {
           onClick={undefined}
         />
       )),
-    };
-    render(
-      <UnifiedDataTableContext.Provider value={contextMock}>
-        <RowControlCell
-          rowControlColumn={rowControlColumn}
-          rowIndex={1}
-          setCellProps={jest.fn()}
-          columnId={rowControlColumn.id}
-          colIndex={0}
-          isDetails={false}
-          isExpandable={false}
-          isExpanded={false}
-        />
-      </UnifiedDataTableContext.Provider>
-    );
+    });
     const button = screen.getByTestId('unifiedDataTable_rowControl_test_row_control');
     expect(button).toBeInTheDocument();
 
@@ -82,5 +74,16 @@ describe('RowControlCell', () => {
     await waitFor(() => {
       expect(screen.getByText('Control tooltip text!')).toBeInTheDocument();
     });
+  });
+
+  it('should render nothing when the row has no record', () => {
+    const render$ = jest.fn();
+    const { container } = renderCell(
+      { id: 'test_row_control', render: render$ },
+      { ...contextMock, getRowByIndex: jest.fn(() => undefined) }
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    expect(render$).not.toHaveBeenCalled();
   });
 });
