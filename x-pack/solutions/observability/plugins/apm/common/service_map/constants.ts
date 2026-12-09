@@ -93,6 +93,9 @@ export const GROUP_BOX_PADDING = 24;
 /** Room at the top of an open group's box for its label and close button. */
 export const GROUP_BOX_HEADER_HEIGHT = 48;
 
+/** Space kept between two nodes when a dropped node pushes the nodes it overlaps out of the way. */
+export const NODE_COLLISION_GAP = 16;
+
 /**
  * Class of the part of the box of an open group that moves the group when it is dragged. The rest
  * of the box lets the pointer through to the map, so the map can still be panned over a big box.
