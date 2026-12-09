@@ -46,6 +46,26 @@ export const HuntBehaviorArticleContext = lazySchema(() =>
     matched_indices: z.array(z.string().max(512)).max(50).optional(),
     affected_hosts: z.array(z.string().max(512)).max(50).optional(),
     affected_users: z.array(z.string().max(512)).max(50).optional(),
+    /**
+     * The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not.
+     */
+    indicator_hosts: z
+      .array(z.string().max(512))
+      .max(50)
+      .optional()
+      .describe(
+        'The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not.'
+      ),
+    /**
+     * The affected users seen on a document that matched an extracted indicator. Read the same way as `indicator_hosts`.
+     */
+    indicator_users: z
+      .array(z.string().max(512))
+      .max(50)
+      .optional()
+      .describe(
+        'The affected users seen on a document that matched an extracted indicator. Read the same way as `indicator_hosts`.'
+      ),
     sample_events: z.array(z.string().max(2048)).max(50).optional(),
     time_range: z
       .object({
@@ -136,12 +156,12 @@ export const HuntBehaviorResponse = lazySchema(() =>
                 'Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.'
               ),
             /**
-             * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user IOC Hunt matched.
+             * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.
              */
             hit: z
               .boolean()
               .describe(
-                'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user IOC Hunt matched.'
+                'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.'
               ),
             /**
              * True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.

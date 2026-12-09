@@ -1086,7 +1086,7 @@ describe('buildHuntNarrative when no search ran', () => {
         ctx
       );
       expect(narrative).toContain(
-        'executed and matched at least 25 rows, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user IOC Hunt matched), so they are not counted as a hit.'
+        'executed and matched at least 25 rows, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator), so they are not counted as a hit.'
       );
       expect(narrative).not.toContain('matched no rows');
     });

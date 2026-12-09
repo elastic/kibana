@@ -135,12 +135,12 @@ export const HuntCoordinatorResult = lazySchema(() =>
                     'Required-index rows counted toward the hit. For `unlinked_to_report`, the rows that matched without a tie to the report.'
                   ),
                 /**
-                 * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user IOC Hunt matched.
+                 * True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.
                  */
                 hit: z
                   .boolean()
                   .describe(
-                    'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user IOC Hunt matched.'
+                    'True when at least one required-index row tied to the report was returned: the query filters on an extracted indicator, or the row is on a host or user where IOC Hunt matched an indicator.'
                   ),
                 /**
                  * True when the query returned as many rows as it may, so `row_count` is a floor and more rows may exist.

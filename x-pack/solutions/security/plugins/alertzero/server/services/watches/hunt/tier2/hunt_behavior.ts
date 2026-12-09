@@ -1256,8 +1256,8 @@ export const huntBehavior = async (
         excludedIndices,
         reportLink: {
           queryHuntsIoc: esqlHuntsExtractedIoc(esql, { iocValues, excludedIocValues }),
-          iocHuntHosts: articleContext?.affected_hosts ?? [],
-          iocHuntUsers: articleContext?.affected_users ?? [],
+          iocHuntHosts: articleContext?.indicator_hosts ?? [],
+          iocHuntUsers: articleContext?.indicator_users ?? [],
         },
       });
       behavior.execution = executed.execution;
@@ -1269,8 +1269,8 @@ export const huntBehavior = async (
           executeReason,
           `The query for ${behavior.technique_id} matched ${rowLimitReached ? 'at least ' : ''}` +
             `${rowCount} row${rowCount === 1 ? '' : 's'} in the hunt window, but it filters on no ` +
-            `extracted indicator and none of those rows is on a host or user IOC Hunt matched, so ` +
-            `nothing ties them to this report and they are not counted as a hit.`
+            `extracted indicator and none of those rows is on a host or user where IOC Hunt matched ` +
+            `an indicator, so nothing ties them to this report and they are not counted as a hit.`
         );
       } else if (executeReason) {
         gap(

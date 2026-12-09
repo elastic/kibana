@@ -8,6 +8,7 @@
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type {
+  AffectedAsset,
   HuntBehaviorArticleContext,
   HuntCompleteness,
   HuntCoordinatorStatus,
@@ -353,6 +354,14 @@ const buildArticleContext = (
     const users = tier1.affected_assets.users.map((u) => u.name).filter((n) => n.length > 0);
     if (hosts.length > 0) context.affected_hosts = hosts;
     if (users.length > 0) context.affected_users = users;
+    // An asset seen only on alerts that carry a technique id matched no indicator, so it does
+    // not tie a Behavior Hunt match to the report.
+    const onIndicator = ({ name, indicator_hit_count: count = 0 }: AffectedAsset): boolean =>
+      name.length > 0 && count > 0;
+    const indicatorHosts = tier1.affected_assets.hosts.filter(onIndicator).map((h) => h.name);
+    const indicatorUsers = tier1.affected_assets.users.filter(onIndicator).map((u) => u.name);
+    if (indicatorHosts.length > 0) context.indicator_hosts = indicatorHosts;
+    if (indicatorUsers.length > 0) context.indicator_users = indicatorUsers;
     // Every searched index confirms, so the indices Tier 1 hit steer Tier 2 generation.
     const matchedIndices = tier1.per_index
       .map((entry) => entry.index)

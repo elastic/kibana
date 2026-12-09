@@ -985,8 +985,8 @@ describe('huntForThreat', () => {
       expect(searchBody.aggs.affected_hosts.terms).toEqual(
         expect.objectContaining({ field: 'host.name', show_term_doc_count_error: true })
       );
-      expect(searchBody.aggs.affected_hosts.aggs).toEqual({
-        by_index: { terms: { field: '_index', size: 20 } },
+      expect(searchBody.aggs.affected_hosts.aggs.by_index).toEqual({
+        terms: { field: '_index', size: 20 },
       });
     });
 

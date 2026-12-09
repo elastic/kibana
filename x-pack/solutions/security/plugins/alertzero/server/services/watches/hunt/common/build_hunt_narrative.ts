@@ -117,7 +117,7 @@ const describeBehavior = (behavior: ValidatedBehavior): string => {
     'row'
   )}`;
   if (execution.inconclusive_reason === 'unlinked_to_report') {
-    return `- ${label}${meta}: executed and matched ${matched}, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user IOC Hunt matched), so they are not counted as a hit.`;
+    return `- ${label}${meta}: executed and matched ${matched}, but nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator), so they are not counted as a hit.`;
   }
   if (!execution.hit) {
     return `- ${label}${meta}: executed and matched no rows in the hunt window.`;

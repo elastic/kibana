@@ -67,8 +67,9 @@ components:
         found, or closed), so the index was never searched; the same data view
         reproduces it. `unlinked_to_report` means a behavior's query ran and matched rows,
         but it filters on no extracted indicator and none of the rows is on a host
-        or user IOC Hunt matched, so nothing ties them to the report and they are
-        not counted as a hit; the same report and environment reproduce it.
+        or user where IOC Hunt matched an indicator, so nothing ties them to the
+        report and they are not counted as a hit; the same report and environment
+        reproduce it.
 
     HuntIncompleteness:
       type: object
@@ -225,6 +226,12 @@ components:
           type: string
         hit_count:
           type: integer
+        indicator_hit_count:
+          type: integer
+          description: >-
+            How many of this asset's hits matched an extracted indicator. Absent
+            when none did, which is the case for an asset seen only on alerts
+            that carry one of the report's technique ids.
         local:
           type: boolean
           description: >-
