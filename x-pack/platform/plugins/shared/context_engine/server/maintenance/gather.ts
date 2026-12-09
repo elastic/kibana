@@ -229,12 +229,16 @@ export const gatherMaintenance = async (
   const fixes: MaintenanceChange[] = [];
   const needsReview: MaintenanceChange[] = [];
   const reviewItems: MaintenancePendingReview[] = [];
-  const addLostSourceReview = (ki: DreamedKi, reason: string) => {
-    needsReview.push({ id: ki.id, change: 'needs_review', reason });
+  const addLostSourceReview = (
+    id: string,
+    reason: string,
+    trigger: 'person_edited' | 'unreadable_sources' = 'unreadable_sources'
+  ) => {
+    needsReview.push({ id, change: 'needs_review', reason });
     reviewItems.push({
       kind: 'lost_sources',
-      ids: [ki.id],
-      trigger: isPersonEdited(ki) ? 'person_edited' : 'lost_sources',
+      ids: [id],
+      trigger,
       reason: reason.slice(0, MAX_MAINTENANCE_REVIEW_REASON_LENGTH),
     });
   };
@@ -273,8 +277,9 @@ export const gatherMaintenance = async (
         : [];
     if (remaining.length > MAX_MAINTENANCE_REMAINING_MEMORIES) {
       addLostSourceReview(
-        ki,
-        `Some of the memories it came from were deleted, and more remain than the ${MAX_MAINTENANCE_REMAINING_MEMORIES} a rewrite can read.`
+        ki.id,
+        `Some of the memories it came from were deleted, and more remain than the ${MAX_MAINTENANCE_REMAINING_MEMORIES} a rewrite can read.`,
+        isPersonEdited(ki) ? 'person_edited' : 'unreadable_sources'
       );
       review.delete(ki.id);
       continue;
@@ -291,10 +296,11 @@ export const gatherMaintenance = async (
       continue;
     }
     addLostSourceReview(
-      ki,
+      ki.id,
       verdict.verdict === 'needs_review'
         ? verdict.reason
-        : 'Some of the memories it came from were deleted, and those that remain are not visible in this space.'
+        : 'Some of the memories it came from were deleted, and those that remain are not visible in this space.',
+      isPersonEdited(ki) ? 'person_edited' : 'unreadable_sources'
     );
     review.delete(ki.id);
   }
@@ -421,13 +427,10 @@ export const gatherMaintenance = async (
       .map(([id]) => id)
   );
   for (const id of unsummarizable) {
-    const ki = known.get(id);
-    if (ki) {
-      addLostSourceReview(
-        ki,
-        'Some of the memories it came from were deleted, and nothing maintenance can read is left to summarize it from.'
-      );
-    }
+    addLostSourceReview(
+      id,
+      'Some of the memories it came from were deleted, and nothing maintenance can read is left to summarize it from.'
+    );
   }
   const batched = reviewed.filter(({ id }) => !unsummarizable.has(id));
 

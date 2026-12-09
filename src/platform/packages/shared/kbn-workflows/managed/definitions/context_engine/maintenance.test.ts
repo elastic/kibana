@@ -402,11 +402,14 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     );
   });
 
-  it('outputs its mode at every end that can be a successful run', () => {
+  it('outputs its mode and saved conflict resolution at every end that can be a successful run', () => {
     const report = findStep(findStep(steps(), 'report_result').steps ?? [], 'report_output');
+    const outputResult = findStep(steps(), 'output_result');
 
     expect(report.with?.mode).toBe('report');
-    expect(findStep(steps(), 'output_result').with?.mode).toBe('apply');
+    expect(report.with?.conflict_resolution).toBe('{{ consts.conflict_resolution }}');
+    expect(outputResult.with?.mode).toBe('apply');
+    expect(outputResult.with?.conflict_resolution).toBe('{{ consts.conflict_resolution }}');
   });
 
   it('applies the fixes and each plan, then records the run and outputs its cursors', () => {

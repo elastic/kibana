@@ -140,7 +140,7 @@ const lastSeenOf = (ki: DreamedKi): number =>
   timeOf(ki.attributes?.[LAST_SEEN_AT_ATTRIBUTE] ?? ki.updated_at);
 
 const tieBreak = (a: DreamedKi, b: DreamedKi): number =>
-  timeOf(b.updated_at) - timeOf(a.updated_at) || a.id.localeCompare(b.id);
+  timeOf(b.updated_at) - timeOf(a.updated_at) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 const byRecency = (a: DreamedKi, b: DreamedKi): number =>
   lastSeenOf(b) - lastSeenOf(a) || occurrencesOf(b) - occurrencesOf(a) || tieBreak(a, b);
@@ -452,9 +452,6 @@ export const resolveMaintenanceChanges = (
       action: 'merge',
       winner_id: survivorId,
       loser_ids: [...absorbedIds],
-      ...(text.title !== undefined && { title: text.title }),
-      ...(text.description !== undefined && { description: text.description }),
-      ...(text.content !== undefined && { content: text.content }),
     });
     if (group.some((ki) => isPersonEdited(ki))) {
       leaveForReview({
@@ -520,19 +517,11 @@ export const resolveMaintenanceChanges = (
       !isExactTie &&
       conflictSettings.conflict_winner === 'consistent' &&
       occurrencesOf(loser) > occurrencesOf(winner);
-    const proposed: MaintenanceProposedResolution =
-      label === 'changed'
-        ? {
-            action: 'merge',
-            winner_id: winner.id,
-            loser_ids: [loser.id],
-            content,
-          }
-        : {
-            action: 'supersede',
-            winner_id: winner.id,
-            loser_ids: [loser.id],
-          };
+    const proposed: MaintenanceProposedResolution = {
+      action: label === 'changed' ? 'merge' : 'supersede',
+      winner_id: winner.id,
+      loser_ids: [loser.id],
+    };
     const loserLabel =
       lastSeenOf(loser) < lastSeenOf(winner) ? 'the older one' : 'the one to replace';
     if (isPersonEdited(loser)) {
@@ -540,7 +529,7 @@ export const resolveMaintenanceChanges = (
         kind: label,
         ids,
         trigger: 'person_edited',
-        ...(confidence !== undefined && { confidence }),
+        confidence,
         reason: `They contradict each other, and a person edited ${loserLabel}: ${reason}`,
         proposed,
       });
@@ -551,7 +540,7 @@ export const resolveMaintenanceChanges = (
         kind: label,
         ids,
         trigger: 'user_linked',
-        ...(confidence !== undefined && { confidence }),
+        confidence,
         reason: `They contradict each other, but a relationship that belongs to one user links ${loserLabel}: ${reason}`,
         proposed,
       });
@@ -562,21 +551,21 @@ export const resolveMaintenanceChanges = (
         kind: 'changed',
         ids,
         trigger: 'person_edited',
-        ...(confidence !== undefined && { confidence }),
+        confidence,
         reason: `The value changed, but a person edited the newer one, so it cannot keep the earlier value: ${reason}`,
         proposed,
       });
       continue;
     }
     if (
-      conflictSettings.conflict_policy === 'review_all' ||
+      conflictSettings.conflict_policy === 'none' ||
       (conflictSettings.conflict_policy === 'changed_only' && label === 'conflict')
     ) {
       leaveForReview({
         kind: label,
         ids,
         trigger: 'policy',
-        ...(confidence !== undefined && { confidence }),
+        confidence,
         reason:
           label === 'changed'
             ? `The value changed, and conflict resolution is set to review changes: ${reason}`
@@ -585,14 +574,13 @@ export const resolveMaintenanceChanges = (
       });
       continue;
     }
-    const effectiveConfidence: MaintenanceConfidence = confidence ?? 'high';
-    if (CONFIDENCE_RANK[effectiveConfidence] < CONFIDENCE_RANK[conflictSettings.min_confidence]) {
+    if (CONFIDENCE_RANK[confidence] < CONFIDENCE_RANK[conflictSettings.min_confidence]) {
       leaveForReview({
         kind: label,
         ids,
         trigger: 'low_confidence',
-        confidence: effectiveConfidence,
-        reason: `They may contradict each other (${effectiveConfidence} confidence), so a person should check: ${reason}`,
+        confidence,
+        reason: `They may contradict each other (${confidence} confidence), so a person should check: ${reason}`,
         proposed,
       });
       continue;
@@ -602,7 +590,7 @@ export const resolveMaintenanceChanges = (
         kind: 'conflict',
         ids,
         trigger: 'corroboration',
-        ...(confidence !== undefined && { confidence }),
+        confidence,
         reason: `They conflict, and the older one was seen in more memories: ${reason}`,
         proposed,
       });
@@ -613,7 +601,7 @@ export const resolveMaintenanceChanges = (
         kind: label,
         ids,
         trigger: 'tie',
-        ...(confidence !== undefined && { confidence }),
+        confidence,
         reason: `They contradict each other, and neither was seen later or in more memories: ${reason}`,
         proposed,
       });

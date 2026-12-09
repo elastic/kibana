@@ -60,7 +60,6 @@ describe('maintenanceConfigOf', () => {
 describe('conflictSettingsOf', () => {
   it('defaults to balanced and expands each slider preset monotonically', () => {
     expect(conflictSettingsOf()).toEqual({
-      conflict_resolution: 'balanced',
       conflict_policy: 'both',
       conflict_winner: 'recency',
       min_confidence: 'high',
@@ -68,23 +67,20 @@ describe('conflictSettingsOf', () => {
       person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf({ conflict_resolution: 'review_all' })).toEqual({
-      conflict_resolution: 'review_all',
-      conflict_policy: 'review_all',
+      conflict_policy: 'none',
       conflict_winner: 'recency',
       min_confidence: 'high',
       on_tie: 'needs_review',
       person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf({ conflict_resolution: 'conservative' })).toEqual({
-      conflict_resolution: 'conservative',
       conflict_policy: 'changed_only',
-      conflict_winner: 'consistent',
+      conflict_winner: 'recency',
       min_confidence: 'high',
       on_tie: 'needs_review',
       person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf({ conflict_resolution: 'auto' })).toEqual({
-      conflict_resolution: 'auto',
       conflict_policy: 'both',
       conflict_winner: 'recency',
       min_confidence: 'low',
@@ -101,20 +97,17 @@ describe('conflictSettingsOf', () => {
 
     expect(conflictSettingsOf(saved)).toEqual(
       expect.objectContaining({
-        conflict_resolution: 'conservative',
         conflict_policy: 'changed_only',
         conflict_winner: 'occurrences',
       })
     );
     expect(conflictSettingsOf(saved, { min_confidence: 'medium' })).toEqual(
       expect.objectContaining({
-        conflict_resolution: 'conservative',
         conflict_winner: 'occurrences',
         min_confidence: 'medium',
       })
     );
     expect(conflictSettingsOf(saved, { conflict_resolution: 'auto' })).toEqual({
-      conflict_resolution: 'auto',
       conflict_policy: 'both',
       conflict_winner: 'recency',
       min_confidence: 'low',

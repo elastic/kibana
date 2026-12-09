@@ -63,7 +63,6 @@ export const maintenanceContradictionSchema = lazySchema(() =>
     label: z.enum(['changed', 'conflict']),
     confidence: z
       .enum(MAINTENANCE_CONFIDENCE_LEVELS)
-      .optional()
       .describe('How sure the model is that the two facts contradict and match this label'),
     content: contentSchema
       .optional()

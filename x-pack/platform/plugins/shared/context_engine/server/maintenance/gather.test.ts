@@ -835,7 +835,7 @@ describe('gatherMaintenance', () => {
       {
         kind: 'lost_sources',
         ids: ['fact-aged'],
-        trigger: 'lost_sources',
+        trigger: 'unreadable_sources',
         reason:
           '1 of the memories it came from were deleted, and 1 more aged out, so a rewrite from those left would drop what the aged-out ones stated.',
       },

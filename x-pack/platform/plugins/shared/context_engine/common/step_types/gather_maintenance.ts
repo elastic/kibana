@@ -9,15 +9,9 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
-import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import { MAINTENANCE_CONFIDENCE_LEVELS } from '../dreaming';
 import { accessPatternsSchema } from './apply_dream_changes';
-import {
-  aiIndexIdSchema,
-  MAX_KI_DESCRIPTION_LENGTH,
-  MAX_KI_ID_LENGTH,
-  MAX_KI_TITLE_LENGTH,
-} from './ki';
+import { aiIndexIdSchema, MAX_KI_ID_LENGTH } from './ki';
 
 export const GATHER_MAINTENANCE_STEP_ID = 'context-engine.gatherMaintenance' as const;
 
@@ -161,7 +155,7 @@ export const MAINTENANCE_REVIEW_TRIGGERS = [
   'tie',
   'person_edited',
   'user_linked',
-  'lost_sources',
+  'unreadable_sources',
 ] as const;
 export type MaintenanceReviewTrigger = (typeof MAINTENANCE_REVIEW_TRIGGERS)[number];
 
@@ -170,9 +164,6 @@ export const maintenanceProposedResolutionSchema = lazySchema(() =>
     action: z.enum(['supersede', 'merge']),
     winner_id: idSchema,
     loser_ids: z.array(idSchema).min(1).max(MAINTENANCE_BATCH_SIZE),
-    title: z.string().max(MAX_KI_TITLE_LENGTH).optional(),
-    description: z.string().max(MAX_KI_DESCRIPTION_LENGTH).optional(),
-    content: z.string().max(MAX_KI_CONTENT_LENGTH).optional(),
   })
 );
 

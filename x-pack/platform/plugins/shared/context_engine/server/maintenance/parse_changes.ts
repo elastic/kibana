@@ -17,7 +17,7 @@ import {
   type MaintenanceChangeSet,
 } from '../../common/step_types/apply_maintenance_changes';
 
-const OPTIONAL_TEXT_FIELDS = ['title', 'description', 'content', 'confidence'] as const;
+const OPTIONAL_TEXT_FIELDS = ['title', 'description', 'content'] as const;
 
 export type ParsedMaintenanceChanges =
   | { changeSet: MaintenanceChangeSet; rejected: Array<{ item: string; reason: string }> }

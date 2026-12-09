@@ -69,7 +69,12 @@ const noChanges = {
 
 const changes = {
   contradictions: [
-    { ids: ['f-old', 'f-new'], label: 'conflict', reason: 'Both claim the current plan' },
+    {
+      ids: ['f-old', 'f-new'],
+      label: 'conflict',
+      confidence: 'high',
+      reason: 'Both claim the current plan',
+    },
   ],
 };
 
@@ -232,6 +237,7 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
           kind: 'conflict',
           ids: ['f-old', 'f-new'],
           trigger: 'policy',
+          confidence: 'high',
           reason:
             'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
           proposed: {

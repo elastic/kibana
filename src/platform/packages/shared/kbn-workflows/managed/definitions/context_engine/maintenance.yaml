@@ -85,7 +85,7 @@ triggers:
         conflict_policy:
           type: string
           enum:
-            - review_all
+            - none
             - changed_only
             - both
           description: Override which contradiction labels maintenance may settle automatically in this run.
@@ -383,7 +383,7 @@ steps:
               written: '${{ variables.written | plus: steps.plan_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.plan_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.plan_batch.output.needs_review }}'
-              review_items: '${{ variables.review_items | concat: steps.plan_batch.output.review_items }}'
+              review_items: '${{ variables.review_items | concat: steps.plan_batch.output.review_items | slice: 0, 1000 }}'
               rejected: '${{ variables.rejected | concat: steps.plan_batch.output.rejected }}'
 
   - name: dry_run_result
@@ -437,7 +437,7 @@ steps:
         type: workflow.output
         with:
           mode: report
-          conflict_resolution: '{{ inputs.conflict_resolution | default: consts.conflict_resolution }}'
+          conflict_resolution: '{{ consts.conflict_resolution }}'
           reviewed: '${{ steps.record_report.output.reviewed }}'
           written: '${{ steps.record_report.output.written }}'
           merged: '${{ steps.record_report.output.merged }}'
@@ -496,7 +496,7 @@ steps:
               written: '${{ variables.written | plus: steps.apply_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.apply_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.apply_batch.output.needs_review }}'
-              review_items: '${{ variables.review_items | concat: steps.apply_batch.output.review_items }}'
+              review_items: '${{ variables.review_items | concat: steps.apply_batch.output.review_items | slice: 0, 1000 }}'
               rejected: '${{ variables.rejected | concat: foreach.item.rejected | concat: steps.apply_batch.output.rejected }}'
 
   - name: record
@@ -514,7 +514,7 @@ steps:
     type: workflow.output
     with:
       mode: apply
-      conflict_resolution: '{{ inputs.conflict_resolution | default: consts.conflict_resolution }}'
+      conflict_resolution: '{{ consts.conflict_resolution }}'
       reviewed: '${{ steps.record.output.reviewed }}'
       written: '${{ steps.record.output.written }}'
       merged: '${{ steps.record.output.merged }}'

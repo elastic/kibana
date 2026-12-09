@@ -116,7 +116,7 @@ export type MaintenanceConflictResolution = (typeof MAINTENANCE_CONFLICT_RESOLUT
 
 export const DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION: MaintenanceConflictResolution = 'balanced';
 
-export const MAINTENANCE_CONFLICT_POLICIES = ['review_all', 'changed_only', 'both'] as const;
+export const MAINTENANCE_CONFLICT_POLICIES = ['none', 'changed_only', 'both'] as const;
 /** Which contradiction labels maintenance may settle without human review. */
 export type MaintenanceConflictPolicy = (typeof MAINTENANCE_CONFLICT_POLICIES)[number];
 
@@ -132,6 +132,11 @@ export const MAINTENANCE_TIE_POLICIES = ['needs_review', 'auto'] as const;
 /** What maintenance does when two contradicting facts tie on sightings and recency. */
 export type MaintenanceTiePolicy = (typeof MAINTENANCE_TIE_POLICIES)[number];
 
+/**
+ * Preset and per-dimension overrides for how maintenance handles contradictions. Overrides adjust
+ * individual dimensions without changing `conflict_resolution`; letting person-edited facts win
+ * conflicts is exclusive to the `auto` preset.
+ */
 export interface MaintenanceConflictOverrides {
   /** Slider preset from `review_all` (all conflicts go to review) to `auto` (settle all). */
   conflict_resolution?: MaintenanceConflictResolution;
@@ -190,7 +195,6 @@ export const maintenanceConfigOf = (
 });
 
 export interface ResolvedMaintenanceConflictSettings {
-  conflict_resolution: MaintenanceConflictResolution;
   conflict_policy: MaintenanceConflictPolicy;
   conflict_winner: MaintenanceConflictWinner;
   min_confidence: MaintenanceConfidence;
@@ -199,13 +203,10 @@ export interface ResolvedMaintenanceConflictSettings {
 }
 
 const CONFLICT_PRESETS: Readonly<
-  Record<
-    MaintenanceConflictResolution,
-    Omit<ResolvedMaintenanceConflictSettings, 'conflict_resolution'>
-  >
+  Record<MaintenanceConflictResolution, ResolvedMaintenanceConflictSettings>
 > = {
   review_all: {
-    conflict_policy: 'review_all',
+    conflict_policy: 'none',
     conflict_winner: 'recency',
     min_confidence: 'high',
     on_tie: 'needs_review',
@@ -213,7 +214,7 @@ const CONFLICT_PRESETS: Readonly<
   },
   conservative: {
     conflict_policy: 'changed_only',
-    conflict_winner: 'consistent',
+    conflict_winner: 'recency',
     min_confidence: 'high',
     on_tie: 'needs_review',
     person_edited_wins_conflict: false,
@@ -247,7 +248,6 @@ export const conflictSettingsOf = (
   const base = CONFLICT_PRESETS[resolution];
   const saved = presetOverridden ? undefined : maintenance;
   return {
-    conflict_resolution: resolution,
     conflict_policy: overrides?.conflict_policy ?? saved?.conflict_policy ?? base.conflict_policy,
     conflict_winner: overrides?.conflict_winner ?? saved?.conflict_winner ?? base.conflict_winner,
     min_confidence: overrides?.min_confidence ?? saved?.min_confidence ?? base.min_confidence,
