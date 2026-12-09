@@ -361,8 +361,14 @@ export const OnDemandRunsPage: React.FC = () => {
           noItemsMessage={
             <EuiEmptyPrompt
               titleSize="xs"
-              title={<h3>{onDemandRunsStrings.emptyTitle}</h3>}
-              body={<p>{onDemandRunsStrings.emptyBody}</p>}
+              title={<h3>{onDemandRunsStrings.getEmptyTitle(PIPELINE_LABELS[pipeline])}</h3>}
+              body={
+                <p>
+                  {isOnDemand
+                    ? onDemandRunsStrings.emptyBody
+                    : onDemandRunsStrings.emptyBodyReadOnly}
+                </p>
+              }
             />
           }
           data-test-subj="evalsOnDemandRunsTable"
