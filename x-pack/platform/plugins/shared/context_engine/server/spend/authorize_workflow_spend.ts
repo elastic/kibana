@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { Logger } from '@kbn/logging';
 import type {
   AiIndexSpend,
   OtherWorkflowsSpend,
@@ -29,11 +30,17 @@ const addTotals = (a: SpendTotals, b: SpendTotals): SpendTotals => ({
  */
 export const authorizeWorkflowSpend = async (
   spend: AiIndexSpend,
-  getReadableWorkflows: (workflowIds: string[]) => Promise<ReadonlyMap<string, string | undefined>>
+  getReadableWorkflows: (workflowIds: string[]) => Promise<ReadonlyMap<string, string | undefined>>,
+  logger: Logger
 ): Promise<{ workflows: WorkflowSpend[]; other_workflows?: OtherWorkflowsSpend }> => {
   const readable = await getReadableWorkflows(
     spend.workflows.map(({ workflow_id: id }) => id)
-  ).catch(() => new Map<string, string | undefined>());
+  ).catch((error) => {
+    logger.error(
+      `Reading workflows for AI index spend failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return new Map<string, string | undefined>();
+  });
   const workflows: WorkflowSpend[] = [];
   let other: OtherWorkflowsSpend | undefined;
   spend.workflows.forEach((entry) => {

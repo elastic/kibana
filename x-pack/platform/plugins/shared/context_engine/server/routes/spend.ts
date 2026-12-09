@@ -126,28 +126,32 @@ export const registerSpendRoutes = ({
           // Per caller, so outside the cached space usage. Workflows the caller cannot read are
           // folded into one total: all of them without the Workflows read privilege, and the managed ones
           // without the privilege to read managed workflows.
-          const authorized = await authorizeWorkflowSpend(spend, async (workflowIds) => {
-            const workflowsManagement = await getWorkflowsManagement();
-            if (!workflowsManagement || !canReadWorkflows(request)) {
-              return new Map();
-            }
-            // Deleted workflows are included, so a removed and deleted automation keeps its row.
-            const readable = await workflowsManagement.getWorkflowsSourceByIds(
-              workflowIds,
-              spaceId,
-              ['id', 'name', 'managed'],
-              request,
-              { includeDeleted: true }
-            );
-            // Managed (for example dreaming) workflows need their own privilege on top.
-            const canReadManaged =
-              !readable.some(({ managed }) => managed) || canReadManagedWorkflows(request);
-            return new Map(
-              readable
-                .filter(({ managed }) => !managed || canReadManaged)
-                .map(({ id, name }) => [id, name])
-            );
-          });
+          const authorized = await authorizeWorkflowSpend(
+            spend,
+            async (workflowIds) => {
+              const workflowsManagement = await getWorkflowsManagement();
+              if (!workflowsManagement || !canReadWorkflows(request)) {
+                return new Map();
+              }
+              // Deleted workflows are included, so a removed and deleted automation keeps its row.
+              const readable = await workflowsManagement.getWorkflowsSourceByIds(
+                workflowIds,
+                spaceId,
+                ['id', 'name', 'managed'],
+                request,
+                { includeDeleted: true }
+              );
+              // Managed (for example dreaming) workflows need their own privilege on top.
+              const canReadManaged =
+                !readable.some(({ managed }) => managed) || canReadManagedWorkflows(request);
+              return new Map(
+                readable
+                  .filter(({ managed }) => !managed || canReadManaged)
+                  .map(({ id, name }) => [id, name])
+              );
+            },
+            logger
+          );
           const body: AiIndexSpendResponse = {
             ...spend,
             ...authorized,

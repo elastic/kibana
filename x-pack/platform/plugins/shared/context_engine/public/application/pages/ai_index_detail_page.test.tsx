@@ -1941,6 +1941,21 @@ describe('AiIndexDetailPage', () => {
       expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
     });
 
+    it('mounts the spend panel on the Settings tab when the spend lookup failed', async () => {
+      withEmptyKi();
+      const services = createServices();
+      services.http.get.mockResolvedValue({ ...aiIndex, sources: [], automations: [] });
+      mockUseAiIndexSpend.mockReturnValue({
+        spend: undefined,
+        isLoading: false,
+        error: new Error('spend lookup failed'),
+      } as never);
+
+      renderWithProviders(services, undefined, getAiIndexSettingsPath(aiIndex.id));
+
+      expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
+    });
+
     it('shows only the onboarding panel with a memory but no knowledge indicators', async () => {
       withEmptyKi();
       mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult({ exists: true }));

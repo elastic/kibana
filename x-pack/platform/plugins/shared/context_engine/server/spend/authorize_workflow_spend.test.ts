@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { loggerMock } from '@kbn/logging-mocks';
 import type { AiIndexSpend, SpendTotals } from '../../common/spend';
 import { authorizeWorkflowSpend } from './authorize_workflow_spend';
 
@@ -23,10 +24,17 @@ const spend = (ids: string[]): AiIndexSpend => ({
 });
 
 describe('authorizeWorkflowSpend', () => {
+  const logger = loggerMock.create();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   it('keeps readable workflows and folds the others so the rows still add up', async () => {
     const result = await authorizeWorkflowSpend(
       spend(['a', 'b', 'c']),
-      async () => new Map([['b', undefined]])
+      async () => new Map([['b', undefined]]),
+      logger
     );
 
     expect(result.workflows.map(({ workflow_id: id }) => id)).toEqual(['b']);
@@ -43,7 +51,8 @@ describe('authorizeWorkflowSpend', () => {
   it('keeps the name the lookup returns on the entry', async () => {
     const result = await authorizeWorkflowSpend(
       spend(['a', 'b']),
-      async () => new Map([['a', 'Alpha']])
+      async () => new Map([['a', 'Alpha']]),
+      logger
     );
 
     expect(result.workflows).toEqual([
@@ -55,7 +64,8 @@ describe('authorizeWorkflowSpend', () => {
   it('reports no other workflows when all are readable', async () => {
     const result = await authorizeWorkflowSpend(
       spend(['a', 'b']),
-      async (ids) => new Map(ids.map((id) => [id, undefined]))
+      async (ids) => new Map(ids.map((id) => [id, undefined])),
+      logger
     );
 
     expect(result.workflows).toHaveLength(2);
@@ -64,12 +74,13 @@ describe('authorizeWorkflowSpend', () => {
 
   it('looks the workflows up once and counts a failed lookup as not readable', async () => {
     const lookup = jest.fn().mockRejectedValue(new Error('boom'));
-    const result = await authorizeWorkflowSpend(spend(['a', 'b']), lookup);
+    const result = await authorizeWorkflowSpend(spend(['a', 'b']), lookup, logger);
 
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(lookup).toHaveBeenCalledWith(['a', 'b']);
 
     expect(result.workflows).toEqual([]);
     expect(result.other_workflows?.count).toBe(2);
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('boom'));
   });
 });

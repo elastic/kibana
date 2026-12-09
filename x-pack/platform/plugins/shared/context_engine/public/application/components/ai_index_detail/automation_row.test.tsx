@@ -22,6 +22,7 @@ import { AutomationRow } from './automation_row';
 
 const mockRunAutomation = jest.fn();
 let mockCanReadWorkflowExecution = true;
+let mockCanReadManagedWorkflowExecution = true;
 const mockLatestExecution = jest.fn();
 
 const createLatestWorkflowExecution = (
@@ -110,7 +111,10 @@ jest.mock('@kbn/workflows-ui', () => ({
     </div>
   ),
   requiresUserSuppliedInputs: jest.requireActual('@kbn/workflows-ui').requiresUserSuppliedInputs,
-  useWorkflowsCapabilities: () => ({ canReadWorkflowExecution: mockCanReadWorkflowExecution }),
+  useWorkflowsCapabilities: () => ({
+    canReadWorkflowExecution: mockCanReadWorkflowExecution,
+    canReadManagedWorkflowExecution: mockCanReadManagedWorkflowExecution,
+  }),
 }));
 
 const workflowWithoutManualInputs: WorkflowYaml = {
@@ -231,6 +235,7 @@ describe('AutomationRow', () => {
   beforeEach(() => {
     mockRunAutomation.mockClear();
     mockCanReadWorkflowExecution = true;
+    mockCanReadManagedWorkflowExecution = true;
     mockLatestExecution.mockReturnValue(
       createLatestWorkflowExecution({ executions: undefined, isLoading: true })
     );
@@ -279,6 +284,27 @@ describe('AutomationRow', () => {
     });
 
     expect(screen.queryByTestId('contextAutomationExecutionHistoryLink')).not.toBeInTheDocument();
+  });
+
+  it('hides the execution history link of a managed workflow without the managed execution privilege', () => {
+    mockCanReadManagedWorkflowExecution = false;
+    renderAutomationRow({
+      workflowSummary: createWorkflowSummary({
+        managed: true,
+        definition: workflowWithoutManualInputs,
+      }),
+    });
+
+    expect(screen.queryByTestId('contextAutomationExecutionHistoryLink')).not.toBeInTheDocument();
+  });
+
+  it('keeps the execution history link of an unmanaged workflow without the managed privilege', () => {
+    mockCanReadManagedWorkflowExecution = false;
+    renderAutomationRow({
+      workflowSummary: createWorkflowSummary({ definition: workflowWithoutManualInputs }),
+    });
+
+    expect(screen.getByTestId('contextAutomationExecutionHistoryLink')).toBeInTheDocument();
   });
 
   it('hides the execution history link when the workflow cannot be read', () => {

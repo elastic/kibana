@@ -83,7 +83,10 @@ export const AutomationRow = ({
   const {
     services: { application },
   } = useKibana();
-  const { canReadWorkflowExecution } = useWorkflowsCapabilities();
+  const { canReadWorkflowExecution, canReadManagedWorkflowExecution } = useWorkflowsCapabilities();
+  const canReadExecutionHistory =
+    canReadWorkflowExecution &&
+    (workflowSummary?.managed !== true || canReadManagedWorkflowExecution);
   const displayName = workflowSummary?.name ?? automation.value;
   const enabled = workflowSummary?.enabled;
   const definition = workflowSummary?.definition;
@@ -264,7 +267,7 @@ export const AutomationRow = ({
               />
             </EuiFlexItem>
           ) : null}
-          {hasWorkflowDefinition && canReadWorkflowExecution ? (
+          {hasWorkflowDefinition && canReadExecutionHistory ? (
             <EuiFlexItem grow={false}>
               <EuiText size="xs">
                 <EuiLink

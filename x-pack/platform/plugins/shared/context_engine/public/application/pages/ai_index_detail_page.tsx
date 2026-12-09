@@ -166,7 +166,7 @@ export const AiIndexDetailPage = () => {
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
   // Only the Settings tab shows the spend panel, so no other tab keeps the spend query polling.
-  const { spend } = useAiIndexSpend(aiIndex?.id, { enabled: isSettingsTab });
+  const { spend, error: spendError } = useAiIndexSpend(aiIndex?.id, { enabled: isSettingsTab });
   const hasRetainedSpend =
     (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined;
 
@@ -197,7 +197,8 @@ export const AiIndexDetailPage = () => {
     showAutomationsPanel,
     showSpendPanel,
   } = useAiIndexOverviewSections({
-    hasRetainedSpend,
+    // A failed lookup still mounts the panel, so its error callout is not lost.
+    hasRetainedSpend: hasRetainedSpend || spendError !== undefined,
     aiIndex,
     isLoading,
     hasKnowledgeIndicators,
