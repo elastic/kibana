@@ -887,22 +887,58 @@ describe('Hunt Watch worker chain', () => {
         expect(gaveUpReason(running, retired)).toBe(`${RETIRED_NOTE} ${LIMIT_REASON}`);
       });
 
-      it('keeps an earlier hit, and reports it, when the attempt retired a report that has one', () => {
-        const keptHit = { output: { acknowledged: true, settledByCap: true, keptHit: true } };
+      describe('on a report that keeps a hit an earlier run recorded', () => {
+        const write = (settledByCap: boolean, keptHit: boolean, recorded = true) => ({
+          output: { acknowledged: true, settledByCap, keptHit, recorded },
+        });
         const hit = (gaveUpWrite: Record<string, unknown>) =>
           evaluateExpression(variables.result_hit, {
             steps: { read_hunt_result: { output: running }, write_evidence_gave_up: gaveUpWrite },
           });
+        const UNCHANGED_NOTE =
+          'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged. No later sweep selects it, and a manual run targeting it replays it.';
 
-        expect(gaveUpStatus(running, keptHit)).toBe('retired_incomplete');
-        expect(gaveUpReason(running, keptHit)).toBe(
-          `This report is retired and keeps the confirmed hit an earlier run recorded: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it. ${LIMIT_REASON}`
+        it.each([
+          [
+            'not retiring',
+            write(false, true),
+            'failed',
+            'This attempt did not finish and recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The attempt counts toward retiring the report: it stays eligible for a later sweep and is retired, keeping that hit, after 3 attempts in a row end unfinished or incomplete.',
+          ],
+          [
+            'retiring',
+            write(true, true),
+            'retired_incomplete',
+            'This attempt did not finish and recorded no new result. The report is retired and keeps the confirmed hit an earlier run recorded: 3 attempts in a row ended unfinished or incomplete, so no later sweep selects it, and a manual run targeting it replays it.',
+          ],
+          [
+            'already settled',
+            write(false, true, false),
+            'failed',
+            'This attempt did not finish and nothing was recorded: the report was already settled by an earlier run, so it is unchanged and keeps the confirmed hit an earlier run recorded. No later sweep selects it, and a manual run targeting it replays it.',
+          ],
+        ])(
+          'says the report keeps the hit and reports it when %s',
+          (_name, gaveUpWrite, expectedStatus, note) => {
+            expect(gaveUpStatus(running, gaveUpWrite)).toBe(expectedStatus);
+            expect(gaveUpReason(running, gaveUpWrite)).toBe(`${note} ${LIMIT_REASON}`);
+            expect(gaveUpReason(running, gaveUpWrite)).not.toContain('unknown whether');
+            expect(hit(gaveUpWrite)).toBe(true);
+          }
         );
-        expect(hit(keptHit)).toBe(true);
-        expect(hit(retired)).toBe(false);
-        // Under the bound the report is not retired, so this attempt reports no hit of its own.
-        expect(hit({ output: { acknowledged: true, settledByCap: false, keptHit: true } })).toBe(
-          false
+
+        it.each([
+          ['not retiring', write(false, false), 'failed', COUNTED_NOTE],
+          ['retiring', write(true, false), 'retired_incomplete', RETIRED_NOTE],
+          ['already settled', write(false, false, false), 'failed', UNCHANGED_NOTE],
+        ])(
+          'keeps the hit-free wording and reports no hit when there is none and it is %s',
+          (_name, gaveUpWrite, expectedStatus, note) => {
+            expect(gaveUpStatus(running, gaveUpWrite)).toBe(expectedStatus);
+            expect(gaveUpReason(running, gaveUpWrite)).toBe(`${note} ${LIMIT_REASON}`);
+            expect(gaveUpReason(running, gaveUpWrite)).not.toContain('confirmed hit');
+            expect(hit(gaveUpWrite)).toBe(false);
+          }
         );
       });
 
@@ -2095,23 +2131,46 @@ describe('Hunt Watch worker: a retired_incomplete hunt', () => {
       expect(message).not.toContain('counts toward');
     });
 
-    it('says the report keeps an earlier hit, not that the outcome is unknown, when it has one', () => {
-      const message = conclusion({
-        steps: {
-          ...retiredContext('retired_incomplete').steps,
-          hunt: {
-            output: {
-              ...huntOutput('retired_incomplete', RETIRED_REASON, [unfinishedGap]),
-              hit: true,
+    describe('on a report that keeps a hit an earlier run recorded', () => {
+      const keptHitConclusion = (
+        outcome: string,
+        status: string,
+        reportUnchanged: boolean
+      ): string =>
+        conclusion({
+          steps: {
+            ...retiredContext('retired_incomplete').steps,
+            resolve_run_outcome: { output: { outcome } },
+            hunt: {
+              output: {
+                ...huntOutput(status, 'reason.', [unfinishedGap]),
+                hit: true,
+                report_unchanged: reportUnchanged,
+              },
             },
           },
-        },
-      });
+        });
 
-      expect(message).toContain(
-        '- **What this means:** the hunt did not finish, so this run recorded no result, and the report keeps the confirmed hit an earlier run recorded. The report will not be swept again on its own; a manual run targeting this report replays it.'
-      );
-      expect(message).not.toContain('unknown whether');
+      it.each([
+        [
+          'retiring',
+          keptHitConclusion('completed', 'retired_incomplete', false),
+          '- **What this means:** the hunt did not finish, so this attempt recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The report will not be swept again on its own; a manual run targeting this report replays it.',
+        ],
+        [
+          'not retiring',
+          keptHitConclusion('failed', 'failed', false),
+          '- **What this means:** this attempt recorded no new result, and the report keeps the confirmed hit an earlier run recorded. The report stays eligible for a later sweep or a manual rerun; the Hunt line above says whether this attempt counts toward retiring it.',
+        ],
+        [
+          'already settled',
+          keptHitConclusion('failed', 'failed', true),
+          '- **What this means:** the hunt did not finish and nothing was recorded, so the report is unchanged and keeps the confirmed hit an earlier run recorded: an earlier run settled it, so no later sweep selects it, and a manual run targeting this report replays it.',
+        ],
+      ])('says the report keeps the hit when %s', (_name, message, line) => {
+        expect(message).toContain(`${line}\n`);
+        expect(message).not.toContain('unknown whether');
+      });
     });
 
     it('keeps the plain failure note, with no retry bound, for a hunt that never started', () => {

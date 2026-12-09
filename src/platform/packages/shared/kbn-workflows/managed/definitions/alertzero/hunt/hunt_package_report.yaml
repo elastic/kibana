@@ -64,7 +64,7 @@ triggers:
           description: Hunt child's result status, one of `success`, `partial`, `retired_incomplete` or `failed`. `partial` and `failed` leave the report eligible for a later sweep; `retired_incomplete` means the report is retired after a gap no rerun can close, so the absence of a hit is settled but not a clean verdict.
         hasConfirmedHit:
           type: boolean
-          description: Whether the hunt cleared the confirmed-hit bar. For a hunt that did not finish, whether the report it retired keeps a confirmed hit an earlier run recorded.
+          description: Whether the hunt cleared the confirmed-hit bar. For a hunt that did not finish, whether the report keeps a confirmed hit an earlier run recorded.
         # Number of SSE attachments the hunt child prepared (hunt.yaml's `sse_count` output).
         # `attach_sse`'s foreach swallows a per-item attach failure with `continue`, so without
         # this count, packaging has no way to tell a partial attach (some items landed, some

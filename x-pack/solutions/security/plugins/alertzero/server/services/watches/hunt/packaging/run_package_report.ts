@@ -261,13 +261,10 @@ export const runPackageReport = async ({
     //    into an Investigation this run had already closed.
     const retired = huntStatus === 'retired_incomplete';
     // A hunt that did not finish attaches nothing, so a hit here is one an earlier run recorded,
-    // which the report kept when this attempt retired it. That run's coverage KI, Proposals and
-    // open Investigation stand: overwriting the KI or closing as unknown would downgrade the hit.
-    if (
-      hasConfirmedHit &&
-      retired &&
-      isHuntUnfinished(dedupeCoverageGaps(coordinator.coverageGaps))
-    ) {
+    // which the report kept, whether or not this attempt retired it. That run's coverage KI,
+    // Proposals and open Investigation stand: overwriting the KI or closing as unknown would
+    // downgrade the hit.
+    if (hasConfirmedHit && isHuntUnfinished(dedupeCoverageGaps(coordinator.coverageGaps))) {
       return {
         status: 'packaged',
         coverage: { written: [], skipped: [] },

@@ -468,6 +468,7 @@ describe('runPackageReport', () => {
         coverageGaps?: typeof gaps;
         hasOpenProposal?: RunPackageReportDeps['hasOpenProposal'];
         hasConfirmedHit?: boolean;
+        huntStatus?: 'retired_incomplete' | 'failed';
       } = {}
     ) =>
       runPackageReport({
@@ -475,7 +476,7 @@ describe('runPackageReport', () => {
         reportId,
         investigationConversationId: conversationId,
         runId,
-        huntStatus: 'retired_incomplete',
+        huntStatus: overrides.huntStatus ?? 'retired_incomplete',
         hasConfirmedHit: overrides.hasConfirmedHit ?? false,
         attachments: [],
         expectedSseCount: 0,
@@ -679,14 +680,36 @@ describe('runPackageReport', () => {
         );
       });
 
-      it('still reports a missing hit attachment when the hunt finished', async () => {
-        const result = await retiredRun({ hasConfirmedHit: true });
+      it.each(['retired_incomplete', 'failed'] as const)(
+        'keeps an earlier hit the same way when the hunt status is %s',
+        async (huntStatus) => {
+          const result = await retiredRun({
+            coverageGaps: [unfinishedGap],
+            hasConfirmedHit: true,
+            huntStatus,
+          });
 
-        expect(result).toEqual({
-          status: 'run_incomplete',
-          reason: `No current-run SSE attachment for runId=${runId}`,
-        });
-      });
+          expect(result.status).toBe('packaged');
+          if (result.status !== 'packaged') return;
+          expect(writeCoverageKis).not.toHaveBeenCalled();
+          expect(result.dismiss).toBe(false);
+          expect(result.closureSummary).toContain(
+            'the report keeps the confirmed hit an earlier run recorded'
+          );
+        }
+      );
+
+      it.each(['retired_incomplete', 'failed'] as const)(
+        'still reports a missing hit attachment when the hunt finished (%s)',
+        async (huntStatus) => {
+          const result = await retiredRun({ hasConfirmedHit: true, huntStatus });
+
+          expect(result).toEqual({
+            status: 'run_incomplete',
+            reason: `No current-run SSE attachment for runId=${runId}`,
+          });
+        }
+      );
 
       it('holds the dismissal when the Proposal lookup fails, and says the outcome is unknown', async () => {
         const result = await retiredRun({
