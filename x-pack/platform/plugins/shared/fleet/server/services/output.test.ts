@@ -2310,7 +2310,7 @@ describe('Output Service', () => {
           ).rejects.toThrow('otlp_exporter.headers cannot contain the "X-Api-Key" header');
         });
 
-        it('rejects an authentication for the managed OTLP endpoint', async () => {
+        it('rejects an authentication for the managed OTLP endpoint of a preconfigured output', async () => {
           mockedAppContextService.getCloud.mockReturnValue({
             managedOtlp: { url: 'managed-otlp.ingest.elastic.cloud' },
           } as any);
@@ -2328,7 +2328,7 @@ describe('Output Service', () => {
                   auth: { type: 'auth_header', scheme: 'api_key' },
                   secrets: { auth: { credential: 'my-key' } },
                 },
-                { id: 'output-test' }
+                { id: 'output-test', fromPreconfiguration: true }
               )
             ).rejects.toThrow('auth cannot be set for an output that sends data to the managed');
           } finally {
@@ -2542,6 +2542,108 @@ describe('Output Service', () => {
         );
       });
 
+      describe('managed OTLP endpoint is unsupported', () => {
+        const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
+        const unsupportedError = 'The managed OTLP endpoint is currently unsupported';
+
+        beforeEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({
+            managedOtlp: { url: `https://${MANAGED_HOST}` },
+          } as any);
+          mockedAgentPolicyService.list.mockResolvedValue({ items: [] } as any);
+          mockedPackagePolicyService.list.mockResolvedValue({ items: [] } as any);
+        });
+
+        afterEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({} as any);
+        });
+
+        const createOtlp = (
+          otlp_exporter: Record<string, unknown>,
+          options: { fromPreconfiguration?: boolean } = {}
+        ) =>
+          outputService.create(
+            getMockedSoClient(),
+            esClientMock,
+            {
+              is_default: false,
+              is_default_monitoring: false,
+              name: 'OTLP',
+              type: 'otlp',
+              otlp_exporter,
+            } as any,
+            { id: 'output-test', ...options }
+          );
+
+        it.each([
+          ['with a port', `${MANAGED_HOST}:443`],
+          ['with a scheme and a port', `https://${MANAGED_HOST}:443`],
+        ])('rejects the managed endpoint as the gRPC endpoint %s', async (_name, endpoint) => {
+          await expect(createOtlp({ endpoint, protocol: 'grpc' })).rejects.toThrow(
+            unsupportedError
+          );
+        });
+
+        it('rejects the managed endpoint as the HTTP endpoint', async () => {
+          await expect(
+            createOtlp({ endpoint: `https://${MANAGED_HOST}:443`, protocol: 'http/protobuf' })
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it.each(['traces_endpoint', 'metrics_endpoint', 'logs_endpoint', 'profiles_endpoint'])(
+          'rejects the managed endpoint as the %s of an HTTP output',
+          async (field) => {
+            await expect(
+              createOtlp({
+                endpoint: 'https://gateway.example.com:4318',
+                protocol: 'http/protobuf',
+                [field]: `https://${MANAGED_HOST}/v1/signal`,
+              })
+            ).rejects.toThrow(unsupportedError);
+          }
+        );
+
+        it('allows an external endpoint, also with signal endpoints', async () => {
+          await expect(
+            createOtlp({
+              endpoint: 'https://gateway.example.com:4318',
+              protocol: 'http/protobuf',
+              traces_endpoint: 'https://other.example.com:4318/v1/traces',
+            })
+          ).resolves.toBeDefined();
+        });
+
+        it('allows the managed endpoint in a preconfigured output', async () => {
+          await expect(
+            createOtlp(
+              { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+              { fromPreconfiguration: true }
+            )
+          ).resolves.toBeDefined();
+        });
+
+        it('allows the managed endpoint when the internal setting allows it', async () => {
+          mockedAppContextService.getConfig.mockReturnValue({
+            internal: { allowOtlpManagedEndpoint: true },
+          } as any);
+          try {
+            await expect(
+              createOtlp({ endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' })
+            ).resolves.toBeDefined();
+          } finally {
+            mockedAppContextService.getConfig.mockReset();
+          }
+        });
+
+        it('allows any endpoint when there is no managed OTLP endpoint', async () => {
+          mockedAppContextService.getCloud.mockReturnValue({} as any);
+
+          await expect(
+            createOtlp({ endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' })
+          ).resolves.toBeDefined();
+        });
+      });
+
       describe('managed OTLP endpoint defaults', () => {
         const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
 
@@ -2570,7 +2672,7 @@ describe('Output Service', () => {
               type: 'otlp',
               otlp_exporter: { endpoint: MANAGED_HOST, protocol: 'grpc' },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2611,7 +2713,7 @@ describe('Output Service', () => {
                 sending_queue: { enabled: false, queue_size: 10_000_000 },
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2647,7 +2749,7 @@ describe('Output Service', () => {
                 sending_queue: null,
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2729,7 +2831,7 @@ describe('Output Service', () => {
                 sending_queue: { batch: { max_size: 2_000_000 } },
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -2769,7 +2871,7 @@ describe('Output Service', () => {
                 sending_queue: { batch: null },
               },
             },
-            { id: 'output-test' }
+            { id: 'output-test', fromPreconfiguration: true }
           );
 
           expect(soClient.create).toHaveBeenCalledWith(
@@ -5722,7 +5824,7 @@ describe('Output Service', () => {
           ).rejects.toThrow('cannot be sent as gRPC metadata');
         });
 
-        it('rejects an authentication when a signal is sent to the managed OTLP endpoint', async () => {
+        it('rejects an authentication when a signal is sent to the managed OTLP endpoint of a preconfigured output', async () => {
           mockedAppContextService.getCloud.mockReturnValue({
             managedOtlp: { url: 'managed-otlp.ingest.elastic.cloud' },
           } as any);
@@ -5738,7 +5840,8 @@ describe('Output Service', () => {
                     protocol: 'http/protobuf',
                     logs_endpoint: 'https://managed-otlp.ingest.elastic.cloud/v1/logs',
                   },
-                }
+                },
+                { fromPreconfiguration: true }
               )
             ).rejects.toThrow('auth cannot be set for an output that sends data to the managed');
           } finally {
@@ -5917,7 +6020,7 @@ describe('Output Service', () => {
           });
         });
 
-        it('rejects a stored authentication when the endpoint changes to the managed OTLP endpoint', async () => {
+        it('rejects a stored authentication when the endpoint changes to the managed OTLP endpoint of a preconfigured output', async () => {
           mockedAppContextService.getCloud.mockReturnValue({
             managedOtlp: { url: 'managed-otlp.ingest.elastic.cloud' },
           } as any);
@@ -5932,7 +6035,8 @@ describe('Output Service', () => {
                     endpoint: 'managed-otlp.ingest.elastic.cloud:443',
                     protocol: 'grpc',
                   },
-                }
+                },
+                { fromPreconfiguration: true }
               )
             ).rejects.toThrow('auth cannot be set for an output that sends data to the managed');
           } finally {
@@ -6163,6 +6267,74 @@ describe('Output Service', () => {
         }
       );
 
+      describe('managed OTLP endpoint is unsupported', () => {
+        const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
+        const unsupportedError = 'The managed OTLP endpoint is currently unsupported';
+
+        beforeEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({
+            managedOtlp: { url: `https://${MANAGED_HOST}` },
+          } as any);
+        });
+
+        afterEach(() => {
+          mockedAppContextService.getCloud.mockReturnValue({} as any);
+        });
+
+        it('rejects an update that sets the managed endpoint', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+            })
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('rejects an update that sends a signal to the managed endpoint', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-otlp-output', {
+              otlp_exporter: {
+                endpoint: 'https://gateway.example.com:4318',
+                protocol: 'http/protobuf',
+                metrics_endpoint: `https://${MANAGED_HOST}/v1/metrics`,
+              },
+            })
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('rejects a change of the type to OTLP with the managed endpoint', async () => {
+          await expect(
+            outputService.update(getMockedSoClient({}), esClientMock, 'existing-es-output', {
+              type: 'otlp',
+              otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' },
+            } as any)
+          ).rejects.toThrow(unsupportedError);
+        });
+
+        it('allows an update that moves the output to an external endpoint', async () => {
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(soClient, esClientMock, 'existing-otlp-output', {
+            otlp_exporter: { endpoint: 'gateway.example.com:4317', protocol: 'grpc' },
+          });
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+
+        it('allows the managed endpoint in an update of a preconfigured output', async () => {
+          const soClient = getMockedSoClient({});
+
+          await outputService.update(
+            soClient,
+            esClientMock,
+            'existing-otlp-output',
+            { otlp_exporter: { endpoint: `${MANAGED_HOST}:443`, protocol: 'grpc' } },
+            { fromPreconfiguration: true }
+          );
+
+          expect(soClient.update).toHaveBeenCalled();
+        });
+      });
+
       describe('managed OTLP endpoint defaults', () => {
         const MANAGED_HOST = 'managed-otlp.ingest.elastic.cloud';
 
@@ -6179,12 +6351,18 @@ describe('Output Service', () => {
         it('applies managed defaults when updating an OTLP output endpoint to a managed endpoint', async () => {
           const soClient = getMockedSoClient({});
 
-          await outputService.update(soClient, esClientMock, 'existing-otlp-output', {
-            otlp_exporter: {
-              endpoint: MANAGED_HOST,
-              protocol: 'grpc',
+          await outputService.update(
+            soClient,
+            esClientMock,
+            'existing-otlp-output',
+            {
+              otlp_exporter: {
+                endpoint: MANAGED_HOST,
+                protocol: 'grpc',
+              },
             },
-          });
+            { fromPreconfiguration: true }
+          );
 
           expect(soClient.update).toHaveBeenCalledWith(
             expect.anything(),

@@ -137,6 +137,7 @@ import {
   validateOutputSslPaths,
   ensureNoDuplicateSecrets,
   validateKafkaAuthMethods,
+  validateOtlpExporterDoesNotUseManagedEndpoint,
   validateOtlpTlsCertificatesHaveNoPrivateKey,
   validateOutputServerless,
 } from './outputs/validators';
@@ -906,6 +907,9 @@ class OutputService {
     validateOtlpTlsCertificatesHaveNoPrivateKey(output);
 
     if (isOtlpOutput(output)) {
+      if (!isPreconfigured) {
+        validateOtlpExporterDoesNotUseManagedEndpoint(output.otlp_exporter);
+      }
       validateOtlpAuth({
         auth: output.auth,
         hasCredential: !!output.secrets?.auth?.credential,
@@ -1525,6 +1529,15 @@ class OutputService {
     validateOtlpTlsCertificatesHaveNoPrivateKey(validatedData);
 
     if (mergedType === outputType.Otlp) {
+      if (!isPreconfigured) {
+        // the exporter the output has once the update is saved
+        validateOtlpExporterDoesNotUseManagedEndpoint(
+          getMergedOtlpExporter(
+            (data as Partial<NewOtlpOutput>).otlp_exporter,
+            isOtlpOutput(originalOutput) ? originalOutput.otlp_exporter : undefined
+          )
+        );
+      }
       this._validateOtlpAuthUpdate(data as Partial<NewOtlpOutput>, originalOutput, {
         secretStorageEnabled,
       });
