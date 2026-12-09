@@ -327,10 +327,13 @@ const StackedFlyout = ({
   index,
   titleOf,
   renderEntry,
+  overlay,
 }: {
   stack: ObjectFlyoutStackApi;
   entry: StackEntry;
   index: number;
+  /** Float over the page with a mask instead of pushing its content aside. */
+  overlay?: boolean;
   titleOf: (entry: StackEntry) => string;
   renderEntry: (entry: StackEntry, context: StackEntryContext) => ReactNode;
 }) => {
@@ -351,11 +354,13 @@ const StackedFlyout = ({
       session="start"
       historyKey={stack.historyKey}
       size="m"
-      ownFocus={false}
+      ownFocus={Boolean(overlay)}
       {...(isChild
         ? // Not resizable: a pixel width would be re-clamped under a nested session.
           { minWidth: CHILD_MIN_WIDTH }
-        : { type: 'push', pushMinBreakpoint: 'xl', resizable: true })}
+        : overlay
+          ? { type: 'overlay', resizable: true }
+          : { type: 'push', pushMinBreakpoint: 'xl', resizable: true })}
       flyoutMenuProps={{ title: menuTitle, trailingActions }}
       closeButtonProps={
         entry.type === 'object' && entry.ref.kind === 'entry'
@@ -380,8 +385,11 @@ export const ObjectFlyoutStack = ({
   stack,
   titleOf,
   renderEntry,
+  overlay,
 }: {
   stack: ObjectFlyoutStackApi;
+  /** Float over the page (a flyout opened from a page that has none of its own). */
+  overlay?: boolean;
   /** What EUI's history calls the entry; read once when its flyout opens. */
   titleOf: (entry: StackEntry) => string;
   renderEntry: (entry: StackEntry, context: StackEntryContext) => ReactNode;
@@ -395,6 +403,7 @@ export const ObjectFlyoutStack = ({
         index={index}
         titleOf={titleOf}
         renderEntry={renderEntry}
+        overlay={overlay}
       />
     ))}
   </>

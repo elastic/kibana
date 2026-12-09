@@ -141,8 +141,11 @@ const stackNavigation = (
 export const ObjectFlyoutProvider = ({
   children,
   onClosed,
+  overlay,
 }: {
   children?: ReactNode;
+  /** Float over the page with a mask, for a host page that has no flyout space of its own. */
+  overlay?: boolean;
   /** Called when the last flyout of an opened stack closes, so a host can unmount itself. */
   onClosed?: () => void;
 }) => {
@@ -169,7 +172,12 @@ export const ObjectFlyoutProvider = ({
   return (
     <ObjectFlyoutContext.Provider value={navigation}>
       {children}
-      <ObjectFlyoutStack stack={stack} titleOf={titleOf} renderEntry={renderEntry} />
+      <ObjectFlyoutStack
+        stack={stack}
+        titleOf={titleOf}
+        renderEntry={renderEntry}
+        overlay={overlay}
+      />
     </ObjectFlyoutContext.Provider>
   );
 };

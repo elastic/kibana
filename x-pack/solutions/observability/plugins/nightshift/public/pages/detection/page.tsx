@@ -33,6 +33,7 @@ import React, {
 } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { NightshiftAppHeader } from '../../components/app_header';
+import { useHelpDetectAction } from './use_help_detect_action';
 import type { NightshiftAppHeaderProps } from '../../components/app_header';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../common/ebt_constants';
 import {
@@ -144,6 +145,7 @@ export const DetectionPage = ({
   tabParams.set(RANGE_FROM_QUERY_PARAM, timeRange.from);
   tabParams.set(RANGE_TO_QUERY_PARAM, timeRange.to);
   const tabSearch = `?${tabParams.toString()}`;
+  const helpDetect = useHelpDetectAction();
   const overviewProps = {
     status: maintenanceStatus.data,
     isStatusLoading: maintenanceStatus.isLoading,
@@ -186,6 +188,7 @@ export const DetectionPage = ({
     >
       <NightshiftAppHeader
         {...appHeaderProps}
+        actions={helpDetect ? [helpDetect] : undefined}
         hideMenu={view.type !== 'workspace'}
         page="detection"
       />

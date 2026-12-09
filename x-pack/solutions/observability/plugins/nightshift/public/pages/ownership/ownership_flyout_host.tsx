@@ -76,7 +76,7 @@ export const OwnershipFlyoutHost = ({
     <KibanaContextProvider services={services}>
       <Router history={history}>
         <QueryClientProvider client={queryClient}>
-          <ObjectFlyoutProvider onClosed={onClosed}>
+          <ObjectFlyoutProvider onClosed={onClosed} overlay>
             <Opener initial={initial} onReady={onReady} />
           </ObjectFlyoutProvider>
         </QueryClientProvider>
