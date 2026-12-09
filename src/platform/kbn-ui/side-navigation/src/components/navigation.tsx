@@ -139,7 +139,6 @@ export const Navigation = ({
   const allOverflowItems = [...measuredOverflowItems, ...(items.overflowItems ?? [])];
   const hasMoreMenu = allOverflowItems.length > 0;
 
-
   const { getIsNewPrimary, getIsNewSecondary } = useNewItems(
     [...items.primaryItems, ...(items.overflowItems ?? []), ...items.footerItems],
     activeItemId
