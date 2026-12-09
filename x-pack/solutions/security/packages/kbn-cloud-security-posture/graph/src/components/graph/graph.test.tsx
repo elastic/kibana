@@ -941,7 +941,7 @@ describe('<Graph />', () => {
 
   describe('keyboard shortcuts panel', () => {
     const keyboardShortcutsNodes: NodeViewModel[] = [
-      { id: 'entity1', label: 'Entity', color: 'primary', shape: 'hexagon' },
+      { id: 'entity1', label: 'Entity', color: 'primary', kind: 'entity' },
     ];
 
     it('should render the keyboard shortcuts button when interactive is true', async () => {
