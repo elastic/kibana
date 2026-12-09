@@ -15,8 +15,10 @@
 
 import expect from '@kbn/expect';
 import { v4 as uuidv4 } from 'uuid';
+import { GLOBAL_SETTINGS_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common/constants';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
 import { skipIfNoDockerRegistry } from '../../helpers';
+import { cleanFleetIndices } from '../space_awareness/helpers';
 
 const HOSTMETRICS_PKG = 'hostmetrics_input_otel';
 
@@ -24,11 +26,29 @@ export default function (providerContext: FtrProviderContext) {
   describe('system monitoring with an OTLP data output', () => {
     const { getService } = providerContext;
     const supertest = getService('supertest');
+    const es = getService('es');
+    const kibanaServer = getService('kibanaServer');
 
     skipIfNoDockerRegistry(providerContext);
 
-    const outputIds: string[] = [];
     const agentPolicyIds: string[] = [];
+
+    before(async () => {
+      await kibanaServer.savedObjects.cleanStandardList();
+      await cleanFleetIndices(es);
+      await supertest.post('/api/fleet/setup').set('kbn-xsrf', 'xxxx').send({}).expect(200);
+      // OTLP outputs require a Fleet Server version that supports them
+      await kibanaServer.savedObjects.create({
+        type: GLOBAL_SETTINGS_SAVED_OBJECT_TYPE,
+        id: 'fleet-default-settings',
+        attributes: {
+          output_secret_storage_requirements_met: true,
+          otlp_output_requirements_met: true,
+          use_space_awareness_migration_status: 'success',
+        },
+        overwrite: true,
+      });
+    });
 
     const createOutput = async (fields: Record<string, unknown>): Promise<string> => {
       const { body } = await supertest
@@ -36,7 +56,6 @@ export default function (providerContext: FtrProviderContext) {
         .set('kbn-xsrf', 'xxxx')
         .send({ name: `sys-monitoring-output-${uuidv4()}`, ...fields })
         .expect(200);
-      outputIds.push(body.item.id);
       return body.item.id;
     };
 
@@ -69,13 +88,12 @@ export default function (providerContext: FtrProviderContext) {
           .set('kbn-xsrf', 'xxxx')
           .send({ agentPolicyId, force: true });
       }
-      for (const outputId of outputIds) {
-        await supertest.delete(`/api/fleet/outputs/${outputId}`).set('kbn-xsrf', 'xxxx');
-      }
       await supertest
         .delete(`/api/fleet/epm/packages/${HOSTMETRICS_PKG}`)
         .set('kbn-xsrf', 'xxxx')
         .send({ force: true });
+      await kibanaServer.savedObjects.cleanStandardList();
+      await cleanFleetIndices(es);
     });
 
     it('installs and adds hostmetrics_input_otel instead of system', async () => {
