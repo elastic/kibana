@@ -335,9 +335,11 @@ export const vegaEmbeddableFactory = (
       },
     });
 
-    const reloadLibraryItem = async (refId: string) => {
+    // Shows the saved item again, which also reverts a preview that wasn't saved.
+    const reloadLibraryItem = async () => {
       try {
-        const { data } = await libraryClient.get(refId);
+        const data = await loadLibraryItem();
+        if (!data) return;
         defaultTitle$.next(data.title);
         defaultDescription$.next(data.description);
         libraryItem$.next(data);
@@ -442,16 +444,14 @@ export const vegaEmbeddableFactory = (
             id: libraryId,
             panel: libraryEditorPanel,
           });
-          // Shows the saved item again, which also reverts a preview that wasn't saved.
-          await reloadLibraryItem(libraryId);
+          await reloadLibraryItem();
           returnFocus?.();
           return;
         }
         if (legacyRefId !== undefined) {
           const { openVegaLibraryEditor } = await import('../library/open_vega_library_editor');
-          const legacyContent = libraryItem$.getValue();
-          // Saving creates a new library item from the legacy content, and leaves the legacy Vega
-          // visualization unchanged.
+          // Save updates the legacy Vega visualization, and the panel keeps referencing it. Only
+          // Save as new switches the panel to the library item it creates.
           const created = await openVegaLibraryEditor({
             core,
             deps: deps.libraryEditorDependencies,
@@ -465,8 +465,7 @@ export const vegaEmbeddableFactory = (
             });
             return;
           }
-          // Reverts a preview that wasn't saved.
-          libraryItem$.next(legacyContent);
+          await reloadLibraryItem();
           returnFocus?.();
           return;
         }

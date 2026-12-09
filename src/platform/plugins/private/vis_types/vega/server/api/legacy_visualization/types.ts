@@ -14,3 +14,9 @@ import type { VegaLibraryItemState } from '@kbn/vega-schemas';
  * plus its title and description. It has the shape of a Vega library item without tags.
  */
 export type VegaLegacyVisualizationResponseBody = Omit<VegaLibraryItemState, 'tags'>;
+
+/**
+ * What saving a legacy Vega visualization replaces: its title, description, spec, query and
+ * filters. It has the shape of a Vega library item without tags.
+ */
+export type VegaLegacyVisualizationUpdateRequestBody = VegaLegacyVisualizationResponseBody;

@@ -65,12 +65,23 @@ renders the visualization's content from `GET /internal/vega/legacy_visualizatio
   it. The panel uses the shared legacy-reference helpers, see the Visualizations README.
 - `legacy_ref_id` exists only in the browser. The `vega` panel schema rejects a stored panel with it.
 
-Editing a `vega` panel that references a legacy Vega visualization opens the Vega library editor,
-filled in with the visualization's spec, query, filters and title, and a warning that saving creates
-a new Vega visualization. Saving creates a Vega library item with a new id and links the panel to it,
-keeping the panel's title, description, time range and drilldowns. Closing without saving leaves the
-panel unchanged. The legacy Vega visualization is never changed.
+Editing a `vega` panel that references a legacy Vega visualization opens the Vega editor, filled in
+with the visualization's title, description, spec, query and filters. Nothing tells the user it is
+a legacy Vega visualization. Save writes the edit back through
+`PUT /internal/vega/legacy_visualization/{id}`:
+
+- The route runs with the user's saved objects client, so Save is disabled, as for a read-only Vega
+  library item, without permission to save visualizations. It validates the body with the Vega
+  library item schema (without tags), so the `vega` limits apply. It is not found with the flag
+  off, and for a missing visualization or one that isn't Vega.
+- It replaces the title, description, `params.spec` (HJSON as text, JSON serialised to text), and
+  the query and filters of the search source, whose filter data view references are extracted again.
+  It keeps everything else, such as `uiStateJSON`, `savedSearchId` and tag references.
+- Last write wins, as in the legacy Visualize editor: there is no version check.
+- Content the editor drops on read (a DSL query, a filter that can't be converted) is removed.
+- The panel stays legacy-referencing and shows the saved content. Its title, time range and
+  drilldowns don't change, and every dashboard that references the visualization shows the edit.
 
 The Visualize library lists legacy Vega visualizations under the Vega type with a "Legacy" badge.
-Opening one opens the same editor with the same warning. Saving creates a Vega library item with a
-new id and switches the editor to it. The legacy entry stays listed and can still be deleted.
+Opening one opens the same editor, and Save updates it the same way. The legacy entry stays listed
+and can still be deleted.

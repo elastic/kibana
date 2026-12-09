@@ -1010,7 +1010,7 @@ describe('vegaEmbeddableFactory', () => {
       expect(byValueState).not.toHaveProperty('legacy_ref_id');
     });
 
-    it('edits the legacy Vega visualization in the library editor as a new item', async () => {
+    it('edits the legacy Vega visualization in the Vega editor', async () => {
       const { api } = await buildByLegacyReference();
 
       await api.onEdit();
@@ -1025,7 +1025,7 @@ describe('vegaEmbeddableFactory', () => {
       expect(mockOpenVegaEditor).not.toHaveBeenCalled();
     });
 
-    it('links the panel to the library item that saving created, keeping the panel fields', async () => {
+    it('links the panel to the library item that Save as new created, keeping the panel fields', async () => {
       const timeRange = { from: 'now-7d', to: 'now' };
       const { api } = await buildByLegacyReference({
         title: 'Panel',
@@ -1056,10 +1056,45 @@ describe('vegaEmbeddableFactory', () => {
       );
       expect(serializedState).not.toHaveProperty('legacy_ref_id');
       expect(serializedState).not.toHaveProperty('spec');
-      // The legacy Vega visualization is only ever read.
-      expect(coreStart.http.put).not.toHaveBeenCalled();
-      expect(coreStart.http.post).not.toHaveBeenCalled();
-      expect(coreStart.http.delete).not.toHaveBeenCalled();
+    });
+
+    it('stays legacy-referencing and shows the saved content after Save', async () => {
+      const timeRange = { from: 'now-7d', to: 'now' };
+      const { api } = await buildByLegacyReference({ title: 'Panel', time_range: timeRange });
+      const savedContent = {
+        ...legacyContent,
+        title: 'Saved title',
+        spec: { format: 'hjson' as const, value: '{ mark: line }' },
+      };
+      // Save writes the legacy Vega visualization, which then reads back as the saved content.
+      mockOpenVegaLibraryEditor.mockImplementationOnce(async () => {
+        coreStart.http.get.mockResolvedValue(savedContent);
+        return undefined;
+      });
+
+      await api.onEdit();
+
+      expect(parentApi.replacePanel).not.toHaveBeenCalled();
+      expect(coreStart.http.get).toHaveBeenLastCalledWith(
+        '/internal/vega/legacy_visualization/legacy-vis',
+        expect.objectContaining({ version: '1' })
+      );
+      expect(api.defaultTitle$?.getValue()).toBe('Saved title');
+      await waitFor(() =>
+        expect(mockVegaRequestHandler).toHaveBeenLastCalledWith(
+          expect.objectContaining({ visParams: { spec: '{ mark: line }' } })
+        )
+      );
+      const serializedState = api.serializeState();
+      expect(serializedState).toEqual(
+        expect.objectContaining({
+          legacy_ref_id: 'legacy-vis',
+          title: 'Panel',
+          time_range: timeRange,
+        })
+      );
+      expect(serializedState).not.toHaveProperty('ref_id');
+      expect(serializedState).not.toHaveProperty('spec');
     });
 
     it('keeps the panel and reverts the preview when the editor closes without saving', async () => {

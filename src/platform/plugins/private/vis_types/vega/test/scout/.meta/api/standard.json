@@ -1,5 +1,5 @@
 {
-  "sha1": "32c9e35ee02077e180fca78ade7f3c8ab2c27a0f",
+  "sha1": "b7066e9e2e6b56219e7dbea92f6b116b24c9c4d7",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -410,32 +410,6 @@
       }
     },
     {
-      "id": "076ea57ed26a16f-5fb7c33b932bcdd",
-      "title": "dashboards - legacy panel replacement for an over-limit by-value Vega panel should keep an over-limit by-value Vega panel legacy on read",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic"
-      ],
-      "location": {
-        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_dashboard_panel.spec.ts",
-        "line": 80,
-        "column": 38
-      }
-    },
-    {
-      "id": "076ea57ed26a16f-1e88fc692aca94e",
-      "title": "dashboards - legacy panel replacement for an over-limit by-value Vega panel should fail to save a dashboard with an over-limit by-value Vega panel",
-      "expectedStatus": "passed",
-      "tags": [
-        "@local-stateful-classic"
-      ],
-      "location": {
-        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_dashboard_panel.spec.ts",
-        "line": 101,
-        "column": 19
-      }
-    },
-    {
       "id": "c0412b35d8658d0-4a7e2bde9f7fbc7",
       "title": "visualizations - legacy panel replacement for Vega should replace a Vega visualization with a legacy-referencing vega panel",
       "expectedStatus": "passed",
@@ -449,8 +423,8 @@
       }
     },
     {
-      "id": "c0412b35d8658d0-7a497120e49c15e",
-      "title": "visualizations - legacy panel replacement for Vega should replace a Vega visualization over the limits",
+      "id": "c0412b35d8658d0-7c6fa22c2eedd2e",
+      "title": "visualizations - legacy panel replacement for Vega should keep a Vega visualization over the limits",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
@@ -470,8 +444,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
-        "line": 103,
-        "column": 11
+        "line": 98,
+        "column": 16
       }
     },
     {
@@ -483,8 +457,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
-        "line": 108,
-        "column": 24
+        "line": 101,
+        "column": 49
       }
     },
     {
@@ -496,8 +470,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
-        "line": 113,
-        "column": 23
+        "line": 105,
+        "column": 6
       }
     },
     {
@@ -638,6 +612,110 @@
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/search_vega.spec.ts",
         "line": 109,
         "column": 5
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-ebe50e29667b916",
+      "title": "vega - update legacy visualization should replace the title, description, spec, query and filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 117,
+        "column": 16
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-db346cdd4959828",
+      "title": "vega - update legacy visualization should keep the uiState, saved search and tags, and reference the new filter data view",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 141,
+        "column": 9
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-97f8c3ba97f329c",
+      "title": "vega - update legacy visualization should read back the saved content",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 169,
+        "column": 45
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-73e82fd685c45e3",
+      "title": "vega - update legacy visualization should return 404 for a non-existent id",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 185,
+        "column": 21
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-85921ebcf9e5881",
+      "title": "vega - update legacy visualization should return 404 for a visualization that is not Vega, and leave it unchanged",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 190,
+        "column": 12
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-139b8ec8357bdd8",
+      "title": "vega - update legacy visualization should reject a body over the vega limits",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 194,
+        "column": 5
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-6d0c532e2976c9f",
+      "title": "vega - update legacy visualization should return 403 for a viewer, and leave the visualization unchanged",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 204,
+        "column": 41
+      }
+    },
+    {
+      "id": "a9bb25821f4d882-af422a3762e48e7",
+      "title": "vega - update legacy visualization should return 404 when vega.legacyPanelReplacement is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/update_legacy_vega_visualization.spec.ts",
+        "line": 212,
+        "column": 14
       }
     },
     {
