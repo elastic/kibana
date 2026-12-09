@@ -22,6 +22,7 @@ import { packagePolicyService } from '../../package_policy';
 import { createArchiveIteratorFromMap } from '../archive/archive_iterator';
 
 import { appContextService } from '../../app_context';
+import { getSpaceForPackagePolicy } from '../../spaces/helpers';
 
 import type { PackageInstallContext, PackageSpecCategory } from '../../../../common/types';
 
@@ -213,20 +214,31 @@ export async function incrementVersionAndUpdate(
     keepFailedInstallation: true,
   });
 
-  const policyIdsToUpgrade = await packagePolicyService.listIds(
+  // The policies are listed across all spaces, so each space's policies are upgraded with an
+  // internal client scoped to that space. The request-scoped client can no longer write agent
+  // policies, which the upgrade does when it bumps their revision. The caller's Settings and
+  // Integrations privileges were already enforced by the route.
+  const policiesToUpgrade = await packagePolicyService.list(
     appContextService.getInternalUserSOClientWithoutSpaceExtension(),
     {
       page: 1,
       perPage: SO_SEARCH_LIMIT,
       kuery: `${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.package.name:${pkgName}`,
+      fields: ['name'],
     }
   );
 
-  if (policyIdsToUpgrade.items.length) {
+  const policyIdsBySpace = new Map<string, string[]>();
+  for (const policy of policiesToUpgrade.items) {
+    const spaceId = getSpaceForPackagePolicy(policy);
+    policyIdsBySpace.set(spaceId, [...(policyIdsBySpace.get(spaceId) ?? []), policy.id]);
+  }
+
+  for (const [spaceId, ids] of policyIdsBySpace) {
     const upgradeResults = await packagePolicyService.bulkUpgrade(
-      soClient,
+      appContextService.getInternalUserSOClientForSpaceId(spaceId),
       esClient,
-      policyIdsToUpgrade.items
+      ids
     );
     logFailedPackagePolicyUpgrades(appContextService.getLogger(), pkgName, upgradeResults);
   }

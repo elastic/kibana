@@ -25,7 +25,7 @@ jest.mock('./install');
 jest.mock('../../package_policy', () => {
   return {
     packagePolicyService: {
-      listIds: jest.fn().mockResolvedValue({ items: [] }),
+      list: jest.fn().mockResolvedValue({ items: [] }),
       bulkUpgrade: jest.fn().mockResolvedValue({}),
     },
   };
@@ -156,8 +156,8 @@ describe('updateCustomIntegration', () => {
     const mockPackagePolicyService = packagePolicyService as jest.Mocked<
       typeof packagePolicyService
     >;
-    mockPackagePolicyService.listIds.mockResolvedValueOnce({
-      items: ['policy-1', 'policy-2'],
+    mockPackagePolicyService.list.mockResolvedValueOnce({
+      items: [{ id: 'policy-1' }, { id: 'policy-2' }],
     } as any);
     mockPackagePolicyService.bulkUpgrade.mockResolvedValueOnce([
       { id: 'policy-1', success: true },
@@ -171,6 +171,46 @@ describe('updateCustomIntegration', () => {
 
     expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
       'Failed to upgrade 1 of 2 package policies of package test-integration: policy-2: Invalid input'
+    );
+  });
+
+  it('upgrades the package policies of each space with an internal client scoped to that space', async () => {
+    const mockPackagePolicyService = packagePolicyService as jest.Mocked<
+      typeof packagePolicyService
+    >;
+    mockPackagePolicyService.list.mockResolvedValueOnce({
+      items: [
+        { id: 'policy-default' },
+        { id: 'policy-a-1', spaceIds: ['space-a'] },
+        { id: 'policy-a-2', spaceIds: ['space-a'] },
+      ],
+    } as any);
+    mockPackagePolicyService.bulkUpgrade.mockClear();
+    const getClientForSpace = jest.spyOn(appContextService, 'getInternalUserSOClientForSpaceId');
+
+    await updateCustomIntegration(esClient, savedObjectsClient, 'test-integration', {
+      readMeData: '# Updated',
+      categories: ['custom'],
+    });
+
+    expect(getClientForSpace).toHaveBeenCalledWith('default');
+    expect(getClientForSpace).toHaveBeenCalledWith('space-a');
+    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledTimes(2);
+    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledWith(
+      expect.anything(),
+      esClient,
+      ['policy-default']
+    );
+    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledWith(
+      expect.anything(),
+      esClient,
+      ['policy-a-1', 'policy-a-2']
+    );
+    // Never the request-scoped client.
+    expect(mockPackagePolicyService.bulkUpgrade).not.toHaveBeenCalledWith(
+      savedObjectsClient,
+      expect.anything(),
+      expect.anything()
     );
   });
 
