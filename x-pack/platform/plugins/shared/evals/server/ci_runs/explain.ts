@@ -166,7 +166,7 @@ export const buildExplainContext = ({
     new Set(detail.suites.flatMap(({ cells }) => cells.map(({ connector_id: id }) => id)))
   );
   const lines = [
-    `Build #${detail.number}: "${detail.message}"`,
+    `Build #${detail.number} of the ${detail.pipeline.replace('_', '-')} evals pipeline: "${detail.message}"`,
     `State: ${detail.outcome_state}${
       detail.outcome_state === detail.state ? '' : ` (Buildkite reports ${detail.state})`
     }. Code: ${detail.pull_request ? `PR #${detail.pull_request}` : detail.branch}.`,

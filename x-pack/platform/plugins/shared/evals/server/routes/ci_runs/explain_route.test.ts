@@ -142,6 +142,7 @@ describe(`POST ${EVALS_CI_RUN_EXPLAIN_URL}`, () => {
       suiteId: 'smoke',
       modelId: 'gpt',
       spaceId: 'default',
+      excludeBuildId: 'build-uuid',
     });
   });
 

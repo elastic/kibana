@@ -29,6 +29,23 @@ export const EVALS_CI_RUNS_MODELS_URL = '/internal/evals/ci_runs/models' as cons
 
 export const BUILDKITE_ORG_SLUG = 'elastic' as const;
 export const BUILDKITE_ON_DEMAND_PIPELINE_SLUG = 'kibana-evals-on-demand-llm-evals' as const;
+
+/** Evals pipelines the UI shows. Only on-demand builds can be started or canceled from it. */
+export const CI_PIPELINE_IDS = ['on_demand', 'pr', 'daily', 'weekly'] as const;
+export type CiPipelineId = (typeof CI_PIPELINE_IDS)[number];
+
+export const CI_PIPELINE_SLUGS: Record<CiPipelineId, string> = {
+  on_demand: BUILDKITE_ON_DEMAND_PIPELINE_SLUG,
+  pr: 'kibana-evals-pr-llm-evals',
+  daily: 'kibana-evals-daily-llm-evals',
+  weekly: 'kibana-evals-weekly-llm-evals',
+};
+
+export const DEFAULT_CI_PIPELINE: CiPipelineId = 'on_demand';
+
+export const ciPipelineQuerySchema = lazySchema(() =>
+  z.object({ pipeline: z.enum(CI_PIPELINE_IDS).optional() })
+);
 export const BUILDKITE_REQUIRED_SCOPES = ['read_builds', 'write_builds'] as const;
 /** Scopes the token form is prefilled with; `read_pipelines` lets users browse the pipeline too. */
 export const BUILDKITE_TOKEN_SCOPES = ['read_builds', 'write_builds', 'read_pipelines'] as const;
@@ -152,6 +169,7 @@ export type CiRunStateFilter = (typeof CI_RUN_STATE_FILTERS)[number];
 
 export const ciRunsListQuerySchema = lazySchema(() =>
   z.object({
+    pipeline: z.enum(CI_PIPELINE_IDS).optional(),
     scope: z.enum(['mine', 'all']).optional(),
     state: z.enum(CI_RUN_STATE_FILTERS).optional(),
     suite_id: z.string().min(1).max(256).optional(),
@@ -214,6 +232,7 @@ export type CiRunSource = 'evals-ui' | 'buildkite';
 export type CiRunSettings = Omit<CiRunRequest, 'ref' | 'title'>;
 
 export interface CiRunSummary {
+  pipeline: CiPipelineId;
   number: number;
   id: string;
   web_url: string;

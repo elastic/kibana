@@ -8,10 +8,6 @@
 import { i18n } from '@kbn/i18n';
 
 export const onDemandRunsStrings = {
-  description: i18n.translate('xpack.evals.onDemandRuns.description', {
-    defaultMessage:
-      'Eval suites run on the on-demand Buildkite pipeline, whether started here or in Buildkite. PR and scheduled runs are not listed.',
-  }),
   runSuiteButton: i18n.translate('xpack.evals.onDemandRuns.runSuiteButton', {
     defaultMessage: 'Run suite in CI',
   }),
@@ -40,10 +36,23 @@ export const onDemandRunsStrings = {
       defaultMessage: 'Canceled',
     }),
   },
-  mineHint: i18n.translate('xpack.evals.onDemandRuns.mineHint', {
-    defaultMessage:
-      'Filters apply to the 30 builds on each page, so use Older to look further back. Your runs are matched by your Kibana user or Buildkite email.',
+  pipelineLegend: i18n.translate('xpack.evals.onDemandRuns.pipelineLegend', {
+    defaultMessage: 'Pipeline',
   }),
+  pipelineDescriptions: {
+    on_demand: i18n.translate('xpack.evals.onDemandRuns.pipelineDescription.onDemand', {
+      defaultMessage: 'Runs started from here or with bk. You can start, cancel and re-run them.',
+    }),
+    pr: i18n.translate('xpack.evals.onDemandRuns.pipelineDescription.pr', {
+      defaultMessage: 'Runs triggered by evals labels on pull requests.',
+    }),
+    daily: i18n.translate('xpack.evals.onDemandRuns.pipelineDescription.daily', {
+      defaultMessage: 'Scheduled daily runs on main.',
+    }),
+    weekly: i18n.translate('xpack.evals.onDemandRuns.pipelineDescription.weekly', {
+      defaultMessage: 'Scheduled weekly runs on main, comparing models.',
+    }),
+  },
 
   noPermissionTitle: i18n.translate('xpack.evals.onDemandRuns.noPermissionTitle', {
     defaultMessage: 'You need permission to manage evaluations',
@@ -122,9 +131,6 @@ export const onDemandRunsStrings = {
   sourceEvalsUi: i18n.translate('xpack.evals.onDemandRuns.source.evalsUi', {
     defaultMessage: 'Evals UI',
   }),
-  sourceBuildkite: i18n.translate('xpack.evals.onDemandRuns.source.buildkite', {
-    defaultMessage: 'Buildkite',
-  }),
   getPullRequest: (number: number) =>
     i18n.translate('xpack.evals.onDemandRuns.pullRequest', {
       defaultMessage: 'PR #{number}',
@@ -160,6 +166,9 @@ export const onDemandRunsStrings = {
   ),
   actionRunAgain: i18n.translate('xpack.evals.onDemandRuns.action.runAgain', {
     defaultMessage: 'Run again',
+  }),
+  actionRunAgainOnDemand: i18n.translate('xpack.evals.onDemandRuns.action.runAgainOnDemand', {
+    defaultMessage: 'Run again on demand',
   }),
   actionRunAgainDescription: i18n.translate('xpack.evals.onDemandRuns.action.runAgainDescription', {
     defaultMessage: 'Start a new run with the same code and settings',

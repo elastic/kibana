@@ -27,13 +27,15 @@ import {
   useGeneratedHtmlId,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import {
+  CI_PIPELINE_IDS,
   CI_RUN_STATE_FILTERS,
   EVALS_PIPELINE_HEALTH_DASHBOARD_URL,
   TERMINAL_CI_RUN_STATES,
+  type CiPipelineId,
   type CiRunStateFilter,
   type CiRunSummary,
 } from '../../../common/ci_runs/ci_runs';
@@ -45,7 +47,7 @@ import {
   useResolveBuildExperiments,
   type CiRunsFilters,
 } from '../../hooks/use_ci_runs_api';
-import { ON_DEMAND_RUNS_PATH, toBuildResultsSearch, useAppLink } from '../../hooks/use_app_link';
+import { toBuildResultsSearch, useAppLink } from '../../hooks/use_app_link';
 import { useEvalsPermissions } from '../../hooks/use_evals_permissions';
 import { useRunFinishedToasts } from '../../hooks/use_run_finished_toasts';
 import { RunInCiFlyout } from '../../components/run_in_ci_flyout/run_in_ci_flyout';
@@ -58,8 +60,10 @@ import { formatDuration, toStateColor, toStateLabel } from './format';
 import { onDemandRunsStrings } from './translations';
 import { RunCode } from './run_code';
 import { ModelBadges } from './model_badges';
+import { PIPELINE_LABELS, readPipeline, toPipelineSearch, toRunPath } from './pipelines';
 
 const MAIN_REF = { type: 'branch', branch: 'main' } as const;
+const NO_RUNS: CiRunSummary[] = [];
 
 const SCOPE_STORAGE_KEY = 'xpack.evals.onDemandRuns.scope';
 
@@ -67,7 +71,7 @@ interface FlyoutState {
   initialForm?: RunInCiFormState;
 }
 
-/** Lists runs of the on-demand evals pipeline, started from this UI or in Buildkite. */
+/** Lists builds of the evals pipelines: on-demand (startable here), PR, daily and weekly. */
 export const OnDemandRunsPage: React.FC = () => {
   const { services } = useKibana();
   const toasts = services.notifications?.toasts;
@@ -81,10 +85,17 @@ export const OnDemandRunsPage: React.FC = () => {
     SCOPE_STORAGE_KEY,
     'mine'
   );
-  const [filters, setFilters] = useState<CiRunsFilters>(() => ({
+  const pipeline = readPipeline(useLocation().search);
+  const isOnDemand = pipeline === 'on_demand';
+  const [pageFilters, setFilters] = useState<Omit<CiRunsFilters, 'pipeline'>>(() => ({
     scope: storedScope === 'all' ? 'all' : 'mine',
     page: 1,
   }));
+  const filters: CiRunsFilters = { ...pageFilters, pipeline };
+  const selectPipeline = (next: CiPipelineId) => {
+    history.replace({ search: toPipelineSearch(next) });
+    setFilters((current) => ({ ...current, page: 1 }));
+  };
   const [flyout, setFlyout] = useState<FlyoutState | undefined>();
   const [runToCancel, setRunToCancel] = useState<CiRunSummary | undefined>();
   const [isAccountOpen, setIsAccountOpen] = useState(false);
@@ -102,9 +113,8 @@ export const OnDemandRunsPage: React.FC = () => {
   );
 
   const runs = useMemo(() => data?.runs ?? [], [data]);
-  useRunFinishedToasts(runs);
-
-  const toRunPath = (buildNumber: number) => `${ON_DEMAND_RUNS_PATH}/${buildNumber}`;
+  // Toasts are for runs people start here, not every scheduled or PR build that finishes.
+  useRunFinishedToasts(isOnDemand ? runs : NO_RUNS);
 
   const resolveExperiments = useResolveBuildExperiments();
   const openExperiments = async (run: CiRunSummary) => {
@@ -116,7 +126,7 @@ export const OnDemandRunsPage: React.FC = () => {
         window.open(target.url, '_blank', 'noopener,noreferrer');
       } else if (target.kind === 'multiple') {
         // One link per suite and model lives on the run page.
-        history.push(toRunPath(run.number));
+        history.push(toRunPath(run.number, run.pipeline));
       } else {
         toasts?.addInfo(onDemandRunsStrings.getNoExperiments(run.number));
       }
@@ -143,8 +153,11 @@ export const OnDemandRunsPage: React.FC = () => {
       field: 'number',
       name: onDemandRunsStrings.columnBuild,
       width: '80px',
-      render: (buildNumber: number) => (
-        <EuiLink {...getAppLink(toRunPath(buildNumber))} data-test-subj="evalsOnDemandRunLink">
+      render: (buildNumber: number, run: CiRunSummary) => (
+        <EuiLink
+          {...getAppLink(toRunPath(buildNumber, run.pipeline))}
+          data-test-subj="evalsOnDemandRunLink"
+        >
           #{buildNumber}
         </EuiLink>
       ),
@@ -240,7 +253,7 @@ export const OnDemandRunsPage: React.FC = () => {
           description: onDemandRunsStrings.actionViewRunDescription,
           icon: 'inspect',
           type: 'icon',
-          onClick: ({ number }: CiRunSummary) => history.push(toRunPath(number)),
+          onClick: (run: CiRunSummary) => history.push(toRunPath(run.number, run.pipeline)),
           'data-test-subj': 'evalsOnDemandRunView',
         },
         {
@@ -261,7 +274,9 @@ export const OnDemandRunsPage: React.FC = () => {
           'data-test-subj': 'evalsOnDemandRunBuildkite',
         },
         {
-          name: onDemandRunsStrings.actionRunAgain,
+          name: isOnDemand
+            ? onDemandRunsStrings.actionRunAgain
+            : onDemandRunsStrings.actionRunAgainOnDemand,
           description: onDemandRunsStrings.actionRunAgainDescription,
           icon: 'refresh',
           type: 'icon',
@@ -274,7 +289,8 @@ export const OnDemandRunsPage: React.FC = () => {
           icon: 'stop',
           type: 'icon',
           color: 'danger',
-          available: ({ state }: CiRunSummary) => !TERMINAL_CI_RUN_STATES.has(state),
+          available: ({ state, pipeline: runPipeline }: CiRunSummary) =>
+            runPipeline === 'on_demand' && !TERMINAL_CI_RUN_STATES.has(state),
           onClick: (run: CiRunSummary) => setRunToCancel(run),
           'data-test-subj': 'evalsOnDemandRunCancel',
         },
@@ -337,7 +353,7 @@ export const OnDemandRunsPage: React.FC = () => {
             onClick: (event: React.MouseEvent) => {
               const target = event.target as HTMLElement;
               if (target.closest('a, button')) return;
-              history.push(toRunPath(run.number));
+              history.push(toRunPath(run.number, run.pipeline));
             },
             style: { cursor: 'pointer' },
           })}
@@ -384,29 +400,45 @@ export const OnDemandRunsPage: React.FC = () => {
 
   return (
     <EuiPageSection paddingSize="none" data-test-subj="evalsOnDemandRunsPage">
-      <EuiText size="s" color="subdued">
-        <p>{onDemandRunsStrings.description}</p>
-      </EuiText>
-      <EuiSpacer size="m" />
       {canManage && isTokenConfigured && (
         <>
+          <EuiButtonGroup
+            legend={onDemandRunsStrings.pipelineLegend}
+            buttonSize="m"
+            color="primary"
+            idSelected={pipeline}
+            onChange={(id) => selectPipeline(id as CiPipelineId)}
+            options={CI_PIPELINE_IDS.map((id) => ({
+              id,
+              label: PIPELINE_LABELS[id],
+              'data-test-subj': `evalsCiRunsPipeline-${id}`,
+            }))}
+            data-test-subj="evalsCiRunsPipelines"
+          />
+          <EuiSpacer size="xs" />
+          <EuiText size="xs" color="subdued">
+            <p>{onDemandRunsStrings.pipelineDescriptions[pipeline]}</p>
+          </EuiText>
+          <EuiSpacer size="m" />
           <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false} wrap>
-            <EuiFlexItem grow={false}>
-              <EuiButtonGroup
-                legend={onDemandRunsStrings.scopeLegend}
-                idSelected={filters.scope}
-                onChange={(id) => {
-                  const scope = id as CiRunsFilters['scope'];
-                  setStoredScope(scope);
-                  setFilters((current) => ({ ...current, scope, page: 1 }));
-                }}
-                options={[
-                  { id: 'mine', label: onDemandRunsStrings.scopeMine },
-                  { id: 'all', label: onDemandRunsStrings.scopeAll },
-                ]}
-                data-test-subj="evalsOnDemandScope"
-              />
-            </EuiFlexItem>
+            {isOnDemand && (
+              <EuiFlexItem grow={false}>
+                <EuiButtonGroup
+                  legend={onDemandRunsStrings.scopeLegend}
+                  idSelected={filters.scope}
+                  onChange={(id) => {
+                    const scope = id as CiRunsFilters['scope'];
+                    setStoredScope(scope);
+                    setFilters((current) => ({ ...current, scope, page: 1 }));
+                  }}
+                  options={[
+                    { id: 'mine', label: onDemandRunsStrings.scopeMine },
+                    { id: 'all', label: onDemandRunsStrings.scopeAll },
+                  ]}
+                  data-test-subj="evalsOnDemandScope"
+                />
+              </EuiFlexItem>
+            )}
             <EuiFlexItem grow={false} css={{ minWidth: 180 }}>
               <EuiSelect
                 aria-label={onDemandRunsStrings.stateFilterLabel}
@@ -484,14 +516,6 @@ export const OnDemandRunsPage: React.FC = () => {
               </EuiButton>
             </EuiFlexItem>
           </EuiFlexGroup>
-          {(filters.scope === 'mine' || filters.suiteId) && (
-            <>
-              <EuiSpacer size="xs" />
-              <EuiText size="xs" color="subdued">
-                <p>{onDemandRunsStrings.mineHint}</p>
-              </EuiText>
-            </>
-          )}
           <EuiSpacer size="m" />
         </>
       )}

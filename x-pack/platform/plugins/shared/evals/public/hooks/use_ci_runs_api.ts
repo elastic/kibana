@@ -30,6 +30,7 @@ import {
   EVALS_CI_RUN_URL,
   TERMINAL_CI_RUN_STATES,
   type CiModelsResponse,
+  type CiPipelineId,
   type CiRunDetail,
   type CiRunRef,
   type CiRunRequest,
@@ -134,6 +135,7 @@ export const useRunInCi = () => {
 };
 
 export interface CiRunsFilters {
+  pipeline: CiPipelineId;
   scope: 'mine' | 'all';
   state?: CiRunStateFilter;
   suiteId?: string;
@@ -149,7 +151,9 @@ export const useCiRuns = (filters: CiRunsFilters, { enabled }: { enabled: boolea
     queryFn: async (): Promise<CiRunsListResponse> =>
       services.http!.get<CiRunsListResponse>(EVALS_CI_RUNS_URL, {
         query: {
-          scope: filters.scope,
+          pipeline: filters.pipeline,
+          // Only on-demand builds have an owner to match; the other pipelines list everyone's.
+          scope: filters.pipeline === 'on_demand' ? filters.scope : 'all',
           page: filters.page,
           ...(filters.state ? { state: filters.state } : {}),
           ...(filters.suiteId ? { suite_id: filters.suiteId } : {}),
@@ -166,18 +170,27 @@ export const useCiRuns = (filters: CiRunsFilters, { enabled }: { enabled: boolea
   });
 };
 
-const fetchCiRun = (http: HttpStart, buildNumber: number): Promise<CiRunDetail> =>
+const fetchCiRun = (
+  http: HttpStart,
+  buildNumber: number,
+  pipeline: CiPipelineId
+): Promise<CiRunDetail> =>
   http.get<CiRunDetail>(EVALS_CI_RUN_URL.replace('{buildNumber}', String(buildNumber)), {
+    query: { pipeline },
     version: API_VERSIONS.internal.v1,
   });
 
 /** One run with its steps; polls until it finishes. */
-export const useCiRun = (buildNumber: number, { enabled }: { enabled: boolean }) => {
+export const useCiRun = (
+  buildNumber: number,
+  pipeline: CiPipelineId,
+  { enabled }: { enabled: boolean }
+) => {
   const { services } = useKibana();
 
   return useQuery({
-    queryKey: queryKeys.ciRuns.detail(buildNumber),
-    queryFn: () => fetchCiRun(services.http!, buildNumber),
+    queryKey: queryKeys.ciRuns.detail(pipeline, buildNumber),
+    queryFn: () => fetchCiRun(services.http!, buildNumber, pipeline),
     enabled,
     refetchInterval: (data?: CiRunDetail) =>
       data && !TERMINAL_CI_RUN_STATES.has(data.state) ? RUNS_POLL_INTERVAL_MS : false,
@@ -193,11 +206,11 @@ export const useResolveBuildExperiments = () => {
   const { services } = useKibana();
   const queryClient = useQueryClient();
 
-  return async ({ number, id }: Pick<CiRunSummary, 'number' | 'id'>) => {
+  return async ({ number, id, pipeline }: Pick<CiRunSummary, 'number' | 'id' | 'pipeline'>) => {
     const [detail, local] = await Promise.all([
       queryClient.fetchQuery({
-        queryKey: queryKeys.ciRuns.detail(number),
-        queryFn: () => fetchCiRun(services.http!, number),
+        queryKey: queryKeys.ciRuns.detail(pipeline, number),
+        queryFn: () => fetchCiRun(services.http!, number, pipeline),
       }),
       services.http!.get<GetEvaluationExperimentsResponse>(EVALS_EXPERIMENTS_URL, {
         query: { build_id: id, per_page: 1 },
@@ -215,14 +228,16 @@ export const useExplainCiRun = () => {
   return useMutation({
     mutationFn: async ({
       buildNumber,
+      pipeline,
       body,
     }: {
       buildNumber: number;
+      pipeline: CiPipelineId;
       body: CiRunExplainRequest;
     }): Promise<CiRunExplainResponse> =>
       services.http!.post<CiRunExplainResponse>(
         EVALS_CI_RUN_EXPLAIN_URL.replace('{buildNumber}', String(buildNumber)),
-        { body: JSON.stringify(body), version: API_VERSIONS.internal.v1 }
+        { query: { pipeline }, body: JSON.stringify(body), version: API_VERSIONS.internal.v1 }
       ),
   });
 };

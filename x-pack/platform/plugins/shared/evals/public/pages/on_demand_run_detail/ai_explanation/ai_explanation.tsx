@@ -31,6 +31,7 @@ import type {
 } from '../../../../common/ci_runs/explain';
 import { useExplainCiRun } from '../../../hooks/use_ci_runs_api';
 import { aiExplanationStrings } from './translations';
+import { useRunPipeline } from '../../on_demand_runs/pipelines';
 
 /** Agent Builder's app id; it can't be imported because Agent Builder depends on this plugin. */
 const AGENT_BUILDER_APP_ID = 'agent_builder';
@@ -235,7 +236,9 @@ type ExplainRequest = Omit<CiRunExplainRequest, 'refresh' | 'ai_connector_id'>;
 /** One "Explain with AI" request, shared by its button and its output so they can sit apart. */
 export const useCiRunExplanation = (buildNumber: number, request: ExplainRequest) => {
   const explain = useExplainCiRun();
-  const run = (refresh: boolean) => explain.mutate({ buildNumber, body: { ...request, refresh } });
+  const pipeline = useRunPipeline();
+  const run = (refresh: boolean) =>
+    explain.mutate({ buildNumber, pipeline, body: { ...request, refresh } });
   return { explain, run };
 };
 

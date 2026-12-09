@@ -225,6 +225,8 @@ describe('formStateFromRun', () => {
     const form = formStateFromRun({
       branch: 'refs/pull/123/head',
       pull_request: 123,
+      suite_ids: ['smoke-tests'],
+      model_groups: ['eis/openai-gpt-5.4'],
       settings: {
         suite_ids: ['smoke-tests'],
         model_groups: ['eis/openai-gpt-5.4'],
@@ -250,9 +252,25 @@ describe('formStateFromRun', () => {
     expect(
       formStateFromRun({
         branch: 'main',
+        suite_ids: ['a'],
+        model_groups: ['eis/x'],
         settings: { suite_ids: ['a'], model_groups: ['eis/x'] },
       })
     ).toMatchObject({ refType: 'branch', branch: 'main', grep: '', concurrency: '' });
+  });
+
+  it('takes suites and models from the run when the build env has none, as on scheduled builds', () => {
+    expect(
+      formStateFromRun({
+        branch: 'main',
+        suite_ids: ['nightshift-investigations'],
+        model_groups: ['eis/anthropic-claude-5.5-sonnet'],
+        settings: { suite_ids: [], model_groups: [] },
+      })
+    ).toMatchObject({
+      suiteIds: ['nightshift-investigations'],
+      modelGroups: ['eis/anthropic-claude-5.5-sonnet'],
+    });
   });
 });
 
