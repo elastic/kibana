@@ -80,10 +80,6 @@ function getArgumentType(
   // leave for now other argument types
 }
 
-export function isParsingError(message: string) {
-  return message.includes('Failed to parse expression');
-}
-
 function findFunctionNodes(root: TinymathAST | string): TinymathFunction[] {
   function flattenFunctionNodes(node: TinymathAST | string): TinymathFunction[] {
     if (!isObject(node) || node.type !== 'function') {
@@ -984,17 +980,6 @@ export function canHaveParams(
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>
 ) {
   return Boolean((operation.operationParams || []).length) || operation.filterable;
-}
-
-export function getInvalidParams(
-  operation:
-    | OperationDefinition<GenericIndexPatternColumn, 'field'>
-    | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
-  params: TinymathNamedArgument[] = []
-) {
-  return validateParams(operation, params).filter(
-    ({ isMissing, isCorrectType, isRequired }) => (isMissing && isRequired) || !isCorrectType
-  );
 }
 
 export function getMissingParams(

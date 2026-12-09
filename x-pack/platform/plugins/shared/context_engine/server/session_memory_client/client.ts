@@ -14,11 +14,11 @@ import {
 } from '@kbn/management-settings-ids';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import type {
   ForgetSessionMemoryResult,
   RememberSessionMemoryResponse,
-} from '../../common/http_api/session_memory';
+} from '@kbn/context-engine-common';
+import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
@@ -38,6 +38,8 @@ import {
   MemoryDisabledError,
   MemoryForbiddenError,
   NO_PROFILE_MESSAGE,
+  NO_PROFILE_READ_MESSAGE,
+  READ_MEMORY_REQUIRED_MESSAGE,
   RememberCapacityError,
   SessionMemoryNotFoundError,
   WRITE_REQUIRED_MESSAGE,
@@ -64,6 +66,10 @@ export interface RememberSessionMemoryInput {
   attributes?: Readonly<Record<string, string>>;
 }
 
+export interface HasSessionMemoriesInput {
+  aiIndexId: string;
+}
+
 export interface ForgetSessionMemoriesInput {
   /** The user the memories belong to. Defaults to the caller; another user needs `contextEngine:manage_memory`. */
   userId?: string;
@@ -71,9 +77,9 @@ export interface ForgetSessionMemoriesInput {
 }
 
 /**
- * Writes session events and memories on behalf of one request. Every method checks that Context
- * Engine (and, except for `forget`, memory) is on, that the caller may write for the target user
- * and to each AI index, and audits the outcome.
+ * Reads and writes session events and memories on behalf of one request. Every method checks that
+ * Context Engine (and, except for `forget`, memory) is on. Every write method also checks that the
+ * caller may write for the target user and to each AI index, and audits the outcome.
  */
 export interface SessionMemoryClient {
   /** Saves the events of a session and returns one result per event, in input order. */
@@ -85,6 +91,12 @@ export interface SessionMemoryClient {
   remember(input: RememberSessionMemoryInput): Promise<RememberSessionMemoryResponse>;
   /** Forgets each memory and returns one result per unique id, in input order. Works while memory is off. */
   forget(input: ForgetSessionMemoriesInput): Promise<ForgetSessionMemoryResult[]>;
+  /**
+   * Whether the caller saved a memory for the AI index in this space that retention has not
+   * removed yet, forgotten ones included. Reads only the caller's own memories, so it needs only
+   * `read` and audits nothing.
+   */
+  hasMemories(input: HasSessionMemoriesInput): Promise<boolean>;
 }
 
 export interface SessionMemoryClientDeps {
@@ -93,7 +105,7 @@ export interface SessionMemoryClientDeps {
   spaces?: SpacesPluginStart;
   aiIndexService: Pick<AiIndexService, 'get'>;
   sessionEvents: Pick<SessionEventsService, 'saveEvents'>;
-  sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget'>;
+  sessionMemory: Pick<SessionMemoryService, 'get' | 'remember' | 'forget' | 'hasAny'>;
   backgroundWrites: BackgroundWriteTracker;
   logger: Logger;
 }
@@ -147,6 +159,7 @@ export const createSessionMemoryClient = (
 ): SessionMemoryClient => {
   const space = resolveSpaceId(spaces, request);
   const auditLogger = core.security.audit.asScoped(request);
+  const readAction = authz.actions.api.get(apiPrivileges.readContextEngine);
   const writeAction = authz.actions.api.get(apiPrivileges.writeContextEngine);
   const manageMemoryAction = authz.actions.api.get(apiPrivileges.manageMemory);
   // Checks the request's space, or globally without Spaces, like route authorization does.
@@ -197,14 +210,25 @@ export const createSessionMemoryClient = (
 
   /**
    * Throws `AiIndexNotFoundError` for an AI index missing from the space, and
-   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index. Run it
+   * `AiIndexWriteForbiddenError` when the caller cannot write an AI index's backing index, or, with
+   * `rejectManaged`, when an AI index is managed. Run it
    * only for an authorized caller: looking up a managed AI index can create it.
    */
-  const assertAiIndicesWritable = async (aiIndexIds: readonly string[]): Promise<void> => {
+  const assertAiIndicesWritable = async (
+    aiIndexIds: readonly string[],
+    { rejectManaged = false }: { rejectManaged?: boolean } = {}
+  ): Promise<void> => {
     if (aiIndexIds.length === 0) {
       return;
     }
     const aiIndices = await Promise.all(aiIndexIds.map((id) => aiIndexService.get(id, space)));
+    const managed = rejectManaged ? aiIndices.find((aiIndex) => aiIndex.managed) : undefined;
+    if (managed) {
+      throw new AiIndexWriteForbiddenError(
+        managed.id,
+        'It is managed, and managed AI indices do not take memories.'
+      );
+    }
     const dests = unique(aiIndices.map(({ dest }) => dest.value));
     const { privileges } = await checkPrivileges({
       elasticsearch: {
@@ -273,7 +297,7 @@ export const createSessionMemoryClient = (
       let scope: SessionMemoryScope;
       try {
         targetUserId = await resolveTargetUser(requestedUserId);
-        await assertAiIndicesWritable(uniqueAiIndexIds);
+        await assertAiIndicesWritable(uniqueAiIndexIds, { rejectManaged: true });
         scope = { space, userId: targetUserId };
         if (id !== undefined && !(await sessionMemory.get(scope, id))) {
           throw new SessionMemoryNotFoundError(id);
@@ -327,6 +351,25 @@ export const createSessionMemoryClient = (
 
       results.forEach((result) => audit(result.id, auditFailureForResult(result)));
       return results;
+    },
+
+    async hasMemories({ aiIndexId }) {
+      await assertEnabled({ memory: true });
+      const { privileges } = await checkPrivileges({ kibana: [readAction] });
+      const canRead = privileges.kibana.some(
+        ({ privilege, authorized }) => privilege === readAction && authorized
+      );
+      if (!canRead) {
+        throw new MemoryForbiddenError(READ_MEMORY_REQUIRED_MESSAGE);
+      }
+      const userId = await resolveCallerMemoryId({
+        principal: core.security.authc.getPrincipal(request),
+        getCurrentProfileId: () => core.userProfile.getCurrentProfileId({ request }),
+      });
+      if (userId === undefined) {
+        throw new MemoryForbiddenError(NO_PROFILE_READ_MESSAGE);
+      }
+      return sessionMemory.hasAny({ space, userId }, aiIndexId);
     },
   };
 };

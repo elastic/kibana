@@ -142,6 +142,7 @@ export class ServiceManager {
     deploymentInfo,
     deductiveRegister,
     isomer,
+    contextEngine,
     getSmlTypeDefinition,
     cloud,
     conversationEventBus,
@@ -189,6 +190,7 @@ export class ServiceManager {
       uiSettings,
       savedObjects,
       actions,
+      security,
       securityPlugin,
       getPrincipalKey,
     });
@@ -269,6 +271,7 @@ export class ServiceManager {
       licensing,
       deploymentInfo,
       deductiveRegister,
+      contextEngine,
     });
     runner = runnerFactory.getRunner();
 

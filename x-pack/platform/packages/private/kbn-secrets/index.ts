@@ -24,6 +24,8 @@ export { isValidSecretName } from './src/secret_name';
 export type {
   CreateSecretParams,
   DeleteSecretParams,
+  SecretAuthor,
   SecretMetadata,
+  SecretsListResponse,
   UpdateSecretParams,
 } from './src/types';

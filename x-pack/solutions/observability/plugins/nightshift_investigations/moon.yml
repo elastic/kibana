@@ -17,10 +17,12 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/plugins/nightshift_investigations
 dependsOn:
+  - '@kbn/elastic-apps-common'
   - '@kbn/dev-cli-runner'
   - '@kbn/share-plugin'
   - '@kbn/deeplinks-observability'
   - '@kbn/nightshift-decision-trees'
+  - '@kbn/nightshift-investigation-evaluators'
   - '@kbn/config'
   - '@kbn/config-schema'
   - '@kbn/core'

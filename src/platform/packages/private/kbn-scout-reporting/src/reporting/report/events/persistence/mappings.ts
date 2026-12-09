@@ -12,6 +12,9 @@ export const buildkiteProperties: Record<PropertyName, MappingProperty> = {
   branch: {
     type: 'keyword',
   },
+  target_branch: {
+    type: 'keyword',
+  },
   commit: {
     type: 'wildcard',
   },

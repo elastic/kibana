@@ -22,7 +22,6 @@
     "@kbn/inspector-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/data-views-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/share-plugin",
     "@kbn/presentation-util-plugin",
     "@kbn/url-forwarding-plugin",
@@ -144,7 +143,9 @@
     "@kbn/content-list-page",
     "@kbn/shared-ux-error-boundary",
     "@kbn/content-list",
-    "@kbn/content-list-provider-client"
+    "@kbn/content-list-provider-client",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

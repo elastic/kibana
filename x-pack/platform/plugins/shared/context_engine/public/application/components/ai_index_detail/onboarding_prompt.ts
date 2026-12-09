@@ -9,13 +9,20 @@ export interface AiIndexOnboardingPromptParams {
   aiIndexId: string;
   aiIndexDest: string;
   kibanaUrl: string;
+  /** On: the prompt asks the agent to save a first memory from the user, which connects the agent. */
+  isMemoryEnabled: boolean;
 }
+
+const MEMORY_SETUP_STEP = `
+Right after that check works, ask the user for one thing about this project that is worth remembering for later work. Save the answer with \`platform_context_engine_remember\`. Do not save made-up or test content. The Kibana page confirms when this memory arrives. If the call fails, tell the user why.
+`;
 
 /** Onboarding prompt for coding agents, filled with values for the viewed AI index. */
 export const buildAiIndexOnboardingPrompt = ({
   aiIndexId,
   aiIndexDest,
   kibanaUrl,
+  isMemoryEnabled,
 }: AiIndexOnboardingPromptParams): string => `
 # You are connecting this project to the "${aiIndexId}" AI index in Elastic Context Engine
 
@@ -69,8 +76,8 @@ Set up this MCP server, filling in the real value of $KIBANA_API_KEY from your s
      }
    }
 
-Verify it works: call \`platform_context_engine_list_ai_indices\`, confirm "${aiIndexId}" is in the result, then call \`platform_context_engine_describe_ai_index\` on it and confirm a real field list comes back. If the MCP server isn't reachable, fall back to the HTTP routes above, authenticating each call with \`Authorization: ApiKey $KIBANA_API_KEY\` read from the environment at call time, never pasted as a literal.
-
+Verify it works: call \`platform_context_engine_list_ai_indices\`, confirm "${aiIndexId}" is in the result, then call \`platform_context_engine_describe_ai_index\` on it and confirm it returns without an error. A new AI index has no fields yet, and that is fine. If the MCP server isn't reachable, fall back to the HTTP routes above, authenticating each call with \`Authorization: ApiKey $KIBANA_API_KEY\` read from the environment at call time, never pasted as a literal.
+${isMemoryEnabled ? MEMORY_SETUP_STEP : ''}
 Then give the user a short rundown of what this AI index can do for THIS project, using the table above.
 
 ## Step 3 — Scan this repo for integration points
@@ -91,7 +98,7 @@ Present findings as a numbered list: file + line range, the operation(s) involve
 
 Non-negotiable when implementing:
 - Call \`_describe\` (or the \`platform_context_engine_describe_ai_index\` tool) once before writing your first ES|QL query against this index. It gives the real field names and working example queries, not assumed ones.
-- \`PUT /api/context_engine/ai_index/${aiIndexId}\` replaces the whole record. GET the current record first, merge your change into \`sources\` (or \`automations\`, \`description\`), then send back only: \`description\`, \`memory_enabled\`, \`feedback_analysis\`, \`dest\`, \`automations\`, \`sources\`, \`traces\` (each trace as \`{ type, value }\`). Strip \`id\`, \`managed\`, \`date_created\`, \`date_modified\`, and any derived \`query\` field on traces first. The GET response includes those; the PUT schema does not accept them and will 400 if you send them back.
+- \`PUT /api/context_engine/ai_index/${aiIndexId}\` replaces the whole record. GET the current record first, merge your change into \`sources\` (or \`automations\`, \`description\`), then send back only: \`description\`, \`feedback_analysis\`, \`dest\`, \`automations\`, \`sources\`, \`traces\` (each trace as \`{ type, value }\`). Strip \`id\`, \`managed\`, \`date_created\`, \`date_modified\`, and any derived \`query\` field on traces first. The GET response includes those; the PUT schema does not accept them and will 400 if you send them back.
 - Don't fight the lifecycle filters (\`governance.lifecycle.status\`, \`expires_at\`) that \`_query\` injects automatically; they're what keeps deleted and expired KIs out of results.
 - \`platform_context_engine_remember\`/\`platform_context_engine_forget\` act on the session memories of the user who owns the API key, not on KIs in this AI index. Pass \`${aiIndexId}\` in \`aiIndexIds\` only when \`_describe\` shows a Memory section for this AI index; doing so requires the Elasticsearch \`write\` privilege on \`${aiIndexDest}\`. Don't write memory into this index directly.
 - \`/internal/context_engine/...\` routes are an internal implementation detail, not a stable public contract. Build new integrations on sources plus the three public routes/tools above.

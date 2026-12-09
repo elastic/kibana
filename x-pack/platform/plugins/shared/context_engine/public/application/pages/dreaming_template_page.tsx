@@ -13,7 +13,6 @@ import {
   EuiFormRow,
   EuiHorizontalRule,
   EuiPanel,
-  EuiSkeletonText,
   EuiSpacer,
   EuiText,
   EuiTextArea,
@@ -162,7 +161,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
                 <p>
                   {i18n.translate('xpack.contextEngine.dreamingTemplate.lead', {
                     defaultMessage:
-                      'Start from the example closest to your agent, or from scratch. Dreaming turns this AI index’s memories and conversations into the facts below, and, once you turn them on, entities.',
+                      'Start from your agent’s use case or from scratch. Dreaming turns agent memories and conversations into facts, entities, and relationships.',
                   })}
                 </p>
               </EuiText>
@@ -180,22 +179,21 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
                   onSelect={select}
                 />
               </EuiFormRow>
-              <EuiSpacer size="l" />
-              <EuiFormRow fullWidth label={summaryLabel} helpText={summaryHelpText}>
-                <EuiTextArea
-                  fullWidth
-                  rows={3}
-                  value={summary}
-                  isLoading={isLoading}
-                  onChange={(event) => setSummary(event.target.value)}
-                  data-test-subj="contextDreamingTemplateSummary"
-                />
-              </EuiFormRow>
-              <EuiHorizontalRule margin="xl" />
-              {draft && selectedId ? (
-                <DreamingConfigEditor draft={draft} onChange={setDraft} />
-              ) : (
-                <EuiSkeletonText lines={8} />
+              {draft && (
+                <>
+                  <EuiSpacer size="l" />
+                  <EuiFormRow fullWidth label={summaryLabel} helpText={summaryHelpText}>
+                    <EuiTextArea
+                      fullWidth
+                      rows={3}
+                      value={summary}
+                      onChange={(event) => setSummary(event.target.value)}
+                      data-test-subj="contextDreamingTemplateSummary"
+                    />
+                  </EuiFormRow>
+                  <EuiHorizontalRule margin="xl" />
+                  <DreamingConfigEditor draft={draft} onChange={setDraft} />
+                </>
               )}
               <EuiHorizontalRule margin="xl" />
               <EuiFlexGroup justifyContent="flexEnd" alignItems="center" responsive={false}>
@@ -216,7 +214,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
                     onClick={applyAndContinue}
                     isLoading={isSaving}
                     isDisabled={!canApply}
-                    title={canApply ? undefined : applyDisabledTitle}
+                    title={!draft || canApply ? undefined : applyDisabledTitle}
                     data-test-subj="contextDreamingTemplateSave"
                   >
                     {applyButtonLabel}

@@ -25,19 +25,26 @@ export class EngineHealthService {
     private readonly account: Pick<DetectionAccountService, 'getDetectionEngineAccountId'>
   ) {}
 
-  /** The engine's health in a space at `now` (epoch milliseconds). */
+  /**
+   * The engine's health in a space at `now` (epoch milliseconds). A caller that already looked the
+   * binding up passes `isSetUp`, which skips the second lookup.
+   */
   public async getHealth({
     spaceId,
     now,
+    isSetUp,
   }: {
     spaceId: string;
     now: number;
+    isSetUp?: boolean;
   }): Promise<EngineHealth> {
     const descriptors = this.catalog.list().map(({ descriptor }) => descriptor);
-    const [recent, processedUntil, accountId] = await Promise.all([
+    const [recent, processedUntil, hasAccount] = await Promise.all([
       this.summaries.readRecent({ spaceId, now }),
       this.state.readGeneratorStates({ spaceId, strategyIds: descriptors.map(({ id }) => id) }),
-      this.account.getDetectionEngineAccountId({ spaceId }),
+      isSetUp === undefined
+        ? this.account.getDetectionEngineAccountId({ spaceId }).then((id) => id !== undefined)
+        : isSetUp,
     ]);
 
     return computeHealth({
@@ -45,7 +52,7 @@ export class EngineHealthService {
       descriptors,
       summaries: recent.lastHour,
       processedUntil,
-      isSetUp: accountId !== undefined,
+      isSetUp: hasAccount,
       // Nothing pauses a space before #2086.
       isPaused: false,
       judgeCallsToday: recent.judgeCallsToday,

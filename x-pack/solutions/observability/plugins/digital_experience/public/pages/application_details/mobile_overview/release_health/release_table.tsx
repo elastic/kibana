@@ -13,6 +13,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { MAX_RELEASE_LENGTH } from '../../../../../common/filter_lengths';
+import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../../../common/mobile/freezes';
 import { MIN_RELEASE_SESSIONS } from '../../../../../common/mobile/releases';
 import type { MobileReleaseRow } from '../../../../../common/types/mobile';
 import {
@@ -22,6 +23,7 @@ import {
 import type { Formatters } from '../../../../hooks/use_formatters';
 import { useFormatters } from '../../../../hooks/use_formatters';
 import {
+  MOBILE_CRASH_RATE_DESCRIPTION,
   MOBILE_ERROR_RATE_DESCRIPTION,
   MOBILE_USERS_DESCRIPTION,
   NOT_ENOUGH_DATA_LABEL,
@@ -40,6 +42,15 @@ import {
 const TABLE_CAPTION = i18n.translate('xpack.digitalExperience.mobile.releases.table.caption', {
   defaultMessage: 'Release health by app version',
 });
+
+const CRASH_RATE_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.crashRateNotEnoughDataTooltip',
+  {
+    defaultMessage:
+      'A release needs at least {minSessions} sessions in the time range to show a crash rate.',
+    values: { minSessions: MIN_RELEASE_SESSIONS },
+  }
+);
 
 const NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.notEnoughDataTooltip',
@@ -79,9 +90,53 @@ const USERS_COLUMN = i18n.translate('xpack.digitalExperience.mobile.releases.tab
   defaultMessage: 'Users',
 });
 
+const CRASH_RATE_COLUMN = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.crashRateLabel',
+  { defaultMessage: 'Crash rate' }
+);
+
 const ERROR_RATE_COLUMN = i18n.translate(
   'xpack.digitalExperience.mobile.releases.table.errorRate',
   { defaultMessage: 'Error rate' }
+);
+
+const FREEZE_RATE_COLUMN = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezeRate',
+  { defaultMessage: 'Freeze rate' }
+);
+
+const FREEZE_RATE_DESCRIPTION = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezeRateDescription',
+  {
+    defaultMessage:
+      "Share of the release's sessions with at least one ANR (EDOT Android) or hang (EDOT iOS), on the platforms whose SDK has reported one. Whether a platform's SDK reports them is checked for the whole application, not per release, so a release on an older SDK that doesn't detect them reads 0%. Unlike Google Play's ANR rate, it counts sessions, not daily users, and every ANR, seen by the user or not.",
+  }
+);
+
+const FREEZE_RATE_NOT_ENOUGH_DATA_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezeRateNotEnoughDataTooltip',
+  {
+    defaultMessage:
+      'A release needs at least {minSessions} sessions in the time range, on the platforms whose SDK reports freezes, to show a freeze rate.',
+    values: { minSessions: MIN_RELEASE_SESSIONS },
+  }
+);
+
+const FREEZES_NOT_REPORTED_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezesNotReportedTooltip',
+  {
+    defaultMessage:
+      "EDOT hasn't reported an ANR (Android) or a hang (iOS) for this application on this release's platforms over the time range or the {days} days before its end, so there's no freeze rate: their SDK versions may not detect freezes.",
+    values: { days: FREEZE_REPORTS_LOOKBACK_MS / (24 * 60 * 60 * 1000) },
+  }
+);
+
+const FREEZES_UNAVAILABLE_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.table.freezesUnavailableTooltip',
+  {
+    defaultMessage:
+      "Couldn't check whether EDOT reports this application's freezes, so there's no freeze rate. Reload the page to try again.",
+  }
 );
 
 const filterLabel = (release: string, isSelected: boolean): string =>
@@ -190,6 +245,7 @@ const releaseColumns = ({
     nameTooltip: { content: SESSIONS_DESCRIPTION },
     ...metricColumnPreset<MobileReleaseRow>(),
     sortable: true,
+    'data-test-subj': 'digitalExperienceMobileReleaseSessions',
     render: (sessions: number) => formatSessions(sessions, totalSessions, formatters),
   },
   {
@@ -199,6 +255,22 @@ const releaseColumns = ({
     ...metricColumnPreset<MobileReleaseRow>(),
     sortable: true,
     render: (users: number) => formatters.formatNumber(users),
+  },
+  {
+    field: 'crashRate',
+    name: CRASH_RATE_COLUMN,
+    nameTooltip: { content: MOBILE_CRASH_RATE_DESCRIPTION },
+    ...metricColumnPreset<MobileReleaseRow>(),
+    sortable: true,
+    'data-test-subj': 'digitalExperienceMobileReleaseCrashRate',
+    render: (crashRate: number | null) =>
+      crashRate === null ? (
+        <EuiToolTip content={CRASH_RATE_NOT_ENOUGH_DATA_TOOLTIP}>
+          <span tabIndex={0}>{NOT_ENOUGH_DATA_LABEL}</span>
+        </EuiToolTip>
+      ) : (
+        formatters.formatPrecisePercent(crashRate)
+      ),
   },
   {
     field: 'errorRate',
@@ -215,6 +287,36 @@ const releaseColumns = ({
       ) : (
         formatters.formatErrorRate(errorRate)
       ),
+  },
+  {
+    field: 'freezeRate',
+    name: FREEZE_RATE_COLUMN,
+    nameTooltip: { content: FREEZE_RATE_DESCRIPTION },
+    ...metricColumnPreset<MobileReleaseRow>(),
+    sortable: true,
+    'data-test-subj': 'digitalExperienceMobileReleaseFreezeRate',
+    render: (freezeRate: number | null, { freezesReported }: MobileReleaseRow) => {
+      if (!freezesReported) {
+        return (
+          <EuiToolTip
+            content={
+              freezesReported === null ? FREEZES_UNAVAILABLE_TOOLTIP : FREEZES_NOT_REPORTED_TOOLTIP
+            }
+          >
+            <span tabIndex={0}>
+              <EmptyCellValue />
+            </span>
+          </EuiToolTip>
+        );
+      }
+      return freezeRate === null ? (
+        <EuiToolTip content={FREEZE_RATE_NOT_ENOUGH_DATA_TOOLTIP}>
+          <span tabIndex={0}>{NOT_ENOUGH_DATA_LABEL}</span>
+        </EuiToolTip>
+      ) : (
+        formatters.formatPrecisePercent(freezeRate)
+      );
+    },
   },
   {
     field: 'coldStart',
@@ -249,7 +351,7 @@ const releaseColumns = ({
   },
 ];
 
-/** The releases with their sessions, users, error rate and cold start; a release filters the page by it. */
+/** The releases with their sessions, users, rates and cold start; a release filters the page by it. */
 export function ReleaseTable({
   releases,
   colors,
