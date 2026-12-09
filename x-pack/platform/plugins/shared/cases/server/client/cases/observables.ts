@@ -5,14 +5,11 @@
  * 2.0.
  */
 
-import { chunk, partition } from 'lodash';
-import { v4 as uuidv4 } from 'uuid';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import Boom from '@hapi/boom';
-import type { Logger } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
-import { MAX_OBSERVABLES_PER_WRITE_CHUNK } from '../../../common/constants';
+import { MAX_OBSERVABLES_PER_CASE } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import { UserActionTypes, CaseSchema } from '../../../common/types/domain';
 import type { ObservablesActionType } from '../../../common/types/domain/user_action/observables/v1';
@@ -51,7 +48,6 @@ import {
 import { processObservables } from './utils';
 import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 import { emitObservablesAddedEvent } from './trigger_utils';
-import type { PatchCase } from '../../services/cases/types';
 
 const ensureUpdateAuthorized = async (
   authorization: PublicMethodsOf<Authorization>,
@@ -72,25 +68,18 @@ const MAX_OBSERVABLES_WRITE_ATTEMPTS = 3;
 
 const DUPLICATED_OBSERVABLES_MESSAGE = 'Invalid duplicated observables in request.';
 
-const maxObservablesMessage = (maxPerCase: number) =>
-  `Max ${maxPerCase} observables per case is allowed.`;
-
 const toObservableKey = ({ typeKey, value }: ObservableKey): string =>
   getObservableDedupeKey(typeKey, value);
 
 interface ObservablesWrite<TResult> {
   /** The case field's observables after the write; left out when the write does not change the field. */
   observables?: Observable[];
-  /** Other case attributes the write sets. */
-  caseAttributes?: Pick<PatchCase['updatedAttributes'], 'updated_at' | 'updated_by'>;
   result: TResult;
 }
 
 interface ObservablesWriteArgs<TResult, TComputed extends ObservablesWrite<TResult> | undefined> {
   caseId: string;
   prefetchedCase?: CaseSavedObjectTransformed;
-  /** The owner the caller authorized; the first read's owner when left out. */
-  authorizedOwner?: string;
   caseService: CasesClientArgs['services']['caseService'];
   observableService: CasesClientArgs['services']['observableService'];
   /** Receives the case and how many `cases-observables` objects it holds, counted after the case is read. */
@@ -126,14 +115,13 @@ function writeObservablesWithRetry<TResult>(
 async function writeObservablesWithRetry<TResult>({
   caseId,
   prefetchedCase,
-  authorizedOwner,
   caseService,
   observableService,
   compute,
 }: ObservablesWriteArgs<TResult, ObservablesWrite<TResult> | undefined>): Promise<
   ObservablesWriteOutcome<TResult> | undefined
 > {
-  let ownerAtFirstRead = authorizedOwner;
+  let ownerAtFirstRead: string | undefined;
 
   for (let attempt = 1; attempt <= MAX_OBSERVABLES_WRITE_ATTEMPTS; attempt++) {
     // Writers to the type change its objects before they write the case, so counting after the case
@@ -162,7 +150,6 @@ async function writeObservablesWithRetry<TResult>({
         originalCase: retrievedCase,
         version: retrievedCase.version,
         updatedAttributes: {
-          ...write.caseAttributes,
           ...(write.observables !== undefined && { observables: write.observables }),
           total_observables: fieldObservables.length + typeCount,
         },
@@ -177,14 +164,9 @@ async function writeObservablesWithRetry<TResult>({
   }
 
   throw Boom.conflict(
-    `The observables of case ${caseId} were modified concurrently ${MAX_OBSERVABLES_WRITE_ATTEMPTS} times in a row. Retry the request.`,
-    { attemptsExhausted: true }
+    `The observables of case ${caseId} were modified concurrently ${MAX_OBSERVABLES_WRITE_ATTEMPTS} times in a row. Retry the request.`
   );
 }
-
-/** Whether `writeObservablesWithRetry` gave up because other writers kept changing the case. */
-const isAttemptsExhaustedConflict = (error: unknown): boolean =>
-  Boom.isBoom(error, 409) && error.data?.attemptsExhausted === true;
 
 /**
  * Wraps an observable write failure in a 400, keeping a version conflict's 409 so the caller knows to retry.
@@ -220,71 +202,47 @@ const setObservablesTotal = (
     compute: () => ({ result: undefined }),
   });
 
-/** Observables an add left out, and the limit it counted against. */
-interface SkippedObservables {
-  /** Values the request repeats, or that the case already holds in either store. */
-  skippedRepeats: ObservablePost[];
-  /** New values that did not fit under the limit. */
-  skippedOverLimit: ObservablePost[];
-  /** The limit per case, counted across both stores. */
-  maxPerCase: number;
-}
-
-type ApplyObservablesResult = SkippedObservables &
-  (
-    | {
-        status: 'added';
-        caseWithPatch: CaseSavedObjectTransformed;
-        newlyAddedObservables: Observable[];
-      }
-    | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached' }
-  );
-
-interface AddObservablesArgs {
-  caseId: string;
-  observables: ObservablePost[];
-  clientArgs: CasesClientArgs;
-  prefetchedCase?: CaseSavedObjectTransformed;
-  maxPerCase: number;
-}
-
-const toObservablePost = ({ typeKey, value, description }: ObservablePost): ObservablePost => ({
-  typeKey,
-  value,
-  description,
-});
-
-const mergePatchedCase = (
-  retrievedCase: CaseSavedObjectTransformed,
-  patchedCase: ObservablesWriteOutcome<unknown>['patchedCase']
-): CaseSavedObjectTransformed => ({
-  ...retrievedCase,
-  ...patchedCase,
-  attributes: { ...retrievedCase.attributes, ...patchedCase?.attributes },
-  references: retrievedCase.references,
-});
+type ApplyObservablesResult =
+  | {
+      status: 'added';
+      caseWithPatch: CaseSavedObjectTransformed;
+      newlyAddedObservables: Observable[];
+    }
+  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached' };
 
 /**
- * Adds new observables to the case field. Values the case already holds in either store are
- * skipped, and the limit counts both stores.
+ * License-agnostic core that dedupes, caps, persists, and records a user action
+ * for a set of observables on a case. Callers MUST enforce the Platinum license
+ * gate and call notifyUsage themselves.
+ *
+ * New observables go to the case field. Values the case already holds in either
+ * store are skipped, and the cap counts both stores.
+ *
+ * Skips both the patchCase write and the user action write when no new
+ * observables were added (idempotency — avoids a no-op SO write on every
+ * re-extraction of the same alert), and reports whether that was because
+ * every observable was already stored or because the case is full.
+ *
+ * @param prefetchedCase - Optional already-fetched SO to avoid an extra getCase
+ *   round-trip. When provided, `caseId` is ignored for the initial fetch.
  */
-const addObservablesToField = async ({
-  caseId,
-  observables,
-  clientArgs,
-  prefetchedCase,
-  maxPerCase,
-}: AddObservablesArgs): Promise<ApplyObservablesResult> => {
+export const applyObservablesToCase = async (
+  caseId: string,
+  observables: ObservablePost[],
+  clientArgs: CasesClientArgs,
+  prefetchedCase?: CaseSavedObjectTransformed
+): Promise<ApplyObservablesResult> => {
   const {
-    services: { caseService, observableService },
+    services: { caseService, userActionService, observableService },
+    user,
   } = clientArgs;
 
-  // Set by the last `compute` run, which is the one that decided what was written.
+  if (observables.length === 0) {
+    return { status: 'skipped', reason: 'nothing_new' };
+  }
+
+  // Set by the last `compute` run, which is the one that decided there was nothing to write.
   let skipReason: 'nothing_new' | 'limit_reached' = 'nothing_new';
-  let skipped: Omit<SkippedObservables, 'maxPerCase'> = {
-    skippedRepeats: [],
-    skippedOverLimit: [],
-  };
 
   const written = await writeObservablesWithRetry({
     caseId,
@@ -299,47 +257,41 @@ const addObservablesToField = async ({
       const existingKeys = new Set(currentObservables.map(toObservableKey));
 
       // Dedupe incoming entries against existing ones and against each other.
-      // processObservables mints ids/timestamps for ObservablePost entries.
-      const skippedRepeats: ObservablePost[] = [];
+      // processObservables mints ids/timestamps for ObservablePost entries and
+      // skips repeats, so it is safe to call for every incoming entry.
       const incomingMap = new Map<string, Observable>();
       observables.forEach((observable) => {
-        const key = toObservableKey(observable);
-        if (existingKeys.has(key) || incomingMap.has(key)) {
-          skippedRepeats.push(toObservablePost(observable));
+        if (existingKeys.has(toObservableKey(observable))) {
           return;
         }
         processObservables(incomingMap, observable);
       });
 
       // Respect the per-case cap, which counts both stores: add as many new observables as fit.
-      const remainingCapacity = Math.max(0, maxPerCase - currentObservables.length - typeCount);
+      const remainingCapacity = Math.max(
+        0,
+        MAX_OBSERVABLES_PER_CASE - currentObservables.length - typeCount
+      );
 
       // Each object of the type repeats at most one candidate, so candidates beyond the ones that fit,
       // plus one per object and one more, cannot change what is added or why nothing is. This bounds
       // the search however many values alert extraction supplies.
-      const incoming = Array.from(incomingMap.values());
-      const candidates = incoming.slice(0, remainingCapacity + typeCount + 1);
+      const candidates = Array.from(incomingMap.values()).slice(
+        0,
+        remainingCapacity + typeCount + 1
+      );
 
-      // The type is searched only when it holds objects.
+      // The type is searched only when it holds objects, which it doesn't until a later release
+      // writes to it.
       const heldInType =
         typeCount > 0
           ? await observableService.getter.findExisting(retrievedCase.id, candidates)
           : [];
       const heldInTypeKeys = new Set(heldInType.map(toObservableKey));
-      const [repeatsInType, newObservables] = partition(candidates, (observable) =>
-        heldInTypeKeys.has(toObservableKey(observable))
+      const newObservables = candidates.filter(
+        (observable) => !heldInTypeKeys.has(toObservableKey(observable))
       );
       const newlyAddedObservables = newObservables.slice(0, remainingCapacity);
-
-      // Values past the candidates were never looked up in the type. None of them fit, so they are
-      // reported as over the limit, even one the type holds.
-      skipped = {
-        skippedRepeats: [...skippedRepeats, ...repeatsInType.map(toObservablePost)],
-        skippedOverLimit: [
-          ...newObservables.slice(newlyAddedObservables.length),
-          ...incoming.slice(candidates.length),
-        ].map(toObservablePost),
-      };
 
       // Nothing new was added — skip both the patch write and the user action to
       // avoid a no-op SO write on every idempotent re-extraction (e.g. the same
@@ -357,260 +309,36 @@ const addObservablesToField = async ({
   });
 
   if (!written) {
-    return { status: 'skipped', reason: skipReason, ...skipped, maxPerCase };
+    return { status: 'skipped', reason: skipReason };
   }
 
   const { retrievedCase, patchedCase, result: newlyAddedObservables } = written;
 
-  await createObservablesUserAction(
-    retrievedCase,
-    { count: newlyAddedObservables.length, actionType: 'add' },
-    clientArgs
-  );
-
-  return {
-    status: 'added',
-    caseWithPatch: mergePatchedCase(retrievedCase, patchedCase),
-    newlyAddedObservables,
-    ...skipped,
-    maxPerCase,
-  };
-};
-
-/**
- * Creates one chunk of `cases-observables` objects, retrying with the same ids. An id an earlier
- * attempt created conflicts and counts as created, so a retry never saves an observable twice.
- */
-const bulkCreateObservablesWithRetry = async (
-  observableService: CasesClientArgs['services']['observableService'],
-  args: Parameters<CasesClientArgs['services']['observableService']['bulkCreate']>[0]
-): Promise<Observable[]> => {
-  let lastError: unknown;
-
-  for (let attempt = 1; attempt <= MAX_OBSERVABLES_WRITE_ATTEMPTS; attempt++) {
-    try {
-      return await observableService.bulkCreate(args);
-    } catch (error) {
-      lastError = error;
-    }
-  }
-
-  throw lastError;
-};
-
-/**
- * Saves new observables as `cases-observables` objects; the case field takes none. Values the
- * request repeats or the field holds are skipped in memory, values the type holds with one lookup
- * per chunk of MAX_OBSERVABLES_PER_WRITE_CHUNK. Before each chunk the type is counted again, so the
- * limit counts both stores and the chunks already written. Then the case's total, `updated_at` and
- * `updated_by` are set and one user action records the count.
- *
- * Concurrent adds are not serialized: two adds of the same value can both save it, and adds racing
- * at the limit can pass it by the chunks they write at the same time. When a chunk fails, the
- * chunks already written are still recorded on the case before the error is thrown. A case update
- * that keeps conflicting with other writers is logged rather than failing an add already saved.
- */
-const addObservablesToType = async ({
-  caseId,
-  observables,
-  clientArgs,
-  prefetchedCase,
-  maxPerCase,
-}: AddObservablesArgs): Promise<ApplyObservablesResult> => {
-  const {
-    services: { caseService, observableService },
-    user,
-  } = clientArgs;
-  const logger = clientArgs.logger.get('observables');
-
-  const retrievedCase = prefetchedCase ?? (await caseService.getCase({ id: caseId }));
-  const fieldObservables = retrievedCase.attributes.observables ?? [];
-  const seenKeys = new Set(fieldObservables.map(toObservableKey));
-
-  const skippedRepeats: ObservablePost[] = [];
-  const candidates: ObservablePost[] = [];
-  observables.forEach((observable) => {
-    const key = toObservableKey(observable);
-    if (seenKeys.has(key)) {
-      skippedRepeats.push(toObservablePost(observable));
-      return;
-    }
-    seenKeys.add(key);
-    candidates.push(observable);
-  });
-
-  const skippedOverLimit: ObservablePost[] = [];
-  const newlyAddedObservables: Observable[] = [];
-  let nextCreatedAt = Date.now();
-  let writeError: unknown;
-
-  try {
-    for (const candidatesChunk of chunk(candidates, MAX_OBSERVABLES_PER_WRITE_CHUNK)) {
-      // Each chunk's write refreshes the index, so the count includes the chunks before it.
-      const [heldInType, typeCount] = await Promise.all([
-        observableService.getter.findExisting(retrievedCase.id, candidatesChunk),
-        observableService.getter.countForCase(retrievedCase.id),
-      ]);
-      const heldInTypeKeys = new Set(heldInType.map(toObservableKey));
-      const [repeatsInType, newObservables] = partition(candidatesChunk, (observable) =>
-        heldInTypeKeys.has(toObservableKey(observable))
-      );
-      const remainingCapacity = Math.max(0, maxPerCase - fieldObservables.length - typeCount);
-      const fitting = newObservables.slice(0, remainingCapacity);
-
-      skippedRepeats.push(...repeatsInType.map(toObservablePost));
-      skippedOverLimit.push(...newObservables.slice(fitting.length).map(toObservablePost));
-
-      if (fitting.length > 0) {
-        // One millisecond apart in request order: previews and pages sort oldest first.
-        nextCreatedAt = Math.max(nextCreatedAt, Date.now());
-        const toCreate = fitting.map(({ typeKey, value, description }, index) => ({
-          id: uuidv4(),
-          typeKey,
-          value,
-          description: description ?? null,
-          createdAt: new Date(nextCreatedAt + index).toISOString(),
-        }));
-        nextCreatedAt += toCreate.length;
-
-        newlyAddedObservables.push(
-          ...(await bulkCreateObservablesWithRetry(observableService, {
-            caseId: retrievedCase.id,
-            owner: retrievedCase.attributes.owner,
-            observables: toCreate,
-            user,
-          }))
-        );
-      }
-    }
-  } catch (error) {
-    writeError = error;
-  }
-
-  if (newlyAddedObservables.length === 0) {
-    if (writeError !== undefined) {
-      throw writeError;
-    }
-
-    return {
-      status: 'skipped',
-      reason: skippedOverLimit.length > 0 ? 'limit_reached' : 'nothing_new',
-      skippedRepeats,
-      skippedOverLimit,
-      maxPerCase,
-    };
-  }
-
-  let caseWithPatch = retrievedCase;
-  try {
-    // The case is read again: the version read before the writes is likely stale when other adds
-    // run at the same time, and would spend an attempt on a certain conflict.
-    const { retrievedCase: latestCase, patchedCase } = await writeObservablesWithRetry({
+  await userActionService.creator.createUserAction({
+    userAction: {
+      type: UserActionTypes.observables,
       caseId: retrievedCase.id,
-      authorizedOwner: retrievedCase.attributes.owner,
-      caseService,
-      observableService,
-      compute: () => ({
-        caseAttributes: { updated_at: new Date().toISOString(), updated_by: user },
-        result: undefined,
-      }),
-    });
-    caseWithPatch = mergePatchedCase(latestCase, patchedCase);
-  } catch (error) {
-    // The observables are saved, so writers racing on the case must not fail the add. Responses
-    // count both stores themselves, and the next observable write stores the total again.
-    if (!isAttemptsExhaustedConflict(error)) {
-      throw writeError ?? error;
-    }
-    logger.warn(
-      `Saved ${newlyAddedObservables.length} observable(s) for case ${caseId} without updating the case: ${error.message}`
-    );
-  }
-
-  await createObservablesUserAction(
-    caseWithPatch,
-    { count: newlyAddedObservables.length, actionType: 'add' },
-    clientArgs
-  );
-
-  if (writeError !== undefined) {
-    throw writeError;
-  }
-
-  return {
-    status: 'added',
-    caseWithPatch,
-    newlyAddedObservables,
-    skippedRepeats,
-    skippedOverLimit,
-    maxPerCase,
-  };
-};
-
-const logSkippedObservables = (
-  logger: Logger,
-  caseId: string,
-  { skippedRepeats, skippedOverLimit, maxPerCase }: SkippedObservables
-): void => {
-  if (skippedOverLimit.length > 0) {
-    logger.warn(
-      `Skipped ${skippedOverLimit.length} observable(s) for case ${caseId}: the case holds the maximum of ${maxPerCase} observables`
-    );
-  }
-
-  if (skippedRepeats.length > 0) {
-    logger.debug(
-      `Skipped ${skippedRepeats.length} observable(s) for case ${caseId}: the case already holds them`
-    );
-  }
-};
-
-/**
- * License-agnostic core that dedupes, caps, persists, and records a user action
- * for a set of observables on a case. Callers MUST enforce the Platinum license
- * gate and call notifyUsage themselves.
- *
- * The OBSERVABLES_TYPE_WRITES_FEATURE_FLAG feature flag, read once per call, decides where new
- * observables go: `cases-observables` objects with a limit of 10,000 when on, the case field with
- * a limit of 50 when off. Either way values the case already holds in either store are skipped,
- * and the limit counts both stores.
- *
- * Skips both the case write and the user action write when no new
- * observables were added (idempotency — avoids a no-op SO write on every
- * re-extraction of the same alert), and reports whether that was because
- * every observable was already stored or because the case is full.
- *
- * @param prefetchedCase - Optional already-fetched SO to avoid an extra getCase
- *   round-trip. When provided, `caseId` is ignored for the initial fetch.
- */
-export const applyObservablesToCase = async (
-  caseId: string,
-  observables: ObservablePost[],
-  clientArgs: CasesClientArgs,
-  prefetchedCase?: CaseSavedObjectTransformed
-): Promise<ApplyObservablesResult> => {
-  const { store, maxPerCase } = await clientArgs.getObservablesWriteMode();
-
-  if (observables.length === 0) {
-    return {
-      status: 'skipped',
-      reason: 'nothing_new',
-      skippedRepeats: [],
-      skippedOverLimit: [],
-      maxPerCase,
-    };
-  }
-
-  const addArgs = { caseId, observables, clientArgs, prefetchedCase, maxPerCase };
-  const applied =
-    store === 'type' ? await addObservablesToType(addArgs) : await addObservablesToField(addArgs);
-
-  logSkippedObservables(clientArgs.logger.get('observables'), caseId, applied);
+      owner: retrievedCase.attributes.owner,
+      user,
+      payload: {
+        observables: { count: newlyAddedObservables.length, actionType: 'add' },
+      },
+    },
+  });
 
   // Return the merged case and the new observables so the caller can emit the
   // trigger after a successful decode — never emit from inside this function
   // because bulk callers decode *after* calling applyObservablesToCase.
-  return applied;
+  return {
+    status: 'added',
+    caseWithPatch: {
+      ...retrievedCase,
+      ...patchedCase,
+      attributes: { ...retrievedCase.attributes, ...patchedCase?.attributes },
+      references: retrievedCase.references,
+    },
+    newlyAddedObservables,
+  };
 };
 
 export const addObservable = async (
@@ -663,7 +391,7 @@ export const addObservable = async (
     );
     if (applied.status === 'skipped') {
       throw applied.reason === 'limit_reached'
-        ? Boom.forbidden(maxObservablesMessage(applied.maxPerCase))
+        ? Boom.forbidden(`Max ${MAX_OBSERVABLES_PER_CASE} observables per case is allowed.`)
         : Boom.badRequest(DUPLICATED_OBSERVABLES_MESSAGE);
     }
 
@@ -1043,11 +771,7 @@ export const bulkAddObservables = async (
       retrievedCase
     );
     if (applied.status === 'skipped') {
-      throw Boom.badRequest(
-        applied.reason === 'limit_reached'
-          ? maxObservablesMessage(applied.maxPerCase)
-          : DUPLICATED_OBSERVABLES_MESSAGE
-      );
+      throw Boom.badRequest(`Failed to add observable`);
     }
     const flattenedCase = flattenCaseSavedObject({ savedObject: applied.caseWithPatch });
     const observablesPreviews = await observableService.getter.getPreviews([flattenedCase], {

@@ -12,6 +12,7 @@
   ],
   "kbn_references": [
     "@kbn/core",
+    "@kbn/core-feature-flags-server",
     // optionalPlugins from ./kibana.json
     "@kbn/lens-plugin",
     "@kbn/lens-common",
