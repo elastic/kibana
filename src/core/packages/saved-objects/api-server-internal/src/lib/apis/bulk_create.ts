@@ -280,10 +280,16 @@ export const performBulkCreate = async <T>(
   }
 
   // A new object gets the ACL that the OLS extension creates for it. The ACLs are decided before the
-  // writes are prepared, so that the writes keep the order of the objects.
+  // writes are prepared, so that the writes keep the order of the objects. A new object with a
+  // caller's version gets none when OLS enforces its type: `getWriteVersion` refuses that write
+  // below, and a refused write must not log the creation of its ACL.
   const initialAcls: Array<{ acl?: Acl } | { error: Payload }> = [];
   for (const result of authorizedResults) {
-    if (isLeft(result) || !isNewObject(result.value.esRequestIndex)) {
+    if (
+      isLeft(result) ||
+      !isNewObject(result.value.esRequestIndex) ||
+      (overwrite && result.value.object.version && olsHelper.isEnforced(result.value.object.type))
+    ) {
       initialAcls.push({});
       continue;
     }
@@ -440,12 +446,10 @@ export const performBulkCreate = async <T>(
 
         // With OLS, a create that found no object must not replace one that was created in
         // between: nobody checked access to it. Elasticsearch then returns a conflict, as for a
-        // taken ID.
+        // taken ID. A caller's version cannot change that: `getWriteVersion` refuses it when no
+        // object was found.
         const writeMethod =
-          method === 'index' &&
-          isNewObject(esRequestIndex) &&
-          !version &&
-          olsHelper.isEnforced(object.type)
+          method === 'index' && isNewObject(esRequestIndex) && olsHelper.isEnforced(object.type)
             ? 'create'
             : method;
 

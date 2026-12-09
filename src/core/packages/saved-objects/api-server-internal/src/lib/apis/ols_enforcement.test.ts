@@ -903,6 +903,26 @@ describe('object-level security in the repository', () => {
         expect(client.create.mock.calls[0][0].document).toMatchObject({ acl: STORED_INITIAL_ACL });
       });
 
+      it("refuses a caller's version when no object was found, before it creates an ACL", async () => {
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'new'));
+
+        const error = await createRepository()
+          .create(
+            ACL_TYPE,
+            { title: 'new' },
+            { id: 'new', overwrite: true, version: STALE_VERSION }
+          )
+          .catch((e) => e);
+
+        // The version names a document that nobody checked, for example one created meanwhile.
+        expect(error.output).toMatchObject({
+          statusCode: 409,
+          payload: { metadata: { isStale: true } },
+        });
+        expect(olsExtension.getInitialAcl).not.toHaveBeenCalled();
+        expectNoWrites();
+      });
+
       it('decides after RBAC, and writes the held events before the object', async () => {
         mockCreatePreflight(createRawDoc(ACL_TYPE, 'public', { acl: PUBLIC_ACL }));
         recordWrites();
@@ -988,6 +1008,36 @@ describe('object-level security in the repository', () => {
           method: 'create',
           source: { acl: STORED_INITIAL_ACL },
         });
+      });
+
+      it("refuses a caller's version when no object was found, in place", async () => {
+        mockCreatePreflight(notFoundDoc(ACL_TYPE, 'versioned'), notFoundDoc(ACL_TYPE, 'new'));
+        mockBulkWrites();
+
+        const { saved_objects: savedObjects } = await createRepository().bulkCreate(
+          [
+            {
+              type: ACL_TYPE,
+              id: 'versioned',
+              attributes: { title: 'new' },
+              version: STALE_VERSION,
+            },
+            { type: ACL_TYPE, id: 'new', attributes: { title: 'new' } },
+          ],
+          { overwrite: true }
+        );
+
+        expect(getStatusCodes(savedObjects)).toEqual([
+          ['versioned', 409],
+          ['new', undefined],
+        ]);
+        expect(savedObjects[0]).toMatchObject({ error: { metadata: { isStale: true } } });
+        // Only the object that is written gets an initial ACL.
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledTimes(1);
+        expect(olsExtension.getInitialAcl).toHaveBeenCalledWith(
+          expect.objectContaining({ id: 'new' })
+        );
+        expect([...getBulkWrites().keys()]).toEqual([`${ACL_TYPE}:new`]);
       });
     });
 

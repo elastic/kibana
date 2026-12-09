@@ -283,6 +283,23 @@ describe('OlsHelper', () => {
       );
     });
 
+    it("refuses a caller's version when OLS enforces the type and no document was found", () => {
+      const version = encodeHitVersion({ _seq_no: 1, _primary_term: 1 });
+      const params = { id: 'id', document: undefined, version, keepsAcl: true };
+      expect(() => helper.getWriteVersion({ ...params, type: ACL_TYPE })).toThrow(
+        expect.objectContaining({
+          output: expect.objectContaining({
+            statusCode: 409,
+            payload: expect.objectContaining({ metadata: { isStale: true } }),
+          }),
+        })
+      );
+      expect(helper.getWriteVersion({ ...params, type: OTHER_TYPE })).toEqual({
+        versionProperties: { if_seq_no: 1, if_primary_term: 1 },
+        isBound: false,
+      });
+    });
+
     it('fails, rather than writing unbound, when the document has no sequence number', () => {
       expect(() =>
         helper.getWriteVersion({

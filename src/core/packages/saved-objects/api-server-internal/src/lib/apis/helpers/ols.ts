@@ -220,7 +220,9 @@ export class OlsHelper {
    * - The write stores the document's ACL again, even while OLS is disabled or the repository has
    *   no OLS extension. It then cannot write back access that was revoked in between.
    *
-   * Other writes keep today's behavior: they are bound to the caller's version, if any.
+   * Other writes keep today's behavior: they are bound to the caller's version, if any. The one
+   * exception is a type that OLS enforces when no document was found: a caller's version then
+   * names a document that nobody checked, so the write is refused.
    *
    * @param params.type The object type.
    * @param params.id The object ID.
@@ -230,7 +232,8 @@ export class OlsHelper {
    * @param params.keepsAcl Whether the write stores the document's ACL again. A delete does not.
    * @returns The version properties to send, and whether the write is bound to the document.
    * @throws A stale-write conflict when the write is bound and the caller's version is not the
-   *   version of the document, and a general error when the document has no sequence number.
+   *   version of the document, or when OLS enforces the type, no document was found, and the caller
+   *   sent a version. A general error when the document has no sequence number.
    */
   public getWriteVersion({
     type,
@@ -249,6 +252,12 @@ export class OlsHelper {
       !!document &&
       (this.isEnforced(type) || (keepsAcl && readAclFromRawSource(document._source) !== undefined));
     if (!isBound) {
+      // The sequence number and primary term in a version are easy to guess. Without a document
+      // that OLS checked, a version would let the write replace an object created in between,
+      // whose access nobody checked.
+      if (!document && version && this.isEnforced(type)) {
+        throw createStaleWriteConflictError(type, id);
+      }
       return { versionProperties: getExpectedVersionProperties(version), isBound: false };
     }
 

@@ -183,6 +183,19 @@ export const performCreate = async <T>(
     throw SavedObjectsErrorHelpers.createConflictError(type, id);
   }
 
+  // With OLS, or when the overwrite keeps a stored ACL, the overwrite is bound to the document it
+  // read, so that it never writes back access that was changed in between. This runs before the
+  // initial ACL is created, because a refused write must not log the creation of its ACL.
+  const { versionProperties, isBound } = overwrite
+    ? olsHelper.getWriteVersion({
+        type,
+        id,
+        document: existingDocument,
+        version,
+        keepsAcl: true,
+      })
+    : { versionProperties: {}, isBound: false };
+
   // 1. If the originId has been *explicitly set* in the options (defined or undefined), respect that.
   // 2. Otherwise, preserve the originId of the existing object that is being overwritten, if any.
   const originId = Object.keys(options).includes('originId') ? options.originId : existingOriginId;
@@ -228,18 +241,6 @@ export const performCreate = async <T>(
 
   const raw = serializer.savedObjectToRaw(migrated as SavedObjectSanitizedDoc<T>);
 
-  // With OLS, or when the overwrite keeps a stored ACL, the overwrite is bound to the document it
-  // read, so that it never writes back access that was changed in between.
-  const { versionProperties, isBound } = overwrite
-    ? olsHelper.getWriteVersion({
-        type,
-        id,
-        document: existingDocument,
-        version,
-        keepsAcl: true,
-      })
-    : { versionProperties: {}, isBound: false };
-
   const requestParams: IndexRequest | CreateRequest = {
     id: raw._id,
     index: commonHelper.getIndexForType(type),
@@ -250,8 +251,9 @@ export const performCreate = async <T>(
   };
 
   // With OLS, a create that found no object must not replace one that was created in between:
-  // nobody checked access to it. Elasticsearch then returns a conflict, as for a taken ID.
-  const replacesObject = overwrite && (existingDocument || version || !olsHelper.isEnforced(type));
+  // nobody checked access to it. Elasticsearch then returns a conflict, as for a taken ID. A
+  // caller's version cannot change that: `getWriteVersion` refuses it when no object was found.
+  const replacesObject = overwrite && (!!existingDocument || !olsHelper.isEnforced(type));
 
   // Every decision is made, so the held audit events are written before the write runs.
   auditScope.commit();
