@@ -53,6 +53,20 @@ export const getSettleIncompleteProposalStepDefinition = ({
         const latest = await service.getLatestRevision(input.proposalId, spaceId);
         const proposal = await service.get(latest.proposalId, spaceId, request);
 
+        // Something else already closed the proposal without a decision, such as the orphan
+        // sweep after a cancelled gate. Rewriting it would conflict and fail the run. Settled
+        // outcomes (`failed`, `succeeded`, `no_action`) still conflict, so a late settle can't
+        // rewrite what an action did.
+        if (proposal.status === 'expired' || proposal.status === 'aborted') {
+          return {
+            output: {
+              proposalId: latest.proposalId,
+              status: proposal.status,
+              decision: proposal.decision,
+            },
+          };
+        }
+
         const status =
           input.status ??
           (proposal.decision !== undefined ? 'failed' : undecidedEndStatus(proposal, Date.now()));

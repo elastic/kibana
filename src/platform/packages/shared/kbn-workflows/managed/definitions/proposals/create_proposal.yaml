@@ -312,11 +312,13 @@ steps:
               proposalId: '{{ variables.current_proposal_id }}'
               status: expired
               executionError: '{{ variables.gate_error }}'
+          # The step's status, not `expired`: it keeps a proposal something
+          # else already closed, such as the orphan sweep after a cancel.
           - name: complete_gate_expiry
             type: data.set
             with:
               completed: true
-              final_status: expired
+              final_status: '{{ steps.record_gate_expiry.output.status }}'
           - name: break_gate_expiry
             type: loop.break
 
@@ -526,7 +528,7 @@ steps:
       - name: complete_unfinished
         type: data.set
         with:
-          final_status: aborted
+          final_status: '{{ steps.record_unfinished.output.status }}'
 
   # Reads variables, never loop-body step outputs: those are evicted on exit.
   - name: output_result
