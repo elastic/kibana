@@ -26,10 +26,16 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { apiCanBeDuplicated, useBatchedPublishingSubjects } from '@kbn/presentation-publishing';
 import { useDashboardApi } from '../../dashboard_api/use_dashboard_api';
+import { getPanelName } from '../../utils/get_panel_name';
+import { UnsupportedPanelsList } from '../unsupported_panels_list';
 import {
   userCanCopyToDashboard,
   openCopyToDashboardModal,
 } from '../../dashboard_actions/copy_to_dashboard_action';
+import {
+  apiCanExportJson,
+  openPanelsExportJsonFlyout,
+} from '../../dashboard_actions/export_json_action';
 
 const clearSelectionLabel = i18n.translate('dashboard.selectedPanelsToolbar.clearSelectionLabel', {
   defaultMessage: 'Clear selection (Esc)',
@@ -56,6 +62,17 @@ const copyToDashboardDisabledLabel = i18n.translate(
   }
 );
 
+const exportJsonLabel = i18n.translate('dashboard.selectedPanelsToolbar.exportJsonButtonLabel', {
+  defaultMessage: 'Export JSON',
+});
+
+const exportJsonDisabledLabel = i18n.translate(
+  'dashboard.selectedPanelsToolbar.exportJsonDisabledLabel',
+  {
+    defaultMessage: "These selected panels can't be exported as JSON:",
+  }
+);
+
 const removeLabel = i18n.translate('dashboard.selectedPanelsToolbar.removeButtonLabel', {
   defaultMessage: 'Remove',
 });
@@ -65,10 +82,11 @@ export const SelectedPanelsToolbar = () => {
   const dashboardApi = useDashboardApi();
   const styles = useMemoCss(selectedPanelsToolbarStyles);
   const { colorMode } = useEuiTheme();
-  const [selectedPanelIds, viewMode, children] = useBatchedPublishingSubjects(
+  const [selectedPanelIds, viewMode, children, hasOverlays] = useBatchedPublishingSubjects(
     dashboardApi.selectedPanelIds$,
     dashboardApi.viewMode$,
-    dashboardApi.children$
+    dashboardApi.children$,
+    dashboardApi.hasOverlays$
   );
 
   const onRemove = useCallback(() => {
@@ -86,12 +104,26 @@ export const SelectedPanelsToolbar = () => {
     openCopyToDashboardModal(dashboardApi, dashboardApi.selectedPanelIds$.value);
   }, [dashboardApi]);
 
-  if (viewMode !== 'edit' || selectedPanelIds.length === 0) return null;
+  const onExportJson = useCallback(() => {
+    const currentChildren = dashboardApi.children$.value;
+    openPanelsExportJsonFlyout(
+      dashboardApi.selectedPanelIds$.value
+        .map((panelId) => currentChildren[panelId])
+        .filter(apiCanExportJson)
+    );
+  }, [dashboardApi]);
+
+  // Hidden while a flyout is open, such as the Export JSON flyout, so the toolbar doesn't cover it
+  if (viewMode !== 'edit' || selectedPanelIds.length === 0 || hasOverlays) return null;
 
   const showCopyToDashboard = userCanCopyToDashboard();
   const canCopySelection = selectedPanelIds.every((panelId) =>
     apiCanBeDuplicated(children[panelId])
   );
+  const unexportablePanelIds = selectedPanelIds.filter(
+    (panelId) => !apiCanExportJson(children[panelId])
+  );
+  const canExportSelection = unexportablePanelIds.length === 0;
 
   return (
     <EuiPanel
@@ -162,6 +194,35 @@ export const SelectedPanelsToolbar = () => {
             </EuiToolTip>
           </EuiFlexItem>
         )}
+        <EuiFlexItem grow={false}>
+          <EuiToolTip
+            content={
+              canExportSelection ? (
+                exportJsonLabel
+              ) : (
+                <UnsupportedPanelsList
+                  heading={exportJsonDisabledLabel}
+                  panelNames={unexportablePanelIds.map((panelId) =>
+                    getPanelName(children[panelId], panelId)
+                  )}
+                />
+              )
+            }
+            disableScreenReaderOutput={canExportSelection}
+          >
+            <EuiButtonIcon
+              iconType="code"
+              color="text"
+              size="s"
+              iconSize="m"
+              aria-label={exportJsonLabel}
+              isDisabled={!canExportSelection}
+              hasAriaDisabled
+              onClick={onExportJson}
+              data-test-subj="dashboardSelectedPanelsExportJson"
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiToolTip content={removeLabel} disableScreenReaderOutput>
             <EuiButtonIcon

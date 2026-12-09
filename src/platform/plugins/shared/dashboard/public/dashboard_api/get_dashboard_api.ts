@@ -258,10 +258,11 @@ export function getDashboardApi({
     dataLoading$: combineLatest([
       layoutManager.internalApi.applyingChildState$,
       layoutManager.internalApi.childApisPending$,
+      layoutManager.internalApi.panelsSettling$,
       dataLoadingManager.api.dataLoading$,
     ]).pipe(
-      map(([isApplyingChildState, hasPendingChildApis, isDataLoading]) =>
-        Boolean(isApplyingChildState || hasPendingChildApis || isDataLoading)
+      map(([isApplyingChildState, hasPendingChildApis, arePanelsSettling, isDataLoading]) =>
+        Boolean(isApplyingChildState || hasPendingChildApis || arePanelsSettling || isDataLoading)
       )
     ),
     initialState$,

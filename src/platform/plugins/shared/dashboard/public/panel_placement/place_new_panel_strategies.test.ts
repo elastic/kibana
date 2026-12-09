@@ -283,9 +283,76 @@ describe('new panel placement strategies', () => {
           grid: { x: 0, y: 0, w: 6, h: 6, sectionId: 'section1' },
           type: 'testPanelType',
         },
-        newPanel: { type: 'panelType', grid: { x: 0, y: 0, w: 6, h: 6 } },
+        // section1 takes row 0, so the first row after it is row 1
+        newPanel: { type: 'panelType', grid: { x: 0, y: 1, w: 6, h: 6 } },
       });
       expect(newLayout.sections).toEqual(currentLayout.sections);
+    });
+
+    describe('top-level panel on a dashboard with sections', () => {
+      // Top-level panels on rows 0-5, then section1 on row 6 and section2 on row 7
+      const layoutWithSections = getMockLayoutWithSections();
+      const placeTopLevelPanel = (
+        currentLayout: DashboardLayout,
+        uuid: string,
+        grid: { w: number; h: number },
+        beside?: string
+      ) =>
+        runPanelPlacementStrategy(PlacementStrategy.findTopLeftMostOpenSpace, {
+          currentLayout,
+          newPanel: { uuid, type: 'panelType', grid },
+          beside,
+        });
+
+      it('places the panel after the last section, not in open space above the sections', () => {
+        const newLayout = placeTopLevelPanel(layoutWithSections, 'newPanel', { w: 6, h: 6 });
+
+        // columns 12-47 of rows 0-5 are open, but they are drawn above the sections
+        expect(newLayout.panels.newPanel.grid).toEqual({ x: 0, y: 8, w: 6, h: 6 });
+        expect(newLayout.sections).toEqual(layoutWithSections.sections);
+      });
+
+      it('fills open space among the panels after the last section', () => {
+        const currentLayout: DashboardLayout = {
+          ...layoutWithSections,
+          panels: {
+            ...layoutWithSections.panels,
+            '5': { grid: { x: 0, y: 8, w: 24, h: 6 }, type: 'testPanelType' },
+          },
+        };
+
+        const newLayout = placeTopLevelPanel(currentLayout, 'newPanel', { w: 24, h: 6 });
+
+        expect(newLayout.panels.newPanel.grid).toEqual({ x: 24, y: 8, w: 24, h: 6 });
+      });
+
+      it('keeps panels that are placed one after another together after the last section', () => {
+        const withFirstLine = placeTopLevelPanel(layoutWithSections, 'first', { w: 48, h: 10 });
+        const withSecondLine = placeTopLevelPanel(
+          withFirstLine,
+          'second',
+          { w: 48, h: 10 },
+          'first'
+        );
+
+        expect(withSecondLine.panels.first.grid).toEqual({ x: 0, y: 8, w: 48, h: 10 });
+        expect(withSecondLine.panels.second.grid).toEqual({ x: 0, y: 18, w: 48, h: 10 });
+      });
+
+      it('ignores a top-level panel above the sections that reaches below the last section row', () => {
+        const currentLayout: DashboardLayout = {
+          ...layoutWithSections,
+          panels: {
+            ...layoutWithSections.panels,
+            // drawn above section1, although its rows 0-19 overlap the rows after the last section
+            '1': { grid: { x: 0, y: 0, w: 6, h: 20 }, type: 'testPanelType' },
+          },
+        };
+
+        const newLayout = placeTopLevelPanel(currentLayout, 'newPanel', { w: 6, h: 6 });
+
+        expect(newLayout.panels.newPanel.grid).toEqual({ x: 0, y: 8, w: 6, h: 6 });
+      });
     });
 
     it('place panel beside another panel', () => {

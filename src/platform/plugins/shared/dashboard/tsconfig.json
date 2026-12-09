@@ -142,6 +142,7 @@
     "@kbn/core-http-server-mocks",
     "@kbn/content-list-page",
     "@kbn/shared-ux-error-boundary",
+    "@kbn/code-editor-mock",
     "@kbn/content-list",
     "@kbn/content-list-provider-client",
     "@kbn/kibana-utils-common",
