@@ -9,12 +9,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ActionsMenu } from './actions_menu';
-import { useKibana } from '../../../hooks/use_kibana';
-import { createStartServicesMock, createUseKibanaMockValue } from '../../../mocks';
 import { triggerSchemas } from '../../../trigger_schemas';
 import { getActionOptions } from '../lib/get_action_options';
 import type { ActionGroup, ActionOption, ActionOptionData } from '../types';
 
+const mockUseWorkflowsExperimentalUiSetting = jest.fn().mockReturnValue(false);
+jest.mock('../../../hooks/use_workflows_experimental_ui_setting', () => ({
+  useWorkflowsExperimentalUiSetting: () => mockUseWorkflowsExperimentalUiSetting(),
+}));
 jest.mock('../../../hooks/use_kibana');
 
 jest.mock('../../validate_workflow_yaml/model/use_workflow_json_schema', () => ({
@@ -513,20 +515,14 @@ describe('ActionsMenu — insertion context', () => {
 });
 
 describe('ActionsMenu — experimental features', () => {
-  const setExperimentalFeatures = (enabled: boolean) => {
-    const services = createStartServicesMock();
-    (services.settings.client.get as jest.Mock).mockReturnValue(enabled);
-    (useKibana as jest.Mock).mockReturnValue(createUseKibanaMockValue(services));
-  };
-
   afterEach(() => {
-    (useKibana as jest.Mock).mockImplementation(() => createUseKibanaMockValue());
+    mockUseWorkflowsExperimentalUiSetting.mockReturnValue(false);
   });
 
   it.each([true, false])(
     'asks for the catalog display names only while the experimental features are on (%s)',
     (enabled) => {
-      setExperimentalFeatures(enabled);
+      mockUseWorkflowsExperimentalUiSetting.mockReturnValue(enabled);
       renderComponent();
 
       expect(getActionOptions).toHaveBeenLastCalledWith(
