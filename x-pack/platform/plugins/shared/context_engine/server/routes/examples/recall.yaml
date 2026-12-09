@@ -50,7 +50,7 @@ responses:
                 results:
                   - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
                     source: ai_index:ops-memory
-                    date: 2026-12-01T09:42:17.000Z
+                    date: "2026-12-01T09:42:17.000Z"
                     content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
                     attributes:
                       memory.number_of_occurrences: 2
@@ -76,7 +76,7 @@ responses:
                   - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
                     session_id: checkout-incident-2026-12-01
                     source: session_memory
-                    date: 2026-12-01T10:05:41.000Z
+                    date: "2026-12-01T10:05:41.000Z"
                     content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
               took_ms: 31
           noResultsExample:

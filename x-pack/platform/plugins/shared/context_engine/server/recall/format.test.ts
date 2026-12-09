@@ -55,7 +55,7 @@ describe('recall YAML formatting', () => {
         'results:',
         '  - id: ki-1',
         '    source: ai_index:ops-memory',
-        '    date: 2026-12-01T09:42:17.000Z',
+        '    date: "2026-12-01T09:42:17.000Z"',
         '    content: Checkout depends on payments.',
         '    attributes:',
         '      service: checkout',
@@ -66,14 +66,14 @@ describe('recall YAML formatting', () => {
         '  - id: mem-1',
         '    session_id: session-1',
         '    source: session_memory',
-        '    date: 2026-12-01T10:05:41.000Z',
+        '    date: "2026-12-01T10:05:41.000Z"',
         '    content: Roll back when p95 latency stays above 800 ms.',
         '    attributes:',
         '      incident: INC-4211',
         '  - id: evt-1',
         '    session_id: session-1',
         '    source: session_events',
-        '    date: 2026-12-01T09:55:00.000Z',
+        '    date: "2026-12-01T09:55:00.000Z"',
         '    role: user',
         '    content: Where is the deployment checklist?',
         '',
@@ -256,5 +256,30 @@ describe('recall YAML formatting', () => {
     });
 
     expect(YAML_RESULTS_HEADER + itemFragments.join('')).toBe(formatRecallResultsAsYaml(results));
+  });
+
+  it('quotes YAML 1.1 ambiguous keys, values, and ISO timestamps so YAML 1.1 parsers preserve types', () => {
+    const results: RecallResult[] = [
+      {
+        id: 'ki-compat',
+        source: 'ai_index:ops',
+        date: '2026-12-01T09:42:17.000Z',
+        content: 'Preserve scalar types across YAML 1.1 and 1.2 parsers.',
+        attributes: {
+          on: 'first',
+          yes: 'second',
+          no: 'third',
+          off: 'fourth',
+          country: 'NO',
+          ratio: '1:20',
+          underscore: '1_000',
+        },
+      },
+    ];
+
+    const yaml = formatRecallResultsAsYaml(results);
+
+    expect(parse(yaml)).toEqual({ results });
+    expect(parse(yaml, { schema: 'yaml-1.1' })).toEqual({ results });
   });
 });

@@ -196,12 +196,12 @@ describe('packResultsToTokenBudget', () => {
           date: '2026-11-20T10:00:00.000Z',
           attributes: { service: 'checkout' },
         },
-        49,
+        50,
       ],
-      ['session memory result with session_id and attributes', asciiMemory, 52],
-      ['session memory result with non-ASCII content', { ...asciiMemory, content: '日本語' }, 54],
-      ['session event result with assistant role', assistantEvent, 49],
-      ['session event result with user role', { ...assistantEvent, role: 'user' }, 48],
+      ['session memory result with session_id and attributes', asciiMemory, 53],
+      ['session memory result with non-ASCII content', { ...asciiMemory, content: '日本語' }, 55],
+      ['session event result with assistant role', assistantEvent, 50],
+      ['session event result with user role', { ...assistantEvent, role: 'user' }, 49],
     ])('counts the full YAML-serialized %s against the budget', (_label, second, exactTotal) => {
       expect(estimateTextTokens(formatRecallResultsAsYaml([first, second]))).toBe(exactTotal);
       expect(packResultsToTokenBudget([first, second], exactTotal, 'yaml')).toEqual([

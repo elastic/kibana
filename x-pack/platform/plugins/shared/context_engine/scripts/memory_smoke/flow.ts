@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { RecallJsonResponse, RecallResult } from '@kbn/context-engine-common';
+import type {
+  RecallJsonResponse,
+  RecallResult,
+  RecallYamlResponse,
+} from '@kbn/context-engine-common';
 import type {
   AiIndexDreamingConfig,
   GetAiIndexDreamingResponse,
@@ -295,6 +299,17 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
     throw new FlowTimeoutError(`Recall never returned the fact within ${timeoutMs}ms`, last);
   };
 
+  const recall = ({
+    query,
+    userId,
+    aiIndexId,
+  }: Pick<RecallPollOptions, 'query' | 'userId' | 'aiIndexId'>) =>
+    publicCall<RecallYamlResponse>('POST', RECALL_PATH, {
+      query,
+      user_id: userId,
+      include: [`ai_index:${aiIndexId}`],
+    });
+
   return {
     registerAiIndex,
     putDreaming,
@@ -309,6 +324,7 @@ export const createMemorySmokeFlow = ({ send, spaceId }: { send: FlowSend; space
     deleteAiIndex,
     waitUntilRememberedVisible,
     pollRecall,
+    recall,
   };
 };
 

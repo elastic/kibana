@@ -11,6 +11,7 @@ import type { AiIndexRecallResult, RecallResult } from '@kbn/context-engine-comm
 const YAML_STRINGIFY_OPTIONS = {
   lineWidth: 0,
   aliasDuplicateObjects: false,
+  compat: 'yaml-1.1',
 } as const;
 
 const normalizeRecallResult = (result: RecallResult): RecallResult => {
