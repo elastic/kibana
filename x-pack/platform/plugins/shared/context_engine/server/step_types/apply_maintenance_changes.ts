@@ -81,7 +81,6 @@ export const getApplyMaintenanceChangesStepDefinition = ({
         planned_ids: plannedIdList = [],
         conflict_resolution: conflictResolution,
         conflict_policy: conflictPolicy,
-        conflict_winner: conflictWinner,
         min_confidence: minConfidence,
         on_tie: onTie,
       } = context.input;
@@ -146,7 +145,6 @@ export const getApplyMaintenanceChangesStepDefinition = ({
       const conflictSettings = conflictSettingsOf(aiIndex.dreaming.maintenance, {
         conflict_resolution: conflictResolution,
         conflict_policy: conflictPolicy,
-        conflict_winner: conflictWinner,
         min_confidence: minConfidence,
         on_tie: onTie,
       });

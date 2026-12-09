@@ -568,7 +568,6 @@ describe('resolveMaintenanceChanges', () => {
           confidence: 'high',
           reason: 'The value changed, and conflict resolution is set to review changes: Upgraded',
           proposed: {
-            action: 'merge',
             winner_id: 'f-new',
             loser_ids: ['f-old'],
           },
@@ -628,7 +627,7 @@ describe('resolveMaintenanceChanges', () => {
       expect(conflictHeld.reviewItems[0]).toMatchObject({
         kind: 'conflict',
         trigger: 'policy',
-        proposed: { action: 'supersede', winner_id: 'f-new', loser_ids: ['f-old'] },
+        proposed: { winner_id: 'f-new', loser_ids: ['f-old'] },
       });
     });
 
@@ -649,40 +648,6 @@ describe('resolveMaintenanceChanges', () => {
         ids: ['f-old', 'f-new'],
         trigger: 'low_confidence',
         confidence: 'medium',
-      });
-    });
-
-    it('supports conflict_winner recency, occurrences, and consistent corroboration checks', () => {
-      const contradiction = {
-        ids: ['f-old', 'f-new'] as [string, string],
-        label: 'conflict' as const,
-        confidence: 'high' as const,
-        reason: 'Disagrees',
-      };
-
-      const byRecency = resolve(
-        [older, newer],
-        { contradictions: [contradiction] },
-        { conflictOverrides: { conflict_resolution: 'balanced', conflict_winner: 'recency' } }
-      );
-      expect(byRecency.groups[0].tombstones).toEqual(['f-old']);
-
-      const byOccurrences = resolve(
-        [older, newer],
-        { contradictions: [contradiction] },
-        { conflictOverrides: { conflict_resolution: 'balanced', conflict_winner: 'occurrences' } }
-      );
-      expect(byOccurrences.groups[0].tombstones).toEqual(['f-new']);
-
-      const byConsistent = resolve(
-        [older, newer],
-        { contradictions: [contradiction] },
-        { conflictOverrides: { conflict_resolution: 'balanced', conflict_winner: 'consistent' } }
-      );
-      expect(byConsistent.groups).toEqual([]);
-      expect(byConsistent.reviewItems[0]).toMatchObject({
-        trigger: 'corroboration',
-        proposed: { action: 'supersede', winner_id: 'f-new', loser_ids: ['f-old'] },
       });
     });
 

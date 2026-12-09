@@ -14,7 +14,6 @@ import {
   MAINTENANCE_CONFIDENCE_LEVELS,
   MAINTENANCE_CONFLICT_POLICIES,
   MAINTENANCE_CONFLICT_RESOLUTIONS,
-  MAINTENANCE_CONFLICT_WINNERS,
   MAINTENANCE_TIE_POLICIES,
 } from '../dreaming';
 import { rejectedItemSchema } from './apply_dream_changes';
@@ -145,10 +144,6 @@ export const applyMaintenanceChangesInputSchema = lazySchema(() =>
       .enum(MAINTENANCE_CONFLICT_POLICIES)
       .optional()
       .describe('Override which contradiction labels may auto-settle'),
-    conflict_winner: z
-      .enum(MAINTENANCE_CONFLICT_WINNERS)
-      .optional()
-      .describe('Override how the winning fact in a conflict is chosen'),
     min_confidence: z
       .enum(MAINTENANCE_CONFIDENCE_LEVELS)
       .optional()

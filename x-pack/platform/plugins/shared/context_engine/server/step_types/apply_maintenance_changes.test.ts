@@ -241,7 +241,6 @@ describe('getApplyMaintenanceChangesStepDefinition', () => {
           reason:
             'They conflict, and conflict resolution is set to review conflicts: Both claim the current plan',
           proposed: {
-            action: 'supersede',
             winner_id: 'f-new',
             loser_ids: ['f-old'],
           },

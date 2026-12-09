@@ -43,7 +43,7 @@ describe('maintenanceConfigOf', () => {
         mode: 'apply',
         neighbors: 3,
         conflict_resolution: 'review_all',
-        conflict_winner: 'occurrences',
+        min_confidence: 'medium',
       })
     ).toEqual(
       expect.objectContaining({
@@ -51,7 +51,7 @@ describe('maintenanceConfigOf', () => {
         mode: 'apply',
         neighbors: 3,
         conflict_resolution: 'review_all',
-        conflict_winner: 'occurrences',
+        min_confidence: 'medium',
       })
     );
   });
@@ -61,28 +61,24 @@ describe('conflictSettingsOf', () => {
   it('defaults to balanced and expands each slider preset monotonically', () => {
     expect(conflictSettingsOf()).toEqual({
       conflict_policy: 'both',
-      conflict_winner: 'recency',
       min_confidence: 'high',
       on_tie: 'needs_review',
       person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf({ conflict_resolution: 'review_all' })).toEqual({
       conflict_policy: 'none',
-      conflict_winner: 'recency',
       min_confidence: 'high',
       on_tie: 'needs_review',
       person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf({ conflict_resolution: 'conservative' })).toEqual({
       conflict_policy: 'changed_only',
-      conflict_winner: 'recency',
       min_confidence: 'high',
       on_tie: 'needs_review',
       person_edited_wins_conflict: false,
     });
     expect(conflictSettingsOf({ conflict_resolution: 'auto' })).toEqual({
       conflict_policy: 'both',
-      conflict_winner: 'recency',
       min_confidence: 'low',
       on_tie: 'auto',
       person_edited_wins_conflict: true,
@@ -92,24 +88,23 @@ describe('conflictSettingsOf', () => {
   it('applies advanced knob overrides and lets a per-run preset override start fresh', () => {
     const saved = {
       conflict_resolution: 'conservative' as const,
-      conflict_winner: 'occurrences' as const,
+      min_confidence: 'medium' as const,
     };
 
     expect(conflictSettingsOf(saved)).toEqual(
       expect.objectContaining({
         conflict_policy: 'changed_only',
-        conflict_winner: 'occurrences',
+        min_confidence: 'medium',
       })
     );
-    expect(conflictSettingsOf(saved, { min_confidence: 'medium' })).toEqual(
+    expect(conflictSettingsOf(saved, { on_tie: 'auto' })).toEqual(
       expect.objectContaining({
-        conflict_winner: 'occurrences',
         min_confidence: 'medium',
+        on_tie: 'auto',
       })
     );
     expect(conflictSettingsOf(saved, { conflict_resolution: 'auto' })).toEqual({
       conflict_policy: 'both',
-      conflict_winner: 'recency',
       min_confidence: 'low',
       on_tie: 'auto',
       person_edited_wins_conflict: true,

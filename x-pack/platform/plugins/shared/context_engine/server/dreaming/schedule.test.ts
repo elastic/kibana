@@ -11,6 +11,7 @@ import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
+  CONTEXT_ENGINE_MAINTENANCE_WORKFLOW,
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
@@ -22,6 +23,7 @@ import { ExecutionStatus } from '@kbn/workflows';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
+import { MAX_MAINTENANCE_LISTED_CHANGES } from '../../common/step_types/gather_maintenance';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingWorkflowsApi } from './schedule';
 import { DreamingNotSetUpError } from './dreaming_not_set_up_error';
@@ -452,6 +454,11 @@ describe('createDreamingScheduleService', () => {
           maintenanceConflictResolution: 'auto',
         })
       );
+      expect(
+        CONTEXT_ENGINE_MAINTENANCE_WORKFLOW.yamlTemplate(
+          dreamingTemplateValuesFor(aiIndex(), dreaming, SPACE)
+        )
+      ).toContain(`max_listed_changes: ${MAX_MAINTENANCE_LISTED_CHANGES}`);
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         maintenanceWorkflowId,
         { enabled: true },

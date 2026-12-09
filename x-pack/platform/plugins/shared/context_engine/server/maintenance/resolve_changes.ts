@@ -145,9 +145,6 @@ const tieBreak = (a: DreamedKi, b: DreamedKi): number =>
 const byRecency = (a: DreamedKi, b: DreamedKi): number =>
   lastSeenOf(b) - lastSeenOf(a) || occurrencesOf(b) - occurrencesOf(a) || tieBreak(a, b);
 
-const byOccurrences = (a: DreamedKi, b: DreamedKi): number =>
-  occurrencesOf(b) - occurrencesOf(a) || lastSeenOf(b) - lastSeenOf(a) || tieBreak(a, b);
-
 const latestSeen = (kis: readonly DreamedKi[]): string | undefined => {
   const newest = Math.max(...kis.map(lastSeenOf));
   return newest > 0 ? new Date(newest).toISOString() : undefined;
@@ -449,7 +446,6 @@ export const resolveMaintenanceChanges = (
       continue;
     }
     const proposedMerge = (): MaintenanceProposedResolution => ({
-      action: 'merge',
       winner_id: survivorId,
       loser_ids: [...absorbedIds],
     });
@@ -502,23 +498,12 @@ export const resolveMaintenanceChanges = (
       ? isPersonEdited(pair[0])
         ? [pair[0], pair[1]]
         : [pair[1], pair[0]]
-      : [...pair].sort(
-          label === 'conflict' && conflictSettings.conflict_winner === 'occurrences'
-            ? byOccurrences
-            : byRecency
-        );
+      : [...pair].sort(byRecency);
     const isExactTie =
       !singlePersonEdited &&
       lastSeenOf(winner) === lastSeenOf(loser) &&
       occurrencesOf(winner) === occurrencesOf(loser);
-    const disagreesOnOccurrences =
-      label === 'conflict' &&
-      !singlePersonEdited &&
-      !isExactTie &&
-      conflictSettings.conflict_winner === 'consistent' &&
-      occurrencesOf(loser) > occurrencesOf(winner);
     const proposed: MaintenanceProposedResolution = {
-      action: label === 'changed' ? 'merge' : 'supersede',
       winner_id: winner.id,
       loser_ids: [loser.id],
     };
@@ -581,17 +566,6 @@ export const resolveMaintenanceChanges = (
         trigger: 'low_confidence',
         confidence,
         reason: `They may contradict each other (${confidence} confidence), so a person should check: ${reason}`,
-        proposed,
-      });
-      continue;
-    }
-    if (disagreesOnOccurrences) {
-      leaveForReview({
-        kind: 'conflict',
-        ids,
-        trigger: 'corroboration',
-        confidence,
-        reason: `They conflict, and the older one was seen in more memories: ${reason}`,
         proposed,
       });
       continue;

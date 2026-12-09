@@ -128,6 +128,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       instructions: values.instructions,
       mode: 'apply',
       conflict_resolution: 'balanced',
+      max_listed_changes: 1000,
     });
     expect(
       render({ maintenanceMode: 'apply', maintenanceConflictResolution: 'review_all' }).consts
@@ -274,7 +275,6 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}",
       conflict_resolution: '${{ inputs.conflict_resolution }}',
       conflict_policy: '${{ inputs.conflict_policy }}',
-      conflict_winner: '${{ inputs.conflict_winner }}',
       min_confidence: '${{ inputs.min_confidence }}',
       on_tie: '${{ inputs.on_tie }}',
     });
@@ -300,6 +300,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     const plan = { batch, changes: { merges: [] } };
     expect(
       renderWith(findStep(batchStepList, 'tally').with, {
+        consts: render().consts,
         variables: {
           plans: [],
           written: 1,
@@ -329,6 +330,32 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       review_items: [reviewItem],
       rejected: [{ item: 'x', reason: 'y' }],
     });
+
+    expect(
+      renderWith(findStep(batchStepList, 'tally').with, {
+        consts: { ...render().consts, max_listed_changes: 2 },
+        variables: {
+          plans: [],
+          written: 0,
+          changes: [],
+          needs_review: [],
+          review_items: [reviewItem, reviewItem],
+          rejected: [],
+        },
+        steps: {
+          plan_batch: {
+            output: {
+              plans: [],
+              written: 0,
+              changes: [],
+              needs_review: [],
+              review_items: [reviewItem],
+              rejected: [],
+            },
+          },
+        },
+      }).review_items
+    ).toHaveLength(2);
   });
 
   it('shows the model the batch, the instructions and the rules', () => {
@@ -402,10 +429,13 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     );
   });
 
-  it('outputs its mode and saved conflict resolution at every end that can be a successful run', () => {
+  it('outputs its mode and saved conflict resolution across dry_run, report, and apply', () => {
+    const dryRun = findStep(findStep(steps(), 'dry_run_result').steps ?? [], 'dry_run_output');
     const report = findStep(findStep(steps(), 'report_result').steps ?? [], 'report_output');
     const outputResult = findStep(steps(), 'output_result');
 
+    expect(dryRun.with?.mode).toBe('dry_run');
+    expect(dryRun.with?.conflict_resolution).toBe('{{ consts.conflict_resolution }}');
     expect(report.with?.mode).toBe('report');
     expect(report.with?.conflict_resolution).toBe('{{ consts.conflict_resolution }}');
     expect(outputResult.with?.mode).toBe('apply');
@@ -427,7 +457,6 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       changes: '${{ foreach.item.changes }}',
       conflict_resolution: '${{ inputs.conflict_resolution }}',
       conflict_policy: '${{ inputs.conflict_policy }}',
-      conflict_winner: '${{ inputs.conflict_winner }}',
       min_confidence: '${{ inputs.min_confidence }}',
       on_tie: '${{ inputs.on_tie }}',
     });
@@ -435,6 +464,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     const applyRejection = { item: 'summary of entity-1', reason: 'entity-1 changed' };
     expect(
       renderWith(findStep(plans.steps ?? [], 'tally_applied').with, {
+        consts: render().consts,
         foreach: { item: { batch, changes: { merges: [] }, rejected: [planRejection] } },
         variables: { written: 0, changes: [], needs_review: [], review_items: [], rejected: [] },
         steps: {
@@ -450,6 +480,35 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
         },
       })
     ).toEqual(expect.objectContaining({ rejected: [planRejection, applyRejection] }));
+    expect(
+      renderWith(findStep(plans.steps ?? [], 'tally_applied').with, {
+        consts: { ...render().consts, max_listed_changes: 2 },
+        foreach: { item: { batch, changes: { merges: [] }, rejected: [] } },
+        variables: {
+          written: 0,
+          changes: [],
+          needs_review: [],
+          review_items: [
+            { kind: 'conflict', ids: ['fact-1', 'fact-2'], trigger: 'policy', reason: 'r' },
+            { kind: 'conflict', ids: ['fact-3', 'fact-4'], trigger: 'policy', reason: 'r' },
+          ],
+          rejected: [],
+        },
+        steps: {
+          apply_batch: {
+            output: {
+              written: 0,
+              changes: [],
+              needs_review: [],
+              review_items: [
+                { kind: 'conflict', ids: ['fact-5', 'fact-6'], trigger: 'policy', reason: 'r' },
+              ],
+              rejected: [],
+            },
+          },
+        },
+      }).review_items
+    ).toHaveLength(2);
     expect(findStep(steps(), 'record').with?.mode).toBe('apply');
     expect(findStep(steps(), 'output_result').with).toEqual(
       expect.objectContaining({
@@ -483,7 +542,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
           trigger: 'policy',
           confidence: 'high',
           reason: 'They conflict',
-          proposed: { action: 'supersede', winner_id: 'fact-1', loser_ids: ['fact-2'] },
+          proposed: { winner_id: 'fact-1', loser_ids: ['fact-2'] },
         },
       ],
       resume_from: '',

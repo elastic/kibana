@@ -185,7 +185,6 @@ describe('dreamingConfigSchema', () => {
         ...maintenance,
         conflict_resolution: 'conservative',
         conflict_policy: 'none',
-        conflict_winner: 'occurrences',
         min_confidence: 'medium',
         on_tie: 'needs_review',
       };
@@ -198,7 +197,6 @@ describe('dreamingConfigSchema', () => {
     it.each([
       ['conflict_resolution', 'aggressive'],
       ['conflict_policy', 'review_all'],
-      ['conflict_winner', 'random'],
       ['min_confidence', 'certain'],
       ['on_tie', 'flip_coin'],
     ])('rejects invalid %s value %s', (field, value) => {

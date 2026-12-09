@@ -151,7 +151,6 @@ export type MaintenancePendingReviewKind = (typeof MAINTENANCE_PENDING_REVIEW_KI
 export const MAINTENANCE_REVIEW_TRIGGERS = [
   'policy',
   'low_confidence',
-  'corroboration',
   'tie',
   'person_edited',
   'user_linked',
@@ -161,7 +160,6 @@ export type MaintenanceReviewTrigger = (typeof MAINTENANCE_REVIEW_TRIGGERS)[numb
 
 export const maintenanceProposedResolutionSchema = lazySchema(() =>
   z.object({
-    action: z.enum(['supersede', 'merge']),
     winner_id: idSchema,
     loser_ids: z.array(idSchema).min(1).max(MAINTENANCE_BATCH_SIZE),
   })

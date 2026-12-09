@@ -83,6 +83,8 @@ export interface ContextEngineDreamingWorkflowTemplateValues extends ManagedWork
 
 /** Keep equal to the default of the `context-engine.readSessionTranscripts` step's `settle_minutes`. */
 const DEFAULT_TRANSCRIPT_SETTLE_MINUTES = 5;
+/** Keep equal to `MAX_MAINTENANCE_LISTED_CHANGES` in `gather_maintenance.ts`. */
+const MAX_MAINTENANCE_LISTED_CHANGES = 1000;
 
 const TEMPLATE_TOKEN = /__[A-Z_]+__/g;
 
@@ -293,6 +295,7 @@ export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW = {
       __INSTRUCTIONS__: values.instructions,
       __MODE__: values.maintenanceMode,
       __CONFLICT_RESOLUTION__: values.maintenanceConflictResolution ?? 'balanced',
+      __MAX_LISTED_CHANGES__: MAX_MAINTENANCE_LISTED_CHANGES,
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
 } as const satisfies ManagedWorkflowDefinition<ContextEngineMaintenanceWorkflowTemplateValues>;

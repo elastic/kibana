@@ -278,8 +278,7 @@ export const gatherMaintenance = async (
     if (remaining.length > MAX_MAINTENANCE_REMAINING_MEMORIES) {
       addLostSourceReview(
         ki.id,
-        `Some of the memories it came from were deleted, and more remain than the ${MAX_MAINTENANCE_REMAINING_MEMORIES} a rewrite can read.`,
-        isPersonEdited(ki) ? 'person_edited' : 'unreadable_sources'
+        `Some of the memories it came from were deleted, and more remain than the ${MAX_MAINTENANCE_REMAINING_MEMORIES} a rewrite can read.`
       );
       review.delete(ki.id);
       continue;

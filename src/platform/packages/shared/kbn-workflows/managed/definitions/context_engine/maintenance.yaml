@@ -27,6 +27,7 @@ consts:
   instructions: __INSTRUCTIONS__
   mode: __MODE__
   conflict_resolution: __CONFLICT_RESOLUTION__
+  max_listed_changes: __MAX_LISTED_CHANGES__
 outputs:
   - name: mode
     type: string
@@ -89,13 +90,6 @@ triggers:
             - changed_only
             - both
           description: Override which contradiction labels maintenance may settle automatically in this run.
-        conflict_winner:
-          type: string
-          enum:
-            - recency
-            - occurrences
-            - consistent
-          description: Override how maintenance picks the winning fact in a conflict in this run.
         min_confidence:
           type: string
           enum:
@@ -372,7 +366,6 @@ steps:
               planned_ids: "${{ variables.changes | concat: variables.needs_review | map: 'id' }}"
               conflict_resolution: '${{ inputs.conflict_resolution }}'
               conflict_policy: '${{ inputs.conflict_policy }}'
-              conflict_winner: '${{ inputs.conflict_winner }}'
               min_confidence: '${{ inputs.min_confidence }}'
               on_tie: '${{ inputs.on_tie }}'
 
@@ -383,7 +376,7 @@ steps:
               written: '${{ variables.written | plus: steps.plan_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.plan_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.plan_batch.output.needs_review }}'
-              review_items: '${{ variables.review_items | concat: steps.plan_batch.output.review_items | slice: 0, 1000 }}'
+              review_items: '${{ variables.review_items | concat: steps.plan_batch.output.review_items | slice: 0, consts.max_listed_changes }}'
               rejected: '${{ variables.rejected | concat: steps.plan_batch.output.rejected }}'
 
   - name: dry_run_result
@@ -405,7 +398,7 @@ steps:
         status: cancelled
         with:
           mode: dry_run
-          conflict_resolution: '{{ inputs.conflict_resolution | default: consts.conflict_resolution }}'
+          conflict_resolution: '{{ consts.conflict_resolution }}'
           reviewed: '${{ steps.record_dry_run.output.reviewed }}'
           written: '${{ steps.record_dry_run.output.written }}'
           merged: '${{ steps.record_dry_run.output.merged }}'
@@ -486,7 +479,6 @@ steps:
               changes: '${{ foreach.item.changes }}'
               conflict_resolution: '${{ inputs.conflict_resolution }}'
               conflict_policy: '${{ inputs.conflict_policy }}'
-              conflict_winner: '${{ inputs.conflict_winner }}'
               min_confidence: '${{ inputs.min_confidence }}'
               on_tie: '${{ inputs.on_tie }}'
 
@@ -496,7 +488,7 @@ steps:
               written: '${{ variables.written | plus: steps.apply_batch.output.written }}'
               changes: '${{ variables.changes | concat: steps.apply_batch.output.changes }}'
               needs_review: '${{ variables.needs_review | concat: steps.apply_batch.output.needs_review }}'
-              review_items: '${{ variables.review_items | concat: steps.apply_batch.output.review_items | slice: 0, 1000 }}'
+              review_items: '${{ variables.review_items | concat: steps.apply_batch.output.review_items | slice: 0, consts.max_listed_changes }}'
               rejected: '${{ variables.rejected | concat: foreach.item.rejected | concat: steps.apply_batch.output.rejected }}'
 
   - name: record

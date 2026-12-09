@@ -15,7 +15,6 @@ import {
   MAINTENANCE_CONFIDENCE_LEVELS,
   MAINTENANCE_CONFLICT_POLICIES,
   MAINTENANCE_CONFLICT_RESOLUTIONS,
-  MAINTENANCE_CONFLICT_WINNERS,
   MAINTENANCE_MODES,
   MAINTENANCE_TIE_POLICIES,
   MAX_MAINTENANCE_NEIGHBORS,
@@ -146,21 +145,6 @@ const maintenanceSchema = schema.object(
           meta: {
             description:
               'Advanced override for which contradiction labels (`changed`, `conflict`) maintenance may settle automatically.',
-          },
-        }
-      )
-    ),
-    conflict_winner: schema.maybe(
-      schema.oneOf(
-        [
-          schema.literal(MAINTENANCE_CONFLICT_WINNERS[0]),
-          schema.literal(MAINTENANCE_CONFLICT_WINNERS[1]),
-          schema.literal(MAINTENANCE_CONFLICT_WINNERS[2]),
-        ],
-        {
-          meta: {
-            description:
-              'Advanced override for how maintenance picks the winning fact in a conflict (`recency`, `occurrences`, or `consistent`).',
           },
         }
       )
