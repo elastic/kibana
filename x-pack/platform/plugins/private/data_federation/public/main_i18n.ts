@@ -60,55 +60,46 @@ export const mainTranslations = {
         title: i18n.translate('xpack.dataFederation.table.connectionFailureTitle', {
           defaultMessage: 'Connection failed',
         }),
-        detectedLabel: i18n.translate('xpack.dataFederation.table.connectionFailureDetectedLabel', {
-          defaultMessage: 'What was detected',
-        }),
-        recommendationsLabel: i18n.translate(
-          'xpack.dataFederation.table.connectionFailureRecommendationsLabel',
-          {
-            defaultMessage: 'Recommendations',
-          }
-        ),
-        reasons: {
+        issueTitles: {
           authentication: i18n.translate(
-            'xpack.dataFederation.table.connectionFailureReasonAuthentication',
+            'xpack.dataFederation.table.connectionFailureIssueAuthentication',
             {
-              defaultMessage: 'The credentials stored for this data source were rejected.',
+              defaultMessage: 'Authentication failed',
             }
           ),
           unreachable: i18n.translate(
-            'xpack.dataFederation.table.connectionFailureReasonUnreachable',
+            'xpack.dataFederation.table.connectionFailureIssueUnreachable',
             {
-              defaultMessage: 'The data source could not be reached. The connection timed out.',
+              defaultMessage: 'Data source unreachable',
             }
           ),
           permissions: i18n.translate(
-            'xpack.dataFederation.table.connectionFailureReasonPermissions',
+            'xpack.dataFederation.table.connectionFailureIssuePermissions',
             {
-              defaultMessage:
-                'Access was denied. The credentials do not have permission to read the data.',
+              defaultMessage: 'Access denied',
             }
           ),
         },
-        fixes: {
+        solutions: {
           authentication: i18n.translate(
-            'xpack.dataFederation.table.connectionFailureFixAuthentication',
+            'xpack.dataFederation.table.connectionFailureSolutionAuthentication',
             {
-              defaultMessage: 'Update the credentials in the data source settings.',
+              defaultMessage:
+                'The stored credentials were rejected. Update them in the data source settings.',
             }
           ),
           unreachable: i18n.translate(
-            'xpack.dataFederation.table.connectionFailureFixUnreachable',
+            'xpack.dataFederation.table.connectionFailureSolutionUnreachable',
             {
               defaultMessage:
-                'Check the endpoint and make sure Elasticsearch can reach it, then retry.',
+                'The connection timed out. Check the endpoint and make sure Elasticsearch can reach it, then retry.',
             }
           ),
           permissions: i18n.translate(
-            'xpack.dataFederation.table.connectionFailureFixPermissions',
+            'xpack.dataFederation.table.connectionFailureSolutionPermissions',
             {
               defaultMessage:
-                'Grant read access to the credentials, or switch to credentials that have it.',
+                'The credentials cannot read this data. Grant them read access, or switch to credentials that have it.',
             }
           ),
         },

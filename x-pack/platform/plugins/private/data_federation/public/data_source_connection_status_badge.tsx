@@ -10,19 +10,14 @@ import React, { useState } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
-  EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHealth,
-  EuiIcon,
   EuiLink,
   EuiPopover,
   EuiPopoverFooter,
   EuiPopoverTitle,
-  EuiSpacer,
-  EuiSwitch,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui';
 
 import {
@@ -34,25 +29,6 @@ import {
 import { mainTranslations } from './main_i18n';
 
 const POPOVER_WIDTH_PX = 320;
-
-const SectionTitle: FunctionComponent<{ iconType: string; title: string }> = ({
-  iconType,
-  title,
-}) => (
-  <>
-    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-      <EuiFlexItem grow={false}>
-        <EuiIcon type={iconType} aria-hidden={true} />
-      </EuiFlexItem>
-      <EuiFlexItem>
-        <EuiTitle size="xxs">
-          <h3>{title}</h3>
-        </EuiTitle>
-      </EuiFlexItem>
-    </EuiFlexGroup>
-    <EuiSpacer size="xs" />
-  </>
-);
 
 export interface DataSourceConnectionStatusHealthProps {
   dataSourceName: string;
@@ -75,7 +51,6 @@ export const DataSourceConnectionStatusHealth: FunctionComponent<
   'data-test-subj': dataTestSubj = 'dataSourceConnectionStatus',
 }) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
-  const [isTextOnly, setIsTextOnly] = useState(false);
   const status = checkedStatus ?? getMockDataSourceConnectionStatus(dataSourceName);
   const { connectionFailure, connectionStatusBroken, connectionStatusConnected } =
     mainTranslations.columns.dataSources;
@@ -111,49 +86,12 @@ export const DataSourceConnectionStatusHealth: FunctionComponent<
       }
     >
       <div css={{ inlineSize: POPOVER_WIDTH_PX }} data-test-subj={`${dataTestSubj}Popover`}>
-        <EuiPopoverTitle>
-          <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
-            <EuiFlexItem grow={false}>{connectionFailure.title}</EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              {/* Prototype-only switch for comparing the two popover body styles. */}
-              <EuiSwitch
-                compressed
-                label="v2"
-                checked={isTextOnly}
-                onChange={(event) => setIsTextOnly(event.target.checked)}
-                data-test-subj={`${dataTestSubj}StyleSwitch`}
-              />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiPopoverTitle>
-        {isTextOnly ? (
-          <>
-            <SectionTitle iconType="reporter" title={connectionFailure.detectedLabel} />
-            <EuiText size="s">
-              <p>{connectionFailure.reasons[failureReason]}</p>
-            </EuiText>
-            <EuiSpacer size="l" />
-            <SectionTitle iconType="wrench" title={connectionFailure.recommendationsLabel} />
-            <EuiText size="s">
-              <p>{connectionFailure.fixes[failureReason]}</p>
-            </EuiText>
-          </>
-        ) : (
-          <>
-            <EuiText size="s">
-              <p>{connectionFailure.reasons[failureReason]}</p>
-            </EuiText>
-            <EuiSpacer size="s" />
-            <EuiCallOut
-              announceOnMount
-              size="s"
-              color="primary"
-              iconType="wrench"
-              text={connectionFailure.fixes[failureReason]}
-              data-test-subj={`${dataTestSubj}Fix`}
-            />
-          </>
-        )}
+        <EuiPopoverTitle>{connectionFailure.issueTitles[failureReason]}</EuiPopoverTitle>
+        <EuiText size="s">
+          <p data-test-subj={`${dataTestSubj}Solution`}>
+            {connectionFailure.solutions[failureReason]}
+          </p>
+        </EuiText>
         <EuiPopoverFooter>
           <EuiFlexGroup gutterSize="s" justifyContent="flexEnd" responsive={false}>
             {onRetry && (
