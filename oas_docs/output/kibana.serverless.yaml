@@ -26101,13 +26101,13 @@ paths:
                 type: object
                 properties:
                   memories:
-                    description: The user's live memories in full, most recently revised first. A list shorter than 1000 is complete; a list of 1000 may have left older ones out.
+                    description: The user's live memories in full, most recently revised first. A list shorter than 1000 is complete. A list of 1000 may have left older memories out.
                     items:
                       additionalProperties: false
                       type: object
                       properties:
                         ai_index_ids:
-                          description: The AI indices that dreaming promotes the memory into. Empty for a memory that is for none.
+                          description: The AI indices that dreaming promotes the memory into. Empty when the memory is not tagged with any AI index.
                           items:
                             type: string
                           maxItems: 100
@@ -26121,10 +26121,10 @@ paths:
                           description: The remembered text.
                           type: string
                         date:
-                          description: When the memory was last revised.
+                          description: When the memory was last revised, as an ISO 8601 timestamp.
                           type: string
                         id:
-                          description: The memory id.
+                          description: The memory id. Use it to revise the memory with `_remember` or remove it with `_forget`.
                           type: string
                         session_id:
                           description: The session the memory belongs to.
@@ -164470,7 +164470,7 @@ components:
           description: The remembered text.
           type: string
         date:
-          description: When the memory was last revised.
+          description: When the memory was last revised, as an ISO 8601 timestamp.
           type: string
         id:
           description: The memory id.
