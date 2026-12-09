@@ -8,7 +8,6 @@
 import type { RJSFSchema, UiSchema, Widget } from '@rjsf/utils';
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 import { i18n } from '@kbn/i18n';
-import { getAllPageInputFields } from '@kbn/workflows/spec/lib/page_inputs';
 import type {
   PageInputs,
   PageUi,
@@ -21,6 +20,7 @@ import {
   DateWidget,
   EmailWidget,
   HiddenWidget,
+  JsonObjectField,
   RadioWidget,
   RangeWidget,
   SelectWidget,
@@ -137,25 +137,8 @@ const toFormFields = (properties: unknown): FieldSchemas =>
  * error, so the title goes in the schema once.
  */
 export const toFormSchema = (inputs: PageInputs | undefined): RJSFSchema => {
-  const { properties, allOf, ...rest } = inputs ?? {};
-  return {
-    type: 'object',
-    ...rest,
-    properties: toFormFields(properties),
-    ...(allOf
-      ? {
-          allOf: allOf.map((rule) => ({
-            ...rule,
-            ...(rule.then
-              ? { then: { ...rule.then, properties: toFormFields(rule.then.properties) } }
-              : {}),
-            ...(rule.else
-              ? { else: { ...rule.else, properties: toFormFields(rule.else.properties) } }
-              : {}),
-          })),
-        }
-      : {}),
-  } as RJSFSchema;
+  const { properties, ...rest } = inputs ?? {};
+  return { type: 'object', ...rest, properties: toFormFields(properties) } as RJSFSchema;
 };
 
 /** Resolves the widget component of one field, and of the fields in an object or a list item. */
@@ -167,9 +150,13 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
   if (isChoiceList(field)) {
     return { ...fieldUi, 'ui:widget': CheckboxesWidget };
   }
-  if (field.type === 'object' && field.properties) {
+  const { properties } = field;
+  if (field.type === 'object' && !properties) {
+    return { ...fieldUi, 'ui:field': JsonObjectField };
+  }
+  if (field.type === 'object' && properties) {
     const nested: UiSchema = { ...fieldUi };
-    for (const [name, child] of Object.entries(field.properties)) {
+    for (const [name, child] of Object.entries(properties)) {
       if (isSchemaObject(child)) {
         nested[name] = withFieldWidgets(child, (fieldUi[name] ?? {}) as UiSchema);
       }
@@ -192,60 +179,27 @@ const withFieldWidgets = (field: JSONSchema7, fieldUi: UiSchema): UiSchema => {
 };
 
 /**
- * The field order without a `ui:order`: the root fields, with the fields of each rule's branches
- * right after the last field that its `if` checks. RJSF would add the branch fields at the end.
- */
-const defaultFieldOrder = (inputs: PageInputs | undefined): string[] => {
-  const order = Object.keys(toFieldSchemas(inputs?.properties));
-  const branchFields = new Set<string>();
-  for (const rule of inputs?.allOf ?? []) {
-    const anchors = isSchemaObject(rule.if as JSONSchema7Definition)
-      ? Object.keys(toFieldSchemas((rule.if as JSONSchema7).properties))
-      : [];
-    let at = Math.max(...anchors.map((name) => order.indexOf(name)), -1);
-    at = at < 0 ? order.length : at + 1;
-    // After the fields that an earlier rule put after the same field.
-    while (at < order.length && branchFields.has(order[at])) {
-      at++;
-    }
-    const added = [rule.then, rule.else]
-      .flatMap((branch) =>
-        Object.keys(toFieldSchemas((branch as JSONSchema7 | undefined)?.properties))
-      )
-      .filter((name, index, names) => !order.includes(name) && names.indexOf(name) === index);
-    added.forEach((name) => branchFields.add(name));
-    order.splice(at, 0, ...added);
-  }
-  return order;
-};
-
-/**
  * The `uiSchema` RJSF renders. Every field gets a widget component, not a widget name: RJSF
  * resolves a name with `react-is`, and a component skips that lookup.
  *
- * RJSF rejects a `ui:order` that names a field the current values hide, so the order keeps only
- * the `activeFields`. It also gets `*`, so a field missing from the order still shows.
+ * RJSF rejects a `ui:order` that names an unknown field, so the order keeps only the declared
+ * fields. It also gets `*`, so a field missing from the order still shows.
  */
 export const toFormUiSchema = (
   inputs: PageInputs | undefined,
-  ui: PageUi | undefined,
-  activeFields: ReadonlySet<string>
+  ui: PageUi | undefined
 ): UiSchema => {
-  const order = (ui?.['ui:order'] ?? defaultFieldOrder(inputs)).filter(
-    (name) => name === '*' || activeFields.has(name)
-  );
+  const fields = toFieldSchemas(inputs?.properties);
+  const order = ui?.['ui:order']?.filter((name) => name === '*' || Object.hasOwn(fields, name));
   const resolved: UiSchema = {
     ...ui,
-    'ui:order': order.includes('*') ? order : [...order, '*'],
+    ...(order ? { 'ui:order': order.includes('*') ? order : [...order, '*'] } : {}),
     'ui:submitButtonOptions': {
       submitText: i18n.translate('workflowsPages.form.submit', { defaultMessage: 'Submit' }),
       ...ui?.['ui:submitButtonOptions'],
     },
   };
-  // Also the fields that only a conditional branch declares.
-  for (const [name, field] of Object.entries(
-    toFieldSchemas(getAllPageInputFields(inputs)?.properties)
-  )) {
+  for (const [name, field] of Object.entries(fields)) {
     resolved[name] = withFieldWidgets(field, (ui?.[name] ?? {}) as UiSchema);
   }
   return resolved;

@@ -19,9 +19,11 @@ import {
 } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import type { RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
+import type { FieldProps, RegistryWidgetsType, WidgetProps } from '@rjsf/utils';
 import moment from 'moment';
-import React from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { i18n } from '@kbn/i18n';
+import { PageFormValidator } from './page_form_validator';
 
 // Ticks stay readable up to this many steps.
 const MAX_RANGE_TICKS = 20;
@@ -165,6 +167,69 @@ export const TextareaWidget = ({
     onFocus={(event) => onFocus(id, event.target.value)}
   />
 );
+
+const invalidJsonMessage = i18n.translate('workflowsPages.form.invalidJsonObject', {
+  defaultMessage: 'Enter a JSON object',
+});
+
+const parseJsonObject = (text: string): Record<string, unknown> | undefined => {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * An object without declared fields, such as a map of labels, is a JSON text area. Text that is
+ * not a JSON object goes to the validator as an issue, so the form does not submit it.
+ */
+export const JsonObjectField = ({
+  fieldPathId,
+  formData,
+  disabled,
+  readonly,
+  rawErrors,
+  registry,
+  onChange,
+}: FieldProps) => {
+  const [text, setText] = useState(() =>
+    formData === undefined ? '' : JSON.stringify(formData, null, 2)
+  );
+  const validator = registry.schemaUtils.getValidator();
+  const path = useMemo(() => fieldPathId.path.map(String), [fieldPathId.path]);
+  const setIssue = useCallback(
+    (message?: string) => {
+      if (validator instanceof PageFormValidator) {
+        validator.setFieldIssue(path, message);
+      }
+    },
+    [validator, path]
+  );
+  // A removed list item must not keep blocking the submit.
+  useEffect(() => () => setIssue(), [setIssue]);
+  return (
+    <EuiTextArea
+      id={fieldPathId.$id}
+      value={text}
+      placeholder="{}"
+      disabled={disabled || readonly}
+      isInvalid={isInvalid(rawErrors)}
+      rows={5}
+      fullWidth
+      onChange={(event) => {
+        const { value } = event.target;
+        const parsed = value.trim() === '' ? undefined : parseJsonObject(value);
+        setText(value);
+        setIssue(value.trim() !== '' && !parsed ? invalidJsonMessage : undefined);
+        onChange(parsed, fieldPathId.path);
+      }}
+    />
+  );
+};
 
 export const UpDownWidget = ({
   id,

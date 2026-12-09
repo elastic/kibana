@@ -193,8 +193,8 @@ export const getPageDefinition = async (
 };
 
 /**
- * POST of the page API: validates the values with the conditional rules applied, and starts the
- * run as the page's service account. The values of hidden fields are dropped.
+ * POST of the page API: validates the values and starts the run as the page's service account.
+ * The values of undeclared fields are dropped.
  */
 export const submitPage = async (
   deps: PageSubmissionDeps,

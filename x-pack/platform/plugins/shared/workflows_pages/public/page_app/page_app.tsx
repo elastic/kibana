@@ -29,7 +29,6 @@ import type { CoreStart, HttpSetup, IHttpFetchError } from '@kbn/core/public';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import { resolvePageInputsSchema } from '@kbn/workflows/spec/lib/page_inputs';
 import type {
   WorkflowPageDefinition,
   WorkflowPageRef,
@@ -127,14 +126,7 @@ export const PageApp = ({ http, page }: { http: HttpSetup; page: WorkflowPageRef
   const inputs = definition?.inputs;
   const schema = useMemo(() => toFormSchema(inputs), [inputs]);
   const validator = useMemo(() => new PageFormValidator(inputs), [inputs]);
-  const activeFields = useMemo(
-    () => new Set(Object.keys(resolvePageInputsSchema(inputs, formData)?.properties ?? {})),
-    [inputs, formData]
-  );
-  const uiSchema = useMemo(
-    () => toFormUiSchema(inputs, definition?.ui, activeFields),
-    [inputs, definition?.ui, activeFields]
-  );
+  const uiSchema = useMemo(() => toFormUiSchema(inputs, definition?.ui), [inputs, definition?.ui]);
 
   const formContext = useMemo<PageFormContext>(() => ({ isSubmitting }), [isSubmitting]);
 

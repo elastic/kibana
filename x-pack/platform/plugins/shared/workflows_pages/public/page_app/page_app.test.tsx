@@ -28,15 +28,6 @@ const definition: WorkflowPageDefinition = {
       kind: { type: 'string', title: 'Kind', enum: ['ui', 'api'] },
     },
     required: ['summary'],
-    allOf: [
-      {
-        if: { properties: { kind: { const: 'api' } }, required: ['kind'] },
-        then: {
-          properties: { endpoint: { type: 'string', title: 'Endpoint' } },
-          required: ['endpoint'],
-        },
-      },
-    ],
   },
   ui: { kind: { 'ui:widget': 'radio' } },
 };
@@ -82,17 +73,6 @@ describe('PageApp', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Page not available' })).toBeInTheDocument();
-  });
-
-  it('shows a conditional field only while its rule applies', async () => {
-    setup();
-    await screen.findByRole('heading', { name: 'Report a bug' });
-
-    expect(screen.queryByLabelText('Endpoint')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText('api'));
-    expect(await screen.findByLabelText('Endpoint')).toBeInTheDocument();
-    await userEvent.click(screen.getByLabelText('ui'));
-    await waitFor(() => expect(screen.queryByLabelText('Endpoint')).not.toBeInTheDocument());
   });
 
   it('shows field errors from the shared validator and posts nothing', async () => {
@@ -231,6 +211,33 @@ describe('PageApp', () => {
     await waitFor(() =>
       expect(http.post).toHaveBeenCalledWith(apiPath, {
         body: JSON.stringify({ interests: ['search'] }),
+      })
+    );
+  });
+
+  it('edits an object without declared fields as JSON and rejects text that is not JSON', async () => {
+    const http = setup({
+      title: 'Labels',
+      inputs: {
+        type: 'object',
+        properties: {
+          labels: { type: 'object', title: 'Labels', additionalProperties: { type: 'string' } },
+        },
+      },
+    });
+
+    const labels = await screen.findByLabelText('Labels');
+    fireEvent.change(labels, { target: { value: '{ "team": ' } });
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+    expect(await screen.findByText('Enter a JSON object')).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+
+    fireEvent.change(labels, { target: { value: '{ "team": "core" }' } });
+    await userEvent.click(screen.getByTestId('workflowPageSubmit'));
+
+    await waitFor(() =>
+      expect(http.post).toHaveBeenCalledWith(apiPath, {
+        body: JSON.stringify({ labels: { team: 'core' } }),
       })
     );
   });

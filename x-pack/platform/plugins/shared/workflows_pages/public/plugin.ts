@@ -20,6 +20,12 @@ export class WorkflowsPagesPlugin implements Plugin {
     const currentPath = core.http.basePath.remove(window.location.pathname);
     if (parseWorkflowPagePath(currentPath)) {
       core.http.anonymousPaths.register(currentPath);
+      // The URL holds the page secret. Core sets the `Referrer-Policy` header for every route, so
+      // the page sets its own policy, and later requests and links send no `Referer`.
+      const referrerPolicy = document.createElement('meta');
+      referrerPolicy.name = 'referrer';
+      referrerPolicy.content = 'no-referrer';
+      document.head.prepend(referrerPolicy);
     }
 
     core.application.register({

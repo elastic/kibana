@@ -413,66 +413,6 @@ ${authenticationStep}`,
       expect(await listExecutions(apiClient, id)).toStrictEqual([]);
     });
 
-    apiTest(
-      'a conditional field is required while its rule applies, and dropped while hidden',
-      async ({ apiClient }) => {
-        apiTest.setTimeout(RUN_TEST_TIMEOUT_MS);
-        const { accountId, wait } = getContext();
-        const { id, path } = await createPublishedPage(apiClient, {
-          yaml: `name: Conditional intake
-enabled: true
-settings:
-  run_as: ${accountId}
-triggers:
-  - type: page
-    title: Report an issue
-    inputs:
-      properties:
-        kind:
-          type: string
-          enum: [ui, api]
-      required: [kind]
-      allOf:
-        - if:
-            properties:
-              kind:
-                const: api
-            required: [kind]
-          then:
-            properties:
-              endpoint:
-                type: string
-            required: [endpoint]
-    ui:
-      kind:
-        ui:widget: radio
-steps:
-  - name: echo
-    type: console
-    with:
-      message: "{{ page.inputs.kind }}"
-`,
-        });
-
-        const definition = await getDefinition(apiClient, path);
-        expect(definition.body.ui).toStrictEqual({ kind: { 'ui:widget': 'radio' } });
-        expect(definition.body.inputs.allOf).toHaveLength(1);
-
-        const missing = await submit(apiClient, path, { kind: 'api' });
-        expect(missing).toHaveStatusCode(400);
-        expect(missing.body.attributes.issues).toStrictEqual([
-          { path: ['endpoint'], message: 'This field is required' },
-        ]);
-
-        const hidden = await submit(apiClient, path, { kind: 'ui', endpoint: '/left/over' });
-        expect(hidden).toHaveStatusCode(200);
-        await expect.poll(async () => (await listExecutions(apiClient, id)).length).toBe(1);
-        const [{ id: executionId }] = await listExecutions(apiClient, id);
-        const execution = await wait(apiClient, executionId);
-        expect(execution.context?.page).toStrictEqual({ inputs: { kind: 'ui' } });
-      }
-    );
-
     apiTest('every offline state returns the same 404, never a 401', async ({ apiClient }) => {
       const { id, path } = await createPublishedPage(apiClient);
       const pageBodies = new Set<string>();

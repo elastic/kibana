@@ -28,18 +28,6 @@ triggers:
           title: Kind
           enum: [ui, api]
       required: [summary, kind]
-      allOf:
-        - if:
-            properties:
-              kind:
-                const: api
-            required: [kind]
-          then:
-            properties:
-              endpoint:
-                type: string
-                title: Endpoint
-            required: [endpoint]
     ui:
       kind:
         ui:widget: radio
@@ -51,7 +39,7 @@ steps:
 `;
 
 test.describe('Workflow page form', { tag: tags.stateful.classic }, () => {
-  test('an anonymous visitor fills a conditional form and submits it', async ({
+  test('an anonymous visitor fills the form and submits it', async ({
     apiServices,
     browser,
     kbnClient,
@@ -83,22 +71,15 @@ test.describe('Workflow page form', { tag: tags.stateful.classic }, () => {
 
         await expect(visitor.getByRole('heading', { name: 'Report an issue' })).toBeVisible();
         await expect(visitor.getByTestId('workflowPageNotice')).toContainText('not Elastic');
-        await expect(visitor.getByLabel('Endpoint')).toBeHidden();
+
+        await visitor.getByLabel('Summary').fill('ab');
+        await visitor.getByTestId('workflowPageSubmit').click();
+        // A filled field keeps its own message. Only the empty choice is "required".
+        await expect(visitor.getByText('This field is required')).toHaveCount(1);
+        await expect(visitor.getByLabel('Summary')).toHaveAttribute('aria-invalid', 'true');
 
         await visitor.getByLabel('Summary').fill('Login fails');
-        await visitor.getByLabel('api').check();
-        await expect(visitor.getByLabel('Endpoint')).toBeVisible();
-
-        await visitor.getByTestId('workflowPageSubmit').click();
-        await expect(visitor.getByText('This field is required')).toBeVisible();
-        // The error belongs to the branch field, not to a root field.
-        await expect(visitor.getByLabel('Endpoint')).toHaveAttribute('aria-invalid', 'true');
-        await expect(visitor.getByLabel('Summary')).not.toHaveAttribute('aria-invalid', 'true');
-
-        // A value typed in a field that then hides must not reach the run.
-        await visitor.getByLabel('Endpoint').fill('/left/over');
         await visitor.getByLabel('ui').check();
-        await expect(visitor.getByLabel('Endpoint')).toBeHidden();
         await visitor.getByTestId('workflowPageSubmit').click();
 
         await expect(visitor.getByTestId('workflowPageSubmitted')).toBeVisible();
