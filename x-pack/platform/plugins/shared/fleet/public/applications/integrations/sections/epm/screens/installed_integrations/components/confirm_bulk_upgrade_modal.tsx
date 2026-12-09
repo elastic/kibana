@@ -49,6 +49,10 @@ export const ConfirmBulkUpgradeModal: React.FunctionComponent<{
   const [isLoading, setIsLoading] = useState(false);
 
   const isSingleItem = selectedItems.length === 1;
+  const totalPolicies = selectedItems.reduce(
+    (acc, item) => acc + (item.packagePoliciesInfo?.count ?? 0),
+    0
+  );
 
   const modalTitleId = useGeneratedHtmlId();
 
@@ -68,10 +72,7 @@ export const ConfirmBulkUpgradeModal: React.FunctionComponent<{
                 'Upgrade {countIntegrations} integrations and {countPolicies} policies',
               values: {
                 countIntegrations: selectedItems.length,
-                countPolicies: selectedItems.reduce(
-                  (acc, item) => acc + (item.packagePoliciesInfo?.count ?? 0),
-                  0
-                ),
+                countPolicies: totalPolicies,
               },
             })
       }
@@ -158,32 +159,34 @@ export const ConfirmBulkUpgradeModal: React.FunctionComponent<{
           <EuiSpacer size="l" />
         </>
       ) : null}
-      <EuiPanel hasShadow={false} hasBorder={false} color="subdued">
-        <EuiFormRow fullWidth>
-          <EuiSwitch
-            data-test-subj="upgradeIntegrationsPoliciesSwitch"
-            checked={updatePolicies}
-            onChange={(e) => {
-              setUpdatePolicies(e.target.checked);
-            }}
-            label={
-              <FormattedMessage
-                id="xpack.fleet.installedIntegrations.bulkUpgradeModal.policiesSwitchLabel"
-                defaultMessage="Upgrade integration policies"
-              />
-            }
-          />
-        </EuiFormRow>
-        <EuiSpacer size="m" />
-        <EuiText size="xs" color="subdued">
-          <EuiIcon type="info" size="m" aria-hidden={true} />
-          &nbsp;
-          <FormattedMessage
-            id="xpack.fleet.installedIntegrations.bulkUpgradeModal.policiesCallout"
-            defaultMessage="When enabled, Fleet will attempt to upgrade and deploy integration policies automatically."
-          />
-        </EuiText>
-      </EuiPanel>
+      {totalPolicies > 0 && (
+        <EuiPanel hasShadow={false} hasBorder={false} color="subdued">
+          <EuiFormRow fullWidth>
+            <EuiSwitch
+              data-test-subj="upgradeIntegrationsPoliciesSwitch"
+              checked={updatePolicies}
+              onChange={(e) => {
+                setUpdatePolicies(e.target.checked);
+              }}
+              label={
+                <FormattedMessage
+                  id="xpack.fleet.installedIntegrations.bulkUpgradeModal.policiesSwitchLabel"
+                  defaultMessage="Upgrade integration policies"
+                />
+              }
+            />
+          </EuiFormRow>
+          <EuiSpacer size="m" />
+          <EuiText size="xs" color="subdued">
+            <EuiIcon type="info" size="m" aria-hidden={true} />
+            &nbsp;
+            <FormattedMessage
+              id="xpack.fleet.installedIntegrations.bulkUpgradeModal.policiesCallout"
+              defaultMessage="When enabled, Fleet will attempt to upgrade and deploy integration policies automatically."
+            />
+          </EuiText>
+        </EuiPanel>
+      )}
     </EuiConfirmModal>
   );
 };
