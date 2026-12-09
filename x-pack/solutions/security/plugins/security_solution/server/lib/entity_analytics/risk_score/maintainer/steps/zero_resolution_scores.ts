@@ -10,11 +10,10 @@ import { map, uniq } from 'lodash/fp';
 import type { Entity } from '@kbn/entity-store/common';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
-import { MAX_RESOLUTION_TARGETS_PER_PAGE } from '../../constants';
 import { normalizeModifierEntity } from '../utils/fetch_entities_by_ids';
 import type { ParsedResolutionScore } from './parse_esql_row';
 import type { RiskScoreModifierEntity } from './pipeline_types';
-import { RESOLVED_TO, aliasesOf, resolutionPages } from './resolution_scores';
+import { RESOLVED_TO, aliasesOf, resolutionPageLimit, resolutionPages } from './resolution_scores';
 import type { ResolutionScoring } from './resolution_scores';
 import { applyResolutionModifiers } from './score_resolution_entities';
 
@@ -35,7 +34,7 @@ export async function zeroResolutionScores(
   if (targets.size === 0) {
     return [];
   }
-  const limit = Math.min(scoring.pageSize, MAX_RESOLUTION_TARGETS_PER_PAGE);
+  const limit = resolutionPageLimit(scoring.pageSize);
   const filter = aliasesOf([...targets.keys()]);
   const rows = (await Array.fromAsync(resolutionPages(scoring, filter, limit))).flat();
   return applyResolutionModifiers({

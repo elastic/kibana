@@ -55,7 +55,7 @@ interface AliasRow {
   alias: Alias;
 }
 
-interface FetchState {
+interface MemberFetchCursor {
   rows: AliasRow[];
   searchAfter: SortResults | undefined;
   storeDone: boolean;
@@ -79,7 +79,7 @@ export async function* calculateResolutionGroupScores(
   aliasFilter: QueryDslQueryContainer
 ): AsyncGenerator<EntityRiskScoreRecord[]> {
   const { pageTimings, entityType, now, calculationRunId, watchlistConfigs } = scoring;
-  const limit = Math.min(scoring.pageSize, MAX_RESOLUTION_TARGETS_PER_PAGE);
+  const limit = resolutionPageLimit(scoring.pageSize);
   for await (const page of resolutionPages(scoring, aliasFilter, limit)) {
     const scored = await scorePage(scoring, limit, page);
     yield applyResolutionModifiers({
@@ -93,6 +93,10 @@ export async function* calculateResolutionGroupScores(
   }
 }
 
+export function resolutionPageLimit(pageSize: number): number {
+  return Math.min(pageSize, MAX_RESOLUTION_TARGETS_PER_PAGE);
+}
+
 export async function* resolutionPages(
   scoring: ResolutionScoring,
   aliasFilter: QueryDslQueryContainer,
@@ -100,20 +104,22 @@ export async function* resolutionPages(
 ): AsyncGenerator<AliasRow[]> {
   const { pageTimings, logger, abortSignal } = scoring;
   const fetchNextAliases = makeFetchNextAliases(scoring, aliasFilter, limit);
-  let fetchState: FetchState = { rows: [], searchAfter: undefined, storeDone: false };
-  while (!fetchState.storeDone || fetchState.rows.length > 0) {
+  let cursor: MemberFetchCursor = { rows: [], searchAfter: undefined, storeDone: false };
+  while (!cursor.storeDone || cursor.rows.length > 0) {
     if (abortSignal?.aborted) {
       logger.info('Resolution scoring aborted between pages');
       return;
     }
     pageTimings.startPage();
-    const afterFetch = await fetchUntilAFullGroup(fetchNextAliases, fetchState);
-    if (afterFetch.rows.length === 0) {
+    const fetched = await fetchUntilFullGroup(fetchNextAliases, cursor);
+    if (fetched.rows.length === 0) {
       pageTimings.dropPage();
       return;
     }
-    const { page, partialGroup } = splitOffPartialGroup(afterFetch.rows, afterFetch.storeDone);
-    fetchState = { ...afterFetch, rows: partialGroup };
+    const { page, partialGroup } = fetched.storeDone
+      ? { page: fetched.rows, partialGroup: [] }
+      : splitOffPartialGroup(fetched.rows);
+    cursor = { ...fetched, rows: partialGroup };
     yield page;
   }
 }
@@ -136,18 +142,18 @@ function makeFetchNextAliases(
     );
 }
 
-async function fetchUntilAFullGroup(
+async function fetchUntilFullGroup(
   fetchNextAliases: (searchAfter: SortResults | undefined) => Promise<AliasFetch>,
-  fetchState: FetchState
-): Promise<FetchState> {
-  if (fetchState.storeDone || hasFullGroup(fetchState.rows)) {
-    return fetchState;
+  cursor: MemberFetchCursor
+): Promise<MemberFetchCursor> {
+  if (cursor.storeDone || hasFullGroup(cursor.rows)) {
+    return cursor;
   }
-  const fetched = await fetchNextAliases(fetchState.searchAfter);
-  return fetchUntilAFullGroup(fetchNextAliases, {
-    rows: [...fetchState.rows, ...fetched.entities.flatMap(aliasWithTarget)],
-    searchAfter: fetched.nextSearchAfter,
-    storeDone: fetched.nextSearchAfter === undefined,
+  const batch = await fetchNextAliases(cursor.searchAfter);
+  return fetchUntilFullGroup(fetchNextAliases, {
+    rows: [...cursor.rows, ...batch.entities.flatMap(aliasWithTarget)],
+    searchAfter: batch.nextSearchAfter,
+    storeDone: batch.nextSearchAfter === undefined,
   });
 }
 
@@ -160,14 +166,9 @@ function aliasWithTarget(alias: Alias): AliasRow[] {
   return targetId === undefined ? [] : [{ targetId, alias }];
 }
 
-function splitOffPartialGroup(
-  rows: AliasRow[],
-  storeDone: boolean
-): { page: AliasRow[]; partialGroup: AliasRow[] } {
+function splitOffPartialGroup(rows: AliasRow[]): { page: AliasRow[]; partialGroup: AliasRow[] } {
   const partialGroupTarget = rows[rows.length - 1].targetId;
-  const partialGroupStart = storeDone
-    ? rows.length
-    : rows.findIndex((row) => row.targetId === partialGroupTarget);
+  const partialGroupStart = rows.findIndex((row) => row.targetId === partialGroupTarget);
   return { page: rows.slice(0, partialGroupStart), partialGroup: rows.slice(partialGroupStart) };
 }
 
