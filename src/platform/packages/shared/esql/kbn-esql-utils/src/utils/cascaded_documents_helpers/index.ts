@@ -938,9 +938,7 @@ export const appendFilteringWhereClauseForCascadeLayout = <
   switch (expressionType) {
     case 'postfix-unary': {
       computedFilteringExpression = Builder.expression.func.postfix(operator, [
-        value && shouldUseMatchPhrase
-          ? constructMatchPhraseExpression(normalizedFieldName, value as string)
-          : Builder.identifier({ name: removeBackticks(normalizedFieldName) }),
+        Builder.identifier({ name: removeBackticks(normalizedFieldName) }),
       ]);
       break;
     }
@@ -973,6 +971,10 @@ export const appendFilteringWhereClauseForCascadeLayout = <
         );
       }
       break;
+    }
+    default: {
+      const exhaustiveCheck: never = expressionType;
+      return exhaustiveCheck;
     }
   }
 

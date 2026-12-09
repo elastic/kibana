@@ -81,7 +81,11 @@ export const useGroupedCascadeData = ({
                 queryMeta.appliedFunctions.forEach(({ identifier, aggregation }) => {
                   const currentValue = row.flattened[identifier];
 
-                  if (isNil(currentValue)) {
+                  if (currentValue === undefined) {
+                    return;
+                  }
+
+                  if (currentValue === null) {
                     // Recording the null keeps "every result row held null for this aggregate"
                     // distinguishable from "this aggregate never appeared", which the leaf query
                     // needs in order to filter on null rather than leave documents unconstrained.
@@ -112,23 +116,33 @@ export const useGroupedCascadeData = ({
                     } else if (isNil(existingValue)) {
                       allValues[identifier] = currentValue;
                     }
-                  } else if (typeof currentValue === 'string' || typeof currentValue === 'number') {
+                  } else if (
+                    typeof currentValue === 'string' ||
+                    typeof currentValue === 'number' ||
+                    typeof currentValue === 'boolean'
+                  ) {
                     if (!columnTypes.has(identifier)) {
                       columnTypes.set(identifier, 'array');
                     }
+                    const normalizedValue =
+                      typeof currentValue === 'boolean' ? String(currentValue) : currentValue;
                     if (Array.isArray(existingValue)) {
-                      allValues[identifier] = [...existingValue, currentValue];
+                      allValues[identifier] = [...existingValue, normalizedValue];
                     } else if (isNil(existingValue)) {
-                      allValues[identifier] = [currentValue];
+                      allValues[identifier] = [normalizedValue];
                     }
                   } else if (Array.isArray(currentValue)) {
                     if (!columnTypes.has(identifier)) {
                       columnTypes.set(identifier, 'array');
                     }
 
-                    const valuesArray = currentValue.map((value) =>
-                      typeof value === 'number' ? value : String(value)
-                    );
+                    const valuesArray = currentValue
+                      .filter((value) => !isNil(value))
+                      .map((value) => (typeof value === 'number' ? value : String(value)));
+
+                    if (valuesArray.length === 0) {
+                      return;
+                    }
 
                     if (Array.isArray(existingValue)) {
                       allValues[identifier] = [...existingValue, ...valuesArray];

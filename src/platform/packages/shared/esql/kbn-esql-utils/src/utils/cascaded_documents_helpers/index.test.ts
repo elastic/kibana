@@ -2484,6 +2484,46 @@ describe('cascaded documents helpers utils', () => {
           'FROM kibana_sample_data_logs | WHERE MATCH_PHRASE(tags, "tada!") | STATS count = COUNT(bytes), average = AVG(memory) BY tags'
         );
       });
+
+      it('does not wrap IS NULL in match phrase for a non-aggregatable text or keyword field', () => {
+        jest.spyOn(dataViewMock.fields, 'getByName').mockReturnValueOnce({
+          esTypes: ['text', 'keyword'],
+          aggregatable: false,
+        } as unknown as DataViewField);
+
+        expect(
+          appendFilteringWhereClauseForCascadeLayout(
+            'FROM kibana_sample_data_logs | STATS count = COUNT(bytes), average = AVG(memory) BY tags',
+            [],
+            dataViewMock,
+            'tags',
+            GROUP_NOT_SET_VALUE,
+            'is_null'
+          )
+        ).toBe(
+          'FROM kibana_sample_data_logs | WHERE tags IS NULL | STATS count = COUNT(bytes), average = AVG(memory) BY tags'
+        );
+      });
+
+      it('does not wrap IS NOT NULL in match phrase for a non-aggregatable text or keyword field', () => {
+        jest.spyOn(dataViewMock.fields, 'getByName').mockReturnValueOnce({
+          esTypes: ['text', 'keyword'],
+          aggregatable: false,
+        } as unknown as DataViewField);
+
+        expect(
+          appendFilteringWhereClauseForCascadeLayout(
+            'FROM kibana_sample_data_logs | STATS count = COUNT(bytes), average = AVG(memory) BY tags',
+            [],
+            dataViewMock,
+            'tags',
+            GROUP_NOT_SET_VALUE,
+            'is_not_null'
+          )
+        ).toBe(
+          'FROM kibana_sample_data_logs | WHERE tags IS NOT NULL | STATS count = COUNT(bytes), average = AVG(memory) BY tags'
+        );
+      });
     });
   });
 });

@@ -249,6 +249,87 @@ describe('data_fetching related hooks', () => {
       expect(result.current.data[0].aggregatedValues.host).toBeNull();
     });
 
+    it('should leave an absent aggregate column undefined', () => {
+      const mockRows = createMockRows([
+        { category: 'A', count: 10 },
+        { category: 'A', count: 5, host: undefined },
+      ]);
+
+      const { result } = renderHook(() =>
+        useGroupedCascadeData({
+          selectedCascadeGroups: defaultSelectedCascadeGroups,
+          rows: mockRows,
+          queryMeta: {
+            groupByFields: [{ field: 'category', type: 'column' }],
+            appliedFunctions: [
+              { identifier: 'count', aggregation: 'count' },
+              { identifier: 'host', aggregation: 'values' },
+            ],
+          },
+          esqlVariables: undefined,
+        })
+      );
+
+      expect(result.current.data).toHaveLength(1);
+      expect('host' in result.current.data[0].aggregatedValues).toBe(false);
+      expect(result.current.data[0].aggregatedValues.host).toBeUndefined();
+    });
+
+    it('should collect scalar boolean aggregation values and replace an earlier recorded null', () => {
+      const mockRows = createMockRows([
+        { category: 'A', count: 10, active: null },
+        { category: 'A', count: 5, active: true },
+        { category: 'A', count: 3, active: false },
+      ]);
+
+      const { result } = renderHook(() =>
+        useGroupedCascadeData({
+          selectedCascadeGroups: defaultSelectedCascadeGroups,
+          rows: mockRows,
+          queryMeta: {
+            groupByFields: [{ field: 'category', type: 'column' }],
+            appliedFunctions: [
+              { identifier: 'count', aggregation: 'count' },
+              { identifier: 'active', aggregation: 'values' },
+            ],
+          },
+          esqlVariables: undefined,
+        })
+      );
+
+      expect(result.current.data).toHaveLength(1);
+      expect(result.current.data[0].aggregatedValues.active).toEqual(['true', 'false']);
+      expect(result.current.columnTypes.get('active')).toBe('array');
+    });
+
+    it('should omit nil elements from array aggregation values instead of stringifying them', () => {
+      const mockRows = createMockRows([
+        { category: 'A', count: 10, host: [null, 'host-1', undefined], emptyOnly: [null] },
+        { category: 'A', count: 5, host: ['host-2', null], emptyOnly: [undefined] },
+      ]);
+
+      const { result } = renderHook(() =>
+        useGroupedCascadeData({
+          selectedCascadeGroups: defaultSelectedCascadeGroups,
+          rows: mockRows,
+          queryMeta: {
+            groupByFields: [{ field: 'category', type: 'column' }],
+            appliedFunctions: [
+              { identifier: 'count', aggregation: 'count' },
+              { identifier: 'host', aggregation: 'values' },
+              { identifier: 'emptyOnly', aggregation: 'values' },
+            ],
+          },
+          esqlVariables: undefined,
+        })
+      );
+
+      expect(result.current.data).toHaveLength(1);
+      expect(result.current.data[0].aggregatedValues.host).toEqual(['host-1', 'host-2']);
+      expect(result.current.data[0].aggregatedValues.emptyOnly).toBeUndefined();
+      expect(result.current.columnTypes.get('emptyOnly')).toBe('array');
+    });
+
     it('should let a value reported by a later row replace a recorded null', () => {
       const mockRows = createMockRows([
         { category: 'A', count: 10, host: null },

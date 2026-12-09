@@ -68,6 +68,107 @@ describe('useEsqlDataCascadeRowHeaderComponents', () => {
     expect(screen.getByText('0, (blank), host-1')).toBeInTheDocument();
   });
 
+  describe('rowHeaderMeta', () => {
+    const RowHeaderMetaTestComponent = ({
+      metaQueryMeta,
+      selectedColumns,
+      metaRowData,
+      columnTypes,
+    }: {
+      metaQueryMeta: ESQLStatsQueryMeta;
+      selectedColumns: string[];
+      metaRowData: ESQLDataGroupNode;
+      columnTypes: Map<string, 'number' | 'array'>;
+    }) => {
+      const { rowHeaderMeta } = useEsqlDataCascadeRowHeaderComponents(
+        metaQueryMeta,
+        selectedColumns,
+        function () {},
+        columnTypes
+      );
+
+      return (
+        <>
+          {rowHeaderMeta({ rowDepth: 0, rowData: metaRowData, nodePath: ['category'] }).map(
+            (slot, index) => (
+              <React.Fragment key={index}>{slot}</React.Fragment>
+            )
+          )}
+        </>
+      );
+    };
+
+    it('renders "-" rather than "0" when a numeric aggregate holds null', () => {
+      render(
+        <RowHeaderMetaTestComponent
+          metaQueryMeta={{
+            groupByFields: [{ field: 'category', type: 'column' }],
+            appliedFunctions: [{ identifier: 'avgBytes', aggregation: 'avg' }],
+          }}
+          selectedColumns={['avgBytes']}
+          metaRowData={{
+            id: 'row-null-num',
+            groupColumn: 'category',
+            groupValue: 'category-a',
+            aggregatedValues: { avgBytes: null },
+          }}
+          columnTypes={new Map([['avgBytes', 'number']])}
+        />,
+        { wrapper: TestProvider }
+      );
+
+      expect(screen.getByText('-')).toBeInTheDocument();
+      expect(screen.queryByText('0')).not.toBeInTheDocument();
+    });
+
+    it('renders "0" when a numeric aggregate genuinely holds zero', () => {
+      render(
+        <RowHeaderMetaTestComponent
+          metaQueryMeta={{
+            groupByFields: [{ field: 'category', type: 'column' }],
+            appliedFunctions: [{ identifier: 'avgBytes', aggregation: 'avg' }],
+          }}
+          selectedColumns={['avgBytes']}
+          metaRowData={{
+            id: 'row-zero-num',
+            groupColumn: 'category',
+            groupValue: 'category-a',
+            aggregatedValues: { avgBytes: 0 },
+          }}
+          columnTypes={new Map([['avgBytes', 'number']])}
+        />,
+        { wrapper: TestProvider }
+      );
+
+      expect(screen.getByText('0')).toBeInTheDocument();
+    });
+
+    it('renders "-" in an array badge when a VALUES aggregate is null across all rows', () => {
+      const { container } = render(
+        <RowHeaderMetaTestComponent
+          metaQueryMeta={{
+            groupByFields: [{ field: 'category', type: 'column' }],
+            appliedFunctions: [{ identifier: 'host', aggregation: 'values' }],
+          }}
+          selectedColumns={['host']}
+          metaRowData={{
+            id: 'row-all-null-values',
+            groupColumn: 'category',
+            groupValue: 'category-a',
+            aggregatedValues: { host: null },
+          }}
+          columnTypes={new Map()}
+        />,
+        { wrapper: TestProvider }
+      );
+
+      const badge = container.querySelector('.euiBadge');
+      expect(badge).toBeInTheDocument();
+      expect(badge).toHaveTextContent('-');
+      expect(screen.queryByText('0')).not.toBeInTheDocument();
+    });
+  });
+
   describe('rowHeaderTitle', () => {
     const RowHeaderTitleTestComponent = ({
       titleQueryMeta,

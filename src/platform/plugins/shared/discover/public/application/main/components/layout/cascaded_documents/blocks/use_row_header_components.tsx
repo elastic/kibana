@@ -19,6 +19,7 @@ import {
   appendFilteringWhereClauseForCascadeLayout,
   constructCascadeQuery,
   GROUP_NOT_SET_VALUE,
+  isAggregateFilteringFunction,
 } from '@kbn/esql-utils';
 import { css } from '@emotion/react';
 import {
@@ -455,15 +456,17 @@ export function useEsqlDataCascadeRowHeaderComponents(
           }
 
           const aggregatedValue = rowData.aggregatedValues[selectedColumn];
+          const aggregation = editorQueryMeta.appliedFunctions.find(
+            ({ identifier }) => identifier === selectedColumn
+          )?.aggregation;
+
           const isArrayType =
             Array.isArray(aggregatedValue) ||
             // a null is recorded for an aggregate every result row held null for, and displays
             // exactly as an aggregate that never appeared does
-            (isNil(aggregatedValue) && columnTypes.get(selectedColumn) === 'array');
-
-          const aggregation = editorQueryMeta.appliedFunctions.find(
-            ({ identifier }) => identifier === selectedColumn
-          )?.aggregation;
+            (isNil(aggregatedValue) &&
+              (columnTypes.get(selectedColumn) === 'array' ||
+                isAggregateFilteringFunction(aggregation)));
 
           if (aggregation && /sparkline/i.test(aggregation) && isArrayType) {
             return (
@@ -492,7 +495,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
                       return (
                         <EuiFlexItem grow={false}>
                           <EuiBadge color="hollow" css={textSlotStyles}>
-                            {Array.isArray(aggregatedValue)
+                            {Array.isArray(aggregatedValue) && aggregatedValue.length > 0
                               ? aggregatedValue.map(getArrayBadgeDisplayValue).join(', ')
                               : '-'}
                           </EuiBadge>
@@ -502,7 +505,10 @@ export function useEsqlDataCascadeRowHeaderComponents(
 
                     return (
                       <EuiFlexItem grow={false}>
-                        <NumberBadge value={Number(aggregatedValue)} shortenAtExpSize={3} />
+                        <NumberBadge
+                          value={isNil(aggregatedValue) ? NaN : Number(aggregatedValue)}
+                          shortenAtExpSize={3}
+                        />
                       </EuiFlexItem>
                     );
                   },
