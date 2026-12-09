@@ -238,7 +238,9 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     );
   });
 
-  it('matches an alert that carries a value the request removes', async () => {
+  it('reads every removal with one terms clause', async () => {
+    // Encoding WHY: one clause for each removal grows the query with the request. The clause
+    // count must not depend on how many users the request removes.
     esClient.search.mockResolvedValue(sourceHits([]));
 
     await prefetchChangedListFieldIdsByQuery(
@@ -247,9 +249,9 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
       query,
       FIELD,
       [],
-      ['user'],
+      ['user-1', 'user-2'],
       [],
-      ['user']
+      ['user-1', 'user-2']
     );
 
     expect(esClient.search).toHaveBeenCalledWith(
@@ -257,7 +259,39 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
         query: {
           bool: {
             filter: query,
-            should: [{ term: { [FIELD]: 'user' } }],
+            should: [{ terms: { [FIELD]: ['user-1', 'user-2'] } }],
+            minimum_should_match: 1,
+          },
+        },
+      })
+    );
+  });
+
+  it('reads a repeated entry once', async () => {
+    // Encoding WHY: the update script deduplicates the lists, so a repeated assignee adds a
+    // clause and changes nothing.
+    esClient.search.mockResolvedValue(sourceHits([]));
+
+    await prefetchChangedListFieldIdsByQuery(
+      esClient,
+      'my-index',
+      query,
+      FIELD,
+      ['user', 'user'],
+      ['gone', 'gone'],
+      ['user'],
+      ['gone']
+    );
+
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: query,
+            should: [
+              { bool: { must_not: [{ term: { [FIELD]: 'user' } }] } },
+              { terms: { [FIELD]: ['gone'] } },
+            ],
             minimum_should_match: 1,
           },
         },

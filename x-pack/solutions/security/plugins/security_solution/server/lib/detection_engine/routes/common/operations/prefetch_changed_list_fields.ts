@@ -56,26 +56,27 @@ export const prefetchChangedListFieldIds = async (
   return summarizeListFieldChanges(hits, field, rawToAdd, rawToRemove, validToAdd, validToRemove);
 };
 
-// Matches only the documents the update would change, with the same predicate as `wouldChange`:
-// an item to add that is absent, or an item to remove that is present. `must_not term` also
-// matches a document with no value for the field. Mirrors prefetchPreviousStatusesByQuery, which
-// excludes confirmed no-ops in Elasticsearch: the result window must hold changing documents,
-// or a window full of no-ops hides a change that the update made past the cap.
+// Matches only the documents the update would change, so a window of no-ops cannot hide a change
+// made past the cap. Same predicate as `wouldChange`, where `must_not term` also matches an alert
+// with no value for the field. One clause for each addition, since "missing at least one" has no
+// single-clause form; one `terms` for all removals. Returns nothing if there is nothing to change.
 const buildChangedOnlyQuery = (
   query: estypes.QueryDslQueryContainer,
   field: string,
-  rawToAdd: string[],
-  rawToRemove: string[]
-): estypes.QueryDslQueryContainer => ({
-  bool: {
-    filter: query,
-    should: [
-      ...rawToAdd.map((item) => ({ bool: { must_not: [{ term: { [field]: item } }] } })),
-      ...rawToRemove.map((item) => ({ term: { [field]: item } })),
-    ],
-    minimum_should_match: 1,
-  },
-});
+  toAdd: string[],
+  toRemove: string[]
+): estypes.QueryDslQueryContainer | undefined => {
+  const should: estypes.QueryDslQueryContainer[] = toAdd.map((item) => ({
+    bool: { must_not: [{ term: { [field]: item } }] },
+  }));
+  if (toRemove.length) {
+    should.push({ terms: { [field]: toRemove } });
+  }
+  if (!should.length) {
+    return undefined;
+  }
+  return { bool: { filter: query, should, minimum_should_match: 1 } };
+};
 
 // Reads at most MAX_ALERTS_PER_TRIGGER alerts that the update would change; `truncated` reports
 // that more alerts change than the cap.
@@ -94,13 +95,20 @@ export const prefetchChangedListFieldIdsByQuery = async (
   actualRemoved: string[];
   truncated: boolean;
 }> => {
-  // No item to add or remove means no document changes, so there is nothing to search for.
-  if (rawToAdd.length === 0 && rawToRemove.length === 0) {
+  // The update script de-dupes the lists. The query must do the same, or a repeated
+  // assignee costs a clause and does nothing.
+  const changedOnlyQuery = buildChangedOnlyQuery(
+    query,
+    field,
+    [...new Set(rawToAdd)],
+    [...new Set(rawToRemove)]
+  );
+  if (!changedOnlyQuery) {
     return { changedIds: [], actualAdded: [], actualRemoved: [], truncated: false };
   }
   const searchResponse = await esClient.search({
     index: resolveIndex(index),
-    query: buildChangedOnlyQuery(query, field, rawToAdd, rawToRemove),
+    query: changedOnlyQuery,
     _source_includes: [field],
     size: MAX_ALERTS_PER_TRIGGER,
     track_total_hits: MAX_ALERTS_PER_TRIGGER + 1,
