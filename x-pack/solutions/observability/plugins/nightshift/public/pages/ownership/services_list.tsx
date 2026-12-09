@@ -10,30 +10,30 @@ import {
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiIcon,
   EuiSpacer,
   EuiText,
-  EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
-import { SEEN_IN_ELASTICSEARCH } from '@kbn/nightshift-investigations-plugin/common';
+import { isAccepted } from '@kbn/nightshift-investigations-plugin/common';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
 import { useHistory } from 'react-router-dom';
-import { SERVICE_FLYOUT_PARAM, teamPath } from '../../common/ownership_urls';
+import { FOCUS_FLYOUT_PARAM, SERVICE_FLYOUT_PARAM, teamPath } from '../../common/ownership_urls';
 import type { GroupedFilterOption } from '../../components/ui/grouped_filter';
 import { TeamLink } from '../../components/ui/team_link';
 import {
   useOwnershipApiActions,
   useOwnershipServices,
+  useOwnershipTeams,
 } from '../../data/ownership/use_ownership_api';
 import { useKibana } from '../../hooks/use_kibana';
-import { ManageWithApiButton } from './api_flyout';
-import { DATA_SOURCE_NAME, useConnectedSources } from './connected_sources';
+import { useConnectedSources } from './connected_sources';
+import { parseConfidence } from './confidence';
+import { ConfidenceFilter, RecordConfidenceIndicator } from './confidence_indicator';
 import { FreshnessDot } from './freshness';
 import {
-  AddSelectedButton,
+  SelectionBar,
   EmptyKnown,
   SuggestionRowActions,
   SuggestionsBanner,
@@ -41,9 +41,8 @@ import {
 } from './known_suggestions';
 import {
   NAME_MIN_WIDTH,
-  NEEDS_REVIEW_LABEL,
   ListFilterBar,
-  AskListShortcut,
+  reviewDropdown,
   ListName,
   tableMinWidth,
   useListLayout,
@@ -53,15 +52,17 @@ import {
   buildServiceRows,
   filterServiceRows,
   inView,
+  parseOwnerFilter,
+  parseTelemetryFilter,
   parseView,
   suggestionCountsBySource,
   type ServiceFilters,
   type ServiceRow,
 } from './ownership_model';
 import { OwnershipFlyouts } from './ownership_flyouts';
-import { DATA_SOURCE, seenInEvidence, seenInTooltip } from './seen_in_data';
+import { DATA_SOURCE, seenInEvidence } from './seen_in_data';
 import { GroupedSections, ResultsToolbar, SourceIcon, groupKey } from './grouped_sections';
-import { NEEDS_REVIEW_TOOLTIP_SERVICES, ReviewCell } from './review_cell';
+import { ReviewCell } from './review_cell';
 import {
   SERVICE_GROUPS,
   groupRows,
@@ -71,10 +72,10 @@ import {
   valueCounts,
   type GroupBy,
 } from './grouping';
+import { TELEMETRY_LABEL, TelemetryChips } from './telemetry_cell';
 import { SetOwnerFlyout } from './set_owner_flyout';
 import { SeenInLogos, SourceMultiFilter, sourceOptionsFor } from './seen_in_sources';
 import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel } from './state_badge';
-import { ASK_LIST_MAX, askOwnersForServices } from './ask_missing';
 import { oneLine } from './flyout_section';
 import {
   DEFAULT_SORT,
@@ -89,14 +90,11 @@ import {
 } from './sorting';
 import { useRunDecisions } from './use_run_decisions';
 
-const IN_DATA = i18n.translate('xpack.nightshift.servicesList.inData', {
-  defaultMessage: 'In data',
+const OWNER_LABEL = i18n.translate('xpack.nightshift.servicesList.ownerFilter', {
+  defaultMessage: 'Owner',
 });
-const NOT_IN_DATA = i18n.translate('xpack.nightshift.servicesList.notInData', {
-  defaultMessage: 'Not in data',
-});
-const UNOWNED = i18n.translate('xpack.nightshift.servicesList.unowned', {
-  defaultMessage: 'Unowned',
+const REVIEW_LABEL = i18n.translate('xpack.nightshift.servicesList.reviewFilter', {
+  defaultMessage: 'Review',
 });
 
 /** A service name that opens its flyout over the list it is in, with the id in the URL. */
@@ -105,7 +103,12 @@ export const OpenServiceLink = ({ service }: { service: string }) => {
   return (
     <ListName
       name={service}
-      onClick={() => set({ [SERVICE_FLYOUT_PARAM]: service, child: undefined }, { push: true })}
+      onClick={() =>
+        set(
+          { [SERVICE_FLYOUT_PARAM]: service, child: undefined, [FOCUS_FLYOUT_PARAM]: undefined },
+          { push: true }
+        )
+      }
       testSubject={`nightshiftOpenService-${service}`}
     />
   );
@@ -118,7 +121,7 @@ const decisionOf = (row: ServiceRow) => ({
 });
 
 /** Services: the ones we know (confirmed or seen in data), and suggestions found elsewhere. */
-export const ServicesList = () => {
+export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   const { canManage } = getNightshiftCapabilities(
     useKibana().services.application.capabilities.nightshift
   );
@@ -135,14 +138,15 @@ export const ServicesList = () => {
   const view = parseView(params.get('view'));
   const filters: ServiceFilters = {
     needsReview: params.get('review') === '1',
-    unowned: params.get('unowned') === '1',
-    state: (['confirmed', 'seen_in_data', 'suggested'] as const).find(
+    owner: parseOwnerFilter(params.get('owner'), params.get('unowned')),
+    state: (['confirmed', 'known', 'suggested'] as const).find(
       (state) => state === params.get('state')
     ),
     team: params.get('team') ?? undefined,
     sources: params.get('source')?.split(',').filter(Boolean),
-    matchAll: params.get('match') === 'all',
-    inData: params.get('data') === 'in' ? 'in' : params.get('data') === 'out' ? 'out' : undefined,
+    // The retired `data=in|out` in an old link still works, as telemetry=has|none.
+    telemetry: parseTelemetryFilter(params.get('telemetry'), params.get('data')),
+    confidence: parseConfidence(params.get('confidence')),
     query: params.get('q') ?? '',
   };
   const rows = useMemo(
@@ -182,27 +186,38 @@ export const ServicesList = () => {
     set({ view: next === 'known' ? undefined : next });
   };
 
+  // Every team, so Active is never missing on the Suggestions tab; the count is of this tab's rows.
+  const { data: teamsData } = useOwnershipTeams();
+  const ownedIn = inThisView.reduce((counts, row) => {
+    if (row.owner) {
+      counts.set(row.owner.team, (counts.get(row.owner.team) ?? 0) + 1);
+    }
+    return counts;
+  }, new Map<string, number>());
   const teamOptions: GroupedFilterOption[] = [
+    ...(teamsData?.teams ?? [])
+      .filter(({ status }) => status !== 'dismissed')
+      .map((team) => ({
+        value: team.slug,
+        label: team.name,
+        group: isAccepted(team.status) ? ('confirmed' as const) : ('suggested' as const),
+        count: ownedIn.get(team.slug) ?? 0,
+      })),
+    // An owner no team record lists is still offered.
     ...inThisView
-      .reduce((teams, row) => {
-        if (row.owner) {
-          const entry = teams.get(row.owner.team) ?? {
-            name: row.owner.name,
-            confirmed: row.owner.status !== 'suggested',
-            count: 0,
-          };
-          teams.set(row.owner.team, { ...entry, count: entry.count + 1 });
-        }
-        return teams;
-      }, new Map<string, { name: string; confirmed: boolean; count: number }>())
-      .entries(),
-  ].map(([value, { name, confirmed, count }]) => ({
-    value,
-    label: name,
-    group: confirmed ? 'confirmed' : 'suggested',
-    count,
-    badge: <StateMark state={confirmed ? 'confirmed' : 'suggested'} />,
-  }));
+      .flatMap(({ owner }) => (owner ? [owner] : []))
+      .filter(
+        (owner, index, all) =>
+          !(teamsData?.teams ?? []).some(({ slug }) => slug === owner.team) &&
+          all.findIndex(({ team }) => team === owner.team) === index
+      )
+      .map((owner) => ({
+        value: owner.team,
+        label: owner.name,
+        group: owner.status === 'suggested' ? ('suggested' as const) : ('confirmed' as const),
+        count: ownedIn.get(owner.team) ?? 0,
+      })),
+  ];
 
   const serviceColumn: EuiBasicTableColumn<ServiceRow> = {
     field: 'name',
@@ -221,7 +236,10 @@ export const ServicesList = () => {
                 source: DATA_SOURCE,
                 evidence: seenInEvidence(row.signals),
               });
-              set({ [SERVICE_FLYOUT_PARAM]: name, child: undefined }, { push: true });
+              set(
+                { [SERVICE_FLYOUT_PARAM]: name, child: undefined, [FOCUS_FLYOUT_PARAM]: undefined },
+                { push: true }
+              );
             } catch {
               // The write's toast says what failed.
             }
@@ -236,33 +254,32 @@ export const ServicesList = () => {
     field: 'state',
     sortable: true,
     name: <StateColumnHeader />,
-    width: '64px',
+    // Fits the word State and the sort arrows.
+    width: '88px',
     align: 'center',
     render: (_state: unknown, row: ServiceRow) => (
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-        <EuiFlexItem grow={false}>
-          <StateMark
-            state={row.state}
-            label={stateMarkLabel({
-              state: row.state,
-              lastSet: row.lastSet,
-              sources: row.connectors.map((id) => resolve(id).name),
-            })}
-          />
-        </EuiFlexItem>
-        {row.state !== 'confirmed' && row.sourceIds.includes(SEEN_IN_ELASTICSEARCH) ? (
-          // Suggested because the name is in the data: the data's logo says where from.
-          <EuiFlexItem grow={false} data-test-subj={`nightshiftStateFromData-${row.name}`}>
-            <EuiToolTip content={DATA_SOURCE_NAME} disableScreenReaderOutput>
-              <EuiIcon
-                type={resolve(SEEN_IN_ELASTICSEARCH).icon}
-                size="s"
-                aria-label={DATA_SOURCE_NAME}
-              />
-            </EuiToolTip>
-          </EuiFlexItem>
-        ) : null}
-      </EuiFlexGroup>
+      <StateMark
+        state={row.state}
+        label={stateMarkLabel({
+          state: row.state,
+          lastSet: row.lastSet,
+          sources: row.connectors.map((id) => resolve(id).name),
+        })}
+      />
+    ),
+  };
+  const confidenceColumn: EuiBasicTableColumn<ServiceRow> = {
+    field: 'confidence',
+    sortable: true,
+    name: i18n.translate('xpack.nightshift.servicesList.confidence', {
+      defaultMessage: 'Confidence',
+    }),
+    width: '120px',
+    render: (_confidence: unknown, row: ServiceRow) => (
+      <RecordConfidenceIndicator
+        confidence={row.confidence}
+        testSubject={`nightshiftConfidence-${row.name}`}
+      />
     ),
   };
   const seenInColumn: EuiBasicTableColumn<ServiceRow> = {
@@ -274,7 +291,6 @@ export const ServicesList = () => {
       <SeenInLogos
         seenIn={row.seenIn}
         resolve={resolve}
-        dataLine={row.signals.length > 0 ? seenInTooltip(row.signals) : undefined}
         testSubject={`nightshiftSeenIn-${row.name}`}
       />
     ),
@@ -333,23 +349,17 @@ export const ServicesList = () => {
     render: (kind?: string) => kind ?? '—',
   };
   const telemetryColumn: EuiBasicTableColumn<ServiceRow> = {
-    field: 'telemetryNames',
+    field: 'telemetry',
     sortable: true,
-    name: i18n.translate('xpack.nightshift.servicesList.telemetry', {
-      defaultMessage: 'Telemetry',
-    }),
-    width: '160px',
-    truncateText: true,
-    render: (names: string[]) =>
-      names.length > 0 ? (
-        names.join(', ')
-      ) : (
-        <EuiText size="s" color="subdued">
-          {i18n.translate('xpack.nightshift.servicesList.notSeen', {
-            defaultMessage: 'Not seen',
-          })}
-        </EuiText>
-      ),
+    name: TELEMETRY_LABEL,
+    width: '200px',
+    render: (_telemetry: unknown, row: ServiceRow) => (
+      <TelemetryChips
+        telemetry={row.telemetry}
+        signals={row.signals}
+        testSubject={`nightshiftTelemetry-${row.name}`}
+      />
+    ),
   };
   const toReviewColumn: EuiBasicTableColumn<ServiceRow> = {
     field: 'toReview',
@@ -357,12 +367,16 @@ export const ServicesList = () => {
     name: i18n.translate('xpack.nightshift.servicesList.toReview', {
       defaultMessage: 'To review',
     }),
-    width: compact ? '200px' : '340px',
+    width: compact ? '200px' : '24%',
     render: (_count: number, row: ServiceRow) => (
       <ReviewCell
         items={row.reviewItems}
-        canManage={canManage}
-        onOpen={() => set({ [SERVICE_FLYOUT_PARAM]: row.name, child: undefined }, { push: true })}
+        onOpen={(focus) =>
+          set(
+            { [SERVICE_FLYOUT_PARAM]: row.name, child: undefined, [FOCUS_FLYOUT_PARAM]: focus },
+            { push: true }
+          )
+        }
         testSubject={`nightshiftReason-${row.name}`}
       />
     ),
@@ -371,7 +385,7 @@ export const ServicesList = () => {
     name: '',
     width: '120px',
     render: (row: ServiceRow) =>
-      canManage && !row.owner && row.state === 'seen_in_data' ? (
+      canManage && !row.owner && row.state === 'known' ? (
         <EuiButtonEmpty
           size="s"
           onClick={() => setSettingOwnerOf(row.name)}
@@ -420,12 +434,13 @@ export const ServicesList = () => {
   // Narrow (beside a flyout): the name, the state and what to review; the rest comes back after.
   const columns = compact
     ? view === 'known'
-      ? [serviceColumn, stateColumn, toReviewColumn]
-      : [serviceColumn, stateColumn, decideColumn]
+      ? [serviceColumn, stateColumn, confidenceColumn, toReviewColumn]
+      : [serviceColumn, stateColumn, confidenceColumn, decideColumn]
     : view === 'known'
       ? [
           serviceColumn,
           stateColumn,
+          confidenceColumn,
           seenInColumn,
           kindColumn,
           ownerColumn,
@@ -433,7 +448,15 @@ export const ServicesList = () => {
           toReviewColumn,
           setOwnerColumn,
         ]
-      : [serviceColumn, stateColumn, ownerColumn, telemetryColumn, decideColumn];
+      : [
+          serviceColumn,
+          stateColumn,
+          confidenceColumn,
+          seenInColumn,
+          ownerColumn,
+          telemetryColumn,
+          decideColumn,
+        ];
 
   // Inside a group the column it is grouped by is left out.
   const columnsIn = columns.filter(
@@ -442,7 +465,6 @@ export const ServicesList = () => {
       !(groupBy === 'state' && column === stateColumn)
   );
   const withSelection = view === 'suggestions' && canManage;
-  const unownedNames = shown.filter((row) => !row.owner).map(({ name }) => name);
   // Sorted inside each table, so a grouped list sorts inside its groups and keeps their order.
   const tableFor = (items: ServiceRow[], testSubject: string) => (
     // Fixed widths for every column but the name; below their sum the table scrolls sideways
@@ -487,44 +509,14 @@ export const ServicesList = () => {
 
   return (
     <div ref={listRef} data-test-subj="nightshiftServicesList" data-compact={compact}>
-      <EuiFlexGroup gutterSize="s" justifyContent="spaceBetween" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <ViewSwitch
-            view={view}
-            knownCount={known.length}
-            suggestionsCount={suggestions.length}
-            onChange={switchView}
-            testSubject="nightshiftServices"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="s" responsive={false}>
-            {view === 'suggestions' && canManage ? (
-              <EuiFlexItem grow={false}>
-                <AddSelectedButton
-                  count={uniqueSelected.length}
-                  onClick={async () => {
-                    await runDecisions(
-                      uniqueSelected,
-                      (row) => acceptService.mutateAsync(decisionOf(row)),
-                      (count) =>
-                        i18n.translate('xpack.nightshift.servicesList.addedMany', {
-                          defaultMessage:
-                            'Added {count, plural, one {# service} other {# services}}',
-                          values: { count },
-                        })
-                    );
-                    setSelected([]);
-                  }}
-                />
-              </EuiFlexItem>
-            ) : null}
-            <EuiFlexItem grow={false}>
-              <ManageWithApiButton target={{ entity: 'service' }} compact={compact} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <ViewSwitch
+        view={view}
+        knownCount={known.length}
+        suggestionsCount={suggestions.length}
+        onChange={switchView}
+        testSubject="nightshiftServices"
+      />
+
       <EuiSpacer size="m" />
       {view === 'known' && known.length > 0 && suggestions.length > 0 ? (
         <>
@@ -542,49 +534,15 @@ export const ServicesList = () => {
           total={suggestions.length}
           counts={sourceCounts}
           onReview={() => switchView('suggestions')}
+          onAdd={canManage ? onAdd : undefined}
         />
       ) : (
         <>
           <ListFilterBar
             query={filters.query ?? ''}
             placeholder={i18n.translate('xpack.nightshift.servicesList.search', {
-              defaultMessage: 'Search services, owners or telemetry names',
+              defaultMessage: 'Search your services',
             })}
-            toggles={[
-              ...(view === 'known'
-                ? [
-                    {
-                      key: 'review',
-                      label: NEEDS_REVIEW_LABEL,
-                      isOn: Boolean(filters.needsReview),
-                      count: inThisView.filter((row) => row.toReview > 0).length,
-                      tooltip: NEEDS_REVIEW_TOOLTIP_SERVICES,
-                    },
-                  ]
-                : []),
-              {
-                key: 'unowned',
-                label: UNOWNED,
-                isOn: Boolean(filters.unowned),
-                count: inThisView.filter((row) => !row.owner).length,
-              },
-              {
-                key: 'data',
-                value: 'in',
-                label: IN_DATA,
-                isOn: filters.inData === 'in',
-                count: inThisView.filter((row) => row.sourceIds.includes(SEEN_IN_ELASTICSEARCH))
-                  .length,
-              },
-              {
-                key: 'data',
-                value: 'out',
-                label: NOT_IN_DATA,
-                isOn: filters.inData === 'out',
-                count: inThisView.filter((row) => !row.sourceIds.includes(SEEN_IN_ELASTICSEARCH))
-                  .length,
-              },
-            ]}
             dropdowns={[
               {
                 key: 'team',
@@ -592,24 +550,118 @@ export const ServicesList = () => {
                   defaultMessage: 'Team',
                 }),
                 value: filters.team,
-                options: [],
-                grouped: teamOptions,
+                options: teamOptions,
+                grouped: true,
               },
+              {
+                key: 'owner',
+                label: OWNER_LABEL,
+                value: filters.owner,
+                options: [
+                  {
+                    value: 'has',
+                    label: i18n.translate('xpack.nightshift.servicesList.hasOwner', {
+                      defaultMessage: 'Has owner',
+                    }),
+                    count: inThisView.filter((row) => row.owner).length,
+                  },
+                  {
+                    value: 'none',
+                    label: i18n.translate('xpack.nightshift.servicesList.noOwnerOption', {
+                      defaultMessage: 'No owner',
+                    }),
+                    count: inThisView.filter((row) => !row.owner).length,
+                  },
+                ],
+              },
+              {
+                key: 'telemetry',
+                label: TELEMETRY_LABEL,
+                value: filters.telemetry,
+                options: [
+                  {
+                    value: 'has',
+                    label: i18n.translate('xpack.nightshift.servicesList.hasTelemetry', {
+                      defaultMessage: 'Has telemetry',
+                    }),
+                    count: inThisView.filter((row) => row.telemetry.length > 0).length,
+                  },
+                  {
+                    value: 'none',
+                    label: i18n.translate('xpack.nightshift.servicesList.noTelemetry', {
+                      defaultMessage: 'No telemetry',
+                    }),
+                    count: inThisView.filter((row) => row.telemetry.length === 0).length,
+                  },
+                ],
+              },
+              ...(view === 'known'
+                ? [
+                    {
+                      key: 'review',
+                      label: REVIEW_LABEL,
+                      value: filters.needsReview ? '1' : undefined,
+                      options: reviewDropdown(inThisView.filter((row) => row.toReview > 0).length),
+                    },
+                  ]
+                : []),
             ]}
             extra={
-              <SourceMultiFilter
-                options={sourceOptionsFor(inThisView, resolve)}
-                selected={filters.sources ?? []}
-                matchAll={Boolean(filters.matchAll)}
-                onChange={set}
-                testSubject="nightshiftServicesFilter-source"
-              />
+              <>
+                <SourceMultiFilter
+                  bare
+                  options={sourceOptionsFor(inThisView, resolve)}
+                  selected={filters.sources ?? []}
+                  onChange={set}
+                  testSubject="nightshiftServicesFilter-source"
+                />
+                <ConfidenceFilter
+                  rows={inThisView}
+                  selected={filters.confidence ?? []}
+                  onChange={set}
+                  testSubject="nightshiftServicesFilter-confidence"
+                />
+              </>
             }
             onChange={set}
             testSubject="nightshiftServices"
           />
           <EuiSpacer size="m" />
           <ResultsToolbar
+            bulk={
+              view === 'suggestions' && canManage ? (
+                <SelectionBar
+                  count={uniqueSelected.length}
+                  onAdd={async () => {
+                    await runDecisions(
+                      uniqueSelected,
+                      (row) => acceptService.mutateAsync(decisionOf(row)),
+                      (count) =>
+                        i18n.translate('xpack.nightshift.servicesList.addedMany', {
+                          defaultMessage:
+                            'Added {count, plural, one {# service} other {# services}}',
+                          values: { count },
+                        })
+                    );
+                    setSelected([]);
+                  }}
+                  onDismiss={async () => {
+                    await runDecisions(
+                      uniqueSelected,
+                      (row) => dismissService.mutateAsync(decisionOf(row)),
+                      (count) =>
+                        i18n.translate('xpack.nightshift.servicesList.dismissedMany', {
+                          defaultMessage:
+                            'Dismissed {count, plural, one {# service} other {# services}}',
+                          values: { count },
+                        })
+                    );
+                    setSelected([]);
+                  }}
+                  onClear={() => setSelected([])}
+                />
+              ) : undefined
+            }
             summary={i18n.translate('xpack.nightshift.servicesList.showing', {
               defaultMessage: 'Showing {count, plural, one {# service} other {# services}}',
               values: { count: shown.length },
@@ -621,19 +673,7 @@ export const ServicesList = () => {
             onExpandAll={() => setOpenGroups(new Set(groups.map(groupKey)))}
             onCollapseAll={() => setOpenGroups(new Set())}
             testSubject="nightshiftServices"
-            showStateLegend
           />
-          {filters.unowned && unownedNames.length > 0 ? (
-            <AskListShortcut
-              label={i18n.translate('xpack.nightshift.servicesList.askOwners', {
-                defaultMessage:
-                  'Ask Nightshift to find owners for these {count, plural, one {# service} other {# services}}',
-                values: { count: Math.min(unownedNames.length, ASK_LIST_MAX) },
-              })}
-              message={askOwnersForServices(unownedNames)}
-              testSubject="nightshiftAskOwners"
-            />
-          ) : null}
           <EuiSpacer size="s" />
           {groupBy === 'none' ? (
             tableFor(shown, 'nightshiftServicesTable')
@@ -644,7 +684,7 @@ export const ServicesList = () => {
               renderTable={(group, rows) =>
                 tableFor(rows, `nightshiftServicesTable-${group.value ?? 'none'}`)
               }
-              onFilter={(value) => set({ [groupBy === 'state' ? 'state' : groupBy]: value })}
+              onFilter={(value) => set({ [groupBy]: value })}
               sourceIcon={(id) => <SourceIcon type={resolve(id).icon} />}
               onOpenEntry={(slug) => history.push(teamPath(slug))}
               onFilterState={(value, state) =>

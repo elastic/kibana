@@ -7,6 +7,7 @@
 
 import type {
   FieldMeta,
+  RecordMark,
   FieldSuggestion,
   SeenInData,
   WikiLinks,
@@ -42,6 +43,21 @@ export interface EvidenceRow {
   /** ISO time it was seen or set, when known. */
   at?: string;
   links: EvidenceLink[];
+  /** The short line for the table's What column, with no time in it. Defaults to `text`. */
+  title?: string;
+  /** For a mark: the person who did it, for the Source column. */
+  actor?: string;
+  /** For a reported or suggested value: what the source said, kept apart from the long text. */
+  observed?: {
+    field: string;
+    value: string;
+    /** The system the reporter says it read it in. */
+    evidenceSource?: string;
+    /** The reporter's own one-line summary. */
+    summary?: string;
+    /** The evidence text, shown folded. */
+    evidence?: string;
+  };
 }
 
 const URL_IN_TEXT = /https?:\/\/[^\s)]+/;
@@ -63,6 +79,43 @@ export const parseAlias = (alias: string): { source?: string; name: string } => 
     : { name: alias.trim() };
 };
 
+const IMPORTS = ['pagerduty', 'rootly', 'github'];
+
+const foundByTitle = (source: string) =>
+  IMPORTS.includes(source.trim().toLowerCase())
+    ? i18n.translate('xpack.nightshift.evidence.foundByImport', {
+        defaultMessage: 'Found by the {source} import',
+        values: { source },
+      })
+    : i18n.translate('xpack.nightshift.evidence.foundBy', {
+        defaultMessage: 'Found by {source}',
+        values: { source },
+      });
+
+const createdTitle = (mark: RecordMark) =>
+  mark.source
+    ? foundByTitle(mark.source)
+    : mark.via === 'api'
+      ? i18n.translate('xpack.nightshift.evidence.createdApi', {
+          defaultMessage: 'Created via API by {by}',
+          values: { by: mark.by },
+        })
+      : i18n.translate('xpack.nightshift.evidence.createdUi', {
+          defaultMessage: 'Created in the UI by {by}',
+          values: { by: mark.by },
+        });
+
+const confirmedTitle = (mark: RecordMark) =>
+  mark.via === 'api'
+    ? i18n.translate('xpack.nightshift.evidence.confirmedApi', {
+        defaultMessage: 'Confirmed by {by} via API',
+        values: { by: mark.by },
+      })
+    : i18n.translate('xpack.nightshift.evidence.confirmedUi', {
+        defaultMessage: 'Confirmed by {by} in the UI',
+        values: { by: mark.by },
+      });
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
@@ -73,7 +126,8 @@ const sourceRows = (
   sources: readonly string[],
   aliases: readonly string[],
   meta: Record<string, FieldMeta> | undefined,
-  suggestions: FieldSuggestion[] | undefined
+  suggestions: FieldSuggestion[] | undefined,
+  record: MarkedRecord
 ): EvidenceRow[] => {
   const parsed = aliases.map(parseAlias);
   const named = [
@@ -90,12 +144,25 @@ const sourceRows = (
       ),
       ...(suggestions ?? []).filter((s) => same(s.source, source)).map((s) => s.evidence),
     ].find((text) => text && URL_IN_TEXT.test(text));
+  // When it was last seen there: its newest observation or suggestion, else when it was found.
+  const seenAt = (source: string) =>
+    [
+      ...Object.values(meta ?? {}).flatMap(({ observation }) =>
+        observation && same(observation.source, source) ? [observation.seen_at] : []
+      ),
+      ...(suggestions ?? []).filter((s) => same(s.source, source)).map((s) => s.seen_at),
+      ...(record.created?.source && same(record.created.source, source) ? [record.created.at] : []),
+    ]
+      .filter(Boolean)
+      .sort()
+      .pop();
   const rows = unique.map((source): EvidenceRow => {
     const names = parsed.filter((alias) => alias.source && same(alias.source, source));
     const url = evidenceFrom(source)?.match(URL_IN_TEXT)?.[0];
     return {
       key: `source:${source}`,
       source,
+      at: seenAt(source),
       text:
         names.length > 0
           ? i18n.translate('xpack.nightshift.evidence.knownAs', {
@@ -161,21 +228,77 @@ export const buildEvidenceRows = ({
   const rows: EvidenceRow[] = [];
 
   const line = recordLine(record, now);
+  const { created, accepted } = record;
   if (line) {
+    const mark = accepted ?? created;
     rows.push({
       key: 'mark',
-      source: record.accepted ? 'person' : (record.created?.source ?? record.source),
+      source: accepted ? 'person' : (created?.source ?? record.source ?? 'person'),
+      actor: mark?.by,
       text: line,
-      at: (record.accepted ?? record.created)?.at,
+      title: accepted
+        ? created && created.at === accepted.at
+          ? createdTitle(created)
+          : confirmedTitle(accepted)
+        : created
+          ? createdTitle(created)
+          : foundByTitle(record.source ?? ''),
+      at: mark?.at,
+      links: [],
+    });
+  }
+  // Confirmed after it was found: both are rows, the find first in time.
+  if (created && accepted && created.at !== accepted.at) {
+    rows.push({
+      key: 'created',
+      source: created.source ?? 'person',
+      actor: created.by,
+      text: createdTitle(created),
+      title: createdTitle(created),
+      at: created.at,
       links: [],
     });
   }
 
-  rows.push(...sourceRows(sources, aliases, meta, suggestions));
+  rows.push(...sourceRows(sources, aliases, meta, suggestions, record));
 
   for (const [field, fieldMeta] of Object.entries(meta ?? {})) {
+    const lastSet = fieldMeta.last_set;
+    // Who set a field and how lives here, not under the field's value.
+    if (lastSet) {
+      const title =
+        lastSet.via === 'api'
+          ? i18n.translate('xpack.nightshift.evidence.setApi', {
+              defaultMessage: '{field} set via API by {by}{source}',
+              values: {
+                field: labelOf(field),
+                by: lastSet.by,
+                source: lastSet.source ? ` (${lastSet.source})` : '',
+              },
+            })
+          : i18n.translate('xpack.nightshift.evidence.setUi', {
+              defaultMessage: '{field} set in the UI by {by}',
+              values: { field: labelOf(field), by: lastSet.by },
+            });
+      rows.push({
+        key: `set:${field}`,
+        source: 'person',
+        actor: lastSet.by,
+        text: title,
+        title,
+        at: lastSet.at,
+        links: [],
+      });
+    }
     const observation = fieldMeta.observation;
-    if (observation) {
+    // A source's name for the record is already its "Known as ..." row, with the time and link.
+    const shownAsSource =
+      field === 'name' &&
+      observation &&
+      rows.some(
+        (row) => row.key.startsWith('source:') && same(row.source ?? '', observation.source)
+      );
+    if (observation && !shownAsSource) {
       rows.push({
         key: `observed:${field}`,
         source: observation.source,
@@ -190,6 +313,13 @@ export const buildEvidenceRows = ({
           .join(' — '),
         at: observation.seen_at,
         links: linkFromText(observation.evidence),
+        observed: {
+          field,
+          value: observation.value,
+          evidenceSource: observation.evidence_source,
+          summary: observation.summary,
+          evidence: observation.evidence,
+        },
       });
     }
   }
@@ -201,6 +331,13 @@ export const buildEvidenceRows = ({
         text: `${suggestion.source} suggested ${labelOf(suggestion.field)} ${suggestion.value} — ${suggestion.evidence}`,
         at: suggestion.seen_at,
         links: linkFromText(suggestion.evidence),
+        observed: {
+          field: suggestion.field,
+          value: suggestion.value,
+          evidenceSource: suggestion.evidence_source,
+          summary: suggestion.summary,
+          evidence: suggestion.evidence,
+        },
       });
     }
   }
@@ -211,6 +348,10 @@ export const buildEvidenceRows = ({
         rows.push({
           key: `data:${signal.type}:${dataset}`,
           source: 'Data (service.name)',
+          title: i18n.translate('xpack.nightshift.evidence.seenIn', {
+            defaultMessage: 'Seen in service.name: {signal} · {dataset}',
+            values: { signal: signalLabel(signal.type).toLowerCase(), dataset },
+          }),
           text: i18n.translate('xpack.nightshift.evidence.seen', {
             defaultMessage: '{signal} · {dataset} · {when}',
             values: {

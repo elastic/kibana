@@ -6,14 +6,15 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { CONFIDENCE_ORDER, confidenceLabel, type RecordConfidenceLevel } from './confidence';
 import type { KnownState, ServiceRow, TeamRow } from './ownership_model';
 
 /** Group by for the Services and Teams lists: rows in collapsible sections by one value. */
 
-export type GroupBy = 'none' | 'team' | 'source' | 'state';
+export type GroupBy = 'none' | 'team' | 'source' | 'state' | 'confidence';
 
-export const SERVICE_GROUPS: GroupBy[] = ['none', 'team', 'source', 'state'];
-export const TEAM_GROUPS: GroupBy[] = ['none', 'source'];
+export const SERVICE_GROUPS: GroupBy[] = ['none', 'team', 'source', 'state', 'confidence'];
+export const TEAM_GROUPS: GroupBy[] = ['none', 'source', 'confidence'];
 
 export const parseGroupBy = (
   value: string | null | undefined,
@@ -41,6 +42,7 @@ export const storeGroupBy = (list: string, value: GroupBy) => {
 
 export type GroupableRow = Pick<ServiceRow | TeamRow, 'state' | 'connectors'> & {
   name: string;
+  confidence?: { level: RecordConfidenceLevel };
   /** Services: Elasticsearch data and the connectors; Group by Source uses it before `connectors`. */
   sourceIds?: string[];
   owner?: { team: string; name: string; status: string };
@@ -59,7 +61,7 @@ export interface RowGroup<Row> {
   isNone?: boolean;
 }
 
-const STATE_ORDER: KnownState[] = ['confirmed', 'seen_in_data', 'suggested'];
+const STATE_ORDER: KnownState[] = ['confirmed', 'known', 'suggested'];
 
 const countStates = (rows: ReadonlyArray<{ state: KnownState }>) => {
   const states: Partial<Record<KnownState, number>> = {};
@@ -118,6 +120,9 @@ export const groupRows = <Row extends GroupableRow>(
       for (const id of ids) {
         add(id, { value: id, label: sourceName(id) }, row);
       }
+    } else if (groupBy === 'confidence') {
+      const level = row.confidence?.level ?? 'low';
+      add(level, { value: level, label: confidenceLabel(level) }, row);
     } else {
       add(row.state, { value: row.state, label: stateLabel(row.state) }, row);
     }
@@ -126,6 +131,14 @@ export const groupRows = <Row extends GroupableRow>(
     ...group,
     states: countStates(group.rows),
   }));
+  if (groupBy === 'confidence') {
+    // High, Medium, Low: a fixed order, not the biggest first.
+    return result.sort(
+      (a, b) =>
+        CONFIDENCE_ORDER.indexOf(a.value as RecordConfidenceLevel) -
+        CONFIDENCE_ORDER.indexOf(b.value as RecordConfidenceLevel)
+    );
+  }
   return result.sort(
     (a, b) =>
       Number(a.isNone ?? false) - Number(b.isNone ?? false) ||
@@ -142,7 +155,10 @@ export const valueCounts = <Row extends GroupableRow>(
   options: readonly GroupBy[],
   names: { stateLabel: (state: KnownState) => string; sourceName: (id: string) => string }
 ): Record<GroupBy, number> => {
-  const counts = { none: 0, team: 0, source: 0, state: 0 } as Record<GroupBy, number>;
+  const counts = { none: 0, team: 0, source: 0, state: 0, confidence: 0 } as Record<
+    GroupBy,
+    number
+  >;
   for (const option of options) {
     counts[option] = groupRows(rows, option, names).filter((group) => !group.isNone).length;
   }

@@ -69,7 +69,7 @@ describe('lastSetText', () => {
 });
 
 describe('FieldWithFreshness', () => {
-  it('shows the value, its freshness with the observation on hover, and the last-set line', async () => {
+  it('shows the value, its freshness with the observation on hover, and no last-set line', async () => {
     render(
       <EuiProvider>
         <FieldWithFreshness
@@ -87,9 +87,8 @@ describe('FieldWithFreshness', () => {
 
     expect(screen.getByTestId('slack')).toHaveTextContent('#checkout-alerts');
     expect(screen.getByTestId('slackDot')).toHaveAttribute('data-freshness', 'differs');
-    expect(screen.getByTestId('nightshiftLastSetLine')).toHaveTextContent(
-      'Set via API by gitops-sync, 2 days ago'
-    );
+    // Who set it is in Evidence, not under the value.
+    expect(screen.queryByTestId('nightshiftLastSetLine')).not.toBeInTheDocument();
     fireEvent.mouseOver(screen.getByTestId('slackDot'));
     await waitFor(() =>
       expect(screen.getByRole('tooltip')).toHaveTextContent(

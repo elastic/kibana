@@ -23,13 +23,14 @@ export interface TeamOption {
   services: number;
 }
 
-const CONFIRMED = i18n.translate('xpack.nightshift.teamComboBox.confirmed', {
-  defaultMessage: 'Confirmed',
+/** The tab's name: confirmed teams (and known ones, which teams do not have) are Active. */
+const CONFIRMED = i18n.translate('xpack.nightshift.teamComboBox.active', {
+  defaultMessage: 'Active',
 });
 const SUGGESTED = i18n.translate('xpack.nightshift.teamComboBox.suggested', {
   defaultMessage: 'Suggested',
 });
-/** Teams for the combo box: Confirmed, then Suggested, each by name; dismissed ones are left out. */
+/** Teams for the combo box: Active (confirmed), then Suggested, each by name; dismissed ones are left out. */
 export const teamGroups = (
   teams: readonly OwnershipTeam[],
   { exclude, confirmedOnly = false }: { exclude?: string; confirmedOnly?: boolean } = {}
@@ -52,7 +53,7 @@ export const teamGroups = (
 };
 
 /**
- * One team, picked by typing to filter: Confirmed teams first, then Suggested, each with its state
+ * One team, picked by typing to filter: Active teams first, then Suggested, each with its state
  * mark and its service count in muted text. A stored value no team matches is still shown.
  */
 export const TeamComboBox = ({

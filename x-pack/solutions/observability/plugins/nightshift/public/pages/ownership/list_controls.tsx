@@ -10,7 +10,6 @@ import {
   EuiButton,
   EuiButtonIcon,
   EuiFieldSearch,
-  EuiFilterButton,
   EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
@@ -24,10 +23,9 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
-import { GroupedFilter, type GroupedFilterOption } from '../../components/ui/grouped_filter';
-import { PopoverSelect } from '../knowledge/popover_select';
 import { useElementWidth } from '../knowledge/wiki/use_element_width';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
+import { FilterDropdown, type FilterDropdownOption } from './filter_dropdown';
 import { oneLine } from './flyout_section';
 
 /** Shared by the Teams and Services lists: filters live in the URL, so a view can be shared. */
@@ -83,6 +81,8 @@ export const useListLayout = () => {
   return { ref: setElement, width, compact: isCompactList(width) };
 };
 
+const PERCENT_COLUMN_MIN_WIDTH = 240;
+
 /**
  * The smallest width a table can take before its name column would be squeezed: the fixed widths
  * of the other columns plus the name's minimum (and the checkbox column when there is one).
@@ -90,7 +90,14 @@ export const useListLayout = () => {
 export const tableMinWidth = (columns: readonly object[], withSelection = false): number =>
   columns.reduce((sum: number, column) => {
     const { width } = column as { width?: string | number };
-    return sum + (typeof width === 'number' ? width : parseInt(width ?? '', 10) || 0);
+    // A percentage column (To review) shares what is left; it never needs less than this.
+    const own =
+      typeof width === 'number'
+        ? width
+        : width?.endsWith('%')
+          ? PERCENT_COLUMN_MIN_WIDTH
+          : parseInt(width ?? '', 10) || 0;
+    return sum + own;
   }, 0) +
   NAME_MIN_WIDTH +
   (withSelection ? 40 : 0);
@@ -174,22 +181,28 @@ export interface DropdownFilter {
   key: string;
   label: string;
   value: string | undefined;
-  options: Array<{ value: string; label: string; icon?: React.ReactNode; count?: number }>;
-  /** Options split under Confirmed and Suggested, with badges and counts (Team, Service). */
-  grouped?: GroupedFilterOption[];
+  options: FilterDropdownOption[];
+  /** List the options under Confirmed and Suggested headings (Team). */
+  grouped?: boolean;
 }
 
 export const NEEDS_REVIEW_LABEL = i18n.translate('xpack.nightshift.ownershipPages.needsReview', {
   defaultMessage: 'Needs review',
 });
 
-const ANY_LABEL = i18n.translate('xpack.nightshift.ownershipPages.any', { defaultMessage: 'Any' });
+/** The Review dropdown: Any, or Needs review with how many rows need it. `review=1` in the URL. */
+export const reviewDropdown = (count: number): DropdownFilter['options'] => [
+  { value: '1', label: NEEDS_REVIEW_LABEL, count },
+];
 
-/** Search, toggles (Needs review, Unowned) and EUI dropdowns, in one row. */
+/**
+ * Search, then the filter dropdowns, all the same (regular) height. The search takes the free width
+ * (at least 280px); the dropdowns sit in one row beside it and wrap to a second row below it only
+ * when space runs out.
+ */
 export const ListFilterBar = ({
   query,
   placeholder,
-  toggles,
   dropdowns,
   extra,
   onChange,
@@ -197,30 +210,27 @@ export const ListFilterBar = ({
 }: {
   query: string;
   placeholder: string;
-  toggles: Array<{
-    key: string;
-    /** The value the toggle sets; two toggles may share a key (In data, Not in data). */
-    value?: string;
-    label: string;
-    isOn: boolean;
-    count?: number;
-    /** What the toggle means, on hover. */
-    tooltip?: string;
-  }>;
   dropdowns: DropdownFilter[];
   /** More filters after the dropdowns (the Source multi-select). */
   extra?: React.ReactNode;
   onChange: (changes: Record<string, string | undefined>) => void;
   testSubject: string;
 }) => (
-  <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
+  <EuiFlexGroup
+    gutterSize="s"
+    alignItems="center"
+    wrap
+    responsive={false}
+    data-test-subj={`${testSubject}FilterBar`}
+  >
     <EuiFlexItem
       css={css`
-        min-inline-size: 220px;
+        flex: 1 1 280px;
+        min-inline-size: 280px;
       `}
     >
+      {/* The same regular height as the filter buttons beside it. */}
       <EuiFieldSearch
-        compressed
         fullWidth
         placeholder={placeholder}
         value={query}
@@ -229,54 +239,36 @@ export const ListFilterBar = ({
         data-test-subj={`${testSubject}Search`}
       />
     </EuiFlexItem>
-    <EuiFlexItem grow={false}>
-      <EuiFilterGroup compressed>
-        {toggles.map((toggle) => (
-          <EuiToolTip key={`${toggle.key}-${toggle.value ?? ''}`} content={toggle.tooltip}>
-            <EuiFilterButton
-              withNext={toggle !== toggles[toggles.length - 1]}
-              hasActiveFilters={toggle.isOn}
-              isToggle
-              isSelected={toggle.isOn}
-              numFilters={toggle.count}
-              onClick={() =>
-                onChange({ [toggle.key]: toggle.isOn ? undefined : (toggle.value ?? '1') })
-              }
-              data-test-subj={`${testSubject}Toggle-${toggle.key}${
-                toggle.value ? `-${toggle.value}` : ''
-              }`}
-            >
-              {toggle.label}
-            </EuiFilterButton>
-          </EuiToolTip>
-        ))}
-      </EuiFilterGroup>
-    </EuiFlexItem>
-    {dropdowns.map((dropdown) => (
-      <EuiFlexItem grow={false} key={dropdown.key}>
-        {dropdown.grouped ? (
-          <GroupedFilter
+    <EuiFlexItem
+      grow={false}
+      css={css`
+        @media (max-width: ${FILTER_WRAP_WIDTH}px) {
+          flex-basis: 100%;
+        }
+      `}
+    >
+      {/* One filter bar, as on the alerts page: the buttons share a group with thin dividers. */}
+      <EuiFilterGroup data-test-subj={`${testSubject}Filters`}>
+        {dropdowns.map((dropdown) => (
+          <FilterDropdown
+            key={dropdown.key}
+            bare
             label={dropdown.label}
-            anyLabel={ANY_LABEL}
-            options={dropdown.grouped}
+            options={dropdown.options}
+            grouped={dropdown.grouped}
             value={dropdown.value}
             onChange={(value) => onChange({ [dropdown.key]: value })}
             testSubject={`${testSubject}Filter-${dropdown.key}`}
           />
-        ) : (
-          <PopoverSelect<string>
-            label={dropdown.label}
-            options={[{ value: ANY, label: ANY_LABEL }, ...dropdown.options]}
-            value={dropdown.value ?? ANY}
-            onChange={(value) => onChange({ [dropdown.key]: value })}
-            testSubject={`${testSubject}Filter-${dropdown.key}`}
-          />
-        )}
-      </EuiFlexItem>
-    ))}
-    {extra ? <EuiFlexItem grow={false}>{extra}</EuiFlexItem> : null}
+        ))}
+        {extra}
+      </EuiFilterGroup>
+    </EuiFlexItem>
   </EuiFlexGroup>
 );
+
+/** Below this window width the filter dropdowns drop to a row of their own under the search. */
+export const FILTER_WRAP_WIDTH = 900;
 
 export const STATUS_LABELS: Record<'suggested' | 'accepted' | 'dismissed', string> = {
   suggested: i18n.translate('xpack.nightshift.ownershipPages.status.suggested', {

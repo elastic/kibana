@@ -20,7 +20,7 @@ import {
 const team = (name: string, extra: Partial<TeamRow> = {}) =>
   ({ name, state: 'confirmed', serviceCount: 0, toReview: 0, ...extra }) as TeamRow;
 const service = (name: string, extra: Partial<ServiceRow> = {}) =>
-  ({ name, state: 'confirmed', telemetryNames: [], toReview: 0, ...extra }) as ServiceRow;
+  ({ name, state: 'confirmed', telemetry: [], toReview: 0, ...extra }) as ServiceRow;
 
 const names = (rows: Array<{ name: string }>) => rows.map(({ name }) => name);
 const asc = (field: string): SortSpec => ({ field, direction: 'asc' });
@@ -84,7 +84,7 @@ describe('sortRows', () => {
   it('services: No owner last, seen in most recent first, state order, telemetry', () => {
     const rows = [
       service('a', { owner: { team: 'z', name: 'Zed', status: 'accepted' }, seenAt: '2026-12-01' }),
-      service('b', { state: 'seen_in_data', seenAt: '2026-12-07', telemetryNames: ['b-otel'] }),
+      service('b', { state: 'known', seenAt: '2026-12-07', telemetry: ['logs'] }),
       service('c', {
         state: 'suggested',
         owner: { team: 'k', name: 'kappa', status: 'suggested' },
@@ -95,11 +95,9 @@ describe('sortRows', () => {
     expect(names(sortRows(rows, asc('signals'), SERVICE_SORT_KEYS))).toEqual(['b', 'a', 'c']);
     expect(names(sortRows(rows, desc('signals'), SERVICE_SORT_KEYS))).toEqual(['a', 'b', 'c']);
     expect(names(sortRows(rows, asc('state'), SERVICE_SORT_KEYS))).toEqual(['a', 'b', 'c']);
-    expect(names(sortRows(rows, desc('telemetryNames'), SERVICE_SORT_KEYS))).toEqual([
-      'b',
-      'a',
-      'c',
-    ]);
+    // Has telemetry first; none goes last whichever way.
+    expect(names(sortRows(rows, asc('telemetry'), SERVICE_SORT_KEYS))).toEqual(['b', 'a', 'c']);
+    expect(names(sortRows(rows, desc('telemetry'), SERVICE_SORT_KEYS))).toEqual(['b', 'a', 'c']);
   });
 });
 
@@ -122,5 +120,15 @@ describe('sort in the URL and storage', () => {
     });
     expect(readStoredSort('teams', ['state'])).toBeUndefined();
     spy.mockRestore();
+  });
+});
+
+describe('sort by confidence', () => {
+  const level = (name: string, value: 'high' | 'medium' | 'low') =>
+    team(name, { confidence: { level: value, reasons: [] } });
+  it('puts High first ascending, Low first descending', () => {
+    const rows = [level('c', 'low'), level('a', 'high'), level('b', 'medium')];
+    expect(names(sortRows(rows, asc('confidence'), TEAM_SORT_KEYS))).toEqual(['a', 'b', 'c']);
+    expect(names(sortRows(rows, desc('confidence'), TEAM_SORT_KEYS))).toEqual(['c', 'b', 'a']);
   });
 });

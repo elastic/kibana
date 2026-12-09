@@ -12,6 +12,8 @@ import {
   filterServiceRows,
   filterTeamRows,
   inView,
+  parseOwnerFilter,
+  parseTelemetryFilter,
   parseView,
   serviceReviewItems,
   serviceState,
@@ -157,8 +159,20 @@ describe('service rows and filters', () => {
     expect(rows.map(({ name }) => name)).toEqual(['accounting', 'autoops', 'cart', 'payments-api']);
   });
 
-  it('Unowned keeps services with no accepted or suggested owner', () => {
-    expect(filterServiceRows(rows, { unowned: true }).map(({ name }) => name)).toEqual([
+  it('Owner has keeps services with an owner; the old unowned=1 maps to none', () => {
+    expect(filterServiceRows(rows, { owner: 'has' }).map(({ name }) => name)).toEqual([
+      'cart',
+      'payments-api',
+    ]);
+    expect(parseOwnerFilter('has')).toBe('has');
+    expect(parseOwnerFilter('none')).toBe('none');
+    expect(parseOwnerFilter(null, '1')).toBe('none');
+    expect(parseOwnerFilter('has', '1')).toBe('has');
+    expect(parseOwnerFilter('all')).toBeUndefined();
+  });
+
+  it('Owner none keeps services with no accepted or suggested owner', () => {
+    expect(filterServiceRows(rows, { owner: 'none' }).map(({ name }) => name)).toEqual([
       'accounting',
       'autoops',
     ]);
@@ -171,7 +185,7 @@ describe('service rows and filters', () => {
     ]);
   });
 
-  it('filters by Elasticsearch data, any or all sources, and the In data presets', () => {
+  it('filters by Elasticsearch data, any or all sources, and by telemetry', () => {
     const withData = buildServiceRows(
       [
         {
@@ -190,9 +204,45 @@ describe('service rows and filters', () => {
     const names = (filters: Parameters<typeof filterServiceRows>[1]) =>
       filterServiceRows(withData, filters).map(({ name }) => name);
     expect(names({ sources: ['elasticsearch', 'pd'] })).toEqual(['a', 'b', 'c']);
-    expect(names({ sources: ['elasticsearch', 'pd'], matchAll: true })).toEqual(['a']);
-    expect(names({ inData: 'in' })).toEqual(['a', 'c']);
-    expect(names({ inData: 'out' })).toEqual(['b']);
+    expect(names({ telemetry: 'has' })).toEqual(['a', 'c']);
+    expect(names({ telemetry: 'none' })).toEqual(['b']);
+  });
+
+  it('telemetry is the signals we have, apart from the sources it was seen in', () => {
+    const [withSignals, noData, dataOnly] = buildServiceRows(
+      [
+        {
+          id: 'a',
+          name: 'a',
+          status: 'accepted',
+          source: 'PagerDuty',
+          seen_in_data: {
+            last_seen: seen,
+            signals: [
+              { type: 'metrics', last_seen: seen, datasets: [] },
+              { type: 'traces', last_seen: seen, datasets: [] },
+            ],
+          },
+        },
+        { id: 'b', name: 'b', status: 'accepted', source: 'PagerDuty' },
+        { id: 'c', name: 'c', status: 'accepted', seen_in_data: { last_seen: seen } },
+      ],
+      toConnector
+    );
+    expect(withSignals.telemetry).toEqual(['traces', 'metrics']);
+    expect(withSignals.sourceIds).toEqual(['elasticsearch', 'pd']);
+    // PagerDuty alone is a source, not telemetry.
+    expect(noData.telemetry).toEqual([]);
+    expect(dataOnly.telemetry).toEqual(['unknown']);
+  });
+
+  it('reads the retired data=in|out as telemetry=has|none', () => {
+    expect(parseTelemetryFilter('has')).toBe('has');
+    expect(parseTelemetryFilter('none')).toBe('none');
+    expect(parseTelemetryFilter(null, 'in')).toBe('has');
+    expect(parseTelemetryFilter(null, 'out')).toBe('none');
+    expect(parseTelemetryFilter('has', 'out')).toBe('has');
+    expect(parseTelemetryFilter('bogus', 'bogus')).toBeUndefined();
   });
 
   it('filters by team, source and search over owner and telemetry names', () => {
@@ -231,10 +281,10 @@ describe('state: confirmed beats seen in data beats suggested', () => {
     expect(
       serviceState({ status: 'suggested', owner: owner('accepted'), seen_in_data: seenIn })
     ).toBe('confirmed');
-    expect(serviceState({ status: 'suggested', seen_in_data: seenIn })).toBe('seen_in_data');
+    expect(serviceState({ status: 'suggested', seen_in_data: seenIn })).toBe('known');
     expect(
       serviceState({ status: 'suggested', owner: owner('suggested'), seen_in_data: seenIn })
-    ).toBe('seen_in_data');
+    ).toBe('known');
     expect(serviceState({ status: 'suggested' })).toBe('suggested');
     expect(serviceState({ status: 'accepted' })).toBe('confirmed');
   });
@@ -279,7 +329,7 @@ describe('known and suggestions views', () => {
 
   it('a seen-only row has nothing to review and no owner', () => {
     const ghost = rows.find(({ name }) => name === 'ghost')!;
-    expect(ghost).toMatchObject({ noRecord: true, toReview: 0, state: 'seen_in_data' });
+    expect(ghost).toMatchObject({ noRecord: true, toReview: 0, state: 'known' });
     expect(ghost.owner).toBeUndefined();
   });
 
@@ -294,5 +344,16 @@ describe('known and suggestions views', () => {
     expect(parseView(null)).toBe('known');
     expect(parseView('nonsense')).toBe('known');
     expect(parseView('suggestions')).toBe('suggestions');
+  });
+});
+
+describe('confidence on rows', () => {
+  it('every row has a level, and the filter keeps the chosen levels', () => {
+    const rows = buildTeamRows([checkout]);
+    expect(['high', 'medium', 'low']).toContain(rows[0].confidence.level);
+    expect(filterTeamRows(rows, { confidence: [rows[0].confidence.level] })).toHaveLength(1);
+    const other = rows[0].confidence.level === 'low' ? 'high' : 'low';
+    expect(filterTeamRows(rows, { confidence: [other] })).toHaveLength(0);
+    expect(filterTeamRows(rows, { confidence: [] })).toHaveLength(1);
   });
 });

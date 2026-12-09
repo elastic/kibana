@@ -37,6 +37,7 @@ import { getKindLabel } from '../knowledge/wiki/kind_labels';
 import { KIND_ICONS, useKindColors } from '../knowledge/wiki/kind_style';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { useWikiPages } from '../knowledge/wiki/use_wiki';
+import { askFindKnowledge } from './ask_missing';
 import { FlyoutSection, ItemRow, oneLine } from './flyout_section';
 import { useOpenObject } from './object_flyout';
 import { relativeTime, shortAgo } from './seen_in_data';
@@ -208,9 +209,9 @@ const TypeChip = ({
 };
 
 /**
- * "Knowledge (N)", open: type chips that narrow the list, up to five entries you can open beside
- * the flyout, and "View all N in the wiki" with the same filter. Empty, it offers to ask for a
- * runbook.
+ * "Knowledge (N)", open: type chips that narrow the list, up to five entries that replace the
+ * flyout when opened, and "View all N in the wiki" with the same filter. Empty, it offers "Find knowledge",
+ * which asks the agent to explore the connected sources.
  */
 export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; name: string }) => {
   const { application } = useKibana().services;
@@ -259,18 +260,11 @@ export const KnowledgeSection = ({ filter, name }: { filter: KnowledgeFilter; na
                 <EuiButtonEmpty
                   size="s"
                   iconType="sparkles"
-                  onClick={() =>
-                    askMessage(
-                      i18n.translate('xpack.nightshift.ownershipPages.knowledge.askMessage', {
-                        defaultMessage: 'Write a runbook for {name}.',
-                        values: { name },
-                      })
-                    )
-                  }
-                  data-test-subj="nightshiftKnowledgeAskRunbook"
+                  onClick={() => askMessage(askFindKnowledge(team ? 'team' : 'service', name))}
+                  data-test-subj="nightshiftKnowledgeFindKnowledge"
                 >
-                  {i18n.translate('xpack.nightshift.ownershipPages.knowledge.ask', {
-                    defaultMessage: 'Ask Nightshift to write a runbook',
+                  {i18n.translate('xpack.nightshift.ownershipPages.knowledge.find', {
+                    defaultMessage: 'Find knowledge',
                   })}
                 </EuiButtonEmpty>
               </EuiFlexItem>

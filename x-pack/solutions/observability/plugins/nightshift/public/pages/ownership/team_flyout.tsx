@@ -5,217 +5,304 @@
  * 2.0.
  */
 
-import { EuiButton, EuiCallOut, EuiLink, EuiLoadingSpinner, EuiText } from '@elastic/eui';
-import { TEAM_FIELDS, type OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  EuiBasicTable,
+  EuiCallOut,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiLink,
+  EuiLoadingSpinner,
+  EuiSpacer,
+  EuiText,
+  type EuiBasicTableColumn,
+} from '@elastic/eui';
+import type { OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
+import type { FlyoutFocus } from '../../common/ownership_urls';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import {
   useOwnershipApiActions,
   useOwnershipServices,
   useOwnershipTeam,
   useOwnershipTeams,
+  type TeamWrite,
 } from '../../data/ownership/use_ownership_api';
 import { useKibana } from '../../hooks/use_kibana';
 import { useConnectedSources } from './connected_sources';
+import { recordConfidence } from './confidence';
+import { RecordConfidenceIndicator } from './confidence_indicator';
 import { buildEvidenceRows, type EvidenceRow } from './evidence_rows';
-import { askMissingForTeam, missingForTeam } from './ask_missing';
-import { FlyoutSection, ItemRow, RowDecisions } from './flyout_section';
-import { FieldValue, FreshnessDot } from './freshness';
+import { askHelpUpdate } from './ask_missing';
+import { shrinkable } from './flyout_section';
+import { SeenInLogos } from './seen_in_sources';
+import { TELEMETRY_LABEL, TelemetryChips } from './telemetry_cell';
+import { FieldValue } from './freshness';
 import { InvestigationsSection } from './investigations_section';
 import { KnowledgeSection } from './knowledge_card';
 import {
   DetailsSection,
+  HeaderDecision,
   ObjectFlyout,
   RelatedLink,
   useObjectTabs,
-  type FlyoutLevel,
-  type KeyFact,
+  useOpenSuggestion,
 } from './object_flyout';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
+import { AliasBadges } from './alias_badges';
+import { FieldRow, savedTitle } from './field_row';
+import { useDecideSuggestion } from './use_decide_suggestion';
+import { SuggestionsTab } from './suggestions_tab';
+import { suggestionsForField, teamSuggestions, type SuggestionView } from './suggestions';
 import {
+  buildServiceRows,
   isKnownState,
   latestLastSet,
+  recordUpdatedAt,
   serviceState,
-  teamReviewItems,
   teamSources,
   teamState,
   type KnownState,
+  type ServiceRow,
 } from './ownership_model';
 import { stateTooltip } from './record_line';
 import { OwnershipStateBadge, StateMark, stateMarkLabel } from './state_badge';
-import { TeamFormFlyout } from './team_form';
-import { FIELD_LABELS, ToConfirmBlock } from './to_confirm';
+import { RecordCodeView, type EditTab } from './record_edit_tabs';
+import { teamYaml } from './record_yaml';
+import { fieldError, FORM_LABELS, PLACEHOLDERS, type FormField } from './team_form';
+import { tagsEditor, teamEditor, textEditor } from './inline_editors';
+import { FIELD_LABELS } from './to_confirm';
 import { useObjectEvidence } from './use_object_evidence';
-import { useRunDecisions } from './use_run_decisions';
 
-/** The services list shows this many rows, then "Show all N". */
-export const FLYOUT_SERVICE_ROWS = 10;
+const confirmedTitle = (name: string) =>
+  i18n.translate('xpack.nightshift.teamFlyout.confirmed', {
+    defaultMessage: 'Confirmed {name}',
+    values: { name },
+  });
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.teamFlyout.type', { defaultMessage: 'Team' });
 
-/**
- * "Services (N)": one list, the ones we know first, then suggestions with small Add and Dismiss
- * buttons, and "Accept all suggested (N)" beside the heading. Each row is one line.
- */
-const ServicesSection = ({ team, canManage }: { team: OwnershipTeam; canManage: boolean }) => {
-  const { toConnector, resolve } = useConnectedSources();
-  const { data: list } = useOwnershipServices();
-  const { acceptService, dismissService } = useOwnershipApiActions();
-  const runDecisions = useRunDecisions();
-  const [showAll, setShowAll] = useState(false);
-  const withState = team.services
-    .filter(({ status }) => status !== 'dismissed')
-    .map((service) => {
-      const seen = list?.services.find(({ name }) => name === service.name)?.seen_in_data;
-      return {
-        service,
-        state: serviceState({ status: service.status, seen_in_data: seen }) as KnownState,
-        seen,
-      };
-    });
-  const known = withState.filter(({ state }) => isKnownState(state));
-  const suggested = withState.filter(({ state }) => !isKnownState(state));
-  const rows = [...known, ...suggested];
-  const shown = showAll ? rows : rows.slice(0, FLYOUT_SERVICE_ROWS);
+/** One line of the Services tab: a service of the team that is confirmed or known. */
+interface ServiceTabRow {
+  key: string;
+  name: string;
+  state: KnownState;
+  /** An owner move suggested for the service. */
+  move?: SuggestionView;
+  model?: ServiceRow;
+}
 
-  const decide = (
-    services: Array<(typeof rows)[number]['service']>,
-    accept: boolean,
-    message: (count: number) => string
-  ) =>
-    runDecisions(
-      services,
-      (item) =>
-        (accept ? acceptService : dismissService).mutateAsync({ id: item.name, team: team.slug }),
-      message
-    );
+/**
+ * The team's services that are confirmed or known (suggested ones are on the Suggestions tab):
+ * one table, each row one line: the state mark, the name (it opens the service in this flyout),
+ * the owner state, where it was seen and its telemetry.
+ */
+/**
+ * A nudge at the top of the Services tab when sources suggested services for the team: how many,
+ * and Review, which opens them in the Suggestions tab.
+ */
+export const SuggestedServicesNudge = ({
+  count,
+  hasKnown,
+  onReview,
+}: {
+  count: number;
+  /** Without known services it also says there are none yet. */
+  hasKnown: boolean;
+  onReview: () => void;
+}) =>
+  count > 0 ? (
+    <>
+      <EuiCallOut
+        size="s"
+        color="primary"
+        iconType="sparkles"
+        data-test-subj="nightshiftTeamSuggestedServicesNudge"
+        // Title only: one line, the count and Review together.
+        title={
+          <>
+            {hasKnown
+              ? i18n.translate('xpack.nightshift.teamFlyout.suggestedServices', {
+                  defaultMessage:
+                    '{count, plural, one {# suggested service} other {# suggested services}}',
+                  values: { count },
+                })
+              : i18n.translate('xpack.nightshift.teamFlyout.noKnownSuggestedServices', {
+                  defaultMessage:
+                    'No known services yet. {count, plural, one {# suggested service} other {# suggested services}} to review.',
+                  values: { count },
+                })}{' '}
+            <EuiLink onClick={onReview} data-test-subj="nightshiftTeamReviewSuggestedServices">
+              {i18n.translate('xpack.nightshift.teamFlyout.reviewSuggestedServices', {
+                defaultMessage: 'Review',
+              })}
+            </EuiLink>
+          </>
+        }
+      />
+      <EuiSpacer size="m" />
+    </>
+  ) : null;
+
+const ServicesTab = ({
+  team,
+  rows,
+  suggestedCount,
+  onReviewSuggested,
+}: {
+  team: OwnershipTeam;
+  rows: ServiceTabRow[];
+  /** Services sources suggested for the team, waiting in the Suggestions tab. */
+  suggestedCount: number;
+  onReviewSuggested: () => void;
+}) => {
+  const { resolve } = useConnectedSources();
+  const openSuggestion = useOpenSuggestion({ kind: 'team', id: team.slug });
+  const recordOf = (name: string) => team.services.find((service) => service.name === name);
+
+  const columns: Array<EuiBasicTableColumn<ServiceTabRow>> = [
+    {
+      field: 'state',
+      name: '',
+      width: '28px',
+      render: (_state: unknown, row) => {
+        const connector = recordOf(row.name)?.source;
+        return (
+          <StateMark
+            state={row.state}
+            label={stateMarkLabel({
+              state: row.state,
+              lastSet: row.model ? latestLastSet(row.model.service.meta) : undefined,
+              sources: connector ? [resolve(connector).name] : undefined,
+            })}
+          />
+        );
+      },
+    },
+    {
+      field: 'name',
+      name: i18n.translate('xpack.nightshift.teamFlyout.servicesTab.service', {
+        defaultMessage: 'Service',
+      }),
+      truncateText: true,
+      render: (_name: unknown, row) => (
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+          <EuiFlexItem grow={false} css={shrinkable}>
+            <RelatedLink to={{ kind: 'service', id: row.name }} truncate>
+              {row.name}
+            </RelatedLink>
+          </EuiFlexItem>
+          {row.move ? (
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs">
+                <EuiLink
+                  onClick={() => openSuggestion(row.move!)}
+                  data-test-subj={`nightshiftServiceMove-${row.name}`}
+                >
+                  {i18n.translate('xpack.nightshift.teamFlyout.moveSuggested', {
+                    defaultMessage: 'Move suggested',
+                  })}
+                </EuiLink>
+              </EuiText>
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
+      ),
+    },
+    {
+      field: 'model',
+      name: i18n.translate('xpack.nightshift.teamFlyout.servicesTab.seenIn', {
+        defaultMessage: 'Seen in',
+      }),
+      width: '100px',
+      render: (_model: unknown, row) =>
+        row.model ? (
+          <SeenInLogos
+            seenIn={row.model.seenIn}
+            resolve={resolve}
+            testSubject={`nightshiftTeamServiceSeenIn-${row.name}`}
+          />
+        ) : (
+          <span>—</span>
+        ),
+    },
+    {
+      field: 'model',
+      name: TELEMETRY_LABEL,
+      width: '150px',
+      render: (_model: unknown, row) =>
+        row.model ? (
+          <TelemetryChips
+            telemetry={row.model.telemetry}
+            signals={row.model.signals}
+            testSubject={`nightshiftTeamServiceTelemetry-${row.name}`}
+          />
+        ) : (
+          <span>—</span>
+        ),
+    },
+  ];
 
   return (
-    <FlyoutSection
-      title={i18n.translate('xpack.nightshift.teamFlyout.services', {
-        defaultMessage: 'Services',
-      })}
-      count={rows.length}
-      testSubject="nightshiftTeamServicesSection"
-      extraAction={
-        canManage && suggested.length > 0 ? (
-          <EuiLink
-            onClick={() =>
-              decide(
-                suggested.map(({ service }) => service),
-                true,
-                (count) =>
-                  i18n.translate('xpack.nightshift.teamPage.addedAll', {
-                    defaultMessage: 'Added {count, plural, one {# service} other {# services}}',
-                    values: { count },
-                  })
-              )
-            }
-            data-test-subj="nightshiftAcceptAllServices"
-          >
-            <EuiText size="xs">
-              {i18n.translate('xpack.nightshift.teamFlyout.acceptAllSuggested', {
-                defaultMessage: 'Accept all suggested ({count})',
-                values: { count: suggested.length },
-              })}
-            </EuiText>
-          </EuiLink>
-        ) : undefined
-      }
-    >
-      <div data-test-subj="nightshiftTeamServices">
-        {rows.length === 0 ? (
-          <EuiText size="s" color="subdued">
-            {i18n.translate('xpack.nightshift.teamPage.noServices', {
-              defaultMessage: 'No known services yet',
-            })}
-          </EuiText>
-        ) : null}
-        {shown.map(({ service, state, seen }) => {
-          const connector = service.source ? toConnector(service.source) : undefined;
-          return (
-            <ItemRow
-              key={service.name}
-              testSubject={`nightshiftTeamServiceRow-${service.name}`}
-              state={state}
-              name={
-                <RelatedLink to={{ kind: 'service', id: service.name }} truncate>
-                  {service.name}
-                </RelatedLink>
-              }
-              besideName={<FreshnessDot value={team.name} meta={service.meta?.owner} dotOnly />}
-              trailing={[
-                <StateMark
-                  key="state"
-                  state={state}
-                  label={stateMarkLabel({
-                    state,
-                    lastSet: latestLastSet(service.meta),
-                    sources: connector ? [resolve(connector).name] : undefined,
-                  })}
-                />,
-                canManage && !isKnownState(state) ? (
-                  <RowDecisions
-                    key="decide"
-                    name={service.name}
-                    onAdd={() =>
-                      decide([service], true, () =>
-                        i18n.translate('xpack.nightshift.teamPage.added', {
-                          defaultMessage: 'Added {name}',
-                          values: { name: service.name },
-                        })
-                      )
-                    }
-                    onDismiss={() =>
-                      decide([service], false, () =>
-                        i18n.translate('xpack.nightshift.teamPage.dismissedService', {
-                          defaultMessage: 'Dismissed {name}',
-                          values: { name: service.name },
-                        })
-                      )
-                    }
-                  />
-                ) : null,
-              ]}
-            />
-          );
-        })}
-        {rows.length > shown.length ? (
-          <EuiLink onClick={() => setShowAll(true)} data-test-subj="nightshiftTeamServicesShowAll">
-            <EuiText size="xs">
-              {i18n.translate('xpack.nightshift.teamFlyout.showAllServices', {
-                defaultMessage: 'Show all {count}',
-                values: { count: rows.length },
-              })}
-            </EuiText>
-          </EuiLink>
-        ) : null}
-      </div>
-    </FlyoutSection>
+    <div data-test-subj="nightshiftTeamServices">
+      <SuggestedServicesNudge
+        count={suggestedCount}
+        hasKnown={rows.length > 0}
+        onReview={onReviewSuggested}
+      />
+      {rows.length === 0 && suggestedCount > 0 ? null : rows.length === 0 ? (
+        <EuiText size="s" color="subdued">
+          {i18n.translate('xpack.nightshift.teamPage.noServices', {
+            defaultMessage: 'No known services yet',
+          })}
+        </EuiText>
+      ) : (
+        <EuiBasicTable<ServiceTabRow>
+          tableLayout="auto"
+          compressed
+          items={rows}
+          columns={columns}
+          tableCaption={i18n.translate('xpack.nightshift.teamFlyout.servicesTab.caption', {
+            defaultMessage: 'Services',
+          })}
+          rowProps={(row) => ({
+            'data-test-subj': `nightshiftTeamServiceRow-${row.name}`,
+            'data-state': row.state,
+          })}
+        />
+      )}
+    </div>
   );
 };
 
 /** A team, in the one object layout: contact as key facts, its services, knowledge, evidence. */
 export const TeamFlyout = ({
   id,
-  level,
+  focus,
   onClose,
-  onOpenAsMain,
 }: {
   id: string;
-  level: FlyoutLevel;
+  /** From a Review link: opens on the Suggestions tab. */
+  focus?: FlyoutFocus;
   onClose: () => void;
-  onOpenAsMain?: () => void;
 }) => {
-  const { application } = useKibana().services;
+  const { application, notifications } = useKibana().services;
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
   const { counts: investigationTeams } = useFetchInvestigationTeams();
   const { data: team, isLoading, isError } = useOwnershipTeam(id);
   const { data: all } = useOwnershipTeams();
   const { acceptTeam, dismissTeam, patchTeam } = useOwnershipApiActions();
-  const [isEditing, setIsEditing] = useState(false);
-  const tabs = useObjectTabs(level);
+  // "Manage with the API" and "View as code" show in place of the body.
+  const [codeTab, setCodeTab] = useState<Exclude<EditTab, 'form'>>();
+  const decide = useDecideSuggestion();
+  const ask = useAskNightshiftMessage();
+  const openSuggestion = useOpenSuggestion({ kind: 'team', id });
+  const tabs = useObjectTabs(focus ? 'suggestions' : undefined);
+  // The Suggestions group the Services tab's Review scrolls to.
+  const [suggestionsFocus, setSuggestionsFocus] = useState<string>();
+  const { data: listedServices } = useOwnershipServices();
+  const { toConnector } = useConnectedSources();
 
   const state = team ? (teamState(team) as KnownState) : undefined;
   const sources = team ? teamSources(team) : [];
@@ -243,46 +330,111 @@ export const TeamFlyout = ({
   const fallbackName = (slug: string) =>
     all?.teams.find((other) => other.slug === slug || other.name === slug)?.name ?? slug;
 
-  const hasValue = (value: unknown) => (Array.isArray(value) ? value.length > 0 : Boolean(value));
-  // Only the fields that have a value; an empty one is one click away in Edit.
-  const keyFacts: KeyFact[] = team
-    ? TEAM_FIELDS.filter((field) => hasValue(team[field])).map((field) => ({
-        key: field,
-        label: FIELD_LABELS[field],
-        value: (
-          <FieldValue
-            value={
-              field === 'fallback_team' && team.fallback_team
-                ? fallbackName(team.fallback_team)
-                : team[field]
-            }
-            meta={team.meta?.[field]}
-            testSubject={`nightshiftTeamField-${field}`}
-          />
-        ),
-      }))
-    : [];
-
   const investigationTotal = investigationTeams.find((entry) => entry.team === id)?.count;
   const evidenceTab = useObjectEvidence(evidence, { team: id }, investigationTotal);
-  // Suggested services are under Services with their own buttons; only the other items are here.
-  const toConfirmItems = team
-    ? teamReviewItems(team, all?.teams ?? []).filter(
-        ({ kind }) => kind !== 'new_service' && kind !== 'suggested_service'
-      )
-    : [];
+  const suggestions = team ? teamSuggestions(team, all?.teams ?? []) : [];
+  const serviceRows: ServiceTabRow[] = (team?.services ?? [])
+    .filter(({ status }) => status !== 'dismissed')
+    .map((service) => {
+      const model = listedServices?.services.find(({ name }) => name === service.name);
+      return {
+        key: service.name,
+        name: service.name,
+        state: serviceState({
+          status: service.status,
+          seen_in_data: model?.seen_in_data,
+        }) as KnownState,
+        move: suggestions.find(
+          (view) =>
+            view.objectId === service.name && view.field === 'owner' && view.entity === 'service'
+        ),
+        model: model ? buildServiceRows([model], toConnector)[0] : undefined,
+      };
+    })
+    .filter(({ state }) => isKnownState(state));
+  /** Writes one field as a person in the UI, and says so. */
+  const save = (field: FormField, body: TeamWrite) =>
+    team
+      ? patchTeam
+          .mutateAsync({ id: team.slug, body })
+          .then(() => notifications.toasts.addSuccess({ title: savedTitle(FORM_LABELS[field]) }))
+      : Promise.resolve();
+  const editors = team
+    ? {
+        slack_channel: textEditor({
+          value: team.slack_channel,
+          label: FIELD_LABELS.slack_channel,
+          placeholder: PLACEHOLDERS.slack_channel,
+          validate: (value) => fieldError('slack_channel', value),
+          testSubject: 'nightshiftTeamEdit-slack_channel',
+        }),
+        email: textEditor({
+          value: team.email,
+          label: FIELD_LABELS.email,
+          placeholder: PLACEHOLDERS.email,
+          validate: (value) => fieldError('email', value),
+          testSubject: 'nightshiftTeamEdit-email',
+        }),
+        pagerduty: textEditor({
+          value: team.pagerduty,
+          label: FIELD_LABELS.pagerduty,
+          placeholder: PLACEHOLDERS.pagerduty,
+          validate: (value) => fieldError('pagerduty', value),
+          testSubject: 'nightshiftTeamEdit-pagerduty',
+        }),
+        fallback_team: teamEditor({
+          value: team.fallback_team,
+          teams: all?.teams ?? [],
+          exclude: team.slug,
+          label: FIELD_LABELS.fallback_team,
+          testSubject: 'nightshiftTeamEdit-fallback_team',
+        }),
+        aliases: tagsEditor({
+          value: team.aliases,
+          label: FIELD_LABELS.aliases,
+          placeholder: PLACEHOLDERS.aliases,
+          testSubject: 'nightshiftTeamEdit-aliases',
+        }),
+      }
+    : undefined;
+  const rowProps = (field: Exclude<FormField, 'name'>) => ({
+    suggestions: suggestionsForField(suggestions, field),
+    onOpenSuggestion: openSuggestion,
+    onAcceptSuggestion: canManage ? (view: SuggestionView) => void decide(view, true) : undefined,
+    onDismissSuggestion: canManage ? (view: SuggestionView) => void decide(view, false) : undefined,
+    edit:
+      canManage && editors
+        ? field === 'aliases'
+          ? { ...editors.aliases, onSave: (aliases: string[]) => save(field, { aliases }) }
+          : {
+              ...editors[field],
+              onSave: (value: string) => save(field, { [field]: value.trim() }),
+            }
+        : undefined,
+  });
+  const contact = (field: 'slack_channel' | 'email' | 'pagerduty' | 'fallback_team') => {
+    const raw = team?.[field];
+    return raw ? (
+      <FieldValue
+        value={field === 'fallback_team' ? fallbackName(raw) : raw}
+        meta={team?.meta?.[field]}
+        testSubject={`nightshiftTeamField-${field}`}
+      />
+    ) : undefined;
+  };
 
   return (
     <>
       <ObjectFlyout
-        level={level}
         onClose={onClose}
         testSubject="nightshiftTeamFlyout"
         evidence={evidenceTab.items}
         evidenceViewAll={evidenceTab.viewAll}
         tabs={tabs}
+        onHelpUpdate={ask && team ? () => ask(askHelpUpdate(team.name)) : undefined}
         header={{
           typeLabel: TEAM_LABEL,
+          typeKind: 'team',
           name: team?.name ?? id,
           badge:
             team && state ? (
@@ -292,29 +444,36 @@ export const TeamFlyout = ({
                 tooltip={stateTooltip(team, state)}
               />
             ) : undefined,
+          confidence: team ? (
+            <RecordConfidenceIndicator
+              confidence={recordConfidence(team)}
+              testSubject="nightshiftTeamFlyoutConfidence"
+              variant="badge"
+            />
+          ) : undefined,
           confirm:
             canManage && team && isSuggested ? (
-              <EuiButton
-                size="s"
-                fill
-                iconType="check"
-                onClick={() => acceptTeam.mutate({ id: team.slug })}
-                data-test-subj="nightshiftTeamConfirm"
-              >
-                {i18n.translate('xpack.nightshift.teamFlyout.confirm', {
-                  defaultMessage: 'Confirm',
-                })}
-              </EuiButton>
+              <HeaderDecision
+                noun="team"
+                onConfirm={() =>
+                  acceptTeam.mutate(
+                    { id: team.slug },
+                    {
+                      onSuccess: () =>
+                        notifications.toasts.addSuccess({ title: confirmedTitle(team.name) }),
+                    }
+                  )
+                }
+                onDismiss={() => dismissTeam.mutate({ id: team.slug })}
+                confirmTestSubject="nightshiftTeamConfirm"
+                dismissTestSubject="nightshiftTeamFlyoutDismiss"
+              />
             ) : undefined,
-          onEdit: canManage && team ? () => setIsEditing(true) : undefined,
-          onDismiss:
-            canManage && team && isSuggested
-              ? () => dismissTeam.mutate({ id: team.slug })
-              : undefined,
+          onEdit: canManage && team ? setCodeTab : undefined,
+          onRename: canManage && team ? (name: string) => save('name', { name }) : undefined,
+          updatedAt: team ? recordUpdatedAt(team) : undefined,
+          sources,
           api: { entity: 'team', id },
-          level,
-          onOpenAsMain,
-          testSubject: 'nightshiftTeamFlyout',
         }}
         replaceBody={
           isLoading ? (
@@ -330,32 +489,76 @@ export const TeamFlyout = ({
               })}
               data-test-subj="nightshiftTeamPageNotFound"
             />
+          ) : codeTab ? (
+            <RecordCodeView
+              initialTab={codeTab}
+              target={{ entity: 'team', id: team.slug }}
+              yaml={teamYaml(team)}
+              testSubject="nightshiftTeamEdit"
+              onDone={() => setCodeTab(undefined)}
+            />
           ) : undefined
         }
         details={
           team ? (
-            <DetailsSection
-              facts={keyFacts}
-              emptyText={i18n.translate('xpack.nightshift.teamFlyout.noContact', {
-                defaultMessage: 'No contact details yet',
-              })}
-              onAdd={canManage ? () => setIsEditing(true) : undefined}
-              missing={missingForTeam(team)}
-              askMessage={askMissingForTeam(
-                team.name,
-                missingForTeam(team),
-                team.aliases,
-                sources.filter((source) => source !== 'person')
-              )}
-              toConfirm={
-                toConfirmItems.length > 0 ? (
-                  <ToConfirmBlock items={toConfirmItems} canManage={canManage} compact />
-                ) : undefined
-              }
-            />
+            <div data-test-subj="nightshiftToConfirmFocus">
+              <DetailsSection>
+                {(['slack_channel', 'email', 'pagerduty', 'fallback_team'] as const).map(
+                  (field) => (
+                    <FieldRow
+                      key={field}
+                      field={field}
+                      label={FIELD_LABELS[field]}
+                      {...rowProps(field)}
+                    >
+                      {contact(field)}
+                    </FieldRow>
+                  )
+                )}
+                <FieldRow field="aliases" label={FIELD_LABELS.aliases} {...rowProps('aliases')}>
+                  {team.aliases.length > 0 ? (
+                    <div data-test-subj="nightshiftTeamField-aliases">
+                      <AliasBadges aliases={team.aliases} />
+                    </div>
+                  ) : undefined}
+                </FieldRow>
+              </DetailsSection>
+            </div>
           ) : undefined
         }
-        related={team ? <ServicesSection team={team} canManage={canManage} /> : undefined}
+        servicesTab={
+          team
+            ? {
+                count: serviceRows.length,
+                content: (
+                  <ServicesTab
+                    team={team}
+                    rows={serviceRows}
+                    suggestedCount={suggestions.filter(({ field }) => field === 'services').length}
+                    onReviewSuggested={() => {
+                      setSuggestionsFocus('services');
+                      tabs.setTab('suggestions');
+                    }}
+                  />
+                ),
+              }
+            : undefined
+        }
+        suggestionsTab={
+          team
+            ? {
+                count: suggestions.length,
+                content: (
+                  <SuggestionsTab
+                    target={{ kind: 'team', id: team.slug }}
+                    suggestions={suggestions}
+                    canManage={canManage}
+                    focusGroup={suggestionsFocus}
+                  />
+                ),
+              }
+            : undefined
+        }
         investigations={
           team ? (
             <InvestigationsSection filter={{ team: team.slug }} total={investigationTotal} />
@@ -365,13 +568,6 @@ export const TeamFlyout = ({
           team ? <KnowledgeSection filter={{ team: team.slug }} name={team.name} /> : undefined
         }
       />
-      {isEditing && team ? (
-        <TeamFormFlyout
-          team={team}
-          onClose={() => setIsEditing(false)}
-          onSave={(body) => patchTeam.mutateAsync({ id: team.slug, body })}
-        />
-      ) : null}
     </>
   );
 };

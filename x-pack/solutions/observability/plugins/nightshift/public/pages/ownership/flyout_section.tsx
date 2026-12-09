@@ -17,7 +17,7 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 /**
  * The pieces every section of a team, service or entry flyout is made of, so they all look alike
@@ -38,6 +38,22 @@ export const oneLine = css`
   text-overflow: ellipsis;
   white-space: nowrap;
 `;
+
+/**
+ * Scrolls an element into view and focuses it once, when `active` (a Review link's `focus=` param
+ * names its section). The element needs `tabIndex={-1}` to take focus.
+ */
+export const useFocusSection = <T extends HTMLElement>(active: boolean) => {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (active && element) {
+      element.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+      element.focus({ preventScroll: true });
+    }
+  }, [active]);
+  return ref;
+};
 
 const headingRow = css`
   display: inline-flex;
@@ -180,25 +196,42 @@ export const ItemRow = ({
 /** Add and Dismiss on a suggested row, as two small icon buttons. */
 export const RowDecisions = ({
   name,
+  label,
   onAdd,
   onDismiss,
+  verb = 'add',
 }: {
   name: string;
+  /** What the buttons are named after, when it differs from the test id `name`. */
+  label?: string;
   onAdd: () => void;
   onDismiss: () => void;
+  /** "Accept" for a suggestion's row; "Add" (the default) for a value to add. */
+  verb?: 'add' | 'accept';
 }) => {
-  const add = i18n.translate('xpack.nightshift.flyoutSection.add', {
-    defaultMessage: 'Add {name}',
-    values: { name },
-  });
+  const add =
+    verb === 'accept'
+      ? i18n.translate('xpack.nightshift.flyoutSection.accept', {
+          defaultMessage: 'Accept {name}',
+          values: { name: label ?? name },
+        })
+      : i18n.translate('xpack.nightshift.flyoutSection.add', {
+          defaultMessage: 'Add {name}',
+          values: { name: label ?? name },
+        });
+  // The tooltip is the verb alone; the accessible name says what it acts on.
+  const addTip =
+    verb === 'accept'
+      ? i18n.translate('xpack.nightshift.flyoutSection.acceptTip', { defaultMessage: 'Accept' })
+      : add;
   const dismiss = i18n.translate('xpack.nightshift.flyoutSection.dismiss', {
     defaultMessage: 'Dismiss {name}',
-    values: { name },
+    values: { name: label ?? name },
   });
   return (
-    <EuiFlexGroup gutterSize="none" responsive={false} wrap={false}>
+    <EuiFlexGroup gutterSize="none" justifyContent="flexEnd" responsive={false} wrap={false}>
       <EuiFlexItem grow={false}>
-        <EuiToolTip content={add} disableScreenReaderOutput>
+        <EuiToolTip content={addTip} disableScreenReaderOutput>
           <EuiButtonIcon
             size="xs"
             iconType="check"
@@ -210,7 +243,16 @@ export const RowDecisions = ({
         </EuiToolTip>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiToolTip content={dismiss} disableScreenReaderOutput>
+        <EuiToolTip
+          content={
+            verb === 'accept'
+              ? i18n.translate('xpack.nightshift.flyoutSection.dismissTip', {
+                  defaultMessage: 'Dismiss',
+                })
+              : dismiss
+          }
+          disableScreenReaderOutput
+        >
           <EuiButtonIcon
             size="xs"
             iconType="cross"

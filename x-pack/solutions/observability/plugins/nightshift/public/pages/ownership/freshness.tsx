@@ -181,7 +181,7 @@ export const LastSetLine = ({ lastSet, now }: { lastSet?: LastSet; now?: Date })
     </EuiText>
   ) : null;
 
-/** A field as the team page and service flyout show it: value, freshness, and who set it. */
+/** A field as the team page and service flyout show it: value and freshness. */
 export const FieldWithFreshness = ({
   label,
   value,
@@ -215,12 +215,11 @@ export const FieldWithFreshness = ({
           </EuiFlexItem>
         ) : null}
       </EuiFlexGroup>
-      <LastSetLine lastSet={meta?.last_set} now={now} />
     </div>
   );
 };
 
-/** A field's value as a key fact: the value (or "Not set"), its freshness dot, and who set it. */
+/** A field's value as a key fact: the value (or "Not set") and its freshness dot. Who set it is Evidence. */
 export const FieldValue = ({
   value,
   meta,
@@ -247,7 +246,6 @@ export const FieldValue = ({
           </EuiFlexItem>
         ) : null}
       </EuiFlexGroup>
-      <LastSetLine lastSet={meta?.last_set} now={now} />
     </div>
   );
 };

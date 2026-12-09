@@ -7,6 +7,7 @@
 
 import {
   ASK_LIST_MAX,
+  askGiveContext,
   askMissingForService,
   askOwnersForServices,
   missingForService,
@@ -50,5 +51,10 @@ describe('ask_missing', () => {
     expect(message).toContain('svc-24');
     expect(message).not.toContain('svc-25,');
     expect(message).toContain('and 5 more');
+  });
+
+  it('Give context is exactly one plain sentence per page', () => {
+    expect(askGiveContext('teams')).toBe('Help me give context about my teams');
+    expect(askGiveContext('services')).toBe('Help me give context about my services');
   });
 });

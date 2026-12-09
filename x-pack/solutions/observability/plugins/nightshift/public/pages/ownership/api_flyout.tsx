@@ -184,9 +184,66 @@ export const useKibanaUrl = (): string => {
   return `${window.location.origin}${http.basePath.get()}`;
 };
 
+/** The routes, examples and what agents may do for a record: the API tab of an edit view. */
+export const ApiInstructions = ({ target }: { target: ApiTarget }) => {
+  const examples = buildApiExamples(target, useKibanaUrl());
+  return (
+    <div data-test-subj="nightshiftApiInstructions">
+      <EuiTitle size="xs">
+        <h3>
+          {i18n.translate('xpack.nightshift.apiFlyout.forPeople', {
+            defaultMessage: 'For people and scripts',
+          })}
+        </h3>
+      </EuiTitle>
+      <EuiText size="s">
+        <p>
+          {i18n.translate('xpack.nightshift.apiFlyout.intro', {
+            defaultMessage:
+              'Writes through the API do what this page does: they are accepted straight away and record who made them. Use an API key with Nightshift "All". These internal routes need the two headers shown. Services take the same calls under /internal/ownership/services; to accept or dismiss one suggested owner, send {teamBody}.',
+            values: { teamBody: '{"team": "<team id>"}' },
+          })}
+        </p>
+      </EuiText>
+      <EuiSpacer size="m" />
+      {examples.map((example) => (
+        <CopyBlock key={example.key} example={example} />
+      ))}
+      <EuiTitle size="xs">
+        <h3>
+          {i18n.translate('xpack.nightshift.apiFlyout.forAgents', {
+            defaultMessage: 'For agents',
+          })}
+        </h3>
+      </EuiTitle>
+      <EuiText size="s" data-test-subj="nightshiftApiForAgents">
+        <ul>
+          <li>
+            {i18n.translate('xpack.nightshift.apiFlyout.agentsReport', {
+              defaultMessage:
+                'Agents report what they saw. They cannot accept, edit accepted values or dismiss.',
+            })}
+          </li>
+          <li>
+            {i18n.translate('xpack.nightshift.apiFlyout.agentsTool', {
+              defaultMessage:
+                "Nightshift's agent has the tool ownership.report, which only posts observations.",
+            })}
+          </li>
+          <li>
+            {i18n.translate('xpack.nightshift.apiFlyout.agentsOther', {
+              defaultMessage:
+                'Other agents and scripts call POST /internal/ownership/observations with a key that has Nightshift "Read". The same key gets 403 on create, change, _accept and _dismiss, which need "All".',
+            })}
+          </li>
+        </ul>
+      </EuiText>
+    </div>
+  );
+};
+
 export const ApiFlyout = ({ target, onClose }: { target: ApiTarget; onClose: () => void }) => {
   const titleId = useGeneratedHtmlId();
-  const examples = buildApiExamples(target, useKibanaUrl());
   return (
     <EuiFlyout
       onClose={onClose}
@@ -212,55 +269,7 @@ export const ApiFlyout = ({ target, onClose }: { target: ApiTarget; onClose: () 
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <EuiTitle size="xs">
-          <h3>
-            {i18n.translate('xpack.nightshift.apiFlyout.forPeople', {
-              defaultMessage: 'For people and scripts',
-            })}
-          </h3>
-        </EuiTitle>
-        <EuiText size="s">
-          <p>
-            {i18n.translate('xpack.nightshift.apiFlyout.intro', {
-              defaultMessage:
-                'Writes through the API do what this page does: they are accepted straight away and record who made them. Use an API key with Nightshift "All". These internal routes need the two headers shown. Services take the same calls under /internal/ownership/services; to accept or dismiss one suggested owner, send {teamBody}.',
-              values: { teamBody: '{"team": "<team id>"}' },
-            })}
-          </p>
-        </EuiText>
-        <EuiSpacer size="m" />
-        {examples.map((example) => (
-          <CopyBlock key={example.key} example={example} />
-        ))}
-        <EuiTitle size="xs">
-          <h3>
-            {i18n.translate('xpack.nightshift.apiFlyout.forAgents', {
-              defaultMessage: 'For agents',
-            })}
-          </h3>
-        </EuiTitle>
-        <EuiText size="s" data-test-subj="nightshiftApiForAgents">
-          <ul>
-            <li>
-              {i18n.translate('xpack.nightshift.apiFlyout.agentsReport', {
-                defaultMessage:
-                  'Agents report what they saw. They cannot accept, edit accepted values or dismiss.',
-              })}
-            </li>
-            <li>
-              {i18n.translate('xpack.nightshift.apiFlyout.agentsTool', {
-                defaultMessage:
-                  "Nightshift's agent has the tool ownership.report, which only posts observations.",
-              })}
-            </li>
-            <li>
-              {i18n.translate('xpack.nightshift.apiFlyout.agentsOther', {
-                defaultMessage:
-                  'Other agents and scripts call POST /internal/ownership/observations with a key that has Nightshift "Read". The same key gets 403 on create, change, _accept and _dismiss, which need "All".',
-              })}
-            </li>
-          </ul>
-        </EuiText>
+        <ApiInstructions target={target} />
       </EuiFlyoutBody>
     </EuiFlyout>
   );

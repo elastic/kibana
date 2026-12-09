@@ -5,27 +5,8 @@
  * 2.0.
  */
 
-import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { EuiProvider } from '@elastic/eui';
-import { useOwnershipApiActions } from '../../data/ownership/use_ownership_api';
 import type { ReviewItem } from './ownership_model';
-import { ToConfirmBlock, describeReviewItem } from './to_confirm';
-
-jest.mock('../../data/ownership/use_ownership_api');
-
-const mutation = () => ({ mutate: jest.fn() });
-let actions: Record<string, { mutate: jest.Mock }>;
-
-beforeEach(() => {
-  actions = {
-    acceptTeam: mutation(),
-    dismissTeam: mutation(),
-    acceptService: mutation(),
-    dismissService: mutation(),
-  };
-  (useOwnershipApiActions as jest.Mock).mockReturnValue(actions);
-});
+import { answersFor } from './to_confirm';
 
 const seen = '2026-12-01T00:00:00.000Z';
 const items: ReviewItem[] = [
@@ -63,33 +44,19 @@ const items: ReviewItem[] = [
   },
 ];
 
-const renderBlock = (canManage = true) =>
-  render(
-    <EuiProvider>
-      <ToConfirmBlock items={items} canManage={canManage} />
-    </EuiProvider>
-  );
+const mutation = () => ({ mutate: jest.fn() });
+const actions = {
+  acceptTeam: mutation(),
+  dismissTeam: mutation(),
+  acceptService: mutation(),
+  dismissService: mutation(),
+} as unknown as Parameters<typeof answersFor>[1];
 
-describe('ToConfirmBlock', () => {
-  it('lists each suggestion with where it came from', () => {
-    renderBlock();
-    expect(screen.getByText('To confirm (3)')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftToConfirmItem-field')).toHaveTextContent(
-      'Slack #checkout-alerts → #checkout-oncall'
-    );
-    expect(screen.getByTestId('nightshiftToConfirmItem-field')).toHaveTextContent(
-      'Rootly · Used in 3 investigations'
-    );
-    expect(screen.getByTestId('nightshiftToConfirmItem-move')).toHaveTextContent(
-      'payments-api: owner Checkout → Payments'
-    );
-  });
-
-  it('Update accepts a team field by its suggestion id; Keep current dismisses it', () => {
-    renderBlock();
-    const row = within(screen.getByTestId('nightshiftToConfirmItem-field'));
-    fireEvent.click(row.getByText('Update'));
-    fireEvent.click(row.getByText('Keep current'));
+describe('answersFor', () => {
+  it('a team field is accepted or dismissed by its suggestion id', () => {
+    const answers = answersFor(items[0], actions);
+    answers.yes.run();
+    answers.no.run();
     expect(actions.acceptTeam.mutate).toHaveBeenCalledWith({ id: 'checkout', suggestion_id: 's1' });
     expect(actions.dismissTeam.mutate).toHaveBeenCalledWith({
       id: 'checkout',
@@ -97,15 +64,10 @@ describe('ToConfirmBlock', () => {
     });
   });
 
-  it('Move accepts the owner suggestion on the service; Accept takes a suggested service', () => {
-    renderBlock();
-    fireEvent.click(within(screen.getByTestId('nightshiftToConfirmItem-move')).getByText('Move'));
-    fireEvent.click(
-      within(screen.getByTestId('nightshiftToConfirmItem-service')).getByText('Accept')
-    );
-    fireEvent.click(
-      within(screen.getByTestId('nightshiftToConfirmItem-service')).getByText('Dismiss')
-    );
+  it('an owner move and a suggested service call the service routes', () => {
+    answersFor(items[1], actions).yes.run();
+    answersFor(items[2], actions).yes.run();
+    answersFor(items[2], actions).no.run();
     expect(actions.acceptService.mutate).toHaveBeenCalledWith({
       id: 'payments-api',
       suggestion_id: 's2',
@@ -118,23 +80,5 @@ describe('ToConfirmBlock', () => {
       id: 'checkout-worker',
       team: 'checkout',
     });
-  });
-
-  it('shows no buttons to someone who cannot change ownership', () => {
-    renderBlock(false);
-    expect(screen.queryByTestId('nightshiftToConfirmYes')).not.toBeInTheDocument();
-  });
-
-  it('renders nothing when there is nothing to confirm', () => {
-    const { container } = render(
-      <EuiProvider>
-        <ToConfirmBlock items={[]} canManage />
-      </EuiProvider>
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('names the owner rather than the service inside a service flyout', () => {
-    expect(describeReviewItem(items[2], false)).toBe('Owner Checkout');
   });
 });

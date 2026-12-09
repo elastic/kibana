@@ -19,6 +19,8 @@ import {
   type OwnershipTeam,
   type ServiceRecord,
 } from '@kbn/nightshift-investigations-plugin/common';
+import { recordConfidence, type RecordConfidence, type RecordConfidenceLevel } from './confidence';
+import { sortSignals } from './seen_in_data';
 
 /**
  * What the Teams and Services pages show, worked out from the records the API returns. Pure, so
@@ -187,7 +189,7 @@ export const serviceReviewItems = (service: ServiceRecord): ReviewItem[] => {
  * Confirmed: a person accepted it. Seen in data (services only): its name is in `service.name`.
  * Suggested: only a source (GitHub, PagerDuty, Rootly, an investigation) said so.
  */
-export type KnownState = 'confirmed' | 'seen_in_data' | 'suggested';
+export type KnownState = 'confirmed' | 'known' | 'suggested';
 
 /** Confirmed beats seen in data beats suggested. A dismissed record stays hidden. */
 export const serviceState = (
@@ -197,7 +199,7 @@ export const serviceState = (
   if (!service.owner && status === 'dismissed') {
     return 'dismissed';
   }
-  return isAccepted(status) ? 'confirmed' : service.seen_in_data ? 'seen_in_data' : 'suggested';
+  return isAccepted(status) ? 'confirmed' : service.seen_in_data ? 'known' : 'suggested';
 };
 
 /** Teams are known only when accepted. */
@@ -211,6 +213,25 @@ export const latestLastSet = (meta: Record<string, FieldMeta> | undefined): Last
   Object.values(meta ?? {})
     .flatMap((field) => (field.last_set ? [field.last_set] : []))
     .sort((a, b) => b.at.localeCompare(a.at))[0];
+
+/**
+ * When a record last changed, for a header's "Updated": the latest of its history, the fields a
+ * person or the API set, and its creation and acceptance. Undefined when nothing is dated.
+ */
+export const recordUpdatedAt = (record: {
+  history?: Array<{ at: string }>;
+  meta?: Record<string, FieldMeta>;
+  created?: { at: string };
+  accepted?: { at: string };
+}): string | undefined =>
+  [
+    ...(record.history ?? []).map(({ at }) => at),
+    latestLastSet(record.meta)?.at,
+    record.created?.at,
+    record.accepted?.at,
+  ]
+    .filter((at): at is string => Boolean(at) && !Number.isNaN(Date.parse(at as string)))
+    .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
 
 // ---------------------------------------------------------------------------------------------
 // Sources: where a record or its fields were seen
@@ -258,6 +279,8 @@ export interface TeamRow {
   toReview: number;
   reviewItems: ReviewItem[];
   sources: string[];
+  /** How far to trust the record, from its freshness, sources and confirmation. */
+  confidence: RecordConfidence;
   team: OwnershipTeam;
 }
 
@@ -270,7 +293,8 @@ const connectorsOf = (sources: string[], toConnector?: ToConnector) => [
 
 export const buildTeamRows = (
   teams: readonly OwnershipTeam[],
-  toConnector?: ToConnector
+  toConnector?: ToConnector,
+  now: Date = new Date()
 ): TeamRow[] =>
   teams
     .filter(({ status }) => status !== 'dismissed')
@@ -285,6 +309,7 @@ export const buildTeamRows = (
       toReview: teamReviewItems(team, teams).length,
       reviewItems: teamReviewItems(team, teams),
       sources: teamSources(team),
+      confidence: recordConfidence(team, now),
       team,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -296,6 +321,8 @@ export interface TeamFilters {
   needsReview?: boolean;
   source?: string;
   status?: 'suggested' | 'accepted';
+  /** Any of these levels; empty or missing is every level. */
+  confidence?: RecordConfidenceLevel[];
   query?: string;
 }
 
@@ -304,11 +331,17 @@ const matchesText = (query: string | undefined, values: Array<string | undefined
   return !wanted || values.some((value) => value?.toLowerCase().includes(wanted));
 };
 
+export const matchesConfidence = (
+  level: RecordConfidenceLevel,
+  wanted: readonly RecordConfidenceLevel[] | undefined
+): boolean => !wanted?.length || wanted.includes(level);
+
 export const filterTeamRows = (rows: readonly TeamRow[], filters: TeamFilters): TeamRow[] =>
   rows.filter(
     (row) =>
       (!filters.needsReview || teamNeedsReview(row)) &&
       (!filters.source || row.connectors.includes(filters.source)) &&
+      matchesConfidence(row.confidence.level, filters.confidence) &&
       (!filters.status ||
         (filters.status === 'accepted' ? isAccepted(row.status) : isPending(row.status))) &&
       matchesText(filters.query, [row.name, row.slug, ...row.team.aliases])
@@ -329,13 +362,33 @@ export interface ServiceRow {
   state: KnownState;
   seenAt?: string;
   signals: SeenSignal[];
+  /**
+   * The signals we have telemetry for (traces, logs, metrics, `unknown`), in that order. Empty
+   * means no telemetry; it is separate from the sources the service was seen in.
+   */
+  telemetry: string[];
   lastSet?: LastSet;
   /** Seen in the data but nobody has recorded it: no owner, and nothing to accept. */
   noRecord: boolean;
   toReview: number;
   reviewItems: ReviewItem[];
+  /** How far to trust the record, from its freshness, sources, telemetry and confirmation. */
+  confidence: RecordConfidence;
   service: ServiceRecord;
 }
+
+/**
+ * The signal types a service has telemetry for. A service the data knows but whose signals the
+ * lookup did not name still has telemetry, as `unknown`.
+ */
+export const telemetryOf = (service: ServiceRecord, seenIn: readonly SeenInSource[]): string[] => {
+  const types = [
+    ...new Set(sortSignals(service.seen_in_data?.signals ?? []).map(({ type }) => type)),
+  ];
+  return types.length === 0 && seenIn.some(({ source }) => source === SEEN_IN_ELASTICSEARCH)
+    ? ['unknown']
+    : types;
+};
 
 /** Elasticsearch data first (the response's `seen_in`, or its `seen_in_data`), then connectors. */
 export const seenInOf = (service: ServiceRecord, connectors: readonly string[]): SeenInSource[] => {
@@ -357,7 +410,8 @@ export const seenInOf = (service: ServiceRecord, connectors: readonly string[]):
 
 export const buildServiceRows = (
   services: readonly ServiceRecord[],
-  toConnector?: ToConnector
+  toConnector?: ToConnector,
+  now: Date = new Date()
 ): ServiceRow[] =>
   services
     .filter((service) => serviceState(service) !== 'dismissed')
@@ -378,40 +432,64 @@ export const buildServiceRows = (
       state: serviceState(service) as KnownState,
       seenAt: service.seen_in_data?.last_seen,
       signals: service.seen_in_data?.signals ?? [],
+      telemetry: telemetryOf(service, seenIn),
       lastSet: latestLastSet(service.meta),
       noRecord: Boolean(service.no_record),
       toReview: serviceReviewItems(service).length,
       reviewItems: serviceReviewItems(service),
+      confidence: recordConfidence(service, now),
       service,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+
+export type TelemetryFilter = 'has' | 'none';
+
+/**
+ * The Telemetry filter from the URL: `telemetry=has|none`. The retired `data=in|out` (In data,
+ * Not in data) in an old link means the same, so it maps onto it.
+ */
+export const parseTelemetryFilter = (
+  telemetry: string | null | undefined,
+  legacyData?: string | null
+): TelemetryFilter | undefined =>
+  telemetry === 'has' || telemetry === 'none'
+    ? telemetry
+    : legacyData === 'in'
+      ? 'has'
+      : legacyData === 'out'
+        ? 'none'
+        : undefined;
+
+export type OwnerFilter = 'has' | 'none';
+
+/** The Owner filter from the URL: `owner=has|none`. The old `unowned=1` means `owner=none`. */
+export const parseOwnerFilter = (
+  owner: string | null | undefined,
+  legacyUnowned?: string | null
+): OwnerFilter | undefined =>
+  owner === 'has' || owner === 'none' ? owner : legacyUnowned === '1' ? 'none' : undefined;
 
 export interface ServiceFilters {
   needsReview?: boolean;
   /** An owning team's id, accepted or suggested. */
   team?: string;
-  /** No accepted or suggested owner. */
-  unowned?: boolean;
+  /** Has an accepted or suggested owner, or has none. */
+  owner?: OwnerFilter;
   /** One state, from a group's name. */
   state?: KnownState;
   /** Sources it was seen in: Elasticsearch data (`elasticsearch`) or a connector id. */
   sources?: string[];
-  /** With several sources: seen in all of them, not just any. */
-  matchAll?: boolean;
-  /** Preset: seen in the data, or not. */
-  inData?: 'in' | 'out';
+  /** Has telemetry (any signal), or none. Separate from `sources`. */
+  telemetry?: TelemetryFilter;
+  /** Any of these levels; empty or missing is every level. */
+  confidence?: RecordConfidenceLevel[];
   query?: string;
 }
 
 export const matchesSources = (
   sourceIds: readonly string[],
-  sources: readonly string[] | undefined,
-  matchAll = false
-): boolean =>
-  !sources?.length ||
-  (matchAll
-    ? sources.every((id) => sourceIds.includes(id))
-    : sources.some((id) => sourceIds.includes(id)));
+  sources: readonly string[] | undefined
+): boolean => !sources?.length || sources.some((id) => sourceIds.includes(id));
 
 export const filterServiceRows = (
   rows: readonly ServiceRow[],
@@ -421,11 +499,11 @@ export const filterServiceRows = (
     (row) =>
       (!filters.needsReview || row.toReview > 0) &&
       (!filters.team || row.owner?.team === filters.team) &&
-      (!filters.unowned || !row.owner) &&
+      (!filters.owner || Boolean(row.owner) === (filters.owner === 'has')) &&
       (!filters.state || row.state === filters.state) &&
-      matchesSources(row.sourceIds, filters.sources, filters.matchAll) &&
-      (!filters.inData ||
-        row.sourceIds.includes(SEEN_IN_ELASTICSEARCH) === (filters.inData === 'in')) &&
+      matchesConfidence(row.confidence.level, filters.confidence) &&
+      matchesSources(row.sourceIds, filters.sources) &&
+      (!filters.telemetry || row.telemetry.length > 0 === (filters.telemetry === 'has')) &&
       matchesText(filters.query, [row.name, row.owner?.name, ...row.telemetryNames])
   );
 

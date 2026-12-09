@@ -6,35 +6,139 @@
  */
 
 import { EuiPageTemplate } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { Route, Routes } from '@kbn/shared-ux-router';
-import React from 'react';
-import { NightshiftAppHeader } from '../../components/app_header';
+import React, { useMemo, useState } from 'react';
+import {
+  FOCUS_FLYOUT_PARAM,
+  SERVICE_FLYOUT_PARAM,
+  TEAM_FLYOUT_PARAM,
+} from '../../common/ownership_urls';
+import { NightshiftAppHeader, type AppHeaderAction } from '../../components/app_header';
+import { useOwnershipApiActions } from '../../data/ownership/use_ownership_api';
 import { usePageSectionPaddingSize } from '../../hooks/use_is_mobile';
+import { useKibana } from '../../hooks/use_kibana';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
+import { ApiFlyout } from './api_flyout';
+import { askGiveContext } from './ask_missing';
+import { useUrlParams } from './list_controls';
+import { ServiceFormFlyout } from './service_form';
 import { ServicesList } from './services_list';
+import { TeamFormFlyout } from './team_form';
 import { TeamPage } from './team_page';
 import { TeamsList } from './teams_list';
 
-/** Teams (`/teams`, `/teams/:id`) and Services (`/services`, flyout `?service=<id>`). */
+/**
+ * Teams (`/teams`, `/teams/:id`) and Services (`/services`, flyout `?service=<id>`). The page's
+ * actions (Add, Give context, Manage with the API) are in the header, with the forms they open.
+ */
 export function OwnershipPage({ page }: { page: 'teams' | 'services' }): React.ReactElement {
   const paddingSize = usePageSectionPaddingSize();
+  const { application, notifications } = useKibana().services;
+  const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
+  const ask = useAskNightshiftMessage();
+  const { createTeam, createService } = useOwnershipApiActions();
+  const { set } = useUrlParams();
+  const [isAdding, setIsAdding] = useState(false);
+  const [isApiOpen, setIsApiOpen] = useState(false);
+  const isTeams = page === 'teams';
+
+  const { primaryAction, actions } = useMemo(() => {
+    const manage: AppHeaderAction = {
+      id: 'nightshiftOwnershipManageWithApi',
+      label: i18n.translate('xpack.nightshift.ownershipPage.manageWithApi', {
+        defaultMessage: 'Manage with the API',
+      }),
+      iconType: 'code',
+      testId: 'nightshiftManageWithApi',
+      onClick: () => setIsApiOpen(true),
+    };
+    const giveContext: AppHeaderAction | undefined = ask
+      ? {
+          id: 'nightshiftOwnershipGiveContext',
+          label: i18n.translate('xpack.nightshift.ownershipPage.giveContext', {
+            defaultMessage: 'Give context',
+          }),
+          iconType: 'sparkles',
+          testId: 'nightshiftGiveContext',
+          onClick: () => ask(askGiveContext(isTeams ? 'teams' : 'services')),
+        }
+      : undefined;
+    const add: AppHeaderAction | undefined = canManage
+      ? {
+          id: 'nightshiftOwnershipAdd',
+          label: isTeams
+            ? i18n.translate('xpack.nightshift.ownershipPage.addTeam', {
+                defaultMessage: 'Add team',
+              })
+            : i18n.translate('xpack.nightshift.ownershipPage.addService', {
+                defaultMessage: 'Add service',
+              }),
+          iconType: 'plus',
+          testId: isTeams ? 'nightshiftAddTeam' : 'nightshiftAddService',
+          onClick: () => setIsAdding(true),
+        }
+      : undefined;
+    return {
+      primaryAction: add,
+      actions: [...(giveContext ? [giveContext] : []), manage],
+    };
+  }, [ask, canManage, isTeams]);
+
+  const open = (param: string, id: string) =>
+    set({ [param]: id, child: undefined, [FOCUS_FLYOUT_PARAM]: undefined }, { push: true });
+
   return (
     <>
-      <NightshiftAppHeader page={page} />
+      <NightshiftAppHeader page={page} primaryAction={primaryAction} actions={actions} />
       <EuiPageTemplate.Section
         component="div"
         color="transparent"
         restrictWidth={false}
         paddingSize={paddingSize}
       >
-        {page === 'teams' ? (
+        {isTeams ? (
           <Routes>
             <Route path="/teams/:id" component={TeamPage} />
-            <Route path="/teams" component={TeamsList} />
+            <Route path="/teams">
+              <TeamsList onAdd={canManage ? () => setIsAdding(true) : undefined} />
+            </Route>
           </Routes>
         ) : (
-          <ServicesList />
+          <ServicesList onAdd={canManage ? () => setIsAdding(true) : undefined} />
         )}
       </EuiPageTemplate.Section>
+      {isApiOpen ? (
+        <ApiFlyout
+          target={{ entity: isTeams ? 'team' : 'service' }}
+          onClose={() => setIsApiOpen(false)}
+        />
+      ) : null}
+      {isAdding && isTeams ? (
+        <TeamFormFlyout
+          onClose={() => setIsAdding(false)}
+          onSave={async (body) => {
+            const team = await createTeam.mutateAsync({ ...body, name: body.name ?? '' });
+            open(TEAM_FLYOUT_PARAM, team.slug);
+          }}
+        />
+      ) : null}
+      {isAdding && !isTeams ? (
+        <ServiceFormFlyout
+          onClose={() => setIsAdding(false)}
+          onSave={async (body) => {
+            const service = await createService.mutateAsync(body);
+            notifications.toasts.addSuccess({
+              title: i18n.translate('xpack.nightshift.ownershipPage.serviceAdded', {
+                defaultMessage: 'Added {name}',
+                values: { name: service.name ?? body.name },
+              }),
+            });
+            open(SERVICE_FLYOUT_PARAM, service.name ?? body.name);
+          }}
+        />
+      ) : null}
     </>
   );
 }

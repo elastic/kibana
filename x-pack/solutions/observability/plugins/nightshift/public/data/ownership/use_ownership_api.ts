@@ -27,13 +27,13 @@ const keys = {
 /** Undefined when the plugin is not installed; the queries below stay disabled. */
 const useClient = () => useKibana().services.nightshiftInvestigations?.investigationsClient;
 
-export const useOwnershipTeams = () => {
+export const useOwnershipTeams = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const client = useClient();
   return useQuery({
     queryKey: keys.teams,
     queryFn: ({ signal }) =>
       client!.fetch('GET /internal/ownership/teams', { signal: signal ?? null }),
-    enabled: client !== undefined,
+    enabled: enabled && client !== undefined,
   });
 };
 
@@ -51,13 +51,13 @@ export const useOwnershipTeam = (id: string) => {
   });
 };
 
-export const useOwnershipServices = () => {
+export const useOwnershipServices = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const client = useClient();
   return useQuery({
     queryKey: keys.services,
     queryFn: ({ signal }) =>
       client!.fetch('GET /internal/ownership/services', { signal: signal ?? null }),
-    enabled: client !== undefined,
+    enabled: enabled && client !== undefined,
   });
 };
 
@@ -144,6 +144,13 @@ export const useOwnershipApiActions = () => {
       c.fetch('POST /internal/ownership/observations', {
         signal: null,
         params: { body: { entity: 'service', ...body } },
+      })
+    ),
+    /** A team the wiki wrote about becomes a (suggested) record. Safe to repeat: it makes one. */
+    recordSeenTeam: useWrite((c, body: { name: string; evidence: string; source: string }) =>
+      c.fetch('POST /internal/ownership/observations', {
+        signal: null,
+        params: { body: { entity: 'team', ...body } },
       })
     ),
     createService: useWrite((c, body: ServiceWrite & { name: string }) =>

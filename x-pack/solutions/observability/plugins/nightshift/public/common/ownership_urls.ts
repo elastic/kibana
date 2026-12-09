@@ -13,15 +13,38 @@ export const SERVICES_PATH = '/services';
 export const SERVICE_FLYOUT_PARAM = 'service';
 /** The query parameter that opens a team's flyout over the Teams list. */
 export const TEAM_FLYOUT_PARAM = 'team';
-/** A second object opened from inside the first, beside it: `team:<id>`, `service:<id>`, `entry:<id>`. */
-export const CHILD_FLYOUT_PARAM = 'child';
+/** A wiki entry open as the main flyout over the Teams or Services list: the entry's node id. */
+export const ENTRY_FLYOUT_PARAM = 'entry';
+/**
+ * The object the main flyout was reached from (`team:<id>`, `service:<id>`, `entry:<id>`), for the
+ * "back" link at its top. Dropped when the flyout closes or opens from a list.
+ */
+export const FROM_FLYOUT_PARAM = 'from';
+/**
+ * Old links held a second object beside the first (`child=service:<id>`). It is only read now: the
+ * child opens as the main flyout.
+ */
+export const LEGACY_CHILD_FLYOUT_PARAM = 'child';
+/**
+ * Which section of the main flyout to scroll to and focus: `suggestions` (a team's Services, with
+ * its suggested rows) or `to-confirm` (the To confirm block). It makes a Review link shareable.
+ */
+export const FOCUS_FLYOUT_PARAM = 'focus';
+export type FlyoutFocus = 'suggestions' | 'to-confirm';
+
+export const parseFlyoutFocus = (value: string | null | undefined): FlyoutFocus | undefined =>
+  value === 'suggestions' || value === 'to-confirm' ? value : undefined;
 
 /** A team opens as a flyout over the Teams list; the old `/teams/<id>` still lands there. */
-export const teamPath = (slug: string): string =>
-  `${TEAMS_PATH}?${TEAM_FLYOUT_PARAM}=${encodeURIComponent(slug)}`;
+export const teamPath = (slug: string, focus?: FlyoutFocus): string =>
+  `${TEAMS_PATH}?${TEAM_FLYOUT_PARAM}=${encodeURIComponent(slug)}${
+    focus ? `&${FOCUS_FLYOUT_PARAM}=${focus}` : ''
+  }`;
 
-export const servicePath = (service: string): string =>
-  `${SERVICES_PATH}?${SERVICE_FLYOUT_PARAM}=${encodeURIComponent(service)}`;
+export const servicePath = (service: string, focus?: FlyoutFocus): string =>
+  `${SERVICES_PATH}?${SERVICE_FLYOUT_PARAM}=${encodeURIComponent(service)}${
+    focus ? `&${FOCUS_FLYOUT_PARAM}=${focus}` : ''
+  }`;
 
 /** The wiki narrowed to a team or a service, and optionally to one type of entry. */
 export const wikiFilterPath = (

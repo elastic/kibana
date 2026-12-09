@@ -5,18 +5,7 @@
  * 2.0.
  */
 
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPanel,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React from 'react';
 import { useOwnershipApiActions, type Decision } from '../../data/ownership/use_ownership_api';
 import type { ReviewItem } from './ownership_model';
 
@@ -31,7 +20,7 @@ export const FIELD_LABELS: Record<string, string> = {
     defaultMessage: 'Email',
   }),
   fallback_team: i18n.translate('xpack.nightshift.ownershipPages.field.fallback', {
-    defaultMessage: 'Fallback',
+    defaultMessage: 'Fallback team',
   }),
   owner: i18n.translate('xpack.nightshift.ownershipPages.field.owner', {
     defaultMessage: 'Owner',
@@ -40,50 +29,11 @@ export const FIELD_LABELS: Record<string, string> = {
     defaultMessage: 'Kind',
   }),
   telemetry_names: i18n.translate('xpack.nightshift.ownershipPages.field.telemetry', {
-    defaultMessage: 'Telemetry name',
+    defaultMessage: 'Telemetry names',
   }),
-};
-
-const NONE = i18n.translate('xpack.nightshift.ownershipPages.none', { defaultMessage: 'none' });
-
-/** The sentence for an item, e.g. "Slack #checkout-alerts → #checkout-oncall". */
-export const describeReviewItem = (item: ReviewItem, showService = true): string => {
-  switch (item.kind) {
-    case 'field': {
-      const field = FIELD_LABELS[item.field] ?? item.field;
-      const prefix = item.entity === 'service' && showService ? `${item.id}: ` : '';
-      return `${prefix}${field} ${item.current || NONE} → ${item.suggestion.value}`;
-    }
-    case 'owner_move':
-      return i18n.translate('xpack.nightshift.ownershipPages.review.move', {
-        defaultMessage: '{service}: owner {from} → {to}',
-        values: { service: item.service, from: item.from || NONE, to: item.to },
-      });
-    case 'new_service':
-      return showService
-        ? i18n.translate('xpack.nightshift.ownershipPages.review.newService', {
-            defaultMessage: 'New service {service}',
-            values: { service: item.service },
-          })
-        : i18n.translate('xpack.nightshift.ownershipPages.review.suggestedOwner', {
-            defaultMessage: 'Owner {team}',
-            values: { team: item.teamName },
-          });
-    case 'suggested_service':
-      return i18n.translate('xpack.nightshift.ownershipPages.review.suggestedService', {
-        defaultMessage: 'New service {service}',
-        values: { service: item.service },
-      });
-  }
-};
-
-/** Where the item came from, and the evidence when a source sent some. */
-export const describeOrigin = (item: ReviewItem): string | undefined => {
-  if (item.kind === 'field' || item.kind === 'owner_move') {
-    const { source, evidence } = item.suggestion;
-    return evidence ? `${source} · ${evidence}` : source;
-  }
-  return item.source;
+  aliases: i18n.translate('xpack.nightshift.ownershipPages.field.aliases', {
+    defaultMessage: 'Aliases',
+  }),
 };
 
 const LABELS = {
@@ -182,98 +132,3 @@ export const asyncAnswersFor = (
   actions: DecisionActions
 ): { yes: Answer<Promise<unknown>>; no: Answer<Promise<unknown>> } =>
   answersWith(item, actions, (mutation, decision) => mutation.mutateAsync(decision));
-
-/** "To confirm (N)": each suggestion on a team or service, answered where it is shown. */
-export const ToConfirmBlock = ({
-  items,
-  canManage,
-  showService = true,
-  compact = false,
-}: {
-  items: ReviewItem[];
-  canManage: boolean;
-  /** Off in the service flyout, where every item is about that one service. */
-  showService?: boolean;
-  /** Small lines with small buttons instead of a large panel (inside a flyout's Details). */
-  compact?: boolean;
-}) => {
-  const actions = useOwnershipApiActions();
-  if (items.length === 0) {
-    return null;
-  }
-  return (
-    <EuiPanel
-      hasBorder
-      paddingSize={compact ? 's' : 'm'}
-      color="warning"
-      data-test-subj="nightshiftToConfirm"
-    >
-      <EuiTitle size={compact ? 'xxxs' : 'xxs'}>
-        <h3>
-          {i18n.translate('xpack.nightshift.ownershipPages.review.title', {
-            defaultMessage: 'To confirm ({count})',
-            values: { count: items.length },
-          })}
-        </h3>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      {items.map((item) => {
-        const answers = answersFor(item, actions);
-        const origin = describeOrigin(item);
-        return (
-          <EuiFlexGroup
-            key={item.key}
-            gutterSize="s"
-            alignItems="center"
-            responsive={false}
-            wrap
-            data-test-subj={`nightshiftToConfirmItem-${item.key}`}
-          >
-            <EuiFlexItem css={{ minInlineSize: 0 }}>
-              <EuiText size="s">{describeReviewItem(item, showService)}</EuiText>
-              {origin ? (
-                <EuiText size="xs" color="subdued">
-                  {origin}
-                </EuiText>
-              ) : null}
-            </EuiFlexItem>
-            {canManage ? (
-              <>
-                <EuiFlexItem grow={false}>
-                  {compact ? (
-                    <EuiButtonEmpty
-                      size="xs"
-                      iconType="check"
-                      onClick={answers.yes.run}
-                      data-test-subj="nightshiftToConfirmYes"
-                    >
-                      {answers.yes.label}
-                    </EuiButtonEmpty>
-                  ) : (
-                    <EuiButton
-                      size="s"
-                      onClick={answers.yes.run}
-                      data-test-subj="nightshiftToConfirmYes"
-                    >
-                      {answers.yes.label}
-                    </EuiButton>
-                  )}
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    size={compact ? 'xs' : 's'}
-                    color={compact ? 'text' : 'primary'}
-                    onClick={answers.no.run}
-                    data-test-subj="nightshiftToConfirmNo"
-                  >
-                    {answers.no.label}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
-              </>
-            ) : null}
-          </EuiFlexGroup>
-        );
-      })}
-    </EuiPanel>
-  );
-};

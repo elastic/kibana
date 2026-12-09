@@ -1,0 +1,322 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import {
+  EuiButtonEmpty,
+  EuiFilterButton,
+  EuiFilterGroup,
+  EuiPopover,
+  EuiPopoverFooter,
+  EuiSelectable,
+  EuiText,
+  type EuiSelectableOption,
+} from '@elastic/eui';
+import { css } from '@emotion/css';
+import { i18n } from '@kbn/i18n';
+import React, { useState } from 'react';
+import { groupFilterOptions } from '../../components/ui/grouped_filter';
+import { StateMark } from './state_badge';
+
+/**
+ * The one filter dropdown the Services and Teams toolbars share: a filter button that reads
+ * "Name: value" with a chevron, and a popover list (EuiSelectable) with counts muted on the right.
+ * Single choice by default, with an "Any" row; `multiple` makes it a multi-select with an optional
+ * footer. It is highlighted only when it is off its default.
+ */
+
+export const FILTER_ANY = '__any__';
+/** Searchable only above this many options. */
+export const FILTER_SEARCH_MIN = 8;
+const WIDTH = 280;
+const WIDE = 420;
+
+export const ANY_LABEL = i18n.translate('xpack.nightshift.filterDropdown.any', {
+  defaultMessage: 'Any',
+});
+
+const OTHER_LABEL = i18n.translate('xpack.nightshift.filterDropdown.other', {
+  defaultMessage: 'Other',
+});
+
+export interface FilterDropdownOption {
+  value: string;
+  label: string;
+  count?: number;
+  icon?: React.ReactNode;
+  /** With `grouped`: the heading it is listed under. */
+  group?: 'confirmed' | 'known' | 'suggested' | 'other';
+  /** With `grouped`: listed first, outside both headings (for example "No team"). */
+  pinned?: boolean;
+}
+
+export const FilterDropdown = ({
+  label,
+  anyLabel = ANY_LABEL,
+  options,
+  value,
+  values,
+  multiple = false,
+  grouped = false,
+  bare = false,
+  onOpenChange,
+  onChange,
+  onChangeMany,
+  onClear,
+  testSubject,
+}: {
+  label: string;
+  anyLabel?: string;
+  options: readonly FilterDropdownOption[];
+  /** Single choice: the picked value, undefined for Any. */
+  value?: string;
+  /** Multiple choice: the picked values. */
+  values?: readonly string[];
+  multiple?: boolean;
+  /** List the options under Active and Suggested headings (a mark on each option tells confirmed from known) (with `group` on each). */
+  grouped?: boolean;
+  /** No filter group of its own: the caller puts several in one EuiFilterGroup bar. */
+  bare?: boolean;
+  /** Told when the list opens or closes, so its options can be fetched on first open. */
+  onOpenChange?: (isOpen: boolean) => void;
+  onChange?: (value: string | undefined) => void;
+  onChangeMany?: (values: string[]) => void;
+  /** Multiple choice: shows a Clear link in the footer while something is picked. */
+  onClear?: () => void;
+  testSubject: string;
+}) => {
+  const [isOpen, setIsOpenState] = useState(false);
+  const setIsOpen = (next: boolean | ((open: boolean) => boolean)) => {
+    const value = typeof next === 'function' ? next(isOpen) : next;
+    setIsOpenState(value);
+    onOpenChange?.(value);
+  };
+  const chosen = multiple ? (values ?? []) : value !== undefined ? [value] : [];
+  const picked = chosen
+    .map((id) => options.find((option) => option.value === id)?.label ?? id)
+    .filter(Boolean);
+  const toItem = (option: FilterDropdownOption): EuiSelectableOption => ({
+    key: option.value,
+    label: option.label,
+    title: option.label,
+    // Grouped options carry their state as a small mark; others their own icon.
+    prepend:
+      option.icon ??
+      (grouped &&
+      (option.group === 'confirmed' || option.group === 'known' || option.group === 'suggested') ? (
+        <StateMark state={option.group} testSubject={`${testSubject}Mark-${option.value}`} />
+      ) : undefined),
+    append:
+      option.count !== undefined ? (
+        <EuiText size="xs" color="subdued">
+          {option.count}
+        </EuiText>
+      ) : undefined,
+    checked: chosen.includes(option.value) ? 'on' : undefined,
+    'data-test-subj': `${testSubject}Option-${option.value}`,
+  });
+  const listed: EuiSelectableOption[] = grouped
+    ? [
+        ...options.filter(({ pinned }) => pinned).map(toItem),
+        ...groupedItems(options.filter(({ pinned }) => !pinned)),
+      ]
+    : options.map(toItem);
+  function groupedItems(rest: readonly FilterDropdownOption[]): EuiSelectableOption[] {
+    // "Other" is for values nothing records (no mark): listed last under a plain heading.
+    const others = rest.filter(({ group }) => group === 'other');
+    const otherItems: EuiSelectableOption[] =
+      others.length === 0
+        ? []
+        : [
+            {
+              key: 'group-other',
+              label: OTHER_LABEL,
+              isGroupLabel: true,
+            } as EuiSelectableOption,
+            ...[...others]
+              .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label))
+              .map(toItem),
+          ];
+    const withHeadings = groupFilterOptions(
+      rest
+        .filter(({ group }) => group !== 'other')
+        .map((option) => ({
+          ...option,
+          group: option.group as 'confirmed' | 'known' | 'suggested',
+          count: option.count ?? 0,
+        }))
+    ).flatMap(({ group, label: heading, options: inGroup }) =>
+      inGroup.length === 0
+        ? []
+        : [
+            {
+              key: `group-${group}`,
+              label: heading,
+              isGroupLabel: true,
+              'data-test-subj': `${testSubject}Group-${group}`,
+            } as EuiSelectableOption,
+            ...inGroup.map(toItem),
+          ]
+    );
+    return [...withHeadings, ...otherItems];
+  }
+  const items: EuiSelectableOption[] = multiple
+    ? listed
+    : [
+        {
+          key: FILTER_ANY,
+          label: anyLabel,
+          checked: chosen.length === 0 ? 'on' : undefined,
+          'data-test-subj': `${testSubject}Option-${FILTER_ANY}`,
+        },
+        ...listed,
+      ];
+  // EuiSelectable drops group headings that do not match the search; keep the heading of every
+  // group that still has a matching option, and only those.
+  const optionMatcher = ({
+    option,
+    normalizedSearchValue,
+  }: {
+    option: EuiSelectableOption;
+    normalizedSearchValue: string;
+  }) => {
+    if (!option.isGroupLabel) {
+      return option.label.toLowerCase().includes(normalizedSearchValue);
+    }
+    const start = items.findIndex(({ key }) => key === option.key);
+    return items
+      .slice(start + 1)
+      .some(
+        (next, offset, rest) =>
+          !rest.slice(0, offset).some(({ isGroupLabel }) => isGroupLabel) &&
+          !next.isGroupLabel &&
+          next.label.toLowerCase().includes(normalizedSearchValue)
+      );
+  };
+  const searchable = options.length > FILTER_SEARCH_MIN;
+  const popover = (
+    <EuiPopover
+      isOpen={isOpen}
+      closePopover={() => setIsOpen(false)}
+      panelPaddingSize="none"
+      anchorPosition="downLeft"
+      button={
+        <EuiFilterButton
+          iconType="chevronSingleDown"
+          isSelected={isOpen}
+          hasActiveFilters={chosen.length > 0}
+          // Several picked: the number is a badge, as in the alerts filter bar.
+          numActiveFilters={chosen.length > 1 ? chosen.length : undefined}
+          aria-label={label}
+          onClick={() => setIsOpen((open) => !open)}
+          data-test-subj={testSubject}
+        >
+          {chosen.length === 0 ? (
+            <>
+              {label}: <span css={{ opacity: 0.6 }}>{anyLabel}</span>
+            </>
+          ) : chosen.length === 1 ? (
+            `${label}: ${picked[0]}`
+          ) : (
+            label
+          )}
+        </EuiFilterButton>
+      }
+    >
+      <EuiSelectable
+        aria-label={label}
+        {...(searchable
+          ? {
+              searchable: true as const,
+              searchProps: {
+                compressed: true,
+                placeholder: i18n.translate('xpack.nightshift.filterDropdown.search', {
+                  defaultMessage: 'Search {label}',
+                  values: { label: label.toLowerCase() },
+                }),
+                'data-test-subj': `${testSubject}Search`,
+              },
+            }
+          : {})}
+        options={items}
+        optionMatcher={optionMatcher}
+        singleSelection={multiple ? false : 'always'}
+        listProps={{ isVirtualized: false, bordered: false, rowHeight: 32 }}
+        onChange={(next) => {
+          if (multiple) {
+            onChangeMany?.(
+              next
+                .filter(({ checked, isGroupLabel }) => checked === 'on' && !isGroupLabel)
+                .map(({ key }) => key as string)
+            );
+            return;
+          }
+          const choice = next.find(({ checked }) => checked === 'on');
+          onChange?.(choice && choice.key !== FILTER_ANY ? choice.key : undefined);
+          setIsOpen(false);
+        }}
+      >
+        {(list, search) => (
+          <div
+            data-test-subj={`${testSubject}Panel`}
+            style={{ width: grouped ? WIDE : WIDTH }}
+            className={css`
+              max-width: 90vw;
+            `}
+          >
+            {search ? (
+              <div
+                className={css`
+                  padding: 8px;
+                `}
+              >
+                {search}
+              </div>
+            ) : null}
+            <div
+              className={css`
+                max-block-size: 320px;
+                overflow-y: auto;
+              `}
+            >
+              {list}
+            </div>
+          </div>
+        )}
+      </EuiSelectable>
+      {multiple && onClear ? (
+        <EuiPopoverFooter paddingSize="s" data-test-subj={`${testSubject}Footer`}>
+          <div
+            className={css`
+              display: flex;
+              align-items: center;
+              justify-content: flex-end;
+              gap: 12px;
+            `}
+          >
+            {chosen.length > 0 ? (
+              <EuiButtonEmpty
+                size="xs"
+                flush="right"
+                onClick={onClear}
+                data-test-subj={`${testSubject}Clear`}
+              >
+                {i18n.translate('xpack.nightshift.filterDropdown.clear', {
+                  defaultMessage: 'Clear',
+                })}
+              </EuiButtonEmpty>
+            ) : null}
+          </div>
+        </EuiPopoverFooter>
+      ) : null}
+    </EuiPopover>
+  );
+  return bare ? (
+    popover
+  ) : (
+    <EuiFilterGroup data-test-subj={`${testSubject}Group`}>{popover}</EuiFilterGroup>
+  );
+};

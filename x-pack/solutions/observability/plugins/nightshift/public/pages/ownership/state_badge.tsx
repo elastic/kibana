@@ -5,20 +5,11 @@
  * 2.0.
  */
 
-import {
-  EuiBadge,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiScreenReaderOnly,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui';
+import { EuiIcon, EuiToolTip } from '@elastic/eui';
 import type { LastSet, SeenSignal } from '@kbn/nightshift-investigations-plugin/common';
-import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import { SourceLogos } from '../knowledge/wiki/sources';
+import { HeaderBadge } from './header_badges';
 import { ago } from './freshness';
 import type { KnownState } from './ownership_model';
 import { seenInTooltip } from './seen_in_data';
@@ -27,24 +18,30 @@ export const STATE_LABELS: Record<KnownState, string> = {
   confirmed: i18n.translate('xpack.nightshift.ownershipPages.state.confirmed', {
     defaultMessage: 'Confirmed',
   }),
-  seen_in_data: i18n.translate('xpack.nightshift.ownershipPages.state.seenInData', {
-    defaultMessage: 'Seen in data',
+  known: i18n.translate('xpack.nightshift.ownershipPages.state.known', {
+    defaultMessage: 'Known',
   }),
   suggested: i18n.translate('xpack.nightshift.ownershipPages.state.suggested', {
     defaultMessage: 'Suggested',
   }),
 };
 
+/** The icon of each state: solid green tick, outlined primary tick, dashed circle. */
+const STATE_ICON: Record<KnownState, { type: string; color: string }> = {
+  confirmed: { type: 'checkCircleFill', color: 'success' },
+  known: { type: 'checkCircle', color: 'primary' },
+  suggested: { type: 'dashedCircle', color: 'subdued' },
+};
+
 /**
- * One badge for the three states, on the lists, the team page and the service flyout:
- * Confirmed (solid, check), Seen in data (primary), Suggested (hollow, dashed, with source logos).
+ * The state in a flyout header, as a small hollow badge: the state's icon and its word, how it got
+ * there on hover. Confirmed (solid tick), Known (outlined tick), Suggested (dashed circle).
  */
 export const OwnershipStateBadge = ({
   state,
   lastSet,
   seenAt,
   signals,
-  connectors,
   tooltip,
   now,
 }: {
@@ -53,82 +50,41 @@ export const OwnershipStateBadge = ({
   tooltip?: string;
   /** Who last set it, for the Confirmed tooltip. */
   lastSet?: LastSet;
-  /** When `service.name` was last seen, for the Seen in data tooltip. */
+  /** When `service.name` was last seen, for the Known tooltip. */
   seenAt?: string;
   /** Where it was seen: the tooltip names the signals and datasets with their times. */
   signals?: SeenSignal[];
-  /** Ids of the connected sources that suggested it, shown as logos on Suggested. */
-  connectors?: string[];
   now?: Date;
 }) => {
-  if (state === 'confirmed') {
-    const badge = (
-      <EuiBadge color="success" iconType="check" data-test-subj="nightshiftState-confirmed">
-        {STATE_LABELS.confirmed}
-      </EuiBadge>
-    );
-    return tooltip || lastSet?.by ? (
-      <EuiToolTip
-        content={
-          tooltip ??
-          i18n.translate('xpack.nightshift.ownershipPages.state.confirmedBy', {
-            defaultMessage: 'Confirmed by {by}',
-            values: { by: lastSet!.by },
-          })
-        }
-      >
-        {badge}
-      </EuiToolTip>
-    ) : (
-      badge
-    );
-  }
-  if (state === 'seen_in_data') {
-    const badge = (
-      <EuiBadge color="primary" data-test-subj="nightshiftState-seen_in_data">
-        {STATE_LABELS.seen_in_data}
-      </EuiBadge>
-    );
-    const hasSignals = signals !== undefined && signals.length > 0;
-    return seenAt || hasSignals ? (
-      <EuiToolTip
-        content={
-          hasSignals
-            ? seenInTooltip(signals, now)
-            : i18n.translate('xpack.nightshift.ownershipPages.state.seenIn', {
+  const hasSignals = signals !== undefined && signals.length > 0;
+  const hover =
+    state === 'confirmed'
+      ? (tooltip ??
+        (lastSet?.by
+          ? i18n.translate('xpack.nightshift.ownershipPages.state.confirmedBy', {
+              defaultMessage: 'Confirmed by {by}',
+              values: { by: lastSet.by },
+            })
+          : undefined))
+      : state === 'known'
+        ? hasSignals
+          ? seenInTooltip(signals, now)
+          : seenAt
+            ? i18n.translate('xpack.nightshift.ownershipPages.state.seenIn', {
                 defaultMessage: 'Seen in service.name {when}',
-                values: { when: ago(seenAt!, now) },
+                values: { when: ago(seenAt, now) },
               })
-        }
-      >
-        {badge}
-      </EuiToolTip>
-    ) : (
-      badge
-    );
-  }
-  const suggested = (
-    <EuiBadge
-      color="hollow"
-      css={css`
-        border-style: dashed;
-      `}
-      data-test-subj="nightshiftState-suggested"
-    >
-      {STATE_LABELS.suggested}
-    </EuiBadge>
-  );
+            : undefined
+        : tooltip;
+  const icon = STATE_ICON[state];
+  const iconNode = <EuiIcon type={icon.type} color={icon.color} size="s" aria-hidden />;
   return (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-      <EuiFlexItem grow={false}>
-        {tooltip ? <EuiToolTip content={tooltip}>{suggested}</EuiToolTip> : suggested}
-      </EuiFlexItem>
-      {connectors && connectors.length > 0 ? (
-        <EuiFlexItem grow={false}>
-          <SourceLogos sources={connectors} size="s" />
-        </EuiFlexItem>
-      ) : null}
-    </EuiFlexGroup>
+    <HeaderBadge
+      icon={iconNode}
+      label={STATE_LABELS[state]}
+      tooltip={hover}
+      testSubject={`nightshiftState-${state}`}
+    />
   );
 };
 
@@ -161,9 +117,9 @@ export const stateMarkLabel = ({
   if (state === 'dismissed') {
     return i18n.translate('xpack.nightshift.stateMark.dismissed', { defaultMessage: 'Dismissed' });
   }
-  if (state === 'seen_in_data') {
-    return i18n.translate('xpack.nightshift.stateMark.seenInData', {
-      defaultMessage: 'Suggested, seen in data and not confirmed yet',
+  if (state === 'known') {
+    return i18n.translate('xpack.nightshift.stateMark.known', {
+      defaultMessage: 'Known, seen in data and not confirmed yet',
     });
   }
   return sources && sources.length > 0
@@ -176,9 +132,9 @@ export const stateMarkLabel = ({
 
 /**
  * A team's or service's state as a small mark for rows, where a text pill on every row is heavy:
- * Confirmed is a solid green circle with a tick, Suggested an empty circle with a dashed outline,
- * Dismissed a muted cross. The word is in the tooltip and is the accessible name. Seen in data is
- * not a state of its own here: it reads as Suggested (where it was seen is the Seen in column).
+ * Confirmed is a solid green circle with a tick, Known an outlined circle with a tick, Suggested
+ * an empty circle with a dashed outline, Dismissed a muted cross. The word is in the tooltip and
+ * is the accessible name.
  */
 export const StateMark = ({
   state,
@@ -203,6 +159,10 @@ export const StateMark = ({
       <span {...common} css={{ display: 'inline-flex', lineHeight: 0 }}>
         <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden />
       </span>
+    ) : state === 'known' ? (
+      <span {...common} css={{ display: 'inline-flex', lineHeight: 0 }}>
+        <EuiIcon type="checkCircle" color="primary" size="m" aria-hidden />
+      </span>
     ) : state === 'dismissed' ? (
       <span {...common} css={{ display: 'inline-flex', lineHeight: 0 }}>
         <EuiIcon type="cross" color="subdued" size="s" aria-hidden />
@@ -219,58 +179,9 @@ export const StateMark = ({
   );
 };
 
-/**
- * The State column's header: the confirmed tick instead of the word, named "State" for assistive
- * tech. Not a StateMark itself, as the header is already a button and a mark is focusable.
- */
-export const StateColumnHeader = () => {
-  const name = i18n.translate('xpack.nightshift.stateMark.columnName', {
-    defaultMessage: 'State',
-  });
-  return (
-    <span
-      role="img"
-      aria-label={name}
-      data-test-subj="nightshiftStateColumnHeader"
-      css={{ display: 'inline-flex', lineHeight: 0, textDecoration: 'none' }}
-    >
-      <EuiIcon type="checkCircleFill" color="success" size="m" aria-hidden />
-      <EuiScreenReaderOnly>
-        <span>{name}</span>
-      </EuiScreenReaderOnly>
-    </span>
-  );
-};
-
-/** Below this toolbar width the legend is hidden so it never meets the Group by control. */
-export const STATE_LEGEND_MIN_WIDTH = 480;
-
-/** "Confirmed" and "Suggested" beside their marks: the key to the State column, from StateMark. */
-export const StateLegend = ({ testSubject }: { testSubject: string }) => (
-  <EuiFlexGroup
-    gutterSize="m"
-    alignItems="center"
-    responsive={false}
-    wrap={false}
-    data-test-subj={`${testSubject}StateLegend`}
-    css={{
-      whiteSpace: 'nowrap',
-      [`@container (max-width: ${STATE_LEGEND_MIN_WIDTH - 1}px)`]: { display: 'none' },
-    }}
-  >
-    {(['confirmed', 'suggested'] as const).map((state) => (
-      <EuiFlexItem grow={false} key={state}>
-        <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
-          <EuiFlexItem grow={false}>
-            <StateMark state={state} testSubject={`${testSubject}StateLegend-${state}`} />
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued">
-              {STATE_LABELS[state]}
-            </EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      </EuiFlexItem>
-    ))}
-  </EuiFlexGroup>
+/** The State column's header: the plain word, as the other columns have. */
+export const StateColumnHeader = () => (
+  <span data-test-subj="nightshiftStateColumnHeader">
+    {i18n.translate('xpack.nightshift.stateMark.columnName', { defaultMessage: 'State' })}
+  </span>
 );

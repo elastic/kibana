@@ -5,22 +5,13 @@
  * 2.0.
  */
 
-import {
-  EuiFilterButton,
-  EuiIcon,
-  EuiNotificationBadge,
-  EuiPopover,
-  EuiPopoverFooter,
-  EuiSelectable,
-  EuiSwitch,
-  EuiToolTip,
-  type EuiSelectableOption,
-} from '@elastic/eui';
+import { EuiIcon, EuiNotificationBadge, EuiToolTip } from '@elastic/eui';
 import { SEEN_IN_ELASTICSEARCH } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
+import React from 'react';
 import type { SeenInSource } from '@kbn/nightshift-investigations-plugin/common';
 import type { ResolvedSource } from '../knowledge/wiki/sources';
+import { FilterDropdown } from './filter_dropdown';
 import { shortAgo } from './seen_in_data';
 
 /** How many logos a row shows before "+N". */
@@ -32,30 +23,22 @@ export const orderSeenIn = (seenIn: readonly SeenInSource[]): SeenInSource[] => 
   ...seenIn.filter(({ source }) => source !== SEEN_IN_ELASTICSEARCH),
 ];
 
-const DATA_LABEL = i18n.translate('xpack.nightshift.seenInSources.data', {
-  defaultMessage: 'Data',
-});
-
-/** "Data: traces, logs, 2 hours ago": what the hover says about one source. */
+/** "Rootly: Payments, 2h": what the hover says about one source (its name, then any detail). */
 export const seenInDetail = (entry: SeenInSource, name: string): string =>
-  [entry.source === SEEN_IN_ELASTICSEARCH ? DATA_LABEL : name, entry.detail]
-    .filter(Boolean)
-    .join(': ') + (entry.last_seen ? `, ${shortAgo(entry.last_seen)}` : '');
+  [name, entry.detail].filter(Boolean).join(': ') +
+  (entry.last_seen ? `, ${shortAgo(entry.last_seen)}` : '');
 
 /**
  * The Seen in cell: one logo per source (Elasticsearch data first), up to four and then "+N", with
- * the detail of each on hover.
+ * each source named on hover. Telemetry (traces, logs, metrics) is the Telemetry column's.
  */
 export const SeenInLogos = ({
   seenIn,
   resolve,
-  dataLine,
   testSubject,
 }: {
   seenIn: readonly SeenInSource[];
   resolve: (id: string) => ResolvedSource;
-  /** What to say for the Elasticsearch data (its signals and datasets), instead of the default. */
-  dataLine?: string;
   testSubject: string;
 }) => {
   const ordered = orderSeenIn(seenIn);
@@ -64,11 +47,7 @@ export const SeenInLogos = ({
   }
   const shown = ordered.slice(0, SEEN_IN_MAX_LOGOS);
   const more = ordered.length - shown.length;
-  const detail = ordered.map((entry) =>
-    entry.source === SEEN_IN_ELASTICSEARCH && dataLine
-      ? dataLine
-      : seenInDetail(entry, resolve(entry.source).name)
-  );
+  const detail = ordered.map((entry) => seenInDetail(entry, resolve(entry.source).name));
   return (
     <EuiToolTip
       content={
@@ -83,7 +62,7 @@ export const SeenInLogos = ({
         tabIndex={0}
         role="img"
         aria-label={detail.join('; ')}
-        css={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        css={{ display: 'inline-flex', alignItems: 'center', gap: 6, verticalAlign: 'middle' }}
         data-test-subj={testSubject}
       >
         {shown.map((entry) => (
@@ -141,88 +120,37 @@ export const sourceOptionsFor = (
 };
 
 /**
- * Source as a multi-select: logos and counts, Elasticsearch data among them, and a switch to match
- * all the chosen sources instead of any of them.
+ * Source as a multi-select in the shared filter dropdown: logos and counts, Elasticsearch data
+ * first, matching any of the chosen sources, and a Clear link while something is chosen.
  */
 export const SourceMultiFilter = ({
   options,
   selected,
-  matchAll,
   onChange,
   testSubject,
+  bare = false,
 }: {
   options: SourceOptionCount[];
   selected: string[];
-  matchAll: boolean;
-  onChange: (changes: { source: string | undefined; match: string | undefined }) => void;
+  /** Inside a filter bar's one EuiFilterGroup: no group of its own. */
+  bare?: boolean;
+  onChange: (changes: { source: string | undefined }) => void;
   testSubject: string;
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const label = i18n.translate('xpack.nightshift.seenInSources.source', {
-    defaultMessage: 'Source',
-  });
-  const selectable: Array<EuiSelectableOption<{ value: string }>> = options.map((option) => ({
-    key: option.value,
-    value: option.value,
-    label: option.label,
-    checked: selected.includes(option.value) ? 'on' : undefined,
-    prepend: option.icon,
-    append: (
-      <EuiNotificationBadge color="subdued" size="s">
-        {option.count}
-      </EuiNotificationBadge>
-    ),
-    'data-test-subj': `${testSubject}Option-${option.value}`,
-  }));
-  const apply = (next: string[], all: boolean) =>
-    onChange({
-      source: next.length > 0 ? next.join(',') : undefined,
-      match: all && next.length > 1 ? 'all' : undefined,
-    });
+  const apply = (next: string[]) =>
+    onChange({ source: next.length > 0 ? next.join(',') : undefined });
   return (
-    <EuiPopover
-      aria-label={label}
-      isOpen={isOpen}
-      closePopover={() => setIsOpen(false)}
-      panelPaddingSize="none"
-      button={
-        <EuiFilterButton
-          iconType="chevronSingleDown"
-          isSelected={isOpen}
-          hasActiveFilters={selected.length > 0}
-          numActiveFilters={selected.length}
-          numFilters={options.length}
-          onClick={() => setIsOpen((open) => !open)}
-          data-test-subj={`${testSubject}Button`}
-        >
-          {label}
-        </EuiFilterButton>
-      }
-    >
-      <EuiSelectable<{ value: string }>
-        aria-label={label}
-        options={selectable}
-        onChange={(next) =>
-          apply(
-            next.filter(({ checked }) => checked === 'on').map(({ value }) => value as string),
-            matchAll
-          )
-        }
-        listProps={{ isVirtualized: false }}
-      >
-        {(list) => <div css={{ minInlineSize: 240 }}>{list}</div>}
-      </EuiSelectable>
-      <EuiPopoverFooter>
-        <EuiSwitch
-          compressed
-          label={i18n.translate('xpack.nightshift.seenInSources.matchAll', {
-            defaultMessage: 'Match all selected (off: match any)',
-          })}
-          checked={matchAll}
-          onChange={(event) => apply(selected, event.target.checked)}
-          data-test-subj={`${testSubject}MatchAll`}
-        />
-      </EuiPopoverFooter>
-    </EuiPopover>
+    <FilterDropdown
+      multiple
+      bare={bare}
+      label={i18n.translate('xpack.nightshift.seenInSources.source', {
+        defaultMessage: 'Source',
+      })}
+      options={options}
+      values={selected}
+      onChangeMany={apply}
+      onClear={() => apply([])}
+      testSubject={testSubject}
+    />
   );
 };

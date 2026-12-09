@@ -146,15 +146,21 @@ describe('KnowledgeSection', () => {
     expect(screen.getByTestId('nightshiftKnowledgeChip-all')).toHaveAccessibleName('All: 7');
   });
 
-  it('with nothing, it says so and offers to ask for a runbook', () => {
+  it('with nothing, it says so and offers Find knowledge, with no runbook action', () => {
     mockPages = [];
     renderSection('autoops');
     expect(screen.getByTestId('nightshiftKnowledgeEmpty')).toHaveTextContent(
       'Nothing in the wiki about autoops yet'
     );
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeAskRunbook'));
+    expect(screen.queryByTestId('nightshiftKnowledgeAskRunbook')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeFindKnowledge')).toHaveTextContent(
+      'Find knowledge'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeFindKnowledge'));
     expect(mockOpenChat).toHaveBeenCalledWith(
-      expect.objectContaining({ initialMessage: 'Write a runbook for autoops.' })
+      expect.objectContaining({
+        initialMessage: expect.stringContaining('find knowledge about the service autoops'),
+      })
     );
     expect(screen.getByTestId('nightshiftKnowledgeViewInWiki')).toBeInTheDocument();
   });

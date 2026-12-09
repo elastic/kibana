@@ -8,12 +8,15 @@
 import {
   EuiButton,
   EuiButtonEmpty,
-  EuiButtonGroup,
   EuiCallOut,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
+  EuiLink,
+  EuiNotificationBadge,
+  EuiTab,
+  EuiTabs,
   EuiText,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -22,7 +25,7 @@ import { useSourceResolver } from '../knowledge/wiki/sources';
 import { RowDecisions, oneLine } from './flyout_section';
 import type { ListView } from './ownership_model';
 
-/** The Known / Suggestions switch, the banner and the empty state the two lists share. */
+/** The Active / Suggestions switch (Active holds confirmed and known rows), the banner and the empty state the two lists share. */
 
 export const ViewSwitch = ({
   view,
@@ -37,33 +40,34 @@ export const ViewSwitch = ({
   onChange: (view: ListView) => void;
   testSubject: string;
 }) => (
-  <EuiButtonGroup
-    legend={i18n.translate('xpack.nightshift.ownershipPages.viewLegend', {
-      defaultMessage: 'Known or suggested',
+  <EuiTabs
+    size="m"
+    aria-label={i18n.translate('xpack.nightshift.ownershipPages.viewLegend', {
+      defaultMessage: 'Active or suggested',
     })}
-    buttonSize="compressed"
-    idSelected={view}
-    onChange={(id) => onChange(id as ListView)}
-    options={[
-      {
-        id: 'known',
-        label: i18n.translate('xpack.nightshift.ownershipPages.known', {
-          defaultMessage: 'Known ({count})',
-          values: { count: knownCount },
-        }),
-        'data-test-subj': `${testSubject}View-known`,
-      },
-      {
-        id: 'suggestions',
-        label: i18n.translate('xpack.nightshift.ownershipPages.suggestions', {
-          defaultMessage: 'Suggestions ({count})',
-          values: { count: suggestionsCount },
-        }),
-        'data-test-subj': `${testSubject}View-suggestions`,
-      },
-    ]}
     data-test-subj={`${testSubject}ViewSwitch`}
-  />
+  >
+    <EuiTab
+      isSelected={view === 'known'}
+      onClick={() => onChange('known')}
+      append={<EuiNotificationBadge color="subdued">{knownCount}</EuiNotificationBadge>}
+      data-test-subj={`${testSubject}View-known`}
+    >
+      {i18n.translate('xpack.nightshift.ownershipPages.active', {
+        defaultMessage: 'Active',
+      })}
+    </EuiTab>
+    <EuiTab
+      isSelected={view === 'suggestions'}
+      onClick={() => onChange('suggestions')}
+      append={<EuiNotificationBadge color="subdued">{suggestionsCount}</EuiNotificationBadge>}
+      data-test-subj={`${testSubject}View-suggestions`}
+    >
+      {i18n.translate('xpack.nightshift.ownershipPages.suggestions', {
+        defaultMessage: 'Suggestions',
+      })}
+    </EuiTab>
+  </EuiTabs>
 );
 
 export interface SourceCount {
@@ -209,53 +213,78 @@ export const EmptyKnown = ({
   />
 );
 
-/** Add, Dismiss, and Add selected for a Suggestions table. */
+/** Add and Dismiss on a Suggestions row: two small icon buttons with tooltips, one compact line. */
 export const SuggestionRowActions = ({
   name,
   onAdd,
   onDismiss,
-  compact = false,
 }: {
   name: string;
   onAdd: () => void;
   onDismiss: () => void;
-  /** Two small icon buttons, for a narrow list. */
+  /** Kept for callers; the actions are always compact now. */
   compact?: boolean;
+}) => <RowDecisions name={name} onAdd={onAdd} onDismiss={onDismiss} />;
+
+/**
+ * The bulk bar of a Suggestions table, inline on the "Showing N" row (like the Investigations
+ * page's): "N selected", Add selected, Dismiss selected and Clear selection. Hidden with none.
+ */
+export const SelectionBar = ({
+  count,
+  onAdd,
+  onDismiss,
+  onClear,
+}: {
+  count: number;
+  onAdd: () => void;
+  onDismiss: () => void;
+  onClear: () => void;
 }) =>
-  compact ? (
-    <RowDecisions name={name} onAdd={onAdd} onDismiss={onDismiss} />
-  ) : (
-    <EuiFlexGroup gutterSize="xs" responsive={false} justifyContent="flexEnd">
+  count === 0 ? null : (
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      responsive={false}
+      wrap={false}
+      data-test-subj="nightshiftSelectionBar"
+    >
       <EuiFlexItem grow={false}>
-        <EuiButton size="s" onClick={onAdd} data-test-subj={`nightshiftSuggestionAdd-${name}`}>
-          {i18n.translate('xpack.nightshift.ownershipPages.add', { defaultMessage: 'Add' })}
+        <EuiText size="xs" data-test-subj="nightshiftSelectedCount">
+          {i18n.translate('xpack.nightshift.ownershipPages.selectedCount', {
+            defaultMessage: '{count} selected',
+            values: { count },
+          })}
+        </EuiText>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButton size="s" iconType="check" onClick={onAdd} data-test-subj="nightshiftAddSelected">
+          {i18n.translate('xpack.nightshift.ownershipPages.addSelected', {
+            defaultMessage: 'Add selected',
+          })}
         </EuiButton>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiButtonEmpty
+        <EuiButton
           size="s"
           color="text"
+          iconType="cross"
           onClick={onDismiss}
-          data-test-subj={`nightshiftSuggestionDismiss-${name}`}
+          data-test-subj="nightshiftDismissSelected"
         >
-          {i18n.translate('xpack.nightshift.ownershipPages.dismiss', { defaultMessage: 'Dismiss' })}
-        </EuiButtonEmpty>
+          {i18n.translate('xpack.nightshift.ownershipPages.dismissSelected', {
+            defaultMessage: 'Dismiss selected',
+          })}
+        </EuiButton>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs">
+          <EuiLink onClick={onClear} data-test-subj="nightshiftClearSelection">
+            {i18n.translate('xpack.nightshift.ownershipPages.clearSelection', {
+              defaultMessage: 'Clear selection',
+            })}
+          </EuiLink>
+        </EuiText>
       </EuiFlexItem>
     </EuiFlexGroup>
   );
-
-export const AddSelectedButton = ({ count, onClick }: { count: number; onClick: () => void }) => (
-  <EuiButton
-    size="s"
-    fill
-    iconType="plus"
-    isDisabled={count === 0}
-    onClick={onClick}
-    data-test-subj="nightshiftAddSelected"
-  >
-    {i18n.translate('xpack.nightshift.ownershipPages.addSelected', {
-      defaultMessage: 'Add selected ({count})',
-      values: { count },
-    })}
-  </EuiButton>
-);

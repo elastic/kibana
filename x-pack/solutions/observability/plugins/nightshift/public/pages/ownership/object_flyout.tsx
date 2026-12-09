@@ -1,171 +1,82 @@
-/*
- * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
- * or more contributor license agreements. Licensed under the Elastic License
- * 2.0; you may not use this file except in compliance with the Elastic License
- * 2.0.
- */
-
 import {
-  EuiButtonEmpty,
   EuiButtonIcon,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
+  EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiFlyout,
-  EuiFlyoutBody,
-  EuiFlyoutHeader,
-  EuiLink,
-  EuiPopover,
+  EuiIcon,
+  EuiNotificationBadge,
   EuiSpacer,
-  EuiTab,
-  EuiTabs,
   EuiText,
-  EuiTitle,
   EuiToolTip,
   useEuiTheme,
-  useGeneratedHtmlId,
+  type EuiFlyoutMenuAction,
 } from '@elastic/eui';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { FlyoutTemplate, type FlyoutFooterMenuPanel } from '@kbn/flyout-template';
 import { i18n } from '@kbn/i18n';
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useHistory } from 'react-router-dom';
-import { servicePath, teamPath } from '../../common/ownership_urls';
-import { useKibana } from '../../hooks/use_kibana';
-import { ApiFlyout, type ApiTarget } from './api_flyout';
+import type { ApiTarget } from './api_flyout';
 import { EvidenceTab, type EvidenceItem } from '../../components/ui/evidence_tab';
-import { useWindowWidth } from '../knowledge/wiki/use_element_width';
-import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
-import { missingLine } from './ask_missing';
 import { FlyoutSection, oneLine, shrinkable } from './flyout_section';
+import { FlyoutMenuActionsContext } from './flyout_stack';
+import { KIND_ICONS, useKindColors } from '../knowledge/wiki/kind_style';
+import { HeaderSources, HeaderUpdated } from './header_badges';
+import { ObjectFlyoutContext, type ObjectRef } from './object_navigation';
+import type { EditTab } from './record_edit_tabs';
+
+export { HeaderBadge, HeaderSources, HeaderUpdated } from './header_badges';
+export {
+  ObjectFlyoutContext,
+  RelatedLink,
+  formatRef,
+  objectPath,
+  parseRef,
+  useOpenObject,
+  type ObjectKind,
+  type ObjectRef,
+} from './object_navigation';
 
 /**
  * The one layout every object opens in (a team, a service, and team and service entries in the
- * wiki): a header, key facts, To confirm, Related, Knowledge and Evidence, in that order. Opening a
- * related object from inside opens it beside, as a child flyout, through EUI's flyout sessions.
+ * wiki), on the shared flyout template: a header (the name, its type, the state and confidence,
+ * and the decision on it), tabs (Overview, Services, Evidence, Suggestions), and a footer with
+ * "Help me update" and an Actions menu. Opening another object from inside opens it as a child
+ * flyout (see flyout_stack.tsx), so EUI's own Back returns to this one.
  */
-
-export type ObjectKind = 'team' | 'service' | 'entry';
-export interface ObjectRef {
-  kind: ObjectKind;
-  id: string;
-}
-
-const KINDS: readonly ObjectKind[] = ['team', 'service', 'entry'];
-
-/** `service:aws-infra` → { kind: 'service', id: 'aws-infra' }. Entry ids keep their own colons. */
-export const parseRef = (value: string | null | undefined): ObjectRef | undefined => {
-  const at = value?.indexOf(':') ?? -1;
-  if (!value || at <= 0) {
-    return undefined;
-  }
-  const kind = value.slice(0, at) as ObjectKind;
-  const id = value.slice(at + 1);
-  return KINDS.includes(kind) && id ? { kind, id } : undefined;
-};
-
-export const formatRef = ({ kind, id }: ObjectRef): string => `${kind}:${id}`;
-
-/** Where an object lives on its own, for links from outside any flyout. */
-export const objectPath = ({ kind, id }: ObjectRef): string => {
-  if (kind === 'team') {
-    return teamPath(id);
-  }
-  if (kind === 'service') {
-    return servicePath(id);
-  }
-  const at = id.indexOf(':');
-  const store = id.slice(0, at);
-  const key = id.slice(at + 1);
-  const param = store === 'memory' ? 'memory' : store === 'tree' ? 'tree' : 'page';
-  return `/knowledge/wiki?${param}=${encodeURIComponent(key)}`;
-};
-
-interface ObjectNavigation {
-  /** Opens a related object beside the current one (a child; it replaces any child). */
-  open: (ref: ObjectRef) => void;
-  /** Makes an object the main flyout, on its Evidence tab when asked. */
-  openAsMain?: (ref: ObjectRef, options?: { evidence?: boolean }) => void;
-  /** One EUI history group for the main and its child. */
-  historyKey?: symbol;
-}
-
-/** Set by whatever hosts the flyouts; without it a related object opens on its own page. */
-export const ObjectFlyoutContext = createContext<ObjectNavigation | undefined>(undefined);
-
-export const useOpenObject = (): ((ref: ObjectRef) => void) => {
-  const navigation = useContext(ObjectFlyoutContext);
-  const { application } = useKibana().services;
-  return useCallback(
-    (ref: ObjectRef) =>
-      navigation
-        ? navigation.open(ref)
-        : application.navigateToUrl(
-            application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: objectPath(ref) })
-          ),
-    [navigation, application]
-  );
-};
-
-/** A related object's name: it opens beside the flyout it is in. */
-export const RelatedLink = ({
-  to,
-  children,
-  truncate = false,
-}: {
-  to: ObjectRef;
-  children?: React.ReactNode;
-  /** One line with an ellipsis, the full name on hover. */
-  truncate?: boolean;
-}) => {
-  const open = useOpenObject();
-  return (
-    <EuiLink
-      onClick={() => open(to)}
-      title={
-        truncate && typeof (children ?? to.id) === 'string' ? String(children ?? to.id) : undefined
-      }
-      css={truncate ? oneLine : undefined}
-      data-test-subj={`nightshiftRelated-${formatRef(to)}`}
-    >
-      {children ?? to.id}
-    </EuiLink>
-  );
-};
-
-export type FlyoutLevel = 'main' | 'child';
-
-/**
- * The main flyout pushes the page aside only on a window this wide, so the list beside it keeps
- * about 480px (a medium flyout is half the window, plus the side navigation); narrower, it
- * overlays. A child always overlays, beside its parent.
- */
-export const FLYOUT_PUSH_MIN_WIDTH = 1600;
-
-export const flyoutType = (level: FlyoutLevel, windowWidth: number): 'push' | 'overlay' =>
-  level === 'main' && windowWidth >= FLYOUT_PUSH_MIN_WIDTH ? 'push' : 'overlay';
 
 export const EVIDENCE_HASH = '#evidence';
+export const SERVICES_HASH = '#services';
+export const SUGGESTIONS_HASH = '#suggestions';
 
-const MORE = i18n.translate('xpack.nightshift.objectFlyout.more', { defaultMessage: 'More' });
+export type ObjectTab = 'overview' | 'services' | 'suggestions' | 'evidence';
 
-export type ObjectTab = 'overview' | 'evidence';
+const TAB_HASH: Record<ObjectTab, string> = {
+  overview: '',
+  services: SERVICES_HASH,
+  suggestions: SUGGESTIONS_HASH,
+  evidence: EVIDENCE_HASH,
+};
 
 /**
- * Which tab a main flyout shows. The Evidence tab sets #evidence in the URL, and a page opened
- * with it starts there. Another object mounts its own flyout, so it starts on Overview.
+ * Which tab the flyout shows. The tab is in the URL's hash (#services, #evidence), and a page
+ * opened with it starts there; `startOn` picks one when the hash names none (a Review link).
+ * Another object mounts its own flyout, so it starts on Overview.
  */
-export const useObjectTabs = (level: FlyoutLevel) => {
+export const useObjectTabs = (startOn?: ObjectTab) => {
   const { hash } = useLocation();
   const history = useHistory();
   const [tab, setTabState] = useState<ObjectTab>(
-    level === 'main' && hash === EVIDENCE_HASH ? 'evidence' : 'overview'
+    hash === EVIDENCE_HASH
+      ? 'evidence'
+      : hash === SERVICES_HASH
+        ? 'services'
+        : hash === SUGGESTIONS_HASH
+          ? 'suggestions'
+          : (startOn ?? 'overview')
   );
   const setTab = (next: ObjectTab) => {
     setTabState(next);
-    if (level === 'main') {
-      history.replace({ ...history.location, hash: next === 'evidence' ? EVIDENCE_HASH : '' });
-    }
+    history.replace({ ...history.location, hash: TAB_HASH[next] });
   };
   return { tab, setTab };
 };
@@ -173,241 +84,552 @@ export const useObjectTabs = (level: FlyoutLevel) => {
 export interface ObjectHeaderProps {
   /** "Team", "Service". */
   typeLabel: string;
+  /** Which kind it is, for the icon (and its colour) beside the type label. */
+  typeKind?: 'team' | 'service';
   name: string;
+  /** The record's state. */
   badge?: React.ReactNode;
-  /** Confirm for a suggested record: the one decision, first. */
+  /** How far to trust the record (teams and services). */
+  confidence?: React.ReactNode;
+  /** The decision on a suggested or known record: a tick, and a cross, beside the state. */
   confirm?: React.ReactNode;
-  onEdit?: () => void;
+  /** When the record last changed (ISO), for "Updated". */
+  updatedAt?: string;
+  /** Ids of the sources that reported it, shown as logos. */
+  sources?: string[];
+  /** Opens the record's API or its YAML ("Manage with the API", "View as code"). */
+  onEdit?: (tab: Exclude<EditTab, 'form'>) => void;
+  /** Renames the record: a pencil beside the name edits it in place. */
+  onRename?: (name: string) => Promise<unknown>;
   onDismiss?: () => void;
-  api: ApiTarget;
-  level: FlyoutLevel;
-  onOpenAsMain?: () => void;
-  testSubject: string;
+  /** Which record this is: with it the Actions menu offers its API and its YAML. */
+  api?: ApiTarget;
+}
+
+/** One item of a flyout's Actions menu. */
+export interface ObjectAction {
+  key: string;
+  name: string;
+  icon: string;
+  onClick: () => void;
+  isDisabled?: boolean;
+}
+
+/** A piece of the header under the name: a title and what it is about the object. */
+export interface ObjectMeta {
+  key: string;
+  /** A {@link HeaderBadge}, {@link HeaderSources}, {@link HeaderUpdated}, or a decision. */
+  content: React.ReactNode;
+  testSubject?: string;
+}
+
+export interface ObjectTabSpec {
+  id: string;
+  label: string;
+  /** A count in a badge after the label. */
+  count?: number;
 }
 
 /**
- * The name, then one row: the state badge, and Confirm, Edit and More. Evidence is a tab with its
- * own count, so the header has no link to it. A child (a quick look, no tabs) has a plain
- * "Evidence" link instead, which opens it as the main flyout on that tab.
+ * An icon button in EUI's flyout menu bar, beside the close button ("Show relationships", Edit),
+ * with its label as the tooltip and the accessible name.
  */
-export const ObjectHeader = ({
-  typeLabel,
+export interface ObjectHeaderAction {
+  key: string;
+  label: string;
+  iconType: string;
+  onClick: () => void;
+  isDisabled?: boolean;
+  testSubject: string;
+}
+
+/** A footer button other than the Actions menu. */
+export interface ObjectFooterAction {
+  label: string;
+  onClick: () => void;
+  iconType?: 'sparkles';
+  isDisabled?: boolean;
+  isLoading?: boolean;
+  testSubject: string;
+}
+
+export interface ObjectFlyoutLayoutProps {
+  onClose: () => void;
+  /** The flyout's own test subject; the header, tabs, body and footer are named after it. */
+  testSubject: string;
+  /** "Team", "Service", a wiki entry's kind. */
+  typeLabel: string;
+  /** A small icon before the type label (the wiki entry's kind). */
+  typeIcon?: React.ReactNode;
+  name: string;
+  /** State, confidence, who confirmed it: after the type, in the header. */
+  meta?: ObjectMeta[];
+  /** Tabs in the header; leave out for a body with none (loading, an edit form). */
+  tabs?: ObjectTabSpec[];
+  selectedTab?: string;
+  onTabChange?: (id: string) => void;
+  /** The body, or the selected tab's content. */
+  children?: React.ReactNode;
+  /** The footer's secondary button: "Help me update", or Cancel while writing a report. */
+  secondaryAction?: ObjectFooterAction;
+  /** The footer's primary button, when the Actions menu is not what the footer offers. */
+  primaryAction?: ObjectFooterAction;
+  /** Icon buttons in the menu bar, before "Copy link" and the close button. */
+  menuActions?: ObjectHeaderAction[];
+  /** Renames the object in place, from a pencil beside its name. */
+  onRename?: (name: string) => Promise<unknown>;
+  /** The Actions menu: Edit, Manage with the API, Dismiss and so on. */
+  actions?: ObjectAction[];
+}
+
+const ACTIONS_LABEL = i18n.translate('xpack.nightshift.objectFlyout.actions', {
+  defaultMessage: 'Actions',
+});
+
+/**
+ * The header's type line ("Team", with its icon) sits inside the title slot, the only place above
+ * the name the template offers. It is hidden from assistive tech, so the flyout's name is the
+ * object's name alone, and hidden in the compact header (the region after the title is
+ * aria-hidden then), so the one-line title is the name alone.
+ */
+const typeLineCss = {
+  display: 'block',
+  fontWeight: 'normal',
+  'div:has(+ [data-test-subj="flyoutHeaderCollapsibleRegion"][aria-hidden="true"]) &': {
+    display: 'none',
+  },
+} as const;
+
+/** The items every object shares after its state and confidence: its sources, then Updated. */
+export const recencyMeta = ({
+  updatedAt,
+  sources,
+}: {
+  updatedAt?: string;
+  sources?: string[];
+}): ObjectMeta[] => [
+  ...(sources && sources.length > 0
+    ? [{ key: 'sources', content: <HeaderSources sources={sources} /> }]
+    : []),
+  ...(updatedAt ? [{ key: 'updated', content: <HeaderUpdated value={updatedAt} /> }] : []),
+];
+
+const RENAME_SAVE = i18n.translate('xpack.nightshift.objectFlyout.renameSave', {
+  defaultMessage: 'Save',
+});
+const RENAME_CANCEL = i18n.translate('xpack.nightshift.objectFlyout.renameCancel', {
+  defaultMessage: 'Cancel',
+});
+
+/**
+ * The name in the header, and, when it can be renamed, a pencil after it that turns it into an
+ * input in place: Enter or the tick saves, Escape or the cross cancels.
+ */
+const NameEdit = ({
   name,
-  badge,
-  onEvidence,
-  confirm,
-  onEdit,
-  onDismiss,
-  api,
-  level,
-  onOpenAsMain,
+  onRename,
   testSubject,
-  titleId,
-  flyoutType: shownAs,
-  quickLook = false,
-}: ObjectHeaderProps & {
-  titleId: string;
-  flyoutType?: 'push' | 'overlay';
-  /** A child's header: the name, the badge, "Evidence" and "Open as main"; no actions. */
-  quickLook?: boolean;
-  /** A child's "Evidence": opens it as the main flyout on its Evidence tab. */
-  onEvidence?: () => void;
+}: {
+  name: string;
+  onRename?: (name: string) => Promise<unknown>;
+  testSubject: string;
 }) => {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isApiOpen, setIsApiOpen] = useState(false);
-  const evidenceLink =
-    quickLook && onEvidence ? (
-      <EuiText size="xs">
-        <EuiLink onClick={onEvidence} data-test-subj={`${testSubject}EvidenceLink`}>
-          {i18n.translate('xpack.nightshift.objectFlyout.childEvidence', {
-            defaultMessage: 'Evidence',
-          })}
-        </EuiLink>
-      </EuiText>
-    ) : null;
-  const menuItems = [
-    <EuiContextMenuItem
-      key="api"
-      icon="code"
-      onClick={() => {
-        setIsMenuOpen(false);
-        setIsApiOpen(true);
-      }}
-      data-test-subj={`${testSubject}ManageWithApi`}
-    >
-      {i18n.translate('xpack.nightshift.objectFlyout.manageWithApi', {
-        defaultMessage: 'Manage with the API',
-      })}
-    </EuiContextMenuItem>,
-    ...(onDismiss
-      ? [
-          <EuiContextMenuItem
-            key="dismiss"
-            icon="cross"
-            onClick={() => {
-              setIsMenuOpen(false);
-              onDismiss();
-            }}
-            data-test-subj={`${testSubject}Dismiss`}
-          >
-            {i18n.translate('xpack.nightshift.objectFlyout.dismiss', {
-              defaultMessage: 'Dismiss',
-            })}
-          </EuiContextMenuItem>,
-        ]
-      : []),
-  ];
-  return (
-    <div
-      data-test-subj={`${testSubject}Header`}
-      data-flyout-level={level}
-      data-flyout-type={shownAs}
-    >
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}TypeLabel`}>
-            {typeLabel}
-          </EuiText>
-        </EuiFlexItem>
-        {level === 'child' && onOpenAsMain ? (
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              size="xs"
-              iconType="maximize"
-              onClick={onOpenAsMain}
-              data-test-subj={`${testSubject}OpenAsMain`}
-            >
-              {i18n.translate('xpack.nightshift.objectFlyout.openAsMain', {
-                defaultMessage: 'Open as main',
-              })}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-        ) : null}
-      </EuiFlexGroup>
-      <EuiTitle size="s">
-        <h2 id={titleId} title={name} css={oneLine} data-test-subj={`${testSubject}Name`}>
-          {name}
-        </h2>
-      </EuiTitle>
-      <EuiSpacer size="xs" />
-      {/* The badge, the evidence link and the actions share one row; they wrap when narrow. */}
+  const [draft, setDraft] = useState<string>();
+  const [isSaving, setIsSaving] = useState(false);
+  const renameLabel = i18n.translate('xpack.nightshift.objectFlyout.rename', {
+    defaultMessage: 'Edit name',
+  });
+  const save = async () => {
+    const next = draft?.trim();
+    if (!onRename || !next || isSaving) {
+      return;
+    }
+    if (next === name) {
+      setDraft(undefined);
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await onRename(next);
+      setDraft(undefined);
+    } catch {
+      // The write's toast says what failed; the input stays to try again.
+    } finally {
+      setIsSaving(false);
+    }
+  };
+  if (onRename && draft !== undefined) {
+    return (
       <EuiFlexGroup
-        gutterSize="s"
+        gutterSize="xs"
         alignItems="center"
         responsive={false}
-        wrap
-        data-test-subj={`${testSubject}BadgeRow`}
+        wrap={false}
+        data-test-subj={`${testSubject}NameEditor`}
       >
-        {badge ? <EuiFlexItem grow={false}>{badge}</EuiFlexItem> : null}
-        {evidenceLink ? <EuiFlexItem grow={false}>{evidenceLink}</EuiFlexItem> : null}
-        {quickLook ? null : (
-          <EuiFlexItem grow={false} css={{ marginInlineStart: 'auto' }}>
-            <EuiFlexGroup
-              gutterSize="xs"
-              alignItems="center"
-              responsive={false}
-              wrap={false}
-              data-test-subj={`${testSubject}Actions`}
-            >
-              {confirm ? <EuiFlexItem grow={false}>{confirm}</EuiFlexItem> : null}
-              {onEdit ? (
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    size="s"
-                    iconType="pencil"
-                    onClick={onEdit}
-                    data-test-subj={`${testSubject}Edit`}
-                  >
-                    {i18n.translate('xpack.nightshift.objectFlyout.edit', {
-                      defaultMessage: 'Edit',
-                    })}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
-              ) : null}
-              <EuiFlexItem grow={false}>
-                <EuiPopover
-                  isOpen={isMenuOpen}
-                  closePopover={() => setIsMenuOpen(false)}
-                  panelPaddingSize="none"
-                  anchorPosition="downRight"
-                  aria-label={MORE}
-                  button={
-                    <EuiToolTip content={MORE} disableScreenReaderOutput>
-                      <EuiButtonIcon
-                        size="s"
-                        iconType="boxesVertical"
-                        aria-label={MORE}
-                        onClick={() => setIsMenuOpen((open) => !open)}
-                        data-test-subj={`${testSubject}More`}
-                      />
-                    </EuiToolTip>
-                  }
-                >
-                  <EuiContextMenuPanel items={menuItems} />
-                </EuiPopover>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlexItem>
-        )}
+        <EuiFlexItem css={shrinkable}>
+          <EuiFieldText
+            compressed
+            fullWidth
+            autoFocus
+            value={draft}
+            isInvalid={draft.trim().length === 0}
+            aria-label={renameLabel}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void save();
+              } else if (event.key === 'Escape') {
+                event.stopPropagation();
+                setDraft(undefined);
+              }
+            }}
+            data-test-subj={`${testSubject}NameInput`}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonIcon
+            iconType="check"
+            color="success"
+            display="base"
+            size="s"
+            isLoading={isSaving}
+            aria-label={RENAME_SAVE}
+            onClick={() => void save()}
+            data-test-subj={`${testSubject}NameSave`}
+          />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiButtonIcon
+            iconType="cross"
+            color="text"
+            display="base"
+            size="s"
+            aria-label={RENAME_CANCEL}
+            onClick={() => setDraft(undefined)}
+            data-test-subj={`${testSubject}NameCancel`}
+          />
+        </EuiFlexItem>
       </EuiFlexGroup>
-      {isApiOpen ? <ApiFlyout target={api} onClose={() => setIsApiOpen(false)} /> : null}
-    </div>
+    );
+  }
+  return (
+    <span css={{ overflowWrap: 'anywhere', display: 'block' }}>
+      <span data-test-subj={`${testSubject}Name`}>{name}</span>
+      {onRename ? (
+        <EuiToolTip content={renameLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            iconType="pencil"
+            size="xs"
+            display="empty"
+            color="text"
+            aria-label={renameLabel}
+            onClick={() => setDraft(name)}
+            css={{ marginInlineStart: 4, verticalAlign: 'middle' }}
+            data-test-subj={`${testSubject}Rename`}
+          />
+        </EuiToolTip>
+      ) : null}
+    </span>
   );
 };
 
-/** One labelled row of key facts. */
-export interface KeyFact {
-  key: string;
-  label: string;
-  value: React.ReactNode;
-}
+/**
+ * Hands the layout's menu actions to the frame's menu bar, or, for a flyout outside a stack,
+ * returns them for its own menu. What a button does is read when it is clicked, so new closures
+ * on every render do not re-render the menu.
+ */
+const useMenuActions = (actions: ObjectHeaderAction[]): EuiFlyoutMenuAction[] => {
+  const setMenuActions = useContext(FlyoutMenuActionsContext);
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const signature = actions
+    .map(({ key, label, iconType, isDisabled }) => `${key}:${label}:${iconType}:${isDisabled}`)
+    .join('|');
+  const menuActions = useMemo<EuiFlyoutMenuAction[]>(
+    () =>
+      actionsRef.current.map(({ key, label, iconType, isDisabled, testSubject }) => ({
+        iconType,
+        'aria-label': label,
+        toolTipContent: label,
+        isDisabled,
+        'data-test-subj': testSubject,
+        onClick: () => actionsRef.current.find((action) => action.key === key)?.onClick(),
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [signature]
+  );
+  useEffect(() => {
+    setMenuActions?.(menuActions);
+  }, [setMenuActions, menuActions]);
+  useEffect(() => () => setMenuActions?.([]), [setMenuActions]);
+  return setMenuActions ? [] : menuActions;
+};
 
-export const KeyFacts = ({ facts }: { facts: KeyFact[] }) => (
-  <div>
-    {facts.map(({ key, label, value }) => (
-      <EuiFlexGroup
-        key={key}
-        gutterSize="s"
-        alignItems="baseline"
-        responsive={false}
-        wrap={false}
-        css={{ minBlockSize: 24 }}
-        data-test-subj={`nightshiftKeyFact-${key}`}
-      >
-        <EuiFlexItem grow={false} css={{ inlineSize: 96, flexShrink: 0 }}>
-          <EuiText size="s" color="subdued">
-            {label}
-          </EuiText>
-        </EuiFlexItem>
-        <EuiFlexItem css={shrinkable}>{value}</EuiFlexItem>
-      </EuiFlexGroup>
-    ))}
-  </div>
-);
+/**
+ * The shared flyout template, filled in for an object. Template parts have to be direct children
+ * of the template, so this is the one place that writes them, for teams, services and wiki
+ * entries alike. The flyout around it comes from the stack (a frame), which keeps its title and
+ * size fixed while this loads and changes.
+ *
+ * The header: the type (icon and label, small and muted), the name (wrapping, never cut), and one
+ * row of meta items (State, Confidence, Updated, Sources). Its actions are icon buttons in EUI's
+ * menu bar beside the close button, never in the header body.
+ */
+export const ObjectFlyoutLayout = ({
+  onClose,
+  testSubject,
+  typeLabel,
+  typeIcon,
+  name,
+  meta = [],
+  tabs,
+  selectedTab,
+  onTabChange,
+  children,
+  secondaryAction,
+  primaryAction,
+  actions = [],
+  menuActions = [],
+  onRename,
+}: ObjectFlyoutLayoutProps) => {
+  const { euiTheme } = useEuiTheme();
+  const ownMenuActions = useMenuActions(menuActions);
+  // Fixed at mount: EUI re-registers a flyout whose menu title changes.
+  const [standaloneTitle] = useState(name);
+  const tabList = useMemo(
+    () =>
+      tabs?.map(({ id, label, count }) => ({
+        id,
+        label,
+        'data-test-subj': `${testSubject}Tab-${id}`,
+        append:
+          count !== undefined ? (
+            <EuiNotificationBadge
+              size="s"
+              color="subdued"
+              data-test-subj={`${testSubject}TabCount-${id}`}
+            >
+              {count}
+            </EuiNotificationBadge>
+          ) : undefined,
+      })),
+    [tabs, testSubject]
+  );
+  // The menu keeps its panels (and the focus in them) while the flyout re-renders: what the items
+  // do is read when one is picked.
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const signature = actions
+    .map(({ key, name: label, icon, isDisabled }) => `${key}:${label}:${icon}:${isDisabled}`)
+    .join('|');
+  const panels = useMemo<FlyoutFooterMenuPanel[]>(
+    () =>
+      actionsRef.current.length === 0
+        ? []
+        : [
+            {
+              id: 0,
+              items: actionsRef.current.map(({ key, name: label, icon, isDisabled }) => ({
+                name: label,
+                icon,
+                disabled: isDisabled,
+                'data-test-subj': `${testSubject}Action-${key}`,
+                onClick: () => actionsRef.current.find((action) => action.key === key)?.onClick(),
+              })),
+            },
+          ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [signature, testSubject]
+  );
+  const content = tabList && selectedTab ? selectedTab : undefined;
 
-/** "Missing: owner, kind · Ask Nightshift to suggest", which opens the agent with an editable draft. */
-const MissingLine = ({ missing, message }: { missing: string[]; message?: string }) => {
-  const ask = useAskNightshiftMessage();
-  if (missing.length === 0) {
-    return null;
-  }
   return (
-    <>
-      <EuiText size="xs" color="subdued" data-test-subj="nightshiftObjectMissing">
-        {missingLine(missing)}
-        {ask && message ? (
+    <FlyoutTemplate
+      onClose={onClose}
+      data-test-subj={testSubject}
+      tabs={tabList}
+      tabBarProps={{ 'data-test-subj': `${testSubject}Tabs` }}
+      selectedTabId={selectedTab}
+      onTabChange={onTabChange}
+      {...(ownMenuActions.length > 0
+        ? { flyoutMenuProps: { title: standaloneTitle, trailingActions: ownMenuActions } }
+        : {})}
+    >
+      <FlyoutTemplate.Header
+        data-test-subj={`${testSubject}Header`}
+        title={
           <>
-            {' · '}
-            <EuiLink onClick={() => ask(message)} data-test-subj="nightshiftObjectAskMissing">
-              {i18n.translate('xpack.nightshift.objectFlyout.askMissing', {
-                defaultMessage: 'Ask Nightshift to suggest',
-              })}
-            </EuiLink>
+            <EuiText
+              size="xs"
+              color="subdued"
+              component="span"
+              aria-hidden
+              css={[typeLineCss, { marginBlockEnd: euiTheme.size.s }]}
+              data-test-subj={`${testSubject}TypeLine`}
+            >
+              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+                {typeIcon ? (
+                  <EuiFlexItem grow={false} css={{ lineHeight: 0 }}>
+                    {typeIcon}
+                  </EuiFlexItem>
+                ) : null}
+                <EuiFlexItem data-test-subj={`${testSubject}TypeLabel`} css={oneLine}>
+                  {typeLabel}
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiText>
+            {/* The whole name, wrapping onto more lines rather than cut short. */}
+            <NameEdit name={name} onRename={onRename} testSubject={testSubject} />
           </>
+        }
+        titleText={name}
+        description={
+          meta.length > 0 ? (
+            <EuiFlexGroup
+              gutterSize="s"
+              alignItems="center"
+              responsive={false}
+              wrap
+              // Room below the name and above the tabs; rows close together when it wraps.
+              css={{
+                rowGap: euiTheme.size.xs,
+                paddingBlockStart: euiTheme.size.s,
+                paddingBlockEnd: euiTheme.size.xs,
+              }}
+              data-test-subj={`${testSubject}MetaRow`}
+            >
+              {meta.map(({ key, content: value, testSubject: metaTestSubject }) => (
+                <EuiFlexItem
+                  key={key}
+                  grow={false}
+                  data-test-subj={metaTestSubject ?? `${testSubject}Meta-${key}`}
+                >
+                  {value}
+                </EuiFlexItem>
+              ))}
+            </EuiFlexGroup>
+          ) : undefined
+        }
+      />
+      <FlyoutTemplate.Body data-test-subj={`${testSubject}Body`}>
+        {content ? (
+          <FlyoutTemplate.Body.TabPanel tabId={content}>{children}</FlyoutTemplate.Body.TabPanel>
+        ) : (
+          children
+        )}
+      </FlyoutTemplate.Body>
+      <FlyoutTemplate.Footer data-test-subj={`${testSubject}Footer`}>
+        {secondaryAction?.iconType === 'sparkles' ? (
+          <FlyoutTemplate.Footer.SecondaryAction
+            variant="ai"
+            iconType="sparkles"
+            label={secondaryAction.label}
+            onClick={secondaryAction.onClick}
+            isDisabled={secondaryAction.isDisabled}
+            data-test-subj={secondaryAction.testSubject}
+          />
+        ) : secondaryAction ? (
+          <FlyoutTemplate.Footer.SecondaryAction
+            label={secondaryAction.label}
+            onClick={secondaryAction.onClick}
+            isDisabled={secondaryAction.isDisabled}
+            data-test-subj={secondaryAction.testSubject}
+          />
         ) : null}
-      </EuiText>
-      <EuiSpacer size="xs" />
-    </>
+        {primaryAction ? (
+          <FlyoutTemplate.Footer.PrimaryAction
+            label={primaryAction.label}
+            onClick={primaryAction.onClick}
+            isDisabled={primaryAction.isDisabled}
+            isLoading={primaryAction.isLoading}
+            iconType={primaryAction.iconType}
+            data-test-subj={primaryAction.testSubject}
+          />
+        ) : null}
+        {panels.length > 0 ? (
+          <FlyoutTemplate.Footer.PrimaryActionMenu
+            label={ACTIONS_LABEL}
+            panels={panels}
+            data-test-subj={`${testSubject}Actions`}
+          />
+        ) : null}
+      </FlyoutTemplate.Footer>
+    </FlyoutTemplate>
+  );
+};
+
+/**
+ * The decision beside the state in a header: a small tick that confirms at once (and goes when it
+ * is confirmed), and, for a suggested record, a cross that dismisses it.
+ */
+export const HeaderDecision = ({
+  noun,
+  onConfirm,
+  onDismiss,
+  confirmTestSubject,
+  dismissTestSubject,
+}: {
+  noun: 'team' | 'service';
+  onConfirm: () => void;
+  /** Only for a suggested record. */
+  onDismiss?: () => void;
+  confirmTestSubject: string;
+  dismissTestSubject: string;
+}) => {
+  const confirmLabel =
+    noun === 'team'
+      ? i18n.translate('xpack.nightshift.objectFlyout.confirmTeam', {
+          defaultMessage: 'Confirm this team',
+        })
+      : i18n.translate('xpack.nightshift.objectFlyout.confirmService', {
+          defaultMessage: 'Confirm this service',
+        });
+  const dismissLabel = i18n.translate('xpack.nightshift.objectFlyout.dismissInline', {
+    defaultMessage: 'Dismiss',
+  });
+  return (
+    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+      <EuiFlexItem grow={false}>
+        <EuiToolTip content={confirmLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            size="xs"
+            display="empty"
+            color="success"
+            iconType="check"
+            aria-label={confirmLabel}
+            onClick={onConfirm}
+            data-test-subj={confirmTestSubject}
+          />
+        </EuiToolTip>
+      </EuiFlexItem>
+      {onDismiss ? (
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={dismissLabel} disableScreenReaderOutput>
+            <EuiButtonIcon
+              size="xs"
+              display="empty"
+              color="text"
+              iconType="cross"
+              aria-label={dismissLabel}
+              onClick={onDismiss}
+              data-test-subj={dismissTestSubject}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      ) : null}
+    </EuiFlexGroup>
+  );
+};
+
+/** Opens a field's suggestion inside the flyout; a no-op where nothing hosts the flyouts. */
+export const useOpenSuggestion = (target: ObjectRef) => {
+  const navigation = useContext(ObjectFlyoutContext);
+  return useCallback(
+    (suggestion: { key: string }) => navigation?.openSuggestion?.(target, suggestion.key),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navigation, target.kind, target.id]
   );
 };
 
@@ -416,52 +638,11 @@ const DETAILS = i18n.translate('xpack.nightshift.objectFlyout.details', {
 });
 
 /**
- * "Details": only the facts that have a value, and anything waiting to be confirmed about them.
- * With no facts at all, one line says so and offers Add (which opens Edit).
+ * "Details": every field of the object as a row (see FieldRow), whether or not it has a value.
  */
-export const DetailsSection = ({
-  facts,
-  toConfirm,
-  emptyText,
-  onAdd,
-  missing = [],
-  askMessage,
-}: {
-  facts: KeyFact[];
-  toConfirm?: React.ReactNode;
-  /** "No contact details yet". */
-  emptyText?: string;
-  onAdd?: () => void;
-  /** What it lacks ("owner", "kind"); nothing shows when empty. */
-  missing?: string[];
-  /** The draft for "Ask Nightshift to suggest"; the button hides without Agent Builder. */
-  askMessage?: string;
-}) => (
+export const DetailsSection = ({ children }: { children: React.ReactNode }) => (
   <FlyoutSection title={DETAILS} testSubject="nightshiftObjectDetails">
-    <MissingLine missing={missing} message={askMessage} />
-    {facts.length > 0 ? (
-      <KeyFacts facts={facts} />
-    ) : (
-      <EuiText size="s" color="subdued" data-test-subj="nightshiftObjectDetailsEmpty">
-        {emptyText}
-        {onAdd ? (
-          <>
-            {' · '}
-            <EuiLink onClick={onAdd} data-test-subj="nightshiftObjectDetailsAdd">
-              {i18n.translate('xpack.nightshift.objectFlyout.addDetails', {
-                defaultMessage: 'Add',
-              })}
-            </EuiLink>
-          </>
-        ) : null}
-      </EuiText>
-    )}
-    {toConfirm ? (
-      <>
-        <EuiSpacer size="s" />
-        {toConfirm}
-      </>
-    ) : null}
+    {children}
   </FlyoutSection>
 );
 
@@ -477,7 +658,6 @@ const Section = ({ name, children }: { name: ObjectSection; children: React.Reac
 );
 
 export interface ObjectFlyoutProps {
-  level: FlyoutLevel;
   onClose: () => void;
   testSubject: string;
   header: ObjectHeaderProps;
@@ -489,23 +669,24 @@ export interface ObjectFlyoutProps {
   related?: React.ReactNode;
   investigations?: React.ReactNode;
   knowledge?: React.ReactNode;
+  /** A team's services: its own tab, "Services (N)", between Overview and Evidence. */
+  servicesTab?: { count: number; content: React.ReactNode };
+  /** Everything suggested about the object: its own tab, between Services and Evidence. */
+  suggestionsTab?: { count: number; content: React.ReactNode };
   evidence: EvidenceItem[];
   evidenceViewAll?: React.ComponentProps<typeof EvidenceTab>['viewAll'];
   evidenceEmptyReason?: string;
   tabs: ReturnType<typeof useObjectTabs>;
+  /** "Help me update": the footer's sparkles button, which opens the agent; absent without it. */
+  onHelpUpdate?: () => void;
 }
 
 /**
- * The flyout itself, through EUI's flyout system. The main one starts a session (medium; it pushes
- * the page only on a wide window, see {@link FLYOUT_PUSH_MIN_WIDTH}). A child inherits it: EUI
- * places it beside the main (to its left), sizes it small, keeps it under the main while it slides
- * in, and closes it with the main.
- *
- * The main has two tabs, Overview and Evidence. A child is a quick look: its key facts, what to
- * confirm, a few investigations and knowledge entries, and "View evidence", which opens it as main.
+ * A team or a service in the shared flyout template. It has the tabs Overview, Services (a team's),
+ * Evidence and Suggestions (last). Whether it is the main flyout or a child of another is the stack's
+ * business, not this component's.
  */
 export const ObjectFlyout = ({
-  level,
   onClose,
   testSubject,
   header,
@@ -514,105 +695,170 @@ export const ObjectFlyout = ({
   related,
   investigations,
   knowledge,
+  servicesTab,
+  suggestionsTab,
   evidence,
   evidenceViewAll,
   evidenceEmptyReason,
   tabs,
+  onHelpUpdate,
 }: ObjectFlyoutProps) => {
-  const navigation = useContext(ObjectFlyoutContext);
-  const titleId = useGeneratedHtmlId();
-  const self: ObjectRef | undefined =
-    header.api.id && (header.api.entity === 'team' || header.api.entity === 'service')
-      ? { kind: header.api.entity, id: header.api.id }
-      : undefined;
-  const onViewEvidenceAsMain =
-    navigation?.openAsMain && self
-      ? () => navigation.openAsMain!(self, { evidence: true })
-      : undefined;
-  const { euiTheme } = useEuiTheme();
-  const windowWidth = useWindowWidth();
-  const type = flyoutType(level, windowWidth);
-  const isChild = level === 'child';
+  const kindColors = useKindColors();
   const overview = (
     <>
       {details ? <Section name="details">{details}</Section> : null}
-      {/* A child is a quick look: no related list of its own. */}
-      {related && !isChild ? <Section name="related">{related}</Section> : null}
+      {related ? <Section name="related">{related}</Section> : null}
       {investigations ? <Section name="investigations">{investigations}</Section> : null}
       {knowledge ? <Section name="knowledge">{knowledge}</Section> : null}
     </>
   );
+  const tab =
+    (tabs.tab === 'services' && !servicesTab) || (tabs.tab === 'suggestions' && !suggestionsTab)
+      ? 'overview'
+      : tabs.tab;
+  const tabSpecs: ObjectTabSpec[] = [
+    {
+      id: 'overview',
+      label: i18n.translate('xpack.nightshift.objectFlyout.overviewTab', {
+        defaultMessage: 'Overview',
+      }),
+    },
+    ...(servicesTab
+      ? [
+          {
+            id: 'services',
+            label: i18n.translate('xpack.nightshift.objectFlyout.servicesTab', {
+              defaultMessage: 'Services',
+            }),
+            count: servicesTab.count,
+          },
+        ]
+      : []),
+    {
+      id: 'evidence',
+      label: i18n.translate('xpack.nightshift.objectFlyout.evidenceTab', {
+        defaultMessage: 'Evidence',
+      }),
+      count: evidence.length,
+    },
+    ...(suggestionsTab
+      ? [
+          {
+            id: 'suggestions',
+            label: i18n.translate('xpack.nightshift.objectFlyout.suggestionsTab', {
+              defaultMessage: 'Suggestions',
+            }),
+            count: suggestionsTab.count,
+          },
+        ]
+      : []),
+  ];
+  // One row of badges under the name: the state (and the decision on it), confidence, sources,
+  // then when it last changed.
+  const meta: ObjectMeta[] = [
+    ...(header.badge || header.confirm
+      ? [
+          {
+            key: 'state',
+            testSubject: `${testSubject}State`,
+            content: (
+              <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
+                {header.badge ? <EuiFlexItem grow={false}>{header.badge}</EuiFlexItem> : null}
+                {header.confirm ? <EuiFlexItem grow={false}>{header.confirm}</EuiFlexItem> : null}
+              </EuiFlexGroup>
+            ),
+          },
+        ]
+      : []),
+    ...(header.confidence ? [{ key: 'confidence', content: header.confidence }] : []),
+    ...recencyMeta({ updatedAt: header.updatedAt, sources: header.sources }),
+  ];
+  const { onEdit, onDismiss, api } = header;
+  const actions: ObjectAction[] = replaceBody
+    ? []
+    : [
+        ...(onEdit && api
+          ? [
+              {
+                key: 'api',
+                name: i18n.translate('xpack.nightshift.objectFlyout.manageWithApi', {
+                  defaultMessage: 'Manage with the API',
+                }),
+                icon: 'code',
+                onClick: () => onEdit('api'),
+              },
+              {
+                key: 'code',
+                name: i18n.translate('xpack.nightshift.objectFlyout.asCode', {
+                  defaultMessage: 'View as code',
+                }),
+                icon: 'document',
+                onClick: () => onEdit('code'),
+              },
+            ]
+          : []),
+        ...(onDismiss
+          ? [
+              {
+                key: 'dismiss',
+                name: i18n.translate('xpack.nightshift.objectFlyout.dismiss', {
+                  defaultMessage: 'Dismiss',
+                }),
+                icon: 'cross',
+                onClick: onDismiss,
+              },
+            ]
+          : []),
+      ];
+
   return (
-    <EuiFlyout
-      // EUI's flyout system: `start` makes this the main of a new session; `inherit` joins it as
-      // the child, which EUI positions, sizes, stacks and animates relative to the main.
-      session={level === 'main' ? 'start' : 'inherit'}
-      historyKey={navigation?.historyKey}
-      size={level === 'main' ? 'm' : 's'}
-      // EUI forces a child to overlay; only the main can push.
-      {...(level === 'main' ? { type, pushMinBreakpoint: 'xl' as const } : {})}
-      resizable
-      ownFocus={false}
+    <ObjectFlyoutLayout
       onClose={onClose}
-      // EUI registers a managed flyout under this title and re-registers it when it changes, which
-      // would close its child; the id never changes while the name loads, so the label uses it.
-      aria-label={`${header.typeLabel} ${header.api.id ?? ''}`.trim()}
-      aria-labelledby={titleId}
-      data-test-subj={testSubject}
+      testSubject={testSubject}
+      typeLabel={header.typeLabel}
+      typeIcon={
+        header.typeKind ? (
+          <EuiIcon
+            type={KIND_ICONS[header.typeKind]}
+            color={kindColors[header.typeKind]}
+            aria-hidden
+          />
+        ) : undefined
+      }
+      name={header.name}
+      meta={meta}
+      tabs={replaceBody ? undefined : tabSpecs}
+      selectedTab={tab}
+      onTabChange={(id) => tabs.setTab(id as ObjectTab)}
+      secondaryAction={
+        onHelpUpdate && !replaceBody
+          ? {
+              label: i18n.translate('xpack.nightshift.objectFlyout.helpUpdate', {
+                defaultMessage: 'Help me update',
+              }),
+              iconType: 'sparkles',
+              onClick: onHelpUpdate,
+              testSubject: 'nightshiftObjectHelpUpdate',
+            }
+          : undefined
+      }
+      actions={actions}
+      onRename={replaceBody ? undefined : header.onRename}
     >
-      <EuiFlyoutHeader hasBorder>
-        <ObjectHeader
-          {...header}
-          level={level}
-          titleId={titleId}
-          flyoutType={type}
-          // A child has no Evidence tab to switch to: its link opens it as main, on Evidence.
-          onEvidence={isChild ? onViewEvidenceAsMain : undefined}
-          quickLook={isChild}
-        />
-        {isChild || replaceBody ? null : (
-          <EuiTabs
-            size="s"
-            bottomBorder={false}
-            css={{ marginBlockEnd: `calc(-1 * ${euiTheme.size.l})` }}
-            data-test-subj={`${testSubject}Tabs`}
-          >
-            <EuiTab
-              isSelected={tabs.tab === 'overview'}
-              onClick={() => tabs.setTab('overview')}
-              data-test-subj={`${testSubject}Tab-overview`}
-            >
-              {i18n.translate('xpack.nightshift.objectFlyout.overviewTab', {
-                defaultMessage: 'Overview',
-              })}
-            </EuiTab>
-            <EuiTab
-              isSelected={tabs.tab === 'evidence'}
-              onClick={() => tabs.setTab('evidence')}
-              data-test-subj={`${testSubject}Tab-evidence`}
-            >
-              {i18n.translate('xpack.nightshift.objectFlyout.evidenceTab', {
-                defaultMessage: 'Evidence ({count})',
-                values: { count: evidence.length },
-              })}
-            </EuiTab>
-          </EuiTabs>
-        )}
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody css={{ '.euiFlyoutBody__overflowContent': { minInlineSize: 0 } }}>
-        {replaceBody ??
-          (isChild ? (
-            <div data-test-subj={`${testSubject}QuickLook`}>{overview}</div>
-          ) : tabs.tab === 'evidence' ? (
-            <EvidenceTab
-              items={evidence}
-              viewAll={evidenceViewAll}
-              emptyReason={evidenceEmptyReason}
-            />
-          ) : (
-            overview
-          ))}
-      </EuiFlyoutBody>
-    </EuiFlyout>
+      {replaceBody ??
+        (tab === 'evidence' ? (
+          <EvidenceTab
+            items={evidence}
+            viewAll={evidenceViewAll}
+            emptyReason={evidenceEmptyReason}
+          />
+        ) : tab === 'services' && servicesTab ? (
+          servicesTab.content
+        ) : tab === 'suggestions' && suggestionsTab ? (
+          suggestionsTab.content
+        ) : (
+          overview
+        ))}
+    </ObjectFlyoutLayout>
   );
 };

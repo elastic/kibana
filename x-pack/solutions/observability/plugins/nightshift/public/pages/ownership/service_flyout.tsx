@@ -5,20 +5,7 @@
  * 2.0.
  */
 
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiCallOut,
-  EuiComboBox,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiForm,
-  EuiFormRow,
-  EuiLoadingSpinner,
-  EuiSpacer,
-  EuiSuperSelect,
-  EuiText,
-} from '@elastic/eui';
+import { EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiText } from '@elastic/eui';
 import {
   SERVICE_KINDS,
   type ServiceKind,
@@ -33,33 +20,44 @@ import {
   useOwnershipService,
   useOwnershipServices,
   useOwnershipTeams,
+  type ServiceWrite,
 } from '../../data/ownership/use_ownership_api';
+import type { FlyoutFocus } from '../../common/ownership_urls';
 import { useKibana } from '../../hooks/use_kibana';
-import { FreshnessDot, LastSetLine } from './freshness';
-import { askMissingForService, missingForService } from './ask_missing';
+import { recordConfidence } from './confidence';
+import { RecordConfidenceIndicator } from './confidence_indicator';
+import { FreshnessDot } from './freshness';
+import { askHelpUpdate } from './ask_missing';
 import { InvestigationsSection } from './investigations_section';
 import { KnowledgeSection } from './knowledge_card';
 import {
   DetailsSection,
+  HeaderDecision,
   ObjectFlyout,
   RelatedLink,
   useObjectTabs,
-  type FlyoutLevel,
-  type KeyFact,
+  useOpenSuggestion,
 } from './object_flyout';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
+import { FieldRow, savedTitle, type InlineEdit } from './field_row';
+import { choiceEditor, tagsEditor, teamEditor } from './inline_editors';
+import { RecordCodeView, type EditTab } from './record_edit_tabs';
+import { serviceYaml } from './record_yaml';
+import { useDecideSuggestion } from './use_decide_suggestion';
+import { serviceSuggestions, suggestionsForField, type SuggestionView } from './suggestions';
 import {
   latestLastSet,
-  serviceReviewItems,
+  recordUpdatedAt,
   serviceSources,
   serviceState,
   type KnownState,
 } from './ownership_model';
 import { seenInDataLine } from './seen_in_data';
-import { TeamComboBox } from './team_combo_box';
+import { SuggestionsTab } from './suggestions_tab';
 import { buildEvidenceRows } from './evidence_rows';
 import { stateTooltip } from './record_line';
 import { OwnershipStateBadge, StateMark, stateMarkLabel } from './state_badge';
-import { FIELD_LABELS, ToConfirmBlock } from './to_confirm';
+import { FIELD_LABELS } from './to_confirm';
 import { useObjectEvidence } from './use_object_evidence';
 
 /** Accepting a service whose only pending owner is one team names that team. */
@@ -68,20 +66,8 @@ const decisionOf = (service: ServiceRecord) => ({
   team: service.owner?.status === 'suggested' ? service.owner.team : undefined,
 });
 
-/**
- * A suggested or seen-only service has one decision, Confirm in the header, so its own "new
- * service" item is left out of To confirm unless several teams are suggested (then it stays).
- */
-const reviewItemsBesidesConfirm = (service: ServiceRecord) => {
-  const items = serviceReviewItems(service);
-  const own = items.filter(({ kind }) => kind === 'suggested_service' || kind === 'new_service');
-  return serviceState(service) !== 'confirmed' && own.length <= 1
-    ? items.filter((item) => !own.includes(item))
-    : items;
-};
-
-/** The owner, kind and telemetry names, as one edit; each write is accepted and records who. */
-const KIND_LABELS: Record<ServiceKind, string> = {
+/** The kinds of service, as the kind's editor offers them. */
+export const KIND_LABELS: Record<ServiceKind, string> = {
   service: i18n.translate('xpack.nightshift.serviceFlyout.kind.service', {
     defaultMessage: 'Service',
   }),
@@ -95,125 +81,12 @@ const KIND_LABELS: Record<ServiceKind, string> = {
   }),
 };
 
-/** The owner, kind and telemetry names, as one edit; each write is accepted and records who. */
-const ServiceEdit = ({ service, onDone }: { service: ServiceRecord; onDone: () => void }) => {
-  const { data } = useOwnershipTeams();
-  const { data: list } = useOwnershipServices();
-  const { patchService } = useOwnershipApiActions();
-  const [team, setTeam] = useState(service.owner?.team);
-  const [kind, setKind] = useState<ServiceKind | undefined>(service.kind);
-  const [names, setNames] = useState<string[]>(service.telemetry_names ?? []);
-  const known = [
-    ...new Set((list?.services ?? []).flatMap((entry) => entry.telemetry_names ?? [])),
-  ].sort();
-  return (
-    <EuiForm component="div" data-test-subj="nightshiftServiceEdit">
-      <EuiFormRow
-        label={FIELD_LABELS.owner}
-        helpText={i18n.translate('xpack.nightshift.serviceFlyout.ownerHelp', {
-          defaultMessage: 'Type to find a team. Confirmed teams come first.',
-        })}
-        fullWidth
-      >
-        <>
-          <LastSetLine lastSet={service.meta?.owner?.last_set} />
-          <TeamComboBox
-            teams={data?.teams ?? []}
-            value={team}
-            onChange={setTeam}
-            placeholder={FIELD_LABELS.owner}
-            ariaLabel={FIELD_LABELS.owner}
-            testSubject="nightshiftServiceEditOwner"
-          />
-        </>
-      </EuiFormRow>
-      <EuiFormRow label={FIELD_LABELS.kind} fullWidth>
-        <>
-          <LastSetLine lastSet={service.meta?.kind?.last_set} />
-          <EuiSuperSelect<ServiceKind>
-            fullWidth
-            compressed
-            valueOfSelected={kind}
-            options={SERVICE_KINDS.map((value) => ({
-              value,
-              inputDisplay: KIND_LABELS[value],
-              'data-test-subj': `nightshiftServiceEditKind-${value}`,
-            }))}
-            onChange={setKind}
-            placeholder={FIELD_LABELS.kind}
-            data-test-subj="nightshiftServiceEditKind"
-          />
-        </>
-      </EuiFormRow>
-      <EuiFormRow
-        label={i18n.translate('xpack.nightshift.serviceFlyout.telemetryNames', {
-          defaultMessage: 'Telemetry names',
-        })}
-        helpText={i18n.translate('xpack.nightshift.serviceFlyout.telemetryHelp', {
-          defaultMessage: 'The service.name values it has in your data. Type one and press Enter.',
-        })}
-        fullWidth
-      >
-        <>
-          <LastSetLine lastSet={service.meta?.telemetry_names?.last_set} />
-          <EuiComboBox
-            fullWidth
-            compressed
-            delimiter=","
-            options={known.map((label) => ({ label }))}
-            selectedOptions={names.map((label) => ({ label }))}
-            onChange={(picked) => setNames(picked.map(({ label }) => label))}
-            onCreateOption={(value) => {
-              const label = value.trim();
-              if (label && !names.includes(label)) {
-                setNames([...names, label]);
-              }
-            }}
-            aria-label={i18n.translate('xpack.nightshift.serviceFlyout.telemetryNames', {
-              defaultMessage: 'Telemetry names',
-            })}
-            data-test-subj="nightshiftServiceEditTelemetry"
-          />
-        </>
-      </EuiFormRow>
-      <EuiSpacer size="s" />
-      <EuiFlexGroup gutterSize="s" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiButton
-            size="s"
-            fill
-            isLoading={patchService.isLoading}
-            data-test-subj="nightshiftServiceEditSave"
-            onClick={async () => {
-              try {
-                await patchService.mutateAsync({
-                  id: service.name,
-                  body: {
-                    ...(team && team !== service.owner?.team ? { team } : {}),
-                    ...(kind && kind !== service.kind ? { kind } : {}),
-                    ...(names.join(',') !== (service.telemetry_names ?? []).join(',')
-                      ? { telemetry_names: names }
-                      : {}),
-                  },
-                });
-                onDone();
-              } catch {
-                // The write's toast says what failed; the form stays open.
-              }
-            }}
-          >
-            {i18n.translate('xpack.nightshift.serviceFlyout.save', { defaultMessage: 'Save' })}
-          </EuiButton>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiButtonEmpty size="s" onClick={onDone}>
-            {i18n.translate('xpack.nightshift.serviceFlyout.cancel', { defaultMessage: 'Cancel' })}
-          </EuiButtonEmpty>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiForm>
-  );
-};
+const NO_TEAM = i18n.translate('xpack.nightshift.serviceFlyout.pickTeam', {
+  defaultMessage: 'Pick a team.',
+});
+
+/** The fields a person edits in place; each write is accepted and records who. */
+type ServiceField = 'owner' | 'kind' | 'telemetry_names';
 
 const SERVICE_LABEL = i18n.translate('xpack.nightshift.serviceFlyout.type', {
   defaultMessage: 'Service',
@@ -225,16 +98,15 @@ const SERVICE_LABEL = i18n.translate('xpack.nightshift.serviceFlyout.type', {
  */
 export const ServiceFlyout = ({
   id,
-  level = 'main',
+  focus,
   onClose,
-  onOpenAsMain,
 }: {
   id: string;
-  level?: FlyoutLevel;
+  /** From a Review link: scroll to and focus Details, where its suggestions are. */
+  focus?: FlyoutFocus;
   onClose: () => void;
-  onOpenAsMain?: () => void;
 }) => {
-  const { application } = useKibana().services;
+  const { application, notifications } = useKibana().services;
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
   const { data: fetched, isLoading, isError } = useOwnershipService(id);
   // What the data shows comes with the list, not with the record.
@@ -243,9 +115,14 @@ export const ServiceFlyout = ({
   const seen = listed?.seen_in_data;
   const service = fetched ? { ...fetched, seen_in_data: fetched.seen_in_data ?? seen } : undefined;
   const { services: investigationCounts } = useFetchInvestigationServices();
-  const { acceptService, dismissService } = useOwnershipApiActions();
-  const [isEditing, setIsEditing] = useState(false);
-  const tabs = useObjectTabs(level);
+  const { acceptService, dismissService, patchService } = useOwnershipApiActions();
+  const { data: teamList } = useOwnershipTeams();
+  // "Manage with the API" and "View as code" show in place of the body.
+  const [codeTab, setCodeTab] = useState<Exclude<EditTab, 'form'>>();
+  const decide = useDecideSuggestion();
+  const ask = useAskNightshiftMessage();
+  const openSuggestion = useOpenSuggestion({ kind: 'service', id });
+  const tabs = useObjectTabs(focus ? 'suggestions' : undefined);
 
   const investigations = investigationCounts.find(
     (entry) => entry.service.trim().toLowerCase() === id.trim().toLowerCase()
@@ -266,90 +143,71 @@ export const ServiceFlyout = ({
       })
     : [];
 
-  const keyFacts: KeyFact[] = service
-    ? [
-        {
-          key: 'owner',
-          label: FIELD_LABELS.owner,
-          value: (
-            <div data-test-subj="nightshiftServiceOwner">
-              <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-                <EuiFlexItem grow={false} css={{ minInlineSize: 0, maxInlineSize: '100%' }}>
-                  {service.owner ? (
-                    <RelatedLink to={{ kind: 'team', id: service.owner.team }} truncate>
-                      {service.owner.name}
-                    </RelatedLink>
-                  ) : (
-                    <EuiText size="s" color="subdued">
-                      {i18n.translate('xpack.nightshift.serviceFlyout.noOwner', {
-                        defaultMessage: 'No owner',
-                      })}
-                    </EuiText>
-                  )}
-                </EuiFlexItem>
-                {service.owner ? (
-                  <>
-                    <EuiFlexItem grow={false}>
-                      <FreshnessDot
-                        value={service.owner.name}
-                        meta={service.meta?.owner}
-                        testSubject="nightshiftServiceOwnerDot"
-                        dotOnly
-                      />
-                    </EuiFlexItem>
-                    {/* The owner's own state: a suggested owner is not the same as a confirmed one. */}
-                    <EuiFlexItem grow={false} data-test-subj="nightshiftServiceOwnerState">
-                      <StateMark
-                        state={service.owner.status === 'suggested' ? 'suggested' : 'confirmed'}
-                        label={stateMarkLabel({
-                          state: service.owner.status === 'suggested' ? 'suggested' : 'confirmed',
-                          lastSet: service.meta?.owner?.last_set,
-                        })}
-                      />
-                    </EuiFlexItem>
-                  </>
-                ) : null}
-              </EuiFlexGroup>
-              <LastSetLine lastSet={service.meta?.owner?.last_set} />
-            </div>
-          ),
-        },
-        {
-          key: 'seenInData',
-          label: i18n.translate('xpack.nightshift.serviceFlyout.seenInData', {
-            defaultMessage: 'Seen in data',
+  const suggestions = service ? serviceSuggestions(service) : [];
+  /** Writes one field as a person in the UI, and says so. */
+  const save = (record: ServiceRecord, label: string, body: ServiceWrite) =>
+    patchService
+      .mutateAsync({ id: record.name, body })
+      .then(() => notifications.toasts.addSuccess({ title: savedTitle(label) }));
+  const knownNames = [
+    ...new Set((list?.services ?? []).flatMap((entry) => entry.telemetry_names ?? [])),
+  ].sort();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const editOf = (record: ServiceRecord, field: ServiceField): InlineEdit<any> =>
+    field === 'owner'
+      ? {
+          ...teamEditor({
+            value: record.owner?.team,
+            teams: teamList?.teams ?? [],
+            label: FIELD_LABELS.owner,
+            testSubject: 'nightshiftServiceEditOwner',
           }),
-          value: (
-            <EuiText size="s" data-test-subj="nightshiftServiceSeenInData">
-              {seenInDataLine(service.seen_in_data)}
-            </EuiText>
-          ),
-        },
-        ...(service.kind
-          ? [
-              {
-                key: 'kind',
-                label: FIELD_LABELS.kind,
-                value: <EuiText size="s">{service.kind}</EuiText>,
-              },
-            ]
-          : []),
-      ]
-    : [];
+          validate: (team: string) => (team ? undefined : NO_TEAM),
+          onSave: (team: string) => save(record, FIELD_LABELS.owner, { team }),
+        }
+      : field === 'kind'
+        ? {
+            ...choiceEditor<ServiceKind>({
+              value: record.kind,
+              choices: SERVICE_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })),
+              label: FIELD_LABELS.kind,
+              testSubject: 'nightshiftServiceEditKind',
+            }),
+            onSave: (kind?: ServiceKind) =>
+              kind ? save(record, FIELD_LABELS.kind, { kind }) : Promise.resolve(),
+          }
+        : {
+            ...tagsEditor({
+              value: record.telemetry_names,
+              label: FIELD_LABELS.telemetry_names,
+              options: knownNames,
+              testSubject: 'nightshiftServiceEditTelemetry',
+            }),
+            onSave: (names: string[]) =>
+              save(record, FIELD_LABELS.telemetry_names, { telemetry_names: names }),
+          };
+  const rowProps = (field: ServiceField) => ({
+    suggestions: suggestionsForField(suggestions, field),
+    onOpenSuggestion: openSuggestion,
+    onAcceptSuggestion: canManage ? (view: SuggestionView) => void decide(view, true) : undefined,
+    onDismissSuggestion: canManage ? (view: SuggestionView) => void decide(view, false) : undefined,
+    edit: canManage && service ? editOf(service, field) : undefined,
+  });
+  const telemetryNames = service?.telemetry_names ?? [];
 
-  const toConfirmItems = service ? reviewItemsBesidesConfirm(service) : [];
   const evidenceTab = useObjectEvidence(evidence, { service: id }, investigations);
 
   return (
     <ObjectFlyout
-      level={level}
       onClose={onClose}
       testSubject="nightshiftServiceFlyout"
       evidence={evidenceTab.items}
       evidenceViewAll={evidenceTab.viewAll}
       tabs={tabs}
+      onHelpUpdate={ask ? () => ask(askHelpUpdate(id)) : undefined}
       header={{
         typeLabel: SERVICE_LABEL,
+        typeKind: 'service',
         name: id,
         badge:
           service && state ? (
@@ -361,29 +219,43 @@ export const ServiceFlyout = ({
               tooltip={stateTooltip(service, state)}
             />
           ) : undefined,
+        confidence: service ? (
+          <RecordConfidenceIndicator
+            confidence={recordConfidence(service)}
+            testSubject="nightshiftServiceFlyoutConfidence"
+            variant="badge"
+          />
+        ) : undefined,
         confirm:
           canManage && service && state !== 'confirmed' ? (
-            <EuiButton
-              size="s"
-              fill
-              iconType="check"
-              onClick={() => acceptService.mutate(decisionOf(service))}
-              data-test-subj="nightshiftServiceFlyoutConfirm"
-            >
-              {i18n.translate('xpack.nightshift.serviceFlyout.confirm', {
-                defaultMessage: 'Confirm',
-              })}
-            </EuiButton>
+            <HeaderDecision
+              noun="service"
+              onConfirm={() =>
+                acceptService.mutate(decisionOf(service), {
+                  onSuccess: () =>
+                    notifications.toasts.addSuccess({
+                      title: i18n.translate('xpack.nightshift.serviceFlyout.confirmed', {
+                        defaultMessage: 'Confirmed {name}',
+                        values: { name: service.name },
+                      }),
+                    }),
+                })
+              }
+              onDismiss={
+                state === 'suggested' ? () => dismissService.mutate(decisionOf(service)) : undefined
+              }
+              confirmTestSubject="nightshiftServiceFlyoutConfirm"
+              dismissTestSubject="nightshiftServiceFlyoutDismiss"
+            />
           ) : undefined,
-        onEdit: canManage && service ? () => setIsEditing(true) : undefined,
+        onEdit: canManage && service ? setCodeTab : undefined,
         onDismiss:
-          canManage && service && state !== 'confirmed'
+          canManage && service && state === 'known'
             ? () => dismissService.mutate(decisionOf(service))
             : undefined,
+        updatedAt: service ? recordUpdatedAt(service) : undefined,
+        sources,
         api: { entity: 'service', id },
-        level,
-        onOpenAsMain,
-        testSubject: 'nightshiftServiceFlyout',
       }}
       replaceBody={
         isLoading ? (
@@ -399,31 +271,95 @@ export const ServiceFlyout = ({
             })}
             data-test-subj="nightshiftServiceFlyoutNotFound"
           />
-        ) : isEditing ? (
-          <ServiceEdit service={service} onDone={() => setIsEditing(false)} />
+        ) : codeTab ? (
+          <RecordCodeView
+            initialTab={codeTab}
+            target={{ entity: 'service', id: service.name }}
+            yaml={serviceYaml(service)}
+            testSubject="nightshiftServiceEdit"
+            onDone={() => setCodeTab(undefined)}
+          />
         ) : undefined
+      }
+      suggestionsTab={
+        service
+          ? {
+              count: suggestions.length,
+              content: (
+                <SuggestionsTab
+                  target={{ kind: 'service', id }}
+                  suggestions={suggestions}
+                  canManage={canManage}
+                />
+              ),
+            }
+          : undefined
       }
       details={
         service ? (
-          <DetailsSection
-            facts={keyFacts}
-            missing={missingForService(service)}
-            askMessage={askMissingForService(
-              service.name,
-              missingForService(service),
-              sources.filter((source) => source !== 'person')
-            )}
-            toConfirm={
-              toConfirmItems.length > 0 ? (
-                <ToConfirmBlock
-                  items={toConfirmItems}
-                  canManage={canManage}
-                  showService={false}
-                  compact
-                />
-              ) : undefined
-            }
-          />
+          <div data-test-subj="nightshiftToConfirmFocus">
+            <DetailsSection>
+              <FieldRow field="owner" label={FIELD_LABELS.owner} {...rowProps('owner')}>
+                {service.owner ? (
+                  <div data-test-subj="nightshiftServiceOwner">
+                    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+                      <EuiFlexItem grow={false} css={{ minInlineSize: 0, maxInlineSize: '100%' }}>
+                        <RelatedLink to={{ kind: 'team', id: service.owner.team }} truncate>
+                          {service.owner.name}
+                        </RelatedLink>
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={false}>
+                        <FreshnessDot
+                          value={service.owner.name}
+                          meta={service.meta?.owner}
+                          testSubject="nightshiftServiceOwnerDot"
+                          dotOnly
+                        />
+                      </EuiFlexItem>
+                      {/* The owner's own state: a suggested owner is not a confirmed one. */}
+                      <EuiFlexItem grow={false} data-test-subj="nightshiftServiceOwnerState">
+                        <StateMark
+                          state={service.owner.status === 'suggested' ? 'suggested' : 'confirmed'}
+                          label={stateMarkLabel({
+                            state: service.owner.status === 'suggested' ? 'suggested' : 'confirmed',
+                            lastSet: service.meta?.owner?.last_set,
+                          })}
+                        />
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  </div>
+                ) : undefined}
+              </FieldRow>
+              <FieldRow field="kind" label={FIELD_LABELS.kind} {...rowProps('kind')}>
+                {service.kind ? (
+                  <EuiText size="s" data-test-subj="nightshiftServiceKind">
+                    {service.kind}
+                  </EuiText>
+                ) : undefined}
+              </FieldRow>
+              <FieldRow
+                field="telemetry_names"
+                label={FIELD_LABELS.telemetry_names}
+                {...rowProps('telemetry_names')}
+              >
+                {telemetryNames.length > 0 ? (
+                  <EuiText size="s" data-test-subj="nightshiftServiceTelemetryNames">
+                    {telemetryNames.join(', ')}
+                  </EuiText>
+                ) : undefined}
+              </FieldRow>
+              <FieldRow
+                field="seenInData"
+                label={i18n.translate('xpack.nightshift.serviceFlyout.seenInData', {
+                  defaultMessage: 'Seen in data',
+                })}
+              >
+                <EuiText size="s" data-test-subj="nightshiftServiceSeenInData">
+                  {seenInDataLine(service.seen_in_data)}
+                </EuiText>
+              </FieldRow>
+            </DetailsSection>
+          </div>
         ) : undefined
       }
       investigations={

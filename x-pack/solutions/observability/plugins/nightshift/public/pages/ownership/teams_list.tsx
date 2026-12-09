@@ -5,23 +5,22 @@
  * 2.0.
  */
 
-import {
-  EuiBasicTable,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiSpacer,
-  type EuiBasicTableColumn,
-} from '@elastic/eui';
+import { EuiBasicTable, EuiSpacer, type EuiBasicTableColumn } from '@elastic/eui';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo, useState } from 'react';
-import { TEAM_FLYOUT_PARAM } from '../../common/ownership_urls';
+import {
+  FOCUS_FLYOUT_PARAM,
+  TEAM_FLYOUT_PARAM,
+  type FlyoutFocus,
+} from '../../common/ownership_urls';
 import { useOwnershipApiActions, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { useKibana } from '../../hooks/use_kibana';
-import { ManageWithApiButton } from './api_flyout';
 import { useConnectedSources } from './connected_sources';
+import { parseConfidence } from './confidence';
+import { ConfidenceFilter, RecordConfidenceIndicator } from './confidence_indicator';
 import {
-  AddSelectedButton,
+  SelectionBar,
   EmptyKnown,
   SuggestionRowActions,
   SuggestionsBanner,
@@ -29,16 +28,13 @@ import {
 } from './known_suggestions';
 import {
   NAME_MIN_WIDTH,
-  NEEDS_REVIEW_LABEL,
+  reviewDropdown,
   ListFilterBar,
-  AskListShortcut,
   ListName,
-  ToolbarButton,
   tableMinWidth,
   useListLayout,
   useUrlParams,
 } from './list_controls';
-import { ASK_LIST_MAX, askContactsForTeams } from './ask_missing';
 import { OwnershipFlyouts } from './ownership_flyouts';
 import {
   buildTeamRows,
@@ -51,7 +47,7 @@ import {
   type TeamRow,
 } from './ownership_model';
 import { GroupedSections, ResultsToolbar, SourceIcon, groupKey } from './grouped_sections';
-import { NEEDS_REVIEW_TOOLTIP_TEAMS, ReviewCell } from './review_cell';
+import { ReviewCell } from './review_cell';
 import {
   TEAM_GROUPS,
   groupRows,
@@ -61,8 +57,8 @@ import {
   valueCounts,
   type GroupBy,
 } from './grouping';
-import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel } from './state_badge';
-import { TeamFormFlyout } from './team_form';
+import { STATE_LABELS } from './state_badge';
+import { SeenInLogos } from './seen_in_sources';
 import {
   DEFAULT_SORT,
   TEAM_SORT_KEYS,
@@ -77,26 +73,29 @@ import {
 import { useRunDecisions } from './use_run_decisions';
 
 /** Teams: the ones a person confirmed, and suggestions found in GitHub, PagerDuty and Rootly. */
-export const TeamsList = () => {
+export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   const { canManage } = getNightshiftCapabilities(
     useKibana().services.application.capabilities.nightshift
   );
   const { data, isLoading } = useOwnershipTeams();
-  const { createTeam, acceptTeam, dismissTeam } = useOwnershipApiActions();
+  const { acceptTeam, dismissTeam } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
   const { toConnector, optionsFor, resolve } = useConnectedSources();
-  const [isAdding, setIsAdding] = useState(false);
   const [selected, setSelected] = useState<TeamRow[]>([]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(new Set());
   const { params, set } = useUrlParams();
   const { ref: listRef, compact } = useListLayout();
   /** A team opens as a flyout over the list, with a history entry so Back closes it. */
-  const openTeam = (slug: string) =>
-    set({ [TEAM_FLYOUT_PARAM]: slug, child: undefined }, { push: true });
+  const openTeam = (slug: string, focus?: FlyoutFocus) =>
+    set(
+      { [TEAM_FLYOUT_PARAM]: slug, child: undefined, [FOCUS_FLYOUT_PARAM]: focus },
+      { push: true }
+    );
   const view = parseView(params.get('view'));
   const filters: TeamFilters = {
     needsReview: params.get('review') === '1',
     source: params.get('source') ?? undefined,
+    confidence: parseConfidence(params.get('confidence')),
     query: params.get('q') ?? '',
   };
 
@@ -146,20 +145,28 @@ export const TeamsList = () => {
       />
     ),
   };
-  const stateColumn: EuiBasicTableColumn<TeamRow> = {
-    field: 'state',
+  const confidenceColumn: EuiBasicTableColumn<TeamRow> = {
+    field: 'confidence',
     sortable: true,
-    name: <StateColumnHeader />,
-    width: '64px',
-    align: 'center',
-    render: (_state: unknown, row: TeamRow) => (
-      <StateMark
-        state={row.state}
-        label={stateMarkLabel({
-          state: row.state,
-          lastSet: row.lastSet,
-          sources: row.connectors.map((id) => resolve(id).name),
-        })}
+    name: i18n.translate('xpack.nightshift.teamsList.confidence', {
+      defaultMessage: 'Confidence',
+    }),
+    width: '120px',
+    render: (_confidence: unknown, row: TeamRow) => (
+      <RecordConfidenceIndicator
+        confidence={row.confidence}
+        testSubject={`nightshiftConfidence-${row.slug}`}
+      />
+    ),
+  };
+  const seenInColumn: EuiBasicTableColumn<TeamRow> = {
+    name: i18n.translate('xpack.nightshift.teamsList.seenIn', { defaultMessage: 'Seen in' }),
+    width: '140px',
+    render: (row: TeamRow) => (
+      <SeenInLogos
+        seenIn={row.connectors.map((source) => ({ source }))}
+        resolve={resolve}
+        testSubject={`nightshiftSeenIn-${row.slug}`}
       />
     ),
   };
@@ -176,13 +183,12 @@ export const TeamsList = () => {
     name: i18n.translate('xpack.nightshift.teamsList.toReview', {
       defaultMessage: 'To review',
     }),
-    width: compact ? '200px' : '340px',
+    width: compact ? '200px' : '24%',
     render: (_count: number, row: TeamRow) => (
       <ReviewCell
         forTeam
         items={row.reviewItems}
-        canManage={canManage}
-        onOpen={() => openTeam(row.slug)}
+        onOpen={(focus) => openTeam(row.slug, focus)}
         testSubject={`nightshiftReason-${row.slug}`}
       />
     ),
@@ -220,20 +226,15 @@ export const TeamsList = () => {
         />
       ) : null,
   };
-  // Narrow (beside a flyout): the name, the state and what to review; the rest comes back after.
+  // Narrow (beside a flyout): the name, where it was seen and what to review; the rest comes back after.
   const columns = compact
     ? view === 'known'
-      ? [teamColumn, stateColumn, toReviewColumn]
-      : [teamColumn, stateColumn, decideColumn]
+      ? [teamColumn, confidenceColumn, seenInColumn, toReviewColumn]
+      : [teamColumn, confidenceColumn, seenInColumn, decideColumn]
     : view === 'known'
-      ? [teamColumn, stateColumn, servicesColumn, toReviewColumn]
-      : [teamColumn, stateColumn, servicesColumn, decideColumn];
+      ? [teamColumn, confidenceColumn, seenInColumn, servicesColumn, toReviewColumn]
+      : [teamColumn, confidenceColumn, seenInColumn, servicesColumn, decideColumn];
   const withSelection = view === 'suggestions' && canManage;
-  // Teams with no way to reach them: no Slack, email or PagerDuty.
-  const noContact = shown
-    .filter(({ team }) => !team.slack_channel && !team.email && !team.pagerduty)
-    .map(({ name }) => name);
-
   // Sorted inside each table, so a grouped list sorts inside its groups and keeps their order.
   const tableFor = (items: TeamRow[], testSubject: string) => (
     // Fixed widths for every column but the name; below their sum the table scrolls sideways
@@ -277,56 +278,14 @@ export const TeamsList = () => {
 
   return (
     <div ref={listRef} data-test-subj="nightshiftTeamsList" data-compact={compact}>
-      <EuiFlexGroup gutterSize="s" justifyContent="spaceBetween" responsive={false} wrap>
-        <EuiFlexItem grow={false}>
-          <ViewSwitch
-            view={view}
-            knownCount={known.length}
-            suggestionsCount={suggestions.length}
-            onChange={switchView}
-            testSubject="nightshiftTeams"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="s" responsive={false}>
-            {view === 'suggestions' && canManage ? (
-              <EuiFlexItem grow={false}>
-                <AddSelectedButton
-                  count={uniqueSelected.length}
-                  onClick={async () => {
-                    await runDecisions(
-                      uniqueSelected,
-                      (row) => acceptTeam.mutateAsync({ id: row.slug }),
-                      (count) =>
-                        i18n.translate('xpack.nightshift.teamsList.addedMany', {
-                          defaultMessage: 'Added {count, plural, one {# team} other {# teams}}',
-                          values: { count },
-                        })
-                    );
-                    setSelected([]);
-                  }}
-                />
-              </EuiFlexItem>
-            ) : null}
-            {canManage ? (
-              <EuiFlexItem grow={false}>
-                <ToolbarButton
-                  compact={compact}
-                  iconType="plus"
-                  label={i18n.translate('xpack.nightshift.teamsList.add', {
-                    defaultMessage: 'Add team',
-                  })}
-                  onClick={() => setIsAdding(true)}
-                  testSubject="nightshiftAddTeam"
-                />
-              </EuiFlexItem>
-            ) : null}
-            <EuiFlexItem grow={false}>
-              <ManageWithApiButton target={{ entity: 'team' }} compact={compact} />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-      </EuiFlexGroup>
+      <ViewSwitch
+        view={view}
+        knownCount={known.length}
+        suggestionsCount={suggestions.length}
+        onChange={switchView}
+        testSubject="nightshiftTeams"
+      />
+
       <EuiSpacer size="m" />
       {view === 'known' && known.length > 0 && suggestions.length > 0 ? (
         <>
@@ -344,29 +303,28 @@ export const TeamsList = () => {
           total={suggestions.length}
           counts={sourceCounts}
           onReview={() => switchView('suggestions')}
-          onAdd={canManage ? () => setIsAdding(true) : undefined}
+          onAdd={canManage ? onAdd : undefined}
         />
       ) : (
         <>
           <ListFilterBar
             query={filters.query ?? ''}
             placeholder={i18n.translate('xpack.nightshift.teamsList.search', {
-              defaultMessage: 'Search teams or aliases',
+              defaultMessage: 'Search for a team',
             })}
-            toggles={
-              view === 'known'
+            dropdowns={[
+              ...(view === 'known'
                 ? [
                     {
                       key: 'review',
-                      label: NEEDS_REVIEW_LABEL,
-                      isOn: Boolean(filters.needsReview),
-                      count: inThisView.filter(teamNeedsReview).length,
-                      tooltip: NEEDS_REVIEW_TOOLTIP_TEAMS,
+                      label: i18n.translate('xpack.nightshift.teamsList.reviewFilter', {
+                        defaultMessage: 'Review',
+                      }),
+                      value: filters.needsReview ? '1' : undefined,
+                      options: reviewDropdown(inThisView.filter(teamNeedsReview).length),
                     },
                   ]
-                : []
-            }
-            dropdowns={[
+                : []),
               {
                 key: 'source',
                 label: i18n.translate('xpack.nightshift.teamsList.source', {
@@ -376,11 +334,51 @@ export const TeamsList = () => {
                 options: optionsFor(inThisView),
               },
             ]}
+            extra={
+              <ConfidenceFilter
+                rows={inThisView}
+                selected={filters.confidence ?? []}
+                onChange={set}
+                testSubject="nightshiftTeamsFilter-confidence"
+              />
+            }
             onChange={set}
             testSubject="nightshiftTeams"
           />
           <EuiSpacer size="m" />
           <ResultsToolbar
+            bulk={
+              view === 'suggestions' && canManage ? (
+                <SelectionBar
+                  count={uniqueSelected.length}
+                  onAdd={async () => {
+                    await runDecisions(
+                      uniqueSelected,
+                      (row) => acceptTeam.mutateAsync({ id: row.slug }),
+                      (count) =>
+                        i18n.translate('xpack.nightshift.teamsList.addedMany', {
+                          defaultMessage: 'Added {count, plural, one {# team} other {# teams}}',
+                          values: { count },
+                        })
+                    );
+                    setSelected([]);
+                  }}
+                  onDismiss={async () => {
+                    await runDecisions(
+                      uniqueSelected,
+                      (row) => dismissTeam.mutateAsync({ id: row.slug }),
+                      (count) =>
+                        i18n.translate('xpack.nightshift.teamsList.dismissedMany', {
+                          defaultMessage: 'Dismissed {count, plural, one {# team} other {# teams}}',
+                          values: { count },
+                        })
+                    );
+                    setSelected([]);
+                  }}
+                  onClear={() => setSelected([])}
+                />
+              ) : undefined
+            }
             summary={i18n.translate('xpack.nightshift.teamsList.showing', {
               defaultMessage: 'Showing {count, plural, one {# team} other {# teams}}',
               values: { count: shown.length },
@@ -392,19 +390,7 @@ export const TeamsList = () => {
             onExpandAll={() => setOpenGroups(new Set(groups.map(groupKey)))}
             onCollapseAll={() => setOpenGroups(new Set())}
             testSubject="nightshiftTeams"
-            showStateLegend
           />
-          {view === 'known' && noContact.length > 0 ? (
-            <AskListShortcut
-              label={i18n.translate('xpack.nightshift.teamsList.askContacts', {
-                defaultMessage:
-                  'Ask Nightshift to find contact details for these {count, plural, one {# team} other {# teams}}',
-                values: { count: Math.min(noContact.length, ASK_LIST_MAX) },
-              })}
-              message={askContactsForTeams(noContact)}
-              testSubject="nightshiftAskContacts"
-            />
-          ) : null}
           <EuiSpacer size="s" />
           {groupBy === 'none' ? (
             tableFor(shown, 'nightshiftTeamsTable')
@@ -415,7 +401,9 @@ export const TeamsList = () => {
               renderTable={(group, rows) =>
                 tableFor(rows, `nightshiftTeamsTable-${group.value ?? 'none'}`)
               }
-              onFilter={(value) => set({ source: value })}
+              onFilter={(value) =>
+                set({ [groupBy === 'confidence' ? 'confidence' : 'source']: value })
+              }
               sourceIcon={(id) => <SourceIcon type={resolve(id).icon} />}
               open={openGroups}
               setOpen={setOpenGroups}
@@ -424,15 +412,6 @@ export const TeamsList = () => {
           )}
         </>
       )}
-      {isAdding ? (
-        <TeamFormFlyout
-          onClose={() => setIsAdding(false)}
-          onSave={async (body) => {
-            const team = await createTeam.mutateAsync({ ...body, name: body.name ?? '' });
-            openTeam(team.slug);
-          }}
-        />
-      ) : null}
       <OwnershipFlyouts allowTeamMain />
     </div>
   );

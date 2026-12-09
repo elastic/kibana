@@ -80,7 +80,7 @@ describe('fieldError', () => {
   });
 
   it('says what is wrong with a bad value', () => {
-    expect(fieldError('slack_channel', 'checkout-oncall')).toBe('Slack channels start with #.');
+    expect(fieldError('slack_channel', 'checkout-oncall')).toBe('Channels start with #.');
     expect(fieldError('email', 'checkout')).toBe('Enter an address like team@your-company.com.');
     expect(fieldError('pagerduty', 'https://not a url')).toMatch(/^Enter a full web address/);
   });
@@ -95,11 +95,11 @@ describe('TeamFormFlyout: checks', () => {
     fireEvent.change(screen.getByTestId('nightshiftTeamForm-slack_channel'), {
       target: { value: 'payments-oncall' },
     });
-    expect(screen.getByText('Slack channels start with #.')).toBeInTheDocument();
+    expect(screen.getByText('Channels start with #.')).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftTeamFormSave')).toBeDisabled();
     fireEvent.click(screen.getByTestId('nightshiftTeamFormAddHash'));
     expect(screen.getByTestId('nightshiftTeamForm-slack_channel')).toHaveValue('#payments-oncall');
-    expect(screen.queryByText('Slack channels start with #.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Channels start with #.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftTeamFormSave'));
     expect(onSave).toHaveBeenCalledWith({ name: 'Payments', slack_channel: '#payments-oncall' });
   });

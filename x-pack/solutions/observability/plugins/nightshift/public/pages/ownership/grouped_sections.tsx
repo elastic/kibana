@@ -20,13 +20,18 @@ import { GROUP_PAGE_SIZE, GroupCard, StackedBar } from '../../components/ui/grou
 import { PopoverSelect } from '../knowledge/popover_select';
 import type { GroupBy, GroupableRow, RowGroup } from './grouping';
 import type { KnownState } from './ownership_model';
-import { STATE_LABELS, StateLegend, StateMark } from './state_badge';
+import { ConfidenceMeter } from '../knowledge/wiki/confidence_indicator';
+import type { RecordConfidenceLevel } from './confidence';
+import { STATE_LABELS, StateMark } from './state_badge';
 
 const OPTION_LABELS: Record<GroupBy, string> = {
   none: i18n.translate('xpack.nightshift.grouping.none', { defaultMessage: 'None' }),
   team: i18n.translate('xpack.nightshift.grouping.team', { defaultMessage: 'Team' }),
   source: i18n.translate('xpack.nightshift.grouping.source', { defaultMessage: 'Source' }),
   state: i18n.translate('xpack.nightshift.grouping.state', { defaultMessage: 'State' }),
+  confidence: i18n.translate('xpack.nightshift.grouping.confidence', {
+    defaultMessage: 'Confidence',
+  }),
 };
 
 /** "Group by: Team", with how many values each option would make over the rows shown. */
@@ -47,13 +52,9 @@ export const GroupByMenu = ({
     label={i18n.translate('xpack.nightshift.grouping.groupBy', { defaultMessage: 'Group by' })}
     options={options.map((option) => ({
       value: option,
-      label:
-        option === 'none'
-          ? OPTION_LABELS.none
-          : i18n.translate('xpack.nightshift.grouping.optionValues', {
-              defaultMessage: '{name} · {count, plural, one {# value} other {# values}}',
-              values: { name: OPTION_LABELS[option], count: counts[option] },
-            }),
+      label: OPTION_LABELS[option],
+      // The number of values is a small badge, not words in the label.
+      badge: option === 'none' ? undefined : counts[option],
     }))}
     value={value}
     onChange={onChange}
@@ -63,12 +64,12 @@ export const GroupByMenu = ({
 
 export const groupKey = <Row extends GroupableRow>(group: RowGroup<Row>) =>
   group.value ?? '__none__';
-const STATES: KnownState[] = ['confirmed', 'seen_in_data', 'suggested'];
+const STATES: KnownState[] = ['confirmed', 'known', 'suggested'];
 
 const STATE_ICONS: Record<KnownState, string> = {
-  confirmed: 'check',
-  seen_in_data: 'eye',
-  suggested: 'sparkles',
+  confirmed: 'checkCircleFill',
+  known: 'checkCircle',
+  suggested: 'dashedCircle',
 };
 
 /**
@@ -104,7 +105,7 @@ export const GroupedSections = <Row extends GroupableRow>({
   const [showAll, setShowAll] = useState<Set<string>>(new Set());
   const colors: Record<KnownState, string> = {
     confirmed: euiTheme.colors.success,
-    seen_in_data: euiTheme.colors.primary,
+    known: euiTheme.colors.primary,
     suggested: euiTheme.colors.borderBaseProminent,
   };
   const toggle = (key: string, isOpen: boolean) =>
@@ -130,9 +131,11 @@ export const GroupedSections = <Row extends GroupableRow>({
             <EuiIcon type="users" aria-hidden />
           ) : groupBy === 'state' && group.value ? (
             <StateMark state={group.value as KnownState} />
+          ) : groupBy === 'confidence' && group.value ? (
+            <ConfidenceMeter level={group.value as RecordConfidenceLevel} />
           ) : undefined;
         const items =
-          groupBy === 'state'
+          groupBy === 'state' || groupBy === 'confidence'
             ? []
             : STATES.filter((state) => (group.states[state] ?? 0) > 0).map((state) => ({
                 key: state,
@@ -177,7 +180,7 @@ export const GroupedSections = <Row extends GroupableRow>({
             items={items}
             summary={items.map(({ label }) => label).join(', ') || undefined}
             bar={
-              groupBy === 'state' ? undefined : (
+              groupBy === 'state' || groupBy === 'confidence' ? undefined : (
                 <StackedBar
                   label={items.map(({ label }) => label).join(', ')}
                   segments={STATES.map((state) => ({
@@ -223,7 +226,7 @@ export const ResultsToolbar = ({
   onExpandAll,
   onCollapseAll,
   testSubject,
-  showStateLegend = false,
+  bulk,
 }: {
   summary: string;
   groupBy: GroupBy;
@@ -233,8 +236,8 @@ export const ResultsToolbar = ({
   onExpandAll: () => void;
   onCollapseAll: () => void;
   testSubject: string;
-  /** Key to the State column, for lists that have one. */
-  showStateLegend?: boolean;
+  /** The bulk bar, on this row beside the total, while rows are selected. */
+  bulk?: React.ReactNode;
 }) => (
   <EuiFlexGroup
     gutterSize="s"
@@ -253,11 +256,7 @@ export const ResultsToolbar = ({
             {summary}
           </EuiText>
         </EuiFlexItem>
-        {showStateLegend ? (
-          <EuiFlexItem grow={false}>
-            <StateLegend testSubject={testSubject} />
-          </EuiFlexItem>
-        ) : null}
+        {bulk ? <EuiFlexItem grow={false}>{bulk}</EuiFlexItem> : null}
       </EuiFlexGroup>
     </EuiFlexItem>
     <EuiFlexItem grow={false}>

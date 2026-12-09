@@ -21,7 +21,7 @@ const names = {
 
 const row = (
   name: string,
-  state: 'confirmed' | 'seen_in_data' | 'suggested',
+  state: 'confirmed' | 'known' | 'suggested',
   owner?: { team: string; name: string; status: string },
   connectors: string[] = []
 ) => ({ name, state, owner, connectors });
@@ -29,7 +29,7 @@ const row = (
 const rows = [
   row('a', 'confirmed', { team: 'calm', name: 'Calm', status: 'accepted' }, ['pd']),
   row('b', 'confirmed', { team: 'calm', name: 'Calm', status: 'accepted' }, ['pd', 'gh']),
-  row('c', 'seen_in_data', { team: 'checkout', name: 'Checkout', status: 'suggested' }),
+  row('c', 'known', { team: 'checkout', name: 'Checkout', status: 'suggested' }),
   row('d', 'suggested'),
   row('e', 'suggested'),
   row('f', 'suggested'),
@@ -39,7 +39,7 @@ describe('groupRows by source with Elasticsearch data', () => {
   it('lists Elasticsearch as a source of its own beside the connectors', () => {
     const withData = [
       { ...row('a', 'confirmed', undefined, ['pd']), sourceIds: ['elasticsearch', 'pd'] },
-      { ...row('b', 'seen_in_data'), sourceIds: ['elasticsearch'] },
+      { ...row('b', 'known'), sourceIds: ['elasticsearch'] },
       { ...row('c', 'suggested'), sourceIds: [] },
     ];
     const groups = groupRows(withData, 'source', {
@@ -82,7 +82,7 @@ describe('groupRows', () => {
     expect(groupRows(rows, 'state', names).map(({ value }) => value)).toEqual([
       'suggested',
       'confirmed',
-      'seen_in_data',
+      'known',
     ]);
   });
 
@@ -123,5 +123,21 @@ describe('group by in the URL and storage', () => {
     });
     expect(readStoredGroupBy('services', SERVICE_GROUPS)).toBe('none');
     spy.mockRestore();
+  });
+});
+
+describe('groupRows by confidence', () => {
+  it('lists High, Medium, Low in that order whatever the sizes', () => {
+    const levelled = [
+      { ...row('a', 'confirmed'), confidence: { level: 'low' as const } },
+      { ...row('b', 'confirmed'), confidence: { level: 'low' as const } },
+      { ...row('c', 'confirmed'), confidence: { level: 'high' as const } },
+    ];
+    const groups = groupRows(levelled, 'confidence', names);
+    expect(groups.map(({ value, rows: inGroup }) => [value, inGroup.length])).toEqual([
+      ['high', 1],
+      ['low', 2],
+    ]);
+    expect(SERVICE_GROUPS).toContain('confidence');
   });
 });

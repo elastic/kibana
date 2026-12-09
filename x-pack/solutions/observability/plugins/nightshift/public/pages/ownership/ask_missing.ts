@@ -155,9 +155,24 @@ export const askContactsForTeams = (names: readonly string[]): string =>
     ONLY_SUGGEST,
   ].join(' ');
 
-/** "Missing: owner, kind". */
-export const missingLine = (missing: readonly string[]): string =>
-  i18n.translate('xpack.nightshift.askMissing.line', {
-    defaultMessage: 'Missing: {missing}',
-    values: { missing: missing.join(', ') },
+/** "Find knowledge": asks the agent to explore the connected sources and write up what it finds. */
+export const askFindKnowledge = (kind: 'team' | 'service', name: string): string =>
+  i18n.translate('xpack.nightshift.askMissing.findKnowledge', {
+    defaultMessage:
+      'Explore the connected sources (PagerDuty, Rootly, GitHub, Slack, our data) and find knowledge about the {kind, select, team {team} other {service}} {name}: runbooks, ownership, contacts, how it works. Add what you find to the wiki.',
+    values: { kind, name },
+  });
+
+/** "Give context": the draft the agent opens with, exactly this and nothing else. */
+export const askGiveContext = (kind: 'teams' | 'services'): string =>
+  i18n.translate('xpack.nightshift.askMissing.giveContext', {
+    defaultMessage: 'Help me give context about my {kind, select, teams {teams} other {services}}',
+    values: { kind },
+  });
+
+/** "Help me update": the prefilled text for an entry's footer action, exactly this. */
+export const askHelpUpdate = (name: string): string =>
+  i18n.translate('xpack.nightshift.askMissing.helpUpdate', {
+    defaultMessage: 'Help me update {name}',
+    values: { name },
   });

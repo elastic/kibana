@@ -117,6 +117,49 @@ describe('buildEvidenceRows', () => {
     expect(withSources[4].text).toBe('Also known as cp-infra');
   });
 
+  it('makes the found and confirmed marks two rows, each with its time, and times the source rows', () => {
+    const marked = buildEvidenceRows({
+      record: {
+        created: { by: 'import', via: 'api', source: 'PagerDuty', at: at(4320) },
+        accepted: { by: 'elastic', via: 'ui', at: at(60) },
+      },
+      sources: ['Rootly'],
+      meta: { owner: { observation: { value: 'P', source: 'Rootly', seen_at: at(30) } } },
+      now,
+    });
+    expect(marked.map(({ key, title, at: when }) => [key, title, when])).toEqual([
+      ['mark', 'Confirmed by elastic in the UI', at(60)],
+      ['created', 'Found by the PagerDuty import', at(4320)],
+      ['source:Rootly', undefined, at(30)],
+      ['observed:owner', undefined, at(30)],
+    ]);
+  });
+
+  it("shows a source's name observation as its Known as row with the time and link, once", () => {
+    const named = buildEvidenceRows({
+      record: { created: { by: 'import', via: 'api', source: 'PagerDuty', at: at(4320) } },
+      sources: ['PagerDuty'],
+      aliases: ['PagerDuty: CP Hosted Infra'],
+      meta: {
+        name: {
+          observation: {
+            value: 'CP Hosted Infra',
+            source: 'PagerDuty',
+            seen_at: at(30),
+            evidence: 'PagerDuty team: CP Hosted Infra https://elastic.pagerduty.com/teams/PABC',
+          },
+        },
+      },
+      now,
+    });
+    expect(named.map(({ key }) => key)).toEqual(['mark', 'source:PagerDuty']);
+    expect(named[1]).toMatchObject({
+      text: 'Known as CP Hosted Infra in PagerDuty',
+      at: at(30),
+      links: [{ label: 'View in PagerDuty', url: 'https://elastic.pagerduty.com/teams/PABC' }],
+    });
+  });
+
   it('has no rows for a record with nothing behind it', () => {
     expect(buildEvidenceRows({ record: {} })).toEqual([]);
   });

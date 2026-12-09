@@ -5,29 +5,13 @@
  * 2.0.
  */
 
-import {
-  EuiButton,
-  EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiHorizontalRule,
-  EuiIcon,
-  EuiLink,
-  EuiPopover,
-  EuiPopoverFooter,
-  EuiPopoverTitle,
-  EuiText,
-  EuiToolTip,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiText, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
-import { useOwnershipApiActions } from '../../data/ownership/use_ownership_api';
-import { useKibana } from '../../hooks/use_kibana';
+import React from 'react';
+import type { FlyoutFocus } from '../../common/ownership_urls';
 import { useConnectedSources } from './connected_sources';
-import { ago } from './freshness';
 import { reviewReason, sourceKind, type ReviewItem } from './ownership_model';
-import { FIELD_LABELS, asyncAnswersFor } from './to_confirm';
-import { useRunDecisions } from './use_run_decisions';
+import { FIELD_LABELS } from './to_confirm';
 
 export const NEEDS_REVIEW_TOOLTIP_SERVICES = i18n.translate(
   'xpack.nightshift.ownershipPages.needsReviewTooltipServices',
@@ -51,21 +35,22 @@ const fieldLabel = (field: string) => FIELD_LABELS[field] ?? field;
  * how many and of what ("8 suggested services"), or "3 things to review" when they are mixed.
  */
 export const reviewLabel = (items: readonly ReviewItem[], forTeam = false): string => {
-  if (items.length === 1) {
-    return reviewReason(items[0], fieldLabel, forTeam).text;
-  }
   const count = items.length;
   const kinds = new Set(items.map(({ kind }) => kind));
   const kind = kinds.size === 1 ? items[0].kind : undefined;
+  const isSuggestion = kind === 'suggested_service' || kind === 'new_service';
+  if (count === 1 && !isSuggestion) {
+    return reviewReason(items[0], fieldLabel, forTeam).text;
+  }
   if (kind === 'suggested_service' || (kind === 'new_service' && forTeam)) {
     return i18n.translate('xpack.nightshift.ownershipPages.review.suggestedServices', {
-      defaultMessage: '{count} suggested services',
+      defaultMessage: '{count, plural, one {# suggested service} other {# suggested services}}',
       values: { count },
     });
   }
   if (kind === 'new_service') {
     return i18n.translate('xpack.nightshift.ownershipPages.review.suggestedOwners', {
-      defaultMessage: '{count} suggested owners',
+      defaultMessage: '{count, plural, one {# suggested owner} other {# suggested owners}}',
       values: { count },
     });
   }
@@ -87,237 +72,83 @@ export const reviewLabel = (items: readonly ReviewItem[], forTeam = false): stri
   });
 };
 
-/** "Accept all" is offered only when every item is the same kind of decision. */
-export const canAcceptAll = (items: readonly ReviewItem[]): boolean =>
-  items.length > 1 && new Set(items.map(({ kind }) => kind)).size === 1;
-
 const sourceOf = (item: ReviewItem): string | undefined =>
   item.kind === 'field' || item.kind === 'owner_move' ? item.suggestion.source : item.source;
 
-const URL_IN_TEXT = /https?:\/\/[^\s)]+/;
+/** Where the flyout should land: always its Suggestions tab, where everything to review is. */
+export const reviewFocus = (_items: readonly ReviewItem[], _forTeam: boolean): FlyoutFocus =>
+  'suggestions';
 
-/** Both values of a difference, side by side: what we have, and what the source says. */
-const BothValues = ({
-  current,
-  suggested,
-  source,
-}: {
-  current?: string;
-  suggested: string;
-  source: string;
-}) => (
-  <EuiFlexGroup gutterSize="m" responsive={false} data-test-subj="nightshiftReviewBothValues">
-    <EuiFlexItem>
-      <EuiText size="xs" color="subdued">
-        {i18n.translate('xpack.nightshift.ownershipPages.review.now', { defaultMessage: 'Now' })}
-      </EuiText>
-      <EuiText size="s">{current || '—'}</EuiText>
-    </EuiFlexItem>
-    <EuiFlexItem>
-      <EuiText size="xs" color="subdued">
-        {i18n.translate('xpack.nightshift.ownershipPages.review.sourceSays', {
-          defaultMessage: '{source} says',
-          values: { source },
-        })}
-      </EuiText>
-      <EuiText size="s">
-        <strong>{suggested}</strong>
-      </EuiText>
-    </EuiFlexItem>
-  </EuiFlexGroup>
-);
-
-/** One pending item in the popover: what, from where (with its evidence), when, and its answers. */
-const ReviewPopoverItem = ({
-  item,
-  forTeam,
-  canManage,
-  onDone,
-  testSubject,
-}: {
-  item: ReviewItem;
-  forTeam: boolean;
-  canManage: boolean;
-  onDone: (item: ReviewItem, answer: 'yes' | 'no') => Promise<void>;
-  testSubject: string;
-}) => {
-  const { toConnector, resolve } = useConnectedSources();
-  const [busy, setBusy] = useState<'yes' | 'no'>();
-  const actions = useOwnershipApiActions();
-  const answers = asyncAnswersFor(item, actions);
-  const source = sourceOf(item);
-  const connector = source ? toConnector(source) : undefined;
-  const sourceName = connector ? resolve(connector).name : sourceKind(source);
-  const evidenceUrl =
-    item.kind === 'field' || item.kind === 'owner_move'
-      ? item.suggestion.evidence?.match(URL_IN_TEXT)?.[0]
-      : undefined;
-  const seenAt =
-    item.kind === 'field' || item.kind === 'owner_move' ? item.suggestion.seen_at : undefined;
-  const answer = async (which: 'yes' | 'no') => {
-    setBusy(which);
-    try {
-      await onDone(item, which);
-    } finally {
-      setBusy(undefined);
-    }
-  };
-  return (
-    <div data-test-subj={`${testSubject}Item-${item.key}`}>
-      <EuiText size="s">
-        <strong>{reviewReason(item, fieldLabel, forTeam).text}</strong>
-      </EuiText>
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-        {sourceName ? (
-          <EuiFlexItem grow={false}>
-            <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiIcon
-                  type={connector ? resolve(connector).icon : 'document'}
-                  size="s"
-                  aria-hidden
-                />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued" data-test-subj={`${testSubject}Source`}>
-                  {sourceName}
-                </EuiText>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </EuiFlexItem>
-        ) : null}
-        {seenAt ? (
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued">
-              {ago(seenAt)}
-            </EuiText>
-          </EuiFlexItem>
-        ) : null}
-        {evidenceUrl ? (
-          <EuiFlexItem grow={false}>
-            <EuiLink
-              href={evidenceUrl}
-              target="_blank"
-              external
-              data-test-subj={`${testSubject}Evidence`}
-            >
-              {i18n.translate('xpack.nightshift.ownershipPages.review.viewIn', {
-                defaultMessage: 'View in {source}',
-                values: { source: sourceName ?? '' },
-              })}
-            </EuiLink>
-          </EuiFlexItem>
-        ) : null}
-      </EuiFlexGroup>
-      {item.kind === 'field' ? (
-        <BothValues
-          current={item.current}
-          suggested={item.suggestion.value}
-          source={sourceName ?? ''}
-        />
-      ) : item.kind === 'owner_move' ? (
-        <BothValues current={item.from} suggested={item.to} source={sourceName ?? ''} />
-      ) : null}
-      {canManage ? (
-        <EuiFlexGroup gutterSize="s" responsive={false}>
-          <EuiFlexItem grow={false}>
-            <EuiButton
-              size="s"
-              isLoading={busy === 'yes'}
-              isDisabled={busy !== undefined}
-              onClick={() => answer('yes')}
-              data-test-subj={`${testSubject}Yes`}
-            >
-              {answers.yes.label}
-            </EuiButton>
-          </EuiFlexItem>
-          <EuiFlexItem grow={false}>
-            <EuiButtonEmpty
-              size="s"
-              isLoading={busy === 'no'}
-              isDisabled={busy !== undefined}
-              onClick={() => answer('no')}
-              data-test-subj={`${testSubject}No`}
-            >
-              {answers.no.label}
-            </EuiButtonEmpty>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      ) : null}
-    </div>
-  );
+/**
+ * The tooltip: one short sentence, never a list. One item says its own reason with its source
+ * ("Owner differs: Rootly says Payments"); several say how many, and from which sources.
+ */
+export const reviewTooltip = (
+  items: readonly ReviewItem[],
+  forTeam: boolean,
+  sourceName: (source: string) => string
+): string => {
+  if (items.length === 1) {
+    return reviewReason(items[0], fieldLabel, forTeam).detail;
+  }
+  const names = [
+    ...new Set(
+      items.flatMap((item) => {
+        const source = sourceOf(item);
+        const name = source ? sourceName(source) : undefined;
+        return name ? [name] : [];
+      })
+    ),
+  ];
+  const label = reviewLabel(items, forTeam);
+  if (names.length === 0) {
+    return label;
+  }
+  return i18n.translate('xpack.nightshift.ownershipPages.review.tooltipFrom', {
+    defaultMessage: '{label}, from {sources}',
+    values: {
+      label,
+      sources:
+        names.length <= 2
+          ? names.join(' and ')
+          : i18n.translate('xpack.nightshift.ownershipPages.review.manySources', {
+              defaultMessage: '{count} sources',
+              values: { count: names.length },
+            }),
+    },
+  });
 };
 
 /**
- * The To review cell: a short one-line label and "Review", never an Accept you can't see. Review
- * opens a popover with every pending item, each with its source, evidence, time and answers.
+ * The To review cell: a short one-line label with a one-sentence tooltip, and "Review", which
+ * opens the team or service on the section where its suggestions are. Nothing is decided here.
  */
 export const ReviewCell = ({
   items,
-  canManage,
   onOpen,
   forTeam = false,
   testSubject,
 }: {
   items: ReviewItem[];
-  canManage: boolean;
-  /** Opens the team or service it is about. */
-  onOpen: () => void;
+  /** Opens the team or service it is about, on `focus`. */
+  onOpen: (focus: FlyoutFocus) => void;
   /** On the Teams list a suggested service is the reason, not a suggested owner. */
   forTeam?: boolean;
   testSubject: string;
 }) => {
-  const { toasts } = useKibana().services.notifications;
-  const actions = useOwnershipApiActions();
-  const runDecisions = useRunDecisions();
-  const [isOpen, setIsOpen] = useState(false);
-  // Answered here, before the list refetches, so the label and count change at once.
-  const [handled, setHandled] = useState<Set<string>>(new Set());
-  const pending = items.filter(({ key }) => !handled.has(key));
-  if (pending.length === 0) {
+  const { toConnector, resolve } = useConnectedSources();
+  if (items.length === 0) {
     return <>—</>;
   }
-  const label = reviewLabel(pending, forTeam);
-  const details = pending.map((item) => reviewReason(item, fieldLabel, forTeam).detail);
+  const label = reviewLabel(items, forTeam);
+  const open = () => onOpen(reviewFocus(items, forTeam));
+  const tooltip = reviewTooltip(items, forTeam, (source) => {
+    const connector = toConnector(source);
+    return connector ? resolve(connector).name : (sourceKind(source) ?? '');
+  });
 
-  const markHandled = (done: ReviewItem[]) => {
-    const next = new Set([...handled, ...done.map(({ key }) => key)]);
-    setHandled(next);
-    if (items.every(({ key }) => next.has(key))) {
-      setIsOpen(false);
-    }
-  };
-  const answerOne = async (item: ReviewItem, which: 'yes' | 'no') => {
-    const answer = asyncAnswersFor(item, actions)[which];
-    try {
-      await answer.run();
-    } catch {
-      // The write's own toast says what failed; the item stays.
-      return;
-    }
-    toasts.addSuccess({
-      title: `${answer.label}: ${reviewReason(item, fieldLabel, forTeam).text}`,
-    });
-    markHandled([item]);
-  };
-  const acceptAll = async () => {
-    const done: ReviewItem[] = [];
-    await runDecisions(
-      pending,
-      async (item) => {
-        await asyncAnswersFor(item, actions).yes.run();
-        done.push(item);
-      },
-      (count) =>
-        i18n.translate('xpack.nightshift.ownershipPages.review.acceptedAll', {
-          defaultMessage: 'Accepted {count, plural, one {# item} other {# items}}',
-          values: { count },
-        })
-    );
-    markHandled(done);
-  };
-
-  // One line, always: a short label that cuts off with an ellipsis, then Review.
+  // One line, always: the label is plain text that cuts off with an ellipsis; only Review is a
+  // link, and it never shrinks, so the two cannot overlap.
   return (
     <EuiFlexGroup
       gutterSize="xs"
@@ -327,97 +158,29 @@ export const ReviewCell = ({
       style={{ flexWrap: 'nowrap', minWidth: 0 }}
       data-test-subj={testSubject}
     >
-      <EuiFlexItem style={{ minWidth: 0 }}>
+      <EuiFlexItem grow={false} style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
         <EuiToolTip
-          content={details.map((detail, index) => (
-            <div key={`${detail}-${index}`}>{detail}</div>
-          ))}
-          anchorProps={{ style: { display: 'block', minWidth: 0 } }}
+          content={tooltip}
+          anchorProps={{ style: { display: 'block', minWidth: 0, overflow: 'hidden' } }}
         >
           <EuiText
             size="s"
             color="warning"
             tabIndex={0}
-            data-test-subj={`${testSubject}Label`}
+            aria-label={tooltip}
             style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+            data-test-subj={`${testSubject}Label`}
           >
             {label}
           </EuiText>
         </EuiToolTip>
       </EuiFlexItem>
-      <EuiFlexItem grow={false}>
-        <EuiPopover
-          isOpen={isOpen}
-          closePopover={() => setIsOpen(false)}
-          anchorPosition="downRight"
-          panelPaddingSize="s"
-          panelStyle={{ maxInlineSize: 420 }}
-          aria-label={label}
-          button={
-            <EuiLink
-              onClick={() => setIsOpen((open) => !open)}
-              data-test-subj={`${testSubject}Review`}
-            >
-              {i18n.translate('xpack.nightshift.ownershipPages.reason.review', {
-                defaultMessage: 'Review',
-              })}
-            </EuiLink>
-          }
-        >
-          <div data-test-subj={`${testSubject}Popover`}>
-            <EuiPopoverTitle paddingSize="s">{label}</EuiPopoverTitle>
-            <div style={{ maxBlockSize: 360, overflowY: 'auto' }}>
-              {pending.map((item, index) => (
-                <React.Fragment key={item.key}>
-                  {index > 0 ? <EuiHorizontalRule margin="s" /> : null}
-                  <ReviewPopoverItem
-                    item={item}
-                    forTeam={forTeam}
-                    canManage={canManage}
-                    onDone={answerOne}
-                    testSubject={`${testSubject}Popover`}
-                  />
-                </React.Fragment>
-              ))}
-            </div>
-            <EuiPopoverFooter paddingSize="s">
-              <EuiFlexGroup gutterSize="s" justifyContent="spaceBetween" responsive={false}>
-                <EuiFlexItem grow={false}>
-                  {canManage && canAcceptAll(pending) ? (
-                    <EuiButton
-                      size="s"
-                      fill
-                      onClick={acceptAll}
-                      data-test-subj={`${testSubject}AcceptAll`}
-                    >
-                      {i18n.translate('xpack.nightshift.ownershipPages.review.acceptAll', {
-                        defaultMessage: 'Accept all',
-                      })}
-                    </EuiButton>
-                  ) : null}
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiButtonEmpty
-                    size="s"
-                    onClick={() => {
-                      setIsOpen(false);
-                      onOpen();
-                    }}
-                    data-test-subj={`${testSubject}Open`}
-                  >
-                    {forTeam
-                      ? i18n.translate('xpack.nightshift.ownershipPages.review.openTeam', {
-                          defaultMessage: 'Open team',
-                        })
-                      : i18n.translate('xpack.nightshift.ownershipPages.review.openService', {
-                          defaultMessage: 'Open service',
-                        })}
-                  </EuiButtonEmpty>
-                </EuiFlexItem>
-              </EuiFlexGroup>
-            </EuiPopoverFooter>
-          </div>
-        </EuiPopover>
+      <EuiFlexItem grow={false} style={{ flex: 'none' }}>
+        <EuiLink onClick={open} data-test-subj={`${testSubject}Review`}>
+          {i18n.translate('xpack.nightshift.ownershipPages.reason.review', {
+            defaultMessage: 'Review',
+          })}
+        </EuiLink>
       </EuiFlexItem>
     </EuiFlexGroup>
   );

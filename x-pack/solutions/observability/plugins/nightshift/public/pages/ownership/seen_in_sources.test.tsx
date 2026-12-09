@@ -5,9 +5,15 @@
  * 2.0.
  */
 
-import { render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
-import { SeenInLogos, SEEN_IN_MAX_LOGOS, orderSeenIn, sourceOptionsFor } from './seen_in_sources';
+import {
+  SeenInLogos,
+  SEEN_IN_MAX_LOGOS,
+  SourceMultiFilter,
+  orderSeenIn,
+  sourceOptionsFor,
+} from './seen_in_sources';
 
 const resolve = (id: string) => ({
   id,
@@ -45,5 +51,55 @@ describe('seen in sources', () => {
       ['elasticsearch', 1],
       ['pd', 3],
     ]);
+  });
+
+  describe('Source multi-select', () => {
+    const options = ['elasticsearch', 'pd', 'rootly'].map((value, index) => ({
+      value,
+      label: resolve(value).name,
+      count: 3 - index,
+      icon: null,
+    }));
+    const setup = (selected: string[]) => {
+      const onChange = jest.fn();
+      render(
+        <SourceMultiFilter
+          options={options}
+          selected={selected}
+          onChange={onChange}
+          testSubject="src"
+        />
+      );
+      return onChange;
+    };
+
+    it('reads Source: Any, then names one pick and shows a badge with the count for several', () => {
+      setup([]);
+      expect(screen.getByTestId('src')).toHaveTextContent('Source: Any');
+      cleanup();
+      setup(['pd']);
+      expect(screen.getByTestId('src')).toHaveTextContent('Source: pd');
+      cleanup();
+      setup(['pd', 'rootly']);
+      expect(screen.getByTestId('src')).toHaveTextContent('Source2');
+    });
+
+    it('picks sources (matching any), with a Clear link', () => {
+      const onChange = setup(['pd', 'rootly']);
+      fireEvent.click(screen.getByTestId('src'));
+      expect(screen.queryByText('Match all selected')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('srcOption-elasticsearch'));
+      expect(onChange.mock.calls[onChange.mock.calls.length - 1][0].source).toContain(
+        'elasticsearch'
+      );
+      fireEvent.click(screen.getByTestId('srcClear'));
+      expect(onChange).toHaveBeenLastCalledWith({ source: undefined });
+    });
+
+    it('has no Clear link when nothing is picked', () => {
+      setup([]);
+      fireEvent.click(screen.getByTestId('src'));
+      expect(screen.queryByTestId('srcClear')).not.toBeInTheDocument();
+    });
   });
 });

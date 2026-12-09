@@ -95,7 +95,7 @@ const importName = (source: string) =>
  */
 export const stateTooltip = (
   record: MarkedRecord,
-  state: 'confirmed' | 'seen_in_data' | 'suggested',
+  state: 'confirmed' | 'known' | 'suggested',
   now: Date = new Date()
 ): string | undefined => {
   if (state === 'confirmed') {
