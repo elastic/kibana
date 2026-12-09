@@ -6,7 +6,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { StartServicesAccessor } from '@kbn/core/server';
+import type { Logger, StartServicesAccessor } from '@kbn/core/server';
 import type { IEventLogger } from '@kbn/event-log-plugin/server';
 import type {
   RegisterEntityMaintainerConfig,
@@ -63,7 +63,8 @@ export const createBlastRadiusMaintainer =
   (
     config: BlastRadiusConfig,
     getStartServices: StartServicesAccessor,
-    eventLogger: IEventLogger
+    eventLogger: IEventLogger,
+    recordLogger: Logger
   ): MaintainerRun =>
   async ({ status, signal, logger, esClient, crudClient, relationshipsClient }) => {
     const { namespace } = status.metadata;
@@ -72,13 +73,21 @@ export const createBlastRadiusMaintainer =
     const runId = uuidv4();
     const timestamp = new Date().toISOString();
     const startedAt = Date.now();
-    const record = runRecord
-      ? startRunRecord({
-          runId,
-          namespace,
-          settings: { requestsInFlight, maxRelationshipsRead, relationships: relationshipsFormat },
-        })
-      : undefined;
+    const logRecord = recordLogger.isLevelEnabled('debug');
+    const record =
+      runRecord || logRecord
+        ? startRunRecord({
+            runId,
+            namespace,
+            settings: {
+              requestsInFlight,
+              maxRelationshipsRead,
+              relationships: relationshipsFormat,
+            },
+            toFile: runRecord,
+            logger: logRecord ? recordLogger : undefined,
+          })
+        : undefined;
     const events = startRunEvents({ eventLogger, logger, runId, namespace });
     logger.info(
       `Blast radius run ${runId} started, reading relationships from ${relationshipsFormat}`
@@ -93,7 +102,8 @@ export const createBlastRadiusMaintainer =
         `Blast radius run ${runId} ended: ${JSON.stringify({ ...lastRun, durationSeconds })}`
       );
       events.endRun(lastRun);
-      if (record) logger.info(`Blast radius run record: ${await record.finish(lastRun, seeds)}`);
+      const recordPath = await record?.finish(lastRun, seeds);
+      if (recordPath) logger.info(`Blast radius run record: ${recordPath}`);
       return {
         lastRun: {
           runId,
@@ -128,7 +138,7 @@ export const createBlastRadiusMaintainer =
             onSeedComputed: record?.seedComputed,
             onHop: (hop) => {
               logger.debug(
-                `Hop ${hop.hop}: ${hop.frontierSize} entities, ${hop.edgesRead} relationships read`
+                `Blast radius run ${runId} hop ${hop.hop}: ${hop.frontierSize} entities, ${hop.edgesRead} relationships read`
               );
               record?.hop(hop);
               walkEndedAt = Date.now();

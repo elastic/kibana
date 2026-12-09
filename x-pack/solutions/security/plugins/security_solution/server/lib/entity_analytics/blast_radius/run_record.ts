@@ -13,18 +13,23 @@ import {
   type IntervalHistogram,
 } from 'perf_hooks';
 import v8 from 'v8';
+import type { Logger } from '@kbn/core/server';
 import { appendFileSync, getSafePath, writeFile } from '@kbn/fs';
 import type { RelationshipsSearch } from '@kbn/entity-store/server';
 import type { SeedCompute, SeedReach, WalkHop } from '@kbn/graph-algorithms';
 import type { WriteStep } from './write_blast_radius';
 
-// Measurement only, for performance tests, and off unless blastRadius.runRecord is set. Each hop
-// is appended as a JSON line to <data path>/blast_radius/<run id>.hops.log as it ends, so a run that dies
-// shows where it ended, with its searches' took against their round trip in Kibana. At the end,
-// <run id>.json holds the phase times with the CPU, event loop utilisation, garbage collection
-// pauses and peak memory of each, the same for each step of the write-back, each crown jewel's
-// compute times, relationships read by kind, peak memory, event loop delay, and each crown jewel's relationships
-// read, entities by hops and top choke points, for the correctness check outside Kibana.
+// Measurement only, for performance tests. Off unless blastRadius.runRecord is set, which writes
+// files under <data path>/blast_radius, or the logger plugins.securitySolution.blastRadius.runRecord
+// is at debug, which logs the same as lines starting "Blast radius run <run id>", for Elastic Cloud.
+// Each hop is kept as a JSON line as it ends (<run id>.hops.log, or "hop: {…}"), so a run that dies
+// shows where it ended, with its searches' took against their round trip in Kibana. At the end, the
+// record (<run id>.json, or "record: {…}") holds the phase times with the CPU, event loop
+// utilisation, garbage collection pauses and peak memory of each, the same for each step of the
+// write-back, each crown jewel's compute times, relationships read by kind, peak memory, event loop
+// delay, and each crown jewel's relationships read, entities by hops and top choke points, for the
+// correctness check outside Kibana. The log gives each crown jewel a line of its own
+// ("crown jewel: {…}"), so no line grows with their number.
 // Removing it means deleting this file, the config key and its calls in the maintainer.
 
 export type RunPhase = 'crownJewels' | 'walk' | 'compute' | 'writeBack';
@@ -48,11 +53,11 @@ export interface RunRecord {
   readonly endPhase: (phase: RunPhase) => void;
   /** Ends a step of the write-back (within writeBack, their total), begun where the last ended. */
   readonly endWriteStep: (step: WriteStep) => void;
-  /** Writes the record and returns its path. */
+  /** Writes or logs the record, and returns the path of the file it wrote. */
   readonly finish: (
     result: Record<string, unknown>,
     seeds?: readonly SeedReach[]
-  ) => Promise<string>;
+  ) => Promise<string | undefined>;
 }
 
 /** The folder under Kibana's data path. */
@@ -92,13 +97,19 @@ export const startRunRecord = ({
   runId,
   namespace,
   settings,
+  toFile,
+  logger,
 }: {
   runId: string;
   namespace: string;
   settings: Record<string, number | boolean | string>;
+  /** Writes the record under Kibana's data path. */
+  toFile: boolean;
+  /** Logs the record at debug. */
+  logger?: Logger;
 }): RunRecord => {
   const hopsName = `${runId}.hops.log`;
-  const hopsFile = getSafePath(hopsName, VOLUME).fullPath;
+  const hopsFile = toFile ? getSafePath(hopsName, VOLUME).fullPath : undefined;
   const started = mark();
   const startRss = process.memoryUsage().rss;
   const delay = monitorEventLoopDelay({ resolution: 20 });
@@ -189,26 +200,24 @@ export const startRunRecord = ({
       const hopDelayMaxMs = longestDelayMs(phaseDelay);
       walkDelayMaxMs = Math.max(walkDelayMaxMs, hopDelayMaxMs);
       const { rss, heapUsed, arrayBuffers } = process.memoryUsage();
-      appendFileSync(
-        hopsName,
-        `${JSON.stringify({
-          at: new Date(lastHop.at).toISOString(),
-          hop,
-          elapsedSeconds: seconds(lastHop.at - started.at),
-          seconds: seconds(lastHop.at - hopStart.at),
-          frontierSize,
-          pages,
-          requests: searches.requests,
-          searchTookSeconds: seconds(searches.tookMs),
-          searchRoundTripSeconds: seconds(searches.roundTripMs),
-          relationshipsRead: edgesRead,
-          rssMB: megabytes(rss),
-          heapMB: megabytes(heapUsed),
-          arrayBuffersMB: megabytes(arrayBuffers),
-          eventLoopDelayMaxMs: hopDelayMaxMs,
-        })}\n`,
-        { volume: VOLUME }
-      );
+      const line = JSON.stringify({
+        at: new Date(lastHop.at).toISOString(),
+        hop,
+        elapsedSeconds: seconds(lastHop.at - started.at),
+        seconds: seconds(lastHop.at - hopStart.at),
+        frontierSize,
+        pages,
+        requests: searches.requests,
+        searchTookSeconds: seconds(searches.tookMs),
+        searchRoundTripSeconds: seconds(searches.roundTripMs),
+        relationshipsRead: edgesRead,
+        rssMB: megabytes(rss),
+        heapMB: megabytes(heapUsed),
+        arrayBuffersMB: megabytes(arrayBuffers),
+        eventLoopDelayMaxMs: hopDelayMaxMs,
+      });
+      if (toFile) appendFileSync(hopsName, `${line}\n`, { volume: VOLUME });
+      logger?.debug(`Blast radius run ${runId} hop: ${line}`);
       pages = 0;
       searches = { requests: 0, tookMs: 0, roundTripMs: 0 };
     },
@@ -254,7 +263,7 @@ export const startRunRecord = ({
         undefined
       );
       const ended = Date.now();
-      const record = {
+      const head = {
         runId,
         namespace,
         startedAt: new Date(started.at).toISOString(),
@@ -266,13 +275,12 @@ export const startRunRecord = ({
         phases,
         writeSteps,
         relationshipsByKind,
-        compute: {
-          longest: longestCompute && {
-            ...longestCompute,
-            seconds: Math.round(computeSecondsOf(longestCompute) * 1000) / 1000,
-          },
-          bySeed: seedComputes,
-        },
+      };
+      const longest = longestCompute && {
+        ...longestCompute,
+        seconds: Math.round(computeSecondsOf(longestCompute) * 1000) / 1000,
+      };
+      const tail = {
         memory: {
           startRssMB: megabytes(startRss),
           peakRssMB: megabytes(peakRss),
@@ -287,14 +295,32 @@ export const startRunRecord = ({
           maxMs: Math.round(delay.max / 1e4) / 100,
         },
         hopsFile,
-        crownJewels: (seeds ?? []).map(({ seedId, edgesRead, reachedByHops, chokePoints }) => ({
+      };
+      const crownJewels = (seeds ?? []).map(
+        ({ seedId, edgesRead, reachedByHops, chokePoints }) => ({
           id: seedId,
           relationshipsRead: edgesRead,
           reachedByHops,
           topChokeNodes: chokePoints.nodes.slice(0, TOP_CHOKE_POINTS),
           topChokeLinks: chokePoints.links.slice(0, TOP_CHOKE_POINTS),
-        })),
-      };
+        })
+      );
+      if (logger) {
+        logger.debug(
+          `Blast radius run ${runId} record: ${JSON.stringify({ ...head, compute: { longest }, ...tail })}`
+        );
+        const computeOf = new Map(seedComputes.map(({ seedId, ...times }) => [seedId, times]));
+        for (const crownJewel of crownJewels) {
+          logger.debug(
+            `Blast radius run ${runId} crown jewel: ${JSON.stringify({
+              ...crownJewel,
+              compute: computeOf.get(crownJewel.id),
+            })}`
+          );
+        }
+      }
+      if (!toFile) return undefined;
+      const record = { ...head, compute: { longest, bySeed: seedComputes }, ...tail, crownJewels };
       const { path } = await writeFile(`${runId}.json`, `${JSON.stringify(record, null, 2)}\n`, {
         volume: VOLUME,
       });

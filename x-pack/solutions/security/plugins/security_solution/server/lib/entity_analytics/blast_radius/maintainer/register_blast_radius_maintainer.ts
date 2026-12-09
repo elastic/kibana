@@ -41,7 +41,9 @@ export const registerBlastRadiusMaintainer = ({
     run: createBlastRadiusMaintainer(
       config,
       getStartServices,
-      registerBlastRadiusEventLog(eventLog)
+      registerBlastRadiusEventLog(eventLog),
+      // At debug, logs the run record: the way to get it on Elastic Cloud, where runRecord can't be set.
+      logger.get('blastRadius', 'runRecord')
     ),
   });
 };

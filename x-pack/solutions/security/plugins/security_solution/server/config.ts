@@ -208,7 +208,10 @@ export const configSchema = schema.object({
         min: 1,
         max: 2_000_000_000,
       }),
-      /** Measurement only: writes a per-hop log and a run record under Kibana's data path. */
+      /**
+       * Measurement only: writes a per-hop log and a run record under Kibana's data path. Setting the
+       * logger plugins.securitySolution.blastRadius.runRecord to debug logs the same instead.
+       */
       runRecord: schema.boolean({ defaultValue: false }),
     }),
     assetCriticality: schema.object({
