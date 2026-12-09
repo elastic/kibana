@@ -11,7 +11,10 @@ import { css } from '@emotion/react';
 import { EuiEmptyPrompt, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import { PROPOSALS_UI_CAPABILITY_SHOW } from '@kbn/proposals-common';
+import {
+  PROPOSALS_UI_CAPABILITY_DECIDE,
+  PROPOSALS_UI_CAPABILITY_SHOW,
+} from '@kbn/proposals-common';
 import {
   type BaseActionsProps,
   type CardActionType,
@@ -54,6 +57,7 @@ import { useAppHeadingDocLink, useAppHeadingTitle } from '../../components/app_c
 import { useAlertZeroDocTitle } from '../../hooks/use_alertzero_doc_title';
 import { useConversationsUrlParams } from './conversations_url_params';
 import { useInvestigationDetails } from './use_investigation_details';
+import { useInvestigationFlyoutBrowserHistory } from './use_investigation_flyout_browser_history';
 import { useCopyInvestigationLink } from './use_copy_investigation_link';
 import {
   AGENT_BUILDER_PRIVILEGE_REQUIRED,
@@ -265,8 +269,10 @@ const ConversationsPageContent: React.FC = () => {
   );
 
   const {
-    services: { notifications },
+    services: { notifications, application },
   } = useKibana<CoreStart>();
+  const canDecideProposals =
+    application.capabilities.proposals?.[PROPOSALS_UI_CAPABILITY_DECIDE] === true;
 
   const { mutateAsync: setInvestigationStatus } = useSetInvestigationStatus();
 
@@ -382,6 +388,7 @@ const ConversationsPageContent: React.FC = () => {
     onClose: clearSelectedConversation,
     onCopyLink: copyInvestigationLinkFromFlyout,
   });
+  useInvestigationFlyoutBrowserHistory(canAccessAgentBuilder ? selectedConversationId : undefined);
   useEffect(() => {
     if (selectedConversationId && !canAccessAgentBuilder) {
       notifications?.toasts.addWarning(AGENT_BUILDER_PRIVILEGE_REQUIRED.toast);
@@ -425,10 +432,11 @@ const ConversationsPageContent: React.FC = () => {
             isLoading={isLoading}
             hasError={hasSummaryError}
             // Closed proposals are rows but not work: a window holding only decisions
-            // already made is an empty queue, and must not read as "0 actions need you"
+            // already made is an empty queue, and must not read as "0 actions need your approval"
             // beside a populated header.
             isQueueEmpty={openCount === 0}
             eventCount={openCount}
+            canDecide={canDecideProposals}
             {...(isIdle && {
               greeting: IDLE_HEADER.greeting,
               title: IDLE_HEADER.title,

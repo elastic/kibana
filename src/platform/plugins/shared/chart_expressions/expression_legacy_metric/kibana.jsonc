@@ -21,8 +21,6 @@
     "optionalPlugins": [
       "usageCollection"
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ]
+    "requiredBundles": []
   }
 }

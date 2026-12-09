@@ -8,11 +8,12 @@
 import { expect } from '@kbn/scout/ui';
 import { test, testData } from '../fixtures';
 
-// All Upgrade Assistant UI tests remain skipped until Kibana has a stable way to test them.
+// This suite needs a stack upgrade environment. No CI environment declares the
+// `upgradeAssistant` target attribute yet, so it doesn't run in CI.
 // See https://github.com/elastic/kibana/issues/266002.
-test.describe.skip(
+test.describe(
   'Upgrade Assistant deprecation pages',
-  { tag: testData.UPGRADE_ASSISTANT_TAGS },
+  { tag: testData.UPGRADE_ENVIRONMENT_ONLY_TAGS },
   () => {
     test.beforeAll(async ({ esClient }) => {
       await esClient.transport.request({

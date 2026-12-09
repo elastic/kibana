@@ -5,11 +5,13 @@
  * 2.0.
  */
 
-import { badRequest } from '@hapi/boom';
+import { i18n } from '@kbn/i18n';
+import { badRequest, notFound } from '@hapi/boom';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
-import { KNOWLEDGE_PURGE_CONFIRMATION } from '../../common/purge';
+import { KNOWLEDGE_PURGE_CONFIRMATION, MAX_PURGE_SINCE_LENGTH } from '../../common/purge';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { getPurgeNotFoundMessage } from '../purge/purge_messages';
 
 /** Irreversible and space-wide, so it needs configure as well as manage. */
 const purgePrivileges = [
@@ -22,7 +24,7 @@ const sinceSchema = () =>
   z
     .string()
     .min(1)
-    .max(40)
+    .max(MAX_PURGE_SINCE_LENGTH)
     .refine((value) => Number.isFinite(Date.parse(value)), {
       message: 'since must be an ISO 8601 timestamp',
     });
@@ -30,7 +32,11 @@ const sinceSchema = () =>
 /** A cutoff in the future would purge nothing and usually means the operator mistyped a date. */
 const assertCutoffIsPast = (since: string) => {
   if (Date.parse(since) > Date.now()) {
-    throw badRequest('The purge cutoff must be in the past.');
+    throw badRequest(
+      i18n.translate('xpack.nightshiftInvestigations.routes.purgeCutoffNotPast', {
+        defaultMessage: 'The purge cutoff must be in the past.',
+      })
+    );
   }
 };
 
@@ -63,8 +69,9 @@ export const purgeKnowledgeRoute = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'Delete everything nightshift learned after a point in time',
     description:
-      'Permanently removes the Semantic Memory pages, Wiki pages, decision-tree documents and ' +
-      'investigation conversations in this space that were written at or after the cutoff. ' +
+      'Starts a background purge that permanently removes the Semantic Memory pages, Wiki pages, ' +
+      'decision-tree documents and investigation conversations in this space that were written ' +
+      'at or after the cutoff. Read its progress from the status route; one purge runs per space. ' +
       'Irreversible; intended as the recovery path after a suspected prompt-injection run.',
   },
   security: { authz: { requiredPrivileges: purgePrivileges } },
@@ -77,9 +84,28 @@ export const purgeKnowledgeRoute = createNightshiftInvestigationsServerRoute({
       }),
     })
   ),
-  handler: async ({ request, params, getKnowledgePurgeClient }) => {
+  handler: async ({ request, params, getSpaceId, knowledgePurgeTasks }) => {
     const { since } = params.body;
     assertCutoffIsPast(since);
-    return getKnowledgePurgeClient(request).purge(since);
+    return knowledgePurgeTasks.start(request, getSpaceId(request), since);
+  },
+});
+
+export const getKnowledgePurgeStatusRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'GET /internal/nightshift/knowledge/purge/status',
+  options: {
+    access: 'internal',
+    summary: 'Read the status of the knowledge purge of this space',
+    description:
+      'Returns whether the latest purge of this space is running, completed or failed, and its ' +
+      'result once finished. The result stays readable for a limited time after the purge ends.',
+  },
+  security: { authz: { requiredPrivileges: purgePrivileges } },
+  handler: async ({ request, getSpaceId, knowledgePurgeTasks }) => {
+    const status = await knowledgePurgeTasks.getStatus(getSpaceId(request));
+    if (!status) {
+      throw notFound(getPurgeNotFoundMessage());
+    }
+    return status;
   },
 });

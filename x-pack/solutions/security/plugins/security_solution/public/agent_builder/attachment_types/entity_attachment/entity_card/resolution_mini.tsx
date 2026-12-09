@@ -45,7 +45,7 @@ const EMPTY_LABEL = i18n.translate(
  * Chat-scale recreation of the flyout's `ResolutionSection`. Reuses the
  * shared `useResolutionGroup` hook + `ResolutionGroupTable` rendered in
  * read-only mode (`showActions={false}`). Rebuilds only the accordion
- * shell so we don't pull in `ExpandablePanel` / `useExpandableFlyoutApi`.
+ * shell so we don't pull in `ExpandablePanel`.
  */
 export const ResolutionMini: React.FC<ResolutionMiniProps> = ({
   entityStoreEntityId,
@@ -72,8 +72,8 @@ export const ResolutionMini: React.FC<ResolutionMiniProps> = ({
   }
 
   const targetEntityId = group?.target
-    ? (group.target as { entity?: { id?: string } }).entity?.id ??
-      String((group.target as Record<string, unknown>)['entity.id'] ?? '')
+    ? ((group.target as { entity?: { id?: string } }).entity?.id ??
+      String((group.target as Record<string, unknown>)['entity.id'] ?? ''))
     : undefined;
 
   return (

@@ -6,32 +6,11 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { OVERVIEW_FILTER_LABELS } from '../../../../../common/describe_overview_filters';
 import type { OverviewFilterName } from '../../../../../common/overview_filters';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 
-export const FILTER_LABELS: Record<OverviewFilterName, string> = {
-  browser: i18n.translate('xpack.digitalExperience.overview.filters.browserLabel', {
-    defaultMessage: 'Browser',
-  }),
-  os: i18n.translate('xpack.digitalExperience.overview.filters.osLabel', {
-    defaultMessage: 'OS',
-  }),
-  device: i18n.translate('xpack.digitalExperience.overview.filters.deviceLabel', {
-    defaultMessage: 'Device',
-  }),
-  country: i18n.translate('xpack.digitalExperience.overview.filters.countryLabel', {
-    defaultMessage: 'Country',
-  }),
-  appVersion: i18n.translate('xpack.digitalExperience.overview.filters.appVersionLabel', {
-    defaultMessage: 'App version',
-  }),
-  pageUrl: i18n.translate('xpack.digitalExperience.overview.filters.pageLabel', {
-    defaultMessage: 'Page',
-  }),
-  pageContains: i18n.translate('xpack.digitalExperience.overview.filters.pageContainsLabel', {
-    defaultMessage: 'URL contains',
-  }),
-};
+export const FILTER_LABELS: Record<OverviewFilterName, string> = OVERVIEW_FILTER_LABELS;
 
 export const FILTER_EBT_ELEMENTS: Record<OverviewFilterName, string> = {
   browser: APPLICATION_OVERVIEW_EBT_ELEMENTS.BROWSER_FILTER,
@@ -41,4 +20,16 @@ export const FILTER_EBT_ELEMENTS: Record<OverviewFilterName, string> = {
   appVersion: APPLICATION_OVERVIEW_EBT_ELEMENTS.APP_VERSION_FILTER,
   pageUrl: APPLICATION_OVERVIEW_EBT_ELEMENTS.PAGE_FILTER,
   pageContains: APPLICATION_OVERVIEW_EBT_ELEMENTS.PAGE_CONTAINS_FILTER,
+};
+
+/** What a filter leaves out, shown where its values are picked; a filter that narrows all has none. */
+export const FILTER_NOTES: Partial<Record<OverviewFilterName, string>> = {
+  pageUrl: i18n.translate('xpack.digitalExperience.overview.filters.pageNote', {
+    defaultMessage:
+      'Applies to every browser event but HTTP requests, which carry the URL they request.',
+  }),
+  pageContains: i18n.translate('xpack.digitalExperience.overview.filters.pageContainsNote', {
+    defaultMessage:
+      'Applies to page loads and frustration signals only: web vitals, JS errors and other clicks carry no URL.',
+  }),
 };
