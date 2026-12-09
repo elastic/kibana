@@ -232,9 +232,11 @@ export const EpisodeReasonCell = ({ row }: CellRendererProps) => {
     return <>{EMPTY_VALUE}</>;
   }
 
-  return <span data-test-subj="episodeReasonCell" dir="auto">
+  return (
+    <span data-test-subj="episodeReasonCell" dir="auto">
       {reason}
-    </span>;
+    </span>
+  );
 };
 
 export const EpisodeSeverityCell = ({ row }: CellRendererProps) => {
