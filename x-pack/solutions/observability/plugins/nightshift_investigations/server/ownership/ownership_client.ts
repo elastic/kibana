@@ -146,6 +146,11 @@ export interface OwnershipClient {
 
   /** What a source or agent saw: a suggestion or an observation, never an accepted change. */
   observe(request: KibanaRequest, input: ObservationInput): Promise<ObservationResult>;
+  /**
+   * Many observations in one write, for a scan that sees hundreds of services. One that cannot be
+   * applied (a name that is not valid) is reported as ignored and the others still land.
+   */
+  observeMany(request: KibanaRequest, inputs: ObservationInput[]): Promise<ObservationResult[]>;
 }
 
 /** How long a read of the records is reused. Every list and page asks for them again and again. */
@@ -546,5 +551,19 @@ export const createOwnershipClient = ({
       }),
 
     observe: async (request, input) => update(request, (state, ctx) => observe(state, ctx, input)),
+
+    observeMany: async (request, inputs) =>
+      update(request, (state, ctx) =>
+        inputs.map((input): ObservationResult => {
+          try {
+            return observe(state, ctx, input);
+          } catch (error) {
+            if (error instanceof OwnershipValidationError) {
+              return { status: 'ignored' };
+            }
+            throw error;
+          }
+        })
+      ),
   };
 };

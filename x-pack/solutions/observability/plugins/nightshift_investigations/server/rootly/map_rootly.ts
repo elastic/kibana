@@ -194,6 +194,10 @@ export interface RootlyPostmortemInput {
   incident: RootlyResource;
   /** Names of the services Rootly attaches to the incident. */
   serviceNames: string[];
+  /** Names of the teams (groups) Rootly attaches to the incident. */
+  teamNames?: string[];
+  /** `incident` for a recent incident whatever its retrospective, else `retrospective`. */
+  label?: 'incident' | 'retrospective';
 }
 
 /** A page for an incident with a published retrospective. The retrospective text itself is not copied. */
@@ -203,6 +207,8 @@ const REAL_INCIDENT_KINDS: ReadonlySet<string> = new Set(['normal', 'backfilled'
 export const planPostmortemPage = ({
   incident,
   serviceNames,
+  teamNames = [],
+  label = 'retrospective',
 }: RootlyPostmortemInput): PlannedPage => {
   const title = asString(incident.attributes.title);
   if (!title) {
@@ -223,6 +229,10 @@ export const planPostmortemPage = ({
       : incident.id.slice(0, 8);
   const severity = severityName(incident);
   const services = [...new Set(serviceNames)].slice(0, 6);
+  const teams = [...new Set(teamNames)].slice(0, 4);
+  // The time goes in the evidence label, not the text: wiki text keeps dates out.
+  const happened = asString(incident.attributes.started_at ?? incident.attributes.created_at);
+  const day = happened && /^\d{4}-\d{2}-\d{2}/.test(happened) ? happened.slice(0, 10) : undefined;
   return finalize(
     {
       entityType: 'postmortem',
@@ -230,7 +240,7 @@ export const planPostmortemPage = ({
       title: title.slice(0, MAX_TITLE_LENGTH),
       evidence: [
         {
-          label: `Rootly incident: ${title}`.slice(0, 200),
+          label: `Rootly incident: ${title}${day ? ` (${day})` : ''}`.slice(0, 200),
           // The incident's own link from Rootly, when it sent one.
           ...(asWebUrl(incident.attributes.url) ? { url: asWebUrl(incident.attributes.url) } : {}),
         },
@@ -241,13 +251,14 @@ export const planPostmortemPage = ({
       const facts = [
         ...(severity ? [`Severity: ${severity}.`] : []),
         ...(services.length > 0 ? [`Services: ${services.join(', ')}.`] : []),
+        ...(teams.length > 0 ? [`Teams: ${teams.join(', ')}.`] : []),
       ];
       if (!summary && facts.length === 0) {
         return undefined;
       }
       return {
         description: [
-          'Rootly retrospective',
+          label === 'incident' ? 'Rootly incident' : 'Rootly retrospective',
           ...(severity ? [severity] : []),
           ...(services.length > 0 ? [services.join(', ')] : []),
         ]
@@ -337,6 +348,16 @@ export const serviceNamesFor = (incident: RootlyResource, included: RootlyResour
     included.filter(({ type }) => type === 'services').map((row) => [row.id, nameOf(row)])
   );
   return relatedIds(incident, 'services')
+    .map((id) => byId.get(id))
+    .filter((name): name is string => name !== undefined);
+};
+
+/** Names of the teams (Rootly groups) an incident was handled by, from `included`. */
+export const teamNamesFor = (incident: RootlyResource, included: RootlyResource[]): string[] => {
+  const byId = new Map(
+    included.filter(({ type }) => type === 'groups').map((row) => [row.id, nameOf(row)])
+  );
+  return relatedIds(incident, 'groups')
     .map((id) => byId.get(id))
     .filter((name): name is string => name !== undefined);
 };

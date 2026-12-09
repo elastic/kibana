@@ -16,6 +16,7 @@ import {
   planTeams,
   ROOTLY_TEAMS_URL,
   serviceNamesFor,
+  teamNamesFor,
   type PlannedPage,
 } from './map_rootly';
 import { type RootlyClient, type RootlyResource } from './rootly_client';
@@ -31,9 +32,24 @@ export interface RootlyImportOptions {
   maxIncidents?: number;
   sinceDays?: number;
   maxServices?: number;
+  /**
+   * Also write a page for each of the most recent incidents (up to `maxIncidents` inside
+   * `sinceDays`), whether or not it has a retrospective. The first scan of a source turns it on.
+   */
+  recentIncidents?: boolean;
+  /** Called after each step with what has been found so far. */
+  onProgress?: (counts: { teams: number; services: number; incidents: number }) => void;
+  /** Stops reading further when set. */
+  signal?: AbortSignal;
 }
 
 export interface RootlyImportSummary {
+  teams_read: number;
+  services_read: number;
+  /** Recent incidents found (with `recentIncidents`). */
+  incidents_found: number;
+  /** The incident limit was reached, so older ones were not read. */
+  truncated: boolean;
   teams_created: number;
   teams_updated: number;
   services_linked: number;
@@ -99,8 +115,15 @@ export const importFromRootly = async ({
     maxIncidents = DEFAULT_MAX_INCIDENTS,
     sinceDays = DEFAULT_SINCE_DAYS,
     maxServices = DEFAULT_MAX_SERVICES,
+    recentIncidents = false,
+    onProgress,
+    signal,
   } = options;
   const summary: RootlyImportSummary = {
+    teams_read: 0,
+    services_read: 0,
+    incidents_found: 0,
+    truncated: false,
     teams_created: 0,
     teams_updated: 0,
     services_linked: 0,
@@ -175,6 +198,10 @@ export const importFromRootly = async ({
     client.list('/teams', {}, { pageSize: 25 }),
     client.list('/services', {}, { pageSize: 25 }),
   ]);
+
+  summary.teams_read = teams.data.length;
+  summary.services_read = services.data.length;
+  onProgress?.({ teams: teams.data.length, services: services.data.length, incidents: 0 });
 
   // Ownership: teams as suggestions, the services Rootly says they own, and aliases that tie the
   // Rootly name to ours. Nothing is removed or confirmed here.
@@ -312,6 +339,43 @@ export const importFromRootly = async ({
   for (const plan of plannedIncidents) {
     if (plan) {
       await writePage(plan);
+    }
+  }
+
+  // The most recent incidents, with their services and teams in the same read. One that already
+  // has a page from its retrospective is not written twice.
+  if (recentIncidents && !signal?.aborted) {
+    const recent = await client.list(
+      '/incidents',
+      { sort: '-created_at', include: 'services,groups' },
+      {
+        limit: maxIncidents,
+        stop: (row) => {
+          const created = Date.parse(String(row.attributes.created_at ?? ''));
+          return Number.isFinite(created) && created < cutoff;
+        },
+      }
+    );
+    summary.incidents_found = recent.data.length;
+    summary.truncated = recent.data.length >= maxIncidents;
+    onProgress?.({
+      teams: teams.data.length,
+      services: services.data.length,
+      incidents: recent.data.length,
+    });
+    const alreadyPlanned = new Set(incidentIds);
+    for (const incident of recent.data) {
+      if (alreadyPlanned.has(incident.id) || signal?.aborted) {
+        continue;
+      }
+      await writePage(
+        planPostmortemPage({
+          incident,
+          serviceNames: serviceNamesFor(incident, recent.included),
+          teamNames: teamNamesFor(incident, recent.included),
+          label: 'incident',
+        })
+      );
     }
   }
 

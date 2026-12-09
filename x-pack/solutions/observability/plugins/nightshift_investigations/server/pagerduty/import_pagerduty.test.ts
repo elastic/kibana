@@ -292,3 +292,122 @@ describe('importFromPagerDuty', () => {
     ).rejects.toBeInstanceOf(PagerDutyRequestError);
   });
 });
+
+describe('importFromPagerDuty: escalation policies and on-call (first scan)', () => {
+  const policyRows = [
+    {
+      id: 'P1',
+      name: 'Checkout escalation',
+      html_url: 'https://acme.pagerduty.com/escalation_policies/P1',
+      teams: [{ id: 'T1', summary: 'Checkout' }],
+    },
+    {
+      id: 'P2',
+      name: 'Unknown team policy',
+      html_url: 'https://acme.pagerduty.com/escalation_policies/P2',
+      teams: [{ id: 'T9', summary: 'Nobody Knows' }],
+    },
+  ];
+  const oncallRows = [
+    {
+      escalation_policy: {
+        id: 'P1',
+        summary: 'Checkout escalation',
+        html_url: 'https://acme.pagerduty.com/escalation_policies/P1',
+      },
+      escalation_level: 1,
+      schedule: {
+        id: 'SC1',
+        summary: 'Checkout primary',
+        html_url: 'https://acme.pagerduty.com/schedules/SC1',
+      },
+      user: { id: 'U1', summary: 'Jane Doe' },
+    },
+  ];
+  const withPolicies = (): ExecutePagerDutyRequest => {
+    const base = createFakePagerDuty().execute;
+    return async (call) => {
+      if (call.path === '/escalation_policies') {
+        return { status: 'ok', data: { status: 200, data: { escalation_policies: policyRows } } };
+      }
+      if (call.path === '/oncalls') {
+        return { status: 'ok', data: { status: 200, data: { oncalls: oncallRows } } };
+      }
+      return base(call);
+    };
+  };
+  const scan = (ownership = createOwnership(), fake = createFakeStore()) =>
+    importFromPagerDuty({
+      client: createPagerDutyClient({ execute: withPolicies() }),
+      ownership,
+      getWikiStore: () => fake.store,
+      request,
+      options: { connectorId: CONNECTOR, escalationPolicies: true },
+      logger: loggingSystemMock.createLogger(),
+    }).then((summary) => ({ summary, ...fake }));
+
+  it("records each team's escalation policy as an observation and its policy and schedule as evidence, without the person on call", async () => {
+    const ownership = createOwnership();
+    const { summary, pages } = await scan(ownership);
+
+    expect(summary).toMatchObject({
+      escalation_policies: 2,
+      teams_with_oncall: 1, // the policy of a team Nightshift does not know is left out
+      errors: 0,
+    });
+    const checkout = (await ownership.listTeams(request)).find(({ slug }) => slug === 'checkout')!;
+    expect(checkout.suggestions).toEqual([
+      expect.objectContaining({
+        field: 'pagerduty',
+        value: 'Checkout escalation',
+        source: 'PagerDuty',
+        evidence_source: 'pagerduty',
+        summary: 'On call through Checkout primary',
+      }),
+    ]);
+    const page = pages.get(toWikiPageId('team', 'checkout'))!;
+    expect(page.evidence?.map(({ label }) => label)).toEqual(
+      expect.arrayContaining([
+        'PagerDuty escalation policy: Checkout escalation',
+        'PagerDuty on-call schedule: Checkout primary',
+      ])
+    );
+    expect(JSON.stringify([...pages.values()])).not.toContain('Jane Doe');
+    expect((await ownership.listTeams(request)).map(({ slug }) => slug)).not.toContain(
+      'nobody-knows'
+    );
+  });
+
+  it('is safe to run again: nothing new is written the second time', async () => {
+    const ownership = createOwnership();
+    const fake = createFakeStore();
+    await scan(ownership, fake);
+    fake.raw.create.mockClear();
+    fake.raw.upsert.mockClear();
+
+    const second = await scan(ownership, fake);
+
+    expect(second.summary.errors).toBe(0);
+    expect(fake.raw.create).not.toHaveBeenCalled();
+    expect(fake.raw.upsert).not.toHaveBeenCalled();
+    const checkout = (await ownership.listTeams(request)).find(({ slug }) => slug === 'checkout')!;
+    expect(checkout.suggestions).toHaveLength(1);
+  });
+
+  it('still records the policies when the key may not read on-call shifts', async () => {
+    const base = withPolicies();
+    const { summary, pages } = await importFromPagerDuty({
+      client: createPagerDutyClient({
+        execute: async (call) =>
+          call.path === '/oncalls' ? { status: 'error', message: 'forbidden' } : base(call),
+      }),
+      ownership: createOwnership(),
+      getWikiStore: () => createFakeStore().store,
+      request,
+      options: { connectorId: CONNECTOR, escalationPolicies: true },
+      logger: loggingSystemMock.createLogger(),
+    }).then((result) => ({ summary: result, pages: undefined }));
+    expect(pages).toBeUndefined();
+    expect(summary).toMatchObject({ escalation_policies: 2, errors: 1 });
+  });
+});

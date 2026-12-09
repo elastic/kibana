@@ -34,7 +34,7 @@ const TEAM_CONTENT =
   '## Overview\nA team that owns services. Who it owns and how it is reached are kept in the ownership records.\n';
 
 /** The connector's wording for a file that is simply not there; anything else is a real failure. */
-const isMissingFile = (message?: string) =>
+export const isMissingFile = (message?: string) =>
   message === undefined || /not found|404|no such file|does not exist/i.test(message);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -84,7 +84,9 @@ interface RepoOwners {
 }
 
 /** The text of a file the connector returned, and the permalink it was read from. */
-const readFile = (data: unknown): { text: string; url?: string; path?: string } | undefined => {
+export const readFile = (
+  data: unknown
+): { text: string; url?: string; path?: string } | undefined => {
   for (const part of Array.isArray(data) ? data : []) {
     const resource = (part as { resource?: { text?: unknown; uri?: unknown } })?.resource;
     if (resource && typeof resource.text === 'string') {

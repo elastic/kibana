@@ -129,6 +129,8 @@ export const createRootlyClient = ({
           { ...query, 'page[size]': pageSize },
           pageNumber
         );
+        // Before the rows: a page that ends the read still holds what its rows refer to.
+        included.push(...result.included);
         for (const row of result.data) {
           if (stop?.(row)) {
             return { data, included };
@@ -137,7 +139,6 @@ export const createRootlyClient = ({
             data.push(row);
           }
         }
-        included.push(...result.included);
         pageNumber = result.data.length === 0 ? undefined : result.nextPage;
       }
       return { data, included };

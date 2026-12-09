@@ -426,3 +426,102 @@ describe('importFromRootly', () => {
     );
   });
 });
+
+describe('importFromRootly: recent incidents (first scan)', () => {
+  const incident = (n: number, created: string, extra: Record<string, unknown> = {}) => ({
+    id: `inc${n}`,
+    type: 'incidents',
+    attributes: {
+      title: `Outage number ${n}`,
+      sequential_id: n,
+      created_at: created,
+      started_at: created,
+      kind: 'normal',
+      url: `https://rootly.com/account/incidents/${n}`,
+      severity: { data: { attributes: { name: 'SEV2' } } },
+      ...extra,
+    },
+    relationships: {
+      services: { data: [{ id: 's1', type: 'services' }] },
+      groups: { data: [{ id: 't1', type: 'groups' }] },
+    },
+  });
+  const recent = [
+    incident(10, '2099-03-05T10:00:00Z'),
+    incident(9, '2099-03-04T10:00:00Z'),
+    incident(8, '2099-03-03T10:00:00Z', { private: true }),
+    incident(7, '2099-03-02T10:00:00Z'),
+    incident(1, '2000-01-01T10:00:00Z'), // older than the window
+  ];
+
+  const withIncidents = (): ExecuteRootlyRequest => {
+    const base = createFakeRootly().execute;
+    return async (call) => {
+      if (call.path !== '/incidents') return base(call);
+      const size = Number(call.query?.['page[size]'] ?? 10);
+      const number = Number(call.query?.['page[number]'] ?? 1);
+      return {
+        status: 'ok',
+        data: {
+          status: 200,
+          data: {
+            data: recent.slice((number - 1) * size, number * size),
+            included: [rows.services[0], rows.teams[0]],
+            meta: { next_page: number * size < recent.length ? number + 1 : null },
+          },
+        },
+      };
+    };
+  };
+
+  const scan = (maxIncidents: number, ownership = createOwnership(), fake = createFakeStore()) =>
+    importFromRootly({
+      client: createRootlyClient({ execute: withIncidents() }),
+      ownership,
+      getWikiStore: () => fake.store,
+      request,
+      options: { connectorId: CONNECTOR, recentIncidents: true, maxIncidents },
+      logger: loggingSystemMock.createLogger(),
+    }).then((summary) => ({ summary, ...fake }));
+
+  it('writes a wiki entry per recent incident, linked to its service and team, with a time and link', async () => {
+    const { summary, pages } = await scan(100);
+
+    // The retrospective one (i1) plus 10, 9 and 7; the private one and the old one are left out.
+    expect(summary.incidents_found).toBe(4);
+    expect(summary.truncated).toBe(false);
+    const page = pages.get(toWikiPageId('postmortem', 'rootly-incident-10-outage-number-10'))!;
+    expect(page.content).toContain('Services: checkout.');
+    expect(page.content).toContain('Teams: Payments.');
+    expect(page.evidence).toEqual([
+      {
+        source: CONNECTOR,
+        label: 'Rootly incident: Outage number 10 (2099-03-05)',
+        url: 'https://rootly.com/account/incidents/10',
+      },
+    ]);
+    expect(pages.has(toWikiPageId('postmortem', 'rootly-incident-8-outage-number-8'))).toBe(false);
+    expect(pages.has(toWikiPageId('postmortem', 'rootly-incident-1-outage-number-1'))).toBe(false);
+  });
+
+  it('caps the incidents read and says so', async () => {
+    const { summary, pages } = await scan(2);
+
+    expect(summary.incidents_found).toBe(2);
+    expect(summary.truncated).toBe(true);
+    expect(pages.has(toWikiPageId('postmortem', 'rootly-incident-7-outage-number-7'))).toBe(false);
+  });
+
+  it('writes the same entries only once when run again', async () => {
+    const ownership = createOwnership();
+    const fake = createFakeStore();
+    await scan(100, ownership, fake);
+    fake.raw.create.mockClear();
+    fake.raw.upsert.mockClear();
+
+    await scan(100, ownership, fake);
+
+    expect(fake.raw.create).not.toHaveBeenCalled();
+    expect(fake.raw.upsert).not.toHaveBeenCalled();
+  });
+});

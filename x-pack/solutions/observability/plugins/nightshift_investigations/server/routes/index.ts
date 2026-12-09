@@ -25,6 +25,7 @@ import { ownershipApiRoutes } from './ownership_api';
 import { rootlyImportRoute } from './rootly_import';
 import { pagerDutyImportRoute } from './pagerduty_import';
 import { githubImportRoute } from './github_import';
+import { sourceScanRoutes } from './source_scan';
 import { investigationQuotaRoutes } from './investigation_quotas';
 import { onboardingRoutes } from './onboarding';
 import { getDecisionTreesAvailabilityRoute } from './get_decision_trees_availability';
@@ -85,6 +86,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...rootlyImportRoute,
   ...pagerDutyImportRoute,
   ...githubImportRoute,
+  ...sourceScanRoutes,
   ...investigationQuotaRoutes,
   ...onboardingRoutes,
   ...getDecisionTreesAvailabilityRoute,

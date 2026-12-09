@@ -47,23 +47,46 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
     ? (value as Record<string, unknown>)
     : undefined;
 
+/** Who is on call where, without the person: the policy and schedule the shift belongs to. */
+export interface PagerDutyOnCall {
+  policyId: string;
+  policyName: string;
+  policyUrl?: string;
+  level?: number;
+  scheduleName?: string;
+  scheduleUrl?: string;
+}
+
 export interface PagerDutyClient {
   /** Reads a list endpoint to its end (or `limit` rows): `/services` under `services`. */
   list: (
-    path: '/services' | '/teams',
+    path: '/services' | '/teams' | '/escalation_policies',
     query?: Record<string, string | number>,
     options?: { limit?: number }
   ) => Promise<PagerDutyResource[]>;
+  /** Who is on call now, by escalation policy and schedule (at most `limit` shifts). */
+  onCalls: (options?: { limit?: number }) => Promise<PagerDutyOnCall[]>;
 }
+
+const asString = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
+const asWebUrl = (value: unknown) => {
+  const text = asString(value);
+  return text?.startsWith('https://') ? text : undefined;
+};
 
 export const createPagerDutyClient = ({
   execute,
 }: {
   execute: ExecutePagerDutyRequest;
-}): PagerDutyClient => ({
-  list: async (path, query = {}, { limit = Infinity } = {}) => {
-    const key = path === '/services' ? 'services' : 'teams';
-    const rows: PagerDutyResource[] = [];
+}): PagerDutyClient => {
+  /** Reads the pages of a list endpoint, offset by offset, until it ends or `limit` rows. */
+  const paged = async (
+    path: string,
+    key: string,
+    query: Record<string, string | number>,
+    limit: number
+  ): Promise<unknown[]> => {
+    const rows: unknown[] = [];
     let offset = 0;
     while (rows.length < limit) {
       const response = await execute({
@@ -83,13 +106,7 @@ export const createPagerDutyClient = ({
         throw new PagerDutyRequestError(`PagerDuty answered with HTTP ${httpStatus}`);
       }
       const body = asRecord(wrapper?.data) ?? {};
-      const page = (Array.isArray(body[key]) ? body[key] : []).filter(
-        (row): row is PagerDutyResource =>
-          typeof row === 'object' &&
-          row !== null &&
-          typeof (row as PagerDutyResource).id === 'string' &&
-          typeof (row as PagerDutyResource).name === 'string'
-      );
+      const page = Array.isArray(body[key]) ? (body[key] as unknown[]) : [];
       rows.push(...page);
       if (body.more !== true || page.length === 0) {
         break;
@@ -97,5 +114,41 @@ export const createPagerDutyClient = ({
       offset += page.length;
     }
     return rows.slice(0, limit === Infinity ? undefined : limit);
-  },
-});
+  };
+
+  return {
+    list: async (path, query = {}, { limit = Infinity } = {}) =>
+      (await paged(path, path.slice(1), query, limit)).filter(
+        (row): row is PagerDutyResource =>
+          typeof row === 'object' &&
+          row !== null &&
+          typeof (row as PagerDutyResource).id === 'string' &&
+          typeof (row as PagerDutyResource).name === 'string'
+      ),
+    onCalls: async ({ limit = 500 } = {}) => {
+      const rows = await paged('/oncalls', 'oncalls', {}, limit);
+      return rows.flatMap((row): PagerDutyOnCall[] => {
+        const entry = asRecord(row);
+        const policy = asRecord(entry?.escalation_policy);
+        const schedule = asRecord(entry?.schedule);
+        const policyId = asString(policy?.id);
+        const policyName = asString(policy?.summary) ?? asString(policy?.name);
+        if (!policyId || !policyName) {
+          return [];
+        }
+        return [
+          {
+            policyId,
+            policyName,
+            ...(asWebUrl(policy?.html_url) ? { policyUrl: asWebUrl(policy?.html_url) } : {}),
+            ...(typeof entry?.escalation_level === 'number'
+              ? { level: entry.escalation_level }
+              : {}),
+            ...(asString(schedule?.summary) ? { scheduleName: asString(schedule?.summary) } : {}),
+            ...(asWebUrl(schedule?.html_url) ? { scheduleUrl: asWebUrl(schedule?.html_url) } : {}),
+          },
+        ];
+      });
+    },
+  };
+};

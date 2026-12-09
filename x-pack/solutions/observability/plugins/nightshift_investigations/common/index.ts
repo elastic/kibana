@@ -21,6 +21,16 @@ export {
   EXTERNAL_ALERT_SOURCE,
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
 } from './automation_limits';
+export {
+  EMPTY_SCAN_COUNTS,
+  SCAN_SOURCES,
+  SCAN_SOURCE_BY_CONNECTOR_TYPE,
+  isScanSource,
+  type ScanCounts,
+  type ScanSource,
+  type ScanState,
+  type SourceScanStatus,
+} from './source_scan';
 export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export { isScheduleOnlyAutomation } from './automation_run';
 export { parsePresetSchedule, presetScheduleSchema } from './automation_schedule';
