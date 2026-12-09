@@ -14,6 +14,7 @@ import type { EntityStorePluginRouter, EntityStoreRequestHandlerContext } from '
 import { wrapMiddlewares } from '../../middleware';
 import { BodySchema } from './validator';
 import { API_VERSIONS, ENTITY_STORE_ROUTES } from '../../../../common';
+import { FALLBACK_DATA_VIEW_INDEX_PATTERNS } from '../../../domain/logs_extraction/logs_extraction_client';
 import { enforceEntityStorePrivileges } from '../utils/check_entity_store_privileges';
 
 type InstallRequestBody = z.infer<typeof BodySchema>;
@@ -34,9 +35,11 @@ export async function handleInstall(
   logger.debug('Install api called');
 
   // Read the data view once, check the caller against that exact list and save that same list.
-  // `undefined` means it could not be read: nothing is saved here and the first extraction run
-  // saves the list once the data view exists.
-  const dataViewIndexPatterns = await logsExtractionClient.readDataViewIndexPatterns();
+  // When it cannot be read (it does not exist yet), the fallback list is checked and saved, so a
+  // data view created later changes nothing until someone sends `refreshDataViewSources`.
+  const dataViewIndexPatterns = (await logsExtractionClient.readDataViewIndexPatterns()) ?? [
+    ...FALLBACK_DATA_VIEW_INDEX_PATTERNS,
+  ];
 
   const forbidden = await enforceEntityStorePrivileges(
     assetManager,

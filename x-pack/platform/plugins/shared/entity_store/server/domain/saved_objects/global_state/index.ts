@@ -140,7 +140,14 @@ export class EntityStoreGlobalStateClient {
   async init(initialState?: GlobalStateOverridesInput): Promise<EntityStoreGlobalState> {
     const raw = await this.findRaw();
     if (raw !== undefined) {
-      return this.update(initialState ?? {});
+      // Installing another entity type must not change the extraction sources: only a refresh
+      // does. A list is taken here only when none is saved yet.
+      const { dataViewIndexPatterns, ...rest } = initialState ?? {};
+      return this.update(
+        raw.attributes.dataViewIndexPatterns === undefined
+          ? { ...rest, dataViewIndexPatterns }
+          : rest
+      );
     }
 
     const id = this.getSavedObjectId();

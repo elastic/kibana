@@ -116,8 +116,11 @@ interface ExtractedLogsSummaryError {
 
 export type ExtractedLogsSummary = ExtractedLogsSummarySuccess | ExtractedLogsSummaryError;
 
-/** Used when the Security data view cannot be read and no list has been saved. */
-const FALLBACK_DATA_VIEW_INDEX_PATTERNS: readonly string[] = ['logs-*'];
+/**
+ * Extraction sources used when the Security data view cannot be read. Install saves this list in
+ * that case, so a data view created later cannot slip in unchecked patterns.
+ */
+export const FALLBACK_DATA_VIEW_INDEX_PATTERNS: readonly string[] = ['logs-*'];
 
 export interface LogsExtractionClientDependencies {
   logger: Logger;
@@ -1510,9 +1513,10 @@ export class LogsExtractionClient {
 
   /**
    * Resolves the Security data view index patterns an extraction run reads. Uses the saved list,
-   * which only a caller with checked read access can change. An install that has no saved list yet
-   * (it predates this list) saves the data view's current patterns once, here, because the run
-   * is the only place that is not a user request. A list that could not be read is not saved.
+   * which only a caller with checked read access can change. Install always saves a list, so a
+   * missing one means the install predates this list. For those installs only, the data view's
+   * current patterns are saved once, here, as there is no caller to check them against.
+   * A list that could not be read is not saved.
    */
   private async resolveDataViewIndexPatternsForExtraction(): Promise<string[]> {
     const saved = await this.dataViewSourcesReader.findDataViewIndexPatterns();

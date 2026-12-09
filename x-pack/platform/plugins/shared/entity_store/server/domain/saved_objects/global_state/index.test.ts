@@ -460,8 +460,21 @@ describe('EntityStoreGlobalStateClient', () => {
       );
     });
 
-    it('replaces the saved list on re-init when a new one is given', async () => {
+    it('keeps the saved list when another entity type is installed', async () => {
       mockStored({ defaultsVersion: 'latest', logsExtraction: {}, dataViewIndexPatterns: saved });
+
+      await client.init({ dataViewIndexPatterns: ['metrics-*'] });
+
+      expect(soClient.update).toHaveBeenCalledWith(
+        EntityStoreGlobalStateTypeName,
+        soId,
+        expect.objectContaining({ dataViewIndexPatterns: saved }),
+        expect.anything()
+      );
+    });
+
+    it('saves the list on re-init when none was saved before', async () => {
+      mockStored({ defaultsVersion: 'latest', logsExtraction: {} });
 
       await client.init({ dataViewIndexPatterns: ['metrics-*'] });
 

@@ -116,22 +116,17 @@ describe('handleInstall', () => {
     expect(init).not.toHaveBeenCalled();
   });
 
-  it('installs without a saved list when the data view cannot be read', async () => {
-    const { ctx, init } = createCtx({
+  it('checks and saves the fallback list when the data view cannot be read', async () => {
+    const { ctx, init, getPrivileges } = createCtx({
       readDataViewIndexPatterns: jest.fn().mockResolvedValue(undefined),
     });
+    const req = createReq({ entityTypes: ['host'] });
 
-    const result = await handleInstall(ctx, createReq({ entityTypes: ['host'] }), createRes());
+    const result = await handleInstall(ctx, req, createRes());
 
     expect(result).toMatchObject({ status: 201 });
-    expect(init).toHaveBeenCalledWith(
-      expect.anything(),
-      ['host'],
-      undefined,
-      undefined,
-      undefined,
-      undefined
-    );
+    expect(getPrivileges).toHaveBeenCalledWith(req, undefined, ['logs-*']);
+    expect(init).toHaveBeenCalledWith(req, ['host'], undefined, undefined, undefined, ['logs-*']);
   });
 
   it('does nothing when every requested type is already installed', async () => {
