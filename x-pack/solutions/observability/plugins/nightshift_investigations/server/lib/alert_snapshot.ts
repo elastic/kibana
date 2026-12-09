@@ -44,7 +44,6 @@ import {
   ALERT_URL,
   ALERT_UUID,
   OBSERVABILITY_RULE_TYPE_IDS,
-  SPACE_IDS,
   STACK_RULE_TYPE_IDS_SUPPORTED_BY_OBSERVABILITY,
   TIMESTAMP,
 } from '@kbn/rule-data-utils';
@@ -152,38 +151,6 @@ const fetchClassicSnapshots = async (
     { concurrency: ALERT_ENRICHMENT_CONCURRENCY }
   );
   return new Map(entries);
-};
-
-export const fetchClassicAlertSourceAsInternalUser = async ({
-  esClient,
-  spaceId,
-  alertId,
-  ruleTypeId,
-}: {
-  esClient: ElasticsearchClient;
-  spaceId: string;
-  alertId: string;
-  ruleTypeId: string;
-}): Promise<Record<string, unknown> | undefined> => {
-  const {
-    hits: { hits },
-  } = await esClient.search<Record<string, unknown>>({
-    index: '.alerts-*',
-    expand_wildcards: ['open', 'hidden'],
-    ignore_unavailable: true,
-    allow_no_indices: true,
-    size: 1,
-    query: {
-      bool: {
-        filter: [
-          { term: { [ALERT_UUID]: alertId } },
-          { term: { [SPACE_IDS]: spaceId } },
-          { term: { [ALERT_RULE_TYPE_ID]: ruleTypeId } },
-        ],
-      },
-    },
-  });
-  return hits[0]?._source;
 };
 
 const fetchRuleNames = async (

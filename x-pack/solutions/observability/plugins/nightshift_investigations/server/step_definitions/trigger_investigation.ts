@@ -15,7 +15,7 @@ import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { SLACK_MESSAGE_EVENT_ID, toSlackPlainText } from '@kbn/connector-specs';
 import { isBoom, serverUnavailable } from '@hapi/boom';
 import pRetry, { AbortError } from 'p-retry';
-import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { NightshiftSettingsLocator } from '../../common/locators';
 import {
@@ -50,12 +50,7 @@ import {
   getSlackThreadSubjectIdConflictMessage,
   getSubjectIdRequiredMessage,
 } from '../routes/error_messages';
-import {
-  fetchClassicAlertSourceAsInternalUser,
-  fetchInvestigationAlertSnapshots,
-  parseAlertSnapshot,
-  type EnrichAlertSnapshot,
-} from '../lib/alert_snapshot';
+import { fetchInvestigationAlertSnapshots, type EnrichAlertSnapshot } from '../lib/alert_snapshot';
 import type { AlertContextProviderRegistry } from '../lib/alert_context_providers';
 import {
   isScheduleOnlyAutomation,
@@ -105,50 +100,42 @@ const resolveAlerts = async ({
   }, ALERT_VISIBILITY_RETRY_OPTIONS);
 };
 
-export interface TriggerAlertContextDeps {
-  registry: AlertContextProviderRegistry;
-  getInternalEsClient: () => ElasticsearchClient;
-}
-
 const resolveAlertWithContext = async ({
-  alertContext,
+  alertContextProviders,
   suppliedAlerts,
   subjectId,
+  request,
   spaceId,
+  getAlertsClient,
+  getEpisodeLookup,
   logger,
 }: {
-  alertContext: TriggerAlertContextDeps | undefined;
+  alertContextProviders: AlertContextProviderRegistry | undefined;
   suppliedAlerts: NonNullable<
     z.infer<typeof triggerInvestigationStepInputSchema>['context']
   >[string];
   subjectId: string;
+  request: KibanaRequest;
   spaceId: string;
+  getAlertsClient: GetAlertsClient;
+  getEpisodeLookup: GetEpisodeLookup;
   logger: Pick<Logger, 'warn'>;
 }): Promise<InvestigationAlertSnapshot | undefined> => {
-  if (!alertContext || !Array.isArray(suppliedAlerts)) return undefined;
+  if (!alertContextProviders || !Array.isArray(suppliedAlerts)) return undefined;
   const supplied = alertSnapshotSchema.safeParse(suppliedAlerts[0]);
-  if (!supplied.success || !alertContext.registry.has(supplied.data.rule_type_id)) {
+  if (!supplied.success || !alertContextProviders.has(supplied.data.rule_type_id)) {
     return undefined;
   }
   try {
-    const source = await fetchClassicAlertSourceAsInternalUser({
-      esClient: alertContext.getInternalEsClient(),
+    const [resolved] = await resolveAlerts({
+      subjectId,
+      request,
       spaceId,
-      alertId: subjectId,
-      ruleTypeId: supplied.data.rule_type_id,
+      getAlertsClient,
+      getEpisodeLookup,
+      enrich: (snapshot, alert) => alertContextProviders.enrich({ snapshot, alert, spaceId }),
     });
-    if (!source) {
-      logger.warn(`Could not add the rule type context to alert ${subjectId}: alert not found`);
-      return undefined;
-    }
-    const snapshot = parseAlertSnapshot(source);
-    if (!snapshot) {
-      logger.warn(
-        `Could not add the rule type context to alert ${subjectId}: alert document is missing required fields`
-      );
-      return undefined;
-    }
-    return await alertContext.registry.enrich({ snapshot, alert: source, spaceId });
+    return resolved?.alert_version !== 'v2' && resolved?.rule_type_context ? resolved : undefined;
   } catch (error) {
     logger.warn(
       `Could not add the rule type context to alert ${subjectId}: ${
@@ -208,7 +195,7 @@ export const triggerInvestigationStepDefinition = (
   getActions: () => ActionsPluginStart | undefined,
   settingsLocator: NightshiftSettingsLocator,
   telemetry: NightshiftTelemetryClient,
-  alertContext?: TriggerAlertContextDeps
+  alertContextProviders?: AlertContextProviderRegistry
 ) =>
   createServerStepDefinition({
     ...triggerInvestigationStepCommonDefinition,
@@ -259,18 +246,21 @@ export const triggerInvestigationStepDefinition = (
               spaceId,
               getAlertsClient,
               getEpisodeLookup,
-              enrich: alertContext
-                ? (snapshot, alert) => alertContext.registry.enrich({ snapshot, alert, spaceId })
+              enrich: alertContextProviders
+                ? (snapshot, alert) => alertContextProviders.enrich({ snapshot, alert, spaceId })
                 : undefined,
             })
           : undefined;
       const enrichedSuppliedAlert =
         input.subject_type === 'alert' && inputAlerts
           ? await resolveAlertWithContext({
-              alertContext,
+              alertContextProviders,
               suppliedAlerts: inputAlerts,
               subjectId,
+              request,
               spaceId,
+              getAlertsClient,
+              getEpisodeLookup,
               logger: context.logger,
             })
           : undefined;

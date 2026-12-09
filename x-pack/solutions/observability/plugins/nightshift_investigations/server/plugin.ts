@@ -595,17 +595,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             () => this.actionsStart,
             settingsLocator,
             telemetry,
-            {
-              registry: this.alertContextProviders,
-              getInternalEsClient: () => {
-                if (!this.elasticsearch) {
-                  throw new Error(
-                    'core services are not available — plugin start() has not been called'
-                  );
-                }
-                return this.elasticsearch.client.asInternalUser;
-              },
-            }
+            this.alertContextProviders
           )
         );
         plugins.workflowsExtensions.registerStepDefinition(
