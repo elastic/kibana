@@ -265,6 +265,7 @@ export function InvestigationCandidates({
         <EuiButtonEmpty
           size="xs"
           color="text"
+          flush="right"
           iconType="sparkles"
           isDisabled={isRefreshing}
           isLoading={isRefreshing}
