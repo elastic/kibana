@@ -11,6 +11,7 @@ import { fireEvent, waitFor } from '@testing-library/react';
 import { createIntegrationsTestRendererMock } from '../../../mock';
 import { AddIntegrationModalContext } from '../../../hooks';
 import { sendGetPackageInfoByKey } from '../../../hooks/use_request/epm';
+import type { PackageInfo } from '../../../types';
 import type { AddIntegrationModalStart } from '../add_integration_modal/types';
 
 jest.mock('../../../hooks/use_request/epm', () => ({
@@ -20,6 +21,12 @@ jest.mock('../../../hooks/use_request/epm', () => ({
 const mockSendGetPackageInfoByKey = sendGetPackageInfoByKey as jest.MockedFunction<
   typeof sendGetPackageInfoByKey
 >;
+const packageInfoResponse = (
+  item: Partial<PackageInfo>
+): Awaited<ReturnType<typeof sendGetPackageInfoByKey>> => ({
+  data: { item: item as PackageInfo },
+  error: null,
+});
 
 import { DefaultLayout } from './default';
 
@@ -141,9 +148,13 @@ describe('DefaultLayout Add integration button', () => {
   });
 
   it('closes the modal and opens the add integration page on selection', async () => {
-    mockSendGetPackageInfoByKey.mockResolvedValue({
-      data: { item: { name: 'apache', type: 'integration', policy_templates: [{ name: 'logs' }] } },
-    } as any);
+    mockSendGetPackageInfoByKey.mockResolvedValue(
+      packageInfoResponse({
+        name: 'apache',
+        type: 'integration',
+        policy_templates: [{ name: 'logs', title: 'Apache logs', description: '' }],
+      })
+    );
     const { renderer, result } = renderWithModal(createModalStart(true));
 
     fireEvent.click(result.getByTestId('integrationsHeaderAddIntegrationButton'));
@@ -166,13 +177,15 @@ describe('DefaultLayout Add integration button', () => {
   });
 
   it('opens the overview page of a package without an add integration flow', async () => {
-    mockSendGetPackageInfoByKey.mockResolvedValue({
-      data: { item: { name: 'apache', type: 'content' } },
-    } as any);
+    mockSendGetPackageInfoByKey.mockResolvedValue(
+      packageInfoResponse({ name: 'apache', type: 'content' })
+    );
     const { renderer, result } = renderWithModal(createModalStart(true));
 
     fireEvent.click(result.getByTestId('integrationsHeaderAddIntegrationButton'));
     fireEvent.click(result.getByText('select'));
+
+    expect(result.queryByTestId('mockAddIntegrationModal')).not.toBeInTheDocument();
 
     await waitFor(() =>
       expect(renderer.startServices.application.navigateToApp).toHaveBeenCalledWith(
@@ -180,5 +193,30 @@ describe('DefaultLayout Add integration button', () => {
         { path: '/detail/apache-1.0.0/overview?integration=logs' }
       )
     );
+  });
+
+  it('shows progress and blocks the button until the selection navigates', async () => {
+    let resolvePackageInfo: (
+      response: Awaited<ReturnType<typeof sendGetPackageInfoByKey>>
+    ) => void = () => {};
+    mockSendGetPackageInfoByKey.mockReturnValue(
+      new Promise((resolve) => {
+        resolvePackageInfo = resolve;
+      })
+    );
+    const { renderer, result } = renderWithModal(createModalStart(true));
+
+    fireEvent.click(result.getByTestId('integrationsHeaderAddIntegrationButton'));
+    fireEvent.click(result.getByText('select'));
+
+    expect(result.getByTestId('integrationsHeaderAddIntegrationButton')).toBeDisabled();
+    expect(renderer.startServices.application.navigateToApp).not.toHaveBeenCalled();
+
+    resolvePackageInfo(packageInfoResponse({ name: 'apache', type: 'content' }));
+
+    await waitFor(() =>
+      expect(result.getByTestId('integrationsHeaderAddIntegrationButton')).toBeEnabled()
+    );
+    expect(renderer.startServices.application.navigateToApp).toHaveBeenCalledTimes(1);
   });
 });

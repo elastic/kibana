@@ -32,6 +32,9 @@ const hasAddIntegrationFlow = async (pkgName: string, pkgVersion: string): Promi
   if (!data?.item) {
     return true;
   }
+  // Unlike the catalogue tiles, which only use `shouldAddIntegrationFromCatalog`, this also keeps
+  // the add flow for the packages in `ADD_INTEGRATION_CONFIGURABLE_PACKAGES` (such as cribl and
+  // supabase), whose details page offers Add integration too.
   return canAddToAgentPolicy({
     name: pkgName,
     addIntegrationFromCatalog: shouldAddIntegrationFromCatalog(data.item),
@@ -43,6 +46,9 @@ const HeaderButtonWithModal: React.FC<{
 }> = ({ addIntegrationModal: { useIsEnabled, Component: AddIntegrationModal } }) => {
   const isEnabled = useIsEnabled();
   const [isOpen, setIsOpen] = useState(false);
+  // Set while a selection is checked before navigating, so the button shows progress and the modal
+  // can't be reopened to start a second navigation.
+  const [isNavigating, setIsNavigating] = useState(false);
   const { application } = useStartServices();
   const history = useHistory();
 
@@ -54,10 +60,20 @@ const HeaderButtonWithModal: React.FC<{
   const onSelect = useCallback(
     async ({ pkgName, pkgVersion, integration }: AddIntegrationModalSelection) => {
       setIsOpen(false);
+      setIsNavigating(true);
       const pkgkey = pkgKeyFromPackageInfo({ name: pkgName, version: pkgVersion });
       const integrationOpts: { integration?: string } = integration ? { integration } : {};
 
-      if (!(await hasAddIntegrationFlow(pkgName, pkgVersion))) {
+      let hasAddFlow = true;
+      try {
+        hasAddFlow = await hasAddIntegrationFlow(pkgName, pkgVersion);
+      } catch {
+        // Keep the add flow when the package can't be classified.
+      } finally {
+        setIsNavigating(false);
+      }
+
+      if (!hasAddFlow) {
         application.navigateToApp(INTEGRATIONS_PLUGIN_ID, {
           path: pagePathGetters.integration_details_overview({ pkgkey, ...integrationOpts })[1],
         });
@@ -87,6 +103,8 @@ const HeaderButtonWithModal: React.FC<{
       <EuiButton
         fill
         iconType="plusCircle"
+        isLoading={isNavigating}
+        isDisabled={isNavigating}
         onClick={() => setIsOpen(true)}
         data-test-subj="integrationsHeaderAddIntegrationButton"
       >

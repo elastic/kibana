@@ -8,7 +8,7 @@
 import { test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
-import { mockPackageList } from '../fixtures/mock_packages';
+import { mockPackageInfo, mockPackageList } from '../fixtures/mock_packages';
 
 // Runs in this suite's config set, which turns on the modal's feature flag.
 test.describe(
@@ -17,6 +17,7 @@ test.describe(
   () => {
     test.beforeEach(async ({ browserAuth, page }) => {
       await mockPackageList(page);
+      await mockPackageInfo(page);
       await browserAuth.loginAsAdmin();
       // The Installed integrations page needs more of each package than the mocked list has.
       await page.gotoApp('integrations/browse');
@@ -45,6 +46,18 @@ test.describe(
       await expect(page).toHaveURL(
         /\/app\/integrations\/detail\/apache-1\.0\.0\/add-integration\/logs/
       );
+    });
+
+    test('opens the overview page of a package without an add integration flow', async ({
+      page,
+    }) => {
+      await page.testSubj.click('integrationsHeaderAddIntegrationButton');
+      const modal = page.testSubj.locator('fleetAddIntegrationModal');
+      await expect(modal).toBeVisible();
+      await page.testSubj.click('fleetCatalogueCard-nginx');
+
+      await expect(modal).toBeHidden();
+      await expect(page).toHaveURL(/\/app\/integrations\/detail\/nginx-1\.0\.0\/overview/);
     });
   }
 );

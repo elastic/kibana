@@ -23,6 +23,7 @@ const mockPackage = (name: string, title: string, policyTemplates: object[] = []
 });
 
 const PACKAGES = [
+  // No policy templates or data streams: classified as a package without an add integration flow.
   mockPackage('nginx', 'Nginx'),
   // Two policy templates, so the catalogue shows a card for each integration as well.
   mockPackage('apache', 'Apache', [
@@ -42,4 +43,22 @@ export const mockPackageList = (page: ScoutPage) =>
         contentType: 'application/json',
         body: JSON.stringify({ items: PACKAGES }),
       })
+  );
+
+// Package info, which the Integrations page header reads to classify the selected package. Served
+// from the same fixed list, so the classification doesn't depend on the package registry.
+export const mockPackageInfo = (page: ScoutPage) =>
+  page.route(
+    (url) => /\/api\/fleet\/epm\/packages\/[^/]+\/[^/]+$/.test(url.pathname),
+    (route) => {
+      const [name, version] = new URL(route.request().url()).pathname.split('/').slice(-2);
+      const item = PACKAGES.find((pkg) => pkg.name === name && pkg.version === version);
+      return item
+        ? route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ item }),
+          })
+        : route.fallback();
+    }
   );
