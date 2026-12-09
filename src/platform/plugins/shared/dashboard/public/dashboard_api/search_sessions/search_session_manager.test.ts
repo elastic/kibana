@@ -8,6 +8,7 @@
  */
 
 import { createHashHistory } from 'history';
+import { filter, firstValueFrom } from 'rxjs';
 import { cpsServiceMock, resetCpsMock } from '@kbn/cps/public/__mocks__';
 import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
@@ -70,6 +71,10 @@ const setup = (
   cleanupCallbacks.push(dashboard.cleanup);
   return { ...dashboard, settings };
 };
+
+// Fetch resumes a tick after load, once the children have published their filters.
+const waitForFetchResumed = ({ isFetchPaused$ }: ReturnType<typeof setup>['api']) =>
+  firstValueFrom(isFetchPaused$.pipe(filter((isFetchPaused) => !isFetchPaused)));
 
 const getStorageAvailability = () => {
   const [[, config]] = jest.mocked(session.enableStorage).mock.calls;
@@ -143,9 +148,10 @@ describe('Dashboard search sessions', () => {
     );
   });
 
-  test('Refresh replaces a replay with one newly registered session', () => {
+  test('Refresh replaces a replay with one newly registered session', async () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
     const { api, internalApi } = setup();
+    await waitForFetchResumed(api);
     api.forceRefresh();
 
     expect(session.start).toHaveBeenCalledTimes(1);
@@ -172,8 +178,9 @@ describe('Dashboard search sessions', () => {
     });
   });
 
-  test('publishes the range of the new session when the time picker changes', () => {
+  test('publishes the range of the new session when the time picker changes', async () => {
     const { api } = setup();
+    await waitForFetchResumed(api);
     api.setTimeRange({ from: 'now-1h', to: 'now' });
 
     expect(session.start).toHaveBeenCalledTimes(2);
@@ -191,8 +198,9 @@ describe('Dashboard search sessions', () => {
     expect(api.resolveTimeRange({ from: 'now-15m', to: 'now' })).toEqual(cachedTimeRange);
   });
 
-  test('publishes the resolved range of a new session before its ID', () => {
+  test('publishes the resolved range of a new session before its ID', async () => {
     const { api } = setup();
+    await waitForFetchResumed(api);
     const resolvedWhenSessionChanged: unknown[] = [];
     api.searchSessionId$.subscribe(() =>
       resolvedWhenSessionChanged.push(api.resolvedTimeRange$.value)
@@ -239,8 +247,9 @@ describe('Dashboard search sessions', () => {
     );
   });
 
-  test('keeps the session and cache registration when routing changes', () => {
+  test('keeps the session and cache registration when routing changes', async () => {
     const { api } = setup();
+    await waitForFetchResumed(api);
     api.setProjectRouting('_alias:_origin');
 
     expect(session.start).toHaveBeenCalledTimes(1);
@@ -288,9 +297,10 @@ describe('Dashboard search sessions', () => {
     expect(replayCache.delete).toHaveBeenCalledWith('dashboard:dashboard-id');
   });
 
-  test('restores a background session from a changed URL without registering it for replay', () => {
+  test('restores a background session from a changed URL without registering it for replay', async () => {
     jest.mocked(replayCache.get).mockReturnValue(replay);
     const { api, internalApi, settings } = setup();
+    await waitForFetchResumed(api);
     settings.getSearchSessionIdFromURL.mockReturnValue('background-session');
     api.forceRefresh();
 
