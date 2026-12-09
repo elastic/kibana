@@ -41,11 +41,10 @@ import { queryKeys } from '../../../../query_keys';
 import { labels } from '../../../../utils/i18n';
 import { AccessSection } from './access_section';
 import { AiIndicesSection } from './ai_indices_section';
-import { AutoApprovedApisSection } from './auto_approved_apis_section';
 import { CapabilitiesSection } from './capabilities_section';
 import { CustomInstructionsSection } from './custom_instructions_section';
+import { DelegationSection } from './delegation_section';
 import { IdentificationSection } from './identification_section';
-import { SubagentsSection } from './subagents_section';
 import type { EditDetailsFormData } from './types';
 import { WorkflowsSection } from './workflows_section';
 
@@ -200,10 +199,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
             )}
 
             <EuiHorizontalRule margin="xl" />
-            <SubagentsSection agentId={agent.id} />
-
-            <EuiHorizontalRule margin="xl" />
-            <AutoApprovedApisSection agentId={agent.id} canEdit={canUpdateAgentApprovals} />
+            <DelegationSection agentId={agent.id} canEditApprovals={canUpdateAgentApprovals} />
           </div>
         </EuiFlyoutBody>
 

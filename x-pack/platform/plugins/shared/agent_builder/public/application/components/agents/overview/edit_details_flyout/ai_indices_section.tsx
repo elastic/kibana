@@ -48,7 +48,7 @@ const AiIndicesSectionContent: React.FC<AiIndicesSectionProps> = ({ agentId }) =
         <EuiTitle size="xxs">
           <h4>{labels.aiIndices.sectionTitle}</h4>
         </EuiTitle>
-        <EuiSpacer size="s" />
+        <EuiSpacer size="xs" />
         <EuiText size="s" color="subdued" component="p">
           {labels.aiIndices.sectionDescription} {labels.aiIndices.notAffectedByElasticCapabilities}
         </EuiText>

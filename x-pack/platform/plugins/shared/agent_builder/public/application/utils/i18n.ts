@@ -2961,6 +2961,27 @@ export const labels = {
         'xpack.agentBuilder.overview.editDetails.postExecutionWorkflowAdminOnlyReason',
         { defaultMessage: 'Only administrators can configure post-execution workflows.' }
       ),
+      delegationTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.delegationTitle', {
+        defaultMessage: 'Delegation',
+      }),
+      delegationDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.delegationDescription',
+        {
+          defaultMessage:
+            'Control how much this agent can hand off to other agents and do without asking you first.',
+        }
+      ),
+      allowSubagentsTitle: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.allowSubagentsTitle',
+        { defaultMessage: 'Allow subagents' }
+      ),
+      allowSubagentsDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.allowSubagentsDescription',
+        {
+          defaultMessage:
+            'Lets this agent hand off tasks to other agents. When disabled, it cannot spawn subagents.',
+        }
+      ),
       instructionsTitle: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.instructionsTitle',
         { defaultMessage: 'Custom Instructions' }
