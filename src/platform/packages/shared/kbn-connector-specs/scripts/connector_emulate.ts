@@ -18,6 +18,7 @@ import {
   createEmulatorFetch,
   createEmulatorProxy,
   emulatorCredential,
+  fixedHttpsOrigins,
 } from '@kbn/connector-emulate';
 import { run } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
@@ -29,7 +30,6 @@ import {
 } from '../src/test/vendor_api/emulate/connector_oauth_endpoints';
 import type { FoundConnector } from '../src/test/vendor_api/common/find_connector';
 import { listConnectors } from '../src/test/vendor_api/common/find_connector';
-import { fixedHttpsOrigins } from '../src/test/vendor_api/emulate/fixed_https_origins';
 import {
   readRecordings,
   readResponseFixtures,

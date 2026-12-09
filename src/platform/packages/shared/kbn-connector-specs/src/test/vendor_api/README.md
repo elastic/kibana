@@ -35,7 +35,7 @@ The tooling in this folder:
 | `response_checks/` | The boundary, pagination and error response checks. |
 | `drift/` | `detectDrift`, which compares the artifacts with the latest specs, and `surfaceDrift`, which turns the report into issues and the refresh PR (`drift_issue/`, `refresh_pr/`). |
 | `inspect/` | `--inspect`, which lists and describes a spec's operations before a connector is written. |
-| `emulate/` | What `connector_emulate` needs beyond the emulator: the vendor hosts it serves whatever the connector's config says, and the OAuth URLs each connector's auth types call. |
+| `emulate/` | What `connector_emulate` needs beyond the emulator: the OAuth URLs each connector's auth types call. |
 | `connector_coverage/` | `--coverage`: which connectors are recorded, exempt or neither, and what they talk to. |
 | `common/` | The manifest and fixtures schemas, the artifact file names, and helpers the others share. |
 

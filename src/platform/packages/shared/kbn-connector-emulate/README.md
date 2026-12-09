@@ -1,8 +1,8 @@
 # @kbn/connector-emulate
 
-A package that emulates the connectors in `@kbn/connector-specs` in both CI and Kibana runtime methods.
+Emulates a vendor API from its spec (OpenAPI, GraphQL or MCP), in process as a `fetch` or behind an HTTP proxy.
 
-It validates the requests a connector makes against the vendor's API spec and answers them with responses that conform to that spec, so connector tests run without vendor credentials or network access.
+It validates the requests a client makes against the spec and answers them with responses that conform to it, so tests run without vendor credentials or network access. `@kbn/connector-specs` uses it to run connectors in CI and in a running Kibana.
 
 This package is being built in stages (see [#295684](https://github.com/elastic/kibana/issues/295684)).
 
@@ -62,7 +62,7 @@ const proxyUrl = await proxy.listen(8080);
 
 Requests aren't forwarded: the proxy answers each one with `fetch`, so the vendor hosts in connector code and config need no changes. Plain HTTP requests arrive in absolute form (`GET http://vendor.example/path`). HTTPS ones arrive through `CONNECT` tunnels, whose TLS the proxy terminates with a certificate for the requested host, issued on first use by `certificateAuthority`. Requests sent to the proxy as if it were the vendor, or whose URL doesn't parse, get **400**, and errors thrown by `fetch` **502**.
 
-Clients must trust the CA's certificate (`certificateAuthority.cert`, PEM). Kibana's actions plugin trusts it for a vendor host through `xpack.actions.customHostSettings` (`ssl.certificateAuthoritiesData`), or for every host through the `NODE_EXTRA_CA_CERTS` environment variable. `createCertificateAuthority({ cert, key })` loads a CA created earlier, so a Kibana configured to trust it keeps working when the emulator restarts.
+Clients must trust the CA's certificate (`certificateAuthority.cert`, PEM). Kibana's actions plugin trusts it for a vendor host through `xpack.actions.customHostSettings` (`ssl.certificateAuthoritiesData`), or for every host through the `NODE_EXTRA_CA_CERTS` environment variable. `createCertificateAuthority({ cert, key })` loads a CA created earlier, so a Kibana configured to trust it keeps working when the emulator restarts. `fixedHttpsOrigins(specs)` lists the HTTPS origins to trust that way: those of the specs' servers and absolute token URLs, leaving out origins with variables such as `https://{subdomain}.zendesk.com`, which depend on the client's config.
 
 ### Control endpoints
 

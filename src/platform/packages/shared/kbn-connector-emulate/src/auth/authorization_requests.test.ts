@@ -8,11 +8,9 @@
  */
 
 import { createHash } from 'crypto';
-import { readFileSync } from 'fs';
-import { resolve } from 'path';
-
 import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
 import { grantedScopes } from '../contract/access_tokens';
+import { discoverySpec } from './__fixtures__/discovery_spec';
 import { FORM, spec } from './__fixtures__/oauth_spec';
 
 describe('authorization code flow', () => {
@@ -213,19 +211,10 @@ describe('authorization code flow', () => {
     expect(response.status).toBe(302);
   });
 
-  it("serves Google's current authorization URL for the committed Gmail snapshot", async () => {
-    const gmail = JSON.parse(
-      readFileSync(
-        resolve(
-          __dirname,
-          '../../../kbn-connector-specs/src/specs/gmail/vendor_api/snapshots/v1.openapi.json'
-        ),
-        'utf8'
-      )
-    );
-    const { fetch: gmailFetch } = createEmulatorFetch({ specs: [gmail] });
+  it("serves Google's current authorization URL for a spec converted from Discovery", async () => {
+    const { fetch: discoveryFetch } = createEmulatorFetch({ specs: [discoverySpec] });
 
-    const response = await gmailFetch(
+    const response = await discoveryFetch(
       `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams(VALID)}`
     );
 

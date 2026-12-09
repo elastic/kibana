@@ -9,6 +9,7 @@
 
 export { createEmulatorFetch } from './src/fetch/create_emulator_fetch';
 export { combineEmulators, emulatorCredential } from './src/fetch/combine_emulators';
+export { fixedHttpsOrigin, fixedHttpsOrigins } from './src/fetch/fixed_https_origins';
 export type { CombinedEmulator } from './src/fetch/combine_emulators';
 export {
   GOOGLE_AUTHORIZATION_URL,

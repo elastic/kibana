@@ -67,6 +67,10 @@ const CONVENTIONS: readonly Convention[] = [
     exempt: (file) => file === path.join(SRC, 'engine/stored_responses.ts') || isTestCode(file),
   },
   {
+    rule: 'depend on nothing in kbn-connector-specs, which depends on the emulator',
+    pattern: /kbn-connector-specs/,
+  },
+  {
     rule: 'call it the emulator, not a mock',
     pattern: /(?<![.\-\w])mocks?\b|\/_mock\b|contract-mock/i,
   },

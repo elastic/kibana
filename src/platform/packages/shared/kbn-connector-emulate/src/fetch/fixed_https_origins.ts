@@ -7,9 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { GraphQLSpec, McpSpec, OpenApiDocument } from '@kbn/connector-emulate';
-import { isGraphQLSpec, isMcpSpec, loadContractOperations } from '@kbn/connector-emulate';
-import { isRecord } from '../../../lib/is_record';
+import type { OpenApiDocument } from '../schema/types';
+import { isRecord } from '../schema/schema_walk';
+import { isGraphQLSpec } from '../protocols/graphql/graphql_protocol';
+import { isMcpSpec } from '../protocols/mcp/mcp_protocol';
+import { loadContractOperations } from '../protocols/openapi/load_contract_operations';
+import type { EmulatorSpec } from './emulator_types';
 
 const rootServerUrlsOf = ({ servers }: OpenApiDocument): unknown[] =>
   (Array.isArray(servers) ? servers : []).map((server) =>
@@ -35,13 +38,12 @@ export const fixedHttpsOrigin = (url: unknown): string | undefined =>
   typeof url === 'string' && FIXED_HTTPS_ORIGIN.test(url) ? new URL(url).origin : undefined;
 
 /**
- * The HTTPS origins the contract emulator serves whatever the connector's config says: those of the
- * specs' servers, at any level, and of absolute OAuth token URLs. Origins with variables, such as
- * `https://{subdomain}.zendesk.com`, depend on connector config, and relative URLs on a server.
+ * The HTTPS origins an emulator of the specs serves whatever its client is configured with: those
+ * of the specs' servers, at any level, and of absolute OAuth token URLs. Origins with variables,
+ * such as `https://{subdomain}.zendesk.com`, depend on the client's config, and relative URLs on a
+ * server.
  */
-export const fixedHttpsOrigins = (
-  specs: Readonly<Record<string, OpenApiDocument | GraphQLSpec | McpSpec>>
-): string[] => {
+export const fixedHttpsOrigins = (specs: Readonly<Record<string, EmulatorSpec>>): string[] => {
   // GraphQL and MCP specs have no operations by path, and are served at their endpoints.
   const urls = Object.values(specs).flatMap((spec) =>
     isGraphQLSpec(spec) || isMcpSpec(spec)
