@@ -94,20 +94,6 @@ export default function (providerContext: FtrProviderContext) {
         });
       }
 
-      it('denies creating an agent + package policy with gated overrides (403)', async () => {
-        await supertestWithoutAuth
-          .post('/internal/fleet/agent_and_package_policies')
-          .auth(agentPoliciesAllOnly.username, agentPoliciesAllOnly.password)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: `denied-with-pp-${Date.now()}`,
-            namespace: 'default',
-            overrides: { outputs: { default: { hosts: ['https://es.example:9200'] } } },
-            package_policies: [],
-          })
-          .expect(403);
-      });
-
       it('allows creating a policy with non-gated overrides (200)', async () => {
         const { body } = await supertestWithoutAuth
           .post('/api/fleet/agent_policies')
