@@ -46,7 +46,6 @@
         "webpack",
         "webpack-bundle-analyzer",
         "webpack-cli",
-        "webpack-dev-server",
         "webpack-merge",
         "webpack-sources",
         "webpack-visualizer-plugin2",
