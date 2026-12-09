@@ -70,8 +70,10 @@ elastic/relay-service) as `nightshift-relay-dev`, with the dev Relay cert from `
 mounted, and sets `xpack.actions.relay.url: http://localhost:3000` in the block, unless
 `xpack.actions.relay` is already set elsewhere in the config. It needs Docker, and
 `docker login docker.elastic.co` for the image. A Slack stub runs on `:3100`
-(`GET :3100/_stub/messages` shows what the Relay posted). The container keeps its state in memory,
-so after restarting it, connect Slack again. When the Kibana on `--kibana-url` is a local Serverless
+(`GET :3100/_stub/messages` shows what the Relay posted). The container keeps its state in memory.
+After it restarts, run the script again without `--connector-only`: only a full run starts the
+container and so knows to reset Slack. With `--connector-only`, Kibana still reports Slack as
+connected and the step is skipped, but the new Relay doesn't know the workspace. When the Kibana on `--kibana-url` is a local Serverless
 project (start it first), the block also sets `xpack.actions.relay.uiam.enabled: true` with Kibana's
 observability UIAM certificate as `xpack.actions.relay.ssl`, and the container gets
 `RELAY_UIAM_URL=https://host.docker.internal:8443`; re-run after switching between stateful and
