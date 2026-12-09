@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Fragment } from 'react';
+import React, { Fragment, useEffect, useState } from 'react';
 import moment from 'moment';
 import ReactDOM from 'react-dom';
 import {
@@ -53,6 +53,8 @@ interface PopoverProps {
   onViewDetails: (episodeId: string) => void;
   onOpenRule: (ruleId: string) => void;
   onOpenList: () => void;
+  /** Resolves rule names by ID; IDs it cannot resolve are left out. */
+  getRuleNames: (ruleIds: string[]) => Promise<Record<string, string>>;
 }
 
 const TIME_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
@@ -60,6 +62,8 @@ const TIME_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
 const DISPLAYED_COUNT_OF_ROWS = 5;
 /** The episode is opened from its row's "View details" link, so its ID is not listed. */
 const HIDDEN_EXTRAS = new Set(['episode.id']);
+/** Rows shown under another name than their column: the rule row shows the rule's name. */
+const EXTRA_LABELS: Record<string, string> = { 'rule.id': 'rule' };
 /** The chart's hover shows a missing value as its field formatter does. */
 const NULL_VALUE = '(null)';
 
@@ -101,11 +105,13 @@ const renderExtraValue = ({
   name,
   value,
   episode,
+  ruleNames,
   onOpenRule,
 }: {
   name: string;
   value: unknown;
   episode: ClickedEpisode;
+  ruleNames: Record<string, string>;
   onOpenRule: (ruleId: string) => void;
 }) => {
   if (value === null || value === undefined) {
@@ -119,7 +125,8 @@ const renderExtraValue = ({
         onClick={() => onOpenRule(ruleId)}
         data-test-subj="alertingV2AnnotationPopoverOpenRule"
       >
-        {String(value)}
+        {/* The ID until the name loads, or when the rule cannot be read */}
+        {ruleNames[ruleId] ?? ruleId}
       </EuiLink>
     );
   }
@@ -136,10 +143,12 @@ const Separator = () => (
 
 const EpisodeRow = ({
   episode,
+  ruleNames,
   onViewDetails,
   onOpenRule,
 }: {
   episode: ClickedEpisode;
+  ruleNames: Record<string, string>;
   onViewDetails: (episodeId: string) => void;
   onOpenRule: (ruleId: string) => void;
 }) => (
@@ -163,9 +172,9 @@ const EpisodeRow = ({
             .filter(([name]) => !HIDDEN_EXTRAS.has(name))
             .map(([name, value]) => (
               <EuiFlexGroup gutterSize="s" key={name} responsive={false}>
-                <EuiFlexItem css={styles.extraKey}>{name}:</EuiFlexItem>
+                <EuiFlexItem css={styles.extraKey}>{EXTRA_LABELS[name] ?? name}:</EuiFlexItem>
                 <EuiFlexItem css={styles.extraValue}>
-                  {renderExtraValue({ name, value, episode, onOpenRule })}
+                  {renderExtraValue({ name, value, episode, ruleNames, onOpenRule })}
                 </EuiFlexItem>
               </EuiFlexGroup>
             ))}
@@ -191,8 +200,26 @@ const AnnotationClickPopover = ({
   onViewDetails,
   onOpenRule,
   onOpenList,
+  getRuleNames,
 }: PopoverProps) => {
   const shown = click.episodes.slice(0, DISPLAYED_COUNT_OF_ROWS);
+  const [ruleNames, setRuleNames] = useState<Record<string, string>>({});
+  const ruleIdsKey = [...new Set(shown.flatMap(({ ruleId }) => (ruleId ? [ruleId] : [])))]
+    .sort()
+    .join(',');
+  useEffect(() => {
+    let isCurrent = true;
+    const ruleIds = ruleIdsKey ? ruleIdsKey.split(',') : [];
+    if (ruleIds.length > 0) {
+      getRuleNames(ruleIds)
+        .then((names) => isCurrent && setRuleNames(names))
+        // The rows keep showing rule IDs
+        .catch(() => {});
+    }
+    return () => {
+      isCurrent = false;
+    };
+  }, [ruleIdsKey, getRuleNames]);
   const skipped = click.skippedCount + click.episodes.length - shown.length;
   const showListLink = click.episodeIds.length > 1 || skipped > 0;
   return (
@@ -208,7 +235,12 @@ const AnnotationClickPopover = ({
           // Rows can share an episode: its start and end markers can fall in one bucket.
           <Fragment key={`${episode.episodeId}-${episode.time}-${index}`}>
             {index > 0 && <Separator />}
-            <EpisodeRow episode={episode} onViewDetails={onViewDetails} onOpenRule={onOpenRule} />
+            <EpisodeRow
+              episode={episode}
+              ruleNames={ruleNames}
+              onViewDetails={onViewDetails}
+              onOpenRule={onOpenRule}
+            />
           </Fragment>
         ))}
         {showListLink && (
@@ -247,7 +279,7 @@ const close = (): void => {
 export const openAnnotationClickPopover = (
   coreStart: CoreStart,
   click: EpisodeClick,
-  handlers: Pick<PopoverProps, 'onViewDetails' | 'onOpenRule' | 'onOpenList'>
+  handlers: Pick<PopoverProps, 'onViewDetails' | 'onOpenRule' | 'onOpenList' | 'getRuleNames'>
 ): void => {
   close();
   container = document.createElement('div');
@@ -271,6 +303,7 @@ export const openAnnotationClickPopover = (
           close();
           handlers.onOpenList();
         }}
+        getRuleNames={handlers.getRuleNames}
       />
     ),
     container

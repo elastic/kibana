@@ -44,6 +44,7 @@ import {
   type EpisodeClick,
 } from './lib/alert_episode_annotations/annotation_click_action';
 import { openEpisodeDetailsFlyout } from './lib/alert_episode_annotations/episode_details_flyout';
+import { fetchRulesByIds } from '@kbn/alerting-v2-episodes-ui/apis/fetch_rules_by_ids';
 import { createAlertEpisodesOverlayProvider } from './lib/alert_episode_annotations/alert_episodes_overlay_provider';
 import { registerTriggerDefinitions } from './lib/workflow_extensions/register_trigger_definitions';
 import { registerCreateAlertEventStep } from './lib/workflow_extensions/register_create_alert_event_step';
@@ -127,6 +128,24 @@ const createEpisodesClickHandler = (
     ruleId,
     page: 'details',
   });
+  // Rule names by ID, kept across clicks: a rename shows after a page reload
+  const ruleNameCache = new Map<string, string>();
+  const getRuleNames = async (
+    http: CoreStart['http'],
+    ruleIds: string[]
+  ): Promise<Record<string, string>> => {
+    const missing = ruleIds.filter((id) => !ruleNameCache.has(id));
+    if (missing.length > 0) {
+      const rules = await fetchRulesByIds({ http, ids: missing });
+      rules.forEach(({ id, metadata }) => ruleNameCache.set(id, metadata.name));
+    }
+    return Object.fromEntries(
+      ruleIds.flatMap((id) => {
+        const name = ruleNameCache.get(id);
+        return name ? [[id, name]] : [];
+      })
+    );
+  };
   const flyoutLinks = {
     getEpisodeDetailsHref: (episodeId: string) =>
       getEpisodesLocator()?.getRedirectUrl({ host, episodeId }) ?? '',
@@ -148,6 +167,7 @@ const createEpisodesClickHandler = (
             timeRange: click.timeRange,
             filters: { queryString: getEpisodesQueryString(click.episodeIds) },
           }),
+        getRuleNames: (ruleIds) => getRuleNames(coreStart.http, ruleIds),
       })
     );
   };
