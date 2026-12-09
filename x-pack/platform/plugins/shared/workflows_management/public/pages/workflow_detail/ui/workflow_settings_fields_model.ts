@@ -254,10 +254,10 @@ const patchMapping = (doc: Document, node: YAMLMap, value: Record<string, unknow
   node.items.sort((a, b) => names.indexOf(keyName(a)) - names.indexOf(keyName(b)));
 };
 
-/** Patch root-level `consts` / `outputs` on the workflow YAML document. */
+/** Patch a root-level key (`consts`, `outputs`; `undefined` removes it) on the workflow YAML document. */
 export const writeRootYamlMapping = (
   yamlString: string,
-  key: 'consts' | 'outputs',
+  key: 'consts' | 'outputs' | 'description',
   value: unknown | undefined
 ): string => {
   try {
