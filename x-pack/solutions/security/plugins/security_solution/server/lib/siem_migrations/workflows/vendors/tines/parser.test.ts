@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { parseTinesStory } from './parser';
+import { collectPages, collectResourceNames, collectStories } from './parser';
 
 const agent = (name: string, options?: Record<string, unknown>) => ({
   type: 'Agents::HTTPRequestAgent',
@@ -70,11 +70,11 @@ const alertTestingStory = {
   },
 };
 
-describe('parseTinesStory', () => {
+describe('Tines parser', () => {
   it('returns the parent, the embedded sub-story, resources, and forms', () => {
-    const result = parseTinesStory(alertTestingStory);
+    const collected = collectStories(alertTestingStory);
 
-    expect(result).toEqual({
+    expect(collected).toEqual({
       success: true,
       stories: [
         expect.objectContaining({
@@ -89,7 +89,15 @@ describe('parseTinesStory', () => {
           form: expect.objectContaining({ name: 'Search attribute' }),
         }),
       ],
+    });
+    if (!collected.success) {
+      return;
+    }
+
+    expect(collectResourceNames(collected.stories)).toEqual({
       resources: [{ name: 'misp_url' }, { name: 'test_template' }, { name: 'the_hive_url' }],
+    });
+    expect(collectPages(collected.stories)).toEqual({
       pages: [
         {
           storyName: 'Alert Testing',
@@ -115,35 +123,43 @@ describe('parseTinesStory', () => {
   });
 
   it('returns one story when nothing is embedded and no resources or forms are present', () => {
-    const result = parseTinesStory({
+    const collected = collectStories({
       name: 'Plain story',
       agents: [agent('Receive events')],
     });
 
-    expect(result).toEqual({
+    expect(collected).toEqual({
       success: true,
       stories: [expect.objectContaining({ name: 'Plain story' })],
-      resources: [],
-      pages: [],
     });
+    if (!collected.success) {
+      return;
+    }
+    expect(collectResourceNames(collected.stories)).toEqual({ resources: [] });
+    expect(collectPages(collected.stories)).toEqual({ pages: [] });
   });
 
   it('returns resource names when the story has no sub-story', () => {
-    const result = parseTinesStory({
+    const collected = collectStories({
       name: 'Resource story',
       agents: [agent('Call service', { url: '<<RESOURCE.service_url>>' })],
     });
 
-    expect(result).toEqual({
+    expect(collected).toEqual({
       success: true,
       stories: [expect.objectContaining({ name: 'Resource story' })],
-      resources: [{ name: 'service_url' }],
-      pages: [],
     });
+    if (!collected.success) {
+      return;
+    }
+    expect(collectResourceNames(collected.stories)).toEqual({
+      resources: [{ name: 'service_url' }],
+    });
+    expect(collectPages(collected.stories)).toEqual({ pages: [] });
   });
 
   it('keeps a group inside the parent story', () => {
-    const result = parseTinesStory({
+    const result = collectStories({
       name: 'Grouped story',
       agents: [
         {
@@ -166,7 +182,7 @@ describe('parseTinesStory', () => {
   });
 
   it('walks nested sub-stories depth-first', () => {
-    const result = parseTinesStory({
+    const result = collectStories({
       name: 'Parent',
       guid: 'parent',
       agents: [agent('Start')],
@@ -191,11 +207,13 @@ describe('parseTinesStory', () => {
       return;
     }
     expect(result.stories.map((story) => story.name)).toEqual(['Parent', 'Child', 'Grandchild']);
-    expect(result.resources).toEqual([{ name: 'nested_url' }]);
+    expect(collectResourceNames(result.stories)).toEqual({
+      resources: [{ name: 'nested_url' }],
+    });
   });
 
   it('reads forms and pages arrays', () => {
-    const result = parseTinesStory({
+    const result = collectStories({
       name: 'Paged story',
       guid: 'paged-guid',
       agents: [agent('Show page')],
@@ -216,7 +234,12 @@ describe('parseTinesStory', () => {
     expect(result).toEqual({
       success: true,
       stories: [expect.objectContaining({ name: 'Paged story' })],
-      resources: [],
+    });
+    if (!result.success) {
+      return;
+    }
+    expect(collectResourceNames(result.stories)).toEqual({ resources: [] });
+    expect(collectPages(result.stories)).toEqual({
       pages: [
         {
           storyName: 'Paged story',
@@ -235,7 +258,7 @@ describe('parseTinesStory', () => {
   });
 
   it('returns every property of a page field', () => {
-    const result = parseTinesStory({
+    const result = collectStories({
       name: 'My pages story',
       guid: 'story-guid',
       agents: [agent('Offboarding Request Form')],
@@ -295,7 +318,12 @@ describe('parseTinesStory', () => {
     expect(result).toEqual({
       success: true,
       stories: [expect.objectContaining({ name: 'My pages story' })],
-      resources: [],
+    });
+    if (!result.success) {
+      return;
+    }
+    expect(collectResourceNames(result.stories)).toEqual({ resources: [] });
+    expect(collectPages(result.stories)).toEqual({
       pages: [
         {
           storyName: 'My pages story',
@@ -351,11 +379,11 @@ describe('parseTinesStory', () => {
   });
 
   it('rejects a story without agents and returns nothing to store', () => {
-    expect(parseTinesStory({ name: 'Broken' })).toEqual({ success: false });
+    expect(collectStories({ name: 'Broken' })).toEqual({ success: false });
   });
 
   it('rejects the upload when an embedded sub-story is invalid', () => {
-    const result = parseTinesStory({
+    const result = collectStories({
       name: 'Parent',
       agents: [agent('Start')],
       send_to_stories: [{ name: 'Broken child' }],

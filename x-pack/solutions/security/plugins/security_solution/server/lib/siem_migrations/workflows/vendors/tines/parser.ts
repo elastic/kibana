@@ -51,18 +51,20 @@ export interface TinesParsedResource {
   readonly name: string;
 }
 
-export interface TinesParseSuccess {
+export interface TinesCollectedStories {
   readonly success: true;
   readonly stories: readonly TinesStoryExport[];
+}
+
+export interface TinesCollectedResources {
   readonly resources: readonly TinesParsedResource[];
+}
+
+export interface TinesCollectedPages {
   readonly pages: readonly TinesParsedPage[];
 }
 
-export interface TinesParseFailure {
-  readonly success: false;
-}
-
-export type TinesParseResult = TinesParseSuccess | TinesParseFailure;
+export type TinesCollectStoriesResult = TinesCollectedStories | { readonly success: false };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -184,7 +186,7 @@ const collectResourceNamesFromValue = (value: unknown, names: Set<string>): void
   }
 };
 
-const collectStories = (input: unknown): TinesStoryExport[] | undefined => {
+const collectStoryList = (input: unknown): TinesStoryExport[] | undefined => {
   const parsed = TinesStoryExport.safeParse(input);
   if (!parsed.success) {
     return undefined;
@@ -198,7 +200,7 @@ const collectStories = (input: unknown): TinesStoryExport[] | undefined => {
 
   const stories: TinesStoryExport[] = [story];
   for (const subStory of subStories) {
-    const childStories = collectStories(subStory);
+    const childStories = collectStoryList(subStory);
     if (childStories == null) {
       return undefined;
     }
@@ -208,7 +210,20 @@ const collectStories = (input: unknown): TinesStoryExport[] | undefined => {
   return stories;
 };
 
-const extractResourceNames = (stories: readonly TinesStoryExport[]): TinesParsedResource[] => {
+/** Validates a Tines story export and returns the parent plus its embedded sub-stories. */
+export const collectStories = (input: unknown): TinesCollectStoriesResult => {
+  const stories = collectStoryList(input);
+  if (stories == null) {
+    return { success: false };
+  }
+
+  return { success: true, stories };
+};
+
+/** Returns the resource names referenced by the stories' agent options. */
+export const collectResourceNames = (
+  stories: readonly TinesStoryExport[]
+): TinesCollectedResources => {
   const names = new Set<string>();
   for (const story of stories) {
     for (const agent of story.agents) {
@@ -216,23 +231,14 @@ const extractResourceNames = (stories: readonly TinesStoryExport[]): TinesParsed
     }
   }
 
-  return [...names].sort((left, right) => left.localeCompare(right)).map((name) => ({ name }));
-};
-
-const extractPages = (stories: readonly TinesStoryExport[]): TinesParsedPage[] =>
-  stories.flatMap(readPages);
-
-/** Validates a Tines story export and returns its sub-stories, resource names, and pages. */
-export const parseTinesStory = (input: unknown): TinesParseResult => {
-  const stories = collectStories(input);
-  if (stories == null) {
-    return { success: false };
-  }
-
   return {
-    success: true,
-    stories,
-    resources: extractResourceNames(stories),
-    pages: extractPages(stories),
+    resources: [...names]
+      .sort((left, right) => left.localeCompare(right))
+      .map((name) => ({ name })),
   };
 };
+
+/** Returns the pages and forms on the stories. */
+export const collectPages = (stories: readonly TinesStoryExport[]): TinesCollectedPages => ({
+  pages: stories.flatMap(readPages),
+});
