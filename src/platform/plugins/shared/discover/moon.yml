@@ -187,6 +187,7 @@ dependsOn:
   - '@kbn/esql-browser'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-plugin'
 tags:
   - plugin
   - prod
