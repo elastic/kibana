@@ -817,7 +817,7 @@ class ProvisioningCallbackService {
     const { attributes, version } = so;
     const spaceClient = appContextService.getInternalUserSOClientForSpaceId(attributes.space_id);
     if (attributes.status === 'receiving') {
-      const connector = await this.findCloudConnector(spaceClient, so.id);
+      const connector = await this.findConnectorMadeBy(spaceClient, so.id, attributes);
       if (connector) {
         return this.finish(soClient, so.id, attributes, connector);
       }
@@ -849,12 +849,14 @@ class ProvisioningCallbackService {
       // A claim that looked abandoned may only have been slow, and its connector can land while
       // the record is being cancelled. Report the identity rather than leave it behind a record
       // that denies it. The write is guarded, so a report that got there first is not redone.
-      const connector = await this.findCloudConnector(spaceClient, so.id);
+      const connector = await this.findConnectorMadeBy(spaceClient, so.id, attributes);
       if (connector) {
         return this.finish(soClient, so.id, attributes, connector, cancelledVersion);
       }
       this.logger.warn(
-        `Provisioning callback [id=${so.id}] expired while its report was being applied; no identity was created for it`
+        isStackUpdate(attributes)
+          ? `Provisioning callback [id=${so.id}] expired while its report was being applied; whether the stack update was recorded on cloud connector ${attributes.cloud_connector_id} is not known`
+          : `Provisioning callback [id=${so.id}] expired while its report was being applied; no identity was created for it`
       );
     }
     this.logger.info(`Provisioning callback cancelled [id=${so.id}]`);
@@ -942,6 +944,20 @@ class ProvisioningCallbackService {
       }
       throw error;
     }
+  }
+
+  /**
+   * The connector a record's claim made before its finish was lost, by the record's id it is
+   * given. An update record's connector exists before the report, and nothing on it says whether
+   * the report was applied (the launch already stores the record's template details on it), so an
+   * abandoned update claim has nothing to recover.
+   */
+  private async findConnectorMadeBy(
+    spaceClient: SavedObjectsClientContract,
+    id: string,
+    attributes: ProvisioningCallbackSOAttributes
+  ): Promise<CreatedCloudConnector | undefined> {
+    return isStackUpdate(attributes) ? undefined : this.findCloudConnector(spaceClient, id);
   }
 
   private async findCloudConnector(

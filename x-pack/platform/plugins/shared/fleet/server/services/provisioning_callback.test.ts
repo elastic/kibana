@@ -1716,6 +1716,36 @@ describe('provisioningCallbackService', () => {
       );
     });
 
+    it('cancels an abandoned claim of a stack update without looking for a connector made by the record', async () => {
+      // An update record's connector exists before the report, and nothing on it says whether the
+      // report was applied, so there is nothing to recover: the record is cancelled.
+      soClient.get.mockImplementation(async (type) => {
+        if (type === PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE) {
+          return soWith(pendingAttrs({ ...CLAIM, cloud_connector_id: 'cc-1', expires_at: PAST }));
+        }
+        throw new Error('no connector lookup expected');
+      });
+      soClient.update.mockResolvedValue({ version: 'v2' } as any);
+
+      const item = await provisioningCallbackService.cancel(soClient, 'cb-1');
+
+      expect(soClient.get).not.toHaveBeenCalledWith(
+        CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+        expect.anything()
+      );
+      expect(soClient.update).toHaveBeenCalledTimes(1);
+      expect(soClient.update).toHaveBeenCalledWith(
+        PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE,
+        'cb-1',
+        { status: 'cancelled' },
+        { version: 'v1' }
+      );
+      expect(item).toMatchObject({ status: 'cancelled', cloud_connector_id: 'cc-1' });
+      expect(logger.warn).toHaveBeenCalledWith(
+        'Provisioning callback [id=cb-1] expired while its report was being applied; whether the stack update was recorded on cloud connector cc-1 is not known'
+      );
+    });
+
     it('leaves a fresh claim on an expired record to the request holding it', async () => {
       soClient.get.mockImplementation(async (type) => {
         if (type === PROVISIONING_CALLBACK_SAVED_OBJECT_TYPE) {

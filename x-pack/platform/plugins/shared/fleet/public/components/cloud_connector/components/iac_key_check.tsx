@@ -107,6 +107,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
     status: callbackStatus,
     created: callbackReported,
     start: startCallback,
+    cancel: cancelCallback,
   } = useProvisioningCallback({ enabled: isCheckEnabled, provider: 'aws' });
 
   const { data, isInitialLoading } = useVerifyIacKey({
@@ -207,17 +208,23 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
     [cloudConnectorId, http, integrations, integrationsKey, queryClient, writeOnRender]
   );
 
+  // The identity whose report was last handled: every record of this check names the same
+  // identity, so the ref is cleared at each launch for the new record's report to count.
+  const handledReportIdRef = useRef<string | undefined>(undefined);
+
   // The record carries the rendered template details, which the report writes to the identity.
   // Hosts that defer the click-time write (`writeOnRender` false) are not bypassed: the record is
   // only written once the stack has really been updated, which is what they wait for.
   const getLaunchStackParams = useCallback(
-    (iac: CloudConnectorIacState | undefined) =>
-      startCallback({
+    (iac: CloudConnectorIacState | undefined) => {
+      handledReportIdRef.current = undefined;
+      return startCallback({
         cloudConnectorId: cloudConnectorId!,
         iacKey: iac?.iac_key,
         iacBlueprintId: iac?.iac_blueprint_id,
         iacBlueprintVersion: iac?.iac_blueprint_version,
-      }),
+      });
+    },
     [cloudConnectorId, startCallback]
   );
 
@@ -237,9 +244,18 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         isCallbackAvailable && cloudConnectorId ? getLaunchStackParams : undefined,
     });
 
+  // The record is made once the template has rendered, before the console opens on it. A launch
+  // that fails after that (the console tab was blocked, or the stack ARN makes no update link)
+  // never reaches the stack, so nothing will report to the record: retire it, as the New Identity
+  // form does. Best effort: a record that cannot be retired expires on its own.
+  useEffect(() => {
+    if (callbackStatus === 'pending' && templateGenerationError) {
+      cancelCallback();
+    }
+  }, [callbackStatus, templateGenerationError, cancelCallback]);
+
   // Once the stack has reported, the template it runs is on record: fetch the verdict again so
   // the callout clears on what is stored, and let the identity lists pick the change up.
-  const handledReportIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!callbackReported || handledReportIdRef.current === callbackReported.id) {
       return;
@@ -328,7 +344,9 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
         isUpdating={isGeneratingTemplate}
         updateLaunched={updateLaunched}
         isUpdateOptional={isUpdateOptional}
-        isWaitingForReport={callbackStatus === 'pending' || callbackStatus === 'receiving'}
+        isWaitingForReport={
+          updateLaunched && (callbackStatus === 'pending' || callbackStatus === 'receiving')
+        }
       />
       {templateGenerationError && (
         <>
