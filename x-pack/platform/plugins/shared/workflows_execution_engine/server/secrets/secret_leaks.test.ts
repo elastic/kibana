@@ -472,6 +472,12 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
   describe('when the workflow cannot use its secrets', () => {
     it.each<[string, WorkflowYaml['steps'], Record<string, unknown>]>([
       ['a filter', [{ ...callWithKey('x'), with: { url: '${{ secrets.api_key | upcase }}' } }], {}],
+      ['all the secrets', [{ ...callWithKey('x'), with: { url: '${{ secrets }}' } }], {}],
+      [
+        'a computed name',
+        [{ ...callWithKey('x'), with: { url: '${{ secrets[consts.name] }}' } }],
+        { consts: { name: 'api_key' } },
+      ],
       [
         'a step that is not allowed',
         [{ name: 'x', type: 'console', with: { message: '{{ secrets.api_key }}' } }],
@@ -583,21 +589,6 @@ describe('a secret cannot be read back from what a run stores or logs', () => {
       });
 
       expect(appearing(sinks, stringsOf(returned))).toEqual(stringsOf(returned));
-    });
-
-    it.each([
-      ['all the secrets', '${{ secrets }}'],
-      ['a computed name', '${{ secrets[consts.name] }}'],
-    ])('renders %s as nothing, because no name is written', async (_, url) => {
-      const { sinks, sent } = await runWorkflowWith({
-        secrets: { api_key: KEY },
-        steps: [{ ...callWithKey('x'), with: { url } }],
-        extra: { consts: { name: 'api_key' } },
-        behavior: echo,
-      });
-
-      expect(appearing(inspect(sent), [KEY])).toEqual([]);
-      expect(appearing(sinks, [KEY])).toEqual([]);
     });
   });
 });

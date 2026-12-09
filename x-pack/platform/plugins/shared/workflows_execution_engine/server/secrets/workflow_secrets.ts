@@ -46,7 +46,7 @@ export class WorkflowSecretsError extends Error {
 // service accounts of a plugin, and a plugin cannot read its own id at run time.
 const PLUGIN_ID = 'workflowsExecutionEngine';
 
-const MENTIONS_SECRETS = /\bsecrets\./;
+const MENTIONS_SECRETS = /(?<![\w.])secrets\b/;
 
 // A name comes from the workflow as written, so it can be of any length until it is validated.
 const shorten = (name: string): string =>

@@ -120,10 +120,23 @@ describe('findSecretReferences', () => {
     expect(
       find([http({ url: 'https://x' })], { consts: { token: '{{ secrets.token }}' } }).misplaced
     ).toEqual(['"consts"']);
+    expect(
+      find([http({ url: 'https://x' })], { consts: { all: '{{ secrets }}' } }).misplaced
+    ).toEqual(['"consts"']);
   });
 
   it('reports a step that transforms a secret, and does not name it', () => {
     expect(find([http({ url: '{{ secrets.token | upcase }}' })])).toEqual({
+      names: [],
+      misplaced: [],
+      transformed: ['step "call"'],
+    });
+    expect(find([http({ url: '{{ secrets }}' })])).toEqual({
+      names: [],
+      misplaced: [],
+      transformed: ['step "call"'],
+    });
+    expect(find([http({ url: '{{ secrets[consts.name] }}' })])).toEqual({
       names: [],
       misplaced: [],
       transformed: ['step "call"'],

@@ -62,7 +62,5 @@ starts to find one.
    service that repeats the value in its error puts it there, wherever the secret was sent.
 4. **What a value reveals without being shown.** The length of a response, its status, or how long it
    takes can tell something about a secret that was sent. Nothing hides that.
-5. **`{{ secrets }}` or `{{ secrets["name"] }}`** write no name, so nothing is read, and the
-   expression renders as nothing. It does not fail the run.
-6. **Forms shorter than the minimum length of a secret** are not searched, because they would match
+5. **Forms shorter than the minimum length of a secret** are not searched, because they would match
    unrelated text.

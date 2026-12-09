@@ -235,6 +235,9 @@ describe('loadWorkflowSecrets', () => {
     await expect(
       load({ steps: [httpStep('{{ secrets.token | upcase }}')], secretsStart })
     ).rejects.toThrow('Secrets can only be used as they are');
+    await expect(load({ steps: [httpStep('{{ secrets }}')], secretsStart })).rejects.toThrow(
+      'Secrets can only be used as they are'
+    );
     expect(secretsStart.getResolver).not.toHaveBeenCalled();
   });
 

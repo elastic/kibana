@@ -7,7 +7,11 @@
 
 import { stripNestedStepContentForComparison, visitNestedSteps } from '@kbn/workflows';
 import type { WorkflowYaml } from '@kbn/workflows';
-import { findReferencedSecretNames, usesSecretsAsTheyAre } from './find_referenced_secret_names';
+import {
+  findReferencedSecretNames,
+  usesSecrets,
+  usesSecretsAsTheyAre,
+} from './find_referenced_secret_names';
 import type { WorkflowTemplatingEngine } from '../templating_engine';
 
 /**
@@ -45,6 +49,7 @@ export const findSecretReferences = ({
   const misplaced: string[] = [];
   const transformed: string[] = [];
   const find = (template: unknown) => findReferencedSecretNames({ template, templatingEngine });
+  const hasSecrets = (template: unknown) => usesSecrets({ template, templatingEngine });
 
   const { steps, settings, ...sections } = definition;
   const onFailure = settings?.['on-failure'];
@@ -53,17 +58,16 @@ export const findSecretReferences = ({
     // A container step is looked at without the steps inside it, which are visited on their own.
     const { with: input, ...otherFields }: Record<string, unknown> =
       stripNestedStepContentForComparison(step);
-    const namesInInput = find(input);
-    if (namesInInput.length > 0) {
+    if (hasSecrets(input)) {
       if (!canStepUseSecrets(step.type)) {
         misplaced.push(`step "${name}" (${step.type})`);
       } else if (!usesSecretsAsTheyAre({ template: input, templatingEngine })) {
         transformed.push(`step "${name}"`);
       } else {
-        namesInInput.forEach((secretName) => names.add(secretName));
+        find(input).forEach((secretName) => names.add(secretName));
       }
     }
-    if (find(otherFields).length > 0) {
+    if (hasSecrets(otherFields)) {
       misplaced.push(`step "${name}", outside its inputs`);
     }
   });
@@ -74,7 +78,7 @@ export const findSecretReferences = ({
     'on-failure': onFailure && { ...onFailure, fallback: undefined },
   };
   Object.entries({ ...sections, settings: settingsOutsideSteps }).forEach(([section, value]) => {
-    if (find(value).length > 0) {
+    if (hasSecrets(value)) {
       misplaced.push(`"${section}"`);
     }
   });

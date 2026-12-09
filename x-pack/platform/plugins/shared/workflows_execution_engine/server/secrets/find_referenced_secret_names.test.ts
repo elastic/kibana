@@ -74,6 +74,7 @@ describe('usesSecretsAsTheyAre', () => {
     '{{ secrets.token }} {{ steps.secrets.output | json }}',
     '{{ consts.secrets }}',
     '{{ "no secrets here" }}',
+    '{{ steps[inputs.which].output }} {{ inputs.secrets.token }}',
   ])('accepts %s', (template) => {
     expect(usesAsTheyAre({ a: template })).toBe(true);
   });

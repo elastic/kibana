@@ -10,8 +10,8 @@ import type { WorkflowTemplatingEngine } from '../templating_engine';
 const SECRETS_ROOT = 'secrets';
 // Not after a `.` or a word character: `inputs.secrets.token` and `my_secrets.token` are not secrets.
 const SECRET_REFERENCE = /(?<![\w.])secrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
+const SECRETS_VARIABLE = /(?<![\w.])secrets\b/;
 const TAG_START = '{%';
-const SECRETS_WORD = /\bsecrets\b/;
 const WHOLE_SECRET_OUTPUTS = /\{\{-?\s*secrets\.[A-Za-z_][A-Za-z0-9_]*\s*-?\}\}/g;
 
 const collectStrings = (value: unknown): string[] => {
@@ -34,6 +34,9 @@ const findNamesInVariables = (variables: ReadonlyArray<ReadonlyArray<string | nu
 
 /** When the templating engine cannot analyze a text, it is searched for the pattern instead. */
 const findNamesInString = (text: string, templatingEngine: WorkflowTemplatingEngine): string[] => {
+  if (!SECRETS_VARIABLE.test(text)) {
+    return [];
+  }
   const variables = templatingEngine.extractGlobalVariableSegments(text);
   return variables
     ? findNamesInVariables(variables)
@@ -42,8 +45,8 @@ const findNamesInString = (text: string, templatingEngine: WorkflowTemplatingEng
 
 /**
  * Returns the names written as `secrets.<name>` in the templates of a value. A computed name,
- * `secrets[step.item]`, or the whole `secrets` names none, and renders as nothing. A string the
- * templating engine cannot analyze is searched for the pattern instead, which can find more.
+ * `secrets[step.item]`, or the whole `secrets` names none. A string the templating engine cannot
+ * analyze is searched for the pattern instead, which can find more.
  */
 export const findReferencedSecretNames = ({
   template,
@@ -55,11 +58,28 @@ export const findReferencedSecretNames = ({
   ...new Set(collectStrings(template).flatMap((text) => findNamesInString(text, templatingEngine))),
 ];
 
-/** When the templating engine cannot analyze a text, any mention of the word counts as a use. */
-const usesSecrets = (text: string, templatingEngine: WorkflowTemplatingEngine): boolean => {
+/** When the templating engine cannot analyze a text, any mention of the variable counts as a use. */
+const usesSecretsInText = (text: string, templatingEngine: WorkflowTemplatingEngine): boolean => {
+  // Checked first because almost no text uses secrets, and analyzing one means parsing it.
+  if (!SECRETS_VARIABLE.test(text)) {
+    return false;
+  }
   const variables = templatingEngine.extractGlobalVariableSegments(text);
-  return variables ? variables.some(([root]) => root === SECRETS_ROOT) : SECRETS_WORD.test(text);
+  return variables ? variables.some(([root]) => root === SECRETS_ROOT) : true;
 };
+
+/**
+ * Whether any template of a value reads the `secrets` variable, including the whole `secrets` or a
+ * computed name. A string the templating engine cannot analyze is searched for the variable instead,
+ * which can find more.
+ */
+export const usesSecrets = ({
+  template,
+  templatingEngine,
+}: {
+  template: unknown;
+  templatingEngine: WorkflowTemplatingEngine;
+}): boolean => collectStrings(template).some((text) => usesSecretsInText(text, templatingEngine));
 
 /**
  * Whether every use of `secrets` in the templates of a value is the whole expression
@@ -80,7 +100,7 @@ export const usesSecretsAsTheyAre = ({
 }): boolean =>
   collectStrings(template).every((text) => {
     const rest = text.replace(WHOLE_SECRET_OUTPUTS, '');
-    if (usesSecrets(rest, templatingEngine)) {
+    if (usesSecretsInText(rest, templatingEngine)) {
       return false;
     }
     return rest === text || !rest.includes(TAG_START);
