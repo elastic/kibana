@@ -9,6 +9,7 @@ import type { ExportProvider } from '../../types';
 import {
   getExportProviderFieldErrors as getFieldErrors,
   getExportProviderAccountKeyError,
+  getExportProviderKeyDestinationMismatch,
 } from './export_providers';
 
 /** The server passes unvalidated JSON, so the tests pass values of any type */
@@ -381,5 +382,33 @@ describe('getExportProviderAccountKeyError', () => {
     ['a URL-safe base64 "_" character', `${'A'.repeat(85)}_==`],
   ])('is invalid_format for %s', (_desc, key) => {
     expect(getExportProviderAccountKeyError(key)).toBe('invalid_format');
+  });
+});
+
+describe('getExportProviderKeyDestinationMismatch', () => {
+  const key = {
+    account_name: 'acct',
+    container: 'cont',
+    service_url: 'https://acct.blob.core.windows.net',
+  };
+
+  it('returns undefined when the destination matches', () => {
+    expect(getExportProviderKeyDestinationMismatch(key, { ...key })).toBeUndefined();
+  });
+
+  it.each(['account_name', 'container', 'service_url'] as const)(
+    'returns %s when it differs',
+    (field) => {
+      expect(getExportProviderKeyDestinationMismatch(key, { ...key, [field]: 'other' })).toBe(
+        field
+      );
+    }
+  );
+
+  it('matches an absent service_url only against an absent one', () => {
+    const { service_url: _, ...withoutUrl } = key;
+    expect(getExportProviderKeyDestinationMismatch(withoutUrl, withoutUrl)).toBeUndefined();
+    expect(getExportProviderKeyDestinationMismatch(withoutUrl, key)).toBe('service_url');
+    expect(getExportProviderKeyDestinationMismatch(key, withoutUrl)).toBe('service_url');
   });
 });

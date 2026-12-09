@@ -1584,7 +1584,7 @@ describe('When rendering the StorageProvidersLayout', () => {
       const withoutKey = createProvider('azure-2');
       await render([withKey, withoutKey]);
       const revocationNotice =
-        "Removing or replacing the key here doesn't revoke it. To revoke access, regenerate the key in Azure. Exports already sent keep working until they expire (up to 2 weeks), unless you regenerate the key.";
+        "Removing or replacing the key here doesn't revoke it. To revoke access, regenerate the key in Azure. Exports already sent keep working until they expire (up to 15 days), unless you regenerate the key.";
 
       await clickRowAction('azure-1', 'storageProvidersDeleteAction');
       expect(await renderResult.findByTestId('deleteStorageProviderModal')).toHaveTextContent(
@@ -1621,7 +1621,7 @@ describe('When rendering the StorageProvidersLayout', () => {
         'The saved key is hidden. You can only replace it.'
       );
       expect(renderResult.getByTestId('storageProviderFlyout')).toHaveTextContent(
-        "Removing or replacing the key here doesn't revoke it. To revoke access, regenerate the key in Azure. Exports already sent keep working until they expire (up to 2 weeks), unless you regenerate the key."
+        "Removing or replacing the key here doesn't revoke it. To revoke access, regenerate the key in Azure. Exports already sent keep working until they expire (up to 15 days), unless you regenerate the key."
       );
       expect(
         renderResult.queryByTestId('storageProviderFlyout-accountKeyInput')
@@ -1770,6 +1770,42 @@ describe('When rendering the StorageProvidersLayout', () => {
       await waitFor(() => {
         expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
       });
+    });
+
+    it('should retry the key on the newer policy version when the policy moved on but the provider did not', async () => {
+      const added = createProvider('azure-2', { account_name: 'acct2', container: 'files' });
+      await render([createProvider('azure-1')]);
+      mockPolicyUpdateResponse([createProvider('azure-1'), added], 'policy-version-9');
+      keyApiMocks.responseProvider.setExportProviderKey.mockImplementationOnce(() => {
+        throw Object.assign(new Error('Service Unavailable'), {
+          body: { statusCode: 503, message: 'Encryption service unavailable' },
+        });
+      });
+
+      await fillAddFlyout(added);
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      await waitForUpdateRequest();
+      await waitForKeyRequest();
+      expect(renderResult.getByTestId('storageProviderFlyout-keySaveError')).toBeInTheDocument();
+
+      // Another provider changes meanwhile: a newer version, with this provider unchanged
+      setStorePolicy(
+        createPolicy(
+          policy.id,
+          [createProvider('azure-1', { container: 'other' }), added],
+          'policy-version-10'
+        )
+      );
+
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      await waitFor(() => {
+        expect(keyApiMocks.responseProvider.setExportProviderKey.mock.calls).toHaveLength(2);
+      });
+      const secondBody: { package_policy_version: string } = JSON.parse(
+        keyApiMocks.responseProvider.setExportProviderKey.mock.calls[1][0].body as string
+      );
+      expect(secondBody.package_policy_version).toBe('policy-version-10');
+      expect(apiMocks.responseProvider.updateEndpointPolicy.mock.calls).toHaveLength(1);
     });
 
     it('should retry the key against the provider as the server saved it, when the server dropped its key reference', async () => {

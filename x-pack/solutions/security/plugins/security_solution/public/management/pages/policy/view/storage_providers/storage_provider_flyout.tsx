@@ -35,6 +35,7 @@ import {
   EXPORT_PROVIDER_TYPES,
   getExportProviderAccountKeyError,
   getExportProviderFieldErrors,
+  getExportProviderKeyDestinationMismatch,
 } from '../../../../../../common/endpoint/service/response_actions/export_providers';
 import type {
   ExportProvider,
@@ -206,6 +207,7 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
 
     const fieldsDisabled = isSaving || isKeyOnlyRetry;
     const hasKeyReference = isEdit && Boolean(provider?.credentials);
+    const updatedProvider = useMemo(() => toExportProvider(values), [values]);
     // The account, container and service URL are where exports to this name go. Changing one also
     // redirects exports that haven't reached a host yet (the warnings below) and makes the key
     // required: the key is bound to one destination, so the server drops the old reference
@@ -214,7 +216,10 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
     const isContainerChanged = isEdit && !isKeyOnlyRetry && values.container !== provider.container;
     const isServiceUrlChanged =
       isEdit && !isKeyOnlyRetry && values.service_url !== (provider.service_url ?? '');
-    const isDestinationChanged = isAccountNameChanged || isContainerChanged || isServiceUrlChanged;
+    const isDestinationChanged =
+      isEdit &&
+      !isKeyOnlyRetry &&
+      getExportProviderKeyDestinationMismatch(provider, updatedProvider) !== undefined;
     const showKeyInput =
       isKeyOnlyRetry || !hasKeyReference || isReplacingKey || isDestinationChanged;
     const trimmedAccountKey = accountKeyInput.trim();
@@ -236,7 +241,6 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
       }
     }
 
-    const updatedProvider = useMemo(() => toExportProvider(values), [values]);
     const fieldErrors = useMemo(
       () => getExportProviderFieldErrors(updatedProvider, otherIds),
       [otherIds, updatedProvider]

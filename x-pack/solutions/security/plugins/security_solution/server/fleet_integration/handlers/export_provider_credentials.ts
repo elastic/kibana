@@ -12,10 +12,10 @@ import type { NewPackagePolicy, PackagePolicy } from '@kbn/fleet-plugin/common';
 import { EXPORT_PROVIDER_KEY_ROUTE } from '../../../common/endpoint/constants';
 import type { PolicyConfig } from '../../../common/endpoint/types';
 import { getExportProviderKeyIds } from '../../../common/endpoint/models/export_providers';
-import {
-  getExportProviderKeyDestinationMismatch,
-  type ExportProviderKeyClientInterface,
-  type ExportProviderKeyMetadata,
+import { getExportProviderKeyDestinationMismatch } from '../../../common/endpoint/service/response_actions/export_providers';
+import type {
+  ExportProviderKeyClientInterface,
+  ExportProviderKeyMetadata,
 } from '../../endpoint/lib/export_provider_keys';
 import { EndpointIntegrationFleetError } from './errors';
 import {
@@ -92,12 +92,11 @@ const hasResponseActionsOverride = (input: Record<string, unknown>): boolean => 
 };
 
 /**
- * Rejects (400) a package policy whose `overrides` set `response_actions` on any OS: `overrides`
- * are merged into the agent input as is, after every other check
- * (`x-pack/platform/plugins/shared/fleet/server/services/agent_policies/package_policies_to_agent_inputs.ts`
- * ~l.185), and Elastic Agent expands any dotted override key into its nested form before applying it
- * (`x-pack/platform/plugins/shared/fleet/common/services/agent_policy_overrides.ts` ~l.22), so a
- * literal `'policy.windows.response_actions'` key is exactly as dangerous as the nested one. This
+ * Rejects (400) a package policy whose `overrides` set `response_actions` on any OS: Fleet's
+ * `mergeInputsOverrides` merges `overrides` into the agent input as is, after every other check,
+ * and Elastic Agent expands any dotted override key into its nested form before applying it (as
+ * Fleet's `getDeniedAgentPolicyOverrideKey` assumes when it denies dotted keys below a denied one),
+ * so a literal `'policy.windows.response_actions'` key is exactly as dangerous as the nested one. This
  * is the only place that catches it. `overrides` is loosely typed and may come from an unvalidated
  * API payload, so every level is checked before it is read; its values are never echoed.
  */
