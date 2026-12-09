@@ -4,10 +4,9 @@ requestBody:
       examples:
         recallRequestExample:
           summary: "Recall from an AI index"
-          description: "Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format"
+          description: "Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format. `user_id` is left out, so it defaults to the caller"
           value:
             query: What caused the checkout-service latency alert?
-            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
             include:
               - ai_index:ops-memory
         recallJsonRequestExample:
@@ -15,7 +14,6 @@ requestBody:
           description: "Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format"
           value:
             query: What caused the checkout-service latency alert?
-            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
             include:
               - ai_index:ops-memory
             format: json
@@ -24,7 +22,6 @@ requestBody:
           description: "Example request that searches all AI indices the caller can read"
           value:
             query: What caused the checkout-service latency alert?
-            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
             include:
               - ai_index:*
         recallSessionMemoryRequestExample:
@@ -90,6 +87,13 @@ responses:
     content:
       application/json:
         examples:
+          noUserProfileExample:
+            summary: "No user profile"
+            description: "`user_id` is missing and the caller has no user profile"
+            value:
+              statusCode: 403
+              error: Forbidden
+              message: The caller has no user profile, so the request cannot be attributed to a user. Log in to Kibana once to create a profile, use an API key whose owner has one, or set `user_id` if you have the `contextEngine:manage_memory` privilege.
           manageMemoryRequiredExample:
             summary: "Missing manage memory privilege"
             description: "`user_id` names another user and the caller lacks `contextEngine:manage_memory`"
@@ -136,7 +140,6 @@ x-codeSamples:
         -H "kbn-xsrf: true" \
         -d '{
           "query": "What caused the checkout-service latency alert?",
-          "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
           "include": ["ai_index:ops-memory"]
         }'
   - lang: Console
@@ -144,6 +147,5 @@ x-codeSamples:
       POST kbn:/api/context_engine/_recall
       {
         "query": "What caused the checkout-service latency alert?",
-        "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
         "include": ["ai_index:ops-memory"]
       }
