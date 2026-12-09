@@ -89,6 +89,7 @@ export const useRuleWithFallback = (ruleId: string): UseRuleWithFallback => {
     refetch,
   } = useRule(ruleId, false, {
     refetchOnWindowFocus: false,
+    retry: retryUnlessNotFound,
   });
   const { addError } = useAppToasts();
 
