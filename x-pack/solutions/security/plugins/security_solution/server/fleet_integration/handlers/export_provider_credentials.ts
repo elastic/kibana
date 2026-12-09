@@ -192,26 +192,32 @@ export const validateExportProviderCredentials = (policy: PolicyConfig): void =>
   }
 };
 
+/** The `credentials.key_id` of a (possibly malformed) provider, `undefined` when it has none */
+const getReferencedKeyId = (provider: unknown): string | undefined => {
+  if (!isPlainObject(provider)) {
+    return undefined;
+  }
+
+  const credentials = (provider as Record<string, unknown>).credentials;
+  const keyId = isPlainObject(credentials)
+    ? (credentials as Record<string, unknown>).key_id
+    : undefined;
+
+  return typeof keyId === 'string' ? keyId : undefined;
+};
+
 /** Drops `credentials` from `provider` when its `key_id` is one of `keyIdsToDrop`; otherwise unchanged */
 const dropKeyReferenceIfMatching = (
   provider: unknown,
   keyIdsToDrop: ReadonlySet<string>
 ): unknown => {
-  if (!isPlainObject(provider)) {
+  const keyId = getReferencedKeyId(provider);
+
+  if (keyId === undefined || !keyIdsToDrop.has(keyId)) {
     return provider;
   }
 
-  const record = provider as Record<string, unknown>;
-  const credentials = record.credentials;
-  const keyId = isPlainObject(credentials)
-    ? (credentials as Record<string, unknown>).key_id
-    : undefined;
-
-  if (typeof keyId !== 'string' || !keyIdsToDrop.has(keyId)) {
-    return provider;
-  }
-
-  const { credentials: _credentials, ...rest } = record;
+  const { credentials: _credentials, ...rest } = provider as Record<string, unknown>;
 
   return rest;
 };
@@ -264,23 +270,51 @@ const isReferencedForAnotherDestination = (
   key: ExportProviderKeyMetadata
 ): boolean =>
   POLICY_OPERATING_SYSTEMS.some((os) =>
-    getOsExportProviders(policy[os]).some((provider) => {
-      if (!isPlainObject(provider)) {
-        return false;
+    getOsExportProviders(policy[os]).some(
+      (provider) =>
+        getReferencedKeyId(provider) === keyId &&
+        getExportProviderKeyDestinationMismatch(key, provider as Record<string, unknown>) !==
+          undefined
+    )
+  );
+
+/**
+ * Labels of the providers (any OS list) that reference a key the stored policy doesn't hold, and
+ * that the key route isn't saving, while the stored provider with the same `id` references a key:
+ * the update was built from a policy read before that provider's key changed.
+ */
+const getStaleKeyReferenceLabels = (
+  policy: PolicyConfig,
+  storedPolicyValue: unknown,
+  storedKeyIds: ReadonlySet<string>,
+  isNewKey: (keyId: string) => boolean
+): string[] => {
+  const labels = new Set<string>();
+
+  for (const os of POLICY_OPERATING_SYSTEMS) {
+    const storedProviderIdsWithKey = new Set<unknown>(
+      getOsExportProvidersFrom(storedPolicyValue, os)
+        .filter((storedProvider) => getReferencedKeyId(storedProvider) !== undefined)
+        .map((storedProvider) => (storedProvider as Record<string, unknown>).id)
+    );
+
+    getOsExportProviders(policy[os]).forEach((provider, index) => {
+      const keyId = getReferencedKeyId(provider);
+
+      if (keyId === undefined || storedKeyIds.has(keyId) || isNewKey(keyId)) {
+        return;
       }
 
-      const record = provider as Record<string, unknown>;
-      const credentials = record.credentials;
-      const referencedKeyId = isPlainObject(credentials)
-        ? (credentials as Record<string, unknown>).key_id
-        : undefined;
+      const { id } = provider as Record<string, unknown>;
 
-      return (
-        referencedKeyId === keyId &&
-        getExportProviderKeyDestinationMismatch(key, record) !== undefined
-      );
-    })
-  );
+      if (storedProviderIdsWithKey.has(id)) {
+        labels.add(getProviderLabel(index, id));
+      }
+    });
+  }
+
+  return Array.from(labels);
+};
 
 export interface FilterExportProviderKeyReferencesOptions {
   policy: PolicyConfig;
@@ -300,6 +334,11 @@ export interface FilterExportProviderKeyReferencesOptions {
  * the destination (`account_name`, `container` and `service_url`) of every provider that references
  * it. Everything else about the provider is kept. Returns `policy` unchanged, without reading
  * anything, when it references no key.
+ *
+ * Rejects (409) the update instead when a provider references a key other than the one the stored
+ * provider with the same `id` references, and that key is neither stored nor being saved by the key
+ * route: the update was built from a policy read before the key changed, and dropping the reference
+ * would silently remove the provider's current key.
  */
 export const filterExportProviderKeyReferences = async ({
   policy,
@@ -316,7 +355,7 @@ export const filterExportProviderKeyReferences = async ({
   }
 
   let keyMetadata: Map<string, ExportProviderKeyMetadata>;
-  let storedKeyIds: Set<string>;
+  let storedPolicyValue: unknown;
 
   try {
     const [metadata, storedPolicy] = await Promise.all([
@@ -325,9 +364,7 @@ export const filterExportProviderKeyReferences = async ({
     ]);
 
     keyMetadata = metadata;
-    storedKeyIds = getExportProviderKeyIds(
-      (storedPolicy?.inputs?.[0]?.config?.policy?.value ?? {}) as PolicyConfig
-    );
+    storedPolicyValue = storedPolicy?.inputs?.[0]?.config?.policy?.value;
   } catch (error) {
     logger.error(
       `Unable to check export provider key references of package policy [${packagePolicyId}]: ${
@@ -338,6 +375,26 @@ export const filterExportProviderKeyReferences = async ({
     throw new EndpointIntegrationFleetError(
       'Unable to check the export provider key references; try again',
       500
+    );
+  }
+
+  const storedKeyIds = getExportProviderKeyIds((storedPolicyValue ?? {}) as PolicyConfig);
+  const staleKeyReferenceLabels = getStaleKeyReferenceLabels(
+    policy,
+    storedPolicyValue,
+    storedKeyIds,
+    isNewKey
+  );
+
+  if (staleKeyReferenceLabels.length > 0) {
+    throw new EndpointIntegrationFleetError(
+      staleKeyReferenceLabels
+        .map(
+          (label) =>
+            `${label}: credentials.key_id isn't the provider's current key, which changed after this policy was read; reload the policy and try again`
+        )
+        .join('; '),
+      409
     );
   }
 

@@ -385,6 +385,51 @@ describe('filterExportProviderKeyReferences()', () => {
     );
   });
 
+  describe("when a provider references a key other than the stored provider's key", () => {
+    const storedPolicy = buildStoredPolicy(
+      buildPolicy([{ ...buildProvider(), credentials: { type: 'account_key', key_id: 'key-2' } }])
+    );
+    const staleProvider = {
+      ...buildProvider(),
+      credentials: { type: 'account_key', key_id: 'key-1' },
+    };
+
+    it.each<[string, Map<string, ExportProviderKeyMetadata>]>([
+      ['the old key object was deleted', new Map()],
+      ['the old key object still exists', new Map([['key-1', buildMetadata()]])],
+    ])('rejects the update with a 409 when %s', async (_, metadata) => {
+      await expect(
+        run(buildPolicy([staleProvider]), { metadata, storedPolicy })
+      ).rejects.toMatchObject({
+        statusCode: 409,
+        apiPassThrough: true,
+        message:
+          'export_providers[0] "azure-1": credentials.key_id isn\'t the provider\'s current key, which changed after this policy was read; reload the policy and try again',
+      });
+    });
+
+    it('keeps the key the key route is saving', async () => {
+      const result = await run(buildPolicy([staleProvider]), {
+        metadata: new Map([['key-1', buildMetadata()]]),
+        storedPolicy,
+        isNewKey: (keyId) => keyId === 'key-1',
+      });
+
+      for (const os of ['windows', 'mac', 'linux'] as const) {
+        expect(result[os].response_actions?.export_providers?.[0]).toEqual(staleProvider);
+      }
+    });
+
+    it('drops an unknown key of a provider the stored policy has without a key', async () => {
+      const result = await run(buildPolicy([staleProvider]), {
+        metadata: new Map(),
+        storedPolicy: buildStoredPolicy(buildPolicy([buildProvider()])),
+      });
+
+      expect(result.windows.response_actions?.export_providers?.[0]).toEqual(buildProvider());
+    });
+  });
+
   it('drops a reference owned by a different package policy, on every OS', async () => {
     const providerWithKey = {
       ...buildProvider(),
