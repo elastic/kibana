@@ -18,13 +18,17 @@ import type { StartDeps } from './types';
 import { registerReadRoute } from './api/read';
 import { registerCreateRoute } from './api/create';
 import { registerDeleteRoute } from './api/delete';
+import { registerUpdateRoute } from './api/update';
+import { registerSearchRoute } from './api/search';
 
 export function initRoutes(coreSetup: CoreSetup<StartDeps>, logger: Logger) {
   const router: IRouter<DataRequestHandlerContext> = coreSetup.http.createRouter();
 
   registerReadRoute(coreSetup.http.createRouter(), logger);
   registerCreateRoute(coreSetup.http.createRouter(), logger);
+  registerUpdateRoute(coreSetup.http.createRouter(), logger);
   registerDeleteRoute(coreSetup.http.createRouter(), logger);
+  registerSearchRoute(coreSetup.http.createRouter(), logger);
 
   router.versioned
     .get({

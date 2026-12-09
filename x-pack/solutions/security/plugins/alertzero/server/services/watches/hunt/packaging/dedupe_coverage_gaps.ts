@@ -30,7 +30,7 @@ export const GAP_REASON_PHRASES: Record<HuntIncompleteReason, string> = {
   catalog_disabled: 'ATT&CK catalog disabled',
   rows_unclassifiable: 'rows could not be classified',
   refs_unavailable: 'references unavailable',
-  nothing_searched: 'nothing searchable',
+  nothing_searched: 'no searchable indicator',
   input_truncated: 'input truncated',
   extraction_pending: 'extraction pending',
   index_not_searched: 'index not searched',

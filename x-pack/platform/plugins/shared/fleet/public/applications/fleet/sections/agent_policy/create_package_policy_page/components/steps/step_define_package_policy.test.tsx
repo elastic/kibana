@@ -751,11 +751,119 @@ describe('StepDefinePackagePolicy', () => {
       expect(onIacTemplateRecorded).toHaveBeenCalledWith(template, launchedFor);
     });
 
+    it('explains why Save is blocked when no input is enabled', () => {
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={awsPolicy}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isAgentlessSelected
+          identityFederation={{
+            provider: 'aws',
+            onReadyChange: jest.fn(),
+            hasNoEnabledInputs: true,
+          }}
+        />
+      );
+
+      expect(renderResult.getByTestId('identityFederationNoInputsCallout')).toHaveTextContent(
+        'No inputs are enabled'
+      );
+      expect(renderResult.getByTestId('identityFederationNoInputsCallout')).toHaveTextContent(
+        'Turn on at least one input to save. To stop collecting with this identity, remove its CloudFormation stack instead.'
+      );
+    });
+
+    it('says collection is paused when an edit has no input enabled', () => {
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={{ ...awsPolicy, cloud_connector_id: 'connector-1' }}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isEditPage
+          isAgentlessSelected
+          identityFederation={{
+            provider: 'aws',
+            onReadyChange: jest.fn(),
+            hasNoEnabledInputs: true,
+          }}
+        />
+      );
+
+      const callout = renderResult.getByTestId('identityFederationNoInputsCallout');
+      expect(callout).toHaveTextContent('No inputs are enabled');
+      expect(callout).toHaveTextContent(
+        'Saving pauses collection. This identity keeps its permissions until its CloudFormation stack is updated or removed.'
+      );
+      expect(callout).not.toHaveTextContent('Turn on at least one input to save');
+    });
+
+    it('locks the Setup Access selector while a launched stack is being created', () => {
+      const withAccessKeys: PackageInfo = {
+        ...awsPackage,
+        var_groups: [
+          {
+            ...awsPackage.var_groups![0],
+            options: [
+              ...awsPackage.var_groups![0].options,
+              { name: 'direct_access_key', title: 'Direct access keys', vars: [] },
+            ],
+          },
+        ],
+      };
+      const renderLocked = (isCallbackWaiting: boolean) =>
+        testRenderer.render(
+          <StepDefinePackagePolicy
+            packageInfo={withAccessKeys}
+            packagePolicy={awsPolicy}
+            updatePackagePolicy={mockUpdatePackagePolicy}
+            validationResults={validationResults}
+            submitAttempted={false}
+            isAgentlessSelected
+            identityFederation={{ provider: 'aws', onReadyChange: jest.fn(), isCallbackWaiting }}
+          />
+        );
+
+      renderResult = renderLocked(true);
+      expect(renderResult.getByTestId('varGroupSelector-credential_type')).toBeDisabled();
+
+      renderResult.unmount();
+      renderResult = renderLocked(false);
+      expect(renderResult.getByTestId('varGroupSelector-credential_type')).not.toBeDisabled();
+    });
+
     it('passes the policy identity to a remounted setup so it stays selected', () => {
       renderResult = renderAwsStep({ ...awsPolicy, cloud_connector_id: 'connector-1' });
 
       expect(jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0]).toEqual(
         expect.objectContaining({ initialConnectorId: 'connector-1' })
+      );
+    });
+
+    it('opens the setup in edit mode', () => {
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={{ ...awsPolicy, cloud_connector_id: 'connector-1' }}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isEditPage
+          isAgentlessSelected
+          identityFederation={{
+            provider: 'aws',
+            onReadyChange: jest.fn(),
+          }}
+        />
+      );
+
+      expect(renderResult.getByTestId('sharedAwsIdentityFederationSetup')).toBeInTheDocument();
+      expect(jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({ isEditPage: true })
       );
     });
   });
