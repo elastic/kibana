@@ -121,26 +121,43 @@ export const searchesCluster = (
   alias: string
 ): boolean => remoteClusters.includes('*') || remoteClusters.includes(alias);
 
+/** Whether a pattern of an index expression already names a cluster, as `eu-west:traces-*` does. */
+const isQualifiedPattern = (pattern: string): boolean => pattern.replace(/^-/, '').includes(':');
+
+const patternsOf = (indexExpression: string): string[] =>
+  indexExpression
+    .split(',')
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern.length > 0);
+
 /**
  * An index expression, a comma-separated list of patterns that may exclude some with `-`, with the
  * same patterns on every remote cluster after it, an exclusion on each too. Used for indices that
- * are configured for this cluster alone, e.g. those APM reads backend spans from.
+ * are configured for this cluster alone, e.g. those APM reads backend spans from. A pattern that
+ * names a cluster already (APM can be configured for cross-cluster search) is kept as it is and
+ * not named again.
  */
 export const addRemoteClusters = (
   indexExpression: string,
   remoteClusters: readonly string[]
 ): string => {
-  const patterns = indexExpression
-    .split(',')
-    .map((pattern) => pattern.trim())
-    .filter((pattern) => pattern.length > 0);
+  const patterns = patternsOf(indexExpression);
+  const unqualified = patterns.filter((pattern) => !isQualifiedPattern(pattern));
   const onRemote = (pattern: string, alias: string) =>
     pattern.startsWith('-') ? `-${alias}:${pattern.slice(1)}` : `${alias}:${pattern}`;
   return [
-    ...patterns,
-    ...remoteClusters.flatMap((alias) => patterns.map((pattern) => onRemote(pattern, alias))),
+    ...new Set([
+      ...patterns,
+      ...remoteClusters.flatMap((alias) => unqualified.map((pattern) => onRemote(pattern, alias))),
+    ]),
   ].join(',');
 };
+
+/** The patterns of an index expression that name no cluster: the ones that read this cluster. */
+export const withoutRemotePatterns = (indexExpression: string): string =>
+  patternsOf(indexExpression)
+    .filter((pattern) => !isQualifiedPattern(pattern))
+    .join(',');
 
 /** The sources of an index expression, one per comma-separated entry, for a query composer. */
 export const toSources = (indexExpression: string): string[] => indexExpression.split(',');

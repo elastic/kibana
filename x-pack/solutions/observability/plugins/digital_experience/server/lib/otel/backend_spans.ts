@@ -11,6 +11,7 @@ import { ProcessorEvent } from '@kbn/apm-types-shared';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import { dateRangeQuery, termQuery, termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { withoutRemotePatterns } from '../../../common/indices';
 import { BROWSER_SDK_LANGUAGE, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { TRACE_TIME_MARGIN_MS } from '../../../common/trace_time_margin';
 import { describeError } from '../helpers/errors';
@@ -187,22 +188,42 @@ export const getBackendTracesOfRequests = async ({
     }));
   try {
     const indices = await getBackendIndices();
-    const found = await getBackendTraces({
-      esClient,
-      indices,
-      traceIds,
+    const range = {
       start: Math.min(...times.map(({ start }) => start)),
       end: Math.max(...times.map(({ end }) => end)),
-    });
+    };
+    const found = await getBackendTraces({ esClient, indices, traceIds, ...range });
+
+    // APM opens a trace through a transaction it can read: this Kibana's APM reads this cluster's
+    // indices alone, so a transaction that is only on a remote cluster does not make the trace
+    // openable there, and its spans are read where they are, with the indices they were counted in.
+    const localIndices = withoutRemotePatterns(indices);
+    let openable = new Set(
+      traceIds.filter((traceId) => found.get(traceId)?.openableInApm === true)
+    );
+    if (localIndices !== indices && openable.size > 0) {
+      const local =
+        localIndices.length > 0
+          ? await getBackendTraces({
+              esClient,
+              indices: localIndices,
+              traceIds: [...openable],
+              ...range,
+            })
+          : new Map<string, BackendTrace>();
+      openable = new Set([...openable].filter((traceId) => local.get(traceId)?.openableInApm));
+    }
+
     return new Map(
       traceIds.map((traceId) => {
         const trace = found.get(traceId);
+        const openableInApm = openable.has(traceId);
         return [
           traceId,
           {
             spanCount: trace?.spanCount ?? 0,
-            openableInApm: trace?.openableInApm ?? false,
-            traceIndices: trace && !trace.openableInApm ? indices : null,
+            openableInApm,
+            traceIndices: trace && !openableInApm ? indices : null,
           },
         ];
       })
