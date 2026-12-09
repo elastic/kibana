@@ -186,6 +186,11 @@ describe('findUnconditionalContainment', () => {
       'Rotate every credential used when the account was compromised.',
       'Block the IP after reviewing the suspicious traffic.',
       'Terminate the instance until it is verified clean.',
+      // a stated negative fact is not a condition
+      'Block the IP, which is not a sanctioned gateway.',
+      'The IP is not a known gateway. Block it.',
+      // a trailing "to confirm or rule out" is a hunt goal, not a condition on the containment
+      'Recommended actions: Block ENTITY, revoke all console sessions and outstanding STS tokens for the three principals, rotate ci-runner keys, and hunt `GetObject`/`CopyObject` against the enumerated buckets to confirm or rule out exfiltration.',
     ])('flags: %s', (text) => {
       expect(findUnconditionalContainment(text).length).toBeGreaterThan(0);
     });
@@ -196,6 +201,9 @@ describe('findUnconditionalContainment', () => {
       'If deemed suspicious, isolate the host.',
       'Once confirmed, revoke the key.',
       'If confirmed unauthorized:\n- Revoke the key',
+      'Recommended action: If the IP is not a sanctioned gateway, block it, revoke active console sessions and rotate access keys.',
+      "If the device isn't a known asset, isolate it.",
+      'If the login was not expected, disable the account.',
     ])('passes: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);
     });

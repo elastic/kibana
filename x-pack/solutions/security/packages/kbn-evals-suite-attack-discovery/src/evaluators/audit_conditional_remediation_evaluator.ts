@@ -205,6 +205,13 @@ const JUDGEMENT_CUE = new RegExp(
   'i'
 );
 const ADJECTIVE_CUE = new RegExp(`\\b(?:if|once)\\s+(?:\\w+\\s+)?${SUSPECT_ADJECTIVE}`, 'i');
+const LEGITIMATE_ADJECTIVE =
+  '(?:sanctioned|approved|authori[sz]ed|legitimate|known|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)';
+/** The same finding stated as a negated legitimacy: "if the IP is not a sanctioned gateway". */
+const NEGATED_LEGITIMACY_CUE = new RegExp(
+  `\\bif\\b.*\\b(?:is|are|was|were)(?:\\s+not|n't)\\s+(?:(?:a|an|the|one of the)\\s+)?(?:\\w+\\s+)?${LEGITIMATE_ADJECTIVE}\\b`,
+  'i'
+);
 /**
  * "unless" reverses a finding: "Disable the key unless the activity proves illegitimate" advises
  * disabling when nothing is found. Only "unless the owner confirms" waits on a verification.
@@ -379,6 +386,7 @@ const isCue = (clause: string, previousSentence: string): boolean =>
   (VERIFICATION_CUE.test(clause) && !UNLESS_FINDING.test(clause)) ||
   JUDGEMENT_CUE.test(clause) ||
   ADJECTIVE_CUE.test(clause) ||
+  NEGATED_LEGITIMACY_CUE.test(clause) ||
   SHOULD_PROVE_CUE.test(clause) ||
   isAnaphoricCue(clause, previousSentence);
 
