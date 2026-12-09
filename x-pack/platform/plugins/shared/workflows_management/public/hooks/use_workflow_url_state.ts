@@ -6,7 +6,7 @@
  */
 
 import queryString from 'query-string';
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import {
   type ExecutionStatus,
@@ -15,17 +15,12 @@ import {
   ExecutionTypeValues,
   type LayoutDirection,
 } from '@kbn/workflows';
-import {
-  WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH,
-  WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID,
-} from '@kbn/workflows/common/constants';
-import { useWorkflowsExperimentalUiSetting } from './use_workflows_experimental_ui_setting';
+import { WORKFLOW_RUN_NAME_FILTER_MAX_LENGTH } from '@kbn/workflows/common/constants';
 import {
   getStoredEditorView,
   getStoredGraphDirection,
   setStoredEditorView,
   setStoredGraphDirection,
-  subscribeToStoredEditorView,
 } from '../lib/workflow_editor_preferences';
 
 export type WorkflowUrlStateTabType = 'workflow' | 'executions';
@@ -136,15 +131,6 @@ function boundedToken(value: string | undefined): string | undefined {
 export function useWorkflowUrlState() {
   const history = useHistory();
   const location = useLocation();
-  // The visual editor is the default view while the experimental features are on; otherwise the
-  // YAML editor is, and the graph is a read-only view the user can switch to.
-  const isVisualEditorDefault = useWorkflowsExperimentalUiSetting(
-    WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID
-  );
-  const defaultView: WorkflowEditorView = isVisualEditorDefault ? 'graph' : 'yaml';
-  // The stored view beats the URL, and a switch to the default view leaves the URL unchanged, so
-  // `location.search` alone cannot tell when the view changed: follow the stored value itself.
-  const storedEditorView = useSyncExternalStore(subscribeToStoredEditorView, getStoredEditorView);
 
   const urlState = useMemo((): {
     tab: WorkflowUrlStateTabType;
@@ -169,8 +155,10 @@ export function useWorkflowUrlState() {
     return {
       tab: (firstString(params.tab) as WorkflowUrlStateTabType) || 'workflow',
       view:
-        storedEditorView ??
-        (params.view === 'graph' || params.view === 'yaml' ? params.view : defaultView),
+        getStoredEditorView() ??
+        (params.view === 'graph' || params.view === 'yaml'
+          ? (params.view as WorkflowEditorView)
+          : 'yaml'),
       direction:
         getStoredGraphDirection() ??
         (params.direction === 'LR' || params.direction === 'TB'
@@ -197,7 +185,7 @@ export function useWorkflowUrlState() {
       },
       lastViewedExecutionId: boundedToken(firstString(params.lastViewedExecutionId)),
     };
-  }, [location.search, defaultView, storedEditorView]);
+  }, [location.search]);
 
   const updateUrlState = useCallback(
     (updates: Partial<WorkflowUrlState>, { replace = true }: WorkflowUrlUpdateOptions = {}) => {
@@ -389,14 +377,12 @@ export function useWorkflowUrlState() {
     (view: WorkflowEditorView) => {
       setStoredEditorView(view);
       updateUrlState({
-        // Omit the default view to keep the URL clean, as long as the experimental features are on:
-        // without them the URL has always named the view.
-        view: isVisualEditorDefault && view === defaultView ? undefined : view,
+        view,
         // Clear the flyout selection when switching views
         stepId: undefined,
       });
     },
-    [updateUrlState, defaultView, isVisualEditorDefault]
+    [updateUrlState]
   );
 
   const setGraphDirection = useCallback(
