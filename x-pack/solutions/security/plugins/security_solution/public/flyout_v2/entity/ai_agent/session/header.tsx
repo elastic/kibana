@@ -227,7 +227,7 @@ export const ConversationHeader = ({
             {host}
           </EuiLink>
         ) : (
-          host ?? t.NOT_RECORDED
+          (host ?? t.NOT_RECORDED)
         ),
     },
     { title: t.LOCAL_ACCOUNT, description: userName ?? t.NOT_RECORDED },

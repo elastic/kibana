@@ -9,7 +9,7 @@ import type { SessionRecord } from '../../../../entity_analytics/components/ai_s
 import { getDailyCounts, getDayKey, getSharedKind } from './daily_counts';
 
 const session = (id: string, start: string, kind = 'conversation'): SessionRecord =>
-  ({ id, start, kind } as unknown as SessionRecord);
+  ({ id, start, kind }) as unknown as SessionRecord;
 
 describe('getDailyCounts', () => {
   const now = new Date(2026, 11, 7, 12, 0, 0);

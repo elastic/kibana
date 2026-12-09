@@ -34,7 +34,7 @@ export const toTelemetryEvidence = (row: Record<string, unknown>): string | unde
     case 'mcp_server_connection':
       return server;
     default:
-      return command ? excerpt(command) : prompt ? excerpt(prompt) : toMode ?? server;
+      return command ? excerpt(command) : prompt ? excerpt(prompt) : (toMode ?? server);
   }
 };
 

@@ -209,13 +209,19 @@ export const AGENT_EVIDENCE_COUNT = (withEvidence: number, hereHasEvidence: bool
         defaultMessage: 'none with an alert or finding',
       })
     : withEvidence === 1 && hereHasEvidence
-    ? i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.agentOnly', {
-        defaultMessage: 'the only one with an alert or finding',
-      })
-    : i18n.translate('xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.agentSome', {
-        defaultMessage: '{count} with an alert or finding',
-        values: { count: withEvidence },
-      });
+      ? i18n.translate(
+          'xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.agentOnly',
+          {
+            defaultMessage: 'the only one with an alert or finding',
+          }
+        )
+      : i18n.translate(
+          'xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.agentSome',
+          {
+            defaultMessage: '{count} with an alert or finding',
+            values: { count: withEvidence },
+          }
+        );
 export const AGENT_PARTIAL = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.aiAgent.conversation.agentPartial',
   { defaultMessage: 'Counts may be incomplete.' }

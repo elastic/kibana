@@ -50,8 +50,8 @@ export const UserAiToolsSection = ({
         storeOn
           ? person.data && { accounts: person.data.accounts, emails: person.data.emails }
           : userName
-          ? { userName }
-          : undefined,
+            ? { userName }
+            : undefined,
       [storeOn, person.data, userName]
     )
   );
@@ -65,7 +65,7 @@ export const UserAiToolsSection = ({
     <AiToolsSection
       sessions={sessions.data ?? []}
       partial={sessions.partial}
-      riskInputIds={storeOn ? riskOfPerson.data ?? risk.data : undefined}
+      riskInputIds={storeOn ? (riskOfPerson.data ?? risk.data) : undefined}
       entityIds={[
         (entityRecord as { entity?: { id?: string } } | undefined)?.entity?.id ?? '',
         target ?? '',

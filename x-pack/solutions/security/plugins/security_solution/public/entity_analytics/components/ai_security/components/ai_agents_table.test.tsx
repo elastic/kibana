@@ -35,7 +35,7 @@ const row = (key: string, openAlerts: number, lastSeen: string, mockOnly = false
     mockOnly,
     openAlerts,
     recentSevereAlerts: 0,
-  } as AgentGroupRow);
+  }) as AgentGroupRow;
 
 // In the order the page gives them: last seen newest first, mock after real.
 const rows = [

@@ -55,7 +55,9 @@ const PreviewResult = ({
       <div key={evaluation} data-test-subj={`aiSecurityPreview-${evaluation}`}>
         <EuiText size="s">
           <strong>
-            {i18n.EVALUATION_LABEL(evaluation)}: {preview.counts[evaluation]}
+            {i18n.EVALUATION_LABEL(evaluation)}
+            {': '}
+            {preview.counts[evaluation]}
           </strong>
         </EuiText>
         {preview.actions
@@ -63,10 +65,14 @@ const PreviewResult = ({
           .slice(0, 8)
           .map((action) => (
             <EuiText size="xs" color="subdued" key={`${evaluation}-${action.actionKey}`}>
-              {action.time ? new Date(action.time).toLocaleString() : '-'} ·{' '}
+              {action.time ? new Date(action.time).toLocaleString() : '-'}
+              {' · '}
               {action.toolName ?? action.tool ?? ''}{' '}
-              {action.account ? i18n.THROUGH_ACCOUNT(action.account) : ''} ·{' '}
-              {i18n.SOURCE_NAME(action.source)} · {OBSERVED_VALUE}{' '}
+              {action.account ? i18n.THROUGH_ACCOUNT(action.account) : ''}
+              {' · '}
+              {i18n.SOURCE_NAME(action.source)}
+              {' · '}
+              {OBSERVED_VALUE}{' '}
               <ObservedPolicyValue
                 value={getObservedValue(definition, action)}
                 cannotEvaluate={evaluation === 'cannot_evaluate'}

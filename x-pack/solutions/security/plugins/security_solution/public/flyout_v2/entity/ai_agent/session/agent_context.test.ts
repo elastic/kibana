@@ -23,7 +23,7 @@ const session = (id: string, start: string): SessionRecord =>
     requesterEmail: 'a@example.org',
     sources: ['claude_code'],
     start,
-  } as unknown as SessionRecord);
+  }) as unknown as SessionRecord;
 
 const records = [
   session('old', '2026-12-01T10:00:00Z'),

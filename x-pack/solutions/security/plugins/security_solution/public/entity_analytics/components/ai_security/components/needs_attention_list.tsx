@@ -107,7 +107,12 @@ export const NeedsAttentionList = ({
               </EuiText>
               <EuiText size="xs" color="subdued" css={{ overflowWrap: 'anywhere' }}>
                 {row.kind === 'finding' ? t.POLICY_FINDING : t.ALERT}
-                {row.detail && <> · {row.detail}</>}
+                {row.detail && (
+                  <>
+                    {' · '}
+                    {row.detail}
+                  </>
+                )}
               </EuiText>
             </div>
           </li>

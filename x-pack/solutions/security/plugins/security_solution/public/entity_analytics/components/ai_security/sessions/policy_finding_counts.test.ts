@@ -26,7 +26,7 @@ const finding = (overrides: Partial<PolicyFinding>): PolicyFinding =>
     groupHash: 'g',
     stillMatches: true,
     ...overrides,
-  } as PolicyFinding);
+  }) as PolicyFinding;
 
 const records = [
   session({ id: 'claude_code:conv-1', vendorSessionId: 'conv-1' }),

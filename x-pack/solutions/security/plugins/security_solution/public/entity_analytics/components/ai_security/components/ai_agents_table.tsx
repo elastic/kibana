@@ -72,15 +72,15 @@ const LAST_SEEN_RELATIVE_HOURS = 24 * 7;
 
 /** The account as the source recorded it, which the second line of the first column shows. */
 export const getRecordedAccount = (row: AgentGroupRow): string =>
-  row.kind === 'account' ? row.accountEmail ?? '' : getGroupLabel(row);
+  row.kind === 'account' ? (row.accountEmail ?? '') : getGroupLabel(row);
 
 /** What names the grouping next to its tool: the account, the OS user and machine, or the vendor's agent ID. */
 export const getGroupLabel = (row: AgentGroupRow): string =>
   row.kind === 'hosted'
-    ? row.agentId ?? ''
+    ? (row.agentId ?? '')
     : row.kind === 'account'
-    ? row.person?.name ?? row.accountEmail ?? ''
-    : `${row.userName ?? ''}@${row.hostName ?? row.hostId ?? ''}`;
+      ? (row.person?.name ?? row.accountEmail ?? '')
+      : `${row.userName ?? ''}@${row.hostName ?? row.hostId ?? ''}`;
 
 const SUBTITLE_ON = ` ${i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.agentsTable.subtitleOn',

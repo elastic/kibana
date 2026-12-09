@@ -55,7 +55,7 @@ export const ASSET_KIND_PLURAL = (kind: AssetKind, count: number): string =>
       defaultMessage: '{count, plural, one {# MCP server} other {# MCP servers}}',
       values: { count },
     }),
-  }[kind]);
+  })[kind];
 
 export const countByAssetKind = (
   rows: ReadonlyArray<Pick<AgentGroupRow, 'kind' | 'counts'>>

@@ -20,7 +20,7 @@ const proc = (overrides: Partial<ProcessRecord> & { entityId: string }): Process
 const root = proc({ entityId: 'agent', isDescendant: false });
 const reExec = proc({ entityId: 'agent-2', parentEntityId: 'agent', isDescendant: false });
 const other = proc({ entityId: 'other-agent', isDescendant: false });
-const session = (record: ProcessRecord) => ({ id: record.entityId, root: record } as AgentSession);
+const session = (record: ProcessRecord) => ({ id: record.entityId, root: record }) as AgentSession;
 const input = { sessions: [session(root), session(other)], ownEvents: [root, reExec, other] };
 
 describe('summariseSessionCommands', () => {

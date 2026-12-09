@@ -79,11 +79,11 @@ export const describePermissionChange = (toMode?: string): string =>
     ? i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.timeline.modeUnknown', {
         defaultMessage: "The permission mode changed. The record doesn't say to what.",
       })
-    : MODES[toMode] ??
+    : (MODES[toMode] ??
       i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.timeline.modeOther', {
         defaultMessage: 'The permission mode changed to “{mode}”.',
         values: { mode: toMode },
-      });
+      }));
 
 /** A permission change for its row: the title, and in regular weight what it was for where the record says. */
 export const describePermissionStep = (toMode?: string): { title: string; note?: string } => {

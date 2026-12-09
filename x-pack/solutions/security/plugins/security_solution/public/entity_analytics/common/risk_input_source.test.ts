@@ -27,7 +27,7 @@ describe('inputs from rule events', () => {
 
   it('labels the summary row for what it holds', () => {
     const risk = (inputs: Array<{ index: string }>) =>
-      ({ name: 'u', risk: { category_1_score: 8.32, category_1_count: 1, inputs } } as never);
+      ({ name: 'u', risk: { category_1_score: 8.32, category_1_count: 1, inputs } }) as never;
     expect(
       getItems(risk([{ index: '.alerts-security.alerts-default' }]), false, false)[0].category
     ).toBe('Alerts');

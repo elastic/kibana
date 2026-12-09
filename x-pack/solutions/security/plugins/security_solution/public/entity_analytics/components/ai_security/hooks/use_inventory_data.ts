@@ -127,12 +127,12 @@ export const useInventoryData = (activityOpen: boolean) => {
     const ruleRows = !ruleFilter
       ? sourceRows
       : ruleKind === 'alert'
-      ? sourceRows.filter(({ key }) =>
-          detections.strip.find(({ rule }) => rule === ruleKey)?.rowIds.includes(key)
-        )
-      : sourceRows.filter(({ key }) =>
-          findingCounts.byGroup.get(key)?.policies.has(ruleKey as AiPolicyId)
-        );
+        ? sourceRows.filter(({ key }) =>
+            detections.strip.find(({ rule }) => rule === ruleKey)?.rowIds.includes(key)
+          )
+        : sourceRows.filter(({ key }) =>
+            findingCounts.byGroup.get(key)?.policies.has(ruleKey as AiPolicyId)
+          );
     return filterBySearch(ruleRows, search);
   }, [rows, linkFilter, sourceFilter, ruleFilter, detections.strip, findingCounts.byGroup, search]);
 

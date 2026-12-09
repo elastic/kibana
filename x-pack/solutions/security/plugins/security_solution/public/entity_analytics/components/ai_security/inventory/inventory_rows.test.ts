@@ -38,7 +38,7 @@ const alert = (overrides: Partial<ReviewAlert> & { id: string }): ReviewAlert =>
 });
 
 const finding = (overrides: Partial<PolicyFinding> & { actionKey: string }): PolicyFinding =>
-  ({ policyId: 'tool-not-approved', stillMatches: true, ...overrides } as PolicyFinding);
+  ({ policyId: 'tool-not-approved', stillMatches: true, ...overrides }) as PolicyFinding;
 
 describe('placeEvidence', () => {
   it('places an alert by its own session, or by the launch process in its ancestry', () => {

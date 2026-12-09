@@ -58,7 +58,12 @@ export const ConversationAlert = ({
       data-test-subj="aiConversationAlert"
       meta={
         <>
-          {!index && <>{t.ALERT_RECORD_UNAVAILABLE} · </>}
+          {!index && (
+            <>
+              {t.ALERT_RECORD_UNAVAILABLE}
+              {' · '}
+            </>
+          )}
           {timestamp && (
             <>
               {t.ALERT_CREATED} <PreferenceFormattedDate value={new Date(timestamp)} />

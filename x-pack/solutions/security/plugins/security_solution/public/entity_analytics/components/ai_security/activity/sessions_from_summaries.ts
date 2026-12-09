@@ -113,15 +113,14 @@ export const buildSessionsFromSummaries = ({
 /** The commands each session ran, from its summary, for the row's commands line. */
 export const getSessionCommands = (sessions: AgentSessions): Map<string, SessionCommands> =>
   new Map(
-    sessions.sessions.flatMap(
-      (session): Array<[string, SessionCommands]> =>
-        session.summary?.commands !== undefined
-          ? [
-              [
-                session.id,
-                { count: session.summary.commands, names: session.summary.commandNames ?? [] },
-              ],
-            ]
-          : []
+    sessions.sessions.flatMap((session): Array<[string, SessionCommands]> =>
+      session.summary?.commands !== undefined
+        ? [
+            [
+              session.id,
+              { count: session.summary.commands, names: session.summary.commandNames ?? [] },
+            ],
+          ]
+        : []
     )
   );

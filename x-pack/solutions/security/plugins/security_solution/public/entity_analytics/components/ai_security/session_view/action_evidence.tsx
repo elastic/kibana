@@ -57,7 +57,7 @@ export const describeObserved = (event: ObservedEvent): string => {
   const where =
     event.address && event.port !== undefined ? `${event.address}:${event.port}` : event.address;
   return t('network.connected', 'Connected to {to}', {
-    to: event.domain && where ? `${event.domain} (${where})` : event.domain ?? where ?? '',
+    to: event.domain && where ? `${event.domain} (${where})` : (event.domain ?? where ?? ''),
   });
 };
 

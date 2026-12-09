@@ -164,7 +164,7 @@ export const computeLaunchSessions = ({
   return sessions.map((session) => {
     const members = membersByRoot.get(session.id) ?? [session.root];
     const nativeSessionId = linkedToGroups
-      ? first(members.map(({ sessionId }) => sessionId)) ?? sessionIdByRoot.get(session.id)
+      ? (first(members.map(({ sessionId }) => sessionId)) ?? sessionIdByRoot.get(session.id))
       : undefined;
     const group = nativeSessionId ? groups.get(nativeSessionId) : undefined;
     const facts = groupFacts(group);
@@ -194,7 +194,7 @@ export const computeLaunchSessions = ({
       .filter((value): value is string => !!value)
       .sort();
     const start = timestamps[0];
-    const end = session.status?.kind === 'ended' ? session.end ?? group?.facts.end : undefined;
+    const end = session.status?.kind === 'ended' ? (session.end ?? group?.facts.end) : undefined;
     const sources: SessionSource[] = ['endpoint', ...(group ? [group.source] : [])];
     const endpointRef: SourceRef | undefined =
       session.root.documentId && session.root.index

@@ -136,14 +136,12 @@ export const buildLeads = ({
   );
   const fromFindings = [...byAction.entries()].map(([actionKey, group]): Lead => {
     const reasons = group
-      .map(
-        ({ policyId }): LeadReason => ({
-          kind: 'policy',
-          name: getPolicy(policyId)?.name ?? policyId,
-          severity: getPolicy(policyId)?.severity ?? 'low',
-          matches: matchesOf.get(policyId),
-        })
-      )
+      .map(({ policyId }): LeadReason => ({
+        kind: 'policy',
+        name: getPolicy(policyId)?.name ?? policyId,
+        severity: getPolicy(policyId)?.severity ?? 'low',
+        matches: matchesOf.get(policyId),
+      }))
       .sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
     const [first] = group;
     const session = sessionForFinding(first);
@@ -209,8 +207,8 @@ export const buildLeads = ({
         who: group?.person
           ? { name: group.person.name, isUser: true, risk: group.personRisk?.score }
           : match.requesterEmail
-          ? { name: match.requesterEmail, isUser: false }
-          : undefined,
+            ? { name: match.requesterEmail, isUser: false }
+            : undefined,
         machine: match.hostName ?? match.hostId,
         evidence: row.detection?.evidence
           ? { text: row.detection.evidence, isCommand: true }

@@ -144,7 +144,7 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
         isOrigin ? actionKey : undefined,
         isOrigin ? initialFinding?.policyId : undefined,
         isOrigin ? initialFinding?.actionKey : undefined,
-        isOrigin ? initialAlert?.id ?? alertId : undefined,
+        isOrigin ? (initialAlert?.id ?? alertId) : undefined,
       ])}
       agent={identity}
       sessions={data}

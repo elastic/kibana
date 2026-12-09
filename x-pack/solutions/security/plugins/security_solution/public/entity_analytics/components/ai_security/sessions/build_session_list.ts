@@ -65,15 +65,13 @@ export const placeAlertsInSessions = (
   alerts: readonly ReviewAlert[]
 ): Map<string, ReviewAlert[]> => {
   const byId = new Map(
-    sessions.flatMap(
-      (session): Array<[string, SessionRecord]> =>
-        session.vendorSessionId ? [[session.vendorSessionId, session]] : []
+    sessions.flatMap((session): Array<[string, SessionRecord]> =>
+      session.vendorSessionId ? [[session.vendorSessionId, session]] : []
     )
   );
   const byProcess = new Map(
-    sessions.flatMap(
-      (session): Array<[string, SessionRecord]> =>
-        session.processEntityId ? [[session.processEntityId, session]] : []
+    sessions.flatMap((session): Array<[string, SessionRecord]> =>
+      session.processEntityId ? [[session.processEntityId, session]] : []
     )
   );
   const alertsBySession = new Map<string, ReviewAlert[]>();

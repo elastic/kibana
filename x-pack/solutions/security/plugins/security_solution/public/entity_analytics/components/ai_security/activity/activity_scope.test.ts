@@ -40,7 +40,7 @@ const row = (
           openAlerts: 1,
         }
       : undefined,
-  } as unknown as SessionListRow);
+  }) as unknown as SessionListRow;
 
 describe('the page URL', () => {
   it('round trips the tab, the scope and the sort', () => {

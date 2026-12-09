@@ -361,7 +361,7 @@ const candidates = async (
           ...new Set(
             page.flatMap((summary) =>
               summary.ai_agent_session.sources.includes(reader.source)
-                ? getSessionId(summary) ?? []
+                ? (getSessionId(summary) ?? [])
                 : []
             )
           ),

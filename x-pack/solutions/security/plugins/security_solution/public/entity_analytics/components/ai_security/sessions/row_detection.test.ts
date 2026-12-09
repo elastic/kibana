@@ -20,7 +20,7 @@ const row = (detection?: Partial<NonNullable<SessionListRow['detection']>>): Ses
       openAlerts: 1,
       ...detection,
     },
-  } as unknown as SessionListRow);
+  }) as unknown as SessionListRow;
 
 const summary = (overrides: Partial<PolicyFinding>, count = 1): FindingSummary => {
   const finding = {

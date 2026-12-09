@@ -119,14 +119,14 @@ beforeEach(() => {
                 metadata: { name: 'Example rule', tags: ['approved:old.example.org'] },
               }
             : undefined,
-      } as ReturnType<typeof usePolicyRevision>)
+      }) as ReturnType<typeof usePolicyRevision>
   );
   jest.mocked(useSessionById).mockImplementation(
     (id) =>
       ({
         isSuccess: !!id,
         data: id ? { record: { id, vendorSessionId: id, agentName: 'claude_code' } } : undefined,
-      } as ReturnType<typeof useSessionById>)
+      }) as ReturnType<typeof useSessionById>
   );
 });
 
@@ -221,7 +221,7 @@ it('opens the evidence when a launch lookup returns a different host', async () 
       ({
         isSuccess: !!id,
         data: id ? { record: { id, processEntityId: id, hostId: 'other-host' } } : undefined,
-      } as ReturnType<typeof useSessionById>)
+      }) as ReturnType<typeof useSessionById>
   );
   renderPolicy();
   fireEvent.click(screen.getByRole('button', { name: 'Open Launch · cursor' }));

@@ -63,8 +63,8 @@ export const SOURCE_NAME = (source: string) =>
   source === 'claude_code'
     ? i18n.translate(`${ID}.sourceClaudeCode`, { defaultMessage: 'Claude Code' })
     : source === 'chatgpt_enterprise'
-    ? i18n.translate(`${ID}.sourceChatGptEnterprise`, { defaultMessage: 'ChatGPT Enterprise' })
-    : i18n.translate(`${ID}.sourceEndpoint`, { defaultMessage: 'Elastic Defend' });
+      ? i18n.translate(`${ID}.sourceChatGptEnterprise`, { defaultMessage: 'ChatGPT Enterprise' })
+      : i18n.translate(`${ID}.sourceEndpoint`, { defaultMessage: 'Elastic Defend' });
 export const NOT_IN_RISK_SCORE = i18n.translate(`${ID}.notInRiskScore`, {
   defaultMessage: 'Not in risk score',
 });
@@ -116,8 +116,8 @@ export const EVALUATION_LABEL = (evaluation: string) =>
   evaluation === 'match'
     ? i18n.translate(`${ID}.evalMatch`, { defaultMessage: 'Would match' })
     : evaluation === 'approved'
-    ? i18n.translate(`${ID}.evalApproved`, { defaultMessage: 'Approved' })
-    : i18n.translate(`${ID}.evalCannot`, { defaultMessage: "Couldn't evaluate" });
+      ? i18n.translate(`${ID}.evalApproved`, { defaultMessage: 'Approved' })
+      : i18n.translate(`${ID}.evalCannot`, { defaultMessage: "Couldn't evaluate" });
 export const NO_FINDINGS = i18n.translate(`${ID}.noFindings`, {
   defaultMessage: 'No findings under this policy yet.',
 });

@@ -43,9 +43,9 @@ const DetectionLines = ({ step }: { step: ConversationStep }) => {
           ? detection.alert.severity
           : getPolicy(detection.finding.policyId)?.severity;
         const name = isAlert
-          ? detection.alert.eventRuleName ??
-            (detection.alert.ruleName ? getShortRuleName(detection.alert.ruleName) : t.ALERT)
-          : getPolicy(detection.finding.policyId)?.name ?? t.POLICY_FINDING;
+          ? (detection.alert.eventRuleName ??
+            (detection.alert.ruleName ? getShortRuleName(detection.alert.ruleName) : t.ALERT))
+          : (getPolicy(detection.finding.policyId)?.name ?? t.POLICY_FINDING);
         return (
           <div
             key={

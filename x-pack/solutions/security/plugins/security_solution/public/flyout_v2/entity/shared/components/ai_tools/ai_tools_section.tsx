@@ -336,7 +336,10 @@ export const AiToolsSection = ({
               </>
             )}
             {summary?.state === 'in_score' && summary.contribution !== undefined && (
-              <> · {CONTRIBUTION(summary.contribution)}</>
+              <>
+                {' · '}
+                {CONTRIBUTION(summary.contribution)}
+              </>
             )}
           </>
         ),
@@ -369,8 +372,8 @@ export const AiToolsSection = ({
     !everyRowAnswered || countedTotal === 0
       ? undefined
       : countedTotal === answers.length
-      ? ALL_COUNTED(answers.length)
-      : SOME_COUNTED(countedTotal, answers.length);
+        ? ALL_COUNTED(answers.length)
+        : SOME_COUNTED(countedTotal, answers.length);
 
   /**
    * Opens the agent a row is about. A row is a tool and an account, which can span installs on several machines, so

@@ -317,15 +317,13 @@ export const buildConversation = ({
     }
   });
 
-  const result = draft.map(
-    (step): ConversationStep => ({
-      ...step,
-      alerts: [...(byStep.get(step.key)?.values() ?? [])].sort(
-        (a, b) => asTime(a.eventTime ?? a.timestamp) - asTime(b.eventTime ?? b.timestamp)
-      ),
-      inexactAlertIds: inexact.get(step.key) ?? new Set(),
-    })
-  );
+  const result = draft.map((step): ConversationStep => ({
+    ...step,
+    alerts: [...(byStep.get(step.key)?.values() ?? [])].sort(
+      (a, b) => asTime(a.eventTime ?? a.timestamp) - asTime(b.eventTime ?? b.timestamp)
+    ),
+    inexactAlertIds: inexact.get(step.key) ?? new Set(),
+  }));
   const stepKeys = new Set(result.map(({ key }) => key));
   const notOnStep = alerts.filter((alert) => !placed.has(alertKey(alert)));
 

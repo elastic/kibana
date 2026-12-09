@@ -169,7 +169,7 @@ export const getEvidenceFacts = (kind: EvidenceKind, source: Source): EvidenceFa
       const action = text(source, 'event.action');
       return [
         time,
-        { title: e.FACT.happened, value: action ? FILE_ACTIONS[action] ?? action : undefined },
+        { title: e.FACT.happened, value: action ? (FILE_ACTIONS[action] ?? action) : undefined },
         { title: e.FACT.path, value: code(text(source, 'file.path')) },
         { title: e.FACT.process, value: code(text(source, 'process.name')) },
       ];
@@ -183,7 +183,7 @@ export const getEvidenceFacts = (kind: EvidenceKind, source: Source): EvidenceFa
         time,
         {
           title: e.FACT.destination,
-          value: code(domain && where ? `${domain} (${where})` : domain ?? where),
+          value: code(domain && where ? `${domain} (${where})` : (domain ?? where)),
         },
         { title: e.FACT.process, value: code(text(source, 'process.name')) },
       ];

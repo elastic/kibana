@@ -102,10 +102,10 @@ const ObservedStatus = ({
     status === 'mock'
       ? t('status.mock', 'Mock data')
       : !lastRecordAt
-      ? t('none', 'No records in 30 days')
-      : recent
-      ? t('status.recent', 'In the last {hours} hours', { hours: RECENT_SOURCE_HOURS })
-      : t('status.older', 'Not in the last {hours} hours', { hours: RECENT_SOURCE_HOURS });
+        ? t('none', 'No records in 30 days')
+        : recent
+          ? t('status.recent', 'In the last {hours} hours', { hours: RECENT_SOURCE_HOURS })
+          : t('status.older', 'Not in the last {hours} hours', { hours: RECENT_SOURCE_HOURS });
   return (
     <div data-test-subj={testId} data-status={color}>
       <EuiHealth color={color}>
@@ -151,8 +151,8 @@ export const SourcesTab = () => {
       const status: Status = stats?.mockOnly
         ? 'mock'
         : lastRecordAt || (stats?.sessions ?? 0) > 0 || (probe?.events ?? 0) > 0
-        ? 'observed'
-        : 'no_data';
+          ? 'observed'
+          : 'no_data';
       return {
         capabilities: SOURCE_CAPABILITIES[source],
         status,

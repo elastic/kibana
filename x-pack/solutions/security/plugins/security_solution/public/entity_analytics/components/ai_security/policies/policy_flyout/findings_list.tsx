@@ -17,8 +17,8 @@ const findingTitle = (finding: PolicyFinding): string =>
   finding.source === 'claude_code'
     ? i18n.TOOL_CALL(finding.toolName ?? 'Tool')
     : finding.source === 'chatgpt_enterprise'
-    ? i18n.CONNECTOR_CALL(finding.toolName ?? 'Connector')
-    : `${i18n.LAUNCH} · ${finding.tool ?? ''}`;
+      ? i18n.CONNECTOR_CALL(finding.toolName ?? 'Connector')
+      : `${i18n.LAUNCH} · ${finding.tool ?? ''}`;
 
 /** The findings of a policy grouped by the revision that first matched them, newest revision first. */
 const byRevision = (findings: readonly PolicyFinding[]) =>

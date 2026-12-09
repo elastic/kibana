@@ -151,13 +151,15 @@ const CommandLabel = ({
         line-height: 1.5;
         color: ${euiTheme.colors.textParagraph};
         word-break: break-all;
-        ${variant === 'intent'
-          ? `
+        ${
+          variant === 'intent'
+            ? `
         background: ${euiTheme.colors.backgroundBaseSubdued};
         padding: ${euiTheme.size.xs} ${euiTheme.size.s};
         border-radius: ${euiTheme.border.radius.small};
         `
-          : ''}
+            : ''
+        }
       `}
     >
       {label.length > MAX_LABEL_LENGTH ? `${label.slice(0, MAX_LABEL_LENGTH)}…` : label}

@@ -107,9 +107,9 @@ const LeadRow = ({
         background: ${accent ? 'rgba(189, 39, 30, 0.07)' : 'transparent'};
         padding: 10px ${euiTheme.size.base};
         &:hover {
-          background: ${accent
-            ? euiTheme.colors.backgroundLightDanger
-            : euiTheme.colors.backgroundBaseSubdued};
+          background: ${
+            accent ? euiTheme.colors.backgroundLightDanger : euiTheme.colors.backgroundBaseSubdued
+          };
           box-shadow: inset 0 0 0 9999px ${accent ? 'rgba(189, 39, 30, 0.04)' : 'transparent'};
         }
         &:focus-visible {

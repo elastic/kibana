@@ -125,8 +125,8 @@ const SessionGraph = ({
                     action.processEvent?.inferred && record === action.processEvent
                       ? actionLabels.OPEN_PROCESS_INFERRED
                       : record === action.processEvent
-                      ? actionLabels.OPEN_PROCESS
-                      : actionLabels.OPEN_SOURCE_RECORD,
+                        ? actionLabels.OPEN_PROCESS
+                        : actionLabels.OPEN_SOURCE_RECORD,
                   onClick: () => {
                     select();
                     const trigger = document.activeElement;

@@ -355,10 +355,10 @@ export const ActionsExplorer = ({
     summary.alerts > 0 && summary.findings > 0
       ? t.STEP_AND(t.STEP_ALERTS(summary.alerts), t.STEP_FINDINGS(summary.findings))
       : summary.alerts > 0
-      ? t.STEP_ALERTS(summary.alerts)
-      : summary.findings > 0
-      ? t.STEP_FINDINGS(summary.findings)
-      : undefined;
+        ? t.STEP_ALERTS(summary.alerts)
+        : summary.findings > 0
+          ? t.STEP_FINDINGS(summary.findings)
+          : undefined;
   // With one step, "on 1 of them" says nothing.
   const detections = what && summary.steps > 1 ? t.STEP_DETECTED(what, summary.onSteps) : what;
 

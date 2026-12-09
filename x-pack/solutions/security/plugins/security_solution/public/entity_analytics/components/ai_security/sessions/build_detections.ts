@@ -82,14 +82,12 @@ export const buildDetections = (
   });
 
   const strip = [...byRule.entries()]
-    .map(
-      ([rule, { severity, alerts, rowIds }]): DetectionSummary => ({
-        rule,
-        severity,
-        alerts,
-        rowIds: [...rowIds],
-      })
-    )
+    .map(([rule, { severity, alerts, rowIds }]): DetectionSummary => ({
+      rule,
+      severity,
+      alerts,
+      rowIds: [...rowIds],
+    }))
     .sort((a, b) => compareSeverity(a, b) || a.rule.localeCompare(b.rule))
     .slice(0, DETECTIONS_STRIP_MAX);
 

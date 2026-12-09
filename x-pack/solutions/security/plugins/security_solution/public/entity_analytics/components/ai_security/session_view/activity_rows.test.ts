@@ -42,8 +42,8 @@ const summary = (steps: readonly ActivityStep[], headlessPrompt?: string) =>
     row.kind === 'tool_call'
       ? `tool:${row.step.commandLine} [${row.children.map((c) => c.process.entityId).join(',')}]`
       : row.step.kind === 'process'
-      ? `process:${row.step.process.entityId}`
-      : row.step.kind
+        ? `process:${row.step.process.entityId}`
+        : row.step.kind
   );
 
 describe('buildActivityRows', () => {

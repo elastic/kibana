@@ -110,12 +110,12 @@ export const ActionPanel = ({
   const processExit = !item.processEvent
     ? undefined
     : exit.isError
-    ? conversation.EXIT_UNAVAILABLE
-    : exit.isLoading
-    ? '…'
-    : exit.data?.exitCode !== undefined
-    ? `${exit.data.exitCode}${item.processEvent.inferred ? t.INFERRED : ''}`
-    : conversation.EXIT_NOT_RECORDED;
+      ? conversation.EXIT_UNAVAILABLE
+      : exit.isLoading
+        ? '…'
+        : exit.data?.exitCode !== undefined
+          ? `${exit.data.exitCode}${item.processEvent.inferred ? t.INFERRED : ''}`
+          : conversation.EXIT_NOT_RECORDED;
   const processEvents = item.processEvents ?? (item.processEvent ? [item.processEvent] : []);
   const observed = useObservedEvents(processEvents.map(({ entityId }) => entityId));
   const bucket = getS3Bucket(item.argumentsText ?? item.title);
@@ -143,54 +143,48 @@ export const ActionPanel = ({
           },
         ]
       : []),
-    ...processEvents.map(
-      (record): EvidenceItem => ({
-        key: `process:${record.entityId}`,
-        kind: 'process',
-        icon: 'commandLine',
-        what: (
-          <>
-            {t.PROCESS_ROW} {record.name && <Code>{record.name}</Code>}
-          </>
-        ),
-        tags: record.inferred ? [{ label: t.MATCHED_BY_COMMAND_TEXT }] : undefined,
-        note: record.inferred ? EVIDENCE_MATCHED_NOTE : undefined,
-        source: t.ELASTIC_DEFEND,
-        record,
-        label: `${t.PROCESS_ROW} ${record.name ?? ''}`.trim(),
-      })
-    ),
-    ...(showAllObserved ? events : events.slice(0, SHOWN_OBSERVED)).map(
-      (event): EvidenceItem => ({
-        key: `${event.index}:${event.id}`,
-        kind: event.kind,
-        icon: event.kind === 'file' ? 'document' : 'globe',
-        what: describeObservedParts(event),
-        source: event.process ? `${t.ELASTIC_DEFEND} · ${event.process}` : t.ELASTIC_DEFEND,
-        record: event,
-        label: describeObserved(event),
-      })
-    ),
-    ...found.map(
-      (event): EvidenceItem => ({
-        key: `${event.index}:${event.id}`,
-        kind: 'cloudtrail',
-        icon: 'cloudStormy',
-        what: (
-          <>
-            <Code>{event.action}</Code> {t.ON_BUCKET(bucket ?? '')}
-          </>
-        ),
-        tags: [
-          { label: t.CANDIDATE_TAG },
-          ...(event.isMock ? [{ label: t.MOCK_TAG, mock: true }] : []),
-        ],
-        note: CANDIDATE_CAPTION,
-        source: 'AWS CloudTrail',
-        record: event,
-        label: `${event.action} ${bucket ?? ''}`.trim(),
-      })
-    ),
+    ...processEvents.map((record): EvidenceItem => ({
+      key: `process:${record.entityId}`,
+      kind: 'process',
+      icon: 'commandLine',
+      what: (
+        <>
+          {t.PROCESS_ROW} {record.name && <Code>{record.name}</Code>}
+        </>
+      ),
+      tags: record.inferred ? [{ label: t.MATCHED_BY_COMMAND_TEXT }] : undefined,
+      note: record.inferred ? EVIDENCE_MATCHED_NOTE : undefined,
+      source: t.ELASTIC_DEFEND,
+      record,
+      label: `${t.PROCESS_ROW} ${record.name ?? ''}`.trim(),
+    })),
+    ...(showAllObserved ? events : events.slice(0, SHOWN_OBSERVED)).map((event): EvidenceItem => ({
+      key: `${event.index}:${event.id}`,
+      kind: event.kind,
+      icon: event.kind === 'file' ? 'document' : 'globe',
+      what: describeObservedParts(event),
+      source: event.process ? `${t.ELASTIC_DEFEND} · ${event.process}` : t.ELASTIC_DEFEND,
+      record: event,
+      label: describeObserved(event),
+    })),
+    ...found.map((event): EvidenceItem => ({
+      key: `${event.index}:${event.id}`,
+      kind: 'cloudtrail',
+      icon: 'cloudStormy',
+      what: (
+        <>
+          <Code>{event.action}</Code> {t.ON_BUCKET(bucket ?? '')}
+        </>
+      ),
+      tags: [
+        { label: t.CANDIDATE_TAG },
+        ...(event.isMock ? [{ label: t.MOCK_TAG, mock: true }] : []),
+      ],
+      note: CANDIDATE_CAPTION,
+      source: 'AWS CloudTrail',
+      record: event,
+      label: `${event.action} ${bucket ?? ''}`.trim(),
+    })),
   ];
   const hiddenObserved = showAllObserved ? 0 : Math.max(0, events.length - SHOWN_OBSERVED);
   const { alerts, policyFindings: findings } = item;

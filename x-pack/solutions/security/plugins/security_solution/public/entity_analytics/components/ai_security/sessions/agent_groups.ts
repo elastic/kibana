@@ -43,7 +43,7 @@ export const buildAgentGroups = (
     const machines =
       session.hostId && !known?.machines.some(({ hostId }) => hostId === session.hostId)
         ? [...(known?.machines ?? []), { hostId: session.hostId, hostName: session.hostName }]
-        : known?.machines ?? [];
+        : (known?.machines ?? []);
     rows.set(group.key, {
       ...group,
       toolName: session.agentName,

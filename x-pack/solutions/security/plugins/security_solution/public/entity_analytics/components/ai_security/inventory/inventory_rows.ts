@@ -108,7 +108,7 @@ export const placeEvidence = (
           ? read.sessions[sessionId]
           : undefined;
       },
-    } as ReadonlyMap<string, InventoryAlertSession>);
+    }) as ReadonlyMap<string, InventoryAlertSession>;
   const index = { byConversation: lookup(read.conversations), byProcess: lookup(read.processes) };
   const placedAlerts: Record<string, InventoryAlertSession | undefined> = {};
   for (const alert of alerts) {

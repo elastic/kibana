@@ -109,27 +109,28 @@ export const buildSessionGraph = ({
   const toolNamesWithCalls = new Set<string>();
   for (const action of actions) {
     const id = getActionNodeId(action.key);
-    if (actionsByNodeId.has(id)) continue;
-    if (action.kind === 'tool_call' && action.toolName) toolNamesWithCalls.add(action.toolName);
-    const count = action.policyFindings.filter(({ stillMatches }) => stillMatches).length;
-    const label = count ? t.ACTION_WITH_FINDINGS(action.title, count) : action.title;
-    nodes.push({ ...eventNode(id, label), uniqueAlertsCount: action.alerts.length });
-    actionsByNodeId.set(id, {
-      action,
-      record:
-        action.sourceRecord ?? (action.processEvent?.inferred ? undefined : action.processEvent),
-    });
-    if (action !== launchAction) {
-      connect(action.kind === 'process' ? runtimeId : sessionId, id);
-    }
-    if (action.processEvent?.inferred) {
-      const relationshipId = `command-match:${action.key}`;
-      const processId = `inferred-process:${action.key}`;
-      labelNode(relationshipId, t.MATCHED_BY_COMMAND);
-      nodes.push(eventNode(processId, t.INFERRED_PROCESS(action.processEvent.name)));
-      connect(id, relationshipId, 'dashed');
-      connect(relationshipId, processId, 'dashed');
-      actionsByNodeId.set(processId, { action, record: action.processEvent });
+    if (!actionsByNodeId.has(id)) {
+      if (action.kind === 'tool_call' && action.toolName) toolNamesWithCalls.add(action.toolName);
+      const count = action.policyFindings.filter(({ stillMatches }) => stillMatches).length;
+      const label = count ? t.ACTION_WITH_FINDINGS(action.title, count) : action.title;
+      nodes.push({ ...eventNode(id, label), uniqueAlertsCount: action.alerts.length });
+      actionsByNodeId.set(id, {
+        action,
+        record:
+          action.sourceRecord ?? (action.processEvent?.inferred ? undefined : action.processEvent),
+      });
+      if (action !== launchAction) {
+        connect(action.kind === 'process' ? runtimeId : sessionId, id);
+      }
+      if (action.processEvent?.inferred) {
+        const relationshipId = `command-match:${action.key}`;
+        const processId = `inferred-process:${action.key}`;
+        labelNode(relationshipId, t.MATCHED_BY_COMMAND);
+        nodes.push(eventNode(processId, t.INFERRED_PROCESS(action.processEvent.name)));
+        connect(id, relationshipId, 'dashed');
+        connect(relationshipId, processId, 'dashed');
+        actionsByNodeId.set(processId, { action, record: action.processEvent });
+      }
     }
   }
 

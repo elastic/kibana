@@ -24,7 +24,7 @@ const finding = (overrides: Partial<PolicyFinding> & { actionKey: string }): Pol
     hostName: 'mac-1',
     time: '2026-12-03T10:00:00.000Z',
     ...overrides,
-  } as PolicyFinding);
+  }) as PolicyFinding;
 
 const alertRow = (ruleName: string, severity: string, start: string, isMock = false) => {
   const alert: ReviewAlert = {
