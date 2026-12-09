@@ -46,11 +46,11 @@ const AiIndicesSectionContent: React.FC<AiIndicesSectionProps> = ({ agentId }) =
         data-test-subj="editDetailsAiIndicesSection"
       >
         <EuiTitle size="xxs">
-          <h4>{labels.aiIndices.sectionTitle}</h4>
+          <h4>{flyoutLabels.aiIndicesTitle}</h4>
         </EuiTitle>
         <EuiSpacer size="xs" />
         <EuiText size="s" color="subdued" component="p">
-          {labels.aiIndices.sectionDescription} {labels.aiIndices.notAffectedByElasticCapabilities}
+          {flyoutLabels.aiIndicesDescription}
         </EuiText>
         <EuiSpacer size="s" />
         <Controller

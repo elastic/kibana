@@ -2882,6 +2882,16 @@ export const labels = {
             'Control what this agent remembers and which of your data it can draw on.',
         }
       ),
+      aiIndicesTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.aiIndicesTitle', {
+        defaultMessage: 'AI indices',
+      }),
+      aiIndicesDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.aiIndicesDescription',
+        {
+          defaultMessage:
+            'An AI index holds context prepared from your data ahead of time. The agent retrieves from it instead of scanning raw data on every question.',
+        }
+      ),
       capabilitiesTitle: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.capabilitiesTitle',
         { defaultMessage: 'Capabilities' }
