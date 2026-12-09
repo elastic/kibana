@@ -14,6 +14,7 @@ import { WorkflowDetailPage } from './workflow_detail_page';
 import { PLUGIN_ID } from '../../../../common';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
 import {
+  selectHasChanges,
   selectRemixTemplate,
   selectYamlString,
 } from '../../../entities/workflows/store/workflow_detail/selectors';
@@ -432,6 +433,24 @@ describe('WorkflowDetailPage', () => {
       renderWithProviders({ id: undefined }, () => store, ['/create']);
 
       expect(getSeededYaml(store)).toContain('hello_world_step');
+    });
+
+    it('counts the seeded create page as changed when the visual editor is off, as before', () => {
+      mockUseWorkflowsExperimentalUiSetting.mockReturnValue(false);
+      const store = createMockStore();
+
+      renderWithProviders({ id: undefined }, () => store, ['/create']);
+
+      expect(selectHasChanges(store.getState())).toBe(true);
+    });
+
+    it('counts the seeded create page as unchanged when the visual editor is on', () => {
+      mockUseWorkflowsExperimentalUiSetting.mockReturnValue(true);
+      const store = createMockStore();
+
+      renderWithProviders({ id: undefined }, () => store, ['/create']);
+
+      expect(selectHasChanges(store.getState())).toBe(false);
     });
 
     it('seeds the empty structure the canvas starts from when the visual editor is on', () => {

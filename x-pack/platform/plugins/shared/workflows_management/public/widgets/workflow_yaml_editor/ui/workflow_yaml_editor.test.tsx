@@ -420,6 +420,41 @@ describe('WorkflowYAMLEditor', () => {
     });
   });
 
+  describe('while the graph hides the editor', () => {
+    const before = ['version: "1"', 'name: before', 'triggers: []', 'steps: []'].join('\n');
+    const after = before.replace('name: before', 'name: after');
+
+    const textAfterStoreEdit = async (experimentalFeaturesEnabled: boolean) => {
+      const services = createStartServicesMock();
+      services.settings.client.get.mockImplementation(
+        (key: string) =>
+          key === WORKFLOWS_EXPERIMENTAL_FEATURES_SETTING_ID && experimentalFeaturesEnabled
+      );
+      const store = createMockStore();
+      store.dispatch(setYamlString(before));
+      store.dispatch(setActiveTab('workflow'));
+      render(<WorkflowYAMLEditor {...defaultProps} isActive={false} />, {
+        wrapper: getTestProvider({ services, store }),
+      });
+      const textarea = () =>
+        document.querySelector('[data-testid="yaml-textarea"]') as HTMLTextAreaElement;
+      await waitFor(() => expect(textarea()).toBeInTheDocument());
+
+      act(() => {
+        store.dispatch(setYamlString(after));
+      });
+      return textarea().value;
+    };
+
+    it('follows the store at once with the experimental features off, as before', async () => {
+      expect(await textAfterStoreEdit(false)).toBe(after);
+    });
+
+    it('trails the store with the experimental features on', async () => {
+      expect(await textAfterStoreEdit(true)).toBe(before);
+    });
+  });
+
   it('renders without crashing', async () => {
     renderWithProviders(<WorkflowYAMLEditor {...defaultProps} />);
     // Wait for async state updates (setTimeout in handleEditorDidMount)
