@@ -82,7 +82,7 @@ Do **not** use this skill when:
 
 3. **Call ${platformCoreTools.createVisualization}**
    - Provide:
-     - \`query\` (required, specific and field-accurate)
+     - \`query\` (required, specific and field-accurate). For a \`vis\` or \`vega\` chart, keep presentation in the user's words: pass on any limit, threshold or color request as the user gave it, and add no colors, palettes or styling they did not ask for. The chart author owns the rest of the presentation.
      - \`index\` (strongly recommended — pass the grounded index; omitting it forces auto-discovery, which fails for ungrounded/invented fields)
      - \`target\` (required) — one of:
        - \`{ "type": "vis", "chartType": <required>, "esql"?: <ES|QL from generate_esql or the user> }\` for a standard chart
