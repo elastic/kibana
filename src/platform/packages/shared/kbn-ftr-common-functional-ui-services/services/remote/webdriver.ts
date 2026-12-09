@@ -237,6 +237,14 @@ async function attemptToCreateCommand(
 
     switch (browserType) {
       case 'chrome': {
+        // Selenium Manager applies SE_DRIVER_MIRROR_URL to whichever driver it resolves, so it is
+        // only set here, where the driver being resolved is chromedriver.
+        if (process.env.TEST_CHROMEDRIVER_MIRROR_URL) {
+          process.env.SE_DRIVER_MIRROR_URL = process.env.TEST_CHROMEDRIVER_MIRROR_URL;
+          // Recorded so a run shows whether the driver came from the proxy cache or upstream.
+          log.info(`[webdriver] chromedriver mirror: ${process.env.SE_DRIVER_MIRROR_URL}`);
+        }
+
         const chromeOptions = initChromiumOptions(
           browserType,
           config.acceptInsecureCerts
