@@ -379,7 +379,7 @@ export const createNewTermsAlertType = (): SecurityAlertType<
               : undefined,
           });
           result.searchAfterTimes.push(pageSearchDuration);
-          result.errors.push(...pageSearchErrors);
+          addShardFailures(result, pageSearchErrors);
           result.warningMessages.push(...pageSearchWarnings);
           loggedRequests.push(...pageSearchLoggedRequests);
 
@@ -459,7 +459,7 @@ export const createNewTermsAlertType = (): SecurityAlertType<
                     : undefined,
                 });
                 result.searchAfterTimes.push(docFetchSearchDuration);
-                result.errors.push(...docFetchSearchErrors);
+                addShardFailures(result, docFetchSearchErrors);
                 result.warningMessages.push(...docFetchSearchWarnings);
                 loggedRequests.push(...docFetchLoggedRequests);
 

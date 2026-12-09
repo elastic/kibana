@@ -8,7 +8,7 @@
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import { ruleExecutionLogMock } from '../../rule_monitoring/mocks';
 import type { RuleParams } from '../../rule_schema';
-import { getQueryRuleParams, getMlRuleParams } from '../../rule_schema/mocks';
+import { getQueryRuleParams, getMlRuleParams, getThreatRuleParams } from '../../rule_schema/mocks';
 import { runExecutionValidation } from './run_execution_validation';
 
 const mockGetIndexPatternMatches = jest.fn();
@@ -128,6 +128,43 @@ describe('runExecutionValidation', () => {
       await run();
 
       expect(scopedClusterClient.asCurrentUser.indices.resolveIndex).not.toHaveBeenCalled();
+    });
+
+    describe('threat indicator index', () => {
+      const threatIndex = ['threat-*'];
+      const noThreatMatch = () =>
+        mockGetIndexPatternMatches.mockImplementation(async (patterns: string[]) =>
+          patterns === threatIndex
+            ? { matchedIndexPatterns: [], matchedIndices: [] }
+            : { matchedIndexPatterns: ['auditbeat-*'], matchedIndices: ['auditbeat-1'] }
+        );
+
+      it('runs the rule when the threat index exists but field capabilities match nothing', async () => {
+        noThreatMatch();
+        resolvesTo({ indices: [{ name: 'threat-1', attributes: ['open'] }] });
+
+        const result = await run(getThreatRuleParams({ threatIndex }));
+
+        expect(result.skipExecution).toEqual(false);
+        expect(result.warnings).not.toContainEqual(
+          expect.stringContaining('Unable to find matching threat indicator indices')
+        );
+        expect(scopedClusterClient.asCurrentUser.indices.resolveIndex).toHaveBeenCalledWith(
+          expect.objectContaining({ name: threatIndex })
+        );
+      });
+
+      it('skips the run with a warning when the threat index does not exist', async () => {
+        noThreatMatch();
+        resolvesTo({});
+
+        const result = await run(getThreatRuleParams({ threatIndex }));
+
+        expect(result.skipExecution).toEqual(true);
+        expect(result.warnings).toEqual([
+          expect.stringContaining('Unable to find matching threat indicator indices for rule test-rule'),
+        ]);
+      });
     });
   });
 

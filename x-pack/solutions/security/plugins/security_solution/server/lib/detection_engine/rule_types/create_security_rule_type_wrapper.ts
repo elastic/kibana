@@ -568,9 +568,12 @@ export const createSecurityRuleTypeWrapper: CreateSecurityRuleTypeWrapper =
               // The anchor still advances for this run, so record the execution slices it did not
               // cover as a gap, merged with the drift gap detected above, to keep them visible
               // and fillable.
-              const uncoveredTuples = skipExecution
-                ? []
-                : tuples.filter((tuple) => !coveredTuples.has(tuple));
+              // A backfill run is itself the replay of a gap: the framework marks the gap it
+              // was scheduled for as failed, so it records no gap of its own.
+              const uncoveredTuples =
+                skipExecution || startedAtOverridden
+                  ? []
+                  : tuples.filter((tuple) => !coveredTuples.has(tuple));
               if (uncoveredTuples.length > 0) {
                 const uncoveredGap = getUncoveredGap({
                   driftGap: gap,

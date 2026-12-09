@@ -109,6 +109,28 @@ describe('index_patterns/* error handler', () => {
       expect(converted.output.statusCode).toBe(403);
     });
 
+    it('keeps the Elasticsearch message when the response body carries `error` as an object', () => {
+      const error = new esErrors.ResponseError({
+        statusCode: 503,
+        body: {
+          error: {
+            root_cause: [
+              { type: 'no_shard_available_action_exception', reason: 'index [red] has no active shard copy' },
+            ],
+            type: 'no_shard_available_action_exception',
+            reason: 'index [red] has no active shard copy',
+          },
+          status: 503,
+        },
+      } as ConstructorParameters<typeof esErrors.ResponseError>[0]);
+
+      const converted = convertEsError(indices, error) as Boom.Boom;
+
+      expect(converted.output.statusCode).toBe(503);
+      expect(converted.message).not.toContain('[object Object]');
+      expect(converted.message).toContain('no_shard_available_action_exception');
+    });
+
     it('handles errors that are already Boom errors', () => {
       const error = new Error() as Error & { statusCode?: number };
       error.statusCode = 401;

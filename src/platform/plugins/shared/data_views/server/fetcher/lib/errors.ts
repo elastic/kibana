@@ -62,10 +62,12 @@ export function convertEsError(indices: string[] | string, error: unknown) {
     return error;
   }
 
-  const custom = error as CustomHttpResponseOptions<{ error: string; message: string }>;
+  const custom = error as CustomHttpResponseOptions<{ error: unknown; message: string }>;
+  // An Elasticsearch response body carries `error` as an object; passing it as the Boom message
+  // would prefix the real message with "[object Object]: ".
   const options = {
     statusCode: custom.statusCode,
-    message: custom.body?.error ?? undefined,
+    message: typeof custom.body?.error === 'string' ? custom.body.error : undefined,
   };
 
   return Boom.boomify(error as Error, options);
