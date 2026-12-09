@@ -44,6 +44,7 @@ import type {
   WorkflowStatsDto,
   WorkflowYaml,
 } from '@kbn/workflows';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import type {
   ChildWorkflowExecutionItem,
   ConnectorInstanceConfig,
@@ -96,6 +97,7 @@ import { resolveUniqueWorkflowIds, validateWorkflowId } from '../lib/workflow_id
 import type { WorkflowProperties, WorkflowStorage } from '../storage/workflow_storage';
 import { createStorage, workflowIndexName } from '../storage/workflow_storage';
 import { unscheduleWorkflowTasks } from '../task_defs/unschedule_workflow_tasks';
+import { ConcurrentScheduleUpdateError } from '../tasks/concurrent_schedule_update_error';
 import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 import type { WorkflowsServerPluginStartDeps } from '../types';
 
@@ -338,6 +340,7 @@ export class WorkflowsService {
   private async scheduleWorkflowTriggers(
     workflowId: string,
     definition: WorkflowYaml | undefined,
+    definitionHash: string,
     enabled: boolean,
     valid: boolean,
     spaceId: string,
@@ -351,7 +354,7 @@ export class WorkflowsService {
     const scheduledTriggers = definition.triggers.filter((t) => t.type === 'scheduled');
     await Promise.allSettled(
       scheduledTriggers.map((trigger) =>
-        taskScheduler.scheduleWorkflowTask(workflowId, spaceId, trigger, request)
+        taskScheduler.scheduleWorkflowTask(workflowId, spaceId, trigger, request, definitionHash)
       )
     ).then((results) => {
       results.forEach((result, i) => {
@@ -425,6 +428,7 @@ export class WorkflowsService {
     await this.scheduleWorkflowTriggers(
       id,
       definition,
+      computeDefinitionBinding(workflowData),
       workflowData.enabled,
       workflowData.valid,
       spaceId,
@@ -572,11 +576,18 @@ export class WorkflowsService {
       // scheduled workflow, and otherwise refresh the task's execution credentials to the
       // caller. This keeps bulk overwrite consistent with single-workflow updates instead of
       // leaving the previous schedule and credentials in place.
-      await Promise.allSettled(
+      const syncResults = await Promise.allSettled(
         successfullyWritten.map((vw) =>
           this.updateSchedulerAfterWorkflowSave(vw.id, spaceId, request, vw.workflowData, true)
         )
       );
+      syncResults.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          this.logger.warn(
+            `Failed to sync the schedule of workflow ${successfullyWritten[index].id} after overwrite: ${result.reason}`
+          );
+        }
+      });
     } else {
       // Brand-new documents have no pre-existing task; only schedule the ones whose definition
       // declares a scheduled trigger.
@@ -589,6 +600,7 @@ export class WorkflowsService {
           this.scheduleWorkflowTriggers(
             vw.id,
             vw.definition,
+            computeDefinitionBinding(vw.workflowData),
             vw.workflowData.enabled,
             vw.workflowData.valid,
             spaceId,
@@ -763,16 +775,46 @@ export class WorkflowsService {
 
     const updatedWorkflow = await this.getWorkflow(id, spaceId);
     if (!updatedWorkflow?.definition) return;
+    // A save whose yaml is no longer the stored one leaves the scheduler to the newer save, so a
+    // request only ever refreshes the schedule for the yaml it saved.
+    if (updatedWorkflow.yaml !== finalData.yaml) {
+      this.logger.debug(`Workflow ${id} was saved again, skipping the scheduler sync`);
+      return;
+    }
 
-    const workflowForScheduler: EsWorkflow = {
-      ...updatedWorkflow,
-      definition: updatedWorkflow.definition,
+    const toEsWorkflow = (
+      workflow: WorkflowDetailDto & { definition: WorkflowYaml }
+    ): EsWorkflow => ({
+      ...workflow,
       tags: [],
       deleted_at: null,
-      createdAt: new Date(updatedWorkflow.createdAt),
-      lastUpdatedAt: new Date(updatedWorkflow.lastUpdatedAt),
-    };
-    await this.taskScheduler.updateWorkflowTasks(workflowForScheduler, spaceId, request);
+      createdAt: new Date(workflow.createdAt),
+      lastUpdatedAt: new Date(workflow.lastUpdatedAt),
+    });
+
+    try {
+      await this.taskScheduler.updateWorkflowTasks(
+        toEsWorkflow({ ...updatedWorkflow, definition: updatedWorkflow.definition }),
+        spaceId,
+        request
+      );
+    } catch (error) {
+      if (!(error instanceof ConcurrentScheduleUpdateError)) {
+        throw error;
+      }
+      // Another save created the task for its own yaml. If this save is still the latest, its task
+      // has to replace that one. Otherwise the newer save owns the schedule.
+      const latest = await this.getWorkflow(id, spaceId);
+      if (!latest?.definition || latest.yaml !== finalData.yaml) {
+        this.logger.debug(`Workflow ${id} was saved again, skipping the scheduler sync`);
+        return;
+      }
+      await this.taskScheduler.updateWorkflowTasks(
+        toEsWorkflow({ ...latest, definition: latest.definition }),
+        spaceId,
+        request
+      );
+    }
     this.logger.debug(`Updated scheduled tasks for workflow ${id}`);
   }
 
