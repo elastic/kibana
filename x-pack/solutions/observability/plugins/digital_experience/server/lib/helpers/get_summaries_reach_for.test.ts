@@ -7,7 +7,7 @@
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
+import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import { getSummariesReach } from '../../services/sessions/summaries_reach';
 import { getSummariesReachFor } from './get_summaries_reach_for';
 
@@ -41,6 +41,16 @@ describe('getSummariesReachFor', () => {
         getSessionsServices,
         logger,
       })
+    ).resolves.toBeNull();
+    expect(getSessionsServices).not.toHaveBeenCalled();
+    expect(getSummariesReach).not.toHaveBeenCalled();
+  });
+
+  it('is none under cross-project search, which reads the summaries of the other projects too', async () => {
+    const getSessionsServices = jest.fn().mockResolvedValue({ taskManager });
+
+    await expect(
+      getSummariesReachFor({ indices: CROSS_PROJECT_INDICES, getSessionsServices, logger })
     ).resolves.toBeNull();
     expect(getSessionsServices).not.toHaveBeenCalled();
     expect(getSummariesReach).not.toHaveBeenCalled();

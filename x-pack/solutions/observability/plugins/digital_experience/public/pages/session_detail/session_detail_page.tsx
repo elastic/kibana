@@ -466,6 +466,7 @@ function SessionDetail({
           <SessionReplay
             serviceName={session.serviceName}
             sessionId={session.sessionId}
+            cluster={session.cluster}
             markers={replayMarkers}
           />
           <EuiSpacer size="l" />

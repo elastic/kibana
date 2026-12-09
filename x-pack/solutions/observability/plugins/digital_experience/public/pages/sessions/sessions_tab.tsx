@@ -33,12 +33,14 @@ import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_p
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useTimeRange } from '../../hooks/use_time_range';
-import { useRemoteClustersStatus } from '../../hooks/use_remote_clusters_status';
+import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
+import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
 import { SessionsKpis } from './components/sessions_kpis';
 import {
+  EnableError,
   EnableSessionsPrompt,
   SessionsFreshness,
   SessionsRetentionCallout,
@@ -335,9 +337,9 @@ export function SessionsTab({
 }) {
   const { status, error, refresh, enable, enabling, enableError } = useSessionsStatus();
   // Sessions this cluster doesn't build can still be read from the remote clusters that do.
-  const clustersWithSummaries = useRemoteClustersStatus()
-    .filter(({ isConnected, hasSessionSummaries }) => isConnected && hasSessionSummaries === true)
-    .map(({ name }) => name);
+  const { clusters: remoteStatus, isLoading: isRemoteStatusLoading } =
+    useRemoteClustersStatusState();
+  const clustersWithSummaries = useClustersWithSummaries(remoteStatus);
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -363,6 +365,10 @@ export function SessionsTab({
     );
   }
   if (!status) {
+    return statusLoadingPrompt;
+  }
+  // Not the prompt for a moment while the remote clusters' status is on its way.
+  if (!status.installed && clustersWithSummaries.length === 0 && isRemoteStatusLoading) {
     return statusLoadingPrompt;
   }
   if (!status.installed && clustersWithSummaries.length === 0) {
@@ -409,6 +415,7 @@ export function SessionsTab({
           }
         />
       )}
+      {!status.installed && enableError && <EnableError error={enableError} />}
       <SessionsList
         serviceName={serviceName}
         source={source}

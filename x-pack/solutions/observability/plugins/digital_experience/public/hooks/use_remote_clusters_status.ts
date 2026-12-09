@@ -14,6 +14,15 @@ import { useIndices } from './use_indices';
 /** How often the status is read again while a page is open and in view. */
 export const REMOTE_CLUSTERS_STATUS_REFRESH_MS = 60_000;
 
+export interface RemoteClustersStatusState {
+  clusters: RemoteClusterStatus[];
+  /**
+   * Whether the first read is still in flight with remote clusters searched, so a view that
+   * chooses by the status waits for it instead of showing the choice it would make without it.
+   */
+  isLoading: boolean;
+}
+
 /**
  * The status of the remote clusters the views search: which are down and which have session
  * summaries. It is read when the page opens and again when the selection changes, every minute
@@ -21,13 +30,13 @@ export const REMOTE_CLUSTERS_STATUS_REFRESH_MS = 60_000;
  * recovers after the page opened shows within a minute. Empty while only this cluster is
  * searched, and when the status can't be read.
  */
-export const useRemoteClustersStatus = (): RemoteClusterStatus[] => {
+export const useRemoteClustersStatusState = (): RemoteClustersStatusState => {
   const apiClient = useApiClient();
   const {
     indices: { remoteClusters },
   } = useIndices();
   const clustersKey = remoteClusters.join(',');
-  const { value, refresh } = useAbortableAsync(
+  const { value, error, refresh } = useAbortableAsync(
     ({ signal }) =>
       apiClient.fetch('GET /internal/digital_experience/settings/clusters', { signal }),
     [apiClient]
@@ -61,5 +70,12 @@ export const useRemoteClustersStatus = (): RemoteClusterStatus[] => {
     };
   }, [clustersKey, refresh]);
 
-  return value?.clusters ?? [];
+  return {
+    clusters: value?.clusters ?? [],
+    isLoading: clustersKey !== '' && value === undefined && error === undefined,
+  };
 };
+
+/** The status of the remote clusters, see `useRemoteClustersStatusState`. */
+export const useRemoteClustersStatus = (): RemoteClusterStatus[] =>
+  useRemoteClustersStatusState().clusters;

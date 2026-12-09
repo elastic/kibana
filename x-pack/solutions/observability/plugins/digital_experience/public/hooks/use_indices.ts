@@ -10,6 +10,7 @@ import type { HttpStart } from '@kbn/core/public';
 import { createRepositoryClient } from '@kbn/server-route-repository-client';
 import type { DefaultClientOptions } from '@kbn/server-route-repository-client';
 import {
+  CROSS_PROJECT_INDICES,
   LOCAL_INDICES,
   getRemoteClusterAliases,
   resolveIndices,
@@ -80,7 +81,11 @@ const readIndices = async (http: HttpStart, store: IndicesStore): Promise<void> 
     const aliases = isCrossProjectSearch
       ? []
       : getRemoteClusterAliases(response.settings, response.remoteClusters);
-    indices = aliases.length === 0 ? LOCAL_INDICES : resolveIndices(aliases);
+    if (isCrossProjectSearch) {
+      indices = CROSS_PROJECT_INDICES;
+    } else {
+      indices = aliases.length === 0 ? LOCAL_INDICES : resolveIndices(aliases);
+    }
   } catch {
     indices = LOCAL_INDICES;
   }

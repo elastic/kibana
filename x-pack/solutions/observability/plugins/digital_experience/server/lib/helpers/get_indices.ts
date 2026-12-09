@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import {
+  CROSS_PROJECT_INDICES,
   LOCAL_INDICES,
   getRemoteClusterAliases,
   resolveIndices,
@@ -38,7 +39,7 @@ export const getIndices = async (
   const { savedObjects, elasticsearch, isCrossProjectSearch } = await core;
   // CPS searches the projects of the space without a `cluster:` prefix, so there is nothing to add.
   if (isCrossProjectSearch) {
-    return LOCAL_INDICES;
+    return CROSS_PROJECT_INDICES;
   }
   try {
     const settings = await getRemoteClustersSettings(savedObjects.client);

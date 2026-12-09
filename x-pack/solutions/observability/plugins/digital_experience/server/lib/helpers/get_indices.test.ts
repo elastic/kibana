@@ -10,7 +10,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { LOCAL_INDICES, resolveIndices } from '../../../common/indices';
+import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../../common/indices';
 import { SETTINGS_SO_ID, SETTINGS_SO_TYPE } from '../../saved_objects';
 import { getIndices } from './get_indices';
 
@@ -104,7 +104,7 @@ describe('getIndices', () => {
     });
     const crossProject = core.then((context) => ({ ...context, isCrossProjectSearch: true }));
 
-    expect(await getIndices(crossProject)).toBe(LOCAL_INDICES);
+    expect(await getIndices(crossProject)).toBe(CROSS_PROJECT_INDICES);
     expect(elasticsearch.asInternalUser.cluster.remoteInfo).not.toHaveBeenCalled();
   });
 

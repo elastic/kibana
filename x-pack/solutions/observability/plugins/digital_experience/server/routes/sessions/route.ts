@@ -57,6 +57,11 @@ import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { LOAD_FAILED_MESSAGE, toReadError } from '../read_error';
 import { serviceNameParam } from '../params';
+import {
+  REMOTE_CLUSTER_NAME_MAX_LENGTH,
+  resolveClusterIndices,
+  searchesCluster,
+} from '../../../common/indices';
 import { getIndices } from '../../lib/helpers/get_indices';
 import { getSession, getSessionVisitMatches, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
@@ -596,17 +601,27 @@ const replayEventsRoute = createDigitalExperienceServerRoute({
       }),
       // Optional as a request without a query string has none; the first page has no cursor.
       query: z
-        .object({ cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional() })
+        .object({
+          cursor: z.string().min(1).max(REPLAY_CURSOR_MAX_LENGTH).optional(),
+          /** The remote cluster the session lives on, whose records the recording is read from. */
+          cluster: z.string().min(1).max(REMOTE_CLUSTER_NAME_MAX_LENGTH).optional(),
+        })
         .optional(),
     })
   ),
   handler: async ({ context, params, logger }): Promise<SessionReplayEventsResponse> => {
     const { elasticsearch } = await context.core;
     const indices = await getIndices(context.core, logger);
+    const cluster = params.query?.cluster;
+    // A session lives on one cluster, so its recording is read from that one alone: another
+    // cluster being down must not fail it. Only a cluster the space searches can be named.
+    if (cluster !== undefined && !searchesCluster(indices, cluster)) {
+      throw badRequest(`The space does not search the cluster [${cluster}]`);
+    }
     try {
       return await getSessionReplayEvents(elasticsearch.client.asCurrentUser, {
         ...params.path,
-        indices,
+        indices: cluster === undefined ? indices : resolveClusterIndices(cluster),
         cursor: params.query?.cursor,
         logger,
       });

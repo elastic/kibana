@@ -12,9 +12,10 @@ import { getSummariesReach, type SummariesReach } from '../../services/sessions/
 
 /**
  * How far the session summaries reach, for a view that can read the events instead. `null` when
- * remote clusters are searched: the reach is of this cluster's summaries task alone, and each
- * remote cluster has its own progress and retention, so a combined summaries query would count
- * only what every cluster happens to hold. The events are read from every cluster.
+ * remote clusters or, under cross-project search, other projects are searched: the reach is of
+ * this cluster's summaries task alone, and each of the others has its own progress and retention,
+ * so a combined summaries query would count only what every one happens to hold. The events are
+ * read from all of them.
  */
 export const getSummariesReachFor = async ({
   indices,
@@ -25,7 +26,7 @@ export const getSummariesReachFor = async ({
   getSessionsServices: () => Promise<{ taskManager: TaskManagerStartContract | undefined }>;
   logger: Logger;
 }): Promise<SummariesReach | null> => {
-  if (indices.remoteClusters.length > 0) {
+  if (indices.remoteClusters.length > 0 || indices.isCrossProjectSearch) {
     return null;
   }
   const { taskManager } = await getSessionsServices();

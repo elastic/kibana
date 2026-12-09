@@ -6,7 +6,7 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { LOCAL_INDICES, resolveIndices } from '../../common/indices';
+import { CROSS_PROJECT_INDICES, LOCAL_INDICES, resolveIndices } from '../../common/indices';
 import { useIndices, useInvalidateIndices } from './use_indices';
 
 const mockFetch = jest.fn();
@@ -68,7 +68,7 @@ describe('useIndices', () => {
     const { result } = renderHook(() => useIndices());
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.indices).toBe(LOCAL_INDICES);
+    expect(result.current.indices).toBe(CROSS_PROJECT_INDICES);
     expect(result.current.isCrossProjectSearch).toBe(true);
   });
 

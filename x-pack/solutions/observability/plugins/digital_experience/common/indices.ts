@@ -75,6 +75,12 @@ export interface DigitalExperienceIndices {
   mobileSessions: string;
   /** The remote cluster aliases the expressions add; empty when only this cluster is searched. */
   remoteClusters: readonly string[];
+  /**
+   * Set under cross-project search, which searches the space's projects by routing, with no
+   * `cluster:` prefix on the expressions: they are this project's, and the searches still reach
+   * the others.
+   */
+  isCrossProjectSearch?: boolean;
 }
 
 const onEveryCluster = (pattern: string, remoteClusters: readonly string[]): string[] => [
@@ -109,8 +115,20 @@ export const resolveIndices = (
   remoteClusters,
 });
 
+/** Whether the indices search the remote cluster `alias`, by name or by all of them. */
+export const searchesCluster = (
+  { remoteClusters }: Pick<DigitalExperienceIndices, 'remoteClusters'>,
+  alias: string
+): boolean => remoteClusters.includes('*') || remoteClusters.includes(alias);
+
 /** The sources of an index expression, one per comma-separated entry, for a query composer. */
 export const toSources = (indexExpression: string): string[] => indexExpression.split(',');
+
+/** The indices under cross-project search: this project's, searched across the space's projects. */
+export const CROSS_PROJECT_INDICES: DigitalExperienceIndices = {
+  ...resolveIndices(),
+  isCrossProjectSearch: true,
+};
 
 /** The indices of this cluster alone: what the views read without remote clusters set. */
 export const LOCAL_INDICES: DigitalExperienceIndices = resolveIndices();

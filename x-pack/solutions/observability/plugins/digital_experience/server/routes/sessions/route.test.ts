@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES } from '../../../common/indices';
+import { LOCAL_INDICES, resolveClusterIndices, resolveIndices } from '../../../common/indices';
 import { isBoom } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
@@ -42,17 +42,23 @@ import { canManageSessionsInAllSpaces } from '../../services/sessions/manage_ses
 import type { SessionsServices } from '../create_digital_experience_server_route';
 import { getSession, getSessionVisits } from './get_session';
 import { listSessions } from './list_sessions';
+import { getSessionReplayEvents } from './session_replay';
 import {
   SESSIONS_DISABLE_ENDPOINT,
   SESSIONS_ENABLE_ENDPOINT,
   SESSIONS_LIST_ENDPOINT,
   SESSIONS_STATUS_ENDPOINT,
   SESSION_DETAIL_ENDPOINT,
+  SESSION_REPLAY_EVENTS_ENDPOINT,
   SESSION_VISITS_ENDPOINT,
   sessionsRouteRepository,
 } from './route';
 
 jest.mock('./get_session');
+jest.mock('./session_replay', () => ({
+  ...jest.requireActual('./session_replay'),
+  getSessionReplayEvents: jest.fn(),
+}));
 jest.mock('./list_sessions');
 jest.mock('../../services/sessions/sessions_status');
 jest.mock('../../services/sessions/disable_sessions');
@@ -128,16 +134,20 @@ const runHandler = (
     },
     sessionsSetUpBackoff = createSessionsSetUpBackoff(),
     plugins = {},
+    configureCore,
   }: {
     params?: Record<string, unknown>;
     authzResult?: Record<string, boolean>;
     services?: SessionsServices;
     sessionsSetUpBackoff?: SessionsSetUpBackoff;
     plugins?: Record<string, unknown>;
+    /** Sets the request's core context up before the handler runs. */
+    configureCore?: (coreContext: ReturnType<typeof coreMock.createRequestHandlerContext>) => void;
   } = {}
 ) => {
   const coreContext = coreMock.createRequestHandlerContext();
   coreContext.featureFlags.getBooleanValue.mockResolvedValue(true);
+  configureCore?.(coreContext);
   const logger = loggingSystemMock.createLogger();
   const handler = sessionsRouteRepository[endpoint].handler as unknown as (
     resources: unknown
@@ -1019,6 +1029,88 @@ describe('sessions routes', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         expect.stringContaining('Could not count the backend spans')
       );
+    });
+  });
+
+  describe('replay events', () => {
+    const PATH = { serviceName: 'shop', sessionId: 'abc' };
+
+    /** The space searches `eu-west` and `us-east`, as its settings select them. */
+    const selectClusters = (
+      coreContext: ReturnType<typeof coreMock.createRequestHandlerContext>
+    ) => {
+      coreContext.savedObjects.client.get.mockResolvedValue({
+        id: 'digital-experience-settings',
+        type: 'digital-experience-settings',
+        references: [],
+        attributes: {
+          useAllRemoteClusters: false,
+          selectedRemoteClusters: ['eu-west', 'us-east'],
+        },
+      });
+      coreContext.elasticsearch.client.asInternalUser.cluster.remoteInfo.mockResolvedValue(
+        Object.fromEntries(
+          ['eu-west', 'us-east'].map((name) => [
+            name,
+            {
+              connected: true,
+              mode: 'sniff' as const,
+              seeds: ['127.0.0.1:9300'],
+              num_nodes_connected: 1,
+              max_connections_per_cluster: 3,
+              initial_connect_timeout: '30s',
+              skip_unavailable: true,
+            },
+          ])
+        )
+      );
+    };
+
+    beforeEach(() => {
+      jest.mocked(getSessionReplayEvents).mockResolvedValue({ events: [] });
+    });
+
+    it('reads the recording from the cluster of the session alone, so another one being down cannot fail it', async () => {
+      await runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, {
+        params: { path: PATH, query: { cluster: 'eu-west' } },
+        configureCore: selectClusters,
+      }).result;
+
+      expect(getSessionReplayEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ...PATH, indices: resolveClusterIndices('eu-west') })
+      );
+    });
+
+    it("reads every cluster of the space's selection when no cluster is named", async () => {
+      await runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, {
+        params: { path: PATH },
+        configureCore: selectClusters,
+      }).result;
+
+      expect(getSessionReplayEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ...PATH, indices: resolveIndices(['eu-west', 'us-east']) })
+      );
+    });
+
+    it('reads this cluster when the space searches no other and none is named', async () => {
+      await runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, { params: { path: PATH } }).result;
+
+      expect(getSessionReplayEvents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ ...PATH, indices: LOCAL_INDICES })
+      );
+    });
+
+    it('refuses a cluster the space does not search', async () => {
+      await expect(
+        runHandler(SESSION_REPLAY_EVENTS_ENDPOINT, {
+          params: { path: PATH, query: { cluster: 'ap-south' } },
+          configureCore: selectClusters,
+        }).result
+      ).rejects.toMatchObject({ output: { statusCode: 400 } });
+      expect(getSessionReplayEvents).not.toHaveBeenCalled();
     });
   });
 });

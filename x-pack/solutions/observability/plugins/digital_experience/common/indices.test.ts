@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { LOCAL_INDICES, getRemoteClusterAliases, resolveIndices } from './indices';
+import {
+  CROSS_PROJECT_INDICES,
+  LOCAL_INDICES,
+  getRemoteClusterAliases,
+  resolveIndices,
+  searchesCluster,
+} from './indices';
 import {
   OTEL_LOGS_INDEX,
   OTEL_REPLAY_LOGS_INDEX,
@@ -85,5 +91,29 @@ describe('resolveIndices', () => {
     expect(resolveIndices(['eu-west']).telemetryLogs).toBe(
       'logs-*.otel-*,eu-west:logs-*.otel-*,-logs-rum.replay.otel-*,-eu-west:logs-rum.replay.otel-*'
     );
+  });
+});
+
+describe('CROSS_PROJECT_INDICES', () => {
+  it("names this project's indices alone, with no cluster prefix, and says it is cross-project", () => {
+    expect(CROSS_PROJECT_INDICES).toEqual({ ...LOCAL_INDICES, isCrossProjectSearch: true });
+    expect(CROSS_PROJECT_INDICES.logs).not.toContain(':');
+  });
+});
+
+describe('searchesCluster', () => {
+  it('is true for a cluster the indices name, and false for one they do not', () => {
+    const indices = resolveIndices(['eu-west']);
+
+    expect(searchesCluster(indices, 'eu-west')).toBe(true);
+    expect(searchesCluster(indices, 'us-east')).toBe(false);
+  });
+
+  it('is true for any cluster when all of them are searched', () => {
+    expect(searchesCluster(resolveIndices(['*']), 'us-east')).toBe(true);
+  });
+
+  it('is false for every cluster when only this cluster is searched', () => {
+    expect(searchesCluster(LOCAL_INDICES, 'eu-west')).toBe(false);
   });
 });
