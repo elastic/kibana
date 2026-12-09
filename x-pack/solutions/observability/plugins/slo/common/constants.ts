@@ -77,6 +77,9 @@ export const SLI_ROUTING_PIPELINE_VERSION = 1;
 
 export type DatedSliIndexRounding = 'M' | 'w' | 'd';
 
+// The saved object holds at most this many rounding schedule segments.
+export const MAX_ROUNDING_SCHEDULE_SEGMENTS = 100;
+
 // The rounding of the dated SLI indices a resources version wrote before the routing pipeline. It must
 // never change for a released version.
 export const getLegacySliRounding = (version: number): DatedSliIndexRounding =>

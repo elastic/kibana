@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { schema } from '@kbn/config-schema';
 import type { CoreSetup, Logger, LoggerFactory } from '@kbn/core/server';
 import type {
   ConcreteTaskInstance,
@@ -18,6 +19,16 @@ import { migrateSliPipelines, parseMigrationState } from './migrate_sli_pipeline
 
 export const TYPE = 'slo:resources-reconcile-task';
 export const RESOURCES_RECONCILE_TASK_ID = `${TYPE}:1.0.0`;
+
+// The migration state of the per-SLO SLI pipelines; a run before the migration saved an empty state.
+const stateSchemaV1 = schema.object(
+  {
+    cursor: schema.maybe(schema.string({ maxLength: 1024 })),
+    lastFullScanAt: schema.maybe(schema.number()),
+    lastScanCandidates: schema.maybe(schema.number()),
+  },
+  { unknowns: 'ignore' }
+);
 
 interface TaskSetupContract {
   core: CoreSetup;
@@ -45,6 +56,7 @@ export class ResourcesReconcileTask {
         description: 'Reinstalls missing or outdated SLO shared resources',
         timeout: '2m',
         maxAttempts: 1,
+        stateSchemaByVersion: { 1: { schema: stateSchemaV1, up: (state) => state } },
         createTaskRunner: ({
           taskInstance,
           signal,

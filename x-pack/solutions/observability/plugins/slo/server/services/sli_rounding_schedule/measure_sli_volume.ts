@@ -49,6 +49,32 @@ const getPeriodEnd = (start: Date, rounding: DatedSliIndexRounding): number => {
 const overlapDays = (from: number, to: number, windowFrom: number, windowTo: number): number =>
   Math.max(0, Math.min(to, windowTo) - Math.max(from, windowFrom)) / DAY_MS;
 
+// Keeping the legacy rounding until the cutover is safe whether or not dated indices exist.
+const handleReadError = (err: Error, logger: Logger, signal?: AbortSignal): SliVolume => {
+  if (signal?.aborted && isAbortError(err)) {
+    throw err;
+  }
+  logger.warn(
+    `Cannot measure the SLI data volume, assuming dated SLI indices exist: ${err.message}`
+  );
+  return { hasDatedIndices: true, docsPerDay: undefined };
+};
+
+const hasClosedDatedIndex = async (
+  esClient: ElasticsearchClient,
+  signal?: AbortSignal
+): Promise<boolean> => {
+  const response = await esClient.indices.resolveIndex(
+    {
+      name: [...SLI_INDEX_PATTERNS],
+      expand_wildcards: ['open', 'closed', 'hidden'],
+      filter_path: ['indices.name'],
+    },
+    { signal }
+  );
+  return (response?.indices ?? []).some(({ name }) => parseDatedSliIndex(name) !== undefined);
+};
+
 /**
  * Measures the documents written per day over the latest 7 complete UTC days, summed across the dated SLI
  * indices of every version. Before the rounding schedule exists, each index has its version's legacy rounding.
@@ -71,14 +97,7 @@ export const measureSliVolume = async ({
       { signal }
     );
   } catch (err) {
-    if (signal?.aborted && isAbortError(err)) {
-      throw err;
-    }
-    // Keeping the legacy rounding until the cutover is safe whether or not dated indices exist.
-    logger.warn(
-      `Cannot measure the SLI data volume, assuming dated SLI indices exist: ${err.message}`
-    );
-    return { hasDatedIndices: true, docsPerDay: undefined };
+    return handleReadError(err, logger, signal);
   }
 
   const datedIndices = Object.entries(response.indices ?? {}).flatMap(([index, stats]) => {
@@ -86,7 +105,15 @@ export const measureSliVolume = async ({
     return parsed ? [{ ...parsed, stats }] : [];
   });
   if (datedIndices.length === 0) {
-    return { hasDatedIndices: false, docsPerDay: undefined };
+    // The stats only cover open indices: a closed dated index must not be taken for a missing one.
+    try {
+      return {
+        hasDatedIndices: await hasClosedDatedIndex(esClient, signal),
+        docsPerDay: undefined,
+      };
+    } catch (err) {
+      return handleReadError(err, logger, signal);
+    }
   }
 
   // Failed shards and red indices leave documents out of the counts.

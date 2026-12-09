@@ -53,6 +53,38 @@ describe('measureSliVolume', () => {
     });
   });
 
+  it('reports dated indices when only closed ones exist', async () => {
+    const { esClient, logger } = setup({ '.slo-observability.sli-v3.6': { count: 10 } });
+    esClient.indices.resolveIndex.mockResponse({
+      indices: [
+        { name: '.slo-observability.sli-v3.6', attributes: ['open'] },
+        { name: '.slo-observability.sli-v3.6.2026-12-01', attributes: ['closed'] },
+      ],
+      aliases: [],
+      data_streams: [],
+    });
+
+    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+      hasDatedIndices: true,
+      docsPerDay: undefined,
+    });
+    expect(esClient.indices.resolveIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ expand_wildcards: ['open', 'closed', 'hidden'] }),
+      expect.anything()
+    );
+  });
+
+  it('assumes dated indices exist when the closed indices cannot be resolved', async () => {
+    const { esClient, logger } = setup({});
+    esClient.indices.resolveIndex.mockRejectedValue(new Error('boom'));
+
+    await expect(measureSliVolume({ esClient, logger, now: NOW })).resolves.toEqual({
+      hasDatedIndices: true,
+      docsPerDay: undefined,
+    });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
+
   it('averages the daily indices of the latest 7 complete UTC days', async () => {
     const daily = Object.fromEntries(
       ['02', '03', '04', '05', '06', '07', '08', '09', '10'].map((day) => [

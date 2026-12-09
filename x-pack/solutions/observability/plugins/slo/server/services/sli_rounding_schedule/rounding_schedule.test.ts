@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { MAX_ROUNDING_SCHEDULE_SEGMENTS } from '../../../common/constants';
+import type { RoundingSchedule } from './rounding_schedule';
 import {
   convergeRoundingSchedule,
   createRoundingSchedule,
@@ -155,6 +157,22 @@ describe('convergeRoundingSchedule', () => {
       { from: '2027-03-10T10:00:00.000Z', rounding: 'w' },
       { from: nextDay, rounding: 'd' },
     ]);
+  });
+});
+
+describe('convergeRoundingSchedule with a full schedule', () => {
+  it('keeps the schedule when no further segment fits', () => {
+    const schedule: RoundingSchedule = Array.from(
+      { length: MAX_ROUNDING_SCHEDULE_SEGMENTS },
+      (_, index) => ({
+        from: index === 0 ? null : new Date(Date.UTC(2026, 0, index)).toISOString(),
+        rounding: index % 2 === 0 ? 'M' : 'w',
+      })
+    );
+
+    expect(convergeRoundingSchedule(schedule, 'd', new Date('2026-12-10T10:00:00.000Z'))).toBe(
+      schedule
+    );
   });
 });
 
