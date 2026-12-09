@@ -372,6 +372,31 @@ describe('useLensProps', () => {
     expect(result.current?.lastReloadRequestTime).toBeGreaterThan(0);
   });
 
+  it('builds the Lens id from embeddableId and keeps chartId for telemetry', async () => {
+    const chartRef = createMockChartRef();
+    const { result } = renderHook(() =>
+      useLensProps({
+        chartId: 'testChartId',
+        embeddableId: 'testChartId-index-a',
+        lensConfig: defaultXyConfig,
+        services: servicesMock as UnifiedHistogramServices,
+        fetchParams,
+        discoverFetch$,
+        chartRef,
+        profileId: 'testProfileId',
+      })
+    );
+
+    act(() => {
+      discoverFetch$.next({ fetchParams, lensVisServiceState: undefined });
+    });
+
+    await waitFor(() => {
+      expect(result.current?.id).toBe('metricsExperienceLensComponent-testChartId-index-a');
+    });
+    expect(result.current?.executionContext?.meta?.metric_id).toBe('testChartId');
+  });
+
   it('updates isApproximate when Fast mode changes', async () => {
     const chartRef = createMockChartRef();
     const approximateFetchParams = { ...fetchParams, isApproximate: true };
