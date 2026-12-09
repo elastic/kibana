@@ -43,11 +43,22 @@ describe('connectStep content', () => {
     useMemoryEnabled.mockReturnValue(true);
   });
 
-  it('shows the prompt for this AI index with the memory setup step', () => {
+  it('shows the own agent prompt for this AI index with the first memory step', () => {
     renderStep();
 
     const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
+    expect(codeBlock).toHaveTextContent('adding long-term memory to the agent in this project');
     expect(codeBlock).toHaveTextContent('"my-ai-index" AI index');
+    expect(codeBlock).toHaveTextContent('save the first memory through the new `remember` wrapper');
+  });
+
+  it('shows the coding agent prompt on the coding agent tab', () => {
+    renderStep();
+
+    fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+    const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
+    expect(codeBlock).toHaveTextContent('You are connecting this project to the "my-ai-index"');
     expect(codeBlock).toHaveTextContent('ask the user for one thing about this project');
   });
 
@@ -101,7 +112,7 @@ describe('connectStep content', () => {
     const { layout } = renderStep();
 
     expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
-      'ask the user for one thing about this project'
+      'save the first memory'
     );
     expectContinueOnly(layout);
   });

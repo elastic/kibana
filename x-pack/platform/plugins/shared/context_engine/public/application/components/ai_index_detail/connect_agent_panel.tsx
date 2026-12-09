@@ -28,7 +28,9 @@ import { KbnSuccessCallout } from '@kbn/ui-callout';
 import React, { useState } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
 
-type ConnectAgentTabId = 'ownAgent' | 'codingAgent';
+export type ConnectAgentTabId = 'ownAgent' | 'codingAgent';
+
+export type ConnectAgentPrompts = Readonly<Record<ConnectAgentTabId, string>>;
 
 interface ConnectAgentTab {
   id: ConnectAgentTabId;
@@ -36,7 +38,6 @@ interface ConnectAgentTab {
   description: string;
 }
 
-// Both tabs share one prompt for now.
 const tabs: readonly ConnectAgentTab[] = [
   {
     id: 'ownAgent',
@@ -98,7 +99,7 @@ const connectedAnnouncement = i18n.translate(
 );
 
 interface ConnectAgentPanelProps {
-  prompt: string;
+  prompts: ConnectAgentPrompts;
   /** Undefined while the memory check loads. */
   hasMemory: boolean | undefined;
   /** `standalone`: own bordered panel with a title. `embedded`: body only, for the setup wizard. */
@@ -109,13 +110,14 @@ interface ConnectAgentPanelProps {
 
 /** Ways to connect an agent to an AI index, one tab per kind of agent. */
 export const ConnectAgentPanel = ({
-  prompt,
+  prompts,
   hasMemory,
   variant = 'standalone',
   ebtElement = CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOnboardingPanel,
 }: ConnectAgentPanelProps) => {
   const [selectedTabId, setSelectedTabId] = useState<ConnectAgentTabId>(tabs[0].id);
   const selectedTab = tabs.find(({ id }) => id === selectedTabId) ?? tabs[0];
+  const prompt = prompts[selectedTab.id];
   const tabPanelId = useGeneratedHtmlId({ prefix: 'contextOnboardingAgentTabPanel' });
   // Announce only a memory that arrives while the panel is open.
   const [hasSeenNoMemory, setHasSeenNoMemory] = useState(hasMemory === false);

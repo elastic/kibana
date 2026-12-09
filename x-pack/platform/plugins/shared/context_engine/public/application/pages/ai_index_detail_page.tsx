@@ -34,7 +34,8 @@ import {
   SourcesPanel,
   SpendPanel,
 } from '../components/ai_index_detail';
-import { buildAiIndexOnboardingPrompt } from '../components/ai_index_detail/onboarding_prompt';
+import type { ConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_panel';
+import { buildConnectAgentPrompts } from '../components/ai_index_detail/connect_agent_prompts';
 import { SettingsTab } from '../components/ai_index_detail/settings';
 import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/setup_wizard';
 import { ListKiPanel } from '../components/ki';
@@ -72,6 +73,9 @@ import type { AiIndexCreatedLocationState } from '../ai_index_created_location_s
 // Flex items don't shrink below their content, so a long title or type name would push the
 // chart off screen.
 const shrinkableFlexItemStyle = css({ minWidth: 0 });
+
+// The panel is hidden, so its prompts are not built.
+const NO_CONNECT_AGENT_PROMPTS: ConnectAgentPrompts = { ownAgent: '', codingAgent: '' };
 
 const managedBadgeLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.managedBadge', {
   defaultMessage: 'Managed',
@@ -223,11 +227,11 @@ export const AiIndexDetailPage = () => {
   }, [isSetupWizardShown]);
 
   const { kibanaUrl } = useKibanaUrl();
-  const onboardingPrompt = useMemo(() => {
+  const connectAgentPrompts = useMemo((): ConnectAgentPrompts => {
     if (!showNoDocsOverview && !showOnboardingPanel) {
-      return '';
+      return NO_CONNECT_AGENT_PROMPTS;
     }
-    return buildAiIndexOnboardingPrompt({
+    return buildConnectAgentPrompts({
       aiIndexId: resolvedAiIndexId,
       aiIndexDest: aiIndex?.dest.value ?? '',
       kibanaUrl,
@@ -360,7 +364,7 @@ export const AiIndexDetailPage = () => {
 
   const connectAgentPanel = (
     <ConnectAgentPanel
-      prompt={onboardingPrompt}
+      prompts={connectAgentPrompts}
       hasMemory={
         agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
       }
