@@ -94,6 +94,10 @@ jest.mock('ssh2', () => {
         const stream = new Writable({
           write(chunk, _encoding, callback) {
             chunks.push(Buffer.from(chunk));
+            if (MockSshClient.failWrite) {
+              callback(new Error('connection reset'));
+              return;
+            }
             if (MockSshClient.holdWrite) {
               return;
             }
@@ -104,6 +108,22 @@ jest.mock('ssh2', () => {
           sftp.files.set(path, Buffer.concat(chunks));
         });
         return stream;
+      },
+      rename(source: string, destination: string, callback: (err: Error | null) => void) {
+        sftp.calls.push(`rename ${source} ${destination}`);
+        const body = sftp.files.get(source);
+        if (!body) {
+          callback(new Error('No such file'));
+          return;
+        }
+        sftp.files.set(destination, body);
+        sftp.files.delete(source);
+        callback(null);
+      },
+      unlink(path: string, callback: (err: Error | null) => void) {
+        sftp.calls.push(`unlink ${path}`);
+        sftp.files.delete(path);
+        callback(null);
       },
       end() {
         sftp.calls.push('end');
@@ -159,6 +179,7 @@ jest.mock('ssh2', () => {
     holdReady: boolean;
     holdExec: boolean;
     holdWrite: boolean;
+    failWrite: boolean;
     reset: () => void;
   };
   Object.setPrototypeOf(MockSshClient.prototype, Emitter.prototype);
@@ -219,6 +240,7 @@ jest.mock('ssh2', () => {
     MockSshClient.holdReady = false;
     MockSshClient.holdExec = false;
     MockSshClient.holdWrite = false;
+    MockSshClient.failWrite = false;
   };
   MockSshClient.reset();
 
@@ -898,13 +920,34 @@ describe('SshHostConnector', () => {
         'mkdir /opt',
         'stat /opt/app',
         'mkdir /opt/app',
-        'write /opt/app/config.json',
+        expect.stringMatching(/^write \/opt\/app\/config\.json\.wf-upload-[0-9a-f]{16}$/),
+        expect.stringMatching(
+          /^rename \/opt\/app\/config\.json\.wf-upload-[0-9a-f]{16} \/opt\/app\/config\.json$/
+        ),
         'end',
       ]);
       expect(MockClient.sftp.files.get('/opt/app/config.json')?.toString('utf8')).toBe(
         '{"ok":true}'
       );
       expect(MockClient.lastStream).toBeUndefined();
+    });
+
+    it('leaves an existing file in place when the transfer fails', async () => {
+      MockClient.sftp.files.set('/opt/app/config.json', Buffer.from('previous'));
+      MockClient.failWrite = true;
+
+      await expect(
+        createConnector().uploadFile({
+          remotePath: '/opt/app/config.json',
+          content: Buffer.from('next').toString('base64'),
+          encoding: 'base64',
+        })
+      ).rejects.toThrow(/Failed to upload file/);
+
+      expect(MockClient.sftp.files.get('/opt/app/config.json')?.toString('utf8')).toBe('previous');
+      expect([...MockClient.sftp.files.keys()].some((path) => path.includes('.wf-upload-'))).toBe(
+        false
+      );
     });
 
     it('times out an upload the server has not finished', async () => {

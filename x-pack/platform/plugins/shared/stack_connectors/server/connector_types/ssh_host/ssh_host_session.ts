@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { createHash, timingSafeEqual } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { Client, utils } from 'ssh2';
 import type { ConnectConfig, ExecStream, SFTPWrapper } from 'ssh2';
 import { AUTH_TYPE, pinnedHostKeyType } from '@kbn/connector-schemas/ssh_host';
@@ -813,54 +813,87 @@ const sftpRead = (
     });
   });
 
-const sftpWrite = (
+const sftpCall = (
+  signal: AbortSignal | undefined,
+  run: (callback: (error: Error | null | undefined) => void) => void
+): Promise<void> =>
+  raceAbort(
+    new Promise((resolve, reject) => {
+      run((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      });
+    }),
+    signal
+  );
+
+const sftpUnlink = (sftp: SFTPWrapper, remotePath: string, signal?: AbortSignal): Promise<void> =>
+  sftpCall(signal, (callback) => sftp.unlink(remotePath, callback));
+
+const sftpRename = (
+  sftp: SFTPWrapper,
+  source: string,
+  destination: string,
+  signal?: AbortSignal
+): Promise<void> => sftpCall(signal, (callback) => sftp.rename(source, destination, callback));
+
+/** Writes beside the destination, then renames, so a failed transfer does not truncate the live file. */
+const sftpWrite = async (
   sftp: SFTPWrapper,
   remotePath: string,
   bytes: Buffer,
   signal?: AbortSignal
-): Promise<void> =>
-  new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(abortError());
-      return;
-    }
-    let settled = false;
-    let detachAbort: () => void = () => undefined;
-    const finish = (settle: () => void) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      detachAbort();
-      settle();
-    };
-    let aborted = false;
-    const stream = sftp.createWriteStream(remotePath);
-    const failAborted = () => {
-      aborted = true;
-      stream.destroy();
-      finish(() => reject(abortError()));
-    };
-    if (signal) {
-      signal.addEventListener('abort', failAborted, { once: true });
-      detachAbort = () => signal.removeEventListener('abort', failAborted);
-    }
-    stream.on('error', (error: Error) => {
-      if (aborted) {
+): Promise<void> => {
+  throwIfAborted(signal);
+  const tempPath = `${remotePath}.wf-upload-${randomBytes(8).toString('hex')}`;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      let detachAbort: () => void = () => undefined;
+      const finish = (settle: () => void) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        detachAbort();
+        settle();
+      };
+      let aborted = false;
+      const stream = sftp.createWriteStream(tempPath);
+      const failAborted = () => {
+        aborted = true;
+        stream.destroy();
         finish(() => reject(abortError()));
-        return;
+      };
+      if (signal) {
+        signal.addEventListener('abort', failAborted, { once: true });
+        detachAbort = () => signal.removeEventListener('abort', failAborted);
       }
-      finish(() => reject(new Error(`Failed to upload file to ${remotePath}: ${error.message}`)));
+      stream.on('error', (error: Error) => {
+        if (aborted) {
+          finish(() => reject(abortError()));
+          return;
+        }
+        finish(() => reject(new Error(`Failed to upload file to ${remotePath}: ${error.message}`)));
+      });
+      stream.on('close', () => {
+        if (aborted) {
+          finish(() => reject(abortError()));
+          return;
+        }
+        finish(() => resolve());
+      });
+      stream.end(bytes);
     });
-    stream.on('close', () => {
-      if (aborted) {
-        finish(() => reject(abortError()));
-        return;
-      }
-      finish(() => resolve());
-    });
-    stream.end(bytes);
-  });
+    await sftpRename(sftp, tempPath, remotePath, signal);
+  } catch (error) {
+    await sftpUnlink(sftp, tempPath, signal).catch(() => undefined);
+    throw error;
+  }
+};
 
 const sizeLimitMessage = (size: number, maxBytes: number): string =>
   `Remote file exceeds max-step-size (${size} bytes > ${maxBytes} bytes). Increase max-step-size on this step or download a smaller file.`;

@@ -46,6 +46,12 @@ declare module 'ssh2' {
     mkdir(path: string, callback: (err: Error | null | undefined) => void): void;
     createReadStream(path: string): Readable;
     createWriteStream(path: string): Writable;
+    rename(
+      source: string,
+      destination: string,
+      callback: (err: Error | null | undefined) => void
+    ): void;
+    unlink(path: string, callback: (err: Error | null | undefined) => void): void;
     end(): void;
   }
 
