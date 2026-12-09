@@ -503,15 +503,16 @@ describe('createDreamingScheduleService', () => {
     expect(aiIndexService.removeAutomation).not.toHaveBeenCalled();
   });
 
-  it('cancels a run in progress, which blocks the uninstall, then uninstalls', async () => {
+  it('cancels a run in progress, which blocks the uninstall, and uninstalls once it stopped', async () => {
+    const batchWorkflowId = dreamingBatchWorkflowIdFor('support', SPACE);
     client.uninstall
       .mockRejectedValueOnce(
-        new Error(`Cannot force-delete workflow with running executions: ${WORKFLOW_ID}`)
-      )
-      .mockRejectedValueOnce(
-        new Error(`Cannot force-delete workflow with running executions: ${WORKFLOW_ID}`)
+        new Error(`Cannot force-delete workflow with running executions: ${batchWorkflowId}`)
       )
       .mockResolvedValue(undefined);
+    workflowsManagement.getWorkflowExecutions
+      .mockResolvedValueOnce({ results: [{}], total: 1, page: 1, size: 1 })
+      .mockResolvedValue({ results: [], total: 0, page: 1, size: 1 });
 
     await createService(workflowsManagement).remove({
       aiIndexId: 'support',
@@ -520,11 +521,19 @@ describe('createDreamingScheduleService', () => {
     });
 
     expect(workflowsManagement.cancelAllActiveWorkflowExecutions).toHaveBeenCalledWith(
-      dreamingBatchWorkflowIdFor('support', SPACE),
+      batchWorkflowId,
       SPACE,
       request
     );
-    expect(client.uninstall).toHaveBeenCalledTimes(9);
+    expect(workflowsManagement.getWorkflowExecutions).toHaveBeenCalledTimes(2);
+    expect(workflowsManagement.getWorkflowExecutions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workflowId: batchWorkflowId,
+        statuses: expect.arrayContaining([ExecutionStatus.RUNNING, ExecutionStatus.QUEUED]),
+      }),
+      SPACE
+    );
+    expect(client.uninstall).toHaveBeenCalledTimes(8);
   });
 
   it('does not cancel runs when the uninstall fails for another reason', async () => {
@@ -534,6 +543,21 @@ describe('createDreamingScheduleService', () => {
       createService(workflowsManagement).remove({ aiIndexId: 'support', spaceId: SPACE, request })
     ).rejects.toThrow('cluster unavailable');
     expect(workflowsManagement.cancelAllActiveWorkflowExecutions).not.toHaveBeenCalled();
+  });
+
+  it('removes the other workflows when one of them cannot be removed', async () => {
+    client.uninstall
+      .mockRejectedValueOnce(new Error('cluster unavailable'))
+      .mockResolvedValue(undefined);
+
+    await expect(
+      createService(workflowsManagement).remove({ aiIndexId: 'support', spaceId: SPACE, request })
+    ).rejects.toThrow('the dreaming batch workflow: cluster unavailable');
+    expect(client.uninstall).toHaveBeenCalledWith(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, {
+      spaceId: SPACE,
+      workflowIdSuffix: suffix,
+    });
+    expect(client.uninstall).toHaveBeenCalledTimes(7);
   });
 
   describe('getWorkflowIds', () => {
