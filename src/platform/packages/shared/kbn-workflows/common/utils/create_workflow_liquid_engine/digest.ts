@@ -37,9 +37,8 @@ const asText = (value: unknown): string => {
   return String(resolved);
 };
 
-// forge's UTF-8 encoder throws on lone surrogates; TextEncoder replaces them like the built-in filters.
-const utf8Bytes = (text: string): string =>
-  forge.util.binary.raw.encode(new TextEncoder().encode(text));
+// forge's UTF-8 encoder throws on lone surrogates; toWellFormed replaces them like the built-in filters.
+const utf8Bytes = (text: string): string => forge.util.encodeUtf8(text.toWellFormed());
 
 const encodeDigest = (digest: forge.util.ByteStringBuffer, encoding: unknown): string => {
   if (encoding == null || encoding === 'hex') {

@@ -132,6 +132,13 @@ describe('createWorkflowLiquidEngine — built-in custom filters (B5)', () => {
       ).not.toThrow();
     });
 
+    it('hashes a large value', () => {
+      const engine = createWorkflowLiquidEngine({ strictFilters: true });
+      expect(engine.evalValueSync('value | md5', { value: 'a'.repeat(200_000) })).toBe(
+        '561b1994f6baacd6e5eaf4baaa12849f'
+      );
+    });
+
     it('joins array values before hashing, matching Liquid stringify', () => {
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
       expect(engine.evalValueSync('value | md5', { value: ['Poly', 'juice'] })).toBe(
