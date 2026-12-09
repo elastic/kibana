@@ -41,6 +41,9 @@ const UNCERTAIN_LAUNCH_MESSAGE =
 const MISSING_PIN_MESSAGE =
   'The SSH connector has no pinned host key, so the remote job outcome is unknown.';
 const MISSING_DIRECTORY_MESSAGE = 'The remote job directory is gone, so its outcome is unknown.';
+const CANCELLED_LAUNCH_MESSAGE =
+  'The launch was cancelled before its outcome was recorded, and Kibana could not confirm that the remote command stopped.';
+const CANCEL_CLEANUP_TIMEOUT_MS = 30_000;
 
 export class RemoteHostUnreachableError extends Error {
   constructor(detail: string) {
@@ -597,11 +600,57 @@ export async function startJob(
     if (error instanceof RemoteJobOutcomeUnknownError) {
       throw error;
     }
-    // The process was not confirmed running. Remove the directory only when it is not alive.
-    await execScript(ctx, buildCleanupScript(getWorkdir(jobId)), identity).catch(() => undefined);
+    if (ctx.abortSignal?.aborted) {
+      // The caller's signal is already aborted, so cleanup needs its own.
+      await stopCancelledLaunch(ctx, jobId, identity);
+    } else {
+      // The process was not confirmed running. Remove the directory only when it is not alive.
+      await execScript(ctx, buildCleanupScript(getWorkdir(jobId)), identity).catch(() => undefined);
+    }
     throw error;
   }
 }
+
+/** Kills a command that started before this launch could save its step state. */
+const stopCancelledLaunch = async (
+  ctx: ConnectorCallContext,
+  jobId: string,
+  identity: VerifiedSshIdentity
+): Promise<void> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CANCEL_CLEANUP_TIMEOUT_MS);
+  const cleanupCtx = { ...ctx, abortSignal: controller.signal };
+  const workdir = getWorkdir(jobId);
+  try {
+    const killed = await killJob(cleanupCtx, jobId, identity);
+    if (killed.confirmed) {
+      return;
+    }
+    await execScript(cleanupCtx, buildCleanupScript(workdir), identity);
+    const left = await execScript(
+      cleanupCtx,
+      `#!/bin/bash
+if [ -f "${workdir}/pid.txt" ]; then
+  PID=$(cat "${workdir}/pid.txt" 2>/dev/null || echo '')
+  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+    echo live
+  fi
+fi
+`,
+      identity
+    );
+    if (left.stdout.includes('live')) {
+      throw new RemoteJobOutcomeUnknownError(CANCELLED_LAUNCH_MESSAGE);
+    }
+  } catch (error) {
+    if (error instanceof RemoteJobOutcomeUnknownError) {
+      throw error;
+    }
+    throw new RemoteJobOutcomeUnknownError(CANCELLED_LAUNCH_MESSAGE);
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 export async function pollJob(
   ctx: ConnectorCallContext,

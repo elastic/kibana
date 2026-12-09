@@ -335,6 +335,54 @@ describe('startJob', () => {
     expect(lastScript).toContain('rm -rf');
   });
 
+  it('kills the remote command when the caller aborts after the directory exists', async () => {
+    const controller = new AbortController();
+    mockedUploadFile.mockImplementation(async () => {
+      controller.abort();
+      throw new Error('aborted');
+    });
+    mockedExecScript.mockImplementation(async (_ctx, script) => {
+      if (script.includes('mkdir -m 700')) {
+        return { stdout: prepareStdout, stderr: '', code: 0 };
+      }
+      if (script.includes('"confirmed"')) {
+        return { stdout: '{"confirmed":true}\n', stderr: '', code: 0 };
+      }
+      return { stdout: '', stderr: '', code: 0 };
+    });
+
+    await expect(
+      startJob({ ...ctx, abortSignal: controller.signal }, 'echo hi', { jobId: 'job-1' })
+    ).rejects.toThrow('aborted');
+
+    const killCall = mockedExecScript.mock.calls.find((call) =>
+      String(call[1]).includes('"confirmed"')
+    );
+    expect(killCall?.[0].abortSignal?.aborted).toBe(false);
+  });
+
+  it('reports an unknown outcome when a cancelled launch is still running', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    mockedUploadFile.mockRejectedValue(new Error('aborted'));
+    mockedExecScript.mockImplementation(async (_ctx, script) => {
+      if (script.includes('mkdir -m 700')) {
+        return { stdout: prepareStdout, stderr: '', code: 0 };
+      }
+      if (script.includes('"confirmed"')) {
+        return { stdout: '{"confirmed":false}\n', stderr: '', code: 0 };
+      }
+      if (script.includes('echo live')) {
+        return { stdout: 'live\n', stderr: '', code: 0 };
+      }
+      return { stdout: '', stderr: '', code: 0 };
+    });
+
+    await expect(
+      startJob({ ...ctx, abortSignal: controller.signal }, 'echo hi', { jobId: 'job-1' })
+    ).rejects.toBeInstanceOf(RemoteJobOutcomeUnknownError);
+  });
+
   it('rejects an unexpected job root from the remote host', async () => {
     mockedExecScript.mockResolvedValue({ stdout: '/etc\n', stderr: '', code: 0 });
 
