@@ -762,6 +762,42 @@ describe('SshHostConnector', () => {
         jest.useRealTimers();
       }
     });
+
+    it('opens a new session when the private key or password changes', async () => {
+      const connector = createConnector({ id: 'conn-secret' });
+      await connector.exec({ script: 'true' });
+      await connector.exec({ script: 'true' });
+      expect(MockClient.instances).toHaveLength(1);
+
+      await createConnector({ id: 'conn-secret', sshPrivateKey: `${privateKey}\nrotated` }).exec({
+        script: 'true',
+      });
+      expect(MockClient.instances).toHaveLength(2);
+      expect(MockClient.instances[0]?.ended).toBe(true);
+
+      await createConnector({
+        id: 'conn-secret',
+        authType: AUTH_TYPE.Password,
+        password: 'secret',
+        sshPrivateKey: null,
+      }).exec({ script: 'true' });
+      await createConnector({
+        id: 'conn-secret',
+        authType: AUTH_TYPE.Password,
+        password: 'secret',
+        sshPrivateKey: null,
+      }).exec({ script: 'true' });
+      expect(MockClient.instances).toHaveLength(3);
+
+      await createConnector({
+        id: 'conn-secret',
+        authType: AUTH_TYPE.Password,
+        password: 'rotated',
+        sshPrivateKey: null,
+      }).exec({ script: 'true' });
+      expect(MockClient.instances).toHaveLength(4);
+      expect(MockClient.instances[2]?.ended).toBe(true);
+    });
   });
 
   describe('parseHost', () => {

@@ -107,11 +107,21 @@ interface PooledSession {
   client: Client;
   refs: number;
   dead: boolean;
+  /** End the socket when the last in-flight caller releases a retired session. */
+  endOnRelease?: boolean;
+  password?: string;
+  privateKey?: string;
   timer?: NodeJS.Timeout;
 }
 
+interface OpeningSession {
+  promise: Promise<PooledSession>;
+  password?: string;
+  privateKey?: string;
+}
+
 const sessions = new Map<string, PooledSession>();
-const opening = new Map<string, Promise<PooledSession>>();
+const opening = new Map<string, OpeningSession>();
 const openingByConnector = new Map<string, number>();
 const inFlightByConnector = new Map<string, number>();
 const bufferedBytesByConnector = new Map<string, number>();
@@ -177,11 +187,24 @@ const sessionKey = (target: SshTarget): string =>
         target.skipHostKeyVerification ? '1' : '0',
         target.hostKey ?? '',
         target.allowLegacyAlgorithms ? '1' : '0',
-        target.password ?? '',
-        target.privateKey ?? '',
       ].join('\0')
     )
     .digest('hex');
+
+/** Equal-length compare so a different secret cannot reuse a pooled login. */
+const sameSecret = (
+  current: { password?: string; privateKey?: string },
+  target: SshTarget
+): boolean => {
+  const leftPassword = Buffer.from(current.password ?? '');
+  const rightPassword = Buffer.from(target.password ?? '');
+  const leftKey = Buffer.from(current.privateKey ?? '');
+  const rightKey = Buffer.from(target.privateKey ?? '');
+  if (leftPassword.length !== rightPassword.length || leftKey.length !== rightKey.length) {
+    return false;
+  }
+  return timingSafeEqual(leftPassword, rightPassword) && timingSafeEqual(leftKey, rightKey);
+};
 
 /** Compares the key the server presents with the pinned blob. Runs before user authentication. */
 const pinnedHostKeyMatches = (target: SshTarget, key: Buffer): boolean => {
@@ -311,7 +334,15 @@ const openClient = (target: SshTarget, key: string, signal?: AbortSignal): Promi
       }
       settled = true;
       detachAbort();
-      session = { key, connectorId: target.connectorId, client, refs: 0, dead: false };
+      session = {
+        key,
+        connectorId: target.connectorId,
+        client,
+        refs: 0,
+        dead: false,
+        password: target.password,
+        privateKey: target.privateKey,
+      };
       sessions.set(key, session);
       resolve(session);
     });
@@ -329,35 +360,21 @@ const openClient = (target: SshTarget, key: string, signal?: AbortSignal): Promi
     }
   });
 
-const acquire = async (target: SshTarget, signal?: AbortSignal): Promise<PooledSession> => {
-  throwIfAborted(signal);
-  const key = sessionKey(target);
-  const current = sessions.get(key);
-  if (current && !current.dead) {
-    current.refs += 1;
-    if (current.timer) {
-      clearTimeout(current.timer);
-      current.timer = undefined;
+/** Drops a pooled login so a changed secret cannot keep using it. */
+const retireForSecretChange = (session: PooledSession): void => {
+  markDead(session);
+  if (session.refs <= 0) {
+    try {
+      session.client.end();
+    } catch {
+      // The socket is already closed.
     }
-    return current;
+    return;
   }
+  session.endOnRelease = true;
+};
 
-  let pending = opening.get(key);
-  const ownsOpen = pending == null;
-  if (!pending) {
-    if (liveSessionCount(target.connectorId) >= limits.maxPooledSessions) {
-      throw new Error('Too many SSH sessions for this connector');
-    }
-    adjustCount(openingByConnector, target.connectorId, 1);
-    pending = openClient(target, key, signal).finally(() => {
-      opening.delete(key);
-      adjustCount(openingByConnector, target.connectorId, -1);
-    });
-    opening.set(key, pending);
-  }
-
-  // A later abort of a caller that did not open the socket must not close it for the owner.
-  const session = ownsOpen ? await pending : await raceAbort(pending, signal);
+const claim = (session: PooledSession): PooledSession => {
   if (session.dead) {
     const error = new Error('SSH connection closed') as SshClientError;
     error.level = 'client-socket';
@@ -371,11 +388,64 @@ const acquire = async (target: SshTarget, signal?: AbortSignal): Promise<PooledS
   return session;
 };
 
+const acquire = async (target: SshTarget, signal?: AbortSignal): Promise<PooledSession> => {
+  throwIfAborted(signal);
+  const key = sessionKey(target);
+  const current = sessions.get(key);
+  if (current && !current.dead) {
+    if (sameSecret(current, target)) {
+      return claim(current);
+    }
+    retireForSecretChange(current);
+  }
+
+  const pending = opening.get(key);
+  if (pending) {
+    if (sameSecret(pending, target)) {
+      // A later abort of a caller that did not open the socket must not close it for the owner.
+      return claim(await raceAbort(pending.promise, signal));
+    }
+    try {
+      retireForSecretChange(await raceAbort(pending.promise, signal));
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+    }
+    return acquire(target, signal);
+  }
+
+  if (liveSessionCount(target.connectorId) >= limits.maxPooledSessions) {
+    throw new Error('Too many SSH sessions for this connector');
+  }
+  adjustCount(openingByConnector, target.connectorId, 1);
+  const record: OpeningSession = {
+    password: target.password,
+    privateKey: target.privateKey,
+    promise: openClient(target, key, signal).finally(() => {
+      opening.delete(key);
+      adjustCount(openingByConnector, target.connectorId, -1);
+    }),
+  };
+  opening.set(key, record);
+  return claim(await record.promise);
+};
+
 const release = (session: PooledSession): void => {
-  if (session.dead) {
+  if (session.dead && !session.endOnRelease) {
     return;
   }
   session.refs -= 1;
+  if (session.dead) {
+    if (session.refs <= 0) {
+      try {
+        session.client.end();
+      } catch {
+        // The socket is already closed.
+      }
+    }
+    return;
+  }
   if (session.refs > 0) {
     return;
   }
