@@ -14,8 +14,11 @@ import { xpackMocks } from '../../mocks';
 import type { AgentClient } from '../../services/agents';
 import type { AgentPolicy } from '../../types';
 
+import { createAgentPolicyWithPackages } from '../../services/agent_policy_create';
+
 import {
   bulkGetAgentPoliciesHandler,
+  createAgentPolicyHandler,
   downloadFullAgentPolicy,
   getFullAgentPolicy,
   populateAssignedAgentsCount,
@@ -36,6 +39,10 @@ jest.mock('../../services/agent_policy', () => {
     },
   };
 });
+
+jest.mock('../../services/agent_policy_create', () => ({
+  createAgentPolicyWithPackages: jest.fn(),
+}));
 
 jest.mock('../../services/fleet_proxies', () => ({
   listFleetProxies: jest.fn().mockResolvedValue({ items: [] }),
@@ -93,6 +100,115 @@ describe('Agent policy API handlers', () => {
       expect(agentPolicyServiceMock.update).toHaveBeenCalledTimes(1);
       expect(agentPolicyServiceMock.update.mock.calls[0][2]).toBe('policy');
       expect(agentPolicyServiceMock.update.mock.calls[0][3]).not.toHaveProperty('id');
+    });
+  });
+
+  describe('Settings-gated overrides', () => {
+    const setAllSettings = async (allSettings: boolean) => {
+      const fleetContext = (await context.fleet) as any;
+      fleetContext.authz.fleet.allSettings = allSettings;
+    };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      jest.spyOn(appContextService, 'getSecurityCore').mockReturnValue({
+        authc: { getCurrentUser: jest.fn().mockReturnValue(undefined) },
+      } as any);
+      jest.spyOn(appContextService, 'getInternalUserSOClientForSpaceId').mockReturnValue({} as any);
+      (createAgentPolicyWithPackages as jest.Mock).mockResolvedValue({
+        id: 'new-policy',
+        name: 'New policy',
+      } as AgentPolicy);
+      agentPolicyServiceMock.update.mockResolvedValue({ id: 'policy' } as AgentPolicy);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    describe('createAgentPolicyHandler', () => {
+      it('rejects outputs overrides without Settings: All before creating the policy', async () => {
+        await setAllSettings(false);
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { outputs: { default: { hosts: ['https://es.example:9200'] } } },
+          },
+        });
+
+        await expect(createAgentPolicyHandler(context, request, response)).rejects.toThrow(
+          /requires Settings All privilege/
+        );
+        expect(createAgentPolicyWithPackages).not.toHaveBeenCalled();
+      });
+
+      it('allows outputs overrides when the caller also has Settings: All', async () => {
+        await setAllSettings(true);
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { outputs: { default: { hosts: ['https://es:9200'] } } },
+          },
+        });
+
+        await createAgentPolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalled();
+        expect(createAgentPolicyWithPackages).toHaveBeenCalled();
+      });
+
+      it('allows non-gated overrides with only agent policy privileges', async () => {
+        await setAllSettings(false);
+        const request = httpServerMock.createKibanaRequest({
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { 'agent.logging.level': 'debug' },
+          },
+        });
+
+        await createAgentPolicyHandler(context, request, response);
+
+        expect(response.ok).toHaveBeenCalled();
+        expect(createAgentPolicyWithPackages).toHaveBeenCalled();
+      });
+    });
+
+    describe('updateAgentPolicyHandler', () => {
+      it('rejects fleet overrides without Settings: All before updating the policy', async () => {
+        await setAllSettings(false);
+        const request = httpServerMock.createKibanaRequest({
+          params: { agentPolicyId: 'policy' },
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { fleet: { hosts: ['https://fleet.example:8220'] } },
+          },
+        });
+
+        await expect(updateAgentPolicyHandler(context, request, response)).rejects.toThrow(
+          /requires Settings All privilege/
+        );
+        expect(agentPolicyServiceMock.update).not.toHaveBeenCalled();
+      });
+
+      it('allows fleet overrides when the caller also has Settings: All', async () => {
+        await setAllSettings(true);
+        const request = httpServerMock.createKibanaRequest({
+          params: { agentPolicyId: 'policy' },
+          body: {
+            name: 'Policy',
+            namespace: 'default',
+            overrides: { fleet: { hosts: ['https://fleet:8220'] } },
+          },
+        });
+
+        await updateAgentPolicyHandler(context, request, response);
+
+        expect(agentPolicyServiceMock.update).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
