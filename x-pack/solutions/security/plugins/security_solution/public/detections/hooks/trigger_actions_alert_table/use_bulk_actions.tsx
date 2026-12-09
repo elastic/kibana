@@ -142,7 +142,11 @@ export const useBulkActionsByTableType = (
   );
   const { runWorkflowItems, runWorkflowPanels } = useBulkRunAlertWorkflowPanel(runWorkflowParams);
 
-  const bulkAddNote = useBulkAddNotePanel();
+  const bulkAddNoteParams = useMemo(
+    () => ({ tableQuery, runtimeMappings }),
+    [tableQuery, runtimeMappings]
+  );
+  const bulkAddNote = useBulkAddNotePanel(bulkAddNoteParams);
   const { addNoteItems, addNotePanels } =
     tableId === TableId.alertsOnAttacksPage ? { addNoteItems: [], addNotePanels: [] } : bulkAddNote;
 
