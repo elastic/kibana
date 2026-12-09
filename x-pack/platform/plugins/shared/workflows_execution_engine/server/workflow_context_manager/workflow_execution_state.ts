@@ -154,8 +154,8 @@ export class WorkflowExecutionState {
   }
 
   /**
-   * An error is the one place a secret can reach a stored document without passing through
-   * step IO. When it cannot be checked, only its type is kept.
+   * The error of a step or of the execution, without the secret values of the run. When it cannot
+   * be checked, its type is kept and its message is replaced by the reason.
    */
   private scrubError(error: SerializedError): SerializedError {
     if (!this.secretScrubber) {
