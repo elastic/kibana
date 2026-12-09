@@ -189,7 +189,10 @@ export function SourcesTable({
             return '-';
           case SignificantEventsWorkflowStatus.Canceled:
             return onboardingResult.cancellation ? (
-              <OnboardingCancellationBadge cancellation={onboardingResult.cancellation} />
+              <OnboardingCancellationBadge
+                cancellation={onboardingResult.cancellation}
+                finishedAt={onboardingResult.finishedAt}
+              />
             ) : (
               '-'
             );

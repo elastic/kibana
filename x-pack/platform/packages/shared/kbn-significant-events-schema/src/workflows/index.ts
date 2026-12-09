@@ -45,7 +45,7 @@ export type SignificantEventsWorkflowStatusResult<T extends object = {}> =
         | SignificantEventsWorkflowStatus.BeingCanceled;
       executionId?: string;
     }
-  | ({ executionId: string } & (
+  | ({ executionId: string; finishedAt?: string } & (
       | {
           status: SignificantEventsWorkflowStatus.Canceled;
           cancellation?: SignificantEventsWorkflowCancellation;
