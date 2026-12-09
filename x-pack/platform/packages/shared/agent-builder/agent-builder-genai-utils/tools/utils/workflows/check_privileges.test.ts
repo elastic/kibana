@@ -8,7 +8,11 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
-import { hasWorkflowReadPrivilege, hasWorkflowExecutePrivilege } from './check_privileges';
+import {
+  hasWorkflowReadPrivilege,
+  hasWorkflowExecutePrivilege,
+  hasWorkflowResumePrivilege,
+} from './check_privileges';
 
 const request = {} as KibanaRequest;
 const spaceId = 'default';
@@ -39,6 +43,12 @@ describe('workflow privilege checks', () => {
     it('allows execute', async () => {
       await expect(
         hasWorkflowExecutePrivilege({ security: undefined, request, spaceId })
+      ).resolves.toBe(true);
+    });
+
+    it('allows resume', async () => {
+      await expect(
+        hasWorkflowResumePrivilege({ security: undefined, request, spaceId })
       ).resolves.toBe(true);
     });
   });
@@ -80,6 +90,23 @@ describe('workflow privilege checks', () => {
       await expect(hasWorkflowExecutePrivilege({ security, request, spaceId })).resolves.toBe(
         false
       );
+    });
+  });
+
+  describe('hasWorkflowResumePrivilege', () => {
+    it('requires only execute, matching the resume route', async () => {
+      const { security, atSpace } = createSecurityMock(true);
+
+      await expect(hasWorkflowResumePrivilege({ security, request, spaceId })).resolves.toBe(true);
+
+      expect(atSpace).toHaveBeenCalledWith(spaceId, {
+        kibana: [`api:${WorkflowsManagementApiActions.execute}`],
+      });
+    });
+
+    it('returns false when not authorized', async () => {
+      const { security } = createSecurityMock(false);
+      await expect(hasWorkflowResumePrivilege({ security, request, spaceId })).resolves.toBe(false);
     });
   });
 });

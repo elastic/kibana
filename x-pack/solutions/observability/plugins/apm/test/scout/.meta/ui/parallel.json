@@ -1,5 +1,5 @@
 {
-  "sha1": "c8c01475be5fec97396d4e7660cfc6a30b80df07",
+  "sha1": "098409c0cbd611b81355e0eaffa04f62e4b0ff01",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1090,7 +1090,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
-        "line": 46,
+        "line": 61,
         "column": 7
       }
     },
@@ -1104,7 +1104,35 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
-        "line": 54,
+        "line": 69,
+        "column": 7
+      }
+    },
+    {
+      "id": "aa5fa6620320cc6-dc2f79ce1a7892f",
+      "title": "APM tutorial \"Learn more\" opens the APM get started docs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
+        "line": 78,
+        "column": 7
+      }
+    },
+    {
+      "id": "aa5fa6620320cc6-eba0207c53adb21",
+      "title": "APM tutorial the RUM (JS) documentation link opens the RUM configuration docs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
+        "line": 85,
         "column": 7
       }
     },
@@ -1452,7 +1480,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map.spec.ts",
-        "line": 20,
+        "line": 21,
         "column": 9
       }
     },
@@ -1468,7 +1496,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map.spec.ts",
-        "line": 32,
+        "line": 33,
         "column": 9
       }
     },
@@ -1484,7 +1512,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/service_map/service_map.spec.ts",
-        "line": 45,
+        "line": 46,
         "column": 9
       }
     },

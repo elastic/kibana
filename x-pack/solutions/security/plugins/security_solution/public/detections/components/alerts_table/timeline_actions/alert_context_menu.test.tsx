@@ -139,6 +139,21 @@ const runDocumentWorkflowActionButton = 'run-document-workflow-action';
 const documentWorkflowPanelContent = 'document-workflow-panel-content';
 
 describe('Alert table context menu', () => {
+  test('it caps the popover panel height and lets it scroll so no items are clipped on short viewports (e.g. 400% zoom)', () => {
+    const wrapper = render(
+      <TestProviders>
+        <AlertContextMenu {...props} scopeId={TableId.alertsOnAlertsPage} />
+      </TestProviders>
+    );
+
+    fireEvent.click(wrapper.getByTestId(actionMenuButton));
+
+    // Without a bounded, scrollable panel the first items can be positioned above the viewport
+    // top and cannot be reached (WCAG 1.4.10 Reflow).
+    const panel = document.querySelector('[data-popover-panel]') as HTMLElement;
+    expect(panel).toHaveStyle({ maxHeight: '80vh', overflowY: 'auto' });
+  });
+
   describe('Case actions', () => {
     test('it render AddToCase context menu item if timelineId === TimelineId.detectionsPage', () => {
       const wrapper = render(

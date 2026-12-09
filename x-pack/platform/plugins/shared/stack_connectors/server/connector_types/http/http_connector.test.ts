@@ -669,6 +669,52 @@ describe('execute()', () => {
     });
   });
 
+  test('does not mark a secret header replaced by a params header as secret', async () => {
+    await connectorType.executor?.({
+      actionId: 'some-id',
+      services,
+      config: { ...emptyConfig, url: 'https://abc.def' },
+      secrets: { ...emptySecrets, secretHeaders: { 'X-Token': 'secret-token' } },
+      params: { method: 'GET', path: '/', headers: { 'X-Token': 'public' } },
+      configurationUtilities,
+      logger: mockedLogger,
+      connectorUsageCollector,
+    });
+
+    expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual([]);
+  });
+
+  test('keeps a secret header marked when a params header repeats its name with other casing', async () => {
+    await connectorType.executor?.({
+      actionId: 'some-id',
+      services,
+      config: { ...emptyConfig, url: 'https://abc.def' },
+      secrets: { ...emptySecrets, secretHeaders: { 'X-Token': 'secret-token' } },
+      params: { method: 'GET', path: '/', headers: { 'x-token': 'public' } },
+      configurationUtilities,
+      logger: mockedLogger,
+      connectorUsageCollector,
+    });
+
+    // Both spellings reach axios, and which one it sends depends on its merge order.
+    expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual(['X-Token']);
+  });
+
+  test('marks secret headers that are sent as secret', async () => {
+    await connectorType.executor?.({
+      actionId: 'some-id',
+      services,
+      config: { ...emptyConfig, url: 'https://abc.def' },
+      secrets: { ...emptySecrets, secretHeaders: { 'X-Token': 'secret-token' } },
+      params: { method: 'GET', path: '/' },
+      configurationUtilities,
+      logger: mockedLogger,
+      connectorUsageCollector,
+    });
+
+    expect(requestMock.mock.calls[0][0].secretHeaderNames).toEqual(['X-Token']);
+  });
+
   test('execute with username/password sends request with basic auth', async () => {
     const config: ConnectorTypeConfigType = {
       ...emptyConfig,

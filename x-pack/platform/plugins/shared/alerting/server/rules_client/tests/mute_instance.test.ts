@@ -120,6 +120,7 @@ describe('muteInstance()', () => {
       ruleId: '1',
       alertInstanceId: '2',
       indices: ['.alerts-default'],
+      spaceId: 'default',
       logger: rulesClientParams.logger,
     });
     expect(unsecuredSavedObjectsClient.update).toHaveBeenCalledWith(

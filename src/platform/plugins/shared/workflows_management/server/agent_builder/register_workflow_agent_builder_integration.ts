@@ -8,7 +8,10 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import { registerWorkflowYamlAttachment } from './attachments/workflow_yaml_attachment';
+import {
+  type GetSecurity,
+  registerWorkflowYamlAttachment,
+} from './attachments/workflow_yaml_attachment';
 import { registerWorkflowYamlDiffAttachment } from './attachments/workflow_yaml_diff_attachment';
 import { workflowAuthoringSkill } from './skills/workflow_authoring_skill';
 import { createWorkflowSmlType } from './sml_types/workflow';
@@ -27,6 +30,7 @@ interface RegisterWorkflowAgentBuilderIntegrationParams {
   logger: Logger;
   api: WorkflowsManagementApi;
   aiTelemetryClient: WorkflowsAiTelemetryClient;
+  getSecurity: GetSecurity;
 }
 
 export function registerWorkflowAgentBuilderIntegration({
@@ -34,6 +38,7 @@ export function registerWorkflowAgentBuilderIntegration({
   logger,
   api,
   aiTelemetryClient,
+  getSecurity,
 }: RegisterWorkflowAgentBuilderIntegrationParams): void {
   logger.debug('Registering workflow Agent Builder integration components');
 
@@ -45,7 +50,7 @@ export function registerWorkflowAgentBuilderIntegration({
 
   registerWorkflowEditTools(agentBuilder, api, aiTelemetryClient);
 
-  registerWorkflowYamlAttachment(agentBuilder, api);
+  registerWorkflowYamlAttachment(agentBuilder, api, getSecurity);
   registerWorkflowYamlDiffAttachment(agentBuilder);
 
   agentBuilder.skills.register(workflowAuthoringSkill);

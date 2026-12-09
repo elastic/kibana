@@ -120,6 +120,7 @@ async function muteInstanceWithOCC(
         ruleId,
         alertInstanceId,
         indices,
+        spaceId: context.spaceId,
         logger: context.logger,
       });
     }

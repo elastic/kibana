@@ -206,6 +206,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
 
   const { exceptionActionItems } = useAlertExceptionActions({
     isEndpointAlert: isAlertSourceEndpoint,
+    ruleId,
     onAddExceptionTypeClick: handleOnAddExceptionTypeClick,
   });
   const { eventFilterActionItems } = useEventFilterAction({
@@ -357,6 +358,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
             closePopover={closePopover}
             panelPaddingSize="none"
             anchorPosition="downLeft"
+            panelStyle={{ maxHeight: '80vh', overflowY: 'auto' }}
             repositionOnScroll
           >
             <EuiContextMenu

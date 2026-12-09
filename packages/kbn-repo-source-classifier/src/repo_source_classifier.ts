@@ -173,6 +173,12 @@ export class RepoSourceClassifier {
       return 'common package';
     }
 
+    // '@kbn/cache-cli' is a library used by scripts and CLIs, not a CLI itself, so the '-cli'
+    // suffix rule below must not classify it as tooling.
+    if (pkgId === '@kbn/cache-cli') {
+      return 'common package';
+    }
+
     const pkgIdWords = new Set(pkgId.split(/\W+/));
     // treat any package with "mocks" or "storybook" in the ID as a test-specific package
     if (pkgIdWords.has('mocks') || pkgIdWords.has('storybook') || pkgIdWords.has('test')) {

@@ -19,7 +19,6 @@ storeDir: .pnpm-store
 strictDepBuilds: true
 allowBuilds:
   # Allowed — the script does required work:
-  'chromedriver': true # downloads the chromedriver binary for functional tests
   'cypress': true # downloads the Cypress binary for functional tests
   'esbuild': true # downloads the platform esbuild binary (transitive via esbuild-register)
   'geckodriver': true # downloads the geckodriver binary for functional tests
@@ -54,7 +53,7 @@ overrides:
   # Generated from package.json#resolutions by `kbn bootstrap` — edit
   # resolutions, not this block (yarn keys are mapped: `**/a` -> `a`, `a/b` -> `a>b`).
   # START GENERATED OVERRIDES
-  '@actions/http-client>undici': '6.29.1'
+  '@actions/http-client>undici': '6.29.2'
   '@aws-sdk/client-bedrock-agent-runtime': '3.1089.0'
   '@aws-sdk/client-bedrock-runtime': '3.1089.0'
   '@aws-sdk/client-kendra': '3.1089.0'
@@ -70,8 +69,8 @@ overrides:
   '@babel/runtime': '7.29.7'
   '@babel/traverse': '7.29.8'
   '@babel/types': '7.29.8'
-  '@elastic/opamp-client-node>undici': '6.29.1'
-  '@elastic/transport@8.11.0>undici': '6.29.1'
+  '@elastic/opamp-client-node>undici': '6.29.2'
+  '@elastic/transport@8.11.0>undici': '6.29.2'
   '@emotion/sheet': 'npm:@elastic/emotion-sheet@1.4.1'
   '@hapi/mimos>mime-db': '1.54.0'
   '@hello-pangea/dnd': '18.0.1'

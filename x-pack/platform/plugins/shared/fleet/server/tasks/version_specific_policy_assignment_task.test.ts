@@ -104,6 +104,22 @@ const getMockAgentPolicyFetchAllAgentPolicies = (items: AgentPolicy[]) =>
     })()
   );
 
+// Resolves with every `.fleet-policies` policy id the deploy would write, as if all were written
+const getMockDeployPolicies = () =>
+  jest
+    .fn()
+    .mockImplementation(
+      async (
+        _soClient: unknown,
+        agentPolicyIds: string[],
+        _agentPolicies: unknown,
+        options?: { agentVersions?: string[] }
+      ) =>
+        options?.agentVersions
+          ? agentPolicyIds.flatMap((id) => options.agentVersions!.map((ver) => `${id}#${ver}`))
+          : agentPolicyIds
+    );
+
 const getMockFetchAllAgentsByKuery = (items: Agent[]) =>
   (async function* () {
     yield items;
@@ -215,6 +231,9 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
       jest
         .spyOn(appContextService, 'getInternalUserSOClientWithoutSpaceExtension')
         .mockReturnValue({} as any);
+      jest
+        .spyOn(appContextService, 'getInternalUserSOClientForSpaceId')
+        .mockImplementation((spaceId?: string) => ({ scopedToSpaceId: spaceId } as any));
 
       // Default mocks for package policy compilation
       mockPackagePolicyService.findAllForAgentPolicy = jest.fn().mockResolvedValue([]);
@@ -315,7 +334,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       mockAgentPolicyService.fetchAllAgentPolicies =
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       mockedGetAgentsByKuery.mockResolvedValue({
         total: 3,
@@ -354,7 +373,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       mockAgentPolicyService.fetchAllAgentPolicies =
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       mockedGetAgentsByKuery.mockResolvedValue({
         total: 3,
@@ -399,7 +418,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       mockAgentPolicyService.fetchAllAgentPolicies =
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       mockedGetAgentsByKuery.mockResolvedValue({
         total: 1,
@@ -413,6 +432,60 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       // Should not deploy policies since agent is already correctly assigned
       expect(mockAgentPolicyService.deployPolicies).not.toHaveBeenCalled();
+    });
+
+    // https://github.com/elastic/kibana/issues/307864
+    it('Should only reassign agents to version-specific policies that were deployed', async () => {
+      const agentPolicies = [
+        { id: 'policy-1', revision: 5, has_agent_version_conditions: true },
+      ] as AgentPolicy[];
+      const agents = [
+        { id: 'agent-1', policy_id: 'policy-1', policy_revision: 5, agent: { version: '8.18.0' } },
+        { id: 'agent-2', policy_id: 'policy-1', policy_revision: 5, agent: { version: '8.19.0' } },
+      ] as Agent[];
+
+      mockAgentPolicyService.fetchAllAgentPolicies =
+        getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
+      // The 8.19 variant failed to build or index
+      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(['policy-1#8.18']);
+      mockedGetAgentsByKuery.mockResolvedValue({ total: 2, agents, page: 1, perPage: 2 });
+      mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
+
+      await runTask();
+
+      expect(mockAgentPolicyService.deployPolicies).toHaveBeenCalledWith(
+        expect.anything(),
+        ['policy-1'],
+        undefined,
+        expect.objectContaining({ agentVersions: ['8.18', '8.19'], spaceId: '*' })
+      );
+      expect(mockedReassignAgents).toHaveBeenCalledTimes(1);
+      expect(mockedReassignAgents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ agentIds: ['agent-1'] }),
+        'policy-1#8.18'
+      );
+    });
+
+    it('Should not reassign agents when the version-specific policies fail to deploy', async () => {
+      const agentPolicies = [
+        { id: 'policy-1', revision: 5, has_agent_version_conditions: true },
+      ] as AgentPolicy[];
+      const agents = generateAgents(2, 'policy-1', '8.18.0');
+
+      mockAgentPolicyService.fetchAllAgentPolicies =
+        getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
+      mockAgentPolicyService.deployPolicies = jest
+        .fn()
+        .mockRejectedValue(new Error('ES bulk operation failed'));
+      mockedGetAgentsByKuery.mockResolvedValue({ total: 2, agents, page: 1, perPage: 2 });
+      mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
+
+      await expect(runTask()).resolves.not.toThrow();
+
+      expect(mockAgentPolicyService.deployPolicies).toHaveBeenCalled();
+      expect(mockedReassignAgents).not.toHaveBeenCalled();
     });
 
     it('Should NOT reassign agents on versioned policy with outdated revision - fleet-server handles updates', async () => {
@@ -437,7 +510,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       mockAgentPolicyService.fetchAllAgentPolicies =
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       mockedGetAgentsByKuery.mockResolvedValue({
         total: 1,
@@ -510,7 +583,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       mockAgentPolicyService.fetchAllAgentPolicies =
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       mockPackagePolicyService.findAllForAgentPolicy = jest
         .fn()
@@ -543,6 +616,47 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
       );
     });
 
+    it('Should compile version-specific inputs with a client scoped to the package policy space', async () => {
+      const agentPolicies = [
+        { id: 'policy-1', revision: 5, has_agent_version_conditions: true },
+      ] as AgentPolicy[];
+      const agents = generateAgents(2, 'policy-1', '8.18.0');
+      const mockPackagePolicy = {
+        id: 'package-policy-1',
+        name: 'test-package-policy',
+        package: { name: 'test-package', version: '1.0.0' },
+        spaceIds: ['test-space'],
+      } as PackagePolicy;
+
+      mockAgentPolicyService.fetchAllAgentPolicies =
+        getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
+      mockPackagePolicyService.findAllForAgentPolicy = jest
+        .fn()
+        .mockResolvedValue([mockPackagePolicy]);
+      mockedHasAgentVersionConditionInInputTemplate.mockReturnValue(true);
+      mockedGetAgentsByKuery.mockResolvedValue({ total: 2, agents, page: 1, perPage: 2 });
+      mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
+
+      await runTask();
+
+      expect(mockPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+        expect.anything(),
+        'policy-1',
+        { spaceIds: ['*'] }
+      );
+      expect(appContextService.getInternalUserSOClientForSpaceId).toHaveBeenCalledWith(
+        'test-space'
+      );
+      expect(mockPackagePolicyService.compilePackagePolicyForVersions).toHaveBeenCalledWith(
+        { scopedToSpaceId: 'test-space' },
+        expect.anything(),
+        expect.anything(),
+        mockPackagePolicy,
+        ['8.18']
+      );
+    });
+
     it('Should not compile version-specific inputs for package policies without agent version conditions', async () => {
       const agentPolicies = [
         {
@@ -565,7 +679,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       mockAgentPolicyService.fetchAllAgentPolicies =
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       mockPackagePolicyService.findAllForAgentPolicy = jest
         .fn()
@@ -635,7 +749,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
 
       mockAgentPolicyService.fetchAllAgentPolicies =
         getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       mockedGetAgentsByKuery.mockResolvedValue({
         total: 1,
@@ -971,7 +1085,7 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
       mockedGetAgentCountsForVariantPolicyIds
         .mockResolvedValueOnce(new Map())
         .mockResolvedValueOnce(new Map([['policy-1#9.2', 1]]));
-      mockAgentPolicyService.deployPolicies = jest.fn().mockResolvedValue(undefined);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
 
       await runTask();
 

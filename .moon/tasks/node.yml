@@ -24,6 +24,10 @@ tasks:
     command: 'true'
     inputs:
       - '@group(src)'
+      # Documentation changes do not invalidate downstream source consumers.
+      - '!**/README.{md,mdx,asciidoc,txt}'
+      - '!**/CHANGELOG*'
+      - '!**/*.md'
     deps:
       # Moon 2.3+ defaults output-less deps to cacheStrategy: ignored; keep hash so
       # transitive upstream source changes invalidate dependents (e.g. jest).
