@@ -166,12 +166,9 @@ import { currentUserActor } from './rounds_to_events';
 import {
   buildThreadsOfParentConversationsFilter,
   copyForThread,
-  threadAccessControlError,
-  threadDeleteError,
-  threadMetadataError,
+  assertIsNotThread,
   threadCreatedEvent,
   threadLimitError,
-  nestedThreadError,
   threadStartedEvent,
   toThread,
   toThreadSummary,
@@ -1263,9 +1260,7 @@ class ConversationClientImpl implements ConversationClient {
     });
     const parent = fromEs(parentDocument, this.getUser());
 
-    if (isThread(parent)) {
-      throw nestedThreadError(parentConversationId);
-    }
+    assertIsNotThread(parent);
 
     const { total } = (await this.searchThreads(parentConversationId, 0)).hits;
     const threadCount = typeof total === 'number' ? total : (total?.value ?? 0);
@@ -1611,9 +1606,7 @@ class ConversationClientImpl implements ConversationClient {
     const { conversation } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
 
     // Only a direct delete: a parent's cascade deletes its threads.
-    if (isThread(conversation)) {
-      throw threadDeleteError(conversationId);
-    }
+    assertIsNotThread(conversation);
 
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
@@ -1676,9 +1669,7 @@ class ConversationClientImpl implements ConversationClient {
       access: 'updateAccessControl',
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadAccessControlError(current.id);
-        }
+        assertIsNotThread(current);
 
         const previous = normalizeConversationAccessControl(current.access_control);
         const next = this.buildAccessControlUpdate({ current, update });
@@ -1708,9 +1699,7 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadAccessControlError(current.id);
-        }
+        assertIsNotThread(current);
 
         // Public conversations use access_mode filtering; ACL entries are not valid on them.
         if (isPublicConversation(current.access_control)) {
@@ -1779,9 +1768,7 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadAccessControlError(current.id);
-        }
+        assertIsNotThread(current);
 
         // Public conversations use access_mode filtering; ACL entries are not relevant.
         if (isPublicConversation(current.access_control)) {
@@ -1841,9 +1828,7 @@ class ConversationClientImpl implements ConversationClient {
       access: 'owner',
       source,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadMetadataError(current.id);
-        }
+        assertIsNotThread(current);
 
         // Reject switching to a different template — one template per conversation.
         // Re-applying the same template is the explicit version-migration action.
@@ -1913,9 +1898,7 @@ class ConversationClientImpl implements ConversationClient {
       source,
       refresh,
       fields: (current) => {
-        if (isThread(current)) {
-          throw threadMetadataError(current.id);
-        }
+        assertIsNotThread(current);
 
         if (!current.template_id) {
           throw createBadRequestError(
@@ -2039,9 +2022,7 @@ class ConversationClientImpl implements ConversationClient {
       access: 'converse',
     });
 
-    if (isThread(parent)) {
-      throw nestedThreadError(parentConversationId);
-    }
+    assertIsNotThread(parent);
 
     const response = await this.searchThreads(parentConversationId);
 

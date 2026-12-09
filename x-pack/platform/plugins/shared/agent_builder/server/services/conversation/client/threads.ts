@@ -25,6 +25,7 @@ import {
   canStartThreadAt,
   createBadRequestError,
   isExecutionTerminatedEvent,
+  isThread,
   isThreadStartedEvent,
   isUserMessageEvent,
 } from '@kbn/agent-builder-common';
@@ -60,27 +61,16 @@ export const threadCreatedEvent = (
   ...envelope,
 });
 
-/** Threads store no access control of their own: their parent's decides. */
-export const threadAccessControlError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: its access control follows its parent`
-  );
-
-/** Threads store no template or metadata of their own: their parent's apply. */
-export const threadMetadataError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
-  );
-
-/** Threads are deleted with their parent, never on their own. */
-export const threadDeleteError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: it is deleted with its parent`
-  );
-
-/** Threads are one level deep: a thread cannot have threads. */
-export const nestedThreadError = (conversationId: string) =>
-  createBadRequestError(`Conversation ${conversationId} is a thread and cannot have threads`);
+/** Refuses an operation a thread does not support. */
+export const assertIsNotThread = (
+  conversation: Pick<Conversation, 'id' | 'parent_conversation'>
+): void => {
+  if (isThread(conversation)) {
+    throw createBadRequestError(
+      `Conversation ${conversation.id} is a thread: this operation is not supported on threads`
+    );
+  }
+};
 
 /** The most threads a parent lists, and so the most it can have. */
 export const THREADS_PER_PARENT_MAX = 100;
