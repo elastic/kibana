@@ -21,13 +21,22 @@ describe('findPatterns', () => {
     expect(query).toContain(source + '\n  | WHERE MATCH(');
   });
 
-  it.each(['', 'SET approximation = false; ', '/* 🔎 */ SET approximation = { "rows": 1000 };\n'])(
-    'approximates grouping and restores the limited source pipeline with header %j',
-    (header) => {
-      const pipeline = 'FROM logs-* | LIMIT 10';
-      const source = header + pipeline;
+  it('defaults grouping to approximation when the source has only an unrelated setting', () => {
+    const header = '/* 🔎 */ SET unmapped_fields = "nullify";\n';
+    const pipeline = 'FROM logs-* | LIMIT 10';
+    const grouped = findPatterns(header + pipeline, 'message', undefined, true);
+    expect(grouped).toContain(header + 'SET approximation = true; // Find patterns\n' + pipeline);
+    expect(getMatchingMessagesQuery(grouped, 'message', '.*')).toBe(
+      header + pipeline + '\n  | WHERE message IS NOT NULL'
+    );
+  });
+
+  it.each(['SET approximation = false;', 'SET approximation = { "rows": 1000 };'])(
+    'preserves %s for both grouping and drilldown',
+    (setting) => {
+      const source = setting + '\nFROM logs-* | LIMIT 10';
       const grouped = findPatterns(source, 'message', undefined, true);
-      expect(grouped).toContain(header + 'SET approximation = true; // Find patterns\n' + pipeline);
+      expect(grouped).toBe(findPatterns(source, 'message'));
       expect(getMatchingMessagesQuery(grouped, 'message', '.*')).toBe(
         source + '\n  | WHERE message IS NOT NULL'
       );

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isColumn, isFunctionExpression, Parser, Walker } from '@elastic/esql';
+import { ComposerQuery, isColumn, isFunctionExpression, Parser, Walker } from '@elastic/esql';
 import { v4 as uuidv4 } from 'uuid';
 import { escapeEsqlColumnName, escapeStringValue } from '@kbn/esql-utils';
 
@@ -20,10 +20,21 @@ const groupingCommands = (field: string, timeField?: string) => {
 
 // Mark the generated setting so the drilldown can preserve user-authored SET statements.
 const groupingSetting = 'SET approximation = true; // Find patterns\n';
-const pipelineStart = (esql: string) => {
-  const offset = Parser.parse(esql).root.commands[0]?.location.min ?? 0;
+const pipelineStart = (esql: string, root = Parser.parse(esql).root) => {
+  const offset = root.commands[0]?.location.min ?? 0;
   // Parser locations count Unicode code points, while String.slice uses UTF-16 offsets.
   return offset ? Array.from(esql).slice(0, offset).join('').length : 0;
+};
+
+const withDefaultApproximation = (esql: string) => {
+  const { root } = Parser.parse(esql);
+  const hasApproximation = new ComposerQuery(root)
+    .getSetInstructions()
+    .some(([name]) => name.toLowerCase() === 'approximation');
+  if (hasApproximation) return esql;
+
+  const offset = pipelineStart(esql, root);
+  return esql.slice(0, offset) + groupingSetting + esql.slice(offset);
 };
 
 export const findPatterns = (
@@ -31,11 +42,7 @@ export const findPatterns = (
   field: string,
   timeField?: string,
   approximate = false
-) => {
-  const offset = approximate ? pipelineStart(esql) : 0;
-  const source = approximate ? esql.slice(0, offset) + groupingSetting + esql.slice(offset) : esql;
-  return source + groupingCommands(field, timeField);
-};
+) => (approximate ? withDefaultApproximation(esql) : esql) + groupingCommands(field, timeField);
 
 export const getMatchingMessagesQuery = (
   esql: string,
