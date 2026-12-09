@@ -167,11 +167,18 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
         })
       );
 
-      const uploaded = mockedUploadFile.mock.calls
-        .map((call) => (call[1] as { content?: string }).content ?? '')
+      const staged = mockedExecScript.mock.calls
+        .map((call) => String(call[1]))
+        .filter((script) => script.includes('base64 -d >'))
+        .map((script) =>
+          Buffer.from(script.match(/printf '%s' '([A-Za-z0-9+/=]+)'/)?.[1] ?? '', 'base64').toString(
+            'utf8'
+          )
+        )
         .join('\n');
-      expect(uploaded).toContain(rawCommand);
-      expect(uploaded).not.toContain('cat /etc/shadow');
+      expect(staged).toContain(rawCommand);
+      expect(staged).not.toContain('cat /etc/shadow');
+      expect(mockedUploadFile).not.toHaveBeenCalled();
     });
 
     it('returns an error when command is empty', async () => {
@@ -201,8 +208,8 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
       const again = await start()(createContext());
       const secondJobId = (again as { state: { jobId: string } }).state.jobId;
       expect(secondJobId).not.toBe(firstJobId);
-      expect(mockedUploadFile).toHaveBeenCalledTimes(2);
-      expect(mockedExecScript).toHaveBeenCalledTimes(4);
+      expect(mockedUploadFile).not.toHaveBeenCalled();
+      expect(mockedExecScript).toHaveBeenCalledTimes(6);
       expect(mockedExecScript).toHaveBeenCalledWith(
         expect.anything(),
         expect.stringContaining('-gt 10485760'),

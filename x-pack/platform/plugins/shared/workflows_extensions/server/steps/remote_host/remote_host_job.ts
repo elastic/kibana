@@ -12,7 +12,6 @@ import {
   execScript,
   RemoteJobOutcomeUnknownError,
   SSH_IDENTITY_UNKNOWN_MESSAGE,
-  uploadFile,
 } from './execute_in_connector';
 
 export { RemoteJobOutcomeUnknownError };
@@ -527,6 +526,22 @@ const throwIfUnknown = (outcome: string | undefined): void => {
   }
 };
 
+/** Writes a file over the exec channel so ssh.run does not need SFTP. */
+const stageRemoteFile = (remotePath: string, content: string): string => {
+  const encoded = shellQuote(Buffer.from(content, 'utf8').toString('base64'));
+  const path = shellQuote(remotePath);
+  // GNU base64 uses -d. macOS base64 uses -D. OpenSSL covers a host that has neither flag.
+  return `if printf '%s' ${encoded} | base64 -d > ${path} 2>/dev/null; then
+  :
+elif printf '%s' ${encoded} | base64 -D > ${path} 2>/dev/null; then
+  :
+elif printf '%s' ${encoded} | openssl base64 -d -A > ${path}; then
+  :
+else
+  exit 1
+fi`;
+};
+
 const envRecordToScript = (env: Record<string, string>): string =>
   Object.entries(env)
     .map(([key, value]) => createVariableAssignment(key, value))
@@ -571,19 +586,17 @@ export async function startJob(
   const scriptFile = `${workdir}/script.sh`;
 
   try {
-    if (envScript !== undefined) {
-      await uploadFile(ctx, {
-        remotePath: `${workdir}/env.sh`,
-        content: envScript,
-        expectIdentity: identity,
-      });
+    const staged = [
+      envScript !== undefined ? stageRemoteFile(`${workdir}/env.sh`, envScript) : undefined,
+      stageRemoteFile(scriptFile, wrapUserScript(script, hasEnv, cwd)),
+    ]
+      .filter((line): line is string => line !== undefined)
+      .join('\n');
+    const written = await execScript(ctx, staged, identity);
+    throwIfUnknown(written.outcome);
+    if (written.code !== 0) {
+      throw new Error(`Failed to stage remote command: ${written.stderr}`);
     }
-
-    await uploadFile(ctx, {
-      remotePath: scriptFile,
-      content: wrapUserScript(script, hasEnv, cwd),
-      expectIdentity: identity,
-    });
 
     const launched = await execScript(
       ctx,
