@@ -203,4 +203,39 @@ describe('<AssigneesSelectable />', () => {
     act(() => lastSelectableProps().onChange([mockUserProfiles[1]]));
     expect(onSelectionChange).toHaveBeenLastCalledWith([mockUserProfiles[1].uid]);
   });
+
+  it('should drop an id whose profile cannot be loaded on the next change', async () => {
+    const onSelectionChange = jest.fn();
+    const { getByText } = renderAssigneesSelectable({
+      assignedUserIds: ['user-id-1', 'deleted-user-id'],
+      onSelectionChange,
+    });
+
+    await user.click(getByText('User 2'));
+
+    expect(onSelectionChange.mock.calls).toEqual([[['user-id-2', 'user-id-1']]]);
+  });
+
+  it('should keep ids whose profiles cannot be loaded in bulk assignment', async () => {
+    (useBulkGetUserProfiles as jest.Mock).mockReturnValue({
+      isLoading: false,
+      data: [mockUserProfiles[0]],
+    });
+    const onSelectionChange = jest.fn();
+    const { getByText } = render(
+      <TestProviders>
+        <AssigneesSelectable
+          assignedUserIds={['user-id-1', 'deleted-user-id']}
+          mixedUserIds={['deleted-mixed-user-id']}
+          onSelectionChange={onSelectionChange}
+        />
+      </TestProviders>
+    );
+
+    await user.click(getByText('User 2'));
+
+    expect(onSelectionChange.mock.calls).toEqual([
+      [['user-id-2', 'user-id-1', 'deleted-user-id'], ['deleted-mixed-user-id']],
+    ]);
+  });
 });

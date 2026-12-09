@@ -202,10 +202,47 @@ describe('UserProfilesSelectable', () => {
       expect.objectContaining({ isGroupLabel: true }),
       expect.objectContaining({ key: unselected.uid, checked: undefined }),
     ]);
-    expect(wrapper.find('EuiText').first().text()).toContain('2 users selected');
+    expect(wrapper.find('EuiText').first().text()).toContain('1 user selected');
 
     wrapper.find('EuiButtonEmpty').simulate('click');
     expect(onChange).toHaveBeenCalledWith([], []);
+  });
+
+  it('should offer to clear mixed users when no user is selected for all items', () => {
+    const onChange = jest.fn();
+    const wrapper = mount(
+      <UserProfilesSelectable
+        selectedOptions={[]}
+        mixedOptions={[userProfiles[0]]}
+        onChange={onChange}
+      />
+    );
+
+    expect(wrapper.find('EuiText').first().text()).toContain('0 users selected');
+
+    wrapper.find('EuiButtonEmpty').simulate('click');
+    expect(onChange).toHaveBeenCalledWith([], []);
+  });
+
+  it('should count mixed users toward the limit', () => {
+    const [selected, mixed, unselected] = userProfiles;
+    const wrapper = mount(
+      <UserProfilesSelectable
+        selectedOptions={[selected]}
+        mixedOptions={[mixed]}
+        defaultOptions={[unselected]}
+        limit={2}
+      />
+    );
+
+    expect(wrapper.find('EuiCallOut').prop('color')).toEqual('warning');
+    expect(wrapper.find('EuiSelectable').prop('options')).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: selected.uid, checked: 'on', disabled: false }),
+        expect.objectContaining({ key: mixed.uid, checked: 'mixed', disabled: false }),
+        expect.objectContaining({ key: unselected.uid, checked: undefined, disabled: true }),
+      ])
+    );
   });
 
   it('should use a custom clear handler when provided', () => {

@@ -136,36 +136,40 @@ export const AssigneesSelectable: FC<AssigneesSelectableProps> = memo(
     const handleSelectedAssignees = useCallback(
       (
         newAssignees: AssigneesProfilesSelection[],
-        newMixedAssignees?: AssigneesProfilesSelection[]
+        newMixedAssignees: AssigneesProfilesSelection[] = []
       ) => {
         if (
-          !isEqual(newAssignees, selectedUserProfiles) ||
-          !isEqual(newMixedAssignees ?? [], mixedUserProfiles)
+          isEqual(newAssignees, selectedUserProfiles) &&
+          isEqual(newMixedAssignees, mixedUserProfiles)
         ) {
-          setSelectedUserProfiles(newAssignees);
-          const selectedIds = newAssignees.map((assignee) => assignee?.uid ?? NO_ASSIGNEES_VALUE);
-          const unresolvedSelectedIds = selectedUserIds.filter(
-            (uid): uid is string =>
-              uid !== NO_ASSIGNEES_VALUE &&
-              !selectedUserProfiles.some((profile) => profile?.uid === uid)
-          );
-          const nextSelectedIds = [...new Set([...selectedIds, ...unresolvedSelectedIds])];
-          setSelectedUserIds(nextSelectedIds);
-          if (mixedUserIds !== undefined) {
-            const mixedIds = (newMixedAssignees ?? []).flatMap((assignee) =>
-              assignee ? [assignee.uid] : []
-            );
-            const unresolvedMixedIds = selectedMixedUserIds.filter(
-              (uid) => !mixedUserProfiles.some((profile) => profile?.uid === uid)
-            );
-            const nextMixedIds = [...new Set([...mixedIds, ...unresolvedMixedIds])];
-            setMixedUserProfiles(newMixedAssignees ?? []);
-            setSelectedMixedUserIds(nextMixedIds);
-            onSelectionChange?.(nextSelectedIds, nextMixedIds);
-          } else {
-            onSelectionChange?.(nextSelectedIds);
-          }
+          return;
         }
+        setSelectedUserProfiles(newAssignees);
+        const selectedIds = newAssignees.map((assignee) => assignee?.uid ?? NO_ASSIGNEES_VALUE);
+
+        // Outside bulk assignment, ids without a loaded profile have no row to uncheck, so drop them.
+        if (mixedUserIds === undefined) {
+          setSelectedUserIds(selectedIds);
+          onSelectionChange?.(selectedIds);
+          return;
+        }
+
+        // In bulk assignment, keep ids without a loaded profile so that applying does not unassign them.
+        const unresolvedSelectedIds = selectedUserIds.filter(
+          (uid): uid is string =>
+            uid !== NO_ASSIGNEES_VALUE &&
+            !selectedUserProfiles.some((profile) => profile?.uid === uid)
+        );
+        const nextSelectedIds = [...new Set([...selectedIds, ...unresolvedSelectedIds])];
+        const mixedIds = newMixedAssignees.flatMap((assignee) => (assignee ? [assignee.uid] : []));
+        const unresolvedMixedIds = selectedMixedUserIds.filter(
+          (uid) => !mixedUserProfiles.some((profile) => profile?.uid === uid)
+        );
+        const nextMixedIds = [...new Set([...mixedIds, ...unresolvedMixedIds])];
+        setSelectedUserIds(nextSelectedIds);
+        setMixedUserProfiles(newMixedAssignees);
+        setSelectedMixedUserIds(nextMixedIds);
+        onSelectionChange?.(nextSelectedIds, nextMixedIds);
       },
       [
         mixedUserIds,
@@ -182,11 +186,11 @@ export const AssigneesSelectable: FC<AssigneesSelectableProps> = memo(
       setMixedUserProfiles([]);
       setSelectedUserIds([]);
       setSelectedMixedUserIds([]);
-      if (mixedUserIds !== undefined) {
-        onSelectionChange?.([], []);
-      } else {
+      if (mixedUserIds === undefined) {
         onSelectionChange?.([]);
+        return;
       }
+      onSelectionChange?.([], []);
     }, [mixedUserIds, onSelectionChange]);
 
     const selectedStatusMessage = useCallback(

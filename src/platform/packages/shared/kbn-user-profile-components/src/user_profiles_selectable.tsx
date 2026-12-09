@@ -82,7 +82,10 @@ export interface UserProfilesSelectableProps<
    */
   onChange?(options: Option[], mixedOptions?: Option[]): void;
 
-  /** Called by the clear button instead of `onChange`, when provided. */
+  /**
+   * Called by the clear button instead of `onChange`, when provided.
+   * `onChange` is not called on clear in that case, so the consumer must reset its own selection.
+   */
   onClear?(): void;
 
   /**
@@ -171,8 +174,10 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
   const [displayedOptions, setDisplayedOptions] = useState<SelectableOption[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const selectedCount = (selectedOptions?.length ?? 0) + (mixedOptions?.length ?? 0);
-  const limitReached = limit ? selectedCount >= limit : false;
+  const selectedCount = selectedOptions?.length ?? 0;
+  // Mixed users still hold a slot on some items, so they count toward the limit.
+  const occupiedCount = selectedCount + (mixedOptions?.length ?? 0);
+  const limitReached = limit ? occupiedCount >= limit : false;
 
   // Resets all displayed options
   const resetDisplayedOptions = () => {
@@ -296,39 +301,13 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
           return;
         }
 
-        const getOptionsWithStatus = (status: 'on' | 'mixed', currentOptions?: Option[]) => {
-          // The visible list may omit selections when results are supplied by an asynchronous search.
-          const values = nextOptions
-            .filter(
-              (option) =>
-                !option.isGroupLabel &&
-                option.checked === status &&
-                !currentOptions?.some((profile) => isMatchingOption(option, profile))
-            )
-            .map((option) => (option.key === NULL_OPTION_KEY ? null : option.data) as Option);
-
-          if (!singleSelection) {
-            currentOptions?.forEach((profile) => {
-              const match = nextOptions.find((option) => isMatchingOption(option, profile));
-              if (match === undefined || match.checked === status) {
-                if (match?.key === NULL_OPTION_KEY) {
-                  values.unshift(profile);
-                } else {
-                  values.push(profile);
-                }
-              }
-            });
-          }
-
-          return values;
-        };
-
-        const values = getOptionsWithStatus('on', selectedOptions);
-        if (mixedOptions !== undefined) {
-          onChange(values, getOptionsWithStatus('mixed', mixedOptions));
-        } else {
+        const values = getOptionsWithStatus(nextOptions, 'on', singleSelection, selectedOptions);
+        // Only pass the second argument to consumers that use mixed options.
+        if (mixedOptions === undefined) {
           onChange(values);
+          return;
         }
+        onChange(values, getOptionsWithStatus(nextOptions, 'mixed', singleSelection, mixedOptions));
       }}
       css={{ maxHeight: height }}
       singleSelection={singleSelection}
@@ -408,18 +387,20 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
                     </EuiText>
                   </EuiFlexItem>
                   <EuiFlexItem grow={false}>
-                    {selectedCount ? (
+                    {occupiedCount ? (
                       <EuiButtonEmpty
                         size="xs"
                         flush="right"
                         onClick={() => {
                           if (onClear) {
                             onClear();
-                          } else if (mixedOptions !== undefined) {
-                            onChange?.([], []);
-                          } else {
-                            onChange?.([]);
+                            return;
                           }
+                          if (mixedOptions === undefined) {
+                            onChange?.([]);
+                            return;
+                          }
+                          onChange?.([], []);
                         }}
                       >
                         {clearButtonLabel ?? (
@@ -435,7 +416,7 @@ export const UserProfilesSelectable = <Option extends UserProfileWithAvatar | nu
               </>
             ) : undefined}
           </EuiPanel>
-          {limit && selectedCount >= limit ? (
+          {limit && occupiedCount >= limit ? (
             <>
               <EuiHorizontalRule margin="none" />
               <EuiCallOut
@@ -497,4 +478,41 @@ function isMatchingOption<Option extends UserProfileWithAvatar | null>(
   profile: Option
 ) {
   return option.key === (profile ? profile.uid : NULL_OPTION_KEY);
+}
+
+/**
+ * Returns the users with the given checked status, keeping current users that are not displayed.
+ */
+function getOptionsWithStatus<Option extends UserProfileWithAvatar | null>(
+  nextOptions: SelectableOption[],
+  status: 'on' | 'mixed',
+  singleSelection: EuiSelectableProps['singleSelection'],
+  currentOptions?: Option[]
+): Option[] {
+  const values = nextOptions
+    .filter(
+      (option) =>
+        !option.isGroupLabel &&
+        option.checked === status &&
+        !currentOptions?.some((profile) => isMatchingOption(option, profile))
+    )
+    .map((option) => (option.key === NULL_OPTION_KEY ? null : option.data) as Option);
+
+  if (singleSelection) {
+    return values;
+  }
+
+  // The visible list may omit selections when results are supplied by an asynchronous search.
+  currentOptions?.forEach((profile) => {
+    const match = nextOptions.find((option) => isMatchingOption(option, profile));
+    if (match === undefined || match.checked === status) {
+      if (match?.key === NULL_OPTION_KEY) {
+        values.unshift(profile);
+      } else {
+        values.push(profile);
+      }
+    }
+  });
+
+  return values;
 }
