@@ -166,7 +166,7 @@ export function createLayerDescriptor({
       label,
       joins: [
         {
-          leftField: 'iso2',
+          left_field: 'iso2',
           right: {
             type: SOURCE_TYPES.ES_TERM_SOURCE,
             id: joinId,

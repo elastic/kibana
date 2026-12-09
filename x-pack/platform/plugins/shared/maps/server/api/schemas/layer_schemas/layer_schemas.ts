@@ -51,11 +51,11 @@ const layerSchema = lazySchema(() =>
       }),
       max_zoom: z.number().min(0).max(24).optional().meta({
         description:
-          'Layer visibility max zoom level. Layer displayed when map zoom level is less than or equal to max_zoom. When both max_zoom and min_zoom are provided, layer is displayed when map zoom level is between maxZoom and minZoom.',
+          'Layer visibility max zoom level. Layer displayed when map zoom level is less than or equal to max_zoom. When both max_zoom and min_zoom are provided, layer is displayed when map zoom level is between max_zoom and min_zoom.',
       }),
       min_zoom: z.number().min(0).max(24).optional().meta({
         description:
-          'Layer visibility min zoom level. Layer displayed when map zoom level is greater than or equal to min_zoom.  When both max_zoom and min_zoom are provided, layer is displayed when map zoom level is between maxZoom and minZoom.',
+          'Layer visibility min zoom level. Layer displayed when map zoom level is greater than or equal to min_zoom.  When both max_zoom and min_zoom are provided, layer is displayed when map zoom level is between max_zoom and min_zoom.',
       }),
       parent: z.string().optional().meta({
         description:
