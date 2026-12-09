@@ -125,6 +125,46 @@ describe('createUiamAssertionSigner', () => {
     });
   });
 
+  describe('with configured lifetimes', () => {
+    it.each([
+      ['an API key', { apiKey: 120 }, apiKeyCredential, 120],
+      ['a token', { token: 10 }, bearerCredential, 10],
+      ['an API key when only the token lifetime is set', { token: 10 }, apiKeyCredential, 300],
+      ['a token when only the API key lifetime is set', { apiKey: 120 }, bearerCredential, 30],
+      ['a token when the lifetime is not a whole second', { token: 10.9 }, bearerCredential, 10],
+    ])(
+      'issues an assertion for %s that lives the expected time',
+      (_label, lifetimeSeconds, credential, lifetime) => {
+        const signer = createUiamAssertionSigner({
+          certificate: rsaCertificate,
+          key: rsaKey,
+          lifetimeSeconds,
+          now: () => NOW,
+        });
+
+        const { payload } = decodeAssertion(signer.sign(credential));
+        expect(payload.exp - payload.iat).toBe(lifetime);
+      }
+    );
+
+    it('reuses an assertion for two thirds of the configured lifetime', () => {
+      let currentTime = NOW;
+      const signer = createUiamAssertionSigner({
+        certificate: rsaCertificate,
+        key: rsaKey,
+        lifetimeSeconds: { apiKey: 90 },
+        now: () => currentTime,
+      });
+      const assertion = signer.sign(apiKeyCredential);
+
+      currentTime = NOW + 59_999;
+      expect(signer.sign(apiKeyCredential)).toBe(assertion);
+
+      currentTime = NOW + 60_000;
+      expect(signer.sign(apiKeyCredential)).not.toBe(assertion);
+    });
+  });
+
   describe('with a P-256 key', () => {
     const signer = createUiamAssertionSigner({
       certificate: ecCertificate,

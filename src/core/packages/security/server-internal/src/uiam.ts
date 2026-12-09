@@ -9,6 +9,7 @@
 
 import { readFileSync } from 'fs';
 
+import { schema } from '@kbn/config-schema';
 import type {
   UiamClientAuthenticationContext,
   UiamClientAuthenticationParams,
@@ -19,9 +20,13 @@ import {
   resolveUiamClientAuthentication,
 } from '@kbn/core-security-server';
 
+const toSeconds = (duration: string | number | undefined) =>
+  duration === undefined ? undefined : schema.duration().validate(duration).asSeconds();
+
 /**
  * Builds the {@link UiamClientAuthenticationContext} from the raw `xpack.security` config: the
- * assertion signer from Kibana's UIAM client certificate and key, and the attestation key from
+ * assertion signer from Kibana's UIAM client certificate and key, the assertion lifetimes from
+ * `xpack.security.uiam.assertionExpiration`, and the attestation key from
  * `xpack.security.encryptionKey`.
  */
 export function createUiamClientAuthenticationContext({
@@ -29,7 +34,10 @@ export function createUiamClientAuthenticationContext({
   uiam,
 }: {
   encryptionKey?: string;
-  uiam: { ssl?: { certificate?: string; key?: string } };
+  uiam: {
+    ssl?: { certificate?: string; key?: string };
+    assertionExpiration?: { apiKey?: string | number; token?: string | number };
+  };
 }): UiamClientAuthenticationContext {
   const certificatePath = uiam.ssl?.certificate;
   const keyPath = uiam.ssl?.key;
@@ -47,6 +55,10 @@ export function createUiamClientAuthenticationContext({
     signer: createUiamAssertionSigner({
       certificate: readFileSync(certificatePath, 'utf8'),
       key: readFileSync(keyPath, 'utf8'),
+      lifetimeSeconds: {
+        apiKey: toSeconds(uiam.assertionExpiration?.apiKey),
+        token: toSeconds(uiam.assertionExpiration?.token),
+      },
     }),
     attestationKey: deriveUiamAttestationKey(encryptionKey),
   };

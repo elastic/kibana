@@ -18,7 +18,13 @@ export interface SecurityServiceConfigType {
     enabled: boolean;
   };
   encryptionKey?: string;
-  uiam?: { enabled: false } | { enabled: true; ssl?: { certificate?: string; key?: string } };
+  uiam?:
+    | { enabled: false }
+    | {
+        enabled: true;
+        ssl?: { certificate?: string; key?: string };
+        assertionExpiration?: { apiKey?: string | number; token?: string | number };
+      };
 }
 
 export interface PKCS12ConfigType {

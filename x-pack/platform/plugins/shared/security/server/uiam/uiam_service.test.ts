@@ -98,8 +98,8 @@ describe('UiamService', () => {
         path === UIAM_CERTIFICATE_PATH
           ? UIAM_CERTIFICATE
           : path === UIAM_KEY_PATH
-          ? UIAM_KEY
-          : `mocked file content for ${path}`
+            ? UIAM_KEY
+            : `mocked file content for ${path}`
       );
     agentSpy = jest.spyOn(undici, 'Agent').mockImplementation(() => AGENT_MOCK as any);
     fetchSpy = jest.spyOn(window, 'fetch');
@@ -399,6 +399,51 @@ describe('UiamService', () => {
         )
       ).toEqual({ scheme: 'SharedSecret', value: assertionFor('essu_key') });
     });
+
+    it.each([
+      ['the default time when no expiration is configured', undefined, 300, 30],
+      ['the configured time', { apiKey: '2m', token: '10s' }, 120, 10],
+      [
+        'the default time for a credential with no expiration configured',
+        { token: '10s' },
+        300,
+        10,
+      ],
+    ])(
+      'signs assertions that live %s',
+      (_label, assertionExpiration, apiKeyLifetime, tokenLifetime) => {
+        const service = new UiamService(
+          uiamServiceLogger,
+          ConfigSchema.validate(
+            {
+              uiam: {
+                enabled: true,
+                url: 'https://uiam.service',
+                ssl: UIAM_SSL,
+                assertionExpiration,
+              },
+            },
+            { serverless: true }
+          ).uiam,
+          {
+            kibanaServerResourceURL:
+              'https://my-project.kb.us-east-1.cloud.es.io:9243/api/agent_builder/mcp',
+            elasticsearchUrl: 'https://es.example.com',
+            kibanaVersion: '9.0.0',
+            encryptionKey: ENCRYPTION_KEY,
+          }
+        );
+        const lifetimeOf = (assertedCredential: HTTPAuthorizationHeader) => {
+          const { iat, exp } = readAssertionClaims(
+            service.getClientAuthentication(assertedCredential).value
+          );
+          return exp - iat;
+        };
+
+        expect(lifetimeOf(new HTTPAuthorizationHeader('ApiKey', 'essu_key'))).toBe(apiKeyLifetime);
+        expect(lifetimeOf(credential)).toBe(tokenLifetime);
+      }
+    );
   });
 
   describe('#isOwnClientAuthentication', () => {

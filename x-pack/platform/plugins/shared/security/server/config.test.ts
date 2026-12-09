@@ -1997,6 +1997,70 @@ describe('config schema', () => {
       }
     );
 
+    it('does not set a UIAM assertion expiration by default', () => {
+      expect(
+        ConfigSchema.validate(
+          { uiam: { enabled: true, url: 'https://uiam.service' } },
+          { serverless: true }
+        ).uiam.assertionExpiration
+      ).toBeUndefined();
+    });
+
+    it('accepts a UIAM assertion expiration for API keys and tokens separately', () => {
+      const { assertionExpiration } = ConfigSchema.validate(
+        {
+          uiam: {
+            enabled: true,
+            url: 'https://uiam.service',
+            assertionExpiration: { apiKey: '2m', token: '10s' },
+          },
+        },
+        { serverless: true }
+      ).uiam;
+
+      expect(assertionExpiration?.apiKey?.asSeconds()).toBe(120);
+      expect(assertionExpiration?.token?.asSeconds()).toBe(10);
+
+      expect(
+        ConfigSchema.validate(
+          {
+            uiam: {
+              enabled: true,
+              url: 'https://uiam.service',
+              assertionExpiration: { token: '10s' },
+            },
+          },
+          { serverless: true }
+        ).uiam.assertionExpiration?.apiKey
+      ).toBeUndefined();
+    });
+
+    it.each(['apiKey', 'token'])(
+      'rejects an invalid UIAM assertion expiration for %s',
+      (credentialKind) => {
+        for (const expiration of [0, 999, '0s', '999ms', 'invalid']) {
+          expect(() =>
+            ConfigSchema.validate(
+              {
+                uiam: {
+                  enabled: true,
+                  url: 'https://uiam.service',
+                  assertionExpiration: { [credentialKind]: expiration },
+                },
+              },
+              { serverless: true }
+            )
+          ).toThrow(`uiam.assertionExpiration.${credentialKind}`);
+        }
+      }
+    );
+
+    it('does not allow a UIAM assertion expiration outside of serverless', () => {
+      expect(() =>
+        ConfigSchema.validate({ uiam: { assertionExpiration: { token: '10s' } } })
+      ).toThrow("[uiam]: a value wasn't expected to be present");
+    });
+
     it('does not allow UIAM unsafe API key default expiration outside of serverless', () => {
       expect(() =>
         ConfigSchema.validate({ uiam: { unsafe: { grantedApiKeyDefaultExpiration: '4h' } } })

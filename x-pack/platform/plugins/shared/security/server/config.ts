@@ -216,6 +216,14 @@ const providersConfigSchema = schema.object(
 
 export const DEFAULT_COOKIE_NAME = 'sid';
 
+const uiamAssertionExpirationSchema = schema.duration({
+  validate(value) {
+    if (value.asSeconds() < 1) {
+      return 'the value must be at least 1 second.';
+    }
+  },
+});
+
 export const ConfigSchema = schema.object({
   loginAssistanceMessage: schema.string({ defaultValue: '' }),
   showInsecureClusterWarning: schema.boolean({ defaultValue: true }),
@@ -384,6 +392,12 @@ export const ConfigSchema = schema.object({
             }
           },
         }
+      ),
+      assertionExpiration: schema.maybe(
+        schema.object({
+          apiKey: schema.maybe(uiamAssertionExpirationSchema),
+          token: schema.maybe(uiamAssertionExpirationSchema),
+        })
       ),
       unsafe: schema.maybe(
         schema.object({

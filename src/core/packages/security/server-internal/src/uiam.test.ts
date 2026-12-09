@@ -142,6 +142,32 @@ describe('createUiamClientAuthenticationContext', () => {
     );
   });
 
+  it.each([
+    ['the default time when no expiration is configured', undefined, 300, 30],
+    ['the configured time', { apiKey: '2m', token: 10_000 }, 120, 10],
+    ['the default time for a credential with no expiration configured', { token: '10s' }, 300, 10],
+  ])(
+    'builds a signer whose assertions live %s',
+    (_label, assertionExpiration, apiKeyLifetime, tokenLifetime) => {
+      const context = createUiamClientAuthenticationContext({
+        encryptionKey: ENCRYPTION_KEY,
+        uiam: { ssl: { certificate: KBN_CERT_PATH, key: KBN_KEY_PATH }, assertionExpiration },
+      });
+      const lifetimeOf = (scheme: string) => {
+        const assertion = context.signer.sign(
+          new HTTPAuthorizationHeader(scheme, 'essu_credential')
+        );
+        const { iat, exp } = JSON.parse(
+          Buffer.from(assertion.split('.')[1], 'base64url').toString('utf8')
+        );
+        return exp - iat;
+      };
+
+      expect(lifetimeOf('ApiKey')).toBe(apiKeyLifetime);
+      expect(lifetimeOf('Bearer')).toBe(tokenLifetime);
+    }
+  );
+
   it('derives the attestation key from the encryption key', () => {
     const context = createUiamClientAuthenticationContext({
       encryptionKey: ENCRYPTION_KEY,
