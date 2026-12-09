@@ -13,7 +13,7 @@ import { i18n } from '@kbn/i18n';
 import { getCategorizationField } from '@kbn/aiops-utils';
 import { isOfAggregateQueryType } from '@kbn/es-query';
 import { isFunctionAvailableAtLocation, Location } from '@kbn/esql-language';
-import { hasAggregatingCommand } from '@kbn/esql-utils';
+import { ensureApproximationLicense, hasAggregatingCommand } from '@kbn/esql-utils';
 import useObservable from 'react-use/lib/useObservable';
 import { EMPTY } from 'rxjs';
 import { useScopedServices } from '../../../../components/scoped_services_provider/scoped_services_provider';
@@ -94,7 +94,8 @@ export const FindPatternsButton = () => {
           );
           dispatch(
             updateESQLQuery({
-              queryOrUpdater: (esql) => findPatterns(esql, field, timeField?.name),
+              queryOrUpdater: (esql) =>
+                findPatterns(esql, field, timeField?.name, ensureApproximationLicense(license)),
             })
           );
         }}

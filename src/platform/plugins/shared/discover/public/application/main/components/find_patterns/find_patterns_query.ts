@@ -18,8 +18,24 @@ const groupingCommands = (field: string, timeField?: string) => {
   return `\n  | STATS count = COUNT(*)${sparkline} BY pattern = CATEGORIZE(${escapeEsqlColumnName(field)})\n  | SORT count DESC`;
 };
 
-export const findPatterns = (esql: string, field: string, timeField?: string) =>
-  esql + groupingCommands(field, timeField);
+// Mark the generated setting so the drilldown can preserve user-authored SET statements.
+const groupingSetting = 'SET approximation = true; // Find patterns\n';
+const pipelineStart = (esql: string) => {
+  const offset = Parser.parse(esql).root.commands[0]?.location.min ?? 0;
+  // Parser locations count Unicode code points, while String.slice uses UTF-16 offsets.
+  return offset ? Array.from(esql).slice(0, offset).join('').length : 0;
+};
+
+export const findPatterns = (
+  esql: string,
+  field: string,
+  timeField?: string,
+  approximate = false
+) => {
+  const offset = approximate ? pipelineStart(esql) : 0;
+  const source = approximate ? esql.slice(0, offset) + groupingSetting + esql.slice(offset) : esql;
+  return source + groupingCommands(field, timeField);
+};
 
 export const getMatchingMessagesQuery = (
   esql: string,
@@ -40,7 +56,13 @@ export const getMatchingMessagesQuery = (
     }
   }
 
-  const source = esql.slice(0, -suffix.length);
+  let source = esql.slice(0, -suffix.length);
+  if (source.includes(groupingSetting)) {
+    const offset = pipelineStart(source);
+    if (source.slice(0, offset).endsWith(groupingSetting)) {
+      source = source.slice(0, offset - groupingSetting.length) + source.slice(offset);
+    }
+  }
   const column = escapeEsqlColumnName(field);
   // Split CATEGORIZE separators before decoding escaped punctuation in literal search terms.
   const tokens = pattern

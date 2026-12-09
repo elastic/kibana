@@ -70,13 +70,14 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await testSubjects.click('dscFindPatternsButton');
       await discover.waitUntilTabIsLoaded();
       await unifiedFieldList.waitUntilFieldlistHasCountOfFields(2);
+      expect(await monacoEditor.getCodeEditorValue()).to.contain('SET approximation = true;');
       expect(await dataGrid.getHeaderFields()).to.eql(['count', 'pattern']);
       await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
       await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
       await discover.waitUntilTabIsLoaded();
-      expect(await monacoEditor.getCodeEditorValue()).to.contain(
-        source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(@message)),'
-      );
+      const drilldown = await monacoEditor.getCodeEditorValue();
+      expect(drilldown).not.to.contain('SET approximation');
+      expect(drilldown).to.contain(source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(@message)),');
       expect(await discover.getHitCountInt()).to.be(2);
       const messages = await Promise.all(
         [0, 1].map(async (row) =>

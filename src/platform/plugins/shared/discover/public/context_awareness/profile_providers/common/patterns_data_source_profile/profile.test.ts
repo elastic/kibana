@@ -90,7 +90,7 @@ it('drills into a generated pattern in a new tab without an index', async () => 
     value: '.*?connection.+?failed.*?',
   });
   expect(openInNewTab).toHaveBeenCalledWith({
-    inheritEsqlControls: true,
+    inheritEsqlSettings: true,
     timeRange,
     query: {
       esql: expect.stringContaining(

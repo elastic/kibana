@@ -157,7 +157,7 @@ export const createPatternsDataSourceProfileProvider = (
                 await toolkit.actions.openInNewTab({
                   query,
                   timeRange: executeContext.timeRange,
-                  inheritEsqlControls: Boolean(matchingMessages),
+                  inheritEsqlSettings: Boolean(matchingMessages),
                 });
               } else {
                 const discoverLink = services.locator.getRedirectUrl({

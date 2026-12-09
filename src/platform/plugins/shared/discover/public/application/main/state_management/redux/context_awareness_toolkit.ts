@@ -34,13 +34,13 @@ export const createContextAwarenessToolkit = ({
 }): ContextAwarenessToolkit => {
   return {
     actions: {
-      openInNewTab: async ({ inheritEsqlControls, ...params }) => {
+      openInNewTab: async ({ inheritEsqlSettings, ...params }) => {
+        const source = inheritEsqlSettings ? selectTab(internalState.getState(), tabId) : undefined;
         await internalState.dispatch(
           internalStateActions.openInNewTabExtPointAction({
             ...params,
-            esqlControls: inheritEsqlControls
-              ? selectTab(internalState.getState(), tabId).attributes.controlGroupState
-              : undefined,
+            esqlApproximation: params.esqlApproximation ?? source?.appState.esqlApproximation,
+            esqlControls: source?.attributes.controlGroupState,
           })
         );
       },

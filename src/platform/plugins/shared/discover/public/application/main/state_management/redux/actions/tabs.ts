@@ -649,7 +649,7 @@ export const openInNewTab: InternalStateThunkActionCreator<
 
 export const openInNewTabExtPointAction: InternalStateThunkActionCreator<
   [
-    Omit<OpenInNewTabParams, 'inheritEsqlControls'> & {
+    Omit<OpenInNewTabParams, 'inheritEsqlSettings'> & {
       esqlControls?: TabState['attributes']['controlGroupState'];
     },
   ],

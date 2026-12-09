@@ -46,7 +46,7 @@ const setup = async ({
   resultColumns?: DatatableColumn[];
   fetchStatus?: FetchStatus;
   activeProduct?: ReturnType<CoreStart['pricing']['getActiveProduct']>;
-  licenseType?: 'platinum' | 'basic';
+  licenseType?: 'enterprise' | 'platinum' | 'basic';
 } = {}) => {
   const services = createDiscoverServicesMock();
   jest.spyOn(services.core.pricing, 'getActiveProduct').mockReturnValue(activeProduct);
@@ -81,7 +81,7 @@ const setup = async ({
 
 describe('FindPatternsButton', () => {
   it('groups the current results by message and tracks one click', async () => {
-    const { toolkit, trackClick } = await setup();
+    const { toolkit, trackClick } = await setup({ licenseType: 'enterprise' });
     const button = screen.getByRole('button', { name: 'Find patterns in message' });
     expect(button).toHaveTextContent('Find patterns in message');
     expect(button).toHaveAttribute('title', '');
@@ -91,7 +91,7 @@ describe('FindPatternsButton', () => {
     ).toBeVisible();
     await userEvent.click(button);
     expect(toolkit.getCurrentTab().appState.query).toEqual({
-      esql: 'FROM logs-* | WHERE service.name == "checkout" | LIMIT 1000\n  | STATS count = COUNT(*) BY pattern = CATEGORIZE(message)\n  | SORT count DESC',
+      esql: 'SET approximation = true; // Find patterns\nFROM logs-* | WHERE service.name == "checkout" | LIMIT 1000\n  | STATS count = COUNT(*) BY pattern = CATEGORIZE(message)\n  | SORT count DESC',
     });
     expect(trackClick).toHaveBeenCalledTimes(1);
   });

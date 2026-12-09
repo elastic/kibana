@@ -21,6 +21,19 @@ describe('findPatterns', () => {
     expect(query).toContain(source + '\n  | WHERE MATCH(');
   });
 
+  it.each(['', 'SET approximation = false; ', '/* 🔎 */ SET approximation = { "rows": 1000 };\n'])(
+    'approximates grouping and restores the limited source pipeline with header %j',
+    (header) => {
+      const pipeline = 'FROM logs-* | LIMIT 10';
+      const source = header + pipeline;
+      const grouped = findPatterns(source, 'message', undefined, true);
+      expect(grouped).toContain(header + 'SET approximation = true; // Find patterns\n' + pipeline);
+      expect(getMatchingMessagesQuery(grouped, 'message', '.*')).toBe(
+        source + '\n  | WHERE message IS NOT NULL'
+      );
+    }
+  );
+
   it('removes only the generated sparkline when drilling back into the original pipeline', () => {
     const source = 'FROM logs-* | WHERE message IS NOT NULL | LIMIT 20';
     const grouped = findPatterns(source, 'message', 'log.event-time');
