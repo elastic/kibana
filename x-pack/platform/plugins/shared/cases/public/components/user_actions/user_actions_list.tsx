@@ -97,6 +97,8 @@ export interface UserActionListProps {
   caseData: CaseUI;
   userProfiles: Map<string, UserProfileWithAvatar>;
   actionsHandler: UseUserActionsHandler;
+  hasHiddenActivities: boolean;
+  onShowAllActivities: () => void;
 }
 
 export const UserActionsList = React.memo(
@@ -107,6 +109,8 @@ export const UserActionsList = React.memo(
     commentRefs,
     handleManageQuote,
     actionsHandler,
+    hasHiddenActivities,
+    onShowAllActivities,
   }: UserActionListProps) => {
     const { owner } = useCasesContext();
     const { euiTheme } = useEuiTheme();
@@ -210,18 +214,25 @@ export const UserActionsList = React.memo(
     const allCollapsed =
       hasCollapsibleComments &&
       [...collapsibleCommentIds].every((id) => collapsedCommentIds.has(id));
-    const allExpanded = [...collapsibleCommentIds].every((id) => !collapsedCommentIds.has(id));
+    const allExpanded =
+      !hasHiddenActivities &&
+      [...collapsibleCommentIds].every((id) => !collapsedCommentIds.has(id));
 
     const collapseAll = React.useCallback(
       () => setCollapsedCommentIds(new Set(collapsibleCommentIds)),
       [collapsibleCommentIds]
     );
-    const expandAll = React.useCallback(() => setCollapsedCommentIds(new Set()), []);
+    const expandAll = React.useCallback(() => {
+      setCollapsedCommentIds(new Set());
+      if (hasHiddenActivities) {
+        onShowAllActivities();
+      }
+    }, [hasHiddenActivities, onShowAllActivities]);
 
     // Published rather than rendered here: the pair belongs directly under the filter row, which is
     // where the attachments tab puts it. See ActivityCollapseControls.
     useRegisterActivityCollapseControls('feed', {
-      canCollapse: hasCollapsibleComments,
+      canCollapse: hasCollapsibleComments || hasHiddenActivities,
       allCollapsed,
       allExpanded,
       collapseAll,

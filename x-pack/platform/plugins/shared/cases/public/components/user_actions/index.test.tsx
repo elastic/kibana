@@ -69,6 +69,7 @@ const defaultProps = {
   statusActionButton: null,
   attachActionButton: null,
   onUpdateField: jest.fn(),
+  onShowAllActivities: jest.fn(),
 };
 
 describe('UserActions (redesign)', () => {

@@ -35,6 +35,7 @@ export interface UserActionTreeProps {
   attachActionButton?: JSX.Element | null;
   userActivityQueryParams: UserActivityParams;
   userActionsStats: CaseUserActionsStats;
+  onShowAllActivities: () => void;
 }
 
 type UnsupportedUserActionTypes = (typeof UNSUPPORTED_ACTION_TYPES)[number];
