@@ -24,6 +24,7 @@ import {
 } from './reconcile_buckets';
 import { BROWSER_RECONCILE_CONFIG, BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
 import { bucketEventCountsQuery } from './summary_queries';
+import { IDS_PER_QUERY } from './summarize_sessions';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -597,5 +598,57 @@ describe('reconcileDirtyBuckets', () => {
     expect(summaryQueries).toHaveLength(1);
     expect(bulk).toHaveBeenCalledTimes(1);
     expect(res.state.bucketCounts).toEqual({ [String(b1)]: 20, [String(b2)]: 20 });
+  });
+
+  it('diffs a busy bucket one id range at a time instead of holding all of its ids', async () => {
+    const bucketMs = Date.parse('2026-12-02T09:10:00.000Z');
+    const calls: string[] = [];
+    let idRanges = 0;
+
+    const { esClient } = createEsClient((query) => {
+      if (query.includes('BUCKET(@timestamp')) {
+        return esqlResponse(['events', 'bucket'], [[150, new Date(bucketMs).toISOString()]]);
+      }
+      if (query.includes('COUNT_DISTINCT')) {
+        // More sessions than one id query returns, so the bucket's ids come in two ranges.
+        return esqlResponse(['sessions'], [[IDS_PER_QUERY + 1]]);
+      }
+      if (query.includes('VALUES(session_id)')) {
+        idRanges += 1;
+        calls.push(`ids ${idRanges}`);
+        return esqlResponse(['session_ids', 'bucket'], [[[`s-${idRanges}`], '000']]);
+      }
+      if (query.includes(`FROM ${BROWSER_SESSIONS_PLATFORM.indexBase}-*`)) {
+        calls.push('existing');
+        return esqlResponse(['service.name', 'session.id', 'event_count', 'has_replay'], []);
+      }
+      if (!query.includes('FORK') && query.includes('replay_start_count = COUNT(*)')) {
+        return esqlResponse(['event_count', 'replay_start_count', 'service', 'session'], []);
+      }
+      return esqlResponse(['service', 'session'], []);
+    });
+
+    const res = await reconcileDirtyBuckets({
+      platform: BROWSER_SESSIONS_PLATFORM,
+      config: BROWSER_RECONCILE_CONFIG,
+      state: {
+        bucketCounts: { [String(bucketMs)]: 100 },
+        bucketTrackedFrom: new Date(bucketMs).toISOString(),
+        lastReconcileProbeAt: new Date(NOW - 10 * MINUTE).toISOString(),
+      },
+      esClient,
+      checkpointMs: CHECKPOINT,
+      now: NOW,
+      budgetMs: 45_000,
+      timeLimitMs: 240_000,
+      concurrency: 2,
+      logger,
+      signal,
+    });
+
+    expect(res.finished).toBe(true);
+    // Each range is diffed before the next one is queried.
+    expect(calls).toEqual(['ids 1', 'existing', 'ids 2', 'existing']);
+    expect(res.state.bucketCounts).toEqual({ [String(bucketMs)]: 150 });
   });
 });

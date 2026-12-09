@@ -177,6 +177,21 @@ export const queryBucketEventCounts = async (
 };
 
 /**
+ * What reconciling needs of the summaries a run wrote: their counts, not the documents, which a
+ * batch would otherwise hold whole until its bulk is answered.
+ */
+const toWrittenSummaries = (documents: SummaryDocument[]): WrittenSessionSummary[] =>
+  documents.flatMap((document) => {
+    const { event_count: eventCount, has_replay: hasReplay } = document as {
+      event_count?: unknown;
+      has_replay?: unknown;
+    };
+    return typeof eventCount === 'number' && typeof hasReplay === 'boolean'
+      ? [{ service: document.service.name, session: document.session.id, eventCount, hasReplay }]
+      : [];
+  });
+
+/**
  * The bulk lines writing the summaries: an action keyed by the session, then the summary. Each
  * one names the index of the week the session started, so a rewrite always lands on the same
  * document, and a session whose events straddle a week also clears the copy under the later one.
@@ -288,17 +303,24 @@ const writeSessions = async (
   rows: estypes.EsqlEsqlResult,
   signal: AbortSignal,
   logger: Logger,
-  onWritten?: (documents: SummaryDocument[]) => void
+  onWritten?: (summaries: WrittenSessionSummary[]) => void
 ): Promise<number> => {
   const written = { summaries: 0 };
-  // Only a run that tracks buckets keeps the summaries, to report them once the bulk succeeded.
-  const chunks: SummaryDocument[][] = [];
+  // Only a run that tracks buckets keeps what it wrote, and only the counts, to report them once
+  // the bulk succeeded.
+  const writtenSummaries: WrittenSessionSummary[] = [];
   const body = toBulkBody(
     indexBase,
     rows,
     toDocuments,
     written,
-    onWritten ? (documents) => chunks.push(documents) : undefined
+    onWritten
+      ? (documents) => {
+          for (const summary of toWrittenSummaries(documents)) {
+            writtenSummaries.push(summary);
+          }
+        }
+      : undefined
   );
   // Elasticsearch refuses a bulk without any action, so rows that make no summary write nothing.
   const first = await body.next();
@@ -320,7 +342,7 @@ const writeSessions = async (
     { signal }
   );
   if (!response.errors) {
-    chunks.forEach((documents) => onWritten?.(documents));
+    onWritten?.(writtenSummaries);
     return written.summaries;
   }
   const failures = response.items.flatMap((item) => (item.index?.error ? [item.index] : []));
@@ -356,7 +378,7 @@ const writeSessions = async (
       }: ${reason ?? ''}`
     );
   }
-  chunks.forEach((documents) => onWritten?.(documents));
+  onWritten?.(writtenSummaries);
   return written.summaries;
 };
 
@@ -398,7 +420,7 @@ const summarizeBatch = async (
   signal: AbortSignal,
   logger: Logger,
   maxRows: number,
-  onWritten?: (documents: SummaryDocument[]) => void
+  onWritten?: (summaries: WrittenSessionSummary[]) => void
 ): Promise<BatchResult> => {
   const response = await queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal);
   if (response.values.length >= maxRows && batch.length > 1) {
@@ -429,7 +451,7 @@ export const summarizeSessionIds = async (
   logger: Logger,
   maxRows: number,
   stopAt: number,
-  onWritten?: (documents: SummaryDocument[]) => void
+  onWritten?: (summaries: WrittenSessionSummary[]) => void
 ): Promise<{ written: number; finished: boolean }> => {
   const batchSize = sessionsPerQuery(maxRows);
   const roundSize = Math.max(1, concurrency);
@@ -537,20 +559,20 @@ export const summarizeSessions = async ({
     ? new Map()
     : undefined;
   const recordWritten = writtenSummaries
-    ? (documents: SummaryDocument[]) => {
-        for (const doc of documents) {
-          const eventCount = (doc as { event_count?: unknown }).event_count;
-          const hasReplay = (doc as { has_replay?: unknown }).has_replay;
-          if (typeof eventCount === 'number' && typeof hasReplay === 'boolean') {
-            const key = `${doc.service.name}\0${doc.session.id}`;
-            const prev = writtenSummaries.get(key);
-            writtenSummaries.set(key, {
-              service: doc.service.name,
-              session: doc.session.id,
-              eventCount: prev ? Math.max(prev.eventCount, eventCount) : eventCount,
-              hasReplay: prev ? prev.hasReplay || hasReplay : hasReplay,
-            });
-          }
+    ? (summaries: WrittenSessionSummary[]) => {
+        for (const summary of summaries) {
+          const key = `${summary.service}\0${summary.session}`;
+          const prev = writtenSummaries.get(key);
+          writtenSummaries.set(
+            key,
+            prev
+              ? {
+                  ...summary,
+                  eventCount: Math.max(prev.eventCount, summary.eventCount),
+                  hasReplay: prev.hasReplay || summary.hasReplay,
+                }
+              : summary
+          );
         }
       }
     : undefined;

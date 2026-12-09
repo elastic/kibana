@@ -538,7 +538,13 @@ export const reconcileDirtyBuckets = async ({
       completedBuckets += 1;
       continue;
     }
-    const allIds: string[] = [];
+    const rebuildWindow: RebuildWindow = {
+      rebuildFrom: iso(Math.max(earliestMs, bucket.startMs - platform.rebuildHours * HOUR_MS)),
+      changedTo: iso(checkpointMs),
+    };
+    // One id range at a time, as the regular pass does: a busy bucket's ids never sit in memory
+    // all at once, only the ones found stale are kept, to skip them in later buckets.
+    let bucketFinished = true;
     for await (const range of changedSessionIds(
       esClient,
       bucketWindow,
@@ -547,51 +553,49 @@ export const reconcileDirtyBuckets = async ({
       signal,
       maxRows
     )) {
-      allIds.push(...range);
-    }
-    const ids = rebuiltIds.size > 0 ? allIds.filter((id) => !rebuiltIds.has(id)) : allIds;
-    if (ids.length === 0) {
-      counts[String(bucket.startMs)] = bucket.actualCount;
-      completedBuckets += 1;
-      continue;
-    }
-    const rebuildWindow: RebuildWindow = {
-      rebuildFrom: iso(Math.max(earliestMs, bucket.startMs - platform.rebuildHours * HOUR_MS)),
-      changedTo: iso(checkpointMs),
-    };
-    const diff = await filterStaleSessionIds({
-      platform,
-      esClient,
-      window: rebuildWindow,
-      ids,
-      signal,
-      concurrency,
-      maxRows,
-      stopAt,
-      recentlyWritten,
-    });
-    if (!diff.finished) {
-      break;
-    }
-    if (diff.staleIds.length > 0) {
-      const { written, finished } = await summarizeSessionIds(
+      const ids = rebuiltIds.size > 0 ? range.filter((id) => !rebuiltIds.has(id)) : range;
+      if (ids.length === 0) {
+        continue;
+      }
+      const diff = await filterStaleSessionIds({
         platform,
         esClient,
-        rebuildWindow,
-        singleRange(diff.staleIds),
+        window: rebuildWindow,
+        ids,
         signal,
         concurrency,
-        logger,
         maxRows,
-        stopAt
-      );
-      rebuiltSessions += written;
-      if (!finished) {
+        stopAt,
+        recentlyWritten,
+      });
+      if (!diff.finished) {
+        bucketFinished = false;
         break;
       }
-      for (const id of diff.staleIds) {
-        rebuiltIds.add(id);
+      if (diff.staleIds.length > 0) {
+        const { written, finished } = await summarizeSessionIds(
+          platform,
+          esClient,
+          rebuildWindow,
+          singleRange(diff.staleIds),
+          signal,
+          concurrency,
+          logger,
+          maxRows,
+          stopAt
+        );
+        rebuiltSessions += written;
+        if (!finished) {
+          bucketFinished = false;
+          break;
+        }
+        for (const id of diff.staleIds) {
+          rebuiltIds.add(id);
+        }
       }
+    }
+    if (!bucketFinished) {
+      break;
     }
     counts[String(bucket.startMs)] = bucket.actualCount;
     completedBuckets += 1;
