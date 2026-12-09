@@ -9,8 +9,15 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
+import { MAINTENANCE_CONFIDENCE_LEVELS } from '../dreaming';
 import { accessPatternsSchema } from './apply_dream_changes';
-import { aiIndexIdSchema, MAX_KI_ID_LENGTH } from './ki';
+import {
+  aiIndexIdSchema,
+  MAX_KI_DESCRIPTION_LENGTH,
+  MAX_KI_ID_LENGTH,
+  MAX_KI_TITLE_LENGTH,
+} from './ki';
 
 export const GATHER_MAINTENANCE_STEP_ID = 'context-engine.gatherMaintenance' as const;
 
@@ -137,6 +144,57 @@ export const maintenanceChangeSchema = lazySchema(() =>
 
 export type MaintenanceChange = z.infer<typeof maintenanceChangeSchema>;
 
+export const MAX_MAINTENANCE_REVIEW_REASON_LENGTH = 2048;
+
+export const MAINTENANCE_PENDING_REVIEW_KINDS = [
+  'conflict',
+  'changed',
+  'merge',
+  'lost_sources',
+] as const;
+export type MaintenancePendingReviewKind = (typeof MAINTENANCE_PENDING_REVIEW_KINDS)[number];
+
+export const MAINTENANCE_REVIEW_TRIGGERS = [
+  'policy',
+  'low_confidence',
+  'corroboration',
+  'tie',
+  'person_edited',
+  'user_linked',
+  'lost_sources',
+] as const;
+export type MaintenanceReviewTrigger = (typeof MAINTENANCE_REVIEW_TRIGGERS)[number];
+
+export const maintenanceProposedResolutionSchema = lazySchema(() =>
+  z.object({
+    action: z.enum(['supersede', 'merge']),
+    winner_id: idSchema,
+    loser_ids: z.array(idSchema).min(1).max(MAINTENANCE_BATCH_SIZE),
+    title: z.string().max(MAX_KI_TITLE_LENGTH).optional(),
+    description: z.string().max(MAX_KI_DESCRIPTION_LENGTH).optional(),
+    content: z.string().max(MAX_KI_CONTENT_LENGTH).optional(),
+  })
+);
+
+export type MaintenanceProposedResolution = z.infer<typeof maintenanceProposedResolutionSchema>;
+
+/** A grouped conflict, merge, or lost-source item left for a person, with any proposed resolution. */
+export const maintenancePendingReviewSchema = lazySchema(() =>
+  z.object({
+    kind: z.enum(MAINTENANCE_PENDING_REVIEW_KINDS),
+    ids: z
+      .array(idSchema)
+      .min(1)
+      .max(MAINTENANCE_BATCH_SIZE + 1),
+    trigger: z.enum(MAINTENANCE_REVIEW_TRIGGERS),
+    confidence: z.enum(MAINTENANCE_CONFIDENCE_LEVELS).optional(),
+    reason: z.string().max(MAX_MAINTENANCE_REVIEW_REASON_LENGTH),
+    proposed: maintenanceProposedResolutionSchema.optional(),
+  })
+);
+
+export type MaintenancePendingReview = z.infer<typeof maintenancePendingReviewSchema>;
+
 export const gatherMaintenanceInputSchema = lazySchema(() =>
   z.object({
     ai_index_id: aiIndexIdSchema,
@@ -165,6 +223,10 @@ export const gatherMaintenanceOutputSchema = lazySchema(() =>
       .array(maintenanceChangeSchema)
       .max(MAX_MAINTENANCE_LISTED_CHANGES)
       .describe('Items left for a person, each with why'),
+    review_items: z
+      .array(maintenancePendingReviewSchema)
+      .max(MAX_MAINTENANCE_LISTED_CHANGES)
+      .describe('Grouped items left for a person to review, with why'),
     counts: z.object({
       changed: z.number(),
       lost_sources: z.number(),

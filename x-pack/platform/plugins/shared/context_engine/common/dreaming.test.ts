@@ -12,6 +12,7 @@ import {
   CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
+  conflictSettingsOf,
   dreamingBuildsAnything,
   dreamingTypesOf,
   isDreamedKiType,
@@ -36,9 +37,90 @@ describe('maintenanceConfigOf', () => {
   });
 
   it('keeps what is set', () => {
-    expect(maintenanceConfigOf({ enabled: true, mode: 'apply', neighbors: 3 })).toEqual(
-      expect.objectContaining({ enabled: true, mode: 'apply', neighbors: 3 })
+    expect(
+      maintenanceConfigOf({
+        enabled: true,
+        mode: 'apply',
+        neighbors: 3,
+        conflict_resolution: 'review_all',
+        conflict_winner: 'occurrences',
+      })
+    ).toEqual(
+      expect.objectContaining({
+        enabled: true,
+        mode: 'apply',
+        neighbors: 3,
+        conflict_resolution: 'review_all',
+        conflict_winner: 'occurrences',
+      })
     );
+  });
+});
+
+describe('conflictSettingsOf', () => {
+  it('defaults to balanced and expands each slider preset monotonically', () => {
+    expect(conflictSettingsOf()).toEqual({
+      conflict_resolution: 'balanced',
+      conflict_policy: 'both',
+      conflict_winner: 'recency',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+      person_edited_wins_conflict: false,
+    });
+    expect(conflictSettingsOf({ conflict_resolution: 'review_all' })).toEqual({
+      conflict_resolution: 'review_all',
+      conflict_policy: 'review_all',
+      conflict_winner: 'recency',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+      person_edited_wins_conflict: false,
+    });
+    expect(conflictSettingsOf({ conflict_resolution: 'conservative' })).toEqual({
+      conflict_resolution: 'conservative',
+      conflict_policy: 'changed_only',
+      conflict_winner: 'consistent',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+      person_edited_wins_conflict: false,
+    });
+    expect(conflictSettingsOf({ conflict_resolution: 'auto' })).toEqual({
+      conflict_resolution: 'auto',
+      conflict_policy: 'both',
+      conflict_winner: 'recency',
+      min_confidence: 'low',
+      on_tie: 'auto',
+      person_edited_wins_conflict: true,
+    });
+  });
+
+  it('applies advanced knob overrides and lets a per-run preset override start fresh', () => {
+    const saved = {
+      conflict_resolution: 'conservative' as const,
+      conflict_winner: 'occurrences' as const,
+    };
+
+    expect(conflictSettingsOf(saved)).toEqual(
+      expect.objectContaining({
+        conflict_resolution: 'conservative',
+        conflict_policy: 'changed_only',
+        conflict_winner: 'occurrences',
+      })
+    );
+    expect(conflictSettingsOf(saved, { min_confidence: 'medium' })).toEqual(
+      expect.objectContaining({
+        conflict_resolution: 'conservative',
+        conflict_winner: 'occurrences',
+        min_confidence: 'medium',
+      })
+    );
+    expect(conflictSettingsOf(saved, { conflict_resolution: 'auto' })).toEqual({
+      conflict_resolution: 'auto',
+      conflict_policy: 'both',
+      conflict_winner: 'recency',
+      min_confidence: 'low',
+      on_tie: 'auto',
+      person_edited_wins_conflict: true,
+    });
   });
 });
 

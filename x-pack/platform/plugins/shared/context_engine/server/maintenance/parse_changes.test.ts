@@ -85,4 +85,29 @@ describe('parseMaintenanceChanges', () => {
 
     expect(parsed).toEqual({ error: expect.any(String) });
   });
+
+  it('parses contradiction confidence, strips empty confidence, and rejects unknown confidence values', () => {
+    const parsed = parseMaintenanceChanges({
+      contradictions: [
+        { ids: ['f-1', 'f-2'], label: 'conflict', confidence: 'medium', reason: 'r' },
+        { ids: ['f-3', 'f-4'], label: 'conflict', confidence: '', reason: 'r' },
+        { ids: ['f-5', 'f-6'], label: 'conflict', confidence: 'maybe', reason: 'r' },
+      ],
+    });
+
+    expect(parsed).toEqual({
+      changeSet: expect.objectContaining({
+        contradictions: [
+          { ids: ['f-1', 'f-2'], label: 'conflict', confidence: 'medium', reason: 'r' },
+          { ids: ['f-3', 'f-4'], label: 'conflict', reason: 'r' },
+        ],
+      }),
+      rejected: [
+        {
+          item: 'contradiction 3',
+          reason: expect.stringContaining('incomplete: confidence'),
+        },
+      ],
+    });
+  });
 });

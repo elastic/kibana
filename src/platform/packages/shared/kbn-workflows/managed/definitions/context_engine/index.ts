@@ -269,6 +269,8 @@ export interface ContextEngineMaintenanceWorkflowTemplateValues
   maintenanceIntervalMinutes: number;
   /** `report` plans changes and writes nothing; `apply` writes them. */
   maintenanceMode: 'report' | 'apply';
+  /** Slider preset for settling contradictions vs. routing them to review. Defaults to `balanced`. */
+  maintenanceConflictResolution?: 'review_all' | 'conservative' | 'balanced' | 'auto';
 }
 
 /**
@@ -279,7 +281,7 @@ export interface ContextEngineMaintenanceWorkflowTemplateValues
 export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW = {
   id: CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
   pluginId: 'contextEngine',
-  version: 3,
+  version: 4,
   billable: false,
   yamlTemplate: (values) =>
     renderJsonTemplate(MAINTENANCE_YAML, {
@@ -290,6 +292,7 @@ export const CONTEXT_ENGINE_MAINTENANCE_WORKFLOW = {
       __CONNECTOR_ID__: values.connectorId,
       __INSTRUCTIONS__: values.instructions,
       __MODE__: values.maintenanceMode,
+      __CONFLICT_RESOLUTION__: values.maintenanceConflictResolution ?? 'balanced',
     }),
   management: CONTEXT_ENGINE_WORKFLOW_MANAGEMENT,
 } as const satisfies ManagedWorkflowDefinition<ContextEngineMaintenanceWorkflowTemplateValues>;

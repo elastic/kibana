@@ -7,11 +7,17 @@
 
 import { schema } from '@kbn/config-schema';
 import {
+  DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION,
   DEFAULT_MAINTENANCE_INTERVAL,
   DEFAULT_MAINTENANCE_NEIGHBORS,
   DEFAULT_MAINTENANCE_SWEEP_SIZE,
   DREAMING_TYPE_PATTERN,
+  MAINTENANCE_CONFIDENCE_LEVELS,
+  MAINTENANCE_CONFLICT_POLICIES,
+  MAINTENANCE_CONFLICT_RESOLUTIONS,
+  MAINTENANCE_CONFLICT_WINNERS,
   MAINTENANCE_MODES,
+  MAINTENANCE_TIE_POLICIES,
   MAX_MAINTENANCE_NEIGHBORS,
   MAX_MAINTENANCE_SWEEP_SIZE,
   MAX_DREAMING_CONNECTOR_ID_LENGTH,
@@ -113,6 +119,77 @@ const maintenanceSchema = schema.object(
           description: `How many unchanged items each run also reviews, so every item is reviewed in time. Defaults to ${DEFAULT_MAINTENANCE_SWEEP_SIZE}.`,
         },
       })
+    ),
+    conflict_resolution: schema.maybe(
+      schema.oneOf(
+        [
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[0]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[1]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[2]),
+          schema.literal(MAINTENANCE_CONFLICT_RESOLUTIONS[3]),
+        ],
+        {
+          meta: {
+            description: `How aggressively maintenance resolves contradicting facts on its own, from \`review_all\` (every contradiction goes to \`needs_review\`) to \`auto\` (settle all contradictions). Defaults to \`${DEFAULT_MAINTENANCE_CONFLICT_RESOLUTION}\`.`,
+          },
+        }
+      )
+    ),
+    conflict_policy: schema.maybe(
+      schema.oneOf(
+        [
+          schema.literal(MAINTENANCE_CONFLICT_POLICIES[0]),
+          schema.literal(MAINTENANCE_CONFLICT_POLICIES[1]),
+          schema.literal(MAINTENANCE_CONFLICT_POLICIES[2]),
+        ],
+        {
+          meta: {
+            description:
+              'Advanced override for which contradiction labels (`changed`, `conflict`) maintenance may settle automatically.',
+          },
+        }
+      )
+    ),
+    conflict_winner: schema.maybe(
+      schema.oneOf(
+        [
+          schema.literal(MAINTENANCE_CONFLICT_WINNERS[0]),
+          schema.literal(MAINTENANCE_CONFLICT_WINNERS[1]),
+          schema.literal(MAINTENANCE_CONFLICT_WINNERS[2]),
+        ],
+        {
+          meta: {
+            description:
+              'Advanced override for how maintenance picks the winning fact in a conflict (`recency`, `occurrences`, or `consistent`).',
+          },
+        }
+      )
+    ),
+    min_confidence: schema.maybe(
+      schema.oneOf(
+        [
+          schema.literal(MAINTENANCE_CONFIDENCE_LEVELS[0]),
+          schema.literal(MAINTENANCE_CONFIDENCE_LEVELS[1]),
+          schema.literal(MAINTENANCE_CONFIDENCE_LEVELS[2]),
+        ],
+        {
+          meta: {
+            description:
+              'Advanced override for the minimum model confidence (`low`, `medium`, `high`) required to auto-settle a contradiction.',
+          },
+        }
+      )
+    ),
+    on_tie: schema.maybe(
+      schema.oneOf(
+        [schema.literal(MAINTENANCE_TIE_POLICIES[0]), schema.literal(MAINTENANCE_TIE_POLICIES[1])],
+        {
+          meta: {
+            description:
+              'Advanced override for whether tied contradictions go to `needs_review` or break ties deterministically (`auto`).',
+          },
+        }
+      )
     ),
   },
   {

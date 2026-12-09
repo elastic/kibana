@@ -31,6 +31,7 @@ import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/type
 import {
   DEFAULT_DREAMING_INTERVAL,
   MIN_DREAMING_INTERVAL_MINUTES,
+  conflictSettingsOf,
   dreamingTypesOf,
   isDreamingOn,
   maintenanceConfigOf,
@@ -188,6 +189,7 @@ export const dreamingTemplateValuesFor = (
     maintenanceIntervalMinutes:
       parseIntervalMinutes(maintenance.schedule.interval) ?? MIN_DREAMING_INTERVAL_MINUTES,
     maintenanceMode: maintenance.mode,
+    maintenanceConflictResolution: conflictSettingsOf(dreaming.maintenance).conflict_resolution,
   };
 };
 

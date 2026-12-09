@@ -10,6 +10,13 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
 import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
+import {
+  MAINTENANCE_CONFIDENCE_LEVELS,
+  MAINTENANCE_CONFLICT_POLICIES,
+  MAINTENANCE_CONFLICT_RESOLUTIONS,
+  MAINTENANCE_CONFLICT_WINNERS,
+  MAINTENANCE_TIE_POLICIES,
+} from '../dreaming';
 import { rejectedItemSchema } from './apply_dream_changes';
 import {
   MAINTENANCE_BATCH_SIZE,
@@ -18,6 +25,7 @@ import {
   MAX_MAINTENANCE_LISTED_CHANGES,
   maintenanceBatchSchema,
   maintenanceChangeSchema,
+  maintenancePendingReviewSchema,
 } from './gather_maintenance';
 import {
   aiIndexIdSchema,
@@ -53,6 +61,10 @@ export const maintenanceContradictionSchema = lazySchema(() =>
   z.object({
     ids: z.tuple([idSchema, idSchema]),
     label: z.enum(['changed', 'conflict']),
+    confidence: z
+      .enum(MAINTENANCE_CONFIDENCE_LEVELS)
+      .optional()
+      .describe('How sure the model is that the two facts contradict and match this label'),
     content: contentSchema
       .optional()
       .describe('With changed: what the newer fact says, now that it replaces the older'),
@@ -124,6 +136,30 @@ export const applyMaintenanceChangesInputSchema = lazySchema(() =>
       .describe(
         'Items earlier batches of the run already change. A change that names only these repeats one and is left out'
       ),
+    conflict_resolution: z
+      .enum(MAINTENANCE_CONFLICT_RESOLUTIONS)
+      .optional()
+      .describe(
+        'Override the AI index slider preset controlling whether contradictions auto-settle or go to review'
+      ),
+    conflict_policy: z
+      .enum(MAINTENANCE_CONFLICT_POLICIES)
+      .optional()
+      .describe('Override which contradiction labels may auto-settle'),
+    conflict_winner: z
+      .enum(MAINTENANCE_CONFLICT_WINNERS)
+      .optional()
+      .describe('Override how the winning fact in a conflict is chosen'),
+    min_confidence: z
+      .enum(MAINTENANCE_CONFIDENCE_LEVELS)
+      .optional()
+      .describe('Override the minimum model confidence required to auto-settle a contradiction'),
+    on_tie: z
+      .enum(MAINTENANCE_TIE_POLICIES)
+      .optional()
+      .describe(
+        'Override whether tied contradictions route to needs_review or break ties deterministically'
+      ),
   })
 );
 
@@ -134,6 +170,12 @@ export const applyMaintenanceChangesOutputSchema = lazySchema(() =>
     needs_review: z
       .array(maintenanceChangeSchema)
       .describe('Changes not made because a person must decide, each with why'),
+    review_items: z
+      .array(maintenancePendingReviewSchema)
+      .max(MAX_MAINTENANCE_LISTED_CHANGES)
+      .describe(
+        'Grouped conflicts and merges left for a person to review, with proposed resolutions'
+      ),
     rejected: z.array(rejectedItemSchema).describe('Changes that broke a rule, each with why'),
     plans: z
       .array(

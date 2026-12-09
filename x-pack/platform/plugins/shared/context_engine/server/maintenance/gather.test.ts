@@ -809,4 +809,36 @@ describe('gatherMaintenance', () => {
     expect(output.sweep_after_id).toBe('s-019');
     expect(output.resume_from).toBe('');
   });
+
+  it('emits structured review_items alongside needs_review for lost-source edge cases', async () => {
+    const gone = memory('m-gone', { governance: deleted });
+    const edited = fact('fact-edited', {
+      references: derivedFrom('m-gone'),
+      attributes: { 'memory.edited_by': 'u_editor' },
+    });
+    const aged = fact('fact-aged', {
+      references: derivedFrom('m-gone', 'm-aged-out'),
+    });
+
+    const output = await gatherMaintenance(
+      fakeReader([gone, edited, aged], { changed: [gone] }),
+      options
+    );
+
+    expect(output.review_items).toEqual([
+      {
+        kind: 'lost_sources',
+        ids: ['fact-edited'],
+        trigger: 'person_edited',
+        reason: 'A person edited it, and 1 of the memories it came from were deleted.',
+      },
+      {
+        kind: 'lost_sources',
+        ids: ['fact-aged'],
+        trigger: 'lost_sources',
+        reason:
+          '1 of the memories it came from were deleted, and 1 more aged out, so a rewrite from those left would drop what the aged-out ones stated.',
+      },
+    ]);
+  });
 });

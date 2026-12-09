@@ -157,6 +157,7 @@ describe('createDreamingScheduleService', () => {
         relationshipTypes: dreaming.relationships,
         maintenanceIntervalMinutes: 1440,
         maintenanceMode: 'report',
+        maintenanceConflictResolution: 'balanced',
       },
     });
   });
@@ -432,7 +433,11 @@ describe('createDreamingScheduleService', () => {
 
     it('installs, enables and attaches its workflow last, on its own schedule and mode', async () => {
       await createService(workflowsManagement).reconcile({
-        aiIndex: maintaining({ mode: 'apply', schedule: { interval: '12h' } }),
+        aiIndex: maintaining({
+          mode: 'apply',
+          schedule: { interval: '12h' },
+          conflict_resolution: 'auto',
+        }),
         spaceId: SPACE,
         request,
       });
@@ -441,7 +446,11 @@ describe('createDreamingScheduleService', () => {
       const [definitionId, install] = client.install.mock.calls[6];
       expect(definitionId).toBe(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID);
       expect(install.values).toEqual(
-        expect.objectContaining({ maintenanceIntervalMinutes: 720, maintenanceMode: 'apply' })
+        expect.objectContaining({
+          maintenanceIntervalMinutes: 720,
+          maintenanceMode: 'apply',
+          maintenanceConflictResolution: 'auto',
+        })
       );
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         maintenanceWorkflowId,

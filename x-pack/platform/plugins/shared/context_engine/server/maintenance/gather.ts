@@ -20,10 +20,12 @@ import {
   MAX_MAINTENANCE_BATCHES,
   MAX_MAINTENANCE_LISTED_CHANGES,
   MAX_MAINTENANCE_REMAINING_MEMORIES,
+  MAX_MAINTENANCE_REVIEW_REASON_LENGTH,
   type GatherMaintenanceOutput,
   type MaintenanceBatch,
   type MaintenanceChange,
   type MaintenanceItem,
+  type MaintenancePendingReview,
   type MaintenanceRelationship,
   type MaintenanceReviewItem,
   type MaintenanceReviewReason,
@@ -226,6 +228,16 @@ export const gatherMaintenance = async (
 
   const fixes: MaintenanceChange[] = [];
   const needsReview: MaintenanceChange[] = [];
+  const reviewItems: MaintenancePendingReview[] = [];
+  const addLostSourceReview = (ki: DreamedKi, reason: string) => {
+    needsReview.push({ id: ki.id, change: 'needs_review', reason });
+    reviewItems.push({
+      kind: 'lost_sources',
+      ids: [ki.id],
+      trigger: isPersonEdited(ki) ? 'person_edited' : 'lost_sources',
+      reason: reason.slice(0, MAX_MAINTENANCE_REVIEW_REASON_LENGTH),
+    });
+  };
   const citedIds = [...review.values()].flatMap(({ ki }) => citedReadableMemoryIds(ki));
   const memories = new Map([
     ...(await reader.latestByIds(citedIds.filter(isMemoryKiId))),
@@ -260,11 +272,10 @@ export const gatherMaintenance = async (
             .filter((memory): memory is DreamedKi => memory !== undefined)
         : [];
     if (remaining.length > MAX_MAINTENANCE_REMAINING_MEMORIES) {
-      needsReview.push({
-        id: ki.id,
-        change: 'needs_review',
-        reason: `Some of the memories it came from were deleted, and more remain than the ${MAX_MAINTENANCE_REMAINING_MEMORIES} a rewrite can read.`,
-      });
+      addLostSourceReview(
+        ki,
+        `Some of the memories it came from were deleted, and more remain than the ${MAX_MAINTENANCE_REMAINING_MEMORIES} a rewrite can read.`
+      );
       review.delete(ki.id);
       continue;
     }
@@ -279,14 +290,12 @@ export const gatherMaintenance = async (
       });
       continue;
     }
-    needsReview.push({
-      id: ki.id,
-      change: 'needs_review',
-      reason:
-        verdict.verdict === 'needs_review'
-          ? verdict.reason
-          : 'Some of the memories it came from were deleted, and those that remain are not visible in this space.',
-    });
+    addLostSourceReview(
+      ki,
+      verdict.verdict === 'needs_review'
+        ? verdict.reason
+        : 'Some of the memories it came from were deleted, and those that remain are not visible in this space.'
+    );
     review.delete(ki.id);
   }
 
@@ -411,14 +420,15 @@ export const gatherMaintenance = async (
       )
       .map(([id]) => id)
   );
-  needsReview.push(
-    ...[...unsummarizable].map((id): MaintenanceChange => ({
-      id,
-      change: 'needs_review',
-      reason:
-        'Some of the memories it came from were deleted, and nothing maintenance can read is left to summarize it from.',
-    }))
-  );
+  for (const id of unsummarizable) {
+    const ki = known.get(id);
+    if (ki) {
+      addLostSourceReview(
+        ki,
+        'Some of the memories it came from were deleted, and nothing maintenance can read is left to summarize it from.'
+      );
+    }
+  }
   const batched = reviewed.filter(({ id }) => !unsummarizable.has(id));
 
   const itemsOf = (ids: Iterable<string>): MaintenanceItem[] =>
@@ -527,6 +537,7 @@ export const gatherMaintenance = async (
     batches,
     fixes: fixes.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
     needs_review: needsReview.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
+    review_items: reviewItems.slice(0, MAX_MAINTENANCE_LISTED_CHANGES),
     counts: {
       changed: countOf('changed'),
       lost_sources: countOf('lost_sources'),

@@ -179,6 +179,36 @@ describe('dreamingConfigSchema', () => {
         dreamingConfigSchema.validate({ enabled: false, maintenance: { enabled: true } })
       ).toThrow('Maintenance needs at least one fact or entity type to maintain.');
     });
+
+    it('accepts conflict resolution slider presets and advanced tuning knobs', () => {
+      const tuned = {
+        ...maintenance,
+        conflict_resolution: 'conservative',
+        conflict_policy: 'changed_only',
+        conflict_winner: 'occurrences',
+        min_confidence: 'medium',
+        on_tie: 'needs_review',
+      };
+      expect(dreamingConfigSchema.validate({ ...config, maintenance: tuned })).toEqual({
+        ...config,
+        maintenance: tuned,
+      });
+    });
+
+    it.each([
+      ['conflict_resolution', 'aggressive'],
+      ['conflict_policy', 'none'],
+      ['conflict_winner', 'random'],
+      ['min_confidence', 'certain'],
+      ['on_tie', 'flip_coin'],
+    ])('rejects invalid %s value %s', (field, value) => {
+      expect(() =>
+        dreamingConfigSchema.validate({
+          ...config,
+          maintenance: { ...maintenance, [field]: value },
+        })
+      ).toThrow();
+    });
   });
 });
 
