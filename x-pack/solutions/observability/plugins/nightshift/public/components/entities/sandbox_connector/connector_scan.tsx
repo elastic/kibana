@@ -32,6 +32,7 @@ import {
   reviewPath,
   sourceLabel,
 } from '../../../data/source_scan/scan_summary';
+import { useIsStartingSourceScan } from '../../../data/source_scan/use_source_scan';
 import { presetOf } from './http_presets';
 
 const TYPE_LABELS: Readonly<Record<string, string>> = {
@@ -74,6 +75,29 @@ export function ConnectorScanLine({
 }): React.ReactElement | null {
   const history = useHistory();
   const go = (path: string) => history?.push(path);
+  const source = scanSourceOf(connector);
+  const isStarting = useIsStartingSourceScan(source ?? 'github') && source !== undefined;
+  if (isStarting) {
+    return (
+      <EuiFlexGroup
+        gutterSize="s"
+        alignItems="center"
+        responsive={false}
+        data-test-subj={`nightshiftConnectorScan-${connector.id}-starting`}
+      >
+        <EuiFlexItem grow={false}>
+          <EuiLoadingSpinner size="s" />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued" role="status">
+            {i18n.translate('xpack.nightshift.connectorScan.starting', {
+              defaultMessage: 'Starting scan…',
+            })}
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
   if (!scan) return null;
   const { latest } = scan;
   const testSubj = `nightshiftConnectorScan-${connector.id}`;

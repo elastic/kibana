@@ -33,7 +33,7 @@ import {
   useAgentConnectors,
   type ConnectorRef,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
-import { useStartSourceScan } from '../../../data/source_scan/use_source_scan';
+import { useCheckAndScan } from './use_check_and_scan';
 import { buildHttpPresetConnector, type HttpPreset } from './http_presets';
 
 const CREATE_CONNECTOR_API_PATH = '/api/actions/connector';
@@ -204,10 +204,10 @@ export function useHttpPresetFlyout({
 } {
   const { assign } = useAgentConnectors();
   const refresh = useRefreshSandboxConnectors();
-  const { startScan } = useStartSourceScan();
+  const { checkAndScan, editFlyout } = useCheckAndScan();
   const [preset, setPreset] = useState<HttpPreset | undefined>();
 
-  const presetFlyout = useMemo(() => {
+  const presetForm = useMemo(() => {
     if (!preset) return null;
     return (
       <HttpPresetFlyout
@@ -218,12 +218,19 @@ export function useHttpPresetFlyout({
           assign(connector);
           refresh();
           onCreated?.(connector);
-          // Connecting is the go-ahead for the first scan of the source.
-          if (preset.importer) startScan(preset.importer, connector.id);
+          // Connecting is the go-ahead for the first scan, once the source accepts the key.
+          if (preset.importer) checkAndScan(preset.importer, connector);
         }}
       />
     );
-  }, [assign, onCreated, preset, refresh, startScan]);
+  }, [assign, checkAndScan, onCreated, preset, refresh]);
+
+  const presetFlyout = (
+    <>
+      {presetForm}
+      {editFlyout}
+    </>
+  );
 
   return { openPreset: setPreset, presetFlyout };
 }

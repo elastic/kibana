@@ -6,7 +6,8 @@
  */
 
 import React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fetchConnector } from '@kbn/alerts-ui-shared/src/common/apis/fetch_connector';
 import { HttpPresetFlyout, useHttpPresetFlyout } from './http_preset_flyout';
 import { getHttpPreset } from './http_presets';
 import {
@@ -15,6 +16,10 @@ import {
 } from '../../../data/sandbox_connectors/test_utils';
 
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
+jest.mock('@kbn/react-kibana-mount', () => ({ toMountPoint: (node: unknown) => node }));
+jest.mock('@kbn/alerts-ui-shared/src/common/apis/fetch_connector', () => ({
+  fetchConnector: jest.fn(),
+}));
 
 const rootly = getHttpPreset('nightshift-http-rootly')!;
 
@@ -77,6 +82,93 @@ describe('useHttpPresetFlyout', () => {
       ).toHaveLength(1);
     }
   );
+
+  describe('checking the credentials before the scan', () => {
+    const connect = async (presetId: string, name: string) => {
+      const services = mockKibanaServices();
+      Object.assign(services.http, { post: jest.fn().mockResolvedValue({ id: 'new-id', name }) });
+      renderWithProviders(<Harness presetId={presetId} />);
+      fireEvent.click(screen.getByTestId('open'));
+      fireEvent.change(await screen.findByTestId(`${presetId}-apiKey`), {
+        target: { value: 'secret-key' },
+      });
+      fireEvent.click(screen.getByTestId(`${presetId}-save`));
+      return services;
+    };
+    const scanPosts = (services: ReturnType<typeof mockKibanaServices>) =>
+      services.fetch.mock.calls.filter(
+        ([endpoint]) => endpoint.includes('/_scan') && endpoint.startsWith('POST')
+      );
+
+    it('checks the new connector, then starts the one scan', async () => {
+      const services = await connect('nightshift-http-rootly', 'Rootly');
+
+      await waitFor(() => expect(scanPosts(services)).toHaveLength(1));
+      expect(services.fetchCheck).toHaveBeenCalledWith({
+        params: { path: { source: 'rootly' }, body: { connector_id: 'new-id' } },
+        signal: null,
+      });
+    });
+
+    it.each([
+      [
+        'nightshift-http-rootly',
+        'Rootly',
+        'Rootly rejected this token. Paste the API token only, Bearer is added for you.',
+      ],
+      ['nightshift-http-pagerduty', 'PagerDuty', 'PagerDuty rejected this key. Check the API key.'],
+    ])('shows the hint and starts no scan when %s is rejected', async (presetId, name, hint) => {
+      const services = mockKibanaServices();
+      Object.assign(services.http, { post: jest.fn().mockResolvedValue({ id: 'new-id', name }) });
+      services.fetchCheck.mockResolvedValue({ result: 'auth_failed', status: 401, hint });
+      renderWithProviders(<Harness presetId={presetId} />);
+      fireEvent.click(screen.getByTestId('open'));
+      fireEvent.change(await screen.findByTestId(`${presetId}-apiKey`), {
+        target: { value: 'secret-key' },
+      });
+      fireEvent.click(screen.getByTestId(`${presetId}-save`));
+
+      await waitFor(() => expect(services.toasts.addDanger).toHaveBeenCalled());
+      const toast = services.toasts.addDanger.mock.calls[0][0] as {
+        title: string;
+        text: React.ReactNode;
+      };
+      expect(toast.title).toBe(`${name} did not accept the credentials`);
+      render(<>{toast.text}</>);
+      expect(screen.getByText(hint)).toBeInTheDocument();
+      expect(scanPosts(services)).toHaveLength(0);
+
+      // Edit connector opens that connector's edit form.
+      (fetchConnector as jest.Mock).mockResolvedValue({
+        id: 'new-id',
+        actionTypeId: '.http',
+        name,
+      });
+      fireEvent.click(screen.getByTestId('nightshiftSourceCheckEdit'));
+      expect(await screen.findByTestId('editConnectorFlyoutStub')).toBeInTheDocument();
+      expect(fetchConnector).toHaveBeenCalledWith('new-id', expect.anything());
+    });
+
+    it.each([
+      ['an unreachable source', () => Promise.resolve({ result: 'unreachable' })],
+      ['a check that fails', () => Promise.reject(new Error('timeout'))],
+    ])('starts the scan anyway for %s', async (_label, answer) => {
+      const services = mockKibanaServices();
+      Object.assign(services.http, {
+        post: jest.fn().mockResolvedValue({ id: 'new-id', name: 'Rootly' }),
+      });
+      services.fetchCheck.mockImplementation(answer);
+      renderWithProviders(<Harness presetId="nightshift-http-rootly" />);
+      fireEvent.click(screen.getByTestId('open'));
+      fireEvent.change(await screen.findByTestId('nightshift-http-rootly-apiKey'), {
+        target: { value: 'secret-key' },
+      });
+      fireEvent.click(screen.getByTestId('nightshift-http-rootly-save'));
+
+      await waitFor(() => expect(scanPosts(services)).toHaveLength(1));
+      expect(services.toasts.addDanger).not.toHaveBeenCalled();
+    });
+  });
 
   it('starts no scan when the connector could not be created', async () => {
     const services = mockKibanaServices();

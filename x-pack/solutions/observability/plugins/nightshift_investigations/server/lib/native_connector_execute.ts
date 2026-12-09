@@ -39,10 +39,13 @@ export const createNativeConnectorExecute = ({
   baseUrl,
   getCredentials,
   fetchImpl = fetch,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 }: {
   baseUrl: string;
   getCredentials: () => Promise<ConnectorSandboxCredentials>;
   fetchImpl?: typeof fetch;
+  /** Per request; a credentials check passes a short one. */
+  timeoutMs?: number;
 }): ((call: NativeConnectorCall) => Promise<NativeConnectorResult>) => {
   let credentials: Promise<ConnectorSandboxCredentials> | undefined;
   const base = new URL(baseUrl);
@@ -59,7 +62,7 @@ export const createNativeConnectorExecute = ({
       const url = new URL(`${base.pathname.replace(/\/$/, '')}${path}`, base.origin);
       for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
       let response: Response;
       let text: string;
       try {

@@ -37,9 +37,22 @@ export const useSourceScanStatus = (source: ScanSource | undefined) => {
   });
 };
 
+/** What `startScan` can be asked to do besides starting. */
+export interface StartScanOptions {
+  /**
+   * Test the connector's credentials first (one small read). A source that rejects them gets no
+   * scan: `onRejected` is called with a hint instead. Unreachable counts as fine.
+   */
+  checkFirst?: boolean;
+  onRejected?: (hint: string) => void;
+}
+
+type StartScanOutcome = { rejected: string } | { started: boolean; status: SourceScanStatus };
+
 /**
  * Starts the first scan of a source in the background. Returns at once: the status query takes
  * over (it is seeded with the answer, so the card shows "Scanning…" without waiting for a poll).
+ * With `checkFirst`, the credentials are tested before the scan, under the same "starting" state.
  */
 export const useStartSourceScan = () => {
   const client = useClient();
@@ -47,13 +60,33 @@ export const useStartSourceScan = () => {
   const { notifications } = useKibana().services;
   const mutation = useMutation({
     mutationKey: START_SCAN_MUTATION_KEY,
-    mutationFn: ({ source, connectorId }: { source: ScanSource; connectorId: string }) =>
-      client!.fetch('POST /internal/nightshift/sources/{source}/_scan', {
+    mutationFn: async ({
+      source,
+      connectorId,
+      checkFirst,
+    }: {
+      source: ScanSource;
+      connectorId: string;
+      checkFirst?: boolean;
+    }): Promise<StartScanOutcome> => {
+      if (checkFirst) {
+        const check = await client!
+          .fetch('POST /internal/nightshift/sources/{source}/_check', {
+            params: { path: { source }, body: { connector_id: connectorId } },
+            signal: null,
+          })
+          // A check that cannot run is not a reason to block the scan.
+          .catch(() => undefined);
+        if (check?.result === 'auth_failed') return { rejected: check.hint ?? '' };
+      }
+      return client!.fetch('POST /internal/nightshift/sources/{source}/_scan', {
         params: { path: { source }, body: { connector_id: connectorId } },
         signal: null,
-      }),
-    onSuccess: ({ status }, { source }) => {
-      queryClient.setQueryData(scanKey(source), { status });
+      });
+    },
+    onSuccess: (outcome, { source }) => {
+      if ('rejected' in outcome) return;
+      queryClient.setQueryData(scanKey(source), { status: outcome.status });
       void queryClient.invalidateQueries({ queryKey: SCANS_KEY });
     },
     onError: (error, { source }) => {
@@ -67,8 +100,16 @@ export const useStartSourceScan = () => {
   });
   const { mutate } = mutation;
   const startScan = useCallback(
-    (source: ScanSource, connectorId: string) => {
-      if (client) mutate({ source, connectorId });
+    (source: ScanSource, connectorId: string, options: StartScanOptions = {}) => {
+      if (!client) return;
+      mutate(
+        { source, connectorId, checkFirst: options.checkFirst },
+        {
+          onSuccess: (outcome) => {
+            if ('rejected' in outcome) options.onRejected?.(outcome.rejected);
+          },
+        }
+      );
     },
     [client, mutate]
   );

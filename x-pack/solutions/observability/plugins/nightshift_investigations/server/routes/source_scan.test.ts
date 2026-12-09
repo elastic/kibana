@@ -11,6 +11,7 @@ import { setupOwnership } from '../ownership/ownership_test_utils';
 import { createScanJobManager } from '../source_scan/scan_jobs';
 import { setupScanStatusStore, settle } from '../source_scan/scan_test_utils';
 import {
+  checkSourceRoute,
   getScanRoute,
   getSourceScanRoute,
   listScansRoute,
@@ -20,6 +21,7 @@ import {
 } from './source_scan';
 
 const start = startSourceScanRoute['POST /internal/nightshift/sources/{source}/_scan'];
+const check = checkSourceRoute['POST /internal/nightshift/sources/{source}/_check'];
 const getLatest = getSourceScanRoute['GET /internal/nightshift/sources/{source}/_scan'];
 const stop =
   stopSourceScanRoute['POST /internal/nightshift/sources/{source}/_scan/{scan_id}/_stop'];
@@ -163,5 +165,80 @@ describe('source scan routes', () => {
     await expect(call(feed, { query: { scan_ids: ' , ' } })).rejects.toMatchObject({
       output: { statusCode: 400 },
     });
+  });
+});
+
+describe('check source route', () => {
+  const call = (
+    source: string,
+    connectors: Array<{ id: string; name: string; connector_type_id: string }>,
+    executeConnector: (...args: unknown[]) => Promise<unknown>,
+    connectorId = connectors[0]?.id ?? 'x'
+  ) =>
+    check.handler({
+      request: httpServerMock.createKibanaRequest(),
+      params: { path: { source }, body: { connector_id: connectorId } },
+      isWikiEnabled: () => true,
+      listSandboxConnectors: async () => connectors,
+      executeConnector,
+      getConnectorSandboxCredentials: async () => ({ headers: {}, hosts: [] }),
+    } as never);
+
+  const github = [{ id: 'gh', name: 'GitHub', connector_type_id: '.github' }];
+  const rootly = [{ id: 'rl', name: 'Rootly', connector_type_id: '.http' }];
+
+  it('checks GitHub with one repository search and answers ok', async () => {
+    const executeConnector = jest.fn(async () => repoSearch(['kibana']));
+    expect(await call('github', github, executeConnector)).toEqual({ result: 'ok' });
+    expect(executeConnector).toHaveBeenCalledTimes(1);
+    expect(executeConnector).toHaveBeenCalledWith(expect.anything(), 'gh', {
+      subAction: 'callTool',
+      subActionParams: {
+        name: 'search_repositories',
+        arguments: { query: 'is:public', perPage: 1 },
+      },
+    });
+  });
+
+  it('answers auth_failed with the GitHub hint for a rejected token', async () => {
+    const result = await call('github', github, async () => ({
+      status: 'error',
+      message: '401 Bad credentials',
+    }));
+    expect(result).toMatchObject({
+      result: 'auth_failed',
+      hint: 'GitHub rejected this token. Check it has read access to the organisation.',
+    });
+  });
+
+  it('reads one Rootly team through an HTTP connector and maps 403 to auth_failed', async () => {
+    const executeConnector = jest.fn(async () => ({
+      status: 'ok',
+      data: { status: 403, data: {} },
+    }));
+    const result = await call('rootly', rootly, executeConnector);
+    expect(result).toMatchObject({ result: 'auth_failed', status: 403 });
+    expect(executeConnector).toHaveBeenCalledWith(
+      expect.anything(),
+      'rl',
+      expect.objectContaining({ method: 'GET', path: '/teams', query: { 'page[size]': 1 } })
+    );
+    expect(JSON.stringify(result)).not.toMatch(/authorization/i);
+  });
+
+  it('answers unreachable when the connector does not answer in time', async () => {
+    jest.useFakeTimers();
+    try {
+      const pending = call('rootly', rootly, () => new Promise(() => {}));
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(await pending).toEqual({ result: 'unreachable' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("rejects a connector that is not the caller's or not of the source", async () => {
+    await expect(call('github', github, jest.fn(), 'other')).rejects.toThrow(/not found/);
+    await expect(call('pagerduty', rootly, jest.fn(), 'nope')).rejects.toThrow(/not found/);
   });
 });

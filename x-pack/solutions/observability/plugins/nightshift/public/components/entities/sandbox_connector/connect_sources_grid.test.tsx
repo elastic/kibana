@@ -8,6 +8,7 @@
 import React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ActionType } from '@kbn/actions-types';
+import { fetchConnector } from '@kbn/alerts-ui-shared/src/common/apis/fetch_connector';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import { ConnectSourcesGrid, isAdditionalType, isTelemetryType } from './connect_sources_grid';
 import {
@@ -19,6 +20,10 @@ import {
 } from '../../../data/sandbox_connectors/test_utils';
 
 jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
+jest.mock('@kbn/alerts-ui-shared/src/common/apis/fetch_connector', () => ({
+  fetchConnector: jest.fn(),
+}));
+const mockFetchConnector = fetchConnector as jest.Mock;
 
 const setup = ({
   types,
@@ -197,6 +202,44 @@ describe('ConnectSourcesGrid', () => {
 
       expect(await screen.findByTestId('nightshift-http-pagerduty-scanFailed')).toHaveTextContent(
         'Check the API key'
+      );
+    });
+
+    it('retries the failed connector from the card, and opens its edit form for a rejected key', async () => {
+      const failed = () =>
+        scanStatus({ state: 'failed', error: 'Check the API key: the source did not accept it.' });
+      const { fetchScan, getEditConnectorFlyout } = setupSync(failed);
+      mockFetchConnector.mockResolvedValue({ id: 'pd1', actionTypeId: '.http', name: 'PagerDuty' });
+
+      fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-scanRetry'));
+
+      await waitFor(() =>
+        expect(fetchScan).toHaveBeenCalledWith('POST /internal/nightshift/sources/{source}/_scan', {
+          params: { path: { source: 'pagerduty' }, body: { connector_id: 'pd1' } },
+          signal: null,
+        })
+      );
+
+      fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-scanEditConnector'));
+      expect(await screen.findByTestId('editConnectorFlyoutStub')).toBeInTheDocument();
+      expect(mockFetchConnector).toHaveBeenCalledWith('pd1', expect.anything());
+      expect(getEditConnectorFlyout).toHaveBeenCalled();
+    });
+
+    it('shows Starting scan… on the card while a retry is on its way', async () => {
+      const { fetchScan } = setupSync(() =>
+        scanStatus({ state: 'failed', error: 'The source is rate limiting requests.' })
+      );
+      fetchScan.mockImplementation(async (endpoint: string) =>
+        endpoint.startsWith('POST')
+          ? new Promise(() => {})
+          : { status: scanStatus({ state: 'failed', error: 'x' }) }
+      );
+
+      fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-scanRetry'));
+
+      expect(await screen.findByTestId('nightshift-http-pagerduty-scanStarting')).toHaveTextContent(
+        'Starting scan…'
       );
     });
   });

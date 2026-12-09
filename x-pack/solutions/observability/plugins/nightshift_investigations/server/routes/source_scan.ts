@@ -11,6 +11,7 @@ import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
   SCAN_FEED_PAGE_SIZE,
   SCAN_SOURCES,
+  type CheckSourceResponse,
   type GetScanResponse,
   type ListScansResponse,
   type ScanFeedResponse,
@@ -22,6 +23,11 @@ import { resolveImportConnector } from './import_connector';
 import { wikiWritePrivileges } from './write_wiki_page';
 import { createPagerDutyClient } from '../pagerduty/pagerduty_client';
 import { createRootlyClient } from '../rootly/rootly_client';
+import {
+  CHECK_REQUESTS,
+  CHECK_TIMEOUT_MS,
+  checkCredentials,
+} from '../source_scan/check_credentials';
 import { githubScanRunner, pagerDutyScanRunner, rootlyScanRunner } from '../source_scan/run_scan';
 
 const SOURCE_SERVICES = {
@@ -145,6 +151,70 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
               getWikiStore,
               client: createPagerDutyClient({ execute }),
             }),
+    });
+  },
+});
+
+export const checkSourceRoute = createNightshiftInvestigationsServerRoute({
+  endpoint: 'POST /internal/nightshift/sources/{source}/_check',
+  options: {
+    access: 'internal',
+    summary: 'Check that a connector of a source can sign in',
+    description:
+      'Makes one small read-only request (PagerDuty GET /abilities, Rootly GET /teams?page[size]=1, GitHub a one-result repository search) with the connector credentials and answers ok, auth_failed (401 or 403, with a hint) or unreachable (timeout or server error: go on and scan). Never returns the credentials.',
+  },
+  security: { authz: { requiredPrivileges: wikiWritePrivileges } },
+  params: z.object({
+    path: z.object({ source: sourceParam }),
+    body: z.object({ connector_id: z.string().min(1).max(200) }),
+  }),
+  handler: async ({
+    request,
+    params,
+    isWikiEnabled,
+    listSandboxConnectors,
+    executeConnector,
+    getConnectorSandboxCredentials,
+  }): Promise<CheckSourceResponse> => {
+    if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
+    const { source } = params.path;
+    const connectorId = params.body.connector_id;
+
+    if (source === 'github') {
+      const connectors = await listSandboxConnectors(request);
+      const connector = connectors.find(({ id }) => id === connectorId);
+      if (!connector || connector.connector_type_id !== '.github') {
+        throw badRequest(
+          `Connector "${connectorId}" was not found, or it is not a GitHub connector you can use.`
+        );
+      }
+      return checkCredentials({
+        source,
+        native: true,
+        execute: () =>
+          executeConnector(request, connector.id, {
+            subAction: 'callTool',
+            subActionParams: {
+              name: CHECK_REQUESTS.github.tool,
+              arguments: CHECK_REQUESTS.github.arguments,
+            },
+          }),
+      });
+    }
+
+    const { connector, execute } = await resolveImportConnector({
+      source: SOURCE_SERVICES[source],
+      request,
+      requestedId: connectorId,
+      listSandboxConnectors,
+      executeConnector,
+      getConnectorSandboxCredentials,
+      nativeTimeoutMs: CHECK_TIMEOUT_MS,
+    });
+    return checkCredentials({
+      source,
+      native: connector.connector_type_id === SOURCE_SERVICES[source].nativeTypeId,
+      execute: () => execute(CHECK_REQUESTS[source]),
     });
   },
 });
@@ -304,6 +374,7 @@ export const getScanRoute = createNightshiftInvestigationsServerRoute({
 
 export const sourceScanRoutes = {
   ...startSourceScanRoute,
+  ...checkSourceRoute,
   ...getSourceScanRoute,
   ...stopSourceScanRoute,
   ...listScansRoute,

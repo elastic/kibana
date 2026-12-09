@@ -8,25 +8,37 @@
 import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useIsStartingSourceScan, useSourceScan } from '../../../data/source_scan/use_source_scan';
+import {
+  useIsStartingSourceScan,
+  useSourceScan,
+  useStartSourceScan,
+} from '../../../data/source_scan/use_source_scan';
 import type { ImportSource } from './http_presets';
 import { SourceScanStatusLine } from './source_scan_status';
 
 /**
- * The scan line of a source's card. The scan starts by itself when the connector is created and
- * there is no button here: running it again is in Settings › Connectors. Until the first status
- * arrives it says "Starting scan…", so a new connection visibly starts working.
+ * The scan line of a source's card. The scan starts by itself when the connector is created (or
+ * its credentials are fixed) and a healthy card has no button: running it again is in Settings ›
+ * Connectors. A failed or interrupted scan offers Retry, and a rejected key also offers Edit
+ * connector. Until the first status arrives it says "Starting scan…".
  */
 export function ConnectorScanLine({
   importer,
   typeId,
+  connectors = [],
+  onEditConnector,
 }: {
   importer: ImportSource;
   /** The card's type id, for test subjects. */
   typeId: string;
+  /** The card's connectors: the one the latest scan belongs to is the one to retry or edit. */
+  connectors?: Array<{ id: string; name: string }>;
+  onEditConnector?: (connector: { id: string; name: string }) => void;
 }): React.ReactElement | null {
   const { status } = useSourceScan(importer);
   const isStarting = useIsStartingSourceScan(importer);
+  const { startScan } = useStartSourceScan();
+  const scanned = status && connectors.find(({ id }) => id === status.connector_id);
 
   if (isStarting) {
     return (
@@ -49,5 +61,13 @@ export function ConnectorScanLine({
       </EuiFlexGroup>
     );
   }
-  return status ? <SourceScanStatusLine status={status} testSubjectPrefix={typeId} /> : null;
+  if (!status) return null;
+  return (
+    <SourceScanStatusLine
+      status={status}
+      testSubjectPrefix={typeId}
+      onRetry={() => startScan(importer, status.connector_id)}
+      onEditConnector={scanned && onEditConnector ? () => onEditConnector(scanned) : undefined}
+    />
+  );
 }

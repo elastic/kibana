@@ -139,3 +139,7 @@ export const describeFinishedBrief = (status: SourceScanStatus): string => {
 /** The wiki list narrowed to the entries one scan wrote (Learned in). */
 export const learnedInPath = (scanId: string): string =>
   `/knowledge/wiki?${new URLSearchParams({ learned_in: scanId }).toString()}`;
+
+/** A failure the scan reports when the source rejected the key: fixing the connector is the way on. */
+export const isCredentialsRejection = (status: Pick<SourceScanStatus, 'error'>): boolean =>
+  /check the api key/i.test(status.error ?? '');

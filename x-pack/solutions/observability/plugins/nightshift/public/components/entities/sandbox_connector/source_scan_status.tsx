@@ -11,6 +11,7 @@ import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiLoadingSpinner, EuiText } from '
 import { i18n } from '@kbn/i18n';
 import type { SourceScanStatus } from '@kbn/nightshift-investigations-plugin/common';
 import {
+  isCredentialsRejection,
   describeDone,
   describeRunning,
   reviewPath,
@@ -27,9 +28,15 @@ const SETTINGS_PATH = '/settings';
 export function SourceScanStatusLine({
   status,
   testSubjectPrefix,
+  onRetry,
+  onEditConnector,
 }: {
   status: SourceScanStatus;
   testSubjectPrefix: string;
+  /** Offered after a failed or interrupted scan. */
+  onRetry?: () => void;
+  /** Offered after a failure that looks like a rejected key: opens the connector's edit form. */
+  onEditConnector?: () => void;
 }): React.ReactElement {
   const history = useHistory();
   const go = (path: string) => history?.push(path);
@@ -68,14 +75,52 @@ export function SourceScanStatusLine({
     );
   }
 
-  if (status.state === 'failed') {
+  if (status.state === 'failed' || status.state === 'interrupted') {
+    const isFailed = status.state === 'failed';
+    const link = (label: string, onClick: () => void, id: string) => (
+      <EuiFlexItem grow={false}>
+        <EuiLink onClick={onClick} data-test-subj={`${testSubjectPrefix}-${id}`}>
+          <EuiText size="xs" component="span">
+            {label}
+          </EuiText>
+        </EuiLink>
+      </EuiFlexItem>
+    );
     return (
-      <EuiText size="xs" color="danger" data-test-subj={`${testSubjectPrefix}-scanFailed`}>
-        {i18n.translate('xpack.nightshift.sourceScan.failed', {
-          defaultMessage: 'The scan failed. {reason}',
-          values: { reason: status.error ?? '' },
-        })}
-      </EuiText>
+      <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiText
+            size="xs"
+            color="danger"
+            data-test-subj={`${testSubjectPrefix}-${isFailed ? 'scanFailed' : 'scanInterrupted'}`}
+          >
+            {isFailed
+              ? i18n.translate('xpack.nightshift.sourceScan.failed', {
+                  defaultMessage: 'The scan failed. {reason}',
+                  values: { reason: status.error ?? '' },
+                })
+              : i18n.translate('xpack.nightshift.sourceScan.interrupted', {
+                  defaultMessage: 'The scan was interrupted.',
+                })}
+          </EuiText>
+        </EuiFlexItem>
+        {onRetry
+          ? link(
+              i18n.translate('xpack.nightshift.sourceScan.retry', { defaultMessage: 'Retry' }),
+              onRetry,
+              'scanRetry'
+            )
+          : null}
+        {isFailed && onEditConnector && isCredentialsRejection(status)
+          ? link(
+              i18n.translate('xpack.nightshift.sourceScan.editConnector', {
+                defaultMessage: 'Edit connector',
+              }),
+              onEditConnector,
+              'scanEditConnector'
+            )
+          : null}
+      </EuiFlexGroup>
     );
   }
 

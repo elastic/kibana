@@ -102,14 +102,18 @@ export function mockKibanaServices({
   const fetchScan = jest.fn(async (endpoint: string, _options?: unknown): Promise<unknown> =>
     endpoint.startsWith('POST') ? { started: true, status: null } : { status: null }
   );
+  // The credentials check before a first scan: the source accepts the key until a test says not.
+  const fetchCheck = jest.fn(async (_options?: unknown): Promise<unknown> => ({ result: 'ok' }));
   const fetch = jest.fn(async (endpoint: string, options?: unknown) =>
     endpoint === 'GET /internal/nightshift/sandbox_connector_types'
       ? { connector_types: await fetchConnectorTypes() }
-      : endpoint.includes('/_scan')
-        ? fetchScan(endpoint, options)
-        : fetchConnectors()
+      : endpoint.endsWith('/_check')
+        ? fetchCheck(options)
+        : endpoint.includes('/_scan')
+          ? fetchScan(endpoint, options)
+          : fetchConnectors()
   );
-  const http = { delete: jest.fn().mockResolvedValue({}) };
+  const http = { delete: jest.fn().mockResolvedValue({}), intercept: jest.fn(() => jest.fn()) };
   const toasts = { addSuccess: jest.fn(), addError: jest.fn(), addDanger: jest.fn() };
   const getAddConnectorFlyout = jest.fn(() => <div data-test-subj="addConnectorFlyoutStub" />);
   const getEditConnectorFlyout = jest.fn(() => <div data-test-subj="editConnectorFlyoutStub" />);
@@ -156,6 +160,7 @@ export function mockKibanaServices({
   return {
     fetch,
     fetchScan,
+    fetchCheck,
     fetchConnectorTypes,
     fetchConnectors,
     agents,

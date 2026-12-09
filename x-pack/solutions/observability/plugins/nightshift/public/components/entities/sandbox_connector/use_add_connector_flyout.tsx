@@ -11,13 +11,13 @@ import { noop } from 'lodash';
 import type { ActionType } from '@kbn/actions-types';
 import { useKibana } from '../../../hooks/use_kibana';
 import { SCAN_SOURCE_BY_CONNECTOR_TYPE } from '@kbn/nightshift-investigations-plugin/common';
-import { useStartSourceScan } from '../../../data/source_scan/use_source_scan';
 import { useRefreshSandboxConnectors } from '../../../data/sandbox_connectors/use_fetch_sandbox_connectors';
 import {
   useAgentConnectors,
   type ConnectorRef,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { getInitialSandboxConnector } from './initial_sandbox_connector';
+import { useCheckAndScan } from './use_check_and_scan';
 
 const EXTERNAL_ELASTICSEARCH_TYPE_ID = '.elasticsearch';
 
@@ -37,10 +37,10 @@ export function useAddConnectorFlyout({
   const { triggersActionsUi } = useKibana().services;
   const { assign } = useAgentConnectors();
   const refresh = useRefreshSandboxConnectors();
-  const { startScan } = useStartSourceScan();
+  const { checkAndScan, editFlyout } = useCheckAndScan();
   const [addingType, setAddingType] = useState<ActionType | undefined>();
 
-  const addFlyout = useMemo(() => {
+  const addForm = useMemo(() => {
     if (!addingType || !triggersActionsUi) return null;
     return triggersActionsUi.getAddConnectorFlyout({
       initialConnector: getInitialSandboxConnector(addingType),
@@ -52,12 +52,20 @@ export function useAddConnectorFlyout({
         assign(connector);
         refresh();
         onCreated?.(connector);
-        // Connecting GitHub, Rootly or PagerDuty is the go-ahead for its first scan.
+        // Connecting GitHub, Rootly or PagerDuty is the go-ahead for its first scan, once the
+        // source accepts the credentials.
         const source = SCAN_SOURCE_BY_CONNECTOR_TYPE[addingType.id];
-        if (source) startScan(source, connector.id);
+        if (source) checkAndScan(source, connector);
       },
     });
-  }, [assign, onCreated, refresh, startScan, triggersActionsUi, addingType]);
+  }, [assign, onCreated, refresh, checkAndScan, triggersActionsUi, addingType]);
+
+  const addFlyout = (
+    <>
+      {addForm}
+      {editFlyout}
+    </>
+  );
 
   return { isAvailable: triggersActionsUi != null, openAdd: setAddingType, addFlyout };
 }

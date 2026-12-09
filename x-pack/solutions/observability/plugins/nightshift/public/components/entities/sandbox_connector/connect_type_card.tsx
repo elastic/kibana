@@ -109,7 +109,16 @@ export function ConnectTypeCard({
             />
           ) : undefined
         }
-        status={importer && <ConnectorScanLine importer={importer} typeId={actionType.id} />}
+        status={
+          importer && (
+            <ConnectorScanLine
+              importer={importer}
+              typeId={actionType.id}
+              connectors={connectors}
+              onEditConnector={canEdit ? openEdit : undefined}
+            />
+          )
+        }
       />
       {addFlyout}
       {presetFlyout}

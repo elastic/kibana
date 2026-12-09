@@ -10,6 +10,7 @@ import { Router } from '@kbn/shared-ux-router';
 import { createMemoryHistory } from 'history';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import { makeConnectorScans, makeScan } from '../../../data/source_scan/test_utils';
 import {
@@ -31,7 +32,9 @@ const renderUi = (ui: React.ReactElement) => {
   const history = createMemoryHistory();
   render(
     <I18nProvider>
-      <Router history={history}>{ui}</Router>
+      <QueryClientProvider client={new QueryClient()}>
+        <Router history={history}>{ui}</Router>
+      </QueryClientProvider>
     </I18nProvider>
   );
   return history;

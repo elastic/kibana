@@ -27,11 +27,14 @@ const status = (overrides: Partial<SourceScanStatus> = {}): SourceScanStatus => 
   ...overrides,
 });
 
-const renderLine = (value: SourceScanStatus) =>
+const renderLine = (
+  value: SourceScanStatus,
+  actions: { onRetry?: () => void; onEditConnector?: () => void } = {}
+) =>
   render(
     <I18nProvider>
       <MemoryRouter>
-        <SourceScanStatusLine status={value} testSubjectPrefix="card" />
+        <SourceScanStatusLine status={value} testSubjectPrefix="card" {...actions} />
         <Route
           path="*"
           render={({ location }) => (
@@ -117,5 +120,50 @@ describe('SourceScanStatusLine', () => {
       'The scan failed. Check the API key'
     );
     expect(screen.queryByTestId('card-scanReview')).not.toBeInTheDocument();
+  });
+
+  describe('Retry and Edit connector', () => {
+    const rejected = 'Check the API key: the source did not accept it.';
+
+    it('offers Retry after the red failure text, and Edit connector for a rejected key', () => {
+      const onRetry = jest.fn();
+      const onEditConnector = jest.fn();
+      renderLine(status({ state: 'failed', error: rejected }), { onRetry, onEditConnector });
+
+      expect(screen.getByTestId('card-scanFailed')).toHaveTextContent(
+        'The scan failed. Check the API key'
+      );
+      fireEvent.click(screen.getByTestId('card-scanRetry'));
+      fireEvent.click(screen.getByTestId('card-scanEditConnector'));
+      expect(onRetry).toHaveBeenCalledTimes(1);
+      expect(onEditConnector).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers only Retry when the failure is not a rejected key', () => {
+      renderLine(status({ state: 'failed', error: 'The source is rate limiting requests.' }), {
+        onRetry: jest.fn(),
+        onEditConnector: jest.fn(),
+      });
+
+      expect(screen.getByTestId('card-scanRetry')).toBeInTheDocument();
+      expect(screen.queryByTestId('card-scanEditConnector')).not.toBeInTheDocument();
+    });
+
+    it('offers Retry after an interrupted scan, without Edit connector', () => {
+      renderLine(status({ state: 'interrupted' }), {
+        onRetry: jest.fn(),
+        onEditConnector: jest.fn(),
+      });
+
+      expect(screen.getByTestId('card-scanInterrupted')).toHaveTextContent('interrupted');
+      expect(screen.getByTestId('card-scanRetry')).toBeInTheDocument();
+      expect(screen.queryByTestId('card-scanEditConnector')).not.toBeInTheDocument();
+    });
+
+    it('offers nothing on a healthy line', () => {
+      renderLine(status({ state: 'done' }), { onRetry: jest.fn() });
+
+      expect(screen.queryByTestId('card-scanRetry')).not.toBeInTheDocument();
+    });
   });
 });

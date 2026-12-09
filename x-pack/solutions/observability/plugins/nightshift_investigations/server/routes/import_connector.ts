@@ -35,10 +35,13 @@ export const resolveImportConnector = async ({
   listSandboxConnectors,
   executeConnector,
   getConnectorSandboxCredentials,
+  nativeTimeoutMs,
 }: {
   source: ImportSource;
   request: KibanaRequest;
   requestedId?: string;
+  /** Per-request timeout of a native connector's calls; the default suits a scan. */
+  nativeTimeoutMs?: number;
 } & Pick<
   NightshiftInvestigationsRouteHandlerResources,
   'listSandboxConnectors' | 'executeConnector' | 'getConnectorSandboxCredentials'
@@ -71,6 +74,7 @@ export const resolveImportConnector = async ({
       connector,
       execute: createNativeConnectorExecute({
         baseUrl: source.nativeBaseUrl,
+        timeoutMs: nativeTimeoutMs,
         getCredentials: () => getConnectorSandboxCredentials(request, connector.id),
       }),
     };

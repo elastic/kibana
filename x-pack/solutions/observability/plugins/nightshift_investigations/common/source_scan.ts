@@ -207,3 +207,20 @@ export interface ScanFeedResponse {
   /** A scan found more than its feed keeps. */
   truncated: boolean;
 }
+
+/**
+ * POST /internal/nightshift/sources/{source}/_check  body `{ connector_id }` -> CheckSourceResponse.
+ * One small read-only request with the connector's own credentials, to tell a rejected key apart
+ * before a scan is started. `auth_failed`: the source answered 401 or 403 (`hint` says what to
+ * check). `unreachable`: no answer in time or a server error: the caller should go on and scan.
+ * Never carries a credential.
+ */
+export type CheckSourceResult = 'ok' | 'auth_failed' | 'unreachable';
+
+export interface CheckSourceResponse {
+  result: CheckSourceResult;
+  /** The HTTP status the source answered with, when it did. */
+  status?: number;
+  /** A plain, specific next step. Only with `auth_failed`. */
+  hint?: string;
+}
