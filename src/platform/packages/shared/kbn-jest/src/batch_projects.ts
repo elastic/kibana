@@ -8,7 +8,6 @@
  */
 
 import { promises as fs } from 'fs';
-import { tmpdir } from 'os';
 import { basename, dirname, join, relative, sep } from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { parseShardAnnotation } from './shard_config';
@@ -172,7 +171,9 @@ export async function createProjectsBatchConfig(
   testFilesByConfig: Map<string, string[]>,
   batchIndex: number
 ): Promise<GeneratedBatchConfig> {
-  const dir = await fs.mkdtemp(join(tmpdir(), `kibana-jest-batch-${batchIndex}-`));
+  const batchRoot = join(REPO_ROOT, 'data/jest-cache');
+  await fs.mkdir(batchRoot, { recursive: true });
+  const dir = await fs.mkdtemp(join(batchRoot, `kibana-jest-batch-${batchIndex}-`));
   const mapPath = join(dir, 'batch_map.json');
   const resultsPath = join(dir, 'batch_results.json');
   const configPath = join(dir, 'jest.config.js');
