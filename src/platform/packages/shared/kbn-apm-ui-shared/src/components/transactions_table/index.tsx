@@ -36,9 +36,9 @@ import type { ColumnId } from './get_columns';
 export type { TransactionGroup, TransactionGroupInteraction, TransactionsTableHeaderAction };
 export type { ColumnId };
 
-// The three metric columns take 12em each with sparklines, which leaves too little room for the
+// The three metric columns take 15em each with sparklines, which leaves too little room for the
 // name when the table sits in a narrow container such as a flyout.
-const MIN_WIDTH_FOR_SPARKLINES = 700;
+const MIN_WIDTH_FOR_SPARKLINES = 800;
 
 interface TransactionsTableProps {
   items: TransactionGroup[];
