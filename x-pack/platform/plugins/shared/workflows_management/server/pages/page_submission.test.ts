@@ -155,6 +155,27 @@ describe('toPageDefinition', () => {
     expect(definition.inputs?.properties?.name).toEqual({ type: 'string', default: 'Ada' });
   });
 
+  it('keeps data in defaults as it is, and makes a defaulted password optional', () => {
+    const schemaDoc = { type: 'string', format: 'password', default: 'data' };
+    const definition = toPageDefinition({
+      type: 'page',
+      id: 'default',
+      title: 'Token',
+      inputs: {
+        type: 'object',
+        properties: {
+          doc: { type: 'object', additionalProperties: true, default: schemaDoc },
+          token: { type: 'string', format: 'password', default: 'server-secret' },
+          pin: { type: 'string', format: 'password' },
+        },
+        required: ['token', 'pin'],
+      },
+    } as PageTrigger);
+
+    expect(definition.inputs?.properties?.doc).toHaveProperty('default', schemaDoc);
+    expect(definition.inputs?.required).toEqual(['pin']);
+  });
+
   it('leaves out the optional keys the trigger does not set', () => {
     expect(toPageDefinition({ type: 'page', id: 'default', title: 'Only a title' })).toEqual({
       title: 'Only a title',
