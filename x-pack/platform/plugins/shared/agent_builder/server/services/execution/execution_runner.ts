@@ -28,6 +28,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
+import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { ExecutionConversationAccess, RunAgentFn } from '@kbn/agent-builder-server';
@@ -79,7 +80,12 @@ import {
 import { reportRoundTelemetry } from './utils/report_round_telemetry';
 import { buildExecutionTelemetryMetadata } from './utils/build_execution_telemetry_metadata';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
-import { getCurrentTraceId, loadTracingPrivacySettings, withConverseSpan } from '../../tracing';
+import {
+  getCurrentTraceId,
+  loadTracedUserProfile,
+  loadTracingPrivacySettings,
+  withConverseSpan,
+} from '../../tracing';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type { MeteringService } from '../metering';
 import type { AgentExecutionClient } from './persistence';
@@ -100,6 +106,7 @@ export interface AgentExecutionDeps {
   savedObjects: SavedObjectsServiceStart;
   spaces?: SpacesPluginStart;
   security: SecurityServiceStart;
+  userProfile: UserProfileServiceStart;
   elasticsearch: ElasticsearchServiceStart;
   meteringService: MeteringService;
   trackingService?: TrackingService;
@@ -109,7 +116,7 @@ export interface AgentExecutionDeps {
 
 export const setUserAttributes = (
   span: Span | undefined,
-  user: { id?: string; username?: string }
+  user: { id?: string; username?: string; email?: string; fullName?: string }
 ): void => {
   if (!span) {
     return;
@@ -119,6 +126,12 @@ export const setUserAttributes = (
   }
   if (user.username) {
     span.setAttribute(UserAttributes.UserName, user.username);
+  }
+  if (user.email) {
+    span.setAttribute(UserAttributes.UserEmail, user.email);
+  }
+  if (user.fullName) {
+    span.setAttribute(UserAttributes.UserFullName, user.fullName);
   }
 };
 /**
@@ -317,29 +330,57 @@ const handleConversationExecution = async ({
     const needsTitle =
       storeConversation && conversationNeedsTitle(conversation) && !subagentCreation;
     const spaceId = getCurrentSpaceId({ request, spaces: deps.spaces });
-    const [titleChatModel, { chatModel }, { name: agentName }, privacySettings] = await Promise.all(
-      [
-        needsTitle
-          ? modelProvider.selectModel({ effortLevel: 'low' }).then((model) => model.chatModel)
-          : undefined,
-        modelProvider.getDefaultModel(),
-        agentService
-          .getRegistry({ request })
-          .then((registry) =>
-            registry.get(
-              agentId,
-              execution.runAs ? { runAs: execution.runAs.serviceAccountId } : undefined
-            )
-          ),
-        loadTracingPrivacySettings({
-          uiSettingsClient: deps.uiSettings.asScopedToClient(
-            deps.savedObjects.getScopedClient(request)
-          ),
-          logger,
-          spaceId,
-        }),
-      ]
-    );
+
+    // The conversation is stored by now, so its owner is known — except for a run that does
+    // not store one, whose placeholder owner is nobody and stays unreported.
+    const tracedUser =
+      author || !isPlaceholderUser(conversation.user)
+        ? {
+            id: author?.id ?? conversation.user.id,
+            username: author?.username ?? conversation.user.username,
+            // Only a service account or an external author carries one; a user's comes from their profile.
+            fullName: author?.full_name,
+          }
+        : undefined;
+
+    const loadTracingContext = async () => {
+      const privacySettings = await loadTracingPrivacySettings({
+        uiSettingsClient: deps.uiSettings.asScopedToClient(
+          deps.savedObjects.getScopedClient(request)
+        ),
+        logger,
+        spaceId,
+      });
+      // An external author's id belongs to another system: only a Kibana user has a profile.
+      const tracedUserProfile = await loadTracedUserProfile({
+        userId: origin?.author ? undefined : tracedUser?.id,
+        privacySettings,
+        userProfile: deps.userProfile,
+        logger,
+      });
+      return { privacySettings, tracedUserProfile };
+    };
+
+    const [
+      titleChatModel,
+      { chatModel },
+      { name: agentName },
+      { privacySettings, tracedUserProfile },
+    ] = await Promise.all([
+      needsTitle
+        ? modelProvider.selectModel({ effortLevel: 'low' }).then((model) => model.chatModel)
+        : undefined,
+      modelProvider.getDefaultModel(),
+      agentService
+        .getRegistry({ request })
+        .then((registry) =>
+          registry.get(
+            agentId,
+            execution.runAs ? { runAs: execution.runAs.serviceAccountId } : undefined
+          )
+        ),
+      loadTracingContext(),
+    ]);
     const connectorProvider = getConnectorProvider(chatModel.getConnector());
 
     const title$ = (
@@ -384,13 +425,8 @@ const handleConversationExecution = async ({
         opikHeaders,
       },
       (span) => {
-        // The conversation is stored by now, so its owner is known — except for a run that does
-        // not store one, whose placeholder owner is nobody and stays unreported.
-        if (author || !isPlaceholderUser(conversation.user)) {
-          setUserAttributes(span, {
-            id: author?.id ?? conversation.user.id,
-            username: author?.username ?? conversation.user.username,
-          });
+        if (tracedUser) {
+          setUserAttributes(span, { ...tracedUser, ...tracedUserProfile });
         }
 
         const titleAttr$ = storeConversation
