@@ -1,5 +1,5 @@
 {
-  "sha1": "b7066e9e2e6b56219e7dbea92f6b116b24c9c4d7",
+  "sha1": "2411fff80f793bb24be125cf1df494d093959fc1",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -410,6 +410,32 @@
       }
     },
     {
+      "id": "076ea57ed26a16f-5fb7c33b932bcdd",
+      "title": "dashboards - legacy panel replacement for an over-limit by-value Vega panel should keep an over-limit by-value Vega panel legacy on read",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_dashboard_panel.spec.ts",
+        "line": 80,
+        "column": 38
+      }
+    },
+    {
+      "id": "076ea57ed26a16f-1e88fc692aca94e",
+      "title": "dashboards - legacy panel replacement for an over-limit by-value Vega panel should fail to save a dashboard with an over-limit by-value Vega panel",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_dashboard_panel.spec.ts",
+        "line": 101,
+        "column": 19
+      }
+    },
+    {
       "id": "c0412b35d8658d0-4a7e2bde9f7fbc7",
       "title": "visualizations - legacy panel replacement for Vega should replace a Vega visualization with a legacy-referencing vega panel",
       "expectedStatus": "passed",
@@ -423,8 +449,8 @@
       }
     },
     {
-      "id": "c0412b35d8658d0-7c6fa22c2eedd2e",
-      "title": "visualizations - legacy panel replacement for Vega should keep a Vega visualization over the limits",
+      "id": "c0412b35d8658d0-7a497120e49c15e",
+      "title": "visualizations - legacy panel replacement for Vega should replace a Vega visualization over the limits",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
@@ -444,8 +470,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
-        "line": 98,
-        "column": 16
+        "line": 103,
+        "column": 11
       }
     },
     {
@@ -457,8 +483,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
-        "line": 101,
-        "column": 49
+        "line": 108,
+        "column": 24
       }
     },
     {
@@ -470,8 +496,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/replace_legacy_vega_panel.spec.ts",
-        "line": 105,
-        "column": 6
+        "line": 113,
+        "column": 23
       }
     },
     {
