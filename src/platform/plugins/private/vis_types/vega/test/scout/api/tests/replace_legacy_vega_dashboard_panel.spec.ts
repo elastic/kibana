@@ -10,6 +10,7 @@
 import type { RoleApiCredentials } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { VEGA_MAX_SPEC_LENGTH } from '@kbn/vega-constants';
+import type { SerializedVis } from '@kbn/visualizations-plugin/common';
 import { apiTest } from '../fixtures';
 
 const DASHBOARD_API_PATH = 'api/dashboards';
@@ -30,20 +31,20 @@ const overLimitSpec = `// ${'x'.repeat(VEGA_MAX_SPEC_LENGTH)}`;
 
 const grid = { x: 0, y: 0, w: 24, h: 15 };
 
+const overLimitSavedVis: SerializedVis = {
+  title: 'Over-limit Vega',
+  description: '',
+  type: 'vega',
+  params: { spec: overLimitSpec },
+  uiState: {},
+  data: { aggs: [], searchSource: {} },
+};
+
 const legacyVegaPanel = {
   type: 'visualization',
   panelIndex: 'over-limit-panel',
   gridData: { ...grid, i: 'over-limit-panel' },
-  embeddableConfig: {
-    savedVis: {
-      title: 'Over-limit Vega',
-      description: '',
-      type: 'vega',
-      params: { spec: overLimitSpec },
-      uiState: {},
-      data: { aggs: [], searchSource: {} },
-    },
-  },
+  embeddableConfig: { savedVis: overLimitSavedVis },
 };
 
 // Flipping the feature flag at runtime needs `coreApp.allowDynamicConfigOverrides`, which only local
