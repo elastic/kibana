@@ -35,7 +35,7 @@ const WorkflowBlock: React.FC<WorkflowBlockProps> = ({
         <h4>{title}</h4>
       </EuiTitle>
       <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued" component="p">
+      <EuiText size="s" color="subdued" component="p" css={{ maxInlineSize: '60%' }}>
         {description}
       </EuiText>
       <EuiSpacer size="s" />

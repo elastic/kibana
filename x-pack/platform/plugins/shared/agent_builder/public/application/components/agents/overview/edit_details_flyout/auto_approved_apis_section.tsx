@@ -27,7 +27,7 @@ export const AutoApprovedApisSection = ({ agentId, canEdit }: AutoApprovedApisSe
         <h4>{labels.autoApprovedApis.sectionTitle}</h4>
       </EuiTitle>
       <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued" component="p">
+      <EuiText size="s" color="subdued" component="p" css={{ maxInlineSize: '60%' }}>
         {labels.autoApprovedApis.sectionDescription}
       </EuiText>
       <EuiSpacer size="s" />

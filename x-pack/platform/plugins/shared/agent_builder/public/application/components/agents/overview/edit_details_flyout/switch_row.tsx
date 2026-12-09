@@ -29,7 +29,7 @@ export const SwitchRow: React.FC<SwitchRowProps> = ({ title, description, ...swi
         <h4>{title}</h4>
       </EuiTitle>
       <EuiSpacer size="xs" />
-      <EuiText size="s" color="subdued" component="p">
+      <EuiText size="s" color="subdued" component="p" css={{ maxInlineSize: '60%' }}>
         {description}
       </EuiText>
     </EuiFlexItem>
