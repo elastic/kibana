@@ -20,6 +20,17 @@ export const ARTIFACTS_STATE_FILE = Path.resolve(
   'kbn-ts-type-check-oblt-artifacts.sha'
 );
 
+/**
+ * Tracks projects whose `.tsbuildinfo` files were already rebuilt at `HEAD` by
+ * scoped `--project` runs. Keyed by `HEAD` SHA so it auto-invalidates on any
+ * commit or branch switch, and cleared whenever full `ARTIFACTS_STATE_FILE` is updated.
+ */
+export const SCOPED_ARTIFACTS_STATE_FILE = Path.resolve(
+  REPO_ROOT,
+  'data',
+  'kbn-ts-type-check-oblt-scoped-artifacts.json'
+);
+
 export const CACHE_IGNORE_GLOBS = [
   '**/node_modules/**',
   '**/.git/**',
