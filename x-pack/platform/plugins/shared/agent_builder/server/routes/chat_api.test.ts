@@ -16,8 +16,14 @@ import {
   agentIdMaxLength,
   CHAT_MESSAGE_MAX_LENGTH,
   createAgentNotFoundError,
+  ConversationParentRelation,
+  EventActorType,
 } from '@kbn/agent-builder-common';
 import { chatApiPath } from '../../common/constants';
+import { createEmptyConversation } from '../test_utils';
+import { completedRoundTimeline } from '../test_utils/timeline';
+import { eventsToRounds } from '../services/conversation/client/events_to_rounds';
+import { threadStartedEvent } from '../services/conversation/client/threads';
 import {
   chatMessagePayloadSchema,
   chatMessageResponseSchema,
@@ -141,6 +147,48 @@ describe('registerChatApiRoutes', () => {
     expect(maybeExecuteAgent).toHaveBeenCalled();
     expect(get).toHaveBeenCalledWith('conv-1');
     expect(result).toEqual({ status: 200, payload: conversation });
+  });
+
+  it('returns a thread from thread_started on, without the history copied from its parent', async () => {
+    const { router, handlers } = captureHandlers();
+    const maybeExecuteAgent = jest
+      .fn()
+      .mockResolvedValue({ events$: of(conversationCreatedEvent) });
+    const copiedEvents = completedRoundTimeline('r1');
+    const threadStarted = threadStartedEvent('conv-1', {
+      created_at: '2026-01-01T00:02:00.000Z',
+      actor: { type: EventActorType.user, id: 'user-1' },
+    });
+    const ownEvents = completedRoundTimeline('r2');
+    const thread = createEmptyConversation({
+      id: 'conv-1',
+      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+      events: [...copiedEvents, threadStarted, ...ownEvents],
+      rounds: eventsToRounds([...copiedEvents, ...ownEvents]),
+      state: { compaction_summary: { summary: 'copied' } as never },
+    });
+    const get = jest.fn().mockResolvedValue(thread);
+
+    registerChatApiRoutes({
+      router,
+      getInternalServices: jest.fn().mockReturnValue({
+        execution: { maybeExecuteAgent },
+        conversations: { getScopedClient: jest.fn().mockResolvedValue({ get }) },
+      }),
+      coreSetup: {} as never,
+      pluginsSetup: {},
+      logger: loggingSystemMock.createLogger(),
+    } as never);
+
+    const result = await handlers[`${chatApiPath}/converse`](
+      activeContext(true),
+      { body: { agent_id: 'agent-1', conversation_id: 'conv-1', input: 'Hello' } },
+      buildResponse()
+    );
+
+    expect(result.payload.events).toEqual([threadStarted, ...ownEvents]);
+    expect(result.payload.rounds.map(({ id }: { id: string }) => id)).toEqual(['r2']);
+    expect(result.payload.state).not.toHaveProperty('compaction_summary');
   });
 
   it('serves the sync route when the experimental feature flag is disabled', async () => {

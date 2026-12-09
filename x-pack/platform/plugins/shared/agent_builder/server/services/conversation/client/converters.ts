@@ -325,20 +325,27 @@ export const fromEs = (
   return { ...conversation, events };
 };
 
+/** The conversation whose owner and access control decide access: a thread's parent, or the conversation itself. */
+export type AccessSubject = ReturnType<typeof fromEsWithoutRounds>;
+
 const withPermissions = <T extends ConversationWithoutRounds>({
   conversation,
   user,
+  accessSubject = conversation,
 }: {
   conversation: T;
   user: CurrentUser;
+  accessSubject?: AccessSubject;
 }): T & { permissions: ConversationPermissions } => {
+  const thread = isThread(conversation);
+
   return {
     ...conversation,
     permissions: {
-      rename: hasConversationRenameAccess({ conversation, user }),
-      delete: hasConversationDeleteAccess({ conversation, user }),
+      rename: hasConversationRenameAccess({ conversation: accessSubject, user }),
+      delete: !thread && hasConversationDeleteAccess({ conversation: accessSubject, user }),
       update_access_control:
-        !isThread(conversation) && hasConversationUpdateAccessControlAccess({ conversation, user }),
+        !thread && hasConversationUpdateAccessControlAccess({ conversation: accessSubject, user }),
     },
   };
 };
@@ -401,14 +408,16 @@ export const toResponseConversation = ({
   document,
   user,
   resolveTemplate,
+  accessSubject,
 }: {
   document: Document;
   user: CurrentUser;
   resolveTemplate: ConversationTemplateResolver;
+  accessSubject?: AccessSubject;
 }): ConversationWithPermissions => {
   const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
 
-  return withPermissions({ conversation, user });
+  return withPermissions({ conversation, user, accessSubject });
 };
 
 export const toResponseConversationWithoutRounds = ({

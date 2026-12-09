@@ -18,6 +18,7 @@ import {
   CHAT_MESSAGE_MAX_LENGTH,
   CONVERSATION_ID_MAX_LENGTH,
   createNonInteractiveConfig,
+  isThread,
 } from '@kbn/agent-builder-common';
 import type {
   ChatRequestBodyPayload,
@@ -35,6 +36,7 @@ import { getConverseHelpers, filterEventsNativeApiEvents } from './converse_help
 import { findConversationEvent } from '../services/execution/utils/chat_response';
 import { buildChatMessageResponseFromEvents } from '../services/execution/utils/chat_message_response';
 import { conversePayloadSchema } from './chat';
+import { threadWithoutParentHistory } from '../services/conversation/client/threads';
 
 export const chatPayloadSchema = conversePayloadSchema.extends({
   trigger_mode: schema.oneOf(
@@ -240,7 +242,9 @@ export function registerChatApiRoutes({
         const client = await conversationsService.getScopedClient({ request });
         const conversation = await client.get(conversationId);
 
-        return response.ok<ChatConverseResponse>({ body: conversation });
+        return response.ok<ChatConverseResponse>({
+          body: isThread(conversation) ? threadWithoutParentHistory(conversation) : conversation,
+        });
       })
     );
 
