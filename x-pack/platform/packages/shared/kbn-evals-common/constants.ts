@@ -16,6 +16,7 @@ export const EVALS_EXPERIMENT_RUNS_URL =
 export const EVALS_EXPERIMENT_TRACES_URL =
   `${EVALS_INTERNAL_URL}/experiments/{experimentId}/traces` as const;
 export const EVALS_SCORES_URL = `${EVALS_INTERNAL_URL}/scores` as const;
+export const EVALS_SCORES_REFRESH_URL = `${EVALS_SCORES_URL}/_refresh` as const;
 export const EVALS_EXPERIMENTS_COMPARE_URL = `${EVALS_INTERNAL_URL}/experiments/compare` as const;
 export const EVALS_EXPERIMENTS_RUN_URL = `${EVALS_INTERNAL_URL}/experiments/_run` as const;
 export const EVALS_EXPERIMENTS_SAVE_WORKFLOW_URL =

@@ -90,8 +90,6 @@ export interface DashboardSetStateOptions {
   changedBy?: DashboardChangeSource[];
 }
 
-export const ReservedLayoutItemTypes: readonly string[] = ['section'] as const;
-
 export type DashboardInitializationState = Partial<
   DashboardState & { references?: Reference[]; viewMode?: ViewMode }
 >;
@@ -263,8 +261,10 @@ export type DashboardApi = CanExpandPanels &
     setTimeRange: (timeRange?: TimeRange | undefined) => void;
     setState: (state: DashboardState, options?: DashboardSetStateOptions) => Promise<void>;
 
+    /** `true` while a required pinned panel has no published filter; the grid is replaced by the awaiting screen */
+    awaitingRequiredFilters$: PublishingSubject<boolean>;
     publishedChildFilters$: PublishingSubject<Filter[] | undefined>;
-    unpublishedChildFilters$: PublishingSubject<Filter[] | undefined>;
+    hasUnpublishedFilters$: Observable<boolean>;
     publishFilters: () => void;
 
     publishedTimeslice$: PublishingSubject<TimeSlice | undefined>;
@@ -299,6 +299,8 @@ export type DashboardInternalApi = ReturnType<
     isSectionCollapsed: (sectionId?: string) => boolean;
     dashboardContainerRef$: BehaviorSubject<HTMLElement | null>;
     setDashboardContainerRef: (ref: HTMLElement | null) => void;
+    /** IDs of the pinned panels that are required to output a filter; `undefined` until every pinned panel has mounted */
+    requiredChildIds$: PublishingSubject<string[] | undefined>;
     publishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
     unpublishedEsqlVariables$: PublishingSubject<ESQLControlVariable[]>;
     publishVariables: () => void;

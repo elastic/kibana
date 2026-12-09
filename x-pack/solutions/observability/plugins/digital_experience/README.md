@@ -674,15 +674,20 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   the search and filters.
 - **Filters:** a debounced search (session ID, user, pages, browser, OS, location), **JS errors**,
   **Failed requests**, **Frustrated** (sessions with a rage, dead or error click; `withFrustration`),
-  duration ranges, and browser, OS, country and entry page facets with their
+  **Has replay** (sessions with a recording; `withReplay`, which reads the summary's `has_replay`, so
+  it finds nothing on an index built before that field), duration ranges, and browser, OS, country and entry page facets with their
   counts. The environment picked in the app filters the sessions too.
 - **Table:** start time, user with browser and OS, journey (entry → number of pages in between →
   exit), duration, page views, clicks, JS errors and failed requests; sortable and paged on the
   server. A column selector, kept in local storage, adds frustration (the signals of the session,
   with their split by type on hover), environment, location, entry and exit page,
-  device, session ID, last activity, events, bounced, and LCP / INP / CLS colored by rating. The
+  device, session ID, last activity, events, bounced, has replay (empty for a summary that predates the
+  field), and LCP / INP / CLS colored by rating. The
   search, filters, sort and page are kept in the URL, and links to a session carry them so its
-  **Sessions** breadcrumb leads back to the same list. **Page views** count page loads and in-app
+  **Sessions** breadcrumb leads back to the same list. The duration of a session with a replay is a
+  play button: hovering it previews the recording's first frame, and it opens the session with the
+  player in view (`?focus=replay`, which the session page scrolls to and focuses, and a shared link
+  keeps). **Page views** count page loads and in-app
   navigations, unlike the applications list's page loads, and say so on hover.
 - **Frustration links:** a link from the Overview's Frustration panel also narrows the list to an
   element (`frustrationTarget`, a CSS selector) or a page (`frustrationPage`, a path), shown as a
@@ -780,11 +785,95 @@ outright, such as one with a value longer than its mapping takes, is left out wi
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync
 delay after their `@timestamp` are only summarized when another event of their session arrives.
 
+### Where summaries are stored, and how they are deleted
+
+A platform's summaries are split across one index per week, named from the session's start:
+`digital-experience-sessions-browser-1-2026.11.30` holds the sessions that started that week.
+Elasticsearch creates a week's index on the first write to it, from the index template, which is
+why the template is put before anything is written.
+
+The week comes from the session's start rather than from the time of the write, so rewriting a
+session as its events arrive always lands on the same document in the same index. A session's
+start is the earliest event seen so far, so a late earlier event can move it back over a Monday;
+only a session whose events straddle the boundary can have left a copy under the later week, and
+those carry a delete for it alongside the write. A delete that fails only logs, and never fails
+the window: the summaries themselves were written, a copy left behind only makes readers count
+that session twice, and the next run to summarize it tries the delete again.
+
+Deleting then costs the same whatever a week holds: whole indices are dropped, so there is no
+delete-by-query, no tombstones and no merges to reclaim the space. A task of its own does it
+(`sessions_retention_task.ts`), hourly, for every platform: deleting fails for its own reasons
+and wants its own schedule, and a run that cannot delete says nothing about the summaries, which
+are built and read as usual meanwhile. It runs with an API key of its own, granted when sessions
+are enabled, since Kibana's own user may not touch indices outside the ones it owns and these are
+not among them.
+
+A platform is left alone until its summaries are current, meaning its task is on this version and
+caught up, so a week the dates call expired is never dropped while the summaries task has yet to
+fill it. Having dropped a week, the retention task runs that platform's summaries task right away,
+so how far back readers may ask (`summariesFrom`) stops naming a week that has gone, rather than
+waiting out the summaries task's own interval.
+
+A week balances the size of an index against how closely retention can be honoured. A summary is
+around 1.2 KB on disk, so a week holds about 26 GB at three million sessions a day, which suits the
+one shard an index is created with; a month would be four times that, past the size a shard should
+reach. A shorter bucket follows `periodDays` more closely, as a bucket is dropped only once all of
+it has expired, and a longer one leaves fewer indices behind: at the longest `periodDays` a platform
+holds 53 of them.
+
+**Retention is off by default.** Nothing is deleted for age until someone turns it on, so summaries
+outlive the events they were built from unless a deployment says otherwise. Turn it on in
+**Settings** on the Sessions page, or in `kibana.yml`:
+
+```yaml
+xpack.digital_experience.sessions.retention.enabled: true
+xpack.digital_experience.sessions.retention.periodDays: 90
+```
+
+A week is dropped only once all of its sessions have expired, which is `periodDays` plus the
+window in which the week can still be written to, so a session may be kept a few days longer than
+`periodDays`. The settings saved in the app override `kibana.yml`, as they do for the other
+sessions settings.
+
+Summarizing stops where retention does. A run never reaches back past the start of the oldest week
+retention keeps (`sessionsSummariesEarliest`), the same boundary the drops are planned against, so
+a week left out is one that would be dropped as soon as it was written and no week that is kept is
+half summarized. Without that floor the two tasks undo each other once `periodDays` is shorter than
+the lookback: the summaries task rebuilds the expired weeks and the retention task drops them again.
+
+A platform with no sessions at all has no week either, as Elasticsearch creates one on the first
+write to it, so having none is not by itself the summaries going missing. What says they were
+dropped is having had weeks and having none now (`summariesFrom` set and no week of this version
+listed), which is what makes a deleted index rebuild from the lookback.
+
+One listing answers both questions. The run lists the indices once and takes the oldest week of
+this version from it (`oldestSessionsWeek`): `null` means no summaries, which both triggers the
+rebuild above and leaves readers with no reach, so they use the events rather than an index that
+would answer with nothing. The listing also returns other versions' weeks and anything else
+sharing the prefix, which is why the count of it never stands in for "no summaries".
+
+How far back readers may ask (`retentionDays` on the status, `from` on the reach) comes from that
+same week, never from `periodDays`. A period raised, or retention turned off, cannot bring a week
+back, so neither widens what readers are told; both grow back as weeks are written. `retentionDays`
+is rounded down for the same reason.
+
+Turning retention on in **Settings** schedules the task first when it is missing, which it is on a
+deployment that set sessions up before the task existed: enabling sessions is what grants its key,
+and that does not happen again once both platform tasks are healthy. The settings are saved only
+once there is a task to act on them, so a period is never reported that nothing deletes by.
+
+A deletion that fails is reported on its own (`retentionError` on the status, a callout on the
+Sessions page), never as a failing run: the summaries were built and are read as usual, and the
+only thing wrong is that what should have been deleted is still there, which nothing else would
+say. The status reads it from the retention task, so a key of its own that Elasticsearch rejects
+stops deletion without stopping anything else.
+
 Readers don't depend on how summaries are built. A new `SESSIONS_VERSION` makes the task rebuild
-every summary into the new index. The task stands down instead when its state comes from a newer
-`SESSIONS_VERSION`, after a rollback or while a rolling upgrade still has older nodes: that version
-owns the index and its template, so rebuilding as this one would overwrite them and restart the
-backfill.
+every summary into that version's indices and drop every week of *older* versions, whose summaries
+readers would otherwise count twice; a newer version's indices are left alone, whether or not
+retention is on. The task stands down instead when its state comes from a newer `SESSIONS_VERSION`,
+after a rollback or while a rolling upgrade still has older nodes: that version owns the indices
+and the template, so rebuilding as this one would overwrite them and restart the backfill.
 
 The journey lists distinct pages in first-view order (revisits are not repeated), from the first 30
 page-view URLs, and the exit page is the one viewed last. Each attribute group (environment, user,
@@ -859,10 +948,14 @@ task's checkpoint and lag threshold from `getSummariesReach`):
 
 - The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
   ones almost always fail the bound below, and their events are cheap to read.
-- It must start within the 30 days the summaries are kept. The KPIs compare it with the period
-  before (`summariesCover`), which must start within them too, so the last 15 days is the longest
-  range they answer; the panels below have no previous period (`summariesCoverPeriod`), so up to
-  the last 30 days.
+- It must start at or after where the summaries start (`from`): the 30-day lookback, or the start
+  of the oldest week still kept once retention has dropped the ones before it. The task records
+  that week as it runs, so readers follow the weeks that are there rather than the period that
+  should have left them: raising the period, or turning retention off, reaches no further than the
+  weeks already dropped, and grows back a day at a time as new ones are written. The KPIs compare
+  the range with the period before (`summariesCover`), which must start within them too, so with
+  the lookback the last 15 days is the longest range they answer; the panels below have no previous
+  period (`summariesCoverPeriod`), so up to the last 30 days.
 - A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
   least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
   and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
@@ -1083,7 +1176,8 @@ privileges; when any is missing the request fails with a 403 listing them, befor
 written:
 
 - `traces-*.otel-*`, `logs-*.otel-*`: `read`, `view_index_metadata`
-- `digital-experience-sessions-*`: `read`, `view_index_metadata`, `index`, `create_index`
+- `digital-experience-sessions-*`: `read`, `view_index_metadata`, `index`, `create_index`, `delete`,
+  `delete_index`
 - On serverless, the cluster privilege `read_security` (the predefined `admin` role has it; custom
   roles may not)
 
@@ -1180,15 +1274,15 @@ xpack.digital_experience.sessions:
   from the task's next run once it has caught up.
 - **`concurrency`**: a run rebuilds the changed sessions in queries of 5,000, this many at a time.
   At 75× the scale of the load tests each query took about 2 seconds, so one at a time needed more
-  than the minute; each one more in flight costs Elasticsearch CPU and about 50 MB of Kibana memory
-  while a run is busy. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4 instead
-  of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB and a
-  worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
+  than the minute; each one more in flight costs Elasticsearch CPU and up to about 20 MB of Kibana
+  memory while a run is busy (8 MB for 5,000 browser sessions), besides about 10 MB for the
+  session ids of the window. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4
+  instead of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB
+  and a worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
   budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
-  starts: `Normal` for one, `Large` for the default two and `ExtraLarge` for three or four, which
-  Task Manager budgets about 50, 100 and 250 MB for. A value saved in the app leaves the cost as it
-  is, so one higher than kibana.yml's runs over the task's budget. Four is the most `ExtraLarge`
-  covers, so it is the maximum.
+  starts: `Normal` for one or the default two and `Large` for three or four, which Task Manager
+  budgets about 50 and 100 MB for. A value saved in the app leaves the cost as it is, so one higher
+  than kibana.yml's runs over the task's budget. Four is the maximum.
 
 #### Session summaries settings
 
@@ -1313,7 +1407,7 @@ logged and answer 500 without Elasticsearch details:
   setting them up (`setUpBlocker`), and whether the user manages them in all spaces (`canManage`),
   with the same for the mobile task under `mobile`.
 - `GET /internal/digital_experience/applications/{serviceName}/sessions`: search, facets (browser,
-  OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests` and
+  OS, country, entry page), the `environment`, `withJsErrors`, `withFailedRequests`, `withoutUser` (sessions with no user) and
   `minDurationMs` / `maxDurationMs` filters, sorting, pagination, KPIs, and how many days sessions
   are kept (`retentionDays`). Facets count their values without their own selection; the other
   filters narrow every count.

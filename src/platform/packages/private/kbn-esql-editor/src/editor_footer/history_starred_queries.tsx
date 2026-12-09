@@ -214,7 +214,7 @@ export const getTableColumns = (
   return isOnReducedSpaceLayout ? swapArrayElements(columnsArray, 2, 3) : columnsArray;
 };
 
-export function QueryList({
+function QueryList({
   containerCSS,
   containerWidth,
   onUpdateAndSubmit,

@@ -8,6 +8,14 @@
 import type { estypes } from '@elastic/elasticsearch';
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type {
+  CoreScopedOlsService,
+  OlsFilterVisibleParams,
+  OlsGetPermissionsParams,
+  OlsGetReadFilterParams,
+  OlsObjectAccessParams,
+  OlsValidateInitialAclParams,
+} from '@kbn/core-security-server';
 import { ALL_SPACES_ID, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
   type AccessOperation,
@@ -41,66 +49,7 @@ import { resolvePrincipal } from './principal';
 import { validateRecipients } from './recipients';
 import { getRecoveryAction } from './recovery';
 import type { RequestState } from './request_state';
-
-/**
- * Parameters shared by the methods that decide one operation for objects of one type.
- */
-export interface OlsObjectAccessParams {
-  /** The object type. */
-  type: string;
-  /** The space the objects are in. */
-  spaceId: string;
-  /** The operation to decide, as named by the type's access policy. */
-  operation: string;
-  /** The objects, each with its stored ACL and its display name for audit events. */
-  objects: Array<{ id: string; name?: string; acl?: StoredAcl }>;
-}
-
-/**
- * Parameters of {@link ScopedOlsServiceContract.getPermissions}.
- */
-export interface OlsGetPermissionsParams {
-  /** The object type. */
-  type: string;
-  /** The space the object is in. */
-  spaceId: string;
-  /** The object's stored ACL. */
-  acl?: StoredAcl;
-}
-
-/**
- * Parameters of {@link ScopedOlsService.filterVisible}.
- */
-export interface OlsFilterVisibleParams<T extends { id: string; acl?: StoredAcl }> {
-  /** The object type. */
-  type: string;
-  /** The space the objects are in. */
-  spaceId: string;
-  /** The objects, each with its stored ACL. */
-  objects: T[];
-}
-
-/**
- * Parameters of {@link ScopedOlsService.getReadFilter}.
- */
-export interface OlsGetReadFilterParams {
-  /** The object type. */
-  type: string;
-  /** The spaces the search covers, `*` meaning every space. */
-  spaceIds: string[];
-}
-
-/**
- * Parameters of {@link ScopedOlsService.validateInitialAcl}.
- */
-export interface OlsValidateInitialAclParams {
-  /** The type of the new object. */
-  type: string;
-  /** The space the object is created in. */
-  spaceId: string;
-  /** The access the caller asks for. The type's default applies when it's left out. */
-  requested?: InitialAccess;
-}
+import type { SecurityLicense } from '../../../common';
 
 /**
  * Parameters of {@link ScopedOlsService.prepareInitialAcl}.
@@ -147,29 +96,40 @@ export interface OlsAuthorizedChange {
 }
 
 /**
- * Object-level security (OLS) for one request, as other code uses it.
+ * Whether a license says that security is disabled in Elasticsearch. Then there are no users and no
+ * feature privileges, so OLS is disabled for every request. Without a license, Kibana can't tell
+ * yet, so it returns `false`.
+ *
+ * @param license The Security license.
+ * @returns `true` when a license is available and security is disabled in Elasticsearch.
  */
-export interface ScopedOlsServiceContract {
+export const isSecurityDisabledInElasticsearch = (license: SecurityLicense): boolean =>
+  license.isLicenseAvailable() && !license.isEnabled();
+
+/**
+ * Returns the decision for an object while OLS is disabled: the stored ACL is ignored, so the
+ * caller gets every operation the type defines, whatever access it needs, and no access management.
+ *
+ * @param policy The access policy of the object's type.
+ * @param acl The object's stored ACL, for its state only.
+ * @returns The decision, before feature privileges apply.
+ */
+const getDecisionWithoutOls = (policy: AccessPolicy, acl: StoredAcl | undefined): AclDecision => ({
+  state: evaluateAcl({ policy, acl }).state,
+  access: 'edit',
+  isOwner: false,
+  restricted: false,
+  operations: new Set(Object.keys(policy.operations)),
+  operationsViaRecovery: new Set(),
+});
+
+/**
+ * Object-level security (OLS) for one request, as code in the Security plugin uses it. Core gives
+ * other plugins only the {@link CoreScopedOlsService} part of it.
+ */
+export interface ScopedOlsServiceContract extends CoreScopedOlsService {
   /** @returns `true` when OLS is enforced. */
   isEnabled(): boolean;
-  /** See {@link ScopedOlsService.getPrincipal}. */
-  getPrincipal(): Promise<Principal | undefined>;
-  /** See {@link ScopedOlsService.getPermissions}. */
-  getPermissions(params: OlsGetPermissionsParams): Promise<AclDecision>;
-  /** See {@link ScopedOlsService.authorizeObjectAccess}. */
-  authorizeObjectAccess(params: OlsObjectAccessParams): Promise<Map<string, AclObjectDecision>>;
-  /** See {@link ScopedOlsService.ensureObjectAccess}. */
-  ensureObjectAccess(params: OlsObjectAccessParams): Promise<void>;
-  /** See {@link ScopedOlsService.filterVisible}. */
-  filterVisible<T extends { id: string; acl?: StoredAcl }>(
-    params: OlsFilterVisibleParams<T>
-  ): Promise<T[]>;
-  /** See {@link ScopedOlsService.getReadFilter}. */
-  getReadFilter(
-    params: OlsGetReadFilterParams
-  ): Promise<estypes.QueryDslQueryContainer | undefined>;
-  /** See {@link ScopedOlsService.validateInitialAcl}. */
-  validateInitialAcl(params: OlsValidateInitialAclParams): Promise<void>;
   /** See {@link ScopedOlsService.prepareInitialAcl}. */
   prepareInitialAcl(params: OlsPrepareInitialAclParams): Promise<Acl | undefined>;
   /** See {@link ScopedOlsService.authorizeChange}. */
@@ -197,10 +157,16 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
   }
 
   /**
-   * @returns `true` when OLS is enforced.
+   * @returns `true` when OLS is enforced: it is enabled in configuration, and no license says that
+   *   security is disabled in Elasticsearch.
    */
   public isEnabled(): boolean {
-    return this.params.enabled;
+    return this.params.enabled && !isSecurityDisabledInElasticsearch(this.params.license);
+  }
+
+  /** See {@link CoreScopedOlsService.enabled}. */
+  public get enabled(): boolean {
+    return this.isEnabled();
   }
 
   /**
@@ -258,7 +224,9 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    * already allows the operation.
    *
    * While OLS is disabled, the stored ACL is ignored: the caller gets every ordinary operation its
-   * feature privileges allow, and no access management.
+   * feature privileges allow, and no access management. While security is disabled in
+   * Elasticsearch, there are no feature privileges to check either, so the caller gets every
+   * ordinary operation.
    *
    * @param params See {@link OlsGetPermissionsParams}.
    * @returns The decision for the object.
@@ -270,6 +238,11 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     acl,
   }: OlsGetPermissionsParams): Promise<AclDecision> {
     const policy = this.requirePolicy(type);
+    // Without security in Elasticsearch, a privilege check fails, and there is nothing to check.
+    if (isSecurityDisabledInElasticsearch(this.params.license)) {
+      return getDecisionWithoutOls(policy, acl);
+    }
+
     const enabled = this.isEnabled();
     const authzActions = this.params.authz.actions;
     const recoveryAction = getRecoveryAction(authzActions, type);
@@ -304,15 +277,7 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
       this.primeRecovery(type, [spaceId], recovery);
       decision = evaluateAcl({ policy, acl, principal: await this.getPrincipal(), recovery });
     } else {
-      decision = {
-        state: evaluateAcl({ policy, acl }).state,
-        access: 'edit',
-        isOwner: false,
-        restricted: false,
-        // Every operation the type defines, whatever access it needs: only feature privileges apply.
-        operations: new Set(Object.keys(policy.operations)),
-        operationsViaRecovery: new Set(),
-      };
+      decision = getDecisionWithoutOls(policy, acl);
     }
 
     // Object-level grants never exceed feature privileges. Access management and transfer need the
