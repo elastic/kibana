@@ -16,11 +16,14 @@ export class EndpointManagementPagesPage {
   readonly noPrivilegesPage: Locator;
   readonly fleetAgentListTable: Locator;
   readonly fleetMissingPrivilegesPrompt: Locator;
+  /** Kibana's own denial page, served instead of an app the role has no feature privilege for. */
+  readonly appAccessDeniedPage: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.noPrivilegesPage = this.page.testSubj.locator('noPrivilegesPage');
     this.fleetAgentListTable = this.page.testSubj.locator('fleetAgentListTable');
     this.fleetMissingPrivilegesPrompt = this.page.testSubj.locator('missingPrivilegesPrompt');
+    this.appAccessDeniedPage = this.page.testSubj.locator('promptPage');
   }
 
   readyContent({ readyTestSubj }: EndpointManagementArea): Locator {
@@ -54,7 +57,9 @@ export class EndpointManagementPagesPage {
 
   async gotoFleetAgents(): Promise<void> {
     await this.page.gotoApp('fleet', {
-      readyWhen: this.fleetAgentListTable.or(this.fleetMissingPrivilegesPrompt),
+      readyWhen: this.fleetAgentListTable
+        .or(this.fleetMissingPrivilegesPrompt)
+        .or(this.appAccessDeniedPage),
     });
   }
 }
