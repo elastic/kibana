@@ -8,7 +8,6 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { PassThrough } from 'stream';
 
 import archiver from 'archiver';
 import * as tar from 'tar';
@@ -42,15 +41,8 @@ async function createTarGzBuffer(
       fs.writeFileSync(fullPath, content);
     }
     const topDir = files[0].relativePath.split('/')[0];
-    const chunks: Buffer[] = [];
-    await new Promise<void>((resolve, reject) => {
-      const out = new PassThrough();
-      out.on('data', (c: Buffer) => chunks.push(c));
-      out.on('end', resolve);
-      out.on('error', reject);
-      tar.create({ gzip: true, cwd: tmpDir, portable: true }, [topDir]).pipe(out);
-    });
-    return Buffer.concat(chunks);
+    const chunks = tar.createSync({ gzip: true, cwd: tmpDir, portable: true }, [topDir]);
+    return Buffer.concat(Array.from(chunks, (chunk) => Buffer.from(chunk)));
   } finally {
     fs.rmSync(tmpDir, { recursive: true });
   }
@@ -151,6 +143,35 @@ describe('untarBuffer', () => {
       callbackSettled = true;
     });
     expect(callbackSettled).toBe(true);
+  });
+
+  it('reads entry bodies in memory and calls onEntry serially', async () => {
+    const archive = await createTarGzBuffer([
+      { relativePath: 'pkg-1.0.0/first.json', content: 'first' },
+      { relativePath: 'pkg-1.0.0/second.json', content: 'second' },
+    ]);
+    const received: Array<{ path: string; buffer?: Buffer }> = [];
+    let activeCallbacks = 0;
+    let maxActiveCallbacks = 0;
+
+    await untarBuffer(
+      archive,
+      ({ path: entryPath }) => entryPath.endsWith('.json'),
+      async ({ path: entryPath, buffer }) => {
+        activeCallbacks++;
+        maxActiveCallbacks = Math.max(maxActiveCallbacks, activeCallbacks);
+        await new Promise<void>((resolve) => setTimeout(resolve, 10));
+        received.push({ path: entryPath, buffer });
+        activeCallbacks--;
+      },
+      (entryPath) => entryPath.endsWith('first.json')
+    );
+
+    expect(maxActiveCallbacks).toBe(1);
+    expect(received).toEqual([
+      { path: 'pkg-1.0.0/first.json', buffer: Buffer.from('first') },
+      { path: 'pkg-1.0.0/second.json', buffer: undefined },
+    ]);
   });
 
   it('propagates onEntry errors without wrapping them', async () => {
