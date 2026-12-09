@@ -201,7 +201,7 @@ const ContextSwitcherContextMenu = ({
 
   const spacesPanel = (
     <EuiContextMenuPanel initialFocusedItemIndex={-1}>
-      <EuiFlexGroup direction="column" gutterSize='s'>
+      <EuiFlexGroup direction="column" gutterSize="s">
         <EuiFlexItem>
           <EuiFlexGroup
             alignItems="center"

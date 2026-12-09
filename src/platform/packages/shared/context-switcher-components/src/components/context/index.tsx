@@ -41,5 +41,9 @@ export const ContextSwitcherStateProvider = ({
 }: PropsWithChildren<ContextSwitcherState>) => {
   const ContextSwitcherStateContext = useMemo(() => createSwitcherStoreContext(), []);
 
-  return <ContextSwitcherStateContext.Provider value={contextSwitcherState}>{children}</ContextSwitcherStateContext.Provider>;
+  return (
+    <ContextSwitcherStateContext.Provider value={contextSwitcherState}>
+      {children}
+    </ContextSwitcherStateContext.Provider>
+  );
 };
