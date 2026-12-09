@@ -40,12 +40,14 @@ import { useToasts } from '../../../../hooks/use_toasts';
 import { queryKeys } from '../../../../query_keys';
 import { labels } from '../../../../utils/i18n';
 import { AccessSection } from './access_section';
+import { AiIndicesSection } from './ai_indices_section';
 import { AutoApprovedApisSection } from './auto_approved_apis_section';
+import { CapabilitiesSection } from './capabilities_section';
 import { CustomInstructionsSection } from './custom_instructions_section';
-import { CustomizationSection } from './customization_section';
 import { IdentificationSection } from './identification_section';
 import { SubagentsSection } from './subagents_section';
 import type { EditDetailsFormData } from './types';
+import { WorkflowsSection } from './workflows_section';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
 
@@ -182,17 +184,26 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
             <EuiHorizontalRule margin="xl" />
             <AccessSection canChangeAccessControlMode={canChangeAccessControlMode} />
 
+            <AiIndicesSection agentId={agent.id} />
+
             <EuiHorizontalRule margin="xl" />
-            <CustomizationSection showWorkflowSection={showWorkflowSection} agentId={agent.id} />
+            <CapabilitiesSection agent={agent} />
+
+            <EuiHorizontalRule margin="xl" />
+            <CustomInstructionsSection />
+
+            {showWorkflowSection && (
+              <>
+                <EuiHorizontalRule margin="xl" />
+                <WorkflowsSection />
+              </>
+            )}
 
             <EuiHorizontalRule margin="xl" />
             <SubagentsSection agentId={agent.id} />
 
             <EuiHorizontalRule margin="xl" />
             <AutoApprovedApisSection agentId={agent.id} canEdit={canUpdateAgentApprovals} />
-
-            <EuiHorizontalRule margin="xl" />
-            <CustomInstructionsSection />
           </div>
         </EuiFlyoutBody>
 

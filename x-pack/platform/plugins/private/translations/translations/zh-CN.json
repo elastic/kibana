@@ -16199,8 +16199,6 @@
     "xpack.agentBuilder.overview.editDetails.avatarSymbolLabel": "头像符号",
     "xpack.agentBuilder.overview.editDetails.avatarSymbolPlaceholder": "粘贴表情符号或使用两字母缩写",
     "xpack.agentBuilder.overview.editDetails.cancelButton": "取消",
-    "xpack.agentBuilder.overview.editDetails.customizationDescription": "控制您的代理的行为。",
-    "xpack.agentBuilder.overview.editDetails.customizationTitle": "自定义",
     "xpack.agentBuilder.overview.editDetails.descriptionLabel": "描述",
     "xpack.agentBuilder.overview.editDetails.descriptionRequired": "“描述”为必填项。",
     "xpack.agentBuilder.overview.editDetails.errorToast": "无法更新智能体详细信息",

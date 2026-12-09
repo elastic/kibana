@@ -2872,14 +2872,39 @@ export const labels = {
         'xpack.agentBuilder.overview.editDetails.accessControlModeAriaLabel',
         { defaultMessage: 'Agent access control mode' }
       ),
-      customizationTitle: i18n.translate(
-        'xpack.agentBuilder.overview.editDetails.customizationTitle',
-        { defaultMessage: 'Customization' }
+      contextTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.contextTitle', {
+        defaultMessage: 'Context',
+      }),
+      contextDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.contextDescription',
+        {
+          defaultMessage:
+            'Control what this agent remembers and which of your data it can draw on.',
+        }
       ),
-      customizationDescription: i18n.translate(
-        'xpack.agentBuilder.overview.editDetails.customizationDescription',
-        { defaultMessage: 'Control how your agent behaves.' }
+      capabilitiesTitle: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.capabilitiesTitle',
+        { defaultMessage: 'Capabilities' }
       ),
+      capabilitiesDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.capabilitiesDescription',
+        { defaultMessage: 'Everything this agent can do: its skills, connectors and tools.' }
+      ),
+      inUseTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseTitle', {
+        defaultMessage: 'In use',
+      }),
+      inUseSkills: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseSkills', {
+        defaultMessage: 'Skills',
+      }),
+      inUseConnectors: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseConnectors', {
+        defaultMessage: 'Connectors',
+      }),
+      inUseTools: i18n.translate('xpack.agentBuilder.overview.editDetails.inUseTools', {
+        defaultMessage: 'Tools',
+      }),
+      manageLink: i18n.translate('xpack.agentBuilder.overview.editDetails.manageLink', {
+        defaultMessage: 'Manage',
+      }),
       autoIncludeTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.autoIncludeTitle', {
         defaultMessage: 'Include built-in capabilities automatically',
       }),
@@ -2893,8 +2918,15 @@ export const labels = {
       autoIncludeLabel: i18n.translate('xpack.agentBuilder.overview.editDetails.autoIncludeLabel', {
         defaultMessage: 'Include built-in capabilities automatically',
       }),
+      workflowsTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.workflowsTitle', {
+        defaultMessage: 'Workflows',
+      }),
+      workflowsDescription: i18n.translate(
+        'xpack.agentBuilder.overview.editDetails.workflowsDescription',
+        { defaultMessage: 'Run workflows before and after the agent responds.' }
+      ),
       workflowTitle: i18n.translate('xpack.agentBuilder.overview.editDetails.workflowTitle', {
-        defaultMessage: 'Pre-execution workflow',
+        defaultMessage: 'Pre-execution workflows',
       }),
       workflowDescription: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.workflowDescription',
@@ -2912,7 +2944,7 @@ export const labels = {
       ),
       postExecutionWorkflowTitle: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.postExecutionWorkflowTitle',
-        { defaultMessage: 'Post-execution workflow' }
+        { defaultMessage: 'Post-execution workflows' }
       ),
       postExecutionWorkflowDescription: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.postExecutionWorkflowDescription',
@@ -2927,7 +2959,7 @@ export const labels = {
       ),
       postExecutionWorkflowAdminOnlyReason: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.postExecutionWorkflowAdminOnlyReason',
-        { defaultMessage: 'Only administrators can configure post-round workflows.' }
+        { defaultMessage: 'Only administrators can configure post-execution workflows.' }
       ),
       instructionsTitle: i18n.translate(
         'xpack.agentBuilder.overview.editDetails.instructionsTitle',
