@@ -91,9 +91,11 @@ export const mapDispatchError = (
         ),
       };
     }
-    // Before dispatch, the route reports a host outside the space with the code above and fails its other
-    // checks with a 400. A 404 without a code comes from after the Fleet action was sent: the read-back of
-    // the action, or the agent re-check when the request doc is written. Either way the action may exist.
+    // Before dispatch, the route reports a host outside the space with the code above, so a 404 without a
+    // code comes from after the Fleet action was sent: the read-back of the action, or the agent re-check
+    // when the request doc is written. Either way the action may exist.
+    // A 400 or 403 can come from either side of dispatch (the same re-check can throw them), so they stay
+    // `REQUEST_REJECTED` for now. Tracked in elastic/security-team#20203.
     if (status === 404) {
       const failedStep =
         typeof bodyMessage === 'string' && isActionReadBackNotFound(bodyMessage)
