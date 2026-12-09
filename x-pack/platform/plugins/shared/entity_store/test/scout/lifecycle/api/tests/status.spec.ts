@@ -14,6 +14,7 @@ import {
   stopAllEntityTypes,
   stopEntityTypes,
   uninstallAllEntityTypes,
+  waitForDualProcessFlag,
 } from '../../../common/fixtures/helpers';
 import { FF_ENABLE_ENTITY_STORE_V2, FF_DUAL_PROCESS_ENABLED } from '../../../../../common';
 import {
@@ -23,11 +24,10 @@ import {
 
 const ALL_ENTITY_TYPES = ['generic', 'host', 'service', 'user'];
 
-// Failing: See https://github.com/elastic/kibana/issues/294028
 apiTest.describe('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS }, () => {
   let defaultHeaders: Record<string, string>;
 
-  apiTest.beforeAll(async ({ samlAuth, kbnClient, apiServices }) => {
+  apiTest.beforeAll(async ({ samlAuth, kbnClient, apiClient, apiServices }) => {
     const credentials = await samlAuth.asInteractiveUser('admin');
     defaultHeaders = {
       ...credentials.cookieHeader,
@@ -41,6 +41,12 @@ apiTest.describe('Entity Store Status API tests', { tag: ENTITY_STORE_TAGS }, ()
     await apiServices.core.settings({
       'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: false },
     });
+
+
+    // waitForDualProcessFlag check requires entity store to be installed.
+    const install = await installAllEntityTypes(apiClient, defaultHeaders);
+    expect([200, 201]).toContain(install.statusCode);
+    await waitForDualProcessFlag(apiClient, defaultHeaders, false);
   });
 
   apiTest.afterEach(async ({ apiClient }) => {
