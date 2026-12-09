@@ -143,6 +143,22 @@ describe('mergeRows', () => {
     expect(provenance.a.cpu).toBe('pattern-0');
   });
 
+  it('keeps an earlier plan zero count over a later plan non-zero count', () => {
+    const { rows, provenance } = mergeRows(
+      [
+        result(0, [{ 'entity.id': 'a', pods: 0, last_seen: '2026-01-01T00:00:00.000Z' }]),
+        result(1, [{ 'entity.id': 'a', pods: 3, last_seen: '2026-01-02T00:00:00.000Z' }]),
+      ],
+      [
+        { name: 'entity.id', kind: 'id' },
+        { name: 'pods', kind: 'metric', fieldByPlan: { 0: 'pod', 1: 'pod' }, agg: 'count' },
+        { name: 'last_seen', kind: 'last_seen' },
+      ]
+    );
+    expect(rows[0].pods).toBe(0);
+    expect(provenance.a.pods).toBe('pattern-0');
+  });
+
   it('records metric provenance as the pattern of the plan that supplied the value, apart from the attributes', () => {
     const { rows, provenance } = mergeRows(
       [

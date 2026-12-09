@@ -50,7 +50,7 @@ describe('mapUnknownIndex', () => {
   it('names a single missing data source', () => {
     renderMessage(createUnknownIndexError(['logs-a']));
 
-    expect(screen.getByRole('heading', { name: 'Data not found' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Data source not found' })).toBeInTheDocument();
     expect(screen.getByTestId('dataSourceNotFoundMessage-body')).toHaveTextContent(
       'This panel expects data from the logs-a data source. Check that this data source looks correct'
     );

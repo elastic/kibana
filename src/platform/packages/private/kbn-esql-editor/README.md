@@ -1,27 +1,38 @@
 # @kbn/esql-editor
 
-Contains the editor for text based languages. Specifically for:
- - ESQL, with autocomplete and syntax highlighting
+A Monaco-based editor for ES|QL queries: syntax highlighting, autocomplete, hover docs, inline validation, query history and starred queries. Language features come from [`@kbn/esql-language`](../../shared/esql/kbn-esql-language/README.md).
 
----
+To render the editor, use the lazy wrappers exported by the `esql` plugin (`@kbn/esql/public`). They load this package on demand and provide the start services it needs; importing the component directly pulls it into your bundle. See the [plugin README](../../../plugins/shared/esql/README.md).
 
-Contains the ESQL editor with the autocomplete and the autosuggest functionality (based on atlr). 
-The antlr code can be found in src/platform/packages/shared/kbn-monaco/src/esql
+The default export is the editor component. All props are documented on `ESQLEditorProps` in [`src/types.ts`](src/types.ts), and the Storybook stories in `src/__stories__` show the main variants.
 
-A **monaco** based editor that is part of the unified search experience. It is rendered for all the applications that support text-based languages.
-In order to enable text based languages on your unified search bar add `textBasedLanguages: ['ESQL', '...']` to the dataViewPicker properties. 
+## Behavior
 
+- `editorIsInline` is for apps that embed the editor outside the unified search bar, such as the inline editing flyout in dashboards. It renders a run button inside the editor unless `hideRunQueryButton` is set.
+- Errors come from the consumer (`errors`, `warning`) and from client-side validation, merged when `mergeExternalMessages` is set.
+- Keyboard shortcuts are registered in `src/custom_editor_commands.ts`:
 
-## Languages supported
-- ESQL: based on the Elastisearch esql api
+| Shortcut | Action |
+| --- | --- |
+| Cmd/Ctrl + Enter | Run query |
+| Shift + Enter | Insert newline |
+| Cmd/Ctrl + I | Prettify query |
+| Cmd/Ctrl + J | Generate ES\|QL from a comment (needs the inference plugin and an Enterprise license) |
 
+## Source layout
 
-## Features
-- The editor operates in 3 modes: 
-  - The inline mode: This is the one liner compact mode. If the query is large or consists of >1 lines then the user can't see the entire query.
-  - The inline focused mode. The editor is transferred to this mode automatically when the user clicks on the above mode. On this mode the user can work with multiple lines, see the entire context, see the errors, the editor line numbers and interact with the editor on a compact way. The editor returns automatically to the inline mode when the user clicks outside the editor.
-  - The expanded mode: The user has to click the maximize button to use this mode. Here the user has more space and can also minimize/maximize the editor height with a drag and drop experience.
-- The editor has a built in way to depict the errors but the user has to submit the query first. The error should be on the inline focuses mode or the expanded mode to view the errors details.
-- The editor is responsive regardless of the mode selected.
-- The editor has a built in documentation that dynamically changes based on the language of the query.
-- The user can quickly submit the query by pressing CMD/CTRL + Enter.
+| Path | Contents |
+| --- | --- |
+| `src/esql_editor.tsx` | The editor component |
+| `src/hooks/` | Editor state: validation, callbacks for the language services, query actions, latency tracking |
+| `src/editor_footer/` | Footer: errors and warnings, history and starred queries, keyboard shortcuts |
+| `src/editor_menu/` | Editor menu and help popover |
+| `src/editor_visor/` | Quick search visor with natural-language input |
+| `src/comment_to_esql/` | Generate ES\|QL from a `//` comment; see its [README](src/comment_to_esql/README.md) |
+| `src/suggest_fix/` | AI suggested fix for query errors |
+| `src/resource_browser/` | Data source and field browser |
+| `src/lookup_join/` | Lookup index creation and editing for `LOOKUP JOIN` |
+| `src/save_as_view/` | Save a query as an ES\|QL view |
+| `src/query_heat/` | Per-command heat shown from query profile data |
+| `src/telemetry/` | Analytics events and the telemetry service |
+| `src/restorable_state.ts` | State that survives remounting (history panel, resizable height) |

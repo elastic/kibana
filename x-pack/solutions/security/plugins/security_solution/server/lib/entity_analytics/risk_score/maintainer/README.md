@@ -26,6 +26,12 @@ Base and resolution scoring retain their current sequential page execution. Each
 emits a timing record for every completed page and reports page 1 separately from subsequent
 pages in its aggregate summary. Steps cover discovery, member reads,
 ES|QL requests, row parsing, entity reads, modifiers, entity creation and both write paths.
+Base scoring reads the entity store inside its ES|QL request, by joining the lookup-mode store
+index to each page's scores. That cost belongs to the `esql` step, and base pages have no entity
+read step. Resolution scoring joins the store the same way for the targets of a page, which
+supplies their criticality and watchlists, so the cost of that join belongs to the `esql` step too.
+The resolution `entity` `fetch` step reads only the group members, in a separate request. A page
+without members records the step and sends no request.
 Request wall time includes client scheduling, serialization, transport and response decoding.
 `esTookMs` is the accumulated duration reported by Elasticsearch for responses that expose it.
 The difference includes all of that client-side and transport work.
@@ -47,9 +53,31 @@ buckets per doubling of `(milliseconds + 1)`; percentile values use the bucket u
 capped by the observed maximum. Memory stays bounded as page counts grow. Discovery of an
 empty terminal page contributes its request time and zero scored pages.
 
-Counters expose partial ES|QL responses, member-filter fallback, modifier-fetch failures,
-and acknowledged and failed writes. Completed writes remain observable when a subsequent
-operation fails. These observations preserve existing scoring and fallback behavior.
+Counters expose partial ES|QL responses, member-filter fallback, resolution member-fetch
+failures, base scores whose entity is missing from the store, resolution targets missing from the
+store, and acknowledged and failed writes. `targetsMissingFromStore` counts the targets of a
+resolution page that the join did not find, and `esqlRows` minus that count is the number it found.
+A target missing from the store is still scored from its members. Completed writes remain
+observable when a subsequent operation fails. These observations preserve existing scoring and
+fallback behavior.
+
+## Base scoring failures
+
+A failed base scoring query fails the page and the base stage, whether or not create-if-missing is
+enabled. This includes a failed entity store join. The scores of a failed page are never treated as
+scores of entities missing from the store.
+
+## Resolution scoring failures
+
+A resolution scoring query that fails, target join included, fails the page and the resolution
+stage. A failed fetch of the group members fails the page in the same way, and `entityFetchFailures`
+counts it. The pages before the failed one keep their writes. The scoring step writes nothing for
+the failed page or the pages after it. A single-entity recalculation rejects with the error.
+
+In a full run, the maintainer marks the run as error and continues with the later stages, unlike
+base scoring, which rethrows. Reset-to-zero then skips the resolution scores in that run, so the
+targets of the failed page and of every later page keep their previous scores. The base scores are
+reset as before.
 
 ## Process health
 

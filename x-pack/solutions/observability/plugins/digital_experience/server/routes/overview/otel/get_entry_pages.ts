@@ -5,41 +5,18 @@
  * 2.0.
  */
 
-import type { QueryDslQueryContainer, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
+import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { partitionFilterValues } from '../../../../common/filter_values';
-import type { OverviewFilterName, OverviewFilters } from '../../../../common/overview_filters';
+import type { OverviewFilters } from '../../../../common/overview_filters';
 import { SESSIONS_INDEX_PATTERN } from '../../../../common/sessions';
 import { PAGE_LIST_ROWS } from '../../../../common/top_rows';
 import type { ApplicationEntryPagesResponse } from '../../../../common/types/overview';
 import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
-import { SESSION_FACET_FIELDS, sessionScopeFilters } from '../../sessions/list_sessions';
+import { sessionScopeFilters } from '../../sessions/list_sessions';
+import { summaryFilterClauses } from './summary_filters';
 
 /** How many entry pages the Overview holds, which its table pages through. */
 export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS;
-
-/**
- * The summary field of each Overview filter the session summaries have too, which they fill from
- * the same event attributes as the filter (`SESSION_ATTRIBUTE_FIELDS`). The page filters and the
- * KQL query read single events, which a summary doesn't keep.
- */
-const SUMMARY_FILTER_FIELDS: ReadonlyArray<readonly [OverviewFilterName, string]> = [
-  ['browser', SESSION_FACET_FIELDS.browsers],
-  ['os', SESSION_FACET_FIELDS.os],
-  ['device', 'user_agent.device'],
-  ['country', SESSION_FACET_FIELDS.countries],
-  ['appVersion', 'service.version'],
-];
-
-/** Sessions with any included value of each filter and none of the excluded ones. */
-const filterClauses = (filters: OverviewFilters): QueryDslQueryContainer[] =>
-  SUMMARY_FILTER_FIELDS.flatMap(([name, field]) => {
-    const { include, exclude } = partitionFilterValues(filters[name] ?? []);
-    return [
-      ...(include.length > 0 ? [{ terms: { [field]: include } }] : []),
-      ...(exclude.length > 0 ? [{ bool: { must_not: [{ terms: { [field]: exclude } }] } }] : []),
-    ];
-  });
 
 interface EntryPageBucket {
   key: string | number;
@@ -79,7 +56,7 @@ export const buildEntryPagesRequest = ({
           environment,
         }),
         { exists: { field: 'entry_page' } },
-        ...filterClauses(filters),
+        ...summaryFilterClauses(filters),
       ],
     },
   },
