@@ -10,6 +10,8 @@ import { useMemo, useState } from 'react';
 import { noop } from 'lodash';
 import type { ActionType } from '@kbn/actions-types';
 import { useKibana } from '../../../hooks/use_kibana';
+import { SCAN_SOURCE_BY_CONNECTOR_TYPE } from '@kbn/nightshift-investigations-plugin/common';
+import { useStartSourceScan } from '../../../data/source_scan/use_source_scan';
 import { useRefreshSandboxConnectors } from '../../../data/sandbox_connectors/use_fetch_sandbox_connectors';
 import {
   useAgentConnectors,
@@ -35,6 +37,7 @@ export function useAddConnectorFlyout({
   const { triggersActionsUi } = useKibana().services;
   const { assign } = useAgentConnectors();
   const refresh = useRefreshSandboxConnectors();
+  const { startScan } = useStartSourceScan();
   const [addingType, setAddingType] = useState<ActionType | undefined>();
 
   const addFlyout = useMemo(() => {
@@ -49,9 +52,12 @@ export function useAddConnectorFlyout({
         assign(connector);
         refresh();
         onCreated?.(connector);
+        // Connecting GitHub, Rootly or PagerDuty is the go-ahead for its first scan.
+        const source = SCAN_SOURCE_BY_CONNECTOR_TYPE[addingType.id];
+        if (source) startScan(source, connector.id);
       },
     });
-  }, [assign, onCreated, refresh, triggersActionsUi, addingType]);
+  }, [assign, onCreated, refresh, startScan, triggersActionsUi, addingType]);
 
   return { isAvailable: triggersActionsUi != null, openAdd: setAddingType, addFlyout };
 }

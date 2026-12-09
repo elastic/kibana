@@ -1,0 +1,107 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route } from 'react-router-dom';
+import { I18nProvider } from '@kbn/i18n-react';
+import {
+  EMPTY_SCAN_COUNTS,
+  type SourceScanStatus,
+} from '@kbn/nightshift-investigations-plugin/common';
+import { SourceScanStatusLine } from './source_scan_status';
+
+const status = (overrides: Partial<SourceScanStatus> = {}): SourceScanStatus => ({
+  scan_id: 's1',
+  source: 'rootly',
+  connector_id: 'rootly-1',
+  state: 'done',
+  counts: { ...EMPTY_SCAN_COUNTS, teams: 8, services: 21, incidents: 100, wiki_pages: 40 },
+  truncated: false,
+  started_at: '2026-12-01T00:00:00Z',
+  finished_at: '2026-12-01T00:01:00Z',
+  ...overrides,
+});
+
+const renderLine = (value: SourceScanStatus) =>
+  render(
+    <I18nProvider>
+      <MemoryRouter>
+        <SourceScanStatusLine status={value} testSubjectPrefix="card" />
+        <Route
+          path="*"
+          render={({ location }) => (
+            <div data-test-subj="location">{location.pathname + location.search}</div>
+          )}
+        />
+      </MemoryRouter>
+    </I18nProvider>
+  );
+
+describe('SourceScanStatusLine', () => {
+  it('shows a spinner and the counts so far while scanning', () => {
+    renderLine(status({ state: 'running', finished_at: undefined }));
+
+    expect(screen.getByTestId('card-scanRunning')).toHaveTextContent(
+      'Scanning… 8 teams, 21 services, 100 incidents so far'
+    );
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
+  it('shows just Scanning before anything is found', () => {
+    renderLine(
+      status({ state: 'running', counts: { ...EMPTY_SCAN_COUNTS }, finished_at: undefined })
+    );
+    expect(screen.getByTestId('card-scanRunning')).toHaveTextContent(/^Scanning…$/);
+  });
+
+  it('shows what was found, and links to review it and to the wiki, narrowed to the source', () => {
+    renderLine(status());
+
+    expect(screen.getByTestId('card-scanDone')).toHaveTextContent(
+      'Found 8 teams, 21 services, 100 incidents'
+    );
+    fireEvent.click(screen.getByTestId('card-scanReview'));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/teams?view=suggestions&source=rootly-1'
+    );
+    fireEvent.click(screen.getByTestId('card-scanWiki'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/knowledge/wiki?source=rootly-1');
+  });
+
+  it('counts the services that need an owner and sends GitHub to the Services suggestions', () => {
+    renderLine(
+      status({
+        source: 'github',
+        connector_id: 'gh',
+        counts: { ...EMPTY_SCAN_COUNTS, repos: 30, services: 30, services_needing_owner: 12 },
+        truncated: true,
+      })
+    );
+
+    expect(screen.getByTestId('card-scanDone')).toHaveTextContent(
+      'Found 30 services (12 need an owner) · a limit was reached'
+    );
+    // GitHub writes no wiki entries, so there is nothing to see there.
+    expect(screen.queryByTestId('card-scanWiki')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('card-scanReview'));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/services?view=suggestions&source=gh'
+    );
+  });
+
+  it('says why a scan failed', () => {
+    renderLine(
+      status({ state: 'failed', error: 'Check the API key: the source did not accept it.' })
+    );
+
+    expect(screen.getByTestId('card-scanFailed')).toHaveTextContent(
+      'The scan failed. Check the API key'
+    );
+    expect(screen.queryByTestId('card-scanReview')).not.toBeInTheDocument();
+  });
+});

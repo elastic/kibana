@@ -89,6 +89,9 @@ import {
   type ServiceSortField,
 } from './sorting';
 import { useRunDecisions } from './use_run_decisions';
+import { askOwnersFromGithub } from './ask_missing';
+import { NeedsOwnerNudge, countGithubServicesNeedingOwner } from './needs_owner_nudge';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 const OWNER_LABEL = i18n.translate('xpack.nightshift.servicesList.ownerFilter', {
   defaultMessage: 'Owner',
@@ -128,6 +131,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   const { data, isLoading } = useOwnershipServices();
   const { acceptService, dismissService, recordSeenService } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
+  const ask = useAskNightshiftMessage();
   const { toConnector, resolve } = useConnectedSources();
   const history = useHistory();
   const { params, set } = useUrlParams();
@@ -518,6 +522,12 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       />
 
       <EuiSpacer size="m" />
+      {ask ? (
+        <NeedsOwnerNudge
+          count={countGithubServicesNeedingOwner(rows)}
+          onAsk={() => ask(askOwnersFromGithub())}
+        />
+      ) : null}
       {view === 'known' && known.length > 0 && suggestions.length > 0 ? (
         <>
           <SuggestionsBanner

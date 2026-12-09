@@ -176,3 +176,9 @@ export const askHelpUpdate = (name: string): string =>
     defaultMessage: 'Help me update {name}',
     values: { name },
   });
+
+/** The nudge after a GitHub scan: the draft the agent opens with, exactly this. */
+export const askOwnersFromGithub = (): string =>
+  i18n.translate('xpack.nightshift.askMissing.ownersFromGithub', {
+    defaultMessage: 'Help me find owners for the services we found in GitHub',
+  });

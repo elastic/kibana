@@ -1,0 +1,104 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { useHistory } from 'react-router-dom';
+import { EuiFlexGroup, EuiFlexItem, EuiLink, EuiLoadingSpinner, EuiText } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import type { SourceScanStatus } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  describeDone,
+  describeRunning,
+  reviewPath,
+  wikiPath,
+} from '../../../data/source_scan/scan_summary';
+
+/**
+ * One line on a source's card about its first scan: "Scanning…" with what it has found so far,
+ * then what it found with links to review the suggestions and to see what went to the wiki.
+ */
+export function SourceScanStatusLine({
+  status,
+  testSubjectPrefix,
+}: {
+  status: SourceScanStatus;
+  testSubjectPrefix: string;
+}): React.ReactElement {
+  const history = useHistory();
+  const go = (path: string) => history?.push(path);
+
+  if (status.state === 'running') {
+    return (
+      <EuiFlexGroup
+        gutterSize="s"
+        alignItems="center"
+        responsive={false}
+        data-test-subj={`${testSubjectPrefix}-scanRunning`}
+      >
+        <EuiFlexItem grow={false}>
+          <EuiLoadingSpinner size="s" />
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" color="subdued" role="status">
+            {describeRunning(status)}
+          </EuiText>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+    );
+  }
+
+  if (status.state === 'failed') {
+    return (
+      <EuiText size="xs" color="danger" data-test-subj={`${testSubjectPrefix}-scanFailed`}>
+        {i18n.translate('xpack.nightshift.sourceScan.failed', {
+          defaultMessage: 'The scan failed. {reason}',
+          values: { reason: status.error ?? '' },
+        })}
+      </EuiText>
+    );
+  }
+
+  const wiki = wikiPath(status);
+  return (
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      wrap
+      responsive={false}
+      data-test-subj={`${testSubjectPrefix}-scanDone`}
+    >
+      <EuiFlexItem grow={false}>
+        <EuiText size="xs" color="subdued">
+          {describeDone(status)}
+        </EuiText>
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiLink
+          onClick={() => go(reviewPath(status))}
+          data-test-subj={`${testSubjectPrefix}-scanReview`}
+        >
+          <EuiText size="xs" component="span">
+            {i18n.translate('xpack.nightshift.sourceScan.reviewLink', {
+              defaultMessage: 'Review suggestions',
+            })}
+          </EuiText>
+        </EuiLink>
+      </EuiFlexItem>
+      {wiki ? (
+        <EuiFlexItem grow={false}>
+          <EuiLink onClick={() => go(wiki)} data-test-subj={`${testSubjectPrefix}-scanWiki`}>
+            <EuiText size="xs" component="span">
+              {i18n.translate('xpack.nightshift.sourceScan.wikiLink', {
+                defaultMessage: 'See in wiki',
+              })}
+            </EuiText>
+          </EuiLink>
+        </EuiFlexItem>
+      ) : null}
+    </EuiFlexGroup>
+  );
+}

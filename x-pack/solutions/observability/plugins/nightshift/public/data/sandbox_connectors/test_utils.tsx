@@ -98,13 +98,19 @@ export function mockKibanaServices({
   };
   const fetchConnectorTypes = jest.fn().mockResolvedValue(types);
   const fetchConnectors = jest.fn().mockResolvedValue({ connectors });
-  const fetch = jest.fn(async (endpoint: string) =>
+  // The first-scan routes: nothing has been scanned until a test says so.
+  const fetchScan = jest.fn(async (endpoint: string, _options?: unknown): Promise<unknown> =>
+    endpoint.startsWith('POST') ? { started: true, status: null } : { status: null }
+  );
+  const fetch = jest.fn(async (endpoint: string, options?: unknown) =>
     endpoint === 'GET /internal/nightshift/sandbox_connector_types'
       ? { connector_types: await fetchConnectorTypes() }
-      : fetchConnectors()
+      : endpoint.includes('/_scan')
+        ? fetchScan(endpoint, options)
+        : fetchConnectors()
   );
   const http = { delete: jest.fn().mockResolvedValue({}) };
-  const toasts = { addSuccess: jest.fn(), addError: jest.fn() };
+  const toasts = { addSuccess: jest.fn(), addError: jest.fn(), addDanger: jest.fn() };
   const getAddConnectorFlyout = jest.fn(() => <div data-test-subj="addConnectorFlyoutStub" />);
   const getEditConnectorFlyout = jest.fn(() => <div data-test-subj="editConnectorFlyoutStub" />);
   const navigateToUrl = jest.fn();
@@ -149,6 +155,7 @@ export function mockKibanaServices({
 
   return {
     fetch,
+    fetchScan,
     fetchConnectorTypes,
     fetchConnectors,
     agents,

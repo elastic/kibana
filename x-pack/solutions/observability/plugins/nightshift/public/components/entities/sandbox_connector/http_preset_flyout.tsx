@@ -33,6 +33,7 @@ import {
   useAgentConnectors,
   type ConnectorRef,
 } from '../../../data/sandbox_connectors/use_agent_connectors';
+import { useStartSourceScan } from '../../../data/source_scan/use_source_scan';
 import { buildHttpPresetConnector, type HttpPreset } from './http_presets';
 
 const CREATE_CONNECTOR_API_PATH = '/api/actions/connector';
@@ -203,6 +204,7 @@ export function useHttpPresetFlyout({
 } {
   const { assign } = useAgentConnectors();
   const refresh = useRefreshSandboxConnectors();
+  const { startScan } = useStartSourceScan();
   const [preset, setPreset] = useState<HttpPreset | undefined>();
 
   const presetFlyout = useMemo(() => {
@@ -216,10 +218,12 @@ export function useHttpPresetFlyout({
           assign(connector);
           refresh();
           onCreated?.(connector);
+          // Connecting is the go-ahead for the first scan of the source.
+          if (preset.importer) startScan(preset.importer, connector.id);
         }}
       />
     );
-  }, [assign, onCreated, preset, refresh]);
+  }, [assign, onCreated, preset, refresh, startScan]);
 
   return { openPreset: setPreset, presetFlyout };
 }

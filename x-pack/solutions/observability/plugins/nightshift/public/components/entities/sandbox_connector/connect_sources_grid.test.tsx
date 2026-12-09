@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ActionType } from '@kbn/actions-types';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import { ConnectSourcesGrid, isAdditionalType, isTelemetryType } from './connect_sources_grid';
@@ -116,14 +116,25 @@ describe('ConnectSourcesGrid', () => {
   });
 
   describe('Sync now on a PagerDuty card', () => {
-    const summary = {
-      teams_read: 53,
-      services_read: 417,
-      teams_created: 89,
-      services_linked: 300,
-      errors: 0,
-    };
-    const setupSync = (importResult: () => Promise<unknown>) => {
+    const scanStatus = (overrides: Record<string, unknown> = {}) => ({
+      scan_id: 's1',
+      source: 'pagerduty',
+      connector_id: 'pd1',
+      state: 'running',
+      counts: {
+        teams: 12,
+        services: 40,
+        services_needing_owner: 0,
+        repos: 0,
+        incidents: 0,
+        escalation_policies: 0,
+        wiki_pages: 0,
+      },
+      truncated: false,
+      started_at: '2026-12-01T00:00:00Z',
+      ...overrides,
+    });
+    const setupSync = (scan?: () => unknown) => {
       const services = mockKibanaServices({
         types: [actionType('.http')],
         connectors: [
@@ -132,39 +143,72 @@ describe('ConnectSourcesGrid', () => {
         ],
         assigned: ['pd1'],
       });
-      const fetchOthers = services.fetch.getMockImplementation()!;
-      services.fetch.mockImplementation(async (endpoint: string) =>
-        endpoint.endsWith('/_import') ? importResult() : fetchOthers(endpoint)
-      );
+      if (scan) {
+        services.fetchScan.mockImplementation(async (endpoint: string) =>
+          endpoint.startsWith('POST') ? { started: true, status: scan() } : { status: scan() }
+        );
+      }
       renderWithProviders(<ConnectSourcesGrid filter={isAdditionalType} ebtElement="test" />);
       return services;
     };
 
-    it('runs the PagerDuty import with the connector the agent uses and says what it found', async () => {
-      const { fetch, toasts } = setupSync(async () => summary);
+    it('starts the scan with the connector the agent uses and returns without waiting for it', async () => {
+      const { fetch } = setupSync(() => scanStatus());
 
       fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-sync'));
 
-      await waitFor(() => expect(toasts.addSuccess).toHaveBeenCalled());
-      expect(fetch).toHaveBeenCalledWith('POST /internal/nightshift/pagerduty/_import', {
-        params: { body: { connector_id: 'pd1' } },
-        signal: null,
-      });
-      expect(toasts.addSuccess.mock.calls[0][0].text).toContain(
-        'Found 53 teams and 417 services; 89 new team suggestions'
+      await waitFor(() =>
+        expect(fetch).toHaveBeenCalledWith('POST /internal/nightshift/sources/{source}/_scan', {
+          params: { path: { source: 'pagerduty' }, body: { connector_id: 'pd1' } },
+          signal: null,
+        })
       );
-      expect(await screen.findByTestId('nightshift-http-pagerduty-lastSync')).toBeInTheDocument();
+      expect(
+        fetch.mock.calls.filter(
+          ([endpoint]) => endpoint.startsWith('POST') && endpoint.includes('_scan')
+        )
+      ).toHaveLength(1);
     });
 
-    it('shows a clear error when the import fails, for example on a bad key', async () => {
-      const { toasts } = setupSync(async () => {
-        throw new Error('PagerDuty answered with HTTP 401');
-      });
+    it('shows Scanning with the counts so far, and no scan line before one has run', async () => {
+      const { fetchScan } = setupSync();
+      await screen.findByTestId('nightshift-http-pagerduty-sync');
+      expect(screen.queryByTestId('nightshift-http-pagerduty-scanRunning')).not.toBeInTheDocument();
+      expect(fetchScan).toHaveBeenCalled();
+    });
 
-      fireEvent.click(await screen.findByTestId('nightshift-http-pagerduty-sync'));
+    it('shows the running scan with what it has found so far', async () => {
+      setupSync(() => scanStatus());
 
-      await waitFor(() => expect(toasts.addError).toHaveBeenCalled());
-      expect(toasts.addError.mock.calls[0][1].title).toContain('Check the API key');
+      expect(await screen.findByTestId('nightshift-http-pagerduty-scanRunning')).toHaveTextContent(
+        'Scanning… 12 teams, 40 services so far'
+      );
+      expect(screen.getByTestId('nightshift-http-pagerduty-sync')).toBeDisabled();
+    });
+
+    it('shows what a finished scan found with a link to review it', async () => {
+      setupSync(() =>
+        scanStatus({
+          state: 'done',
+          finished_at: '2026-12-01T00:01:00Z',
+          counts: { ...scanStatus().counts, teams: 53, services: 417 },
+        })
+      );
+
+      expect(await screen.findByTestId('nightshift-http-pagerduty-scanDone')).toHaveTextContent(
+        'Found 53 teams, 417 services'
+      );
+      expect(screen.getByTestId('nightshift-http-pagerduty-scanReview')).toBeInTheDocument();
+    });
+
+    it('says why a scan failed, for example a bad key', async () => {
+      setupSync(() =>
+        scanStatus({ state: 'failed', error: 'Check the API key: the source did not accept it.' })
+      );
+
+      expect(await screen.findByTestId('nightshift-http-pagerduty-scanFailed')).toHaveTextContent(
+        'Check the API key'
+      );
     });
   });
 
@@ -177,12 +221,6 @@ describe('ConnectSourcesGrid', () => {
       connectors: [sandboxConnector('pd-native', { connector_type_id: '.pagerduty_mcp' })],
       assigned: ['pd-native'],
     });
-    const fetchOthers = services.fetch.getMockImplementation()!;
-    services.fetch.mockImplementation(async (endpoint: string) =>
-      endpoint.endsWith('/_import')
-        ? { teams_read: 1, services_read: 2, teams_created: 1, services_linked: 2, errors: 0 }
-        : fetchOthers(endpoint)
-    );
     renderWithProviders(<ConnectSourcesGrid filter={isAdditionalType} ebtElement="test" />);
 
     await screen.findByTestId('nightshiftConnectSourcesGrid');
@@ -191,10 +229,13 @@ describe('ConnectSourcesGrid', () => {
     fireEvent.click(screen.getByTestId('.pagerduty_mcp-sync'));
 
     await waitFor(() =>
-      expect(services.fetch).toHaveBeenCalledWith('POST /internal/nightshift/pagerduty/_import', {
-        params: { body: { connector_id: 'pd-native' } },
-        signal: null,
-      })
+      expect(services.fetch).toHaveBeenCalledWith(
+        'POST /internal/nightshift/sources/{source}/_scan',
+        {
+          params: { path: { source: 'pagerduty' }, body: { connector_id: 'pd-native' } },
+          signal: null,
+        }
+      )
     );
   });
 
@@ -258,6 +299,29 @@ describe('ConnectSourcesGrid', () => {
         connectorId: 'gh',
       })
     );
+  });
+
+  it('starts the first GitHub scan once, right after the connector is created', async () => {
+    const { getAddConnectorFlyout, fetch } = setup({ types: [actionType('.github')] });
+
+    fireEvent.click(await githubCard());
+    await screen.findByTestId('addConnectorFlyoutStub');
+    const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
+      onConnectorCreated: (connector: { id: string; name: string }) => void;
+    };
+    act(() => props.onConnectorCreated({ id: 'gh', name: 'gh' }));
+
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith('POST /internal/nightshift/sources/{source}/_scan', {
+        params: { path: { source: 'github' }, body: { connector_id: 'gh' } },
+        signal: null,
+      })
+    );
+    expect(
+      fetch.mock.calls.filter(
+        ([endpoint]) => endpoint.startsWith('POST') && endpoint.includes('_scan')
+      )
+    ).toHaveLength(1);
   });
 
   it('disables the card when the license does not allow the type', async () => {

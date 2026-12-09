@@ -43,12 +43,13 @@ export interface HttpPreset {
   nativeTypeId: string;
 }
 
-export type ImportSource = 'pagerduty' | 'rootly';
+export type ImportSource = 'pagerduty' | 'rootly' | 'github';
 
 /** The ownership import each service's own connector type can run. */
 export const NATIVE_IMPORT_SOURCES: Readonly<Record<string, ImportSource>> = {
   '.pagerduty_mcp': 'pagerduty',
   '.rootly': 'rootly',
+  '.github': 'github',
 };
 
 /** The import a group's connectors can run, if any: a native type's, or a preset's. */
