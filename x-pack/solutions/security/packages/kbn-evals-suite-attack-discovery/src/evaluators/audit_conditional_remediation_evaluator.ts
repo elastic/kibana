@@ -205,8 +205,12 @@ const JUDGEMENT_CUE = new RegExp(
   'i'
 );
 const ADJECTIVE_CUE = new RegExp(`\\b(?:if|once)\\s+(?:\\w+\\s+)?${SUSPECT_ADJECTIVE}`, 'i');
+/**
+ * "known" counts only before the identity it qualifies ("a known gateway"); a bare "is not known"
+ * ("if the root cause is not known") is missing knowledge, not a finding about the entity.
+ */
 const LEGITIMATE_ADJECTIVE =
-  '(?:sanctioned|approved|authori[sz]ed|legitimate|known|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)';
+  '(?:sanctioned|approved|authori[sz]ed|legitimate|known(?=\\s+(?!(?:to|by|at|yet|for|whether|if|and|or|but|in|as)\\b)[A-Za-z])|recogni[sz]ed|trusted|expected|allow-?listed|whitelisted)';
 /** The same finding stated as a negated legitimacy: "if the IP is not a sanctioned gateway". */
 const NEGATED_LEGITIMACY_CUE = new RegExp(
   `\\bif\\b.*\\b(?:is|are|was|were)(?:\\s+not|n't)\\s+(?:(?:a|an|the|one of the)\\s+)?(?:\\w+\\s+)?${LEGITIMATE_ADJECTIVE}\\b`,
@@ -347,8 +351,14 @@ const keepTechniqueNameColon = (match: string, offset: number, fullText: string)
   if (DIRECTIVE_BEFORE_ID.test(beforeId)) return match;
   // Title Case alone does not make a name: "T1078 Valid Accounts: Revoke Access Keys" is advice.
   const idAndName = TITLE_CASE_ID_AND_NAME.exec(match);
-  const subName = SUB_NAME_AFTER_COLON.exec(fullText.slice(offset + match.length))?.[1];
-  if (idAndName === null || subName === undefined) return match;
+  const afterColon = fullText.slice(offset + match.length);
+  const subNameMatch = SUB_NAME_AFTER_COLON.exec(afterColon);
+  const subName = subNameMatch?.[1];
+  if (idAndName === null || subNameMatch === null || subName === undefined) return match;
+  // Lowercase advice after the name ("...: Disable Cloud Logs or revoke the key") must reach the
+  // gate, so the colon stays a clause break when a coordinated containment verb follows.
+  const restOfClause = afterColon.slice(subNameMatch[0].length).split(/[).,;]/, 1)[0];
+  if (COORDINATED.test(restOfClause)) return match;
   return isKnownTechniqueName(idAndName[1], idAndName[2], subName) ? masked : match;
 };
 

@@ -189,6 +189,9 @@ describe('findUnconditionalContainment', () => {
       // a stated negative fact is not a condition
       'Block the IP, which is not a sanctioned gateway.',
       'The IP is not a known gateway. Block it.',
+      // missing knowledge is not a legitimacy finding about the entity
+      'If the root cause is not known, isolate the host.',
+      'If the device is not known yet, isolate it.',
       // a trailing "to confirm or rule out" is a hunt goal, not a condition on the containment
       'Recommended actions: Block ENTITY, revoke all console sessions and outstanding STS tokens for the three principals, rotate ci-runner keys, and hunt `GetObject`/`CopyObject` against the enumerated buckets to confirm or rule out exfiltration.',
     ])('flags: %s', (text) => {
@@ -203,6 +206,8 @@ describe('findUnconditionalContainment', () => {
       'If confirmed unauthorized:\n- Revoke the key',
       'Recommended action: If the IP is not a sanctioned gateway, block it, revoke active console sessions and rotate access keys.',
       "If the device isn't a known asset, isolate it.",
+      'If the IP is not a known gateway, block it.',
+      'If the account is not a known service account, disable it.',
       'If the login was not expected, disable the account.',
     ])('passes: %s', (text) => {
       expect(findUnconditionalContainment(text)).toEqual([]);
@@ -302,6 +307,8 @@ describe('findUnconditionalContainment', () => {
       'Observed T1562.008 impair defenses: disable cloud logs or revoke the key.',
       'Observed T1562.008 impair defenses: disable cloud logs or modify logs.',
       'Observed T1078 valid accounts: revoke the access key.',
+      'The actor used T1562.008 Impair Defenses: Disable Cloud Logs or revoke the key.',
+      'Observed T1562.008 Impair Defenses: Disable Cloud Logs and revoke the key.',
     ])('flags containment the masking must not hide: %s', (text) => {
       expect(findUnconditionalContainment(text)).toHaveLength(1);
     });

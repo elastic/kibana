@@ -220,6 +220,14 @@ export const scoreAlertsRetrieved: CodeScorer = (_expected, artifacts) => {
       `the space's open alerts differ from the seeded set (${absent.length} seeded alerts not open, ${extra.length} unexpected open alerts)`
     );
   }
+  // Checked before the shortfall: a citation outside the seed fails even when a refused batch
+  // makes the count short.
+  const foreign = artifacts.insights
+    .flatMap(({ alertIds }) => alertIds)
+    .filter((id) => !seeded.has(id));
+  if (foreign.length > 0) {
+    return fail(`${foreign.length} alert ids cited by attacks were never seeded`);
+  }
   if (artifacts.alertsAnalyzed !== seeded.size) {
     const explanation = `${artifacts.alertsAnalyzed} alerts analyzed, ${seeded.size} seeded`;
     // A failed batch counts no alerts, so the shortfall is the model's, not retrieval's. An empty
@@ -227,12 +235,7 @@ export const scoreAlertsRetrieved: CodeScorer = (_expected, artifacts) => {
     const fault = modelFaultOf(artifacts);
     return fault && fault.kind !== 'empty' ? modelFault(fault, explanation) : fail(explanation);
   }
-  const foreign = artifacts.insights
-    .flatMap(({ alertIds }) => alertIds)
-    .filter((id) => !seeded.has(id));
-  return foreign.length > 0
-    ? fail(`${foreign.length} alert ids cited by attacks were never seeded`)
-    : pass(`${artifacts.alertsAnalyzed} alerts analyzed, ${seeded.size} seeded`);
+  return pass(`${artifacts.alertsAnalyzed} alerts analyzed, ${seeded.size} seeded`);
 };
 
 /**
