@@ -19,6 +19,8 @@ export interface CloudSamlSessionParams {
   log: ToolingLog;
   /** Disk cache for the Cloud session, the session is not reused when it is not set. */
   sessionCache?: CloudSessionCache;
+  /** Bypass the cached Cloud token to force a fresh Cloud login. */
+  forceNewSession?: boolean;
   cloudLoginRetryBudgetMs?: number;
   onCloudLoginStart?: () => () => void;
 }

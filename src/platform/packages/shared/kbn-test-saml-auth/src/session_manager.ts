@@ -222,7 +222,12 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
       return this.sessionCache.get(cacheKey)!;
     }
 
-    const session = await this.createSessionForRole(role, organizationRoles, projectRoles);
+    const session = await this.createSessionForRole(
+      role,
+      organizationRoles,
+      projectRoles,
+      forceNewSession
+    );
     this.sessionCache.set(cacheKey, session);
 
     if (forceNewSession) {
@@ -235,7 +240,8 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
   private createSessionForRole = async (
     role: string,
     organizationRoles: string[] = [],
-    projectRoles: string[] = []
+    projectRoles: string[] = [],
+    forceNewSession = false
   ): Promise<Session> => {
     if (this.isCloud) {
       const kbnVersion = await this.getKibanaVersionForCloudSaml();
@@ -267,6 +273,7 @@ Set env variable 'TEST_CLOUD=1' to run FTR against your Cloud deployment`
         kbnVersion,
         log: this.log,
         sessionCache: this.cloudSessionCache,
+        forceNewSession,
         cloudLoginRetryBudgetMs: this.cloudLoginRetryBudgetMs,
         onCloudLoginStart: this.onCloudLoginStart,
       });

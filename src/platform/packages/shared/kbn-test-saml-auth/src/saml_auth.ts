@@ -412,7 +412,7 @@ export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => 
     return new Session(cookie, email);
   };
 
-  const cachedSession = await sessionCache?.get(cacheKey);
+  const cachedSession = params.forceNewSession ? undefined : await sessionCache?.get(cacheKey);
   if (cachedSession) {
     const session = await createSessionFromCachedToken(cachedSession);
     if (session) {

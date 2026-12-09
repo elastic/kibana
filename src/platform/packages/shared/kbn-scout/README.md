@@ -799,6 +799,7 @@ processes authenticate at once. The session token depends on the console hostnam
 credentials only, so it is cached in `data/cloud_sessions` and reused by every test process started
 from the same checkout. Set `TEST_CLOUD_SESSION_CACHE_TTL_MINS` to change the cache lifetime in
 minutes; by default tokens remain cached until Cloud rejects them, and `0` disables the cache.
+Pass `forceNewSession: true` when a test needs a fresh Cloud login; this also bypasses the disk token.
 Cloud login retries 429, 5xx, and network failures for up to two minutes, honoring `Retry-After`
 when present. Scout extends only the test waiting for that login by the time it spends there.
 
