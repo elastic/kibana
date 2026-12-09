@@ -24,11 +24,8 @@ const NOW = Date.parse('2026-12-09T12:00:00Z');
 const start = NOW - DAY_MS;
 const end = NOW;
 
-const filtersOf = ({
-  bool,
-}: {
-  bool?: estypes.QueryDslBoolQuery;
-}): estypes.QueryDslQueryContainer[] => [bool?.filter ?? []].flat();
+const filtersOf = (query: estypes.QueryDslQueryContainer): estypes.QueryDslQueryContainer[] =>
+  query && 'bool' in query ? [query.bool?.filter ?? []].flat() : [];
 
 describe('mobileSummaryKpiStats', () => {
   it('names the columns KpiRow reads', () => {

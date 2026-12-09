@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import type { EsClient } from '@kbn/scout-oblt';
+import type { EsClient, KbnClient } from '@kbn/scout-oblt';
+import { CRASH_FINGERPRINT_CASES } from '../../../../common/mobile/crash_fingerprint.test_helpers';
+import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_SESSIONS_INDEX_PATTERN,
+  MOBILE_SESSIONS_TASK_ID,
+  type SessionsStatusResponse,
+} from '../../../../common/sessions';
+import { deleteSessionsData } from './sessions_data';
 
 const LOGS_INDEX = 'logs-generic.otel-default';
 const TRACES_INDEX = 'traces-generic.otel-default';
@@ -666,4 +674,223 @@ export const ingestMobileData = async (esClient: EsClient): Promise<void> => {
   if (errors && failure) {
     throw new Error(`Could not ingest the mobile data: ${JSON.stringify(failure)}`);
   }
+};
+
+/** The application and environment of `indexMobileSummariesFixture`, which no other suite uses. */
+export const SUMMARIES_APP = 'dx-mobile-summaries-app';
+export const SUMMARIES_ENVIRONMENT = 'dx-mobile-summaries-env';
+/** The session with the iOS crash report, whose crash record carries its id in uppercase. */
+export const SUMMARIES_IOS_CRASH_SESSION = 'dx-summaries-ios-crash';
+
+/**
+ * What the routes answer for `SUMMARIES_APP` over the last 24 hours: five sessions, four users (an
+ * Android user has two), three crashed sessions on two users, three cold starts averaging 2 s and
+ * one warm start of 400 ms.
+ */
+export const SUMMARIES_EXPECTED = {
+  sessions: 5,
+  users: 4,
+  crashedSessions: 3,
+  crashRate: 3 / 5,
+  crashFreeSessions: 2 / 5,
+  crashFreeUsers: 2 / 4,
+  coldStart: { value: 2000, count: 3 },
+  warmStart: { value: 400, count: 1 },
+  releases: [
+    { key: '2.0.0', count: 3 },
+    { key: '1.0.0', count: 2 },
+  ],
+  osNames: [
+    { key: 'Android', count: 3 },
+    { key: 'iOS', count: 2 },
+  ],
+  platforms: ['android', 'ios'],
+  environments: [SUMMARIES_ENVIRONMENT],
+};
+
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const SUMMARIZE_TIMEOUT_MS = 120_000;
+const SUMMARIZE_POLL_MS = 2_000;
+
+const summariesResource = (platform: 'ios' | 'android', release: string, installation: string) => ({
+  attributes: {
+    'service.name': SUMMARIES_APP,
+    'service.version': release,
+    'app.installation.id': installation,
+    'telemetry.sdk.name': platform === 'ios' ? 'iOS' : 'android',
+    'telemetry.sdk.language': platform === 'ios' ? 'swift' : 'java',
+    'deployment.environment.name': SUMMARIES_ENVIRONMENT,
+    'os.name': platform === 'ios' ? 'iOS' : 'Android',
+    'os.version': platform === 'ios' ? '18.1' : '15',
+  },
+});
+
+const ANDROID_CRASH_A = {
+  'exception.type': 'java.lang.IllegalStateException',
+  'exception.message': 'boom',
+  'exception.stacktrace':
+    'java.lang.IllegalStateException: boom\n\tat com.example.Feed.load(Feed.java:42)',
+};
+const ANDROID_CRASH_B = {
+  'exception.type': 'java.lang.NullPointerException',
+  'exception.message': 'missing cart',
+  'exception.stacktrace':
+    'java.lang.NullPointerException: missing cart\n\tat com.example.Cart.open(Cart.java:7)',
+};
+
+/**
+ * The raw events of `SUMMARIES_APP`, `startMs` on: an iOS session of 3 events with a native crash
+ * whose report is sent later in uppercase, an iOS session with a hang and a cold and a warm start,
+ * an Android session with a crash, an ANR and a cold start, another session of the same Android
+ * user with a crash of a second group and a cold start, and a crash-free Android session.
+ */
+const summariesEvents = (startMs: number) => {
+  const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
+  const log = (
+    resource: ReturnType<typeof summariesResource>,
+    sessionId: string,
+    offsetMs: number,
+    eventName: string,
+    attributes: Record<string, unknown> = {},
+    sentOffsetMs?: number
+  ) => ({
+    '@timestamp': at(sentOffsetMs ?? offsetMs),
+    ...(sentOffsetMs === undefined ? {} : { observed_timestamp: at(offsetMs) }),
+    event_name: eventName,
+    resource,
+    attributes: { 'session.id': sessionId, ...attributes },
+  });
+  const iosCrash = summariesResource('ios', '1.0.0', 'dx-summaries-install-ios-1');
+  const iosHang = summariesResource('ios', '1.0.0', 'dx-summaries-install-ios-2');
+  const android1 = summariesResource('android', '2.0.0', 'dx-summaries-install-android-1');
+  const android3 = summariesResource('android', '2.0.0', 'dx-summaries-install-android-3');
+  const sessions = {
+    iosHang: 'dx-summaries-ios-hang',
+    android1: 'dx-summaries-android-1',
+    android2: 'dx-summaries-android-2',
+    android3: 'dx-summaries-android-3',
+  };
+
+  return [
+    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 0, 'app.widget.click'),
+    log(iosCrash, SUMMARIES_IOS_CRASH_SESSION, 5 * SECOND_MS, 'app.widget.click'),
+    log(
+      iosCrash,
+      SUMMARIES_IOS_CRASH_SESSION.toUpperCase(),
+      10 * SECOND_MS,
+      'app.crash',
+      {
+        'exception.type': CRASH_FINGERPRINT_CASES.iosLaunchA.type,
+        'exception.stacktrace': CRASH_FINGERPRINT_CASES.iosLaunchA.stacktrace,
+      },
+      10 * MINUTE_MS
+    ),
+    log(iosHang, sessions.iosHang, 0, 'app.widget.click'),
+    log(iosHang, sessions.iosHang, SECOND_MS, 'elastic.app.start', {
+      'start.type': 'cold',
+      'elastic.app.start.duration': 2000,
+    }),
+    log(iosHang, sessions.iosHang, 2 * SECOND_MS, 'elastic.app.start', {
+      'start.type': 'warm',
+      'elastic.app.start.duration': 400,
+    }),
+    log(iosHang, sessions.iosHang, 30 * SECOND_MS, 'elastic.error', {
+      'elastic.error.kind': 'hang',
+      'elastic.error.duration': 3000,
+      'exception.type': 'Hang',
+      'exception.stacktrace': 'Hang\n0 App 0x1 Feed.load + 12',
+    }),
+    log(android1, sessions.android1, 0, 'app.widget.click'),
+    log(android1, sessions.android1, SECOND_MS, 'elastic.app.start', {
+      'start.type': 'cold',
+      'elastic.app.start.duration': 1000,
+    }),
+    log(android1, sessions.android1, 20 * SECOND_MS, 'app.crash', ANDROID_CRASH_A),
+    log(android1, sessions.android1, 30 * SECOND_MS, 'elastic.error', {
+      'elastic.error.kind': 'anr',
+      'elastic.error.user_perceived': true,
+    }),
+    log(android1, sessions.android2, 0, 'app.widget.click'),
+    log(android1, sessions.android2, SECOND_MS, 'elastic.app.start', {
+      'start.type': 'cold',
+      'elastic.app.start.duration': 3000,
+    }),
+    log(android1, sessions.android2, 20 * SECOND_MS, 'app.crash', ANDROID_CRASH_B),
+    log(android3, sessions.android3, 0, 'app.widget.click'),
+    log(android3, sessions.android3, 10 * SECOND_MS, 'app.widget.click'),
+  ];
+};
+
+const deleteSummariesEvents = (esClient: EsClient) =>
+  esClient.deleteByQuery({
+    index: LOGS_INDEX,
+    query: { term: { 'resource.attributes.service.name': SUMMARIES_APP } },
+    refresh: true,
+    ignore_unavailable: true,
+  });
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Writes the raw events of `SUMMARIES_APP` a few hours back, sets the sessions up and runs the
+ * mobile summaries task until they are all summarized, resolving to when the first session starts.
+ */
+export const indexMobileSummariesFixture = async (
+  esClient: EsClient,
+  kbnClient: KbnClient
+): Promise<number> => {
+  const startMs = Date.now() - 3 * HOUR_MS;
+  await deleteSummariesEvents(esClient);
+  const { errors, items } = await esClient.bulk({
+    refresh: 'wait_for',
+    operations: summariesEvents(startMs).flatMap((document) => [
+      { create: { _index: LOGS_INDEX } },
+      document,
+    ]),
+  });
+  if (errors) {
+    throw new Error(`Could not ingest the mobile summaries events: ${JSON.stringify(items)}`);
+  }
+  const internalRequest = { headers: { 'x-elastic-internal-origin': 'kibana' } };
+  await kbnClient.request({
+    ...internalRequest,
+    method: 'POST',
+    path: '/internal/digital_experience/sessions/enable',
+  });
+
+  // The newest record is the crash report sent ten minutes in.
+  const newestEventMs = startMs + 10 * MINUTE_MS;
+  const deadline = Date.now() + SUMMARIZE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await kbnClient.request({
+      ...internalRequest,
+      method: 'POST',
+      path: `/internal/ftr/task_manager/${encodeURIComponent(MOBILE_SESSIONS_TASK_ID)}/run_soon`,
+    });
+    const { data } = await kbnClient.request<SessionsStatusResponse>({
+      ...internalRequest,
+      method: 'GET',
+      path: '/internal/digital_experience/sessions/status',
+    });
+    const { summarizedUntil } = data.mobile;
+    if (summarizedUntil !== null && Date.parse(summarizedUntil) > newestEventMs) {
+      await esClient.indices.refresh({
+        index: [MOBILE_SESSIONS_INDEX_PATTERN, MOBILE_CRASH_GROUPS_INDEX_PATTERN],
+      });
+      return startMs;
+    }
+    await sleep(SUMMARIZE_POLL_MS);
+  }
+  throw new Error('The mobile summaries were not built in time');
+};
+
+/** Removes the events of `SUMMARIES_APP` and the sessions setup with its summaries. */
+export const deleteMobileSummariesFixture = async (
+  esClient: EsClient,
+  kbnClient: KbnClient
+): Promise<void> => {
+  await deleteSessionsData(esClient, kbnClient);
+  await deleteSummariesEvents(esClient);
 };

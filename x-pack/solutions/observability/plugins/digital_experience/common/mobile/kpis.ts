@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { esql, type ComposerQuery } from '@elastic/esql';
+import { esql } from '@elastic/esql';
 import type { ESQLSingleAstItem } from '@elastic/esql/types';
 import type { ComparedValue } from '../types/applications';
-import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
+import type { AppStartStats } from './app_starts';
 import { crashedSessionsStat, crashedUsersStat } from './crash_rate';
 import type { RESULT_COLUMNS } from './fields';
 import { mobileColumn, nonEmpty, resultColumn, sessionsStat } from './fields';
@@ -50,15 +50,7 @@ export const releaseSeriesStats = (): ESQLSingleAstItem[] => [
   crashedSessionsStat(),
 ];
 
-/** The KPIs and app starts of the documents, and their count, which tells whether there is any data. */
-export const withKpiStats = (query: ComposerQuery): ComposerQuery =>
-  withAppStartDurations(query).pipe`STATS ${[
-    esql.exp`${resultColumn('docs')} = COUNT(*)`,
-    ...kpiStats(),
-    ...appStartStats(),
-  ]}`;
-
-/** The row of `withKpiStats`. A column every row has null for is dropped, so any can be missing. */
+/** The KPI row of the mobile session summaries. A column every row has null for is dropped, so any can be missing. */
 export interface KpiRow extends AppStartStats {
   [RESULT_COLUMNS.docs]: number;
   [RESULT_COLUMNS.sessions]: number;

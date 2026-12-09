@@ -7,6 +7,7 @@
 
 import { NEVER } from 'rxjs';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { MOBILE_SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import type { MobileKpisResponse } from '../../../common/types/mobile';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -115,7 +116,7 @@ describe('mobile KPIs route', () => {
     );
   });
 
-  it("reports partial values when the user can't read every OTel index", async () => {
+  it("reports partial values when the user can't read the mobile session summaries", async () => {
     jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
 
     const response = await runKpisHandler({});
@@ -126,7 +127,7 @@ describe('mobile KPIs route', () => {
     );
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_INDEX_PATTERN]);
   });
 
   describe('params', () => {

@@ -1,0 +1,162 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { apiTest, type ApiClientFixture } from '@kbn/scout-oblt';
+import { expect } from '@kbn/scout-oblt/api';
+import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_SESSIONS_INDEX_PATTERN,
+} from '../../../../common/sessions';
+import type { MobileKpisResponse } from '../../../../common/types/mobile';
+import {
+  deleteMobileSummariesFixture,
+  indexMobileSummariesFixture,
+  SUMMARIES_APP,
+  SUMMARIES_EXPECTED,
+  SUMMARIES_IOS_CRASH_SESSION,
+} from '../../common/fixtures/mobile_data';
+import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
+import { testData } from '../fixtures';
+import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
+
+const { COMMON_HEADERS, mobileKpisPath } = testData;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SUMMARIZE_TEST_TIMEOUT_MS = 240_000;
+
+const rangeQuery = (days: number) => {
+  const end = Date.now();
+  return { start: new Date(end - days * DAY_MS).toISOString(), end: new Date(end).toISOString() };
+};
+
+apiTest.describe(
+  'Digital Experience mobile views read from the mobile session summaries',
+  { tag: DIGITAL_EXPERIENCE_TAGS },
+  () => {
+    // The last test removes the summaries, so it stays last.
+    apiTest.beforeAll(async ({ apiServices, esClient, kbnClient }) => {
+      apiTest.setTimeout(SUMMARIZE_TEST_TIMEOUT_MS);
+      await apiServices.core.settings(FLAG_ON_OVERRIDE);
+      await deleteMobileSummariesFixture(esClient, kbnClient);
+      await indexMobileSummariesFixture(esClient, kbnClient);
+    });
+
+    apiTest.afterAll(async ({ apiServices, esClient, kbnClient }) => {
+      await apiServices.core.settings(FLAG_RESET_OVERRIDE);
+      await deleteMobileSummariesFixture(esClient, kbnClient);
+    });
+
+    const getKpis = async (
+      apiClient: ApiClientFixture,
+      cookieHeader: Record<string, string>,
+      query: Record<string, string>
+    ) => {
+      const response = await apiClient.get(mobileKpisPath(SUMMARIES_APP, query), {
+        headers: { ...COMMON_HEADERS, ...cookieHeader },
+        responseType: 'json',
+      });
+      expect(response).toHaveStatusCode(200);
+      return response.body as MobileKpisResponse;
+    };
+
+    apiTest(
+      'summarizes the session of the iOS crash report once, whatever the case of its id',
+      async ({ esClient }) => {
+        const sessionId = SUMMARIES_IOS_CRASH_SESSION;
+        const { hits: sessions } = await esClient.search({
+          index: MOBILE_SESSIONS_INDEX_PATTERN,
+          query: { term: { 'session.id': sessionId } },
+        });
+        const { hits: groups } = await esClient.search({
+          index: MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+          query: { term: { 'session.id': sessionId } },
+        });
+
+        expect(sessions.hits).toHaveLength(1);
+        expect(sessions.hits[0]._source).toMatchObject({ event_count: 3, native_crash_count: 1 });
+        expect(groups.hits).toHaveLength(1);
+        expect(groups.hits[0]._source).toMatchObject({ kind: 'crash', count: 1 });
+      }
+    );
+
+    apiTest(
+      'answers the KPIs of the last 24 hours from the summaries, the iOS crash counted once',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const kpis = await getKpis(apiClient, cookieHeader, rangeQuery(1));
+
+        expect(kpis).toMatchObject({
+          hasData: true,
+          isPartial: false,
+          sessions: { value: SUMMARIES_EXPECTED.sessions },
+          users: { value: SUMMARIES_EXPECTED.users },
+          crashRate: { value: SUMMARIES_EXPECTED.crashRate },
+          crashFreeSessions: { value: SUMMARIES_EXPECTED.crashFreeSessions },
+          crashFreeUsers: { value: SUMMARIES_EXPECTED.crashFreeUsers },
+          coldStart: SUMMARIES_EXPECTED.coldStart,
+          warmStart: SUMMARIES_EXPECTED.warmStart,
+          platforms: SUMMARIES_EXPECTED.platforms,
+          environments: SUMMARIES_EXPECTED.environments,
+        });
+        expect(kpis.releases).toStrictEqual(SUMMARIES_EXPECTED.releases);
+        expect(kpis.osNames).toStrictEqual(SUMMARIES_EXPECTED.osNames);
+      }
+    );
+
+    apiTest(
+      'narrows the KPIs by the OS of the session, and the releases with it but not the OS names',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const ios = await getKpis(apiClient, cookieHeader, { ...rangeQuery(1), osName: 'iOS' });
+
+        expect(ios.sessions.value).toBe(2);
+        expect(ios.releases).toStrictEqual([{ key: '1.0.0', count: 2 }]);
+        expect(ios.osNames).toStrictEqual(SUMMARIES_EXPECTED.osNames);
+        const release = await getKpis(apiClient, cookieHeader, {
+          ...rangeQuery(1),
+          release: '2.0.0',
+        });
+        expect(release.sessions.value).toBe(3);
+      }
+    );
+
+    apiTest(
+      'answers 20 days without a comparison, as the previous period is out of the summaries',
+      async ({ apiClient, samlAuth }) => {
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const kpis = await getKpis(apiClient, cookieHeader, rangeQuery(20));
+
+        expect(kpis.sessions).toStrictEqual({
+          value: SUMMARIES_EXPECTED.sessions,
+          previous: null,
+          delta: null,
+        });
+        expect(kpis.crashRate.previous).toBeNull();
+        expect(kpis.crashRate.delta).toBeNull();
+        expect(kpis.coldStart).toMatchObject({ previous: null, delta: null });
+      }
+    );
+
+    apiTest(
+      'answers empty KPIs with status 200 when the summaries are not set up',
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        await deleteMobileSummariesFixture(esClient, kbnClient);
+        const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+        const kpis = await getKpis(apiClient, cookieHeader, rangeQuery(1));
+
+        expect(kpis.hasData).toBe(false);
+        expect(kpis.releases).toStrictEqual([]);
+        expect(kpis.osNames).toStrictEqual([]);
+        expect(kpis.environments).toStrictEqual([]);
+      }
+    );
+  }
+);
