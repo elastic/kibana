@@ -1956,6 +1956,28 @@ describe('AiIndexDetailPage', () => {
       expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
     });
 
+    it('keeps the spend panel mounted after its own retry clears the lookup error', async () => {
+      withEmptyKi();
+      const services = createServices();
+      services.http.get.mockResolvedValue({ ...aiIndex, sources: [], automations: [] });
+      // Only the page's own observer sees the error: the mounted panel's retry clears it.
+      let failedOnce = false;
+      mockUseAiIndexSpend.mockImplementation(((aiIndexId?: string) => {
+        if (aiIndexId !== undefined && !failedOnce) {
+          failedOnce = true;
+          return { spend: undefined, isLoading: false, error: new Error('spend lookup failed') };
+        }
+        return { spend: undefined, isLoading: true, error: undefined };
+      }) as never);
+
+      renderWithProviders(services, undefined, getAiIndexSettingsPath(aiIndex.id));
+
+      expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getByTestId('contextAiIndexSpendPanel')).toBeInTheDocument()
+      );
+    });
+
     it('shows only the onboarding panel with a memory but no knowledge indicators', async () => {
       withEmptyKi();
       mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult({ exists: true }));

@@ -169,6 +169,15 @@ export const AiIndexDetailPage = () => {
   const { spend, error: spendError } = useAiIndexSpend(aiIndex?.id, { enabled: isSettingsTab });
   const hasRetainedSpend =
     (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined;
+  // Latched per AI index: the mounted panel retries the query, which clears the error again and
+  // would otherwise unmount the panel that shows it.
+  const [spendFailedForId, setSpendFailedForId] = useState<string>();
+  useEffect(() => {
+    if (spendError !== undefined && aiIndex?.id !== undefined) {
+      setSpendFailedForId(aiIndex.id);
+    }
+  }, [spendError, aiIndex?.id]);
+  const hasSpendFailed = spendFailedForId !== undefined && spendFailedForId === aiIndex?.id;
 
   const agentConnection = useAgentConnection({
     aiIndexId: id,
@@ -198,7 +207,7 @@ export const AiIndexDetailPage = () => {
     showSpendPanel,
   } = useAiIndexOverviewSections({
     // A failed lookup still mounts the panel, so its error callout is not lost.
-    hasRetainedSpend: hasRetainedSpend || spendError !== undefined,
+    hasRetainedSpend: hasRetainedSpend || hasSpendFailed,
     aiIndex,
     isLoading,
     hasKnowledgeIndicators,
