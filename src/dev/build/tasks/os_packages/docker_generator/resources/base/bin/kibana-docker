@@ -326,6 +326,7 @@ kibana_vars=(
     xpack.cases.incrementalId.taskStartDelayMinutes
     xpack.cases.files.allowedMimeTypes
     xpack.cases.files.maxSize
+    xpack.cases.observablesTypeWrites.enabled
     xpack.cases.stack.enabled
     xpack.code.disk.thresholdEnabled
     xpack.code.disk.watermarkLow
