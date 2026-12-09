@@ -718,7 +718,7 @@ describe('updateAlertsStatus', () => {
             ...hit,
           })),
         },
-      } as never);
+      }) as never;
 
     it('authorizes local alerts', async () => {
       alertsClient.ensureAllAlertsAuthorizedRead.mockResolvedValueOnce(undefined);
