@@ -67,6 +67,7 @@ export default function (providerContext: FtrProviderContext) {
           name: `sys-monitoring-policy-${uuidv4()}`,
           namespace: 'default',
           data_output_id: dataOutputId,
+          force: true, // bypass the package verification error of test registry packages
         })
         .expect(200);
       agentPolicyIds.push(body.item.id);
