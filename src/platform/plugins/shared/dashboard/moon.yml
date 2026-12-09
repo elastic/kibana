@@ -147,6 +147,7 @@ dependsOn:
   - '@kbn/content-list-provider-client'
   - '@kbn/kibana-utils-common'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-plugin'
 tags:
   - plugin
   - prod
