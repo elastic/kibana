@@ -10,23 +10,26 @@
 import { toStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toStoredQuery } from '@kbn/as-code-shared-transforms';
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { extractReferences } from '@kbn/data-plugin/common';
-import { VEGA_VIS_NAME } from '@kbn/vega-constants';
-import type { VisualizationSavedObjectAttributes } from '@kbn/visualizations-plugin/common';
-import type { VegaLegacyVisualizationUpdateRequestBody } from './types';
-
-const VISUALIZATION_SAVED_OBJECT_TYPE = 'visualization';
+import { extractReferences, parseSearchSourceJSON } from '@kbn/data-plugin/common';
+import type { Filter } from '@kbn/es-query';
+import type {
+  SavedVisState,
+  VisualizationSavedObjectAttributes,
+} from '@kbn/visualizations-plugin/common';
+import {
+  VISUALIZATION_SAVED_OBJECT_TYPE,
+  getLegacyVegaSavedObject,
+  toLegacyVegaVisualizationResponse,
+} from './get_legacy_visualization';
+import type {
+  VegaLegacyVisualizationResponseBody,
+  VegaLegacyVisualizationUpdateRequestBody,
+} from './types';
 
 // The references of the search source filters, which are extracted again from the new filters.
 const FILTER_REFERENCE_NAME_PREFIX = 'kibanaSavedObjectMeta.searchSourceJSON.filter[';
 
-/**
- * Updates a legacy Vega visualization with the user's permissions. Replaces its title,
- * description, spec, query and filters, and keeps the rest, such as its uiState, saved search and
- * tags. Like the legacy Visualize editor, the last write wins. Throws a not found error when the
- * visualization is missing or isn't Vega.
- */
+/** Replaces a legacy Vega visualization's title, description, spec, query and filters with the user's permissions, and returns the content as stored. */
 export const updateLegacyVisualization = async ({
   savedObjectsClient,
   id,
@@ -37,48 +40,56 @@ export const updateLegacyVisualization = async ({
   id: string;
   body: VegaLegacyVisualizationUpdateRequestBody;
   logger: Logger;
-}): Promise<void> => {
-  const { attributes, references } =
-    await savedObjectsClient.get<VisualizationSavedObjectAttributes>(
-      VISUALIZATION_SAVED_OBJECT_TYPE,
-      id
-    );
-  const visState = JSON.parse(attributes.visState ?? '{}');
-  if (visState.type !== VEGA_VIS_NAME) {
-    throw SavedObjectsErrorHelpers.createGenericNotFoundError(VISUALIZATION_SAVED_OBJECT_TYPE, id);
-  }
+}): Promise<VegaLegacyVisualizationResponseBody> => {
+  const savedObject = await getLegacyVegaSavedObject(savedObjectsClient, id);
+  const { attributes, references } = savedObject;
+  const visState: Partial<SavedVisState> = JSON.parse(attributes.visState ?? '{}');
 
   const { title, description = '', spec, query, filters } = body;
-  const searchSource = JSON.parse(attributes.kibanaSavedObjectMeta?.searchSourceJSON ?? '{}');
+  const searchSource = parseSearchSourceJSON(
+    attributes.kibanaSavedObjectMeta?.searchSourceJSON ?? '{}'
+  );
   // The search source keeps its data view reference: only the filters reference new data views.
   const [storedSearchSource, filterReferences] = extractReferences({
     ...searchSource,
     query: toStoredQuery(query) ?? { query: '', language: 'kuery' },
-    filter: toStoredFilters(filters, logger) ?? [],
+    // Stored filters have no `$state`, which a search source doesn't store either.
+    filter: (toStoredFilters(filters, logger) ?? []) as Filter[],
   });
 
+  // Like the legacy Visualize editor, the last write wins. The uiState, saved search and tags are kept.
+  const updatedAttributes = {
+    title,
+    description,
+    visState: JSON.stringify({
+      ...visState,
+      title,
+      params: {
+        ...visState.params,
+        // Legacy Vega visualizations store the spec as text.
+        spec: spec.format === 'hjson' ? spec.value : JSON.stringify(spec.value, null, 2),
+      },
+    }),
+    kibanaSavedObjectMeta: { searchSourceJSON: JSON.stringify(storedSearchSource) },
+  };
+  const updatedReferences = [
+    ...references.filter(({ name }) => !name.startsWith(FILTER_REFERENCE_NAME_PREFIX)),
+    ...filterReferences,
+  ];
   await savedObjectsClient.update<VisualizationSavedObjectAttributes>(
     VISUALIZATION_SAVED_OBJECT_TYPE,
     id,
+    updatedAttributes,
+    { references: updatedReferences }
+  );
+
+  // Conversion can drop filters and an empty query, so the editor gets what reading it back gives.
+  return toLegacyVegaVisualizationResponse(
     {
-      title,
-      description,
-      visState: JSON.stringify({
-        ...visState,
-        title,
-        params: {
-          ...visState.params,
-          // Legacy Vega visualizations store the spec as text.
-          spec: spec.format === 'hjson' ? spec.value : JSON.stringify(spec.value, null, 2),
-        },
-      }),
-      kibanaSavedObjectMeta: { searchSourceJSON: JSON.stringify(storedSearchSource) },
+      ...savedObject,
+      attributes: { ...attributes, ...updatedAttributes },
+      references: updatedReferences,
     },
-    {
-      references: [
-        ...references.filter(({ name }) => !name.startsWith(FILTER_REFERENCE_NAME_PREFIX)),
-        ...filterReferences,
-      ],
-    }
+    logger
   );
 };

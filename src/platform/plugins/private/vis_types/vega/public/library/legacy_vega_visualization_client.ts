@@ -40,11 +40,7 @@ export const getLegacyVegaVisualization = (
       throw new Error(getRequestErrorMessage(error));
     });
 
-/**
- * Saves a Vega editor's title, description, spec, query and filters to a legacy Vega
- * visualization, and returns the saved content. The legacy Vega visualization keeps everything
- * else, such as its uiState and tags.
- */
+/** Saves a Vega editor's title, description, spec, query and filters to a legacy Vega visualization, and returns the content as stored. */
 export const updateLegacyVegaVisualization = (
   http: HttpStart,
   id: string,

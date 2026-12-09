@@ -188,6 +188,33 @@ describe('update legacy visualization route', () => {
     );
   });
 
+  it('returns the stored content, without a filter it cannot convert or an empty query', async () => {
+    const { request } = setup();
+
+    const res = await request({
+      title: 'New title',
+      spec: { format: 'hjson', value: '{ mark: bar }' },
+      filters: [
+        body.filters[0],
+        { type: 'condition', condition: { field: 'bytes', operator: 'unsupported', value: 1 } },
+      ],
+    });
+
+    expect(res.ok).toHaveBeenCalledWith({
+      body: {
+        title: 'New title',
+        spec: { format: 'hjson', value: '{ mark: bar }' },
+        filters: [
+          {
+            type: 'condition',
+            data_view_id: 'new-filter-data-view',
+            condition: { field: 'geo.dest', operator: 'is', value: 'US' },
+          },
+        ],
+      },
+    });
+  });
+
   it('validates the body with the vega limits and a bounded title', () => {
     const { config } = setup();
     const bodySchema = config.validate.request.body;

@@ -8,15 +8,13 @@
  */
 
 import type { VegaLibraryItemState } from '@kbn/vega-schemas';
+import type { z } from '@kbn/zod';
+import type { updateLegacyVisualizationRequestBodySchema } from './schemas';
 
-/**
- * A legacy Vega visualization's content converted for a `vega` panel: its spec, query and filters,
- * plus its title and description. It has the shape of a Vega library item without tags.
- */
+/** A legacy Vega visualization's title, description, spec, query and filters, converted for a `vega` panel. */
 export type VegaLegacyVisualizationResponseBody = Omit<VegaLibraryItemState, 'tags'>;
 
-/**
- * What saving a legacy Vega visualization replaces: its title, description, spec, query and
- * filters. It has the shape of a Vega library item without tags.
- */
-export type VegaLegacyVisualizationUpdateRequestBody = VegaLegacyVisualizationResponseBody;
+/** What saving a legacy Vega visualization replaces: its title, description, spec, query and filters. */
+export type VegaLegacyVisualizationUpdateRequestBody = z.output<
+  typeof updateLegacyVisualizationRequestBodySchema
+>;

@@ -7,27 +7,21 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { telemetryHandler } from '@kbn/as-code-shared-telemetry';
-import { writeErrorHandler } from '@kbn/as-code-utils';
 import type { VersionedRouter } from '@kbn/core-http-server';
 import type { Logger, RequestHandlerContext } from '@kbn/core/server';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import {
-  LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT,
-  LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
   VEGA_LEGACY_VISUALIZATION_API_PATH,
   VEGA_LEGACY_VISUALIZATION_API_VERSION,
 } from '../../../common/constants';
+import { handleLegacyVisualizationRequest } from './handle_legacy_visualization_request';
 import {
   legacyVisualizationParamsSchema,
   updateLegacyVisualizationRequestBodySchema,
 } from './schemas';
 import { updateLegacyVisualization } from './update_legacy_visualization';
 
-/**
- * Registers the internal route that saves a Vega editor's content to a legacy Vega visualization.
- * It is available only when `vega.legacyPanelReplacement` is on.
- */
+/** Registers the internal route that saves a Vega editor's content to a legacy Vega visualization, while `vega.legacyPanelReplacement` is on. */
 export const registerUpdateLegacyVisualizationRoute = (
   router: VersionedRouter<RequestHandlerContext>,
   usageCounter: UsageCounter | undefined,
@@ -56,32 +50,21 @@ export const registerUpdateLegacyVisualizationRoute = (
         },
       },
       async (ctx, req, res) =>
-        telemetryHandler(req, { usageCounter }, async () => {
-          const { core } = await ctx.resolve(['core']);
-          const enabled = await core.featureFlags.getBooleanValue(
-            LEGACY_VEGA_PANEL_REPLACEMENT_FEATURE_FLAG,
-            LEGACY_VEGA_PANEL_REPLACEMENT_DEFAULT
-          );
-          if (!enabled) return res.notFound();
-
-          try {
-            await updateLegacyVisualization({
-              savedObjectsClient: core.savedObjects.client,
-              id: req.params.id,
-              body: req.body,
-              logger,
-            });
-            // The saved content, which the legacy Vega visualization now reads back as.
-            return res.ok({ body: req.body });
-          } catch (e) {
-            if (e.isBoom) {
-              return res.customError({
-                statusCode: e.output.statusCode,
-                body: { message: e.message },
-              });
-            }
-            return writeErrorHandler(e, res, logger, req);
-          }
+        handleLegacyVisualizationRequest({
+          ctx,
+          req,
+          res,
+          usageCounter,
+          logger,
+          handler: async (savedObjectsClient) =>
+            res.ok({
+              body: await updateLegacyVisualization({
+                savedObjectsClient,
+                id: req.params.id,
+                body: req.body,
+                logger,
+              }),
+            }),
         })
     );
 };
