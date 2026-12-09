@@ -139,7 +139,7 @@ describe('Serverless upgrade and rollback checks', () => {
     }
   });
 
-  test('ensure all rule types have schema checks', () => {
+  test('ensure all registered rules are included in rule types list', () => {
     const registeredRuleTypes = Array.from(ruleTypeRegistry.list().keys());
     for (const ruleTypeId of registeredRuleTypes) {
       expect(ruleTypesToCheck).toContain(ruleTypeId);
@@ -149,7 +149,7 @@ describe('Serverless upgrade and rollback checks', () => {
   for (const ruleTypeId of ruleTypesToCheck) {
     test(`detect param changes to review for: ${ruleTypeId}`, async () => {
       const ruleType = ruleTypeRegistry.get(ruleTypeId);
-      if (!ruleType?.schemas?.params) {
+      if (!ruleType.schemas?.params) {
         throw new Error('schema.params is required for rule type:' + ruleTypeId);
       }
       const schemaType = ruleType.schemas.params.type;
@@ -160,7 +160,7 @@ describe('Serverless upgrade and rollback checks', () => {
         let jsonSchema: Record<string, unknown>;
         if (schema && typeof schema === 'object' && '_zod' in schema) {
           // Zod v4 schema
-          const { $schema, ...rest } = z.toJSONSchema(schema as z.ZodType, {
+          const { _$schema, ...rest } = z.toJSONSchema(schema as z.ZodType, {
             unrepresentable: 'any',
             io: 'input',
             reused: 'ref',
@@ -168,7 +168,7 @@ describe('Serverless upgrade and rollback checks', () => {
           jsonSchema = rest;
         } else {
           // Zod v3 schema — use zod-to-json-schema
-          const { $schema, ...rest } = zodToJsonSchema(schema) as Record<string, unknown>;
+          const { _$schema, ...rest } = zodToJsonSchema(schema) as Record<string, unknown>;
           jsonSchema = rest;
         }
         expect(jsonSchema).toMatchSnapshot();

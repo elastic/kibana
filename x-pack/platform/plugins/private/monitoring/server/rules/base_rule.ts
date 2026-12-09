@@ -130,6 +130,9 @@ export class BaseRule {
         context: actionVariables,
       },
       alerts: DEFAULT_AAD_CONFIG,
+      // Monitoring rules still need to provide strict param validation:
+      // https://github.com/elastic/kibana/issues/153754
+      // The validate function should be overwritten in each monitoring rule type
       validate: {
         params: ruleParamsSchema,
       },
