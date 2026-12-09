@@ -122,6 +122,7 @@ import type {
   CreateWorkflowOptions,
 } from '../services/workflow_crud_service';
 import type {
+  DescendantExecutionStatusCountsParams,
   ProcessedWaitForInputFacets,
   ProcessedWaitForInputFilters,
   WaitForInputListResult,
@@ -233,7 +234,9 @@ export interface SearchStepExecutionsParams {
   includeOutput?: boolean;
   /**
    * When set, only these `_source` paths are returned, and `includeInput`/`includeOutput` are
-   * ignored. For reading a few fields off runs whose `output` can be megabytes.
+   * ignored. `input`, `output`, and paths under them are not read from the step document.
+   * `output.structured_output` is read as `value.structured_output`. A bare `input` or `output`
+   * loads the whole IO document.
    */
   sourceIncludes?: string[];
   page?: number;
@@ -1528,6 +1531,26 @@ export class WorkflowsManagementApi {
     );
     const readableIds = new Set(readable.map(({ id }) => id));
     return executions.filter(({ workflowId }) => readableIds.has(workflowId));
+  }
+
+  /**
+   * For each given execution, the runs below it in a sub-workflow chain (`workflow.execute` or
+   * `workflow.executeAsync`, at any depth), counted by status. Only runs the caller can read are
+   * counted. Runs created before `executionChain` was recorded have no chain and are left out.
+   */
+  public async getDescendantExecutionStatusCounts(
+    params: Omit<DescendantExecutionStatusCountsParams, 'accessControlFilter'> & {
+      request: KibanaRequest;
+    },
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    const { request, ...rest } = params;
+    const access = await this.workflowsService.getAccessControl();
+    const accessControlFilter = await access.executionFilter(spaceId, request);
+    return this.workflowsService.getDescendantExecutionStatusCounts(
+      { ...rest, accessControlFilter },
+      spaceId
+    );
   }
 
   public async getChildWorkflowExecutions(

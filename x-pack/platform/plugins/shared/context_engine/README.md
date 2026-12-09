@@ -16,6 +16,7 @@ AI Indices attach a logical name to a single user index or data stream. AI Index
 | `GET`    | `/api/context_engine/ai_index/{id}/_describe`                     | Describe an AI Index for querying    |
 | `DELETE` | `/api/context_engine/ai_index/{id}`                               | Delete an AI Index                   |
 | `PUT`    | `/internal/context_engine/ai_index/{id}/feedback_analysis`        | Update the feedback analysis config  |
+| `GET`    | `/internal/context_engine/ai_index/{id}/_export`                  | Export an AI Index as one gzip file  |
 
 Notes:
 
@@ -187,6 +188,7 @@ privileges. Callers also need, on every backing index (`ai-index-*`):
 - `read` to be listed. Without it the AI Index is left out of the list; there
   is no error;
 - `read` to query, or Elasticsearch returns 403;
+- `read` to export, or the route returns 403;
 - `view_index_metadata` to describe (`_mapping` and `_field_caps`), or
   Elasticsearch returns 403. The counts aggregation also needs `read`; without
   it the two counts sections are omitted and the rest of the block is returned;
@@ -199,6 +201,52 @@ That matters for the built-in SML index (`ai-index-idx-sml-data`): anyone with
 Elasticsearch `read` on it may see knowledge indicators for dashboards, rules or
 connectors they cannot open in Kibana. This is by design; the Elastic AI Index
 is queried like any other index.
+
+## Exporting an AI Index
+
+`GET /internal/context_engine/ai_index/{id}/_export` returns every live
+knowledge indicator of one AI Index as a single gzip file. It is for a client
+that keeps a local copy and would otherwise page through `_query` to fill it.
+aifs, the CLI that mounts an AI Index as a folder of files, uses it for a
+mount's first read. The route is internal: the file is not a public contract,
+and a change to its lines is a new version of the route.
+
+Unpacked, the file is NDJSON:
+
+```
+{"snapshot":{"ai_index":"flights","as_of":"2026-12-08T09:00:00.000Z"}}
+{"id":"fact-1","type":"fact.route","title":"...","content":"...","updated_at":"..."}
+{"end":{"items":1}}
+```
+
+- The first line names the AI Index and `as_of`, a minute before the read
+  started.
+- Each line after it is one knowledge indicator with its `id`, `type`, `title`,
+  `description`, `tags`, `content` and `updated_at`, in `id` order. A field it
+  lacks is left out. `tags` is always a list.
+- There is one line per `id`. When two documents in a plain index share an
+  `id`, the most recently updated one is exported.
+- The last line counts the knowledge indicators written. Kibana cannot change
+  the status code once it has started sending, so a file without that line, or
+  with a count that does not match, was cut short and must be discarded.
+
+The export holds what `_query` returns: it runs as the current user through the
+same lifecycle pipeline, space filter and optional `user_id` filter. Kibana
+pages through the AI Index in `id` order to build it, so it is not one moment in
+time. Every change made before `as_of` is in it; one made after may or may not
+be. To catch up, query for knowledge indicators whose `updated_at` is at or
+after `as_of`. `as_of` is set a minute back so that a write that was not
+searchable yet, or one stamped by a Kibana node with a slower clock, is read
+again and not missed.
+
+A knowledge indicator is exported by its `id` field. In a plain index, a
+document without one is left out, and an AI Index where no document has one
+exports as an empty file.
+
+404 when the AI Index is not registered, 403 when the caller cannot read its
+backing index. Each export writes one `ai_index_export` audit event when its
+first page is read. A read that fails later cuts the stream, logs an error and
+writes a second audit event with a failure outcome.
 
 ## Agent Builder tools
 
@@ -601,6 +649,28 @@ a batch.
 
 The workflow definitions set `max-step-size`, the Liquid limits and `max-iterations` themselves,
 so a change to the engine defaults does not change what a dreaming run can carry.
+
+## Memory smoke tests
+
+Two runs of one scenario check the whole memory path: `_remember` stores a unique project fact under one session, dreaming promotes it into an AI index, and a fresh `_recall` that names no session returns it.
+
+- **CI**: the Scout API spec `test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts`. The LLM proxy scripts only the dreaming model. Kibana runs the real remember, dreaming, knowledge indicator write and recall code. The spec checks the stored session memory, the dreaming prompt, the recalled fact and the citation from the dreamed knowledge indicator back to the remembered memory.
+
+  ```sh
+  node scripts/scout.js run-tests --arch stateful --domain classic --testFiles x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/memory_remember_dream_recall.spec.ts
+  ```
+
+- **Local, with a real model**: `node scripts/context_engine_memory_smoke.js` runs the scenario against a stack that is already running, with an Elastic Inference Service (EIS) connector as the dreaming model. Start Elasticsearch with `pnpm es snapshot --eis` (which sets the trial license, the EIS URL and the Cloud Connected Mode key) and Kibana with `pnpm start --eis` first, so Kibana has a chat-capable EIS connector. It passes or fails only on the `_recall` response and exits 0 or 1.
+
+  | Flag | Meaning |
+  |---|---|
+  | `--kibana-url`, `--es-url` | Where the stack runs. Default: `config/kibana.dev.yml`. |
+  | `--es-username`, `--es-password` | Credentials. Default: `elastic` / `changeme`. |
+  | `--connector-id` | The dreaming connector. Default: the first chat-capable EIS connector. |
+  | `--space` | The Kibana space. Default: `default`. |
+  | `--timeout` | Seconds to wait for recall. Default: 180. |
+
+  The script turns on `contextEngine:enabled` and `contextEngine:memoryEnabled`, creates a temporary AI index, memory and API key, and removes them and restores the settings when it ends, including on Ctrl-C. Where the connecting user cannot delete from `.context-engine-session-memory`, it warns and lists the leftovers instead. Installing dreaming schedules a run straight away, so both modes first wait for that run to finish before they remember the fact. This is a readiness wait only: it does not retry anything, and in the local script a failed or inconclusive wait logs a warning and never changes the verdict. It is not part of any CI pipeline.
 
 ## Improvements
 

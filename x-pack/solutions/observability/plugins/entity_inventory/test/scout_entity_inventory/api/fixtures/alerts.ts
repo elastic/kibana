@@ -29,6 +29,8 @@ export interface PlannedAlert {
   uuid: string;
   status: 'active' | 'recovered';
   spaceId: string;
+  /** Written only when set, so an alert without it has no `kibana.alert.maintenance_window_ids`. */
+  maintenanceWindowIds?: string[];
 }
 
 /** The alerts one run will write, planned before any write so its cleanup always has their ids. */
@@ -39,22 +41,37 @@ export interface PlannedEntityAlerts {
 
 /**
  * Plans alerts grouped by the namespace and name of the archive's `checkout/cart-api` deployment,
- * with ids unique to this run. The test space gets one active and one recovered alert, so it counts 1
- * there. The default space is the control: it gets two active alerts, a different count, so a route
- * that ignored the request's space would read 2 in the test space.
+ * with ids unique to this run. The test space gets three active alerts and one recovered alert. Of
+ * the active ones, one has no maintenance window field, one has an empty list and one is in a
+ * maintenance window, so it counts 3 active and 1 in maintenance there. The default space is the
+ * control: it gets three active alerts and none in a maintenance window, so a route that ignored the
+ * request's space would read a different maintained count.
  */
 export const planEntityAlerts = (testSpaceId: string): PlannedEntityAlerts => {
   const runId = `entity-inventory-scout-${randomUUID()}`;
   const alerts: PlannedAlert[] = [
     { uuid: `${runId}-test-space-active`, status: 'active', spaceId: testSpaceId },
+    {
+      uuid: `${runId}-test-space-active-no-window`,
+      status: 'active',
+      spaceId: testSpaceId,
+      maintenanceWindowIds: [],
+    },
+    {
+      uuid: `${runId}-test-space-active-in-window`,
+      status: 'active',
+      spaceId: testSpaceId,
+      maintenanceWindowIds: [`${runId}-maintenance-window`],
+    },
     { uuid: `${runId}-test-space-recovered`, status: 'recovered', spaceId: testSpaceId },
     { uuid: `${runId}-default-active-1`, status: 'active', spaceId: DEFAULT_SPACE_ID },
     { uuid: `${runId}-default-active-2`, status: 'active', spaceId: DEFAULT_SPACE_ID },
+    { uuid: `${runId}-default-active-3`, status: 'active', spaceId: DEFAULT_SPACE_ID },
   ];
   return { uuids: alerts.map(({ uuid }) => uuid), alerts };
 };
 
-const buildAlertDoc = ({ uuid, status, spaceId }: PlannedAlert) => ({
+const buildAlertDoc = ({ uuid, status, spaceId, maintenanceWindowIds }: PlannedAlert) => ({
   '@timestamp': ALERT_TIMESTAMP,
   'event.action': status === 'active' ? 'active' : 'close',
   'event.kind': 'signal',
@@ -76,6 +93,7 @@ const buildAlertDoc = ({ uuid, status, spaceId }: PlannedAlert) => ({
   },
   'kibana.space_ids': [spaceId],
   'kibana.version': '8.0.0',
+  ...(maintenanceWindowIds ? { 'kibana.alert.maintenance_window_ids': maintenanceWindowIds } : {}),
 });
 
 /** Removes the alerts a run planned, by their ids, whether or not they were all written. */
