@@ -87,7 +87,7 @@ export class RepoSourceClassifier {
       return true;
     }
 
-    if (path.getFilename() === 'webpack.config' && path.getPkgInfo()?.pkgId !== '@kbn/optimizer') {
+    if (path.getFilename() === 'webpack.config') {
       return true;
     }
 
@@ -170,6 +170,12 @@ export class RepoSourceClassifier {
       pkgId === '@kbn/test-saml-auth' ||
       pkgId === '@kbn/test-subj-selector'
     ) {
+      return 'common package';
+    }
+
+    // '@kbn/cache-cli' is a library used by scripts and CLIs, not a CLI itself, so the '-cli'
+    // suffix rule below must not classify it as tooling.
+    if (pkgId === '@kbn/cache-cli') {
       return 'common package';
     }
 

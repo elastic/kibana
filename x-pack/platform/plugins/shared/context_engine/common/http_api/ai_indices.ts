@@ -6,12 +6,10 @@
  */
 
 import type { EsqlEsqlColumnInfo, FieldValue } from '@elastic/elasticsearch/lib/api/types';
+import type { AiIndexDreamingConfig } from '../dreaming';
 import type { ImprovementAction } from './improvement_actions';
 
-/**
- * The type of backing store an AI index is attached to. `index` covers a
- * concrete index name or an index pattern (e.g. `foo`, `foo,bar`, `foo*`).
- */
+/** The type of backing store an AI index is attached to. */
 export type AiIndexType = 'data_stream' | 'index';
 
 export interface AiIndexDest {
@@ -104,6 +102,12 @@ export interface AiIndexHttpItem extends Omit<AiIndexProperties, 'traces'> {
   traces: AiIndexTraceWithQuery[];
 }
 
+/** An AI index as the server holds it: the public item plus the fields the public API leaves out. */
+export interface AiIndexItem extends AiIndexHttpItem {
+  /** What the AI index learns from its memories, and how often. Set through the internal dreaming route. */
+  dreaming?: AiIndexDreamingConfig;
+}
+
 export type GetAiIndexResponse = AiIndexHttpItem;
 
 export interface ListAiIndexResponse {
@@ -121,12 +125,23 @@ export interface PutAiIndexFeedbackAnalysisResponse {
   feedback_analysis: AiIndexFeedbackAnalysis;
 }
 
+/** Something a save was meant to do beyond storing the AI index that did not happen. */
+export interface AiIndexSaveWarning {
+  /** The source the warning is about. */
+  source: AiIndexSource;
+  message: string;
+}
+
 export interface CreateAiIndexResponse {
   status: 'created';
+  /** Missing when everything the save sets off succeeded. */
+  warnings?: AiIndexSaveWarning[];
 }
 
 export interface PutAiIndexResponse {
   status: 'created' | 'updated';
+  /** Missing when everything the save sets off succeeded. */
+  warnings?: AiIndexSaveWarning[];
 }
 
 export interface DeleteAiIndexResponse {
@@ -147,6 +162,12 @@ export interface QueryAiIndicesRequest {
   params?: Record<string, AiIndexQueryParamValue>;
   /** Defaults to `DEFAULT_AI_INDEX_QUERY_LIMIT`. Capped at `MAX_AI_INDEX_QUERY_LIMIT`. */
   limit?: number;
+  /** Limits rows to this user's documents plus those with no `user_id`. */
+  user_id?: string;
+}
+
+export interface AiIndexReadScope {
+  userId?: string;
 }
 
 export interface QueryAiIndicesResponse {

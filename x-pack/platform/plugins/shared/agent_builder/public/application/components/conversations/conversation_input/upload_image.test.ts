@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { getUniqueName, processImageFile, rejectIfTooManyImages } from './upload_image';
+import {
+  getUniqueName,
+  processImageFile,
+  rejectIfTooManyImages,
+  rejectNonImageFile,
+} from './upload_image';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   AttachmentType,
@@ -73,6 +78,25 @@ describe('rejectIfTooManyImages', () => {
   });
 });
 
+describe('rejectNonImageFile', () => {
+  it('shows a toast and reports the rejected mime type', () => {
+    const addErrorToast = jest.fn();
+    const reportEvent = jest.fn();
+
+    rejectNonImageFile({
+      file: new File([''], 'report.pdf', { type: 'application/pdf' }),
+      addErrorToast,
+      reportEvent,
+    });
+
+    expect(addErrorToast).toHaveBeenCalledTimes(1);
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      reason: 'invalid_type',
+      mime_type: 'application/pdf',
+    });
+  });
+});
+
 const makeFile = (name: string, type: string, size: number): File => {
   const file = new File([new Uint8Array(size)], name, { type });
   return file;
@@ -121,7 +145,10 @@ describe('processImageFile', () => {
       },
     ]);
     expect(addErrorToast).not.toHaveBeenCalled();
-    expect(reportEvent).not.toHaveBeenCalled();
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded, {
+      mime_type: 'image/png',
+      file_size: 100,
+    });
     expect(result).toBe(true);
   });
 

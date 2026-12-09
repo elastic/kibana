@@ -240,6 +240,7 @@ describe('registerConversationRoutes', () => {
       perPage: undefined,
       sortOrder: undefined,
       pinned: undefined,
+      includeThreads: undefined,
     });
     expect(result.payload.results[0].origin).toEqual({
       external_conversation_id: 'team:T123/channel:C123/thread:1712345678.000100',
@@ -248,6 +249,28 @@ describe('registerConversationRoutes', () => {
       rename: true,
       delete: true,
       update_access_control: true,
+    });
+
+    list.mockResolvedValueOnce({
+      results: [{ id: 'parent-1', threads: { results: [{ id: 'thread-1' }], total: 7 } }],
+      total: 1,
+    });
+
+    const withThreads = await listConversationsHandler!(
+      {
+        core: Promise.resolve({}),
+        licensing: Promise.resolve({
+          license: { status: 'active', hasAtLeast: jest.fn().mockReturnValue(true) },
+        }),
+      },
+      { query: { include_threads: true } },
+      response
+    );
+
+    expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ includeThreads: true }));
+    expect(withThreads.payload.results[0].threads).toEqual({
+      results: [{ id: 'thread-1' }],
+      total: 7,
     });
   });
 
@@ -429,7 +452,9 @@ describe('registerConversationRoutes', () => {
         response()
       );
 
-      expect(updateAccessControl).toHaveBeenCalledWith('conversation-1', body);
+      expect(updateAccessControl).toHaveBeenCalledWith('conversation-1', body, {
+        source: 'http_api',
+      });
       expect(result.payload).toBe(persisted);
     });
   });
@@ -522,7 +547,8 @@ describe('POST /conversations', () => {
     const result = await createHandler!(defaultCtx, { body: {} }, defaultResponse);
 
     expect(mockCreate).toHaveBeenCalledWith(
-      expect.objectContaining({ title: DEFAULT_CONVERSATION_TITLE, rounds: [] })
+      expect.objectContaining({ title: DEFAULT_CONVERSATION_TITLE, rounds: [] }),
+      { source: 'http_api' }
     );
     expect(mockGet).not.toHaveBeenCalled();
     expect(result.status).toBe(200);
@@ -570,7 +596,8 @@ describe('POST /conversations', () => {
       expect.objectContaining({
         title: 'My chat',
         access_control: { access_mode: 'public', entries: [] },
-      })
+      }),
+      { source: 'http_api' }
     );
   });
 
@@ -696,7 +723,8 @@ describe('POST /conversations', () => {
       expect.objectContaining({
         template_id: 'incident-response',
         metadata: { severity: 'high', services: ['checkout'] },
-      })
+      }),
+      { source: 'http_api' }
     );
   });
 
@@ -819,7 +847,10 @@ describe('POST /conversations/{conversation_id}/_add_events', () => {
       defaultResponse
     );
 
-    expect(mockAddCustomEvents).toHaveBeenCalledWith({ id: 'conv-1', events: requestBody.events });
+    expect(mockAddCustomEvents).toHaveBeenCalledWith(
+      { id: 'conv-1', events: requestBody.events },
+      { source: 'http_api' }
+    );
     expect(result.status).toBe(200);
     expect(result.payload).toEqual({ events: materializedEvents });
   });

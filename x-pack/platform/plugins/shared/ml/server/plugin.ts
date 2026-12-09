@@ -79,9 +79,12 @@ import { registerEmbeddables } from './lib/register_embeddables';
 export type MlPluginSetup = SharedServices;
 export type MlPluginStart = void;
 
-export class MlServerPlugin
-  implements Plugin<MlPluginSetup, MlPluginStart, PluginsSetup, PluginsStart>
-{
+export class MlServerPlugin implements Plugin<
+  MlPluginSetup,
+  MlPluginStart,
+  PluginsSetup,
+  PluginsStart
+> {
   private log: Logger;
   private mlLicense: MlLicense;
   private capabilities: CapabilitiesStart | null = null;
@@ -322,6 +325,17 @@ export class MlServerPlugin
         authorization: plugins.security?.authz,
         mlLicense: this.mlLicense,
         enabledFeatures: this.enabledFeatures,
+        mlClientFactoryDeps: {
+          getInternalSavedObjectsClient,
+          getAuditService: () => this.auditService,
+          spacesEnabled: this.spacesPlugin !== undefined,
+          authorization: plugins.security?.authz,
+          mlLicense: this.mlLicense,
+          serverless: this.serverless,
+          isMlReady: () => this.isMlReady,
+          getDataViews,
+          compatibleModuleType: this.compatibleModuleType,
+        },
       });
     }
 

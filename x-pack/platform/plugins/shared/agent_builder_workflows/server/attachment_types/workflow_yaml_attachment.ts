@@ -12,9 +12,18 @@ import type {
 import { getLatestVersion, type VersionedAttachment } from '@kbn/agent-builder-common/attachments';
 import { z } from '@kbn/zod/v4';
 import { platformCoreTools } from '@kbn/agent-builder-common/tools';
-import { WORKFLOW_YAML_ATTACHMENT_TYPE } from '@kbn/workflows/common/constants';
+import {
+  WORKFLOW_EDITOR_READ_ONLY_REASONS,
+  WORKFLOW_YAML_ATTACHMENT_TYPE,
+  type WorkflowEditorReadOnlyReason,
+} from '@kbn/workflows/common/constants';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import {
+  hasWorkflowReadManagedPrivilege,
+  hasWorkflowReadPrivilege,
+} from '@kbn/agent-builder-tools-base/workflows';
 import { parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
 import deepEqual from 'fast-deep-equal';
 import { workflowTools } from '../../common/constants';
@@ -35,6 +44,10 @@ const workflowYamlDataSchema = z.object({
     .array(clientDiagnosticSchema)
     .optional()
     .describe('Client-side validation diagnostics from the editor'),
+  readOnlyReason: z
+    .enum(WORKFLOW_EDITOR_READ_ONLY_REASONS)
+    .optional()
+    .describe('Why the editor cannot apply changes; absent when the user can edit'),
 });
 
 type WorkflowYamlData = z.infer<typeof workflowYamlDataSchema>;
@@ -57,7 +70,46 @@ const areWorkflowYamlsEquivalent = (left: string, right: string): boolean => {
   return left.trim() === right.trim();
 };
 
-const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
+const READ_ONLY_REASON_MESSAGES: Record<WorkflowEditorReadOnlyReason, string> = {
+  executions_tab:
+    'The user is viewing a past execution on the Executions tab; its id is in the page URL. ' +
+    'The YAML above is the current workflow definition, which can differ from the version that ran. ' +
+    `Call \`${platformCoreTools.getWorkflowExecutionStatus}\` with the execution id to inspect the run. ` +
+    'When you propose a change, the editor opens the Workflow tab, where the user can review and save it.',
+  managed:
+    'This workflow is managed by Elastic. The user cannot edit or save it. Explain the fix, but do not claim it can be applied.',
+  no_permission:
+    'The user does not have permission to edit this workflow. Explain the fix, but do not claim it can be applied.',
+};
+
+const formatReadOnlySection = (reason: WorkflowEditorReadOnlyReason | undefined): string =>
+  reason ? `\n\nEditor is read-only: ${READ_ONLY_REASON_MESSAGES[reason]}` : '';
+
+/** The saved workflow the caller can read, or `null`. Managed workflows need the managed read privilege. */
+const getReadableWorkflow = async (
+  api: WorkflowsManagementApi,
+  getSecurity: () => SecurityPluginStart | undefined,
+  workflowId: string,
+  { request, spaceId }: AttachmentResolveContext
+) => {
+  const security = getSecurity();
+  if (!(await hasWorkflowReadPrivilege({ security, request, spaceId }))) {
+    return null;
+  }
+  const workflow = await api.getWorkflow(workflowId, spaceId, request);
+  if (
+    workflow?.managed === true &&
+    !(await hasWorkflowReadManagedPrivilege({ security, request, spaceId }))
+  ) {
+    return null;
+  }
+  return workflow;
+};
+
+const createWorkflowYamlAttachmentType = (
+  api: WorkflowsManagementApi,
+  getSecurity: () => SecurityPluginStart | undefined
+) => ({
   id: WORKFLOW_YAML_ATTACHMENT_TYPE,
   isReadonly: true,
   validate: (input: unknown) => {
@@ -78,7 +130,7 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
     origin: string,
     context: AttachmentResolveContext
   ): Promise<WorkflowYamlData | undefined> => {
-    const workflow = await api.getWorkflow(origin, context.spaceId);
+    const workflow = await getReadableWorkflow(api, getSecurity, origin, context);
     if (!workflow) return undefined;
     return { yaml: workflow.yaml, workflowId: workflow.id, name: workflow.name };
   },
@@ -90,7 +142,7 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
       return false;
     }
 
-    const workflow = await api.getWorkflow(attachment.origin, context.spaceId);
+    const workflow = await getReadableWorkflow(api, getSecurity, attachment.origin, context);
     if (
       !workflow ||
       Date.parse(workflow.lastUpdatedAt) <= Date.parse(attachment.origin_snapshot_at)
@@ -159,7 +211,7 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
           type: 'text' as const,
           value:
             `Current Workflow YAML:\n\n\`\`\`yaml\n${data.yaml}\n\`\`\`` +
-            `${validationSection}\n\n` +
+            `${validationSection}${formatReadOnlySection(data.readOnlyReason)}\n\n` +
             `Use \`${platformCoreTools.generateWorkflow}\` to create or modify this workflow. It emits a diff card in chat and updates this attachment.\n` +
             `Use \`${platformCoreTools.executeWorkflow}\` with \`attachmentId\` set to this attachment's id to run this workflow end-to-end (no save required).\n` +
             `Render the diff with <render_attachment id="{diffAttachmentId}"/> and the updated workflow with <render_attachment id="{attachmentId}" version="{attachmentVersion}"/>.`,
@@ -181,10 +233,11 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
 
 export function registerWorkflowYamlAttachment(
   agentBuilder: AgentBuilderPluginSetup,
-  api: WorkflowsManagementApi
+  api: WorkflowsManagementApi,
+  getSecurity: () => SecurityPluginStart | undefined
 ): void {
   agentBuilder.attachments.registerType(
-    createWorkflowYamlAttachmentType(api) as Parameters<
+    createWorkflowYamlAttachmentType(api, getSecurity) as Parameters<
       typeof agentBuilder.attachments.registerType
     >[0]
   );

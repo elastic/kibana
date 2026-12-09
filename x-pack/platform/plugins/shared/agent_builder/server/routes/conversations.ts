@@ -16,6 +16,7 @@ import {
   CONVERSATION_TITLE_MAX_LENGTH,
   ConversationAccessControlMode,
   ConversationAccessControlRole,
+  isThread,
   agentBuilderDefaultAgentId,
   agentIdMaxLength,
   isAgentNotFoundError,
@@ -23,6 +24,10 @@ import {
   isConversationAlreadyExistsError,
 } from '@kbn/agent-builder-common';
 import { createConversationPublicClient } from '../services/conversation/conversation_public_client';
+import {
+  THREADS_PER_LIST_ROW_MAX,
+  threadWithoutParentHistory,
+} from '../services/conversation/client/threads';
 import type { RouteDependencies } from './types';
 import { getHandlerWrapper } from './wrap_handler';
 import type {
@@ -187,6 +192,13 @@ export function registerConversationRoutes({
                     },
                   })
                 ),
+                include_threads: schema.boolean({
+                  defaultValue: false,
+                  meta: {
+                    availability: { stability: 'experimental', since: '9.7.0' },
+                    description: `Adds a \`threads\` object to each conversation. \`threads.results\` holds up to ${THREADS_PER_LIST_ROW_MAX} of its most recently created threads, newest first, and \`threads.total\` is the number of threads the conversation has.`,
+                  },
+                }),
               },
               {
                 validate: ({ page, per_page: perPage }) => {
@@ -210,10 +222,18 @@ export function registerConversationRoutes({
           per_page: perPage,
           sort_order: sortOrder,
           pinned,
+          include_threads: includeThreads,
         } = request.query;
 
         const client = await conversationsService.getScopedClient({ request });
-        const { results, total } = await client.list({ agentId, page, perPage, sortOrder, pinned });
+        const { results, total } = await client.list({
+          agentId,
+          page,
+          perPage,
+          sortOrder,
+          pinned,
+          includeThreads,
+        });
 
         return response.ok<ListConversationsResponse>({
           body: {
@@ -266,7 +286,7 @@ export function registerConversationRoutes({
         const conversation = await client.get(conversationId);
 
         return response.ok<GetConversationResponse>({
-          body: conversation,
+          body: isThread(conversation) ? threadWithoutParentHistory(conversation) : conversation,
         });
       })
     );
@@ -429,7 +449,11 @@ export function registerConversationRoutes({
           conversationsService.getScopedClient({ request }),
           agentsService.getRegistry({ request }),
         ]);
-        const publicClient = createConversationPublicClient({ client, agentRegistry });
+        const publicClient = createConversationPublicClient({
+          client,
+          agentRegistry,
+          source: 'http_api',
+        });
 
         let conversation: CreateConversationResponse;
         try {
@@ -475,7 +499,7 @@ export function registerConversationRoutes({
       options: {
         tags: ['conversation', 'oas-tag:agent builder'],
         availability: {
-          stability: 'tech_preview',
+          stability: 'stable',
           since: '9.6.0',
         },
       },
@@ -515,7 +539,8 @@ export function registerConversationRoutes({
         const client = await conversationsService.getScopedClient({ request });
         const accessControl = await client.updateAccessControl(
           conversationId,
-          request.body as UpdateConversationAccessControlRequestBody
+          request.body as UpdateConversationAccessControlRequestBody,
+          { source: 'http_api' }
         );
 
         return response.ok<UpdateConversationAccessControlResponse>({
@@ -538,7 +563,7 @@ export function registerConversationRoutes({
       options: {
         tags: ['conversation', 'oas-tag:agent builder'],
         availability: {
-          stability: 'experimental',
+          stability: 'tech_preview',
           since: '9.6.0',
         },
       },
@@ -592,10 +617,10 @@ export function registerConversationRoutes({
         const { conversation_id: conversationId } = request.params;
 
         const client = await conversationsService.getScopedClient({ request });
-        const events = await client.addCustomEvents({
-          id: conversationId,
-          events: request.body.events,
-        });
+        const events = await client.addCustomEvents(
+          { id: conversationId, events: request.body.events },
+          { source: 'http_api' }
+        );
 
         return response.ok<AddConversationEventsResponse>({ body: { events } });
       })

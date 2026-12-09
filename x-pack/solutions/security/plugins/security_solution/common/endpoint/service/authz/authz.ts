@@ -9,6 +9,7 @@ import type { ENDPOINT_PRIVILEGES, FleetAuthz } from '@kbn/fleet-plugin/common';
 
 import { omit } from 'lodash';
 import type { Capabilities } from '@kbn/core-capabilities-common';
+import { SECURITY_FEATURE_ID } from '../../../constants';
 import type { ProductFeaturesService } from '../../../../server/lib/product_features_service';
 import {
   RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ,
@@ -289,6 +290,10 @@ export const ENDPOINT_POLICY_READ_REQUIRED_AUTHZ: EndpointAuthzRequirement = {
   all: ['canReadPolicyManagement'],
 };
 
+export const ENDPOINT_POLICY_WRITE_REQUIRED_AUTHZ: EndpointAuthzRequirement = {
+  all: ['canWritePolicyManagement', 'canReadPolicyManagement', 'canReadSecuritySolution'],
+};
+
 export const ENDPOINT_POLICY_AND_METADATA_READ_REQUIRED_AUTHZ: EndpointAuthzRequirement = {
   all: ['canReadPolicyManagement', 'canReadSecuritySolution'],
 };
@@ -315,7 +320,7 @@ export const satisfiesEndpointAuthzRequirement = (
  * @param capabilities Capabilities from coreStart.application
  */
 export const canFetchPackageAndAgentPolicies = (capabilities: Capabilities): boolean => {
-  const canReadPolicyManagement = Boolean(capabilities.siem?.readPolicyManagement);
+  const canReadPolicyManagement = Boolean(capabilities[SECURITY_FEATURE_ID]?.readPolicyManagement);
 
   const fleetv2 = capabilities.fleetv2;
   const canReadFleetAgentPolicies = Boolean(

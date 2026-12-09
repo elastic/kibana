@@ -10,6 +10,7 @@
     "@kbn/core",
     "@kbn/logging",
     "@kbn/config-schema",
+    "@kbn/actions-plugin",
     "@kbn/agent-builder-server",
     "@kbn/agent-builder-browser",
     "@kbn/agent-builder-common",
@@ -31,6 +32,8 @@
     "@kbn/workflows-yaml",
     "@kbn/react-query",
     "@kbn/agent-builder-workflow-gen",
-    "@kbn/security-plugin-types-server"
+    "@kbn/security-plugin-types-server",
+    "@kbn/workflows-extensions",
+    "@kbn/triggers-actions-ui-plugin",
   ]
 }

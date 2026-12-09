@@ -125,7 +125,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Command to redirect users to the index management page
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.policies.create', (...args) => {
+    monaco.editor.registerCommand('esql.policies.create', () => {
       application?.navigateToApp('management', {
         path: 'data/index_management/enrich_policies/create',
         openInNewTab: true,
@@ -135,7 +135,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Choose timepicker command
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.timepicker.choose', (...args) => {
+    monaco.editor.registerCommand('esql.timepicker.choose', () => {
       openTimePickerPopover();
     })
   );
@@ -318,7 +318,6 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 export const addEditorKeyBindings = (
   editor: monaco.editor.IStandaloneCodeEditor,
   onQuerySubmit: (source: QuerySource) => void,
-  toggleVisor: () => void,
   onPrettifyQuery: () => void,
   onGenerateFromComment?: () => void
 ): monaco.IDisposable[] => {
@@ -345,15 +344,6 @@ export const addEditorKeyBindings = (
       // eslint-disable-next-line no-bitwise
       keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.Enter],
       run: (currentEditor) => currentEditor.trigger('keyboard', 'type', { text: '\n' }),
-    }),
-    editor.addAction({
-      id: 'esql.toggleVisor',
-      label: i18n.translate('esqlEditor.query.toggleVisorLabel', {
-        defaultMessage: 'Toggle quick search',
-      }),
-      // eslint-disable-next-line no-bitwise
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyK],
-      run: () => toggleVisor(),
     }),
     editor.addAction({
       id: 'esql.prettifyQuery',

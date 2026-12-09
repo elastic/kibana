@@ -5,10 +5,9 @@
  * 2.0.
  */
 
+import path from 'node:path';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
-import type { Type } from '@kbn/config-schema';
-import { schema } from '@kbn/config-schema';
 import type {
   ElasticsearchClient,
   IRouter,
@@ -19,49 +18,34 @@ import type {
 import type { RouteSecurity } from '@kbn/core-http-server';
 import { isResponseError } from '@kbn/es-errors';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import type { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import type { DeleteWorkflowsApi } from '../types';
 import {
   AI_INDEX_API_VERSION,
   AI_INDEX_INTERNAL_API_VERSION,
-  DEFAULT_AI_INDEX_QUERY_LIMIT,
-  DEFAULT_FEEDBACK_ANALYSIS_INTERVAL,
-  DEFAULT_FEEDBACK_ANALYSIS_SIGNAL_TIME_RANGE_FROM,
-  MAX_AI_INDEX_AUTOMATION_LENGTH,
-  MAX_AI_INDEX_AUTOMATIONS,
   MAX_AI_INDEX_DESCRIBE_FIELDS,
-  MAX_AI_INDEX_DESCRIPTION_LENGTH,
-  MAX_AI_INDEX_DEST_VALUE_LENGTH,
-  MAX_AI_INDEX_FEEDBACK_AGENT_ID_LENGTH,
-  MAX_AI_INDEX_ID_LENGTH,
-  MAX_AI_INDEX_QUERY_LENGTH,
   MAX_AI_INDEX_QUERY_LIMIT,
-  MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH,
-  MAX_AI_INDEX_QUERY_PARAM_VALUE_LENGTH,
-  MAX_AI_INDEX_QUERY_PARAMS,
-  MAX_AI_INDEX_SOURCE_VALUE_LENGTH,
-  MAX_AI_INDEX_SOURCES,
-  MAX_AI_INDEX_TRACES,
-  MAX_AI_INDEX_TRACE_INDEX_EXPRESSIONS,
-  MAX_AI_INDEX_TRACE_VALUE_LENGTH,
   MAX_AI_INDICES,
-  MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
-  MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
-  MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
-  MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES,
-  aiIndexByIdPath,
-  aiIndexDescribePath,
-  aiIndexFeedbackAnalysisPath,
-  aiIndexKiByIdPath,
-  aiIndexKiListPath,
-  aiIndexPath,
-  aiIndexQueryPath,
-  DEFAULT_KI_PAGE_SIZE,
-  MAX_KI_PAGE_SIZE,
-  MAX_KI_TYPE_FILTER_LENGTH,
-  MAX_INDEX_NAME_BYTES,
+  AI_INDEX_BY_ID_PATH,
+  AI_INDEX_DESCRIBE_PATH,
+  AI_INDEX_DREAMING_PATH,
+  DREAMING_TEMPLATES_PATH,
+  AI_INDEX_DREAMING_RUN_PATH,
+  AI_INDEX_FEEDBACK_ANALYSIS_PATH,
+  AI_INDEX_KI_BY_ID_PATH,
+  AI_INDEX_KI_GROUPS_PATH,
+  AI_INDEX_KI_HISTOGRAM_PATH,
+  AI_INDEX_KI_RESTORE_PATH,
+  AI_INDEX_KI_LIST_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
+  AI_INDEX_PATH,
+  AI_INDEX_QUERY_PATH,
 } from '../../common/constants';
 import type {
+  AiIndexHttpItem,
+  AiIndexItem,
+  AiIndexSaveWarning,
   CreateAiIndexResponse,
   DeleteAiIndexResponse,
   GetAiIndexResponse,
@@ -70,32 +54,44 @@ import type {
   PutAiIndexResponse,
   QueryAiIndicesResponse,
 } from '../../common/http_api/ai_indices';
-import type { ImprovementAction } from '../../common/http_api/improvement_actions';
-import { IMPROVEMENT_ACTIONS } from '../../common/http_api/improvement_actions';
-import type { GetKiResponse, ListKisResponse } from '../../common/http_api/knowledge_indicators';
-import { MAX_KI_ID_LENGTH } from '../../common/step_types/ki';
-import { apiPrivileges } from '../../common/features';
+import type {
+  DeleteKiResponse,
+  GetKiResponse,
+  KiHistogramResponse,
+  ListKiGroupsResponse,
+  ListKiTypeCountsResponse,
+  ListKisResponse,
+  RestoreKiResponse,
+  UpdateKiResponse,
+} from '../../common/http_api/knowledge_indicators';
 import {
-  validateAbsoluteSignalWindow,
-  validateAiIndexId,
-  validateAiIndexQueryLimit,
-  validateFeedbackAnalysisInterval,
-  validateRelativeSignalWindow,
-  validateSignalWindowCoversInterval,
-} from '../../common/validation';
+  DREAMING_DISABLED,
+  type GetAiIndexDreamingResponse,
+  type RunAiIndexDreamingResponse,
+} from '../../common/dreaming';
+import type { ListDreamingTemplatesResponse } from '../../common/dreaming_templates';
+import { DreamingNotSetUpError } from '../dreaming/dreaming_not_set_up_error';
+import { DreamingRunNothingStartedError } from '../dreaming/dreaming_run_nothing_started_error';
+import type { DreamingScheduleService } from '../dreaming/schedule';
+import { apiPrivileges } from '../../common/features';
 import {
   InvalidAiIndexDestError,
   AiIndexConflictError,
   AiIndexDescribeResponseTooLargeError,
   AiIndexManagedError,
   AiIndexNotFoundError,
+  AiIndexNotReadableError,
   AiIndexAlreadyExistsError,
   AiIndexIdConflictError,
   AiIndexQueryResponseTooLargeError,
   InvalidAiIndexQueryError,
   InvalidConnectorSourceError,
+  InvalidEsqlSourceError,
   InvalidAiIndexTraceError,
+  KiConflictError,
+  KiDeletedError,
   KiNotFoundError,
+  KiValidationError,
 } from '../ai_indices/errors';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import type { AiIndexService } from '../ai_indices/service';
@@ -103,20 +99,60 @@ import {
   deleteAutomationResources,
   deleteBackingStoreResource,
 } from '../ai_indices/delete_resources';
-import type { FeedbackAnalysisScheduleService } from '../feedback_analysis/schedule';
+import type { AiIndexChangeField, AiIndexChangeNotifier } from '../ai_indices/changes';
 import type { ImprovementsServiceApi } from '../improvements/service';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { getKi } from '../ai_indices/ki_get';
-import { getKis } from '../ai_indices/ki_list';
-import { validateSignalFilter } from '../ai_indices/signal_filter';
+import { getKiGroups, getKiHistogram, getKiTypeCounts, getKis } from '../ai_indices/ki_list';
+import { buildKiApiWriter, restoreKi, softDeleteKi, updateKi } from '../ai_indices/ki_write';
+import { DREAMING_TEMPLATES } from '../dreaming/dreaming_templates';
 import { validateConnectorSources } from '../ai_indices/validate_connector_sources';
+import { validateEsqlSources } from '../ai_indices/validate_esql_sources';
 import { validateTraces } from '../ai_indices/validate_traces';
 import { formatErrorMessage } from '../utils/format_es_error';
 import { resolveSpaceId } from '../utils/resolve_space_id';
-import { AiIndexAuditAction, aiIndexAuditEvent } from '../audit/audit_events';
+import { AiIndexAuditAction, aiIndexAuditEvent, kiAuditEvent } from '../audit/audit_events';
+import {
+  aiIndexHttpItemResponseSchema,
+  aiIndexIdParamsSchema,
+  createAiIndexBodySchema,
+  createAiIndexResponseSchema,
+  deleteAiIndexQuerySchema,
+  deleteAiIndexResponseSchema,
+  describeAiIndexQuerySchema,
+  describeAiIndexResponseSchema,
+  errorResponseSchema,
+  feedbackAnalysisSchema,
+  getKiQuerySchema,
+  kiIdParamsSchema,
+  listAiIndexResponseSchema,
+  listKiGroupsQuerySchema,
+  listKiTypeCountsQuerySchema,
+  listKiTypeCountsResponseSchema,
+  listKisQuerySchema,
+  putAiIndexBodySchema,
+  queryAiIndicesBodySchema,
+  queryAiIndicesResponseSchema,
+  updateAiIndexResponseSchema,
+  updateKiBodySchema,
+  updateKiQuerySchema,
+  updateKiResponseSchema,
+  deleteKiResponseSchema,
+  restoreKiResponseSchema,
+} from './schemas/ai_indices_schema';
+import {
+  dreamingConfigSchema,
+  dreamingResponseSchema,
+  getDreamingResponseSchema,
+  runDreamingResponseSchema,
+} from './schemas/dreaming_schema';
+import type { ContextEngineAnalyticsService } from '../telemetry';
+import { withKiWriteTelemetry } from '../step_types/helpers';
+import { CONTEXT_ENGINE_DOCS_NOTE, SOURCE_AUTOMATIONS_NOTE } from './constants';
+import { MEMORY_DISABLED_MESSAGE } from '../session_memory_client/errors';
 import { withContextEngineFeatureFlag } from './with_feature_flag';
 
-const READ_SECURITY: RouteSecurity = {
+export const READ_SECURITY: RouteSecurity = {
   authz: { requiredPrivileges: [apiPrivileges.readContextEngine] },
 };
 
@@ -131,298 +167,53 @@ const DELETE_SECURITY: RouteSecurity = {
   },
 };
 
-const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
-  WorkflowsManagementOperationPrivileges.delete.every(
-    (privilege) => request.authzResult?.[privilege] === true
-  );
-
-const aiIndexIdSchema = schema.string({
-  minLength: 1,
-  maxLength: MAX_AI_INDEX_ID_LENGTH,
-  validate: validateAiIndexId,
-  meta: { description: 'The unique identifier of the AI Index.' },
-});
-
-const aiIndexIdParamsSchema = schema.object({
-  aiIndexId: aiIndexIdSchema,
-});
-
-const signalTimeRangeSchema = schema.oneOf(
-  [
-    schema.object({
-      type: schema.literal('relative'),
-      from: schema.string({
-        maxLength: MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
-        validate: validateRelativeSignalWindow,
-        meta: { description: 'Date math relative to now, for example `now-30d`.' },
-      }),
-    }),
-    schema.object({
-      type: schema.literal('absolute'),
-      from: schema.string({
-        maxLength: MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
-        validate: validateAbsoluteSignalWindow,
-        meta: { description: 'ISO 8601 date to analyze signals since.' },
-      }),
-    }),
-  ],
-  {
-    defaultValue: {
-      type: 'relative' as const,
-      from: DEFAULT_FEEDBACK_ANALYSIS_SIGNAL_TIME_RANGE_FROM,
-    },
-    meta: { description: 'Which signals the analysis reads. A read filter only.' },
-  }
-);
-
-// Derived from the taxonomy rather than re-listed, so a new action cannot be
-// added to the vocabulary and silently stay unconfigurable here.
-const improvementActionSchema = schema.oneOf(
-  IMPROVEMENT_ACTIONS.map((action) => schema.literal(action)) as [Type<ImprovementAction>]
-);
-
-const feedbackAnalysisSchema = schema.object(
-  {
-    enabled: schema.boolean({
-      meta: {
-        description:
-          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.',
-      },
-    }),
-    agent_id: schema.maybe(
-      schema.string({
-        maxLength: MAX_AI_INDEX_FEEDBACK_AGENT_ID_LENGTH,
-        meta: {
-          description: 'Agent Builder agent id that runs this index’s feedback-loop analysis.',
-        },
-      })
-    ),
-    schedule: schema.object(
-      {
-        interval: schema.string({
-          maxLength: MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
-          validate: validateFeedbackAnalysisInterval,
-          meta: {
-            description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes.`,
-          },
-        }),
-      },
-      { defaultValue: { interval: DEFAULT_FEEDBACK_ANALYSIS_INTERVAL } }
-    ),
-    signal_time_range: signalTimeRangeSchema,
-    signal_filter: schema.maybe(
-      schema.string({
-        maxLength: MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
-        validate: validateSignalFilter,
-        meta: {
-          description:
-            'KQL narrowing which signals this index analyzes, for example `tags: query_error`.',
-        },
-      })
-    ),
-    allowed_actions: schema.arrayOf(improvementActionSchema, {
-      defaultValue: [...IMPROVEMENT_ACTIONS],
-      maxSize: IMPROVEMENT_ACTIONS.length,
-      meta: {
-        description: 'Improvement actions the analysis may propose. An empty list is observe-only.',
-      },
-    }),
+const RUN_DREAMING_SECURITY: RouteSecurity = {
+  authz: {
+    // Managed dreaming workflows read prior executions as the caller during last_run / last_output.
+    requiredPrivileges: [
+      apiPrivileges.writeContextEngine,
+      ...WorkflowsManagementOperationPrivileges.execute,
+      ...WorkflowsManagementOperationPrivileges.readManagedExecution,
+    ],
   },
-  {
-    validate: ({ schedule, signal_time_range: signalTimeRange }) =>
-      validateSignalWindowCoversInterval(schedule.interval, signalTimeRange),
-  }
-);
-const kiIdParamsSchema = schema.object({
-  aiIndexId: aiIndexIdSchema,
-  kiId: schema.string({
-    minLength: 1,
-    maxLength: MAX_KI_ID_LENGTH,
-    meta: { description: 'The document id of the Knowledge Indicator.' },
-  }),
-});
-
-const aiIndexTraceSchema = schema.oneOf([
-  schema.object({
-    type: schema.literal('elastic_agent'),
-    value: schema.string({
-      minLength: 1,
-      maxLength: MAX_AI_INDEX_TRACE_VALUE_LENGTH,
-      meta: { description: 'The Agent Builder agent id.' },
-    }),
-  }),
-  schema.object({
-    type: schema.literal('index'),
-    value: schema.string({
-      minLength: 1,
-      maxLength: MAX_AI_INDEX_TRACE_VALUE_LENGTH,
-      validate: (value) => {
-        if (value.split(',').length > MAX_AI_INDEX_TRACE_INDEX_EXPRESSIONS) {
-          return `value must contain at most ${MAX_AI_INDEX_TRACE_INDEX_EXPRESSIONS} comma-separated expressions`;
-        }
-      },
-      meta: { description: 'An index or data stream name or pattern to read traces from.' },
-    }),
-  }),
-  schema.object({
-    type: schema.literal('esql'),
-    value: schema.string({
-      minLength: 1,
-      maxLength: MAX_AI_INDEX_TRACE_VALUE_LENGTH,
-      meta: { description: 'An ES|QL query to select traces.' },
-    }),
-  }),
-]);
-
-const aiIndexPropertiesSchema = {
-  description: schema.maybe(
-    schema.string({
-      maxLength: MAX_AI_INDEX_DESCRIPTION_LENGTH,
-      meta: { description: 'Human-readable description of the AI Index.' },
-    })
-  ),
-  feedback_analysis: schema.maybe(feedbackAnalysisSchema),
-  dest: schema.object({
-    type: schema.oneOf([schema.literal('data_stream'), schema.literal('index')], {
-      meta: {
-        description:
-          'The type of the backing store. `data_stream` for a data stream, or `index` for an index or index pattern.',
-      },
-    }),
-    value: schema.string({
-      minLength: 1,
-      maxLength: MAX_AI_INDEX_DEST_VALUE_LENGTH,
-      meta: {
-        description:
-          'The data stream or index (e.g. `ai-index-ds-foo`, `ai-index-idx-foo*`) the AI Index is attached to. Must match `type` and start with `ai-index-ds-` (for `data_stream`) or `ai-index-idx-` (for `index`). System indices are not allowed.',
-      },
-    }),
-  }),
-  automations: schema.arrayOf(
-    schema.object({
-      type: schema.literal('workflow'),
-      value: schema.string({ minLength: 0, maxLength: MAX_AI_INDEX_AUTOMATION_LENGTH }),
-    }),
-    {
-      maxSize: MAX_AI_INDEX_AUTOMATIONS,
-      defaultValue: [],
-      meta: {
-        description:
-          'Automations associated with the AI Index. Defaults to an empty array when omitted.',
-      },
-    }
-  ),
-  sources: schema.arrayOf(
-    schema.oneOf([
-      schema.object({
-        type: schema.literal('esql'),
-        value: schema.string({
-          minLength: 0,
-          maxLength: MAX_AI_INDEX_SOURCE_VALUE_LENGTH,
-          meta: { description: 'The source value; an ES|QL query when `type` is `esql`.' },
-        }),
-      }),
-      schema.object({
-        type: schema.literal('connector'),
-        value: schema.string({
-          minLength: 1,
-          maxLength: MAX_AI_INDEX_SOURCE_VALUE_LENGTH,
-          meta: { description: 'The source value; a connector id when `type` is `connector`.' },
-        }),
-      }),
-    ]),
-    {
-      maxSize: MAX_AI_INDEX_SOURCES,
-      defaultValue: [],
-      meta: {
-        description:
-          'Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.',
-      },
-    }
-  ),
-  traces: schema.arrayOf(aiIndexTraceSchema, {
-    maxSize: MAX_AI_INDEX_TRACES,
-    defaultValue: [],
-    meta: {
-      description:
-        'Trace sources linked to this AI index. A write replaces the whole array. Defaults to an empty array when omitted.',
-    },
-  }),
 };
 
-const createAiIndexBodySchema = schema.object({
-  id: aiIndexIdSchema,
-  ...aiIndexPropertiesSchema,
-});
-const putAiIndexBodySchema = schema.object({
-  ...aiIndexPropertiesSchema,
-});
+const CONTEXT_ENGINE_DISABLED_NOTE =
+  'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`).';
 
-const listKisQuerySchema = schema.object({
-  size: schema.number({
-    min: 0,
-    max: MAX_KI_PAGE_SIZE,
-    defaultValue: DEFAULT_KI_PAGE_SIZE,
-  }),
-  type: schema.maybe(
-    schema.string({
-      minLength: 1,
-      maxLength: MAX_KI_TYPE_FILTER_LENGTH,
-      meta: { description: 'When set, return only KIs of this type.' },
-    })
-  ),
-});
+const CONTEXT_ENGINE_DISABLED_DESCRIPTION = 'Context Engine is turned off in this space.';
 
-const getKiQuerySchema = schema.object({
-  index: schema.string({
-    minLength: 1,
-    maxLength: MAX_INDEX_NAME_BYTES,
-    meta: { description: 'The Elasticsearch index that stores the Knowledge Indicator.' },
-  }),
-});
+const hasWorkflowPrivileges = (
+  request: KibanaRequest,
+  privileges: readonly WorkflowsManagementApiActions[]
+): boolean => privileges.every((privilege) => request.authzResult?.[privilege] === true);
 
-const queryAiIndicesBodySchema = schema.object({
-  query: schema.string({
-    minLength: 1,
-    maxLength: MAX_AI_INDEX_QUERY_LENGTH,
-    meta: {
-      description:
-        'The ES|QL query to run. Its FROM decides which Elasticsearch indices are read (normally `ai-index-*`); the server adds the space filter and a row limit.',
-    },
-  }),
-  params: schema.maybe(
-    schema.recordOf(
-      schema.string({ minLength: 1, maxLength: MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH }),
-      schema.oneOf([
-        schema.string({ maxLength: MAX_AI_INDEX_QUERY_PARAM_VALUE_LENGTH }),
-        schema.number(),
-        schema.boolean(),
-      ]),
-      {
-        validate: (params) =>
-          Object.keys(params).length > MAX_AI_INDEX_QUERY_PARAMS
-            ? `must not have more than ${MAX_AI_INDEX_QUERY_PARAMS} entries`
-            : undefined,
-        meta: { description: 'Values for `?name` placeholders in the query.' },
-      }
-    )
-  ),
-  limit: schema.maybe(
-    schema.number({
-      min: 1,
-      max: MAX_AI_INDEX_QUERY_LIMIT,
-      validate: validateAiIndexQueryLimit,
-      meta: {
-        description: `Maximum rows to return. Defaults to ${DEFAULT_AI_INDEX_QUERY_LIMIT}; a trailing \`LIMIT\` in the query is capped to this value.`,
-      },
-    })
-  ),
-});
+const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
+  hasWorkflowPrivileges(request, WorkflowsManagementOperationPrivileges.delete);
+
+const toPublicAiIndex = ({ dreaming: _dreaming, ...aiIndex }: AiIndexItem): AiIndexHttpItem =>
+  aiIndex;
+
+const findAiIndex = async (
+  aiIndexService: AiIndexService,
+  aiIndexId: string,
+  spaceId: string
+): Promise<AiIndexItem | undefined> => {
+  try {
+    return await aiIndexService.get(aiIndexId, spaceId);
+  } catch (error) {
+    if (error instanceof AiIndexNotFoundError) {
+      return undefined;
+    }
+    throw error;
+  }
+};
 
 const handleAiIndexError = (error: unknown, response: KibanaResponseFactory, logger: Logger) => {
   if (
     error instanceof InvalidAiIndexDestError ||
     error instanceof InvalidConnectorSourceError ||
+    error instanceof InvalidEsqlSourceError ||
     error instanceof InvalidAiIndexTraceError ||
     error instanceof AiIndexQueryResponseTooLargeError ||
     error instanceof AiIndexDescribeResponseTooLargeError ||
@@ -433,40 +224,38 @@ const handleAiIndexError = (error: unknown, response: KibanaResponseFactory, log
   if (error instanceof AiIndexNotFoundError || error instanceof KiNotFoundError) {
     return response.notFound({ body: { message: error.message } });
   }
+  if (error instanceof AiIndexNotReadableError) {
+    return response.forbidden({ body: { message: error.message } });
+  }
   if (
     error instanceof AiIndexManagedError ||
     error instanceof AiIndexConflictError ||
     error instanceof AiIndexAlreadyExistsError ||
-    error instanceof AiIndexIdConflictError
+    error instanceof AiIndexIdConflictError ||
+    error instanceof KiConflictError ||
+    error instanceof KiDeletedError ||
+    error instanceof DreamingNotSetUpError ||
+    error instanceof DreamingRunNothingStartedError
   ) {
     return response.conflict({ body: { message: error.message } });
   }
-  logger.error(error instanceof Error ? error.stack ?? error.message : String(error));
-  const statusCode = isResponseError(error) ? error.statusCode ?? 500 : 500;
+  if (error instanceof KiValidationError) {
+    return response.badRequest({ body: { message: error.message } });
+  }
+  logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+  const statusCode = isResponseError(error) ? (error.statusCode ?? 500) : 500;
   return response.customError({
     statusCode,
     body: { message: formatErrorMessage(error) },
   });
 };
 
-const deleteAiIndexQuerySchema = schema.object({
-  delete_knowledge_indicators: schema.boolean({
-    defaultValue: false,
-    meta: {
-      description:
-        'When true, also delete the backing data stream/index, which removes its Knowledge Indicators. Skipped when another AI index still uses the same dest. Defaults to false.',
-    },
-  }),
-  delete_automations: schema.boolean({
-    defaultValue: false,
-    meta: {
-      description: 'When true, also delete the attached workflow automations. Defaults to false.',
-    },
-  }),
-});
-
 /** Current-user reads: ES 4xx (bad ES|QL, missing privilege) is caller's error. */
-const handleReadError = (error: unknown, response: KibanaResponseFactory, logger: Logger) => {
+export const handleReadError = (
+  error: unknown,
+  response: KibanaResponseFactory,
+  logger: Logger
+) => {
   if (isResponseError(error)) {
     const { statusCode, message } = error;
     if (statusCode !== undefined && statusCode >= 400 && statusCode < 500) {
@@ -482,11 +271,14 @@ export const registerAiIndexRoutes = ({
   getAiIndexService,
   getAiIndexDataReadService,
   getImprovementsService,
-  getScheduleService,
+  aiIndexChanges,
+  isMemoryEnabled,
   getActions,
   getAgentBuilder,
   getWorkflowsManagementApi,
+  getDreamingScheduleService,
   getSpaces,
+  analyticsService,
 }: {
   router: IRouter;
   logger: Logger;
@@ -496,41 +288,64 @@ export const registerAiIndexRoutes = ({
     esClient: ElasticsearchClient,
     spaceId: string
   ) => ImprovementsServiceApi;
-  getScheduleService: () => FeedbackAnalysisScheduleService;
+  aiIndexChanges: Pick<AiIndexChangeNotifier, 'notify'>;
+  isMemoryEnabled: (request: KibanaRequest) => Promise<boolean>;
   getActions: () => Promise<ActionsPluginStart>;
   getAgentBuilder: () => Promise<AgentBuilderPluginStart | undefined>;
   getWorkflowsManagementApi: () => Promise<DeleteWorkflowsApi | undefined>;
+  getDreamingScheduleService: () => DreamingScheduleService;
   getSpaces: () => Promise<SpacesPluginStart | undefined>;
+  analyticsService: ContextEngineAnalyticsService;
 }) => {
-  const reconcileSchedule = async (aiIndexId: string, spaceId: string, request: KibanaRequest) => {
+  const notifySaved = async ({
+    aiIndexId,
+    spaceId,
+    request,
+    previous,
+    saved,
+  }: {
+    aiIndexId: string;
+    spaceId: string;
+    request: KibanaRequest;
+    previous: AiIndexItem | undefined;
+    saved?: readonly AiIndexChangeField[];
+  }): Promise<AiIndexSaveWarning[]> => {
+    let current: AiIndexItem;
     try {
-      const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
-      await getScheduleService().reconcile({
-        aiIndexId,
-        spaceId,
-        ...(aiIndex.feedback_analysis ? { feedbackAnalysis: aiIndex.feedback_analysis } : {}),
-        request,
-      });
+      current = await getAiIndexService().get(aiIndexId, spaceId);
     } catch (error) {
       logger.warn(
-        `Stored the feedback analysis configuration for AI index '${aiIndexId}', but failed to reconcile its schedule: ${
+        `Saved AI index '${aiIndexId}' in space '${spaceId}', but could not read it back to apply the change: ${
           error instanceof Error ? error.message : String(error)
         }`
       );
+      return [];
     }
+    return aiIndexChanges.notify({
+      aiIndexId,
+      spaceId,
+      request,
+      previous,
+      current,
+      ...(saved !== undefined && { saved }),
+    });
   };
   // Create an AI Index
   router.versioned
     .post({
-      path: aiIndexPath,
+      path: AI_INDEX_PATH,
       security: WRITE_SECURITY,
       access: 'public',
       summary: 'Create an AI Index',
-      description:
-        'Creates an AI Index record attached to a data stream or index pattern. Fails with a 409 if an AI Index with the same id already exists.',
+      description: [
+        'Creates an AI Index record attached to a data stream or index. Fails with a 409 if an AI Index with the same ID already exists.',
+        SOURCE_AUTOMATIONS_NOTE,
+        CONTEXT_ENGINE_DISABLED_NOTE,
+        CONTEXT_ENGINE_DOCS_NOTE,
+      ].join('\n\n'),
       options: {
         tags: ['oas-tag:context engine'],
-        availability: { stability: 'experimental' },
+        availability: { stability: 'experimental', since: '9.6.0' },
       },
     })
     .addVersion(
@@ -540,6 +355,33 @@ export const registerAiIndexRoutes = ({
           request: {
             body: createAiIndexBodySchema,
           },
+          response: {
+            201: {
+              body: createAiIndexResponseSchema,
+              description: 'The AI Index was created.',
+            },
+            400: {
+              body: errorResponseSchema,
+              description:
+                'The request was invalid, for example a malformed `dest`, an invalid ES|QL source, or an unresolvable connector source or trace.',
+            },
+            403: {
+              body: errorResponseSchema,
+              description:
+                'Elasticsearch denied the `index` trace lookup outright; the caller lacks index privileges for it.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: CONTEXT_ENGINE_DISABLED_DESCRIPTION,
+            },
+            409: {
+              body: errorResponseSchema,
+              description: 'An AI Index with the same ID already exists, or the write conflicted.',
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/ai_index_create.yaml'),
         },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
@@ -547,6 +389,7 @@ export const registerAiIndexRoutes = ({
         const auditLogger = security.audit.logger;
         const { id, ...properties } = request.body;
         try {
+          await validateEsqlSources(properties.sources, properties.dest);
           await validateConnectorSources({
             sources: properties.sources,
             actions: await getActions(),
@@ -561,8 +404,16 @@ export const registerAiIndexRoutes = ({
           const spaceId = resolveSpaceId(await getSpaces(), request);
           await getAiIndexService().create(id, spaceId, properties);
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.CREATE, id }));
-          await reconcileSchedule(id, spaceId, request);
-          const body: CreateAiIndexResponse = { status: 'created' };
+          const warnings = await notifySaved({
+            aiIndexId: id,
+            spaceId,
+            request,
+            previous: undefined,
+          });
+          const body: CreateAiIndexResponse = {
+            status: 'created',
+            ...(warnings.length > 0 && { warnings }),
+          };
           return response.created({ body });
         } catch (error) {
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.CREATE, id, error }));
@@ -574,15 +425,19 @@ export const registerAiIndexRoutes = ({
   // Create or update an AI Index
   router.versioned
     .put({
-      path: aiIndexByIdPath,
+      path: AI_INDEX_BY_ID_PATH,
       security: WRITE_SECURITY,
       access: 'public',
       summary: 'Create or update an AI Index',
-      description:
-        'Creates or updates an AI Index record attached to a data stream or index pattern.',
+      description: [
+        'Creates an AI Index with the given ID, or replaces an existing one. The request body replaces the whole record: omitted fields are removed, and omitted arrays become empty. A managed AI Index cannot be replaced and returns a 409.',
+        SOURCE_AUTOMATIONS_NOTE,
+        CONTEXT_ENGINE_DISABLED_NOTE,
+        CONTEXT_ENGINE_DOCS_NOTE,
+      ].join('\n\n'),
       options: {
         tags: ['oas-tag:context engine'],
-        availability: { stability: 'experimental' },
+        availability: { stability: 'experimental', since: '9.6.0' },
       },
     })
     .addVersion(
@@ -593,6 +448,37 @@ export const registerAiIndexRoutes = ({
             params: aiIndexIdParamsSchema,
             body: putAiIndexBodySchema,
           },
+          response: {
+            200: {
+              body: updateAiIndexResponseSchema,
+              description: 'The AI Index was updated.',
+            },
+            201: {
+              body: createAiIndexResponseSchema,
+              description: 'The AI Index was created.',
+            },
+            400: {
+              body: errorResponseSchema,
+              description:
+                'The request was invalid, for example a malformed `dest`, an invalid ES|QL source, or an unresolvable connector source or trace.',
+            },
+            403: {
+              body: errorResponseSchema,
+              description:
+                'Elasticsearch denied the `index` trace lookup outright; the caller lacks index privileges for it.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: CONTEXT_ENGINE_DISABLED_DESCRIPTION,
+            },
+            409: {
+              body: errorResponseSchema,
+              description: 'The AI Index is managed and immutable, or the write conflicted.',
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/ai_index_put.yaml'),
         },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
@@ -600,24 +486,31 @@ export const registerAiIndexRoutes = ({
         const auditLogger = security.audit.logger;
         const { aiIndexId } = request.params;
         try {
+          const spaceId = resolveSpaceId(await getSpaces(), request);
+          const aiIndexService = getAiIndexService();
+          const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
+          const properties = request.body;
+          await validateEsqlSources(properties.sources, properties.dest);
           await validateConnectorSources({
-            sources: request.body.sources,
+            sources: properties.sources,
             actions: await getActions(),
             request,
           });
           await validateTraces({
-            traces: request.body.traces,
+            traces: properties.traces,
             esClient: elasticsearch.client.asCurrentUser,
             agents: (await getAgentBuilder())?.agents,
             request,
           });
-          const spaceId = resolveSpaceId(await getSpaces(), request);
-          const status = await getAiIndexService().put(aiIndexId, spaceId, request.body);
+          const status = await aiIndexService.put(aiIndexId, spaceId, properties);
           const putAction =
             status === 'created' ? AiIndexAuditAction.CREATE : AiIndexAuditAction.UPDATE;
           auditLogger.log(aiIndexAuditEvent({ action: putAction, id: aiIndexId }));
-          await reconcileSchedule(aiIndexId, spaceId, request);
-          const body: PutAiIndexResponse = { status };
+          const warnings = await notifySaved({ aiIndexId, spaceId, request, previous });
+          const body: PutAiIndexResponse = {
+            status,
+            ...(warnings.length > 0 && { warnings }),
+          };
           return status === 'created' ? response.created({ body }) : response.ok({ body });
         } catch (error) {
           auditLogger.log(
@@ -631,14 +524,18 @@ export const registerAiIndexRoutes = ({
   // Get an AI Index by id
   router.versioned
     .get({
-      path: aiIndexByIdPath,
+      path: AI_INDEX_BY_ID_PATH,
       security: READ_SECURITY,
       access: 'public',
       summary: 'Get an AI Index',
-      description: 'Fetches an AI Index by id.',
+      description: [
+        'Fetches an AI Index by ID from the current space, including the ES|QL query derived from each trace.',
+        CONTEXT_ENGINE_DISABLED_NOTE,
+        CONTEXT_ENGINE_DOCS_NOTE,
+      ].join('\n\n'),
       options: {
         tags: ['oas-tag:context engine'],
-        availability: { stability: 'experimental' },
+        availability: { stability: 'experimental', since: '9.6.0' },
       },
     })
     .addVersion(
@@ -648,6 +545,20 @@ export const registerAiIndexRoutes = ({
           request: {
             params: aiIndexIdParamsSchema,
           },
+          response: {
+            200: {
+              body: aiIndexHttpItemResponseSchema,
+              description: 'The requested AI Index.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description:
+                'No AI Index with the given ID exists in the current space, or Context Engine is turned off in this space.',
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/ai_index_get.yaml'),
         },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
@@ -655,7 +566,9 @@ export const registerAiIndexRoutes = ({
         const { aiIndexId } = request.params;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
-          const body: GetAiIndexResponse = await getAiIndexService().get(aiIndexId, spaceId);
+          const body: GetAiIndexResponse = toPublicAiIndex(
+            await getAiIndexService().get(aiIndexId, spaceId)
+          );
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });
         } catch (error) {
@@ -670,26 +583,52 @@ export const registerAiIndexRoutes = ({
   // List AI Indices
   router.versioned
     .get({
-      path: aiIndexPath,
+      path: AI_INDEX_PATH,
       security: READ_SECURITY,
       access: 'public',
       summary: 'List AI Indices',
-      description: `Lists the AI Indices registered in the current space that the caller can read. An AI Index is left out when the caller cannot read its backing index. An empty AI Index is still listed. Up to ${MAX_AI_INDICES} entries. The space comes from the request URL (\`/s/{spaceId}/…\`, or the default space); it cannot be set any other way.`,
+      description: [
+        `Lists up to ${MAX_AI_INDICES} AI Indices in the current space that the caller can read. The response omits an AI Index when the caller cannot read its backing index. Empty AI Indices are still included. A caller with no read privilege on any index gets a 403 response.`,
+        'The space comes from the request URL (`/s/{spaceId}/…`) or defaults to the default space. It cannot be specified in any other way.',
+        CONTEXT_ENGINE_DISABLED_NOTE,
+        CONTEXT_ENGINE_DOCS_NOTE,
+      ].join('\n\n'),
       options: {
         tags: ['oas-tag:context engine'],
-        availability: { stability: 'experimental' },
+        availability: { stability: 'experimental', since: '9.6.0' },
       },
     })
     .addVersion(
       {
         version: AI_INDEX_API_VERSION,
-        validate: false,
+        validate: {
+          response: {
+            200: {
+              body: listAiIndexResponseSchema,
+              description: 'The AI Indices available to the caller in the current space.',
+            },
+            403: {
+              body: errorResponseSchema,
+              description:
+                'The caller has no read privilege on any index, so Elasticsearch rejected the request.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: CONTEXT_ENGINE_DISABLED_DESCRIPTION,
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/ai_index_list.yaml'),
+        },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
         try {
           const body: ListAiIndexResponse = {
-            ai_indices: await getAiIndexDataReadService({ esClient, request }).list(),
+            ai_indices: (await getAiIndexDataReadService({ esClient, request }).list()).map(
+              toPublicAiIndex
+            ),
           };
           return response.ok({ body });
         } catch (error) {
@@ -701,14 +640,20 @@ export const registerAiIndexRoutes = ({
   // Query AI Indices with ES|QL
   router.versioned
     .post({
-      path: aiIndexQueryPath,
+      path: AI_INDEX_QUERY_PATH,
       security: READ_SECURITY,
       access: 'public',
       summary: 'Query AI Indices',
-      description: `Runs an ES|QL query as the current user, with a space filter and a row limit (at most ${MAX_AI_INDEX_QUERY_LIMIT}) applied server-side. The space comes from the request URL (\`/s/{spaceId}/…\`, or the default space); nothing in the request body can change it or replace the space filter. The query decides which indices it reads; Elasticsearch index privileges bound what it can reach.`,
+      description: [
+        `Runs an ES|QL query as the current user. The server applies a space filter and limits the response to at most ${MAX_AI_INDEX_QUERY_LIMIT} rows. When the body carries \`user_id\`, rows are also limited to documents with that \`user_id\` or no \`user_id\`.`,
+        'The query determines which indices it reads. Elasticsearch index privileges limit which indices the current user can access.',
+        'The space comes from the request URL (`/s/{spaceId}/…`) or defaults to the default space. The request body cannot change the space or replace the space filter.',
+        CONTEXT_ENGINE_DISABLED_NOTE,
+        CONTEXT_ENGINE_DOCS_NOTE,
+      ].join('\n\n'),
       options: {
         tags: ['oas-tag:context engine'],
-        availability: { stability: 'experimental' },
+        availability: { stability: 'experimental', since: '9.6.0' },
       },
     })
     .addVersion(
@@ -718,6 +663,27 @@ export const registerAiIndexRoutes = ({
           request: {
             body: queryAiIndicesBodySchema,
           },
+          response: {
+            200: {
+              body: queryAiIndicesResponseSchema,
+              description: 'The columns and rows returned by the ES|QL query.',
+            },
+            400: {
+              body: errorResponseSchema,
+              description: 'The ES|QL query was invalid, or its response exceeded the size limit.',
+            },
+            403: {
+              body: errorResponseSchema,
+              description: 'Elasticsearch rejected the read; the caller lacks index privileges.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: CONTEXT_ENGINE_DISABLED_DESCRIPTION,
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/ai_index_query.yaml'),
         },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
@@ -737,14 +703,20 @@ export const registerAiIndexRoutes = ({
   // Describe an AI Index
   router.versioned
     .get({
-      path: aiIndexDescribePath,
+      path: AI_INDEX_DESCRIBE_PATH,
       security: READ_SECURITY,
       access: 'public',
       summary: 'Describe an AI Index',
-      description: `Returns a free-form text context block for an agent: the AI Index, its ES|QL target, the fields its backing indices expose (at most ${MAX_AI_INDEX_DESCRIBE_FIELDS}) and which are semantic, knowledge item type and tag counts in the current space, and example ES|QL queries. Read as the current user, so Elasticsearch index privileges bound what it can reach. The space comes from the request URL (\`/s/{spaceId}/…\`, or the default space); it cannot be set any other way.`,
+      description: [
+        `Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to ${MAX_AI_INDEX_DESCRIBE_FIELDS} fields exposed by the backing indices, identifies which fields are semantic, provides knowledge item type and tag counts for the current space, and includes example ES|QL queries.`,
+        'The API reads data as the current user. Elasticsearch index privileges limit which indices the current user can access. A caller who cannot read the backing indices gets a 403 response. When `user_id` is given, the counts are limited to documents with that `user_id` or no `user_id`.',
+        'The space comes from the request URL (`/s/{spaceId}/…`) or defaults to the default space. It cannot be specified in any other way.',
+        CONTEXT_ENGINE_DISABLED_NOTE,
+        CONTEXT_ENGINE_DOCS_NOTE,
+      ].join('\n\n'),
       options: {
         tags: ['oas-tag:context engine'],
-        availability: { stability: 'experimental' },
+        availability: { stability: 'experimental', since: '9.6.0' },
       },
     })
     .addVersion(
@@ -753,14 +725,41 @@ export const registerAiIndexRoutes = ({
         validate: {
           request: {
             params: aiIndexIdParamsSchema,
+            query: describeAiIndexQuerySchema,
           },
+          response: {
+            200: {
+              body: describeAiIndexResponseSchema,
+              description: 'A free-form text context block describing the AI Index.',
+            },
+            400: {
+              body: errorResponseSchema,
+              description: 'The description response exceeded the size limit.',
+            },
+            403: {
+              body: errorResponseSchema,
+              description:
+                'The caller cannot read the backing indices. Describing an AI Index requires the `read` and `view_index_metadata` index privileges on them.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description:
+                'No AI Index with the given ID exists in the current space, or Context Engine is turned off in this space.',
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/ai_index_describe.yaml'),
         },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
         const { aiIndexId } = request.params;
+        const { user_id: userId } = request.query;
         try {
-          const body = await getAiIndexDataReadService({ esClient, request }).describe(aiIndexId);
+          const body = await getAiIndexDataReadService({ esClient, request }).describe(aiIndexId, {
+            userId,
+          });
           return response.ok({ body });
         } catch (error) {
           return handleReadError(error, response, logger);
@@ -771,7 +770,7 @@ export const registerAiIndexRoutes = ({
   // List Knowledge Indicators for an AI Index
   router.versioned
     .get({
-      path: aiIndexKiListPath,
+      path: AI_INDEX_KI_LIST_PATH,
       security: READ_SECURITY,
       access: 'internal',
       summary: 'List Knowledge Indicators',
@@ -791,7 +790,9 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId } = request.params;
-        const { size, type } = request.query;
+        const { size, type, exclude_types: excludeType, status, query, sort } = request.query;
+        const statuses = status !== undefined ? [status].flat() : undefined;
+        const excludeTypes = excludeType !== undefined ? [excludeType].flat() : undefined;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
@@ -800,6 +801,128 @@ export const registerAiIndexRoutes = ({
             dest: aiIndex.dest,
             size,
             ...(type !== undefined ? { type } : {}),
+            ...(excludeTypes !== undefined ? { excludeTypes } : {}),
+            ...(statuses !== undefined ? { statuses } : {}),
+            ...(query !== undefined ? { query } : {}),
+            sort,
+          });
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  // KI type counts. The router picks a static segment over `{kiId}`.
+  router.versioned
+    .get({
+      path: AI_INDEX_KI_TYPE_COUNTS_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'List Knowledge Indicator type counts',
+      description:
+        'Returns how many Knowledge Indicators each type has in the AI Index destination backing store, using the same latest-revision and lifecycle filters as the Knowledge documents list. The optional `types` filter takes exact types or patterns with `*`.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: aiIndexIdParamsSchema,
+            query: listKiTypeCountsQuerySchema,
+          },
+          response: {
+            200: {
+              body: listKiTypeCountsResponseSchema,
+              description: 'Type counts for the Knowledge Indicators in the AI Index.',
+            },
+            400: {
+              body: errorResponseSchema,
+              description: 'The request was invalid.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: CONTEXT_ENGINE_DISABLED_DESCRIPTION,
+            },
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId } = request.params;
+        const { types: typePatterns } = request.query;
+        const types = typePatterns !== undefined ? [typePatterns].flat() : undefined;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+          const body: ListKiTypeCountsResponse = await getKiTypeCounts(esClient, {
+            dest: aiIndex.dest,
+            ...(types !== undefined ? { types } : {}),
+          });
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  // Group Knowledge Indicators by type. A static segment wins over `{kiId}` in hapi routing.
+  router.versioned
+    .get({
+      path: AI_INDEX_KI_GROUPS_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'Group Knowledge Indicators by type',
+      description:
+        'Returns the biggest Knowledge Indicator types with their counts and first KIs, the total, and `total_other`: the KIs that match the filters but are in none of the returned groups. Counts and rows are read in two steps, so they can differ by a few KIs while KIs are written.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: aiIndexIdParamsSchema,
+            query: listKiGroupsQuerySchema,
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId } = request.params;
+        const {
+          max_groups: maxGroups,
+          types: type,
+          exclude_types: excludeType,
+          preview_size: previewSize,
+          status,
+          query,
+          sort,
+        } = request.query;
+        const statuses = status !== undefined ? [status].flat() : undefined;
+        const types = type !== undefined ? [type].flat() : undefined;
+        const excludeTypes = excludeType !== undefined ? [excludeType].flat() : undefined;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+          const body: ListKiGroupsResponse = await getKiGroups(esClient, {
+            dest: aiIndex.dest,
+            maxGroups,
+            ...(types !== undefined ? { types } : {}),
+            ...(excludeTypes !== undefined ? { excludeTypes } : {}),
+            previewSize,
+            ...(statuses !== undefined ? { statuses } : {}),
+            ...(query !== undefined ? { query } : {}),
+            sort,
           });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
           return response.ok({ body });
@@ -814,7 +937,44 @@ export const registerAiIndexRoutes = ({
 
   router.versioned
     .get({
-      path: aiIndexKiByIdPath,
+      path: AI_INDEX_KI_HISTOGRAM_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'Count knowledge documents added per day',
+      description:
+        'Returns how many non-deleted knowledge documents were added on each of the last 30 UTC days, oldest first, days without knowledge documents included. The added date is the first revision `@timestamp` of a knowledge document, else its `updated_at`.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: aiIndexIdParamsSchema,
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId } = request.params;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+          const body: KiHistogramResponse = await getKiHistogram(esClient, { dest: aiIndex.dest });
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId }));
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .get({
+      path: AI_INDEX_KI_BY_ID_PATH,
       security: READ_SECURITY,
       access: 'internal',
       summary: 'Get a Knowledge Indicator',
@@ -834,7 +994,8 @@ export const registerAiIndexRoutes = ({
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const auditLogger = (await ctx.core).security.audit.logger;
         const { aiIndexId, kiId } = request.params;
-        const { index } = request.query;
+        const { index, lifecycle_status: lifecycleStatus } = request.query;
+        const lifecycleStatuses = lifecycleStatus ? [lifecycleStatus].flat() : undefined;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
@@ -844,6 +1005,7 @@ export const registerAiIndexRoutes = ({
             dest: aiIndex.dest,
             index,
             kiId,
+            ...(lifecycleStatuses !== undefined ? { lifecycleStatuses } : {}),
           });
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });
@@ -856,10 +1018,239 @@ export const registerAiIndexRoutes = ({
       })
     );
 
+  router.versioned
+    .patch({
+      path: AI_INDEX_KI_BY_ID_PATH,
+      security: WRITE_SECURITY,
+      access: 'internal',
+      summary: 'Update a Knowledge Indicator',
+      description:
+        'Applies a partial update to a Knowledge Indicator in the backing store of the specified AI index. Fails with a 404 if the KI does not exist, or a 409 if it is soft-deleted.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: kiIdParamsSchema,
+            query: updateKiQuerySchema,
+            body: updateKiBodySchema,
+          },
+          response: {
+            200: {
+              body: updateKiResponseSchema,
+              description: 'The Knowledge Indicator was updated.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: 'The KI or AI index does not exist.',
+            },
+            409: {
+              body: errorResponseSchema,
+              description: 'The KI is soft-deleted or was modified concurrently.',
+            },
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId, kiId } = request.params;
+        const { index: backingIndex } = request.query;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const { output } = await withKiWriteTelemetry({
+            action: 'update',
+            aiIndexId,
+            analyticsService,
+            logger,
+            run: async (setManaged) => {
+              const { dest, managed } = await getAiIndexService().get(aiIndexId, spaceId);
+              setManaged(managed);
+              const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+              const writer = buildKiApiWriter('update', spaceId);
+              const result = await updateKi(esClient, {
+                aiIndexId,
+                dest,
+                kiId,
+                ki: request.body.ki,
+                writer,
+                personEdit: true,
+                backingIndex,
+              });
+              return { output: result };
+            },
+          });
+          auditLogger.log(kiAuditEvent({ action: AiIndexAuditAction.KI_UPDATE, aiIndexId, kiId }));
+          const body: UpdateKiResponse = { id: output.id, status: output.result };
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            kiAuditEvent({
+              action: AiIndexAuditAction.KI_UPDATE,
+              aiIndexId,
+              kiId,
+              error,
+            })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .delete({
+      path: AI_INDEX_KI_BY_ID_PATH,
+      security: WRITE_SECURITY,
+      access: 'internal',
+      summary: 'Delete a Knowledge Indicator',
+      description:
+        'Marks a Knowledge Indicator as deleted via a lifecycle tombstone, without removing the underlying document (the backing store keeps the data for audit/history). Idempotent: deleting an already-deleted KI succeeds without rewriting it. Fails with a 404 if the KI does not exist.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: kiIdParamsSchema,
+            query: updateKiQuerySchema,
+          },
+          response: {
+            200: {
+              body: deleteKiResponseSchema,
+              description: 'The Knowledge Indicator was soft-deleted.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: 'The KI or AI index does not exist.',
+            },
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId, kiId } = request.params;
+        const { index: backingIndex } = request.query;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const { output } = await withKiWriteTelemetry({
+            action: 'delete',
+            aiIndexId,
+            analyticsService,
+            logger,
+            run: async (setManaged) => {
+              const { dest, managed } = await getAiIndexService().get(aiIndexId, spaceId);
+              setManaged(managed);
+              const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+              const writer = buildKiApiWriter('delete', spaceId);
+              const result = await softDeleteKi(esClient, {
+                aiIndexId,
+                dest,
+                kiId,
+                writer,
+                deleteLinkedRelationships: await isMemoryEnabled(request),
+                backingIndex,
+              });
+              return { output: result };
+            },
+          });
+          const { id, deletedRelationshipIds } = output;
+          for (const deletedKiId of [kiId, ...deletedRelationshipIds]) {
+            auditLogger.log(
+              kiAuditEvent({ action: AiIndexAuditAction.KI_DELETE, aiIndexId, kiId: deletedKiId })
+            );
+          }
+          const body: DeleteKiResponse = { id };
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            kiAuditEvent({
+              action: AiIndexAuditAction.KI_DELETE,
+              aiIndexId,
+              kiId,
+              error,
+            })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .post({
+      path: AI_INDEX_KI_RESTORE_PATH,
+      security: WRITE_SECURITY,
+      access: 'internal',
+      summary: 'Restore a deleted Knowledge Indicator',
+      description:
+        'Restores a Knowledge Indicator previously marked as deleted by setting its lifecycle status back to active. Idempotent: restoring an already-active KI succeeds without rewriting it. Fails with a 404 if the KI does not exist.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: {
+            params: kiIdParamsSchema,
+            query: updateKiQuerySchema,
+          },
+          response: {
+            200: {
+              body: restoreKiResponseSchema,
+              description: 'The Knowledge Indicator was restored.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description: 'The KI or AI index does not exist.',
+            },
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId, kiId } = request.params;
+        const { index: backingIndex } = request.query;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const { output } = await withKiWriteTelemetry({
+            action: 'restore',
+            aiIndexId,
+            analyticsService,
+            logger,
+            run: async (setManaged) => {
+              const { dest, managed } = await getAiIndexService().get(aiIndexId, spaceId);
+              setManaged(managed);
+              const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
+              const writer = buildKiApiWriter('restore', spaceId);
+              const result = await restoreKi(esClient, {
+                aiIndexId,
+                dest,
+                kiId,
+                writer,
+                backingIndex,
+              });
+              return { output: result };
+            },
+          });
+          auditLogger.log(kiAuditEvent({ action: AiIndexAuditAction.KI_RESTORE, aiIndexId, kiId }));
+          const body: RestoreKiResponse = output;
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            kiAuditEvent({
+              action: AiIndexAuditAction.KI_RESTORE,
+              aiIndexId,
+              kiId,
+              error,
+            })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
   // Update the feedback analysis configuration of an AI Index
   router.versioned
     .put({
-      path: aiIndexFeedbackAnalysisPath,
+      path: AI_INDEX_FEEDBACK_ANALYSIS_PATH,
       security: WRITE_SECURITY,
       access: 'internal',
       summary: 'Update AI Index feedback analysis configuration',
@@ -881,14 +1272,181 @@ export const registerAiIndexRoutes = ({
         const { aiIndexId } = request.params;
         const spaceId = resolveSpaceId(await getSpaces(), request);
         try {
-          const feedbackAnalysis = await getAiIndexService().setFeedbackAnalysis(
+          const aiIndexService = getAiIndexService();
+          const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
+          const feedbackAnalysis = await aiIndexService.setFeedbackAnalysis(
             aiIndexId,
             spaceId,
             request.body
           );
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
-          await reconcileSchedule(aiIndexId, spaceId, request);
+          await notifySaved({
+            aiIndexId,
+            spaceId,
+            request,
+            previous,
+            saved: ['feedback_analysis'],
+          });
           const body: PutAiIndexFeedbackAnalysisResponse = { feedback_analysis: feedbackAnalysis };
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .get({
+      path: DREAMING_TEMPLATES_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'List example dreaming configurations',
+      description:
+        'Returns the built-in example dreaming configurations offered when setting up an AI Index. Returns a 404 response while the global memory setting is off.',
+    })
+    .addVersion(
+      { version: AI_INDEX_INTERNAL_API_VERSION, validate: false },
+      withContextEngineFeatureFlag(async (_ctx, request, response) => {
+        if (!(await isMemoryEnabled(request))) {
+          return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
+        }
+        const body: ListDreamingTemplatesResponse = { templates: DREAMING_TEMPLATES };
+        return response.ok({ body });
+      })
+    );
+
+  router.versioned
+    .get({
+      path: AI_INDEX_DREAMING_PATH,
+      security: READ_SECURITY,
+      access: 'internal',
+      summary: 'Get the dreaming configuration of an AI Index',
+      description:
+        'Returns what the AI Index learns from its memories. An AI Index that never configured dreaming returns `{ "enabled": false }`. Returns a 404 response while the global memory setting is off.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: { params: aiIndexIdParamsSchema },
+          response: {
+            200: { body: getDreamingResponseSchema },
+            404: { body: errorResponseSchema },
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        if (!(await isMemoryEnabled(request))) {
+          return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
+        }
+        const { aiIndexId } = request.params;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const dreaming = aiIndex.dreaming ?? DREAMING_DISABLED;
+          const workflowIds = getDreamingScheduleService().getWorkflowIds({ aiIndex, spaceId });
+          const body: GetAiIndexDreamingResponse = { dreaming, workflow_ids: workflowIds };
+          return response.ok({ body });
+        } catch (error) {
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .put({
+      path: AI_INDEX_DREAMING_PATH,
+      security: WRITE_SECURITY,
+      access: 'internal',
+      summary: 'Configure dreaming for an AI Index',
+      description:
+        'Replaces the dreaming configuration of an AI Index without touching the rest of the entry. Permitted on managed AI Indices, whose definition is otherwise immutable. Returns a 404 response while the global memory setting is off.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: { params: aiIndexIdParamsSchema, body: dreamingConfigSchema },
+          response: {
+            200: { body: dreamingResponseSchema },
+            400: { body: errorResponseSchema },
+            404: { body: errorResponseSchema },
+            409: { body: errorResponseSchema },
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        if (!(await isMemoryEnabled(request))) {
+          return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
+        }
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId } = request.params;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const aiIndexService = getAiIndexService();
+          const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
+          const dreaming = await aiIndexService.setDreaming(aiIndexId, spaceId, request.body);
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
+          await notifySaved({ aiIndexId, spaceId, request, previous, saved: ['dreaming'] });
+          const aiIndexForIds =
+            previous !== undefined
+              ? { ...previous, dreaming }
+              : await aiIndexService.get(aiIndexId, spaceId);
+          const workflowIds = getDreamingScheduleService().getWorkflowIds({
+            aiIndex: aiIndexForIds,
+            spaceId,
+          });
+          const body: GetAiIndexDreamingResponse = { dreaming, workflow_ids: workflowIds };
+          return response.ok({ body });
+        } catch (error) {
+          auditLogger.log(
+            aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId, error })
+          );
+          return handleAiIndexError(error, response, logger);
+        }
+      })
+    );
+
+  router.versioned
+    .post({
+      path: AI_INDEX_DREAMING_RUN_PATH,
+      security: RUN_DREAMING_SECURITY,
+      access: 'internal',
+      summary: 'Run dreaming workflows for an AI Index now',
+      description:
+        'Starts the dreaming, trace dreaming and relationships workflows for an AI Index using its saved configuration. Returns a 404 response while the global memory setting is off.',
+    })
+    .addVersion(
+      {
+        version: AI_INDEX_INTERNAL_API_VERSION,
+        validate: {
+          request: { params: aiIndexIdParamsSchema },
+          response: {
+            200: { body: runDreamingResponseSchema },
+            403: { body: errorResponseSchema },
+            404: { body: errorResponseSchema },
+            409: { body: errorResponseSchema },
+          },
+        },
+      },
+      withContextEngineFeatureFlag(async (ctx, request, response) => {
+        if (!(await isMemoryEnabled(request))) {
+          return response.notFound({ body: { message: MEMORY_DISABLED_MESSAGE } });
+        }
+        const auditLogger = (await ctx.core).security.audit.logger;
+        const { aiIndexId } = request.params;
+        const spaceId = resolveSpaceId(await getSpaces(), request);
+        try {
+          const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
+          const body: RunAiIndexDreamingResponse = await getDreamingScheduleService().run({
+            aiIndex,
+            spaceId,
+            request,
+          });
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
           return response.ok({ body });
         } catch (error) {
           auditLogger.log(
@@ -902,18 +1460,20 @@ export const registerAiIndexRoutes = ({
   // Delete an AI Index
   router.versioned
     .delete({
-      path: aiIndexByIdPath,
+      path: AI_INDEX_BY_ID_PATH,
       security: DELETE_SECURITY,
       access: 'public',
       summary: 'Delete an AI Index',
-      description:
-        'Deletes an AI Index by id. The backing data stream/index (and therefore its Knowledge ' +
-        'Indicators) and the attached workflow automations are left untouched unless the ' +
-        '`delete_knowledge_indicators`/`delete_automations` query parameters are set to true. ' +
-        'The dest is not deleted when another AI Index still uses it.',
+      description: [
+        'Deletes an AI Index by ID.',
+        'By default, the API preserves the backing data stream or index, its Knowledge Indicators, and attached workflow automations. Set `delete_knowledge_indicators` to `true` to delete the backing data stream or index and its Knowledge Indicators. Set `delete_automations` to `true` to delete the attached workflow automations.',
+        'The API does not delete the backing data stream or index when another AI Index uses the same destination.',
+        CONTEXT_ENGINE_DISABLED_NOTE,
+        CONTEXT_ENGINE_DOCS_NOTE,
+      ].join('\n\n'),
       options: {
         tags: ['oas-tag:context engine'],
-        availability: { stability: 'experimental' },
+        availability: { stability: 'experimental', since: '9.6.0' },
       },
     })
     .addVersion(
@@ -924,6 +1484,25 @@ export const registerAiIndexRoutes = ({
             params: aiIndexIdParamsSchema,
             query: deleteAiIndexQuerySchema,
           },
+          response: {
+            200: {
+              body: deleteAiIndexResponseSchema,
+              description:
+                'The AI Index entry was deleted. `errors` lists any best-effort cleanup failures.',
+            },
+            404: {
+              body: errorResponseSchema,
+              description:
+                'No AI Index with the given ID exists in the current space, or Context Engine is turned off in this space.',
+            },
+            409: {
+              body: errorResponseSchema,
+              description: 'The AI Index is managed and cannot be deleted.',
+            },
+          },
+        },
+        options: {
+          oasOperationObject: () => path.join(__dirname, 'examples/ai_index_delete.yaml'),
         },
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
@@ -945,15 +1524,7 @@ export const registerAiIndexRoutes = ({
           // undone, so an audit record is owed for it whatever happens next.
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.DELETE, id: aiIndexId }));
 
-          await getScheduleService()
-            .remove({ aiIndexId, spaceId })
-            .catch((error) => {
-              logger.warn(
-                `Deleted AI index '${aiIndexId}', but failed to remove its analysis schedule: ${
-                  error instanceof Error ? error.message : String(error)
-                }`
-              );
-            });
+          await aiIndexChanges.notify({ aiIndexId, spaceId, request, previous: aiIndex });
 
           // From here on, failures are best-effort: the AI index entry is already gone (the primary
           // goal), so any failure is reported back to the caller as a partial-failure

@@ -6,6 +6,7 @@
  */
 
 import type { JsonValue } from '@kbn/utility-types';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { WaitForApprovalStep, WaitForInputStep, WorkflowExecutionDto } from '@kbn/workflows';
 import {
@@ -78,14 +79,14 @@ export const toWorkflowExecutionState = (
         step?.type === 'waitForInput'
           ? (step as WaitForInputStep).with
           : step?.type === 'waitForApproval'
-          ? (step as WaitForApprovalStep).with
-          : undefined;
+            ? (step as WaitForApprovalStep).with
+            : undefined;
       const schema =
         step?.type === 'waitForApproval'
           ? WAIT_FOR_APPROVAL_RESPONSE_SCHEMA
           : stepConfig && 'schema' in stepConfig
-          ? stepConfig.schema
-          : undefined;
+            ? stepConfig.schema
+            : undefined;
 
       const waitContext: WaitingInputContext = {
         step_execution_id: waitingStep.id,
@@ -100,21 +101,31 @@ export const toWorkflowExecutionState = (
 };
 
 /**
- * Returns the state of a workflow execution.
+ * Returns the state of a workflow execution, or `null` when it is missing or is a managed
+ * execution that the caller cannot read.
  */
 export const getExecutionState = async ({
   executionId,
   spaceId,
   workflowApi,
+  request,
+  canReadManagedExecution,
 }: {
   executionId: string;
   spaceId: string;
   workflowApi: WorkflowApi;
+  request: KibanaRequest;
+  /** Called only for a managed execution, so the common path does no extra privilege check. */
+  canReadManagedExecution: () => Promise<boolean>;
 }): Promise<WorkflowExecutionState | null> => {
   const execution = await workflowApi.getWorkflowExecution(executionId, spaceId, {
     includeOutput: true,
+    request,
   });
   if (!execution) {
+    return null;
+  }
+  if (execution.managed === true && !(await canReadManagedExecution())) {
     return null;
   }
 

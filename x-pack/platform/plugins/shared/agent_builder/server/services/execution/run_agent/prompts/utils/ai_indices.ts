@@ -5,12 +5,19 @@
  * 2.0.
  */
 
+import { kiRetrievalSkillId } from '@kbn/agent-builder-common';
+import { internalTools } from '@kbn/agent-builder-common/tools';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
+import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
 import type { AiIndexCatalogEntry } from '../../types';
+import { getResolvedAiIndices } from '../../utils/resolve_ai_index_catalog';
+
+const recallTool = sanitizeToolId(internalTools.recall);
 
 /**
- * Builds the AI INDICES prompt section from the resolved catalog. Empty when disabled or when
- * the catalog has no entries.
+ * Builds the AI INDICES prompt section from the resolved catalog: the agent's AI Indices and when
+ * to recall from them, with the `ki-retrieval` skill for what recall cannot do. Empty when the run
+ * offers no memory tools, or when no AI Index resolved.
  */
 export const getAiIndicesInstructions = ({
   enabled,
@@ -21,41 +28,33 @@ export const getAiIndicesInstructions = ({
   catalog: AiIndexCatalogEntry[];
   spaceId: string;
 }): string => {
-  if (!enabled || catalog.length === 0) {
+  if (!enabled) {
     return '';
   }
 
-  // Unresolved entries are omitted: the id is not a valid `FROM` target.
-  const entries = catalog
-    .filter(({ esqlTarget }) => esqlTarget !== undefined)
-    .map(
-      ({ id, esqlTarget, description }) =>
-        `- \`${id}\` (FROM \`${esqlTarget}\`)${description ? ` — ${description}` : ''}`
-    );
-  const catalogSection =
-    entries.length > 0 ? `Available to this agent:\n\n${entries.join('\n')}` : '';
+  // Unresolved entries are omitted: the AI Index is not registered in this space, or the caller cannot read it.
+  const entries = getResolvedAiIndices(catalog).map(
+    ({ id, description }) => `- Registry ID: \`${id}\`${description ? ` — ${description}` : ''}`
+  );
+  if (entries.length === 0) {
+    return '';
+  }
 
   return cleanPrompt(`
 ## AI INDICES
 
 An AI Index stores Knowledge Indicators (KIs): context prepared for agents, such as data descriptions, summaries, access patterns, queries, or records of Kibana resources. A KI may answer a question directly or help locate and use another source. AI Indices are Elasticsearch indices named \`ai-index-idx-*\`, or data streams named \`ai-index-ds-*\`.
 
-Search relevant AI Indices before broader retrieval when their KIs may help. If they do not cover the question, continue with other relevant data or tools.
+Available to this agent:
 
-${catalogSection}
+${entries.join('\n')}
 
-### Tools
+When the user's request relates to what one of these AI Indices describes, call \`${recallTool}\` with the request as a plain-text query before broader retrieval. Judge an AI Index with no description by its ID. If no AI Index relates to the request, do not call \`${recallTool}\`, unless the user refers to something saved or learned in an earlier conversation. If the results do not cover the question, continue with other relevant data or tools.
 
-Work with AI Indices through their dedicated tools, in this order:
+\`${recallTool}\` also returns the current user's saved memories, after the KIs, with the source \`session_memory\`. From AI Indices it returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the \`${kiRetrievalSkillId}\` skill.
 
-1. \`list_ai_indices\` — the AI Indices registered in this space that you can read, each with its id and the ES|QL target to put in \`FROM\`. An entry is left out when you cannot read its backing index; an empty one is still listed. Skip it when the list above already names the index you need.
-2. \`describe_ai_index\` — returns a context block for one index: what it holds, its fields, KI type and tag counts, and example ES|QL queries you can read and copy. Fields differ between AI Indices, so describe an index before filtering on one of its fields.
-3. \`query_ai_indices\` — runs your ES|QL and returns the rows.
+Query everything else, including a source a KI points you to, with your other data tools, such as \`generate_esql\` and \`execute_esql\`, as you would without AI Indices.
 
-Do not query AI Indices with \`execute_esql\`: only \`query_ai_indices\` applies the space scoping below.
-
-### Space scoping
-
-This conversation runs in the space \`${spaceId}\`. Documents in an AI Index may belong to specific spaces. \`query_ai_indices\` applies that scoping server-side and returns only documents visible from this space. Never write a space condition in ES|QL: a filter you write does not replace the server's scoping, and can silently match nothing.
+This conversation runs in the space \`${spaceId}\`.
 `);
 };

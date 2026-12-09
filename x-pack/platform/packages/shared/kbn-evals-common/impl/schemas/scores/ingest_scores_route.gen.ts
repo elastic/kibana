@@ -18,6 +18,23 @@ import { z, lazySchema } from '@kbn/zod/v4';
 
 import { Model, BuildkiteMetadata } from '../common_attributes.gen';
 
+export const IngestScoresRequestQuery = lazySchema(() =>
+  z.object({
+    /**
+     * Whether the response waits for the next index refresh, which makes the scores searchable when it returns. Pass `false` for writes that are not read back straight away.
+     */
+    refresh: z
+      .enum(['wait_for', 'false'])
+      .optional()
+      .default('wait_for')
+      .describe(
+        'Whether the response waits for the next index refresh, which makes the scores searchable when it returns. Pass `false` for writes that are not read back straight away.'
+      ),
+  })
+);
+export type IngestScoresRequestQuery = z.infer<typeof IngestScoresRequestQuery>;
+export type IngestScoresRequestQueryInput = z.input<typeof IngestScoresRequestQuery>;
+
 export const IngestScoresRequestBody = lazySchema(() =>
   z.object({
     experiment_id: z.string().max(1024),
@@ -25,7 +42,13 @@ export const IngestScoresRequestBody = lazySchema(() =>
     /**
      * Spaces to assign these scores to. When omitted, the caller's active space is used (falling back to the default space).
      */
-    space_ids: z.array(z.string().max(256)).max(100).optional(),
+    space_ids: z
+      .array(z.string().max(256))
+      .max(100)
+      .optional()
+      .describe(
+        "Spaces to assign these scores to. When omitted, the caller's active space is used (falling back to the default space)."
+      ),
     task_model: Model,
     evaluator_model: Model,
     metadata: z.object({
@@ -64,7 +87,13 @@ export const IngestScoresRequestBody = lazySchema(() =>
             /**
              * The evaluator version that produced the score, so a run stays reproducible after the definition moves on.
              */
-            version: z.string().max(64).optional(),
+            version: z
+              .string()
+              .max(64)
+              .optional()
+              .describe(
+                'The evaluator version that produced the score, so a run stays reproducible after the definition moves on.'
+              ),
             score: z.number().nullable().optional(),
             label: z.string().max(256).nullable().optional(),
             explanation: z.string().max(4096).nullable().optional(),
@@ -73,15 +102,27 @@ export const IngestScoresRequestBody = lazySchema(() =>
             /**
              * Whether a higher score is an improvement (`maximize`), a lower score is an improvement (`minimize`), or the score cannot be compared across arms at all (`neutral`).
              */
-            direction: z.enum(['maximize', 'minimize', 'neutral']).optional(),
+            direction: z
+              .enum(['maximize', 'minimize', 'neutral'])
+              .optional()
+              .describe(
+                'Whether a higher score is an improvement (`maximize`), a lower score is an improvement (`minimize`), or the score cannot be compared across arms at all (`neutral`).'
+              ),
             /**
              * Model this evaluator judged with. When omitted, the top-level `evaluator_model` is used unless `kind` is `code`.
              */
-            model: Model.optional(),
+            model: Model.optional().describe(
+              'Model this evaluator judged with. When omitted, the top-level `evaluator_model` is used unless `kind` is `code`.'
+            ),
             /**
              * Whether the evaluator invoked a model. `code` suppresses the top-level `evaluator_model` fallback so deterministic evaluators are not attributed a judge.
              */
-            kind: z.enum(['llm', 'code']).optional(),
+            kind: z
+              .enum(['llm', 'code'])
+              .optional()
+              .describe(
+                'Whether the evaluator invoked a model. `code` suppresses the top-level `evaluator_model` fallback so deterministic evaluators are not attributed a judge.'
+              ),
           }),
         })
       )

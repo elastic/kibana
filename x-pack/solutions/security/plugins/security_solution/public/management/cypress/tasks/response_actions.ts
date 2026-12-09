@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import { inputConsoleCommand, submitCommand } from './response_console';
 import type { UserAuthzAccessLevel } from '../screens';
-import { loadPage, request } from './common';
+import { request } from './common';
 import { resolvePathVariables } from '../../../common/utils/resolve_path_variables';
 import {
   ACTION_DETAILS_ROUTE,
@@ -16,54 +15,14 @@ import {
   GET_PROCESSES_ROUTE,
   ISOLATE_HOST_ROUTE_V2,
   KILL_PROCESS_ROUTE,
-  RUN_SCRIPT_ROUTE,
   SCAN_ROUTE,
   SUSPEND_PROCESS_ROUTE,
   UNISOLATE_HOST_ROUTE_V2,
   UPLOAD_ROUTE,
-  CANCEL_ROUTE,
   MEMORY_DUMP_ROUTE,
 } from '../../../../common/endpoint/constants';
 import type { ActionDetails, ActionDetailsApiResponse } from '../../../../common/endpoint/types';
 import type { ResponseActionsApiCommandNames } from '../../../../common/endpoint/service/response_actions/constants';
-
-export const fillUpNewRule = (name = 'Test', description = 'Test') => {
-  loadPage('app/security/rules/management');
-  cy.getByTestSubj('create-new-rule').click();
-  cy.getByTestSubj('stepDefineRule').within(() => {
-    cy.getByTestSubj('queryInput').first().type('_id:*{enter}');
-  });
-  cy.getByTestSubj('define-continue').click();
-  cy.getByTestSubj('detectionEngineStepAboutRuleName').within(() => {
-    cy.getByTestSubj('input').type(name);
-  });
-  cy.getByTestSubj('detectionEngineStepAboutRuleDescription').within(() => {
-    cy.getByTestSubj('input').type(description);
-  });
-  cy.getByTestSubj('about-continue').click();
-  cy.getByTestSubj('schedule-continue').click();
-};
-
-export const getRunningProcesses = (command: string): Cypress.Chainable<number> => {
-  inputConsoleCommand('processes');
-  submitCommand();
-  cy.contains('Action pending.').should('exist');
-
-  // on success
-  // find pid of process
-  // traverse back from last column to the second column that has pid
-  return cy
-    .getByTestSubj('processesOutput-processListTable', { timeout: 120000 })
-    .findByTestSubj('processesOutput-command')
-    .contains(command)
-    .parents('tr')
-    .findByTestSubj('processesOutput-pid')
-    .find('.euiTableCellContent')
-    .then((cellContent) => {
-      // get pid
-      return Number(cellContent.text());
-    });
-};
 
 /**
  * Continuously checks an Response Action until it completes (or timeout is reached)
@@ -203,16 +162,6 @@ export const ensureResponseActionAuthzAccess = (
     case 'scan':
       url = SCAN_ROUTE;
       Object.assign(apiPayload, { parameters: { path: 'scan/two' } });
-      break;
-
-    case 'runscript':
-      url = RUN_SCRIPT_ROUTE;
-      Object.assign(apiPayload, { parameters: { Raw: 'ls' } });
-      break;
-
-    case 'cancel':
-      url = CANCEL_ROUTE;
-      Object.assign(apiPayload, { action_id: 'some-action-id' });
       break;
 
     case 'memory-dump':

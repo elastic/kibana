@@ -7,7 +7,11 @@
 
 import Boom from '@hapi/boom';
 import { ACTION_TYPE_SOURCES } from '@kbn/actions-types';
-import { connectorTypeHasInboundEvents } from '@kbn/connector-specs';
+import {
+  OUTBOUND_ENABLED_CONFIG_KEY,
+  connectorTypeHasInboundEvents,
+  connectorTypeIsDual,
+} from '@kbn/connector-specs';
 import { i18n } from '@kbn/i18n';
 import { isUndefined, omit, omitBy } from 'lodash';
 import type { Connector } from '../../types';
@@ -18,21 +22,53 @@ import { validateConfig, validateConnector, validateSecrets } from '../../../../
 import { ensureConfigAuthType } from '../../../../lib/ensure_config_auth_type';
 import { ensureNotKibanaManagedAuthType } from '../../../../lib/ensure_not_kibana_managed_auth_type';
 import { inferAuthMode } from '../../../../lib/infer_auth_mode';
+import {
+  parseSpecVersion,
+  resolveConnectorSpecVersion,
+} from '../../../../lib/resolve_connector_spec_version';
 import { getAuthMode, isConnectorDeprecated } from '../../lib';
 import type { RawAction, HookServices } from '../../../../types';
 import { tryCatch } from '../../../../lib';
 import {
+  hasInboundEventIdentityAttributes,
   invalidateStoredConnectorEventIdentity,
   loadPreviousConnectorEventIdentity,
   mintInboundEventIdentityAttributes,
   toRawActionIdentityAttributes,
 } from '../../../../inbound/event_identity';
+import { deleteIngressCredentialForConnector } from '../../../../inbound/ingress_credential';
+import {
+  assertInboundEventsToggleAllowed,
+  resolveInboundEventsEnabled,
+  resolveUpdateInboundEventsEnabled,
+  shouldMintInboundIdentity,
+} from '../../../../inbound/inbound_events_enabled';
+import {
+  applyOutboundEnabledToConfig,
+  assertInboundOrOutboundEnabled,
+  dropEmptySelectedActions,
+  areSecretsOmitted,
+  assertOutboundActionsToggleAllowed,
+  getOutboundDisabledValidationType,
+  readOutboundActionsEnabled,
+  resolveUpdateOutboundActionsEnabled,
+} from '../../../../lib/outbound_actions_enabled';
 
 const getAuthTypeId = (
   secrets?: Record<string, unknown>,
   config?: Record<string, unknown>
 ): string | undefined =>
   (secrets as { authType?: string })?.authType ?? (config as { authType?: string })?.authType;
+
+/** Forces `authType` of the saved config, or removes it when the saved config has none. */
+const withSavedAuthType = (
+  config: Record<string, unknown>,
+  savedConfig: Record<string, unknown> | undefined
+): Record<string, unknown> => {
+  const { authType: _omit, ...rest } = config;
+  const savedAuthType = savedConfig?.authType;
+  return savedAuthType === undefined ? rest : { ...rest, authType: savedAuthType };
+};
 
 export async function update({ context, id, action }: ConnectorUpdateParams): Promise<Connector> {
   try {
@@ -77,50 +113,156 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
   const { attributes, references, version } =
     await context.unsecuredSavedObjectsClient.get<RawAction>('action', id);
   const { actionTypeId, authMode } = attributes;
-  const { name, config, secrets } = action;
+  const {
+    name,
+    config: requestConfig,
+    secrets,
+    specVersion: requestedSpecVersion,
+    isInboundEventsEnabled: requestedInboundEventsEnabled,
+    isOutboundActionsEnabled: requestedOutboundActionsEnabled,
+  } = action;
+  // The reserved key is set from the top-level switch only. A client value is ignored.
+  const config = omit(requestConfig, OUTBOUND_ENABLED_CONFIG_KEY);
 
   const currentAuthMode = authMode ?? 'shared';
   const currentAuthTypeId = getAuthTypeId(attributes.secrets, attributes.config);
   const requestedAuthTypeId = getAuthTypeId(secrets, config);
 
   ensureNotKibanaManagedAuthType({ actionTypeId, secrets, config });
-
-  const requestedAuthMode = inferAuthMode({
-    authTypeRegistry: context.authTypeRegistry,
-    secrets,
-    config,
+  assertInboundEventsToggleAllowed({
+    actionTypeId,
+    requestedEnabled: requestedInboundEventsEnabled,
+  });
+  assertOutboundActionsToggleAllowed({
+    actionTypeId,
+    requestedEnabled: requestedOutboundActionsEnabled,
   });
 
-  if (currentAuthMode === 'per-user') {
-    if (requestedAuthTypeId !== currentAuthTypeId) {
+  const previouslyInboundEnabled = resolveInboundEventsEnabled({
+    actionTypeId,
+    hasIdentity: hasInboundEventIdentityAttributes(attributes),
+  });
+  const isInboundEventsEnabled = resolveUpdateInboundEventsEnabled({
+    actionTypeId,
+    requestedEnabled: requestedInboundEventsEnabled,
+    previouslyEnabled: previouslyInboundEnabled,
+  });
+  const previouslyOutboundEnabled =
+    readOutboundActionsEnabled({
+      actionTypeId,
+      config: attributes.config,
+    }) ?? true;
+  const isOutboundActionsEnabled = resolveUpdateOutboundActionsEnabled({
+    actionTypeId,
+    requestedEnabled: requestedOutboundActionsEnabled,
+    previouslyEnabled: previouslyOutboundEnabled,
+  });
+  // A connector that is already off in both directions, for example after an import, can still
+  // be updated. Only saving a connector into that state is rejected.
+  const wasOffInBothDirections =
+    connectorTypeIsDual(actionTypeId) &&
+    previouslyInboundEnabled === false &&
+    !previouslyOutboundEnabled;
+  if (!wasOffInBothDirections) {
+    assertInboundOrOutboundEnabled({
+      actionTypeId,
+      isInboundEventsEnabled,
+      isOutboundActionsEnabled,
+    });
+  }
+
+  // Outbound off with no secrets sent: the saved auth type is kept, so it is not checked.
+  const isOutboundOffWithoutSecrets = !isOutboundActionsEnabled && areSecretsOmitted(secrets);
+
+  const wasOutboundDisabled =
+    readOutboundActionsEnabled({
+      actionTypeId,
+      config: attributes.config,
+    }) === false;
+
+  // Turning outbound back on starts with all actions selected. The empty list stored while it
+  // was off is dropped before validation, because an empty list is only valid while it is off.
+  const configToValidate =
+    wasOutboundDisabled && isOutboundActionsEnabled ? dropEmptySelectedActions(config) : config;
+
+  // A connector created with outbound off has not chosen an auth mode yet. An old shared
+  // connector with no stored `authMode` is pinned to shared when outbound is turned off
+  // (see `shouldPinSharedAuthMode`), so it can never reach this state.
+  const isAuthModeNotChosen =
+    authMode === undefined && wasOutboundDisabled && currentAuthTypeId === undefined;
+
+  // Turning outbound off on a connector with no stored auth mode saves the resolved mode.
+  const shouldPinSharedAuthMode =
+    authMode === undefined &&
+    connectorTypeIsDual(actionTypeId) &&
+    !wasOutboundDisabled &&
+    !isOutboundActionsEnabled;
+
+  const requestedAuthMode = isOutboundOffWithoutSecrets
+    ? undefined
+    : inferAuthMode({
+        authTypeRegistry: context.authTypeRegistry,
+        secrets,
+        config,
+      });
+
+  if (!isOutboundOffWithoutSecrets && !isAuthModeNotChosen) {
+    if (currentAuthMode === 'per-user') {
+      if (requestedAuthTypeId !== currentAuthTypeId) {
+        throw Boom.badRequest(
+          i18n.translate('xpack.actions.serverSideErrors.perUserConnectorAuthTypeChangeForbidden', {
+            defaultMessage:
+              'Authentication type cannot be changed for per-user connectors. Connector: {id}.',
+            values: { id },
+          })
+        );
+      }
+    } else if (requestedAuthMode === 'per-user') {
       throw Boom.badRequest(
-        i18n.translate('xpack.actions.serverSideErrors.perUserConnectorAuthTypeChangeForbidden', {
+        i18n.translate('xpack.actions.serverSideErrors.sharedConnectorPerUserAuthTypeForbidden', {
           defaultMessage:
-            'Authentication type cannot be changed for per-user connectors. Connector: {id}.',
+            'Authentication type cannot be changed to a per-user type for shared connectors. Connector: {id}.',
           values: { id },
         })
       );
     }
-  } else if (requestedAuthMode === 'per-user') {
-    throw Boom.badRequest(
-      i18n.translate('xpack.actions.serverSideErrors.sharedConnectorPerUserAuthTypeForbidden', {
-        defaultMessage:
-          'Authentication type cannot be changed to a per-user type for shared connectors. Connector: {id}.',
-        values: { id },
-      })
-    );
   }
 
-  const actionType = context.actionTypeRegistry.get(actionTypeId);
+  const registeredActionType = context.actionTypeRegistry.get(actionTypeId);
   const configurationUtilities = context.actionTypeRegistry.getUtils();
-  const validatedActionTypeConfig = validateConfig(actionType, config, {
+
+  const pinnedMajor =
+    configurationUtilities.isCatalogEnabled() && registeredActionType.specs
+      ? parseSpecVersion(attributes.specVersion ?? '')?.major
+      : undefined;
+  const { resolvedSpecVersion, actionTypeForValidation } = configurationUtilities.isCatalogEnabled()
+    ? resolveConnectorSpecVersion({
+        actionType: registeredActionType,
+        specVersion: requestedSpecVersion ?? pinnedMajor?.toString(),
+        configurationUtilities,
+      })
+    : { resolvedSpecVersion: undefined, actionTypeForValidation: registeredActionType };
+  // With outbound off, spec config fields are optional and secrets can be omitted.
+  const actionType = isOutboundActionsEnabled
+    ? actionTypeForValidation
+    : getOutboundDisabledValidationType({
+        actionType: actionTypeForValidation,
+        spec: context.actionTypeRegistry.getSpec(
+          actionTypeId,
+          resolvedSpecVersion ?? attributes.specVersion
+        ),
+      });
+
+  const validatedActionTypeConfig = validateConfig(actionType, configToValidate, {
     configurationUtilities,
   });
-  const validatedActionTypeSecrets = validateSecrets(actionType, secrets, {
-    configurationUtilities,
-  });
+  const validatedActionTypeSecrets = isOutboundOffWithoutSecrets
+    ? {}
+    : validateSecrets(actionType, secrets, {
+        configurationUtilities,
+      });
   if (actionType.validate?.connector) {
-    validateConnector(actionType, { config, secrets });
+    validateConnector(actionType, { config: configToValidate, secrets });
   }
 
   context.actionTypeRegistry.ensureActionTypeEnabled(actionTypeId);
@@ -160,21 +302,46 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
     })
   );
 
-  const configForSave =
+  const configWithAuthType =
     actionType.source === ACTION_TYPE_SOURCES.spec
-      ? ensureConfigAuthType(
-          validatedActionTypeConfig as Record<string, unknown>,
-          validatedActionTypeSecrets as Record<string, unknown>
-        )
+      ? isOutboundOffWithoutSecrets
+        ? withSavedAuthType(validatedActionTypeConfig, attributes.config)
+        : ensureConfigAuthType(
+            validatedActionTypeConfig as Record<string, unknown>,
+            validatedActionTypeSecrets as Record<string, unknown>
+          )
       : validatedActionTypeConfig;
+  const configForSave = connectorTypeIsDual(actionTypeId)
+    ? applyOutboundEnabledToConfig(configWithAuthType, isOutboundActionsEnabled)
+    : configWithAuthType;
+  const shouldDisableInbound =
+    connectorTypeIsDual(actionTypeId) && requestedInboundEventsEnabled === false;
 
-  const previousIdentity = connectorTypeHasInboundEvents(actionTypeId)
-    ? await loadPreviousConnectorEventIdentity(context, id)
+  let previousIdentity: Awaited<ReturnType<typeof loadPreviousConnectorEventIdentity>>;
+  if (connectorTypeHasInboundEvents(actionTypeId)) {
+    try {
+      previousIdentity = await loadPreviousConnectorEventIdentity(context, id);
+    } catch (err) {
+      previousIdentity = undefined;
+      if (!shouldDisableInbound) {
+        throw err;
+      }
+      context.logger.error(
+        `Failed to decrypt previous connector event identity for "${id}"; disable will continue and the stored framework key may remain valid: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    }
+  } else {
+    previousIdentity = undefined;
+  }
+
+  const identityAttributes = shouldMintInboundIdentity({ actionTypeId, isInboundEventsEnabled })
+    ? await mintInboundEventIdentityAttributes(context, {
+        connectorId: id,
+        actionTypeId,
+      })
     : undefined;
-  const identityAttributes = await mintInboundEventIdentityAttributes(context, {
-    connectorId: id,
-    actionTypeId,
-  });
 
   const attributesWithoutIdentity = omit(attributes, [
     'apiKey',
@@ -193,7 +360,13 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
           isMissingSecrets: false,
           config: configForSave,
           secrets: validatedActionTypeSecrets,
+          ...(resolvedSpecVersion !== undefined ? { specVersion: resolvedSpecVersion } : {}),
+          ...(isAuthModeNotChosen && requestedAuthMode !== undefined
+            ? { authMode: requestedAuthMode }
+            : {}),
+          ...(shouldPinSharedAuthMode ? { authMode: currentAuthMode } : {}),
           ...(identityAttributes ? toRawActionIdentityAttributes(identityAttributes) : {}),
+          hasInboundEventIdentity: Boolean(identityAttributes),
         },
         omitBy(
           {
@@ -210,7 +383,17 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
   if (result instanceof Error) {
     await invalidateStoredConnectorEventIdentity(context, id, identityAttributes);
   } else {
-    await invalidateStoredConnectorEventIdentity(context, id, previousIdentity);
+    try {
+      if (shouldDisableInbound) {
+        await deleteIngressCredentialForConnector({
+          unsecuredSavedObjectsClient: context.unsecuredSavedObjectsClient,
+          connectorId: id,
+          logger: context.logger,
+        });
+      }
+    } finally {
+      await invalidateStoredConnectorEventIdentity(context, id, previousIdentity);
+    }
   }
 
   const wasSuccessful = !(result instanceof Error);
@@ -269,5 +452,10 @@ export async function update({ context, id, action }: ConnectorUpdateParams): Pr
     isDeprecated: isConnectorDeprecated(result.attributes),
     isConnectorTypeDeprecated: context.actionTypeRegistry.isDeprecated(actionTypeId),
     authMode: resolvedAuthMode,
+    ...(result.attributes.specVersion !== undefined
+      ? { specVersion: result.attributes.specVersion }
+      : {}),
+    ...(connectorTypeHasInboundEvents(actionTypeId) ? { isInboundEventsEnabled } : {}),
+    ...(connectorTypeIsDual(actionTypeId) ? { isOutboundActionsEnabled } : {}),
   };
 }

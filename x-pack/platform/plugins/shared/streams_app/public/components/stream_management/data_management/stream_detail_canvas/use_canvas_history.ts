@@ -5,47 +5,59 @@
  * 2.0.
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 
 /** Cap the stack so long editing sessions don't grow memory unbounded. */
-const HISTORY_LIMIT = 100;
+const HISTORY_LIMIT = 50;
 
-interface Snapshot<NodeType extends Node, EdgeType extends Edge> {
+interface Snapshot<NodeType extends Node, EdgeType extends Edge, Extra> {
   nodes: NodeType[];
   edges: EdgeType[];
+  extra: Extra;
 }
 
-interface UseCanvasHistoryArgs<NodeType extends Node, EdgeType extends Edge> {
+interface UseCanvasHistoryArgs<NodeType extends Node, EdgeType extends Edge, Extra> {
   nodes: NodeType[];
   edges: EdgeType[];
+  extra: Extra;
   setNodes: Dispatch<SetStateAction<NodeType[]>>;
   setEdges: Dispatch<SetStateAction<EdgeType[]>>;
+  onRestore: (extra: Extra) => void;
 }
 
-export interface CanvasHistory {
+export interface CanvasHistory<Extra = unknown> {
   /** Capture the current state BEFORE a mutating action so it can be undone. */
   record: () => void;
   undo: () => void;
   redo: () => void;
   /** Clear the stacks, e.g. when the underlying data is reloaded. */
   reset: () => void;
+  /** Apply a change saved outside the stacks to every stored snapshot. */
+  rebase: (update: (extra: Extra) => Extra) => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** Changes on every Undo and Redo, so the graph sync runs even when the unit stays the same. */
+  restoreCount: number;
 }
 
-export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge>({
+export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge, Extra>({
   nodes,
   edges,
+  extra,
   setNodes,
   setEdges,
-}: UseCanvasHistoryArgs<NodeType, EdgeType>): CanvasHistory {
-  const latestRef = useRef<Snapshot<NodeType, EdgeType>>({ nodes, edges });
-  latestRef.current = { nodes, edges };
+  onRestore,
+}: UseCanvasHistoryArgs<NodeType, EdgeType, Extra>): CanvasHistory<Extra> {
+  const latestRef = useRef<Snapshot<NodeType, EdgeType, Extra>>({ nodes, edges, extra });
+  latestRef.current = { nodes, edges, extra };
+  const onRestoreRef = useRef(onRestore);
+  onRestoreRef.current = onRestore;
 
-  const [past, setPast] = useState<Array<Snapshot<NodeType, EdgeType>>>([]);
-  const [future, setFuture] = useState<Array<Snapshot<NodeType, EdgeType>>>([]);
+  const [past, setPast] = useState<Array<Snapshot<NodeType, EdgeType, Extra>>>([]);
+  const [future, setFuture] = useState<Array<Snapshot<NodeType, EdgeType, Extra>>>([]);
+  const [restoreCount, setRestoreCount] = useState(0);
 
   const pastRef = useRef(past);
   pastRef.current = past;
@@ -54,15 +66,32 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge>({
 
   // The stacks are read from refs but mutated via async setState, so a second
   // undo/redo fired in the same tick (e.g. a key held down) would read the same
-  // pre-update stack and pop the same snapshot twice. This lock blocks re-entry
-  // until the state update commits and re-renders (which clears it below).
+  // pre-update stack and pop the same snapshot twice. Restoring also updates the
+  // nodes, and that write can look like a new edit. Hold the lock until this
+  // commit's effects have run, then release it so the next real edit is recorded.
   const isApplyingRef = useRef(false);
-  isApplyingRef.current = false;
+
+  useEffect(() => {
+    isApplyingRef.current = false;
+  });
+
+  const captureSnapshot = useCallback((): Snapshot<NodeType, EdgeType, Extra> => {
+    const current = latestRef.current;
+    return {
+      nodes: current.nodes.map((node) => ({ ...node, position: { ...node.position } })),
+      edges: current.edges.map((edge) => ({ ...edge })),
+      extra: current.extra,
+    };
+  }, []);
 
   const record = useCallback(() => {
-    setPast((stack) => [...stack, latestRef.current].slice(-HISTORY_LIMIT));
+    if (isApplyingRef.current) {
+      return;
+    }
+    const snapshot = captureSnapshot();
+    setPast((stack) => [...stack, snapshot].slice(-HISTORY_LIMIT));
     setFuture([]);
-  }, []);
+  }, [captureSnapshot]);
 
   const undo = useCallback(() => {
     const stack = pastRef.current;
@@ -71,11 +100,13 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge>({
     }
     isApplyingRef.current = true;
     const previous = stack[stack.length - 1];
-    setFuture([...futureRef.current, latestRef.current]);
+    setFuture([...futureRef.current, captureSnapshot()]);
     setPast(stack.slice(0, -1));
+    setRestoreCount((count) => count + 1);
     setNodes(previous.nodes);
     setEdges(previous.edges);
-  }, [setNodes, setEdges]);
+    onRestoreRef.current(previous.extra);
+  }, [captureSnapshot, setNodes, setEdges]);
 
   const redo = useCallback(() => {
     const stack = futureRef.current;
@@ -84,15 +115,26 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge>({
     }
     isApplyingRef.current = true;
     const next = stack[stack.length - 1];
-    setPast([...pastRef.current, latestRef.current]);
+    setPast([...pastRef.current, captureSnapshot()]);
     setFuture(stack.slice(0, -1));
+    setRestoreCount((count) => count + 1);
     setNodes(next.nodes);
     setEdges(next.edges);
-  }, [setNodes, setEdges]);
+    onRestoreRef.current(next.extra);
+  }, [captureSnapshot, setNodes, setEdges]);
 
   const reset = useCallback(() => {
     setPast([]);
     setFuture([]);
+  }, []);
+
+  const rebase = useCallback((update: (extra: Extra) => Extra) => {
+    const apply = (snapshot: Snapshot<NodeType, EdgeType, Extra>) => ({
+      ...snapshot,
+      extra: update(snapshot.extra),
+    });
+    setPast((stack) => stack.map(apply));
+    setFuture((stack) => stack.map(apply));
   }, []);
 
   return {
@@ -100,7 +142,9 @@ export function useCanvasHistory<NodeType extends Node, EdgeType extends Edge>({
     undo,
     redo,
     reset,
+    rebase,
     canUndo: past.length > 0,
     canRedo: future.length > 0,
+    restoreCount,
   };
 }

@@ -7,6 +7,7 @@
 
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
 import type { RoleApiCredentials } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
@@ -25,6 +26,7 @@ const TRACES_INDEX = 'traces-agent_builder.otel-default';
 const DEST = {
   dataStream: 'ai-index-ds-scout-test',
   index: 'ai-index-idx-scout-test',
+  alias: 'ai-index-idx-scout-alias',
   last: 'ai-index-ds-scout-last-dest',
   shared: 'ai-index-ds-scout-shared-dest',
   crossSpace: 'ai-index-ds-scout-cross-space-dest',
@@ -43,7 +45,7 @@ const AI_INDEX = {
   sharedA: 'scout_shared_dest_a',
   sharedB: 'scout_shared_dest_b',
   crossSpace: 'scout_cross_space_shared_dest',
-  pattern: 'scout_pattern_dest_ai_index',
+  rejectedDest: 'scout_rejected_dest_ai_index',
   traceIndexDataStream: 'scout_traces_index_ds',
   traceIndexWildcard: 'scout_traces_index_wildcard',
   traceIndexComma: 'scout_traces_index_comma',
@@ -54,6 +56,7 @@ const AI_INDEX = {
   traceRejectTrailingComma: 'scout_traces_reject_trailing_comma',
   traceRejectMissingAgent: 'scout_traces_reject_missing_agent',
   traceRejectPut: 'scout_traces_reject_put',
+  sourceRejectPut: 'scout_sources_reject_put',
 };
 
 const DATA_STREAMS = [
@@ -74,7 +77,7 @@ const aiIndexBody = {
   description: 'AI index created by the Scout API test suite',
   dest: dataStreamDest(DEST.dataStream),
   automations: [{ type: 'workflow', value: 'scout-automation' }],
-  sources: [{ type: 'esql', value: `FROM ${DEST.dataStream} | LIMIT 1` }],
+  sources: [{ type: 'esql', value: 'FROM logs | LIMIT 1' }],
   traces: [],
 };
 
@@ -85,8 +88,7 @@ const emptyAiIndex = (destValue: string, traces: AiIndexTrace[] = []) => ({
   traces,
 });
 
-// Failing: See https://github.com/elastic/kibana/issues/291053
-apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.classic }, () => {
+apiTest.describe('context engine AI indices API', { tag: tags.stateful.classic }, () => {
   let adminApiCredentials: RoleApiCredentials;
   let viewerApiCredentials: RoleApiCredentials;
 
@@ -98,6 +100,7 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
       await esClient.indices.createDataStream({ name }, { ignore: [400] });
     }
     await esClient.indices.create({ index: DEST.index }, { ignore: [400] });
+    await esClient.indices.putAlias({ index: DEST.index, name: DEST.alias });
   });
 
   apiTest.afterAll(async ({ apiClient, esClient, apiServices }) => {
@@ -116,6 +119,154 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
     }
   });
 
+  apiTest(
+    'keeps the dreaming config behind the internal route while the global memory setting is on',
+    async ({ apiClient, esClient, kbnClient, requestAuth }) => {
+      const id = 'scout_memory_toggle_ai_index';
+      const path = aiIndexPath(id);
+      const dreamingPath = testData.aiIndexDreamingPath(id);
+      const dest = 'ai-index-ds-scout-memory-toggle';
+      const credentials = await requestAuth.getApiKey('admin');
+      const headers = { ...credentials.apiKeyHeader, ...API_HEADERS };
+      const internalHeaders = { ...credentials.apiKeyHeader, ...testData.INTERNAL_API_HEADERS };
+      const dreaming = { enabled: false, facts: [{ type: 'preference' }] };
+      const body = {
+        description: 'Memory toggle integration test',
+        dest: dataStreamDest(dest),
+        automations: [],
+        sources: [],
+      };
+
+      await kbnClient.uiSettings.updateGlobal({
+        [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: false,
+      });
+      await kbnClient.uiSettings.waitForEventualCacheRefresh();
+      await apiClient.delete(path, { headers, responseType: 'json' });
+      await esClient.indices.createDataStream({ name: dest }, { ignore: [400] });
+
+      try {
+        await apiTest.step('rejects a dreaming config on the public API', async () => {
+          const response = await apiClient.post(COLLECTION, {
+            headers,
+            responseType: 'json',
+            body: { id, ...body, dreaming },
+          });
+          expect(response).toHaveStatusCode(400);
+
+          const createResponse = await apiClient.post(COLLECTION, {
+            headers,
+            responseType: 'json',
+            body: { id, ...body },
+          });
+          expect(createResponse).toHaveStatusCode(201);
+        });
+
+        await apiTest.step('hides the dreaming route while memory is off', async () => {
+          const getResponse = await apiClient.get(dreamingPath, {
+            headers: internalHeaders,
+            responseType: 'json',
+          });
+          expect(getResponse).toHaveStatusCode(404);
+
+          const putResponse = await apiClient.put(dreamingPath, {
+            headers: internalHeaders,
+            responseType: 'json',
+            body: dreaming,
+          });
+          expect(putResponse).toHaveStatusCode(404);
+        });
+
+        await kbnClient.uiSettings.updateGlobal({
+          [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: true,
+        });
+        await kbnClient.uiSettings.waitForEventualCacheRefresh();
+
+        await apiTest.step('stores the config while memory is on', async () => {
+          const putResponse = await apiClient.put(dreamingPath, {
+            headers: internalHeaders,
+            responseType: 'json',
+            body: dreaming,
+          });
+          expect(putResponse).toHaveStatusCode(200);
+          expect(putResponse.body).toStrictEqual({ dreaming, workflow_ids: [] });
+        });
+
+        await apiTest.step(
+          'keeps the config out of the public AI index and through a public replace',
+          async () => {
+            const getResponse = await apiClient.get(path, { headers, responseType: 'json' });
+            expect(getResponse).toHaveStatusCode(200);
+            expect('dreaming' in getResponse.body).toBe(false);
+
+            const replaceResponse = await apiClient.put(path, {
+              headers,
+              responseType: 'json',
+              body: { ...body, description: 'Replaced' },
+            });
+            expect(replaceResponse).toHaveStatusCode(200);
+
+            const dreamingResponse = await apiClient.get(dreamingPath, {
+              headers: internalHeaders,
+              responseType: 'json',
+            });
+            expect(dreamingResponse).toHaveStatusCode(200);
+            expect(dreamingResponse.body).toStrictEqual({ dreaming, workflow_ids: [] });
+          }
+        );
+
+        await apiTest.step(
+          'stores a maintenance config, rejecting one out of bounds or with nothing to maintain',
+          async () => {
+            const withMaintenance = {
+              ...dreaming,
+              maintenance: { enabled: true, mode: 'apply', neighbors: 8 },
+            };
+            const putResponse = await apiClient.put(dreamingPath, {
+              headers: internalHeaders,
+              responseType: 'json',
+              body: withMaintenance,
+            });
+            expect(putResponse).toHaveStatusCode(200);
+            expect(putResponse.body).toStrictEqual({
+              dreaming: withMaintenance,
+              workflow_ids: [],
+            });
+
+            const outOfBounds = await apiClient.put(dreamingPath, {
+              headers: internalHeaders,
+              responseType: 'json',
+              body: { ...dreaming, maintenance: { enabled: true, mode: 'apply', neighbors: 50 } },
+            });
+            expect(outOfBounds).toHaveStatusCode(400);
+
+            const nothingToMaintain = await apiClient.put(dreamingPath, {
+              headers: internalHeaders,
+              responseType: 'json',
+              body: { enabled: false, maintenance: { enabled: true, mode: 'apply' } },
+            });
+            expect(nothingToMaintain).toHaveStatusCode(400);
+
+            const getResponse = await apiClient.get(dreamingPath, {
+              headers: internalHeaders,
+              responseType: 'json',
+            });
+            expect(getResponse.body).toStrictEqual({
+              dreaming: withMaintenance,
+              workflow_ids: [],
+            });
+          }
+        );
+      } finally {
+        await apiClient.delete(path, { headers, responseType: 'json' });
+        await esClient.indices.deleteDataStream({ name: dest }, { ignore: [404] });
+        await kbnClient.uiSettings.updateGlobal({
+          [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: false,
+        });
+        await kbnClient.uiSettings.waitForEventualCacheRefresh();
+      }
+    }
+  );
+
   apiTest('manages an AI index through its full lifecycle', async ({ apiClient }) => {
     let dateCreated: string;
     const path = aiIndexPath(AI_INDEX.lifecycle);
@@ -128,7 +279,7 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
       });
 
       expect(response).toHaveStatusCode(201);
-      expect(response.body).toStrictEqual({ status: 'created' });
+      expect(response.body).toMatchObject({ status: 'created' });
     });
 
     await apiTest.step('rejects a duplicate id with a 409', async () => {
@@ -174,7 +325,7 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
       });
 
       expect(response).toHaveStatusCode(200);
-      expect(response.body).toStrictEqual({ status: 'updated' });
+      expect(response.body).toMatchObject({ status: 'updated' });
 
       const updatedResponse = await apiClient.get(path, {
         headers: { ...viewerApiCredentials.apiKeyHeader, ...API_HEADERS },
@@ -217,17 +368,17 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
         responseType: 'json',
         body: {
           ...aiIndexBody,
-          dest: dataStreamDest('ai-index-ds-does-not-exist*'),
+          dest: dataStreamDest('ai-index-ds-does-not-exist'),
         },
       });
 
       expect(response).toHaveStatusCode(201);
-      expect(response.body).toStrictEqual({ status: 'created' });
+      expect(response.body).toMatchObject({ status: 'created' });
     }
   );
 
   apiTest('creates and reads an index AI index', async ({ apiClient }) => {
-    const dest = { type: 'index', value: `${DEST.index}*` };
+    const dest = { type: 'index', value: DEST.index };
     const path = aiIndexPath(AI_INDEX.index);
 
     const createResponse = await apiClient.put(path, {
@@ -246,11 +397,11 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
     expect(getResponse.body).toMatchObject({ id: AI_INDEX.index, dest });
   });
 
-  apiTest('rejects a system index as an index dest', async ({ apiClient }) => {
+  apiTest('rejects an index dest outside the ai-index-idx- prefix', async ({ apiClient }) => {
     const response = await apiClient.put(aiIndexPath(AI_INDEX.lifecycle), {
       headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
       responseType: 'json',
-      body: { ...aiIndexBody, dest: { type: 'index', value: '.kibana*' } },
+      body: { ...aiIndexBody, dest: { type: 'index', value: '.kibana' } },
     });
 
     expect(response).toHaveStatusCode(400);
@@ -266,6 +417,30 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
     });
 
     expect(response).toHaveStatusCode(400);
+  });
+
+  apiTest('rejects an empty ES|QL source', async ({ apiClient }) => {
+    const response = await apiClient.put(aiIndexPath(AI_INDEX.lifecycle), {
+      headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
+      responseType: 'json',
+      body: { ...aiIndexBody, sources: [{ type: 'esql', value: '' }] },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.message).toContain(
+      'value has length [0] but it must have a minimum length of [1]'
+    );
+  });
+
+  apiTest('rejects a syntactically invalid ES|QL source', async ({ apiClient }) => {
+    const response = await apiClient.put(aiIndexPath(AI_INDEX.lifecycle), {
+      headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
+      responseType: 'json',
+      body: { ...aiIndexBody, sources: [{ type: 'esql', value: 'FROM logs | WHERE' }] },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.message).toMatch(/^ES\|QL source 'FROM logs \| WHERE' is invalid: /);
   });
 
   apiTest('rejects an id with disallowed characters', async ({ apiClient }) => {
@@ -442,29 +617,42 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
     }
   );
 
-  apiTest(
-    'does not delete an index-pattern dest when deleting knowledge indicators',
-    async ({ apiClient }) => {
-      const path = aiIndexPath(AI_INDEX.pattern);
-      const createResponse = await apiClient.put(path, {
-        headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
-        responseType: 'json',
-        body: emptyAiIndex('ai-index-ds-scout-pattern*'),
-      });
-      expect(createResponse).toHaveStatusCode(201);
+  apiTest('rejects a wildcard dest', async ({ apiClient }) => {
+    const response = await apiClient.put(aiIndexPath(AI_INDEX.rejectedDest), {
+      headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
+      responseType: 'json',
+      body: emptyAiIndex('ai-index-ds-scout-pattern*'),
+    });
 
-      const deleteResponse = await apiClient.delete(`${path}?delete_knowledge_indicators=true`, {
-        headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
-        responseType: 'json',
-      });
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.message).toContain(
+      'must name a single index or data stream, not a pattern'
+    );
+  });
 
-      expect(deleteResponse).toHaveStatusCode(200);
-      expect(deleteResponse.body).toStrictEqual({
-        acknowledged: true,
-        errors: [expect.stringContaining('index pattern')],
-      });
-    }
-  );
+  apiTest('rejects a comma-separated dest', async ({ apiClient }) => {
+    const response = await apiClient.put(aiIndexPath(AI_INDEX.rejectedDest), {
+      headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
+      responseType: 'json',
+      body: emptyAiIndex(`${DEST.dataStream},${DEST.shared}`),
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.message).toContain(
+      'must name a single index or data stream, not a pattern'
+    );
+  });
+
+  apiTest('rejects an alias dest', async ({ apiClient }) => {
+    const response = await apiClient.put(aiIndexPath(AI_INDEX.rejectedDest), {
+      headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
+      responseType: 'json',
+      body: { ...aiIndexBody, dest: { type: 'index', value: DEST.alias } },
+    });
+
+    expect(response).toHaveStatusCode(400);
+    expect(response.body.message).toContain(`'${DEST.alias}' is an alias`);
+  });
 
   apiTest(
     'accepts an index trace pointing at an existing data stream and returns a FROM query',
@@ -737,6 +925,52 @@ apiTest.describe.skip('context engine AI indices API', { tag: tags.stateful.clas
           expect(response.body.traces).toStrictEqual([
             { type: 'index', value: DEST.traces, query: `FROM ${DEST.traces}` },
           ]);
+        }
+      );
+    }
+  );
+
+  apiTest(
+    'rejects an invalid ES|QL source on PUT without modifying the stored AI index',
+    async ({ apiClient }) => {
+      const id = AI_INDEX.sourceRejectPut;
+      const path = aiIndexPath(id);
+      const sources = [{ type: 'esql', value: 'FROM logs' }];
+
+      await apiTest.step('creates an AI index with a valid ES|QL source', async () => {
+        const response = await apiClient.post(COLLECTION, {
+          headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
+          responseType: 'json',
+          body: { id, ...emptyAiIndex(DEST.dataStream), sources },
+        });
+
+        expect(response).toHaveStatusCode(201);
+      });
+
+      await apiTest.step('rejects a PUT with a syntactically invalid ES|QL source', async () => {
+        const response = await apiClient.put(path, {
+          headers: { ...adminApiCredentials.apiKeyHeader, ...API_HEADERS },
+          responseType: 'json',
+          body: {
+            ...emptyAiIndex(DEST.dataStream),
+            sources: [{ type: 'esql', value: 'FROM logs | WHERE' }],
+          },
+        });
+
+        expect(response).toHaveStatusCode(400);
+        expect(response.body.message).toMatch(/^ES\|QL source 'FROM logs \| WHERE' is invalid: /);
+      });
+
+      await apiTest.step(
+        'leaves the original sources unchanged after the rejected PUT',
+        async () => {
+          const response = await apiClient.get(path, {
+            headers: { ...viewerApiCredentials.apiKeyHeader, ...API_HEADERS },
+            responseType: 'json',
+          });
+
+          expect(response).toHaveStatusCode(200);
+          expect(response.body.sources).toStrictEqual(sources);
         }
       );
     }

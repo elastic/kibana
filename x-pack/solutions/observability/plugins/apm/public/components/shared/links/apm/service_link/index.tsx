@@ -35,7 +35,12 @@ interface ServiceLinkProps {
   serviceName: string;
   serviceOverflowCount?: number;
 }
-export function ServiceLink({ agentName, query, serviceName }: ServiceLinkProps) {
+export function ServiceLink({
+  agentName,
+  query,
+  serviceName,
+  serviceOverflowCount,
+}: ServiceLinkProps) {
   const apmRouter = useApmRouter();
 
   const serviceLink = isMobileAgentName(agentName)
@@ -55,13 +60,12 @@ export function ServiceLink({ agentName, query, serviceName }: ServiceLinkProps)
         <EuiFlexItem>
           <PopoverTooltip
             ariaLabel={i18n.translate('xpack.apm.serviceLink.tooltip', {
-              defaultMessage:
-                'Number of services instrumented has reached the current capacity of the APM server',
+              defaultMessage: 'Number of services instrumented has reached the current capacity',
             })}
             iconType="warning"
           >
             <EuiText style={{ width: `${unit * 28}px` }} size="s">
-              <MaxGroupsMessage />
+              <MaxGroupsMessage type="services" serviceOverflowCount={serviceOverflowCount} />
             </EuiText>
           </PopoverTooltip>
         </EuiFlexItem>

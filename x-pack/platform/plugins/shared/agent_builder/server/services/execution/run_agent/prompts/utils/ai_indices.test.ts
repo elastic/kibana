@@ -25,12 +25,16 @@ const render = (overrides: Partial<Parameters<typeof getAiIndicesInstructions>[0
   });
 
 describe('getAiIndicesInstructions', () => {
-  it('renders nothing when AI Index instructions are disabled', () => {
+  it('renders nothing when the run offers no memory tools', () => {
     expect(render({ enabled: false })).toBe('');
   });
 
-  it('renders nothing for an agent with an empty catalog', () => {
+  it('renders nothing for an empty catalog', () => {
     expect(render({ catalog: [] })).toBe('');
+  });
+
+  it('renders nothing when no entry resolved to a target', () => {
+    expect(render({ catalog: [{ id: 'unresolved-custom' }] })).toBe('');
   });
 
   it('explains what an AI Index is and how it is named', () => {
@@ -48,19 +52,45 @@ describe('getAiIndicesInstructions', () => {
     expect(instructions).toContain('help locate and use another source');
   });
 
-  it('continues with other relevant sources when KIs do not cover the question', () => {
+  it('tells the agent to call recall when the request relates to a listed AI Index', () => {
     const instructions = render();
 
-    expect(instructions).toContain('Search relevant AI Indices before broader retrieval');
-    expect(instructions).toContain('continue with other relevant data or tools');
+    expect(instructions).toContain(
+      "When the user's request relates to what one of these AI Indices describes, call `recall` with the request as a plain-text query before broader retrieval."
+    );
+    expect(instructions.indexOf('Available to this agent:')).toBeLessThan(
+      instructions.indexOf('call `recall`')
+    );
   });
 
-  it('renders each catalog entry with its id, ES|QL target and description', () => {
+  it('tells the agent not to call recall for unrelated requests, except to look up a memory', () => {
+    expect(render()).toContain(
+      'If no AI Index relates to the request, do not call `recall`, unless the user refers to something saved or learned in an earlier conversation.'
+    );
+  });
+
+  it("tells the agent that recall also returns the user's saved memories, after the KIs", () => {
+    expect(render()).toContain(
+      "`recall` also returns the current user's saved memories, after the KIs, with the source `session_memory`."
+    );
+  });
+
+  it('tells the agent to judge an AI Index with no description by its ID', () => {
+    expect(render()).toContain('Judge an AI Index with no description by its ID.');
+  });
+
+  it('continues with other relevant sources when the results do not cover the question', () => {
+    expect(render()).toContain(
+      'If the results do not cover the question, continue with other relevant data or tools.'
+    );
+  });
+
+  it('renders each catalog entry with its registry ID and description', () => {
     const instructions = render();
 
     expect(instructions).toContain('Available to this agent:');
     expect(instructions).toContain(
-      '- `elastic` (FROM `sml-main`) — Summaries of Kibana resources such as dashboards and connectors.'
+      '- Registry ID: `elastic` — Summaries of Kibana resources such as dashboards and connectors.'
     );
   });
 
@@ -72,59 +102,72 @@ describe('getAiIndicesInstructions', () => {
       ],
     });
 
-    expect(instructions).toContain('- `elastic` (FROM `sml-main`)');
-    expect(instructions).toContain('- `my-custom` (FROM `ai-index-idx-custom`) — Support tickets.');
+    expect(instructions).toContain('- Registry ID: `elastic` — Summaries of Kibana resources');
+    expect(instructions).toContain('- Registry ID: `my-custom` — Support tickets.');
   });
 
-  it('omits entries with no ES|QL target from the available list, keeping the resolved ones', () => {
+  it('leaves the ES|QL targets to the ki-retrieval skill', () => {
+    const instructions = render({
+      catalog: [
+        ...defaultCatalog,
+        { id: 'my-custom', esqlTarget: 'ai-index-idx-custom', description: 'Support tickets.' },
+      ],
+    });
+
+    expect(instructions).not.toContain('ES|QL target');
+    expect(instructions).not.toContain('sml-main');
+    expect(instructions).not.toContain('ai-index-idx-custom');
+  });
+
+  it('omits unresolved entries from the available list, keeping the resolved ones', () => {
     const instructions = render({ catalog: [...defaultCatalog, { id: 'unresolved-custom' }] });
 
     expect(instructions).toContain('Available to this agent:');
-    expect(instructions).toContain('- `elastic` (FROM `sml-main`)');
+    expect(instructions).toContain('- Registry ID: `elastic` — ');
     expect(instructions).not.toContain('unresolved-custom');
   });
 
-  it('renders the section without an available list when no entry resolved to a target', () => {
-    const instructions = render({ catalog: [{ id: 'unresolved-custom' }] });
-
-    expect(instructions).toContain('## AI INDICES');
-    expect(instructions).toContain('`list_ai_indices`');
-    expect(instructions).not.toContain('Available to this agent:');
-    expect(instructions).not.toContain('unresolved-custom');
-  });
-
-  it('renders an entry without a description with no trailing dash', () => {
+  it('renders only the registry ID for an entry without a description', () => {
     const instructions = render({ catalog: [{ id: 'bare-id', esqlTarget: 'bare-target' }] });
 
-    expect(instructions).toContain('- `bare-id` (FROM `bare-target`)');
-    expect(instructions).not.toContain('(FROM `bare-target`) —');
+    expect(instructions).toContain('- Registry ID: `bare-id`\n');
+    expect(instructions).not.toContain('`bare-id` —');
   });
 
-  it('points at list -> describe -> query and away from execute_esql', () => {
+  it('points at the ki-retrieval skill for what recall cannot do, after the recall rule', () => {
     const instructions = render();
 
-    expect(instructions).toContain('1. `list_ai_indices`');
-    expect(instructions).toContain('2. `describe_ai_index`');
-    expect(instructions).toContain('3. `query_ai_indices`');
-    expect(instructions).toContain('Do not query AI Indices with `execute_esql`');
+    expect(instructions).toContain(
+      'From AI Indices it returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the `ki-retrieval` skill.'
+    );
+    expect(instructions.indexOf('call `recall`')).toBeLessThan(
+      instructions.indexOf('load the `ki-retrieval` skill')
+    );
+    expect(instructions).not.toContain('/skills/');
+  });
+
+  it('leaves the list/describe/query guidance to the skill', () => {
+    const instructions = render();
+
+    expect(instructions).not.toContain('list_ai_indices');
+    expect(instructions).not.toContain('describe_ai_index');
+    expect(instructions).not.toContain('query_ai_indices');
     expect(instructions).not.toContain('sml_');
   });
 
-  it('describes describe_ai_index as a context block to read and copy ES|QL from', () => {
+  it("routes everything other than AI Indices to the agent's other data tools", () => {
     const instructions = render();
 
-    expect(instructions).toContain('context block');
-    expect(instructions).toContain('example ES|QL queries you can read and copy');
-    expect(instructions).not.toContain('suggested_queries');
-    expect(instructions).not.toContain('query_templates');
+    expect(instructions).toContain('Query everything else');
+    expect(instructions).toContain('including a source a KI points you to');
+    expect(instructions).toContain('`generate_esql`');
+    expect(instructions).toContain('`execute_esql`');
   });
 
-  it('names the space the conversation runs in and leaves scoping to the tool', () => {
+  it('names the space the conversation runs in', () => {
     const instructions = render({ spaceId: 'marketing' });
 
     expect(instructions).toContain('This conversation runs in the space `marketing`');
-    expect(instructions).toContain('applies that scoping server-side');
-    expect(instructions).toContain('Never write a space condition in ES|QL');
   });
 
   it('carries no space filter for the agent to copy', () => {

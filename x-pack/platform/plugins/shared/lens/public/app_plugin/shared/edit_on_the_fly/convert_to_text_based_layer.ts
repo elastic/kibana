@@ -66,6 +66,8 @@ const buildTextBasedColumn = ({
     meta: {
       type: getMetaTypeFromDataType(dataType),
     },
+    // Match ES|QL dimension editor / drop handler: non-bucketed form columns are metrics.
+    ...(layer.columns[sourceColumn.id]?.isBucketed === false ? { inMetricDimension: true } : {}),
   };
 
   const hasCustomLabel = Boolean(sourceColumn.customLabel);
@@ -105,6 +107,12 @@ const buildTextBasedColumn = ({
     if (format?.id !== undefined) {
       column.params = { format: format as ValueFormatConfig };
     }
+  }
+
+  // ES|QL date histograms drop partial buckets unless told otherwise, while form-based ones keep
+  // them by default. Carry the effective source value so the converted chart shows the same buckets.
+  if (sourceColumn.operationType === 'date_histogram') {
+    column.params = { ...column.params, dropPartials: Boolean(sourceColumn.dropPartials) };
   }
 
   return column;
@@ -164,17 +172,25 @@ function buildTextBasedState(
     // Get index pattern for field format lookup
     const indexPattern = framePublicAPI.dataViews.indexPatterns[layer.indexPatternId];
 
-    // Build new text-based columns from esAggsIdMap
-    // Keep original column IDs so visualizations can still reference them
-    // sourceColumn from esAggsIdMap already has properly computed label (via getDefaultLabel) and format
-    // Several Lens columns can share one ES|QL column (e.g. duplicate metrics), so each entry
-    // of the map yields one text-based column per original column.
-    const newColumns: TextBasedLayerColumn[] = Object.entries(conversionResult.esAggsIdMap).flatMap(
-      ([esqlFieldName, originalColumns]) =>
-        originalColumns.map((sourceColumn) =>
-          buildTextBasedColumn({ sourceColumn, esqlFieldName, layer, indexPattern })
-        )
-    );
+    // esAggsIdMap insertion order is static → metrics → buckets, which differs from the
+    // form-based table order (buckets then metrics). Index by original column id, then walk
+    // layer.columnOrder so the converted columns match the DSL datatable.
+    // Several Lens columns can share one ES|QL column (e.g. duplicate metrics), so each
+    // map value yields one text-based column per original column.
+    const columnsById = new Map<string, { esqlFieldName: string; sourceColumn: OriginalColumn }>();
+    for (const [esqlFieldName, originalColumns] of Object.entries(conversionResult.esAggsIdMap)) {
+      for (const sourceColumn of originalColumns) {
+        columnsById.set(sourceColumn.id, { esqlFieldName, sourceColumn });
+      }
+    }
+
+    // Prefer layer.columnOrder (buckets → metrics); append any map-only ids so nothing is dropped.
+    const orderedIds = new Set([...layer.columnOrder, ...columnsById.keys()]);
+
+    const newColumns: TextBasedLayerColumn[] = [...orderedIds].flatMap((columnId) => {
+      const mapped = columnsById.get(columnId);
+      return mapped ? [buildTextBasedColumn({ ...mapped, layer, indexPattern })] : [];
+    });
 
     newLayers[layerId] = {
       index: layer.indexPatternId,
@@ -208,7 +224,10 @@ export function convertFormBasedToTextBasedLayer({
   datasourceStates,
   framePublicAPI,
 }: ConvertToEsqlParams): TypedLensSerializedState['attributes'] | undefined {
-  if (layersToConvert.length === 0) {
+  const validLayersToConvert = layersToConvert.filter(
+    (layer) => layer.type === 'data' && layer.isConvertibleToEsql && layer.query.trim().length > 0
+  );
+  if (validLayersToConvert.length === 0) {
     return undefined;
   }
 
@@ -218,7 +237,7 @@ export function convertFormBasedToTextBasedLayer({
   }
 
   const newDatasourceState = buildTextBasedState(
-    layersToConvert,
+    validLayersToConvert,
     formBasedState.layers,
     framePublicAPI
   );
@@ -228,13 +247,23 @@ export function convertFormBasedToTextBasedLayer({
   }
 
   // Ensure the converted layer carries an ES|QL query
-  const firstLayerId = layersToConvert[0].id;
-  if (!newDatasourceState.layers[firstLayerId]?.query) {
+  const firstLayerId = validLayersToConvert[0].id;
+  const esqlQuery = newDatasourceState.layers[firstLayerId]?.query;
+
+  if (!esqlQuery?.esql.trim()) {
     return undefined;
   }
 
-  // Build new attributes with textBased datasource
-  // Keep visualization state unchanged - original column IDs are preserved in the text-based layer
+  const convertedLayerIds = new Set(validLayersToConvert.map(({ id }) => id));
+  const remainingFormBasedLayers = Object.fromEntries(
+    Object.entries(formBasedState.layers).filter(([id]) => !convertedLayerIds.has(id))
+  );
+  const hasRemainingFormBasedLayers = Object.keys(remainingFormBasedLayers).length > 0;
+
+  // Build new attributes with converted layers in the text-based datasource and preserve
+  // non-data helper layers (reference lines/annotations) in the form-based datasource.
+  // Callers must not pass a subset of data layers: leaving a form-based data layer
+  // alongside text-based ones creates an invalid mixed state (see useEsqlConversionCheck guard).
   const newAttributes: TypedLensSerializedState['attributes'] = {
     ...attributes,
     state: {
@@ -243,6 +272,9 @@ export function convertFormBasedToTextBasedLayer({
       // chart-scoped KQL/Lucene filter in the top-level slot (if any).
       query: getChartScopedFilterQuery(attributes.state.query),
       datasourceStates: {
+        ...(hasRemainingFormBasedLayers
+          ? { formBased: { ...formBasedState, layers: remainingFormBasedLayers } }
+          : {}),
         textBased: newDatasourceState,
       },
       visualization: visualizationState,

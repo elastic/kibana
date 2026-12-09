@@ -14,8 +14,10 @@ import type {
   HTTPFields,
   HTTPSimpleFields,
   ICMPSimpleFields,
+  KerberosConfig,
   Metadata,
   MonitorFields,
+  NtlmConfig,
   TCPAdvancedFields,
   TCPFields,
   TCPSimpleFields,
@@ -26,6 +28,7 @@ import {
   ConfigKey,
   MonitorTypeEnum,
   FormMonitorType,
+  KerberosAuthType,
   ResponseBodyIndexPolicy,
   ScheduleUnit,
   SourceType,
@@ -462,6 +465,599 @@ describe('validateMonitor', () => {
     });
   });
 
+  describe('Vault references', () => {
+    const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
+
+    it.each([
+      [ConfigKey.PASSWORD, 'vault://prod@app/creds#password'],
+      [ConfigKey.REQUEST_HEADERS_CHECK, { Authorization: 'Bearer vault://prod@app/creds#token' }],
+      [ConfigKey.PASSWORD, 'vault://prod@app%2Fcreds#password'],
+    ])('rejects a reference in %s on an Elastic managed location', (key, value) => {
+      const result = validateMonitor(
+        { ...testHTTPFields, [ConfigKey.USERNAME]: 'user', [key]: value } as MonitorFields,
+        'default'
+      );
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Vault references cannot be used on Elastic managed locations',
+      });
+    });
+
+    it('rejects a reference when a managed location is mixed with a private one', () => {
+      const result = validateMonitor(
+        {
+          ...testHTTPFields,
+          [ConfigKey.PASSWORD]: 'vault://prod@app/creds#password',
+          [ConfigKey.LOCATIONS]: [...testHTTPFields[ConfigKey.LOCATIONS], privateLocation],
+        } as MonitorFields,
+        'default'
+      );
+      expect(result.valid).toBe(false);
+    });
+
+    it('allows a reference on private locations only', () => {
+      const result = validateMonitor(
+        {
+          ...testHTTPFields,
+          [ConfigKey.PASSWORD]: 'vault://prod@app/creds#password',
+          [ConfigKey.LOCATIONS]: [privateLocation],
+        } as MonitorFields,
+        'default'
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it('rejects a reference when secret connections are disabled', () => {
+      const result = validateMonitor(
+        {
+          ...testHTTPFields,
+          [ConfigKey.PASSWORD]: 'vault://prod@app/creds#password',
+          [ConfigKey.LOCATIONS]: [privateLocation],
+        } as MonitorFields,
+        'default',
+        false,
+        false
+      );
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Vault references are not available in this deployment',
+      });
+    });
+
+    it('allows a monitor without references when secret connections are disabled', () => {
+      const result = validateMonitor(
+        { ...testHTTPFields, [ConfigKey.LOCATIONS]: [privateLocation] } as MonitorFields,
+        'default',
+        false,
+        false
+      );
+      expect(result.valid).toBe(true);
+    });
+
+    it('ignores vault:// text in a browser script on a managed location', () => {
+      const result = validateMonitor(
+        {
+          ...testBrowserFields,
+          [ConfigKey.SOURCE_INLINE]: "step('x', () => page.goto('vault://prod@a#b'));",
+        } as MonitorFields,
+        'default'
+      );
+      expect(result.valid).toBe(true);
+    });
+  });
+
+  describe('HTTP authentication mutual exclusivity', () => {
+    const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
+    const KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS =
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations from this monitor, or choose a different authentication method.';
+
+    it('validates an HTTP monitor using only Kerberos auth', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [
+          {
+            id: 'private-1',
+            label: 'Private',
+            isServiceManaged: false,
+          },
+        ],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: 'secret',
+          keytab: '',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({ valid: true, reason: '', details: '' });
+    });
+
+    it('validates an HTTP monitor using only Kerberos with inline krb5_conf', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: 'secret',
+          keytab: '',
+          config_path: '',
+          krb5_conf: '[libdefaults]\n  default_realm = CORP.LOCAL\n',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({ valid: true, reason: '', details: '' });
+    });
+
+    it('invalidates Kerberos password auth without credentials', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: 'CORP.LOCAL',
+          username: '',
+          password: '',
+          keytab: '',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: 'Kerberos password authentication requires both username and password.',
+      });
+    });
+
+    it('invalidates Kerberos keytab auth without a keytab path', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'keytab',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: '',
+          keytab: '',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: 'Kerberos keytab authentication requires both username and a keytab path.',
+      });
+    });
+
+    it('invalidates Kerberos keytab auth without a username', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'keytab',
+          realm: 'CORP.LOCAL',
+          username: '',
+          password: '',
+          keytab: '/etc/krb5.keytab',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: 'Kerberos keytab authentication requires both username and a keytab path.',
+      });
+    });
+
+    it('invalidates Kerberos keytab auth on a public location', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'keytab',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: '',
+          keytab: '/etc/krb5.keytab',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS,
+      });
+    });
+
+    it('invalidates Kerberos config_path on a public location', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: 'secret',
+          keytab: '',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS,
+      });
+    });
+
+    it('validates Kerberos keytab auth on a private location', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [
+          {
+            id: 'private-1',
+            label: 'Private',
+            isServiceManaged: false,
+          },
+        ],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'keytab',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: '',
+          keytab: '/etc/krb5.keytab',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({ valid: true, reason: '', details: '' });
+    });
+
+    it('invalidates Kerberos when both config_path and krb5_conf are set', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: 'secret',
+          keytab: '',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '[libdefaults]\n  default_realm = CORP.LOCAL\n',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details:
+          'Kerberos requires exactly one of config_path (file on the agent) or krb5_conf (inline krb5.conf body).',
+      });
+    });
+
+    it('invalidates Kerberos when neither config_path nor krb5_conf is set', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: 'CORP.LOCAL',
+          username: 'svc',
+          password: 'secret',
+          keytab: '',
+          config_path: '',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details:
+          'Kerberos requires exactly one of config_path (file on the agent) or krb5_conf (inline krb5.conf body).',
+      });
+    });
+
+    it('validates an HTTP monitor using only NTLM auth', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.NTLM]: {
+          enabled: true,
+          username: 'ntlm-user',
+          password: 'ntlm-pass',
+          domain: 'EXAMPLE',
+          workstation: '',
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({ valid: true, reason: '', details: '' });
+    });
+
+    it('invalidates NTLM auth without credentials', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.LOCATIONS]: [privateLocation],
+        [ConfigKey.NTLM]: {
+          enabled: true,
+          username: '',
+          password: '',
+          domain: '',
+          workstation: '',
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: 'NTLM authentication requires both username and password.',
+      });
+    });
+
+    it('invalidates an HTTP monitor combining basic and Kerberos auth', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: '',
+          username: '',
+          password: '',
+          keytab: '',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+      });
+    });
+
+    it('invalidates an HTTP monitor combining Kerberos and NTLM auth', () => {
+      const testMonitor = {
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        [ConfigKey.KERBEROS]: {
+          enabled: true,
+          auth_type: 'password',
+          realm: '',
+          username: '',
+          password: '',
+          keytab: '',
+          config_path: '/etc/krb5.conf',
+          krb5_conf: '',
+          service_name: '',
+          enable_krb5_fast: false,
+        },
+        [ConfigKey.NTLM]: {
+          enabled: true,
+          username: '',
+          password: '',
+          domain: '',
+          workstation: '',
+        },
+      } as MonitorFields;
+      const result = validateMonitor(testMonitor, 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+      });
+    });
+  });
+
+  describe('Kerberos and NTLM on Elastic managed locations', () => {
+    const publicLocation = { id: 'eu-west-1', label: 'EU West', isServiceManaged: true };
+    const privateLocation = { id: 'private-1', label: 'Private', isServiceManaged: false };
+    const PUBLIC_LOCATION_DETAILS =
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations from this monitor, or choose a different authentication method.';
+
+    const kerberos: KerberosConfig = {
+      enabled: true,
+      auth_type: KerberosAuthType.PASSWORD,
+      realm: 'CORP.LOCAL',
+      username: 'svc',
+      password: 'secret',
+      keytab: '',
+      config_path: '',
+      krb5_conf: '[libdefaults]\n  default_realm = CORP.LOCAL\n',
+      service_name: '',
+      enable_krb5_fast: false,
+    };
+    const ntlm: NtlmConfig = {
+      enabled: true,
+      username: 'ntlm-user',
+      password: 'ntlm-pass',
+      domain: 'EXAMPLE',
+      workstation: '',
+    };
+
+    const authCases: Array<[string, Partial<HTTPFields>]> = [
+      ['Kerberos', { [ConfigKey.KERBEROS]: kerberos }],
+      ['NTLM', { [ConfigKey.NTLM]: ntlm }],
+    ];
+
+    const buildMonitor = (
+      auth: Partial<HTTPFields>,
+      locations: Array<{ id: string; label: string; isServiceManaged: boolean }>
+    ) =>
+      ({
+        ...testHTTPFields,
+        [ConfigKey.USERNAME]: '',
+        [ConfigKey.PASSWORD]: '',
+        ...auth,
+        [ConfigKey.LOCATIONS]: locations,
+      }) as MonitorFields;
+
+    it.each(authCases)('invalidates %s on a public location', (_name, auth) => {
+      const result = validateMonitor(buildMonitor(auth, [publicLocation]), 'default');
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: PUBLIC_LOCATION_DETAILS,
+      });
+    });
+
+    it.each(authCases)(
+      'invalidates %s when a public location is mixed with a private one',
+      (_name, auth) => {
+        const result = validateMonitor(
+          buildMonitor(auth, [privateLocation, publicLocation]),
+          'default'
+        );
+        expect(result).toMatchObject({
+          valid: false,
+          reason: 'Monitor authentication configuration is invalid',
+          details: PUBLIC_LOCATION_DETAILS,
+        });
+      }
+    );
+
+    it.each(authCases)('validates %s on private locations only', (_name, auth) => {
+      const result = validateMonitor(buildMonitor(auth, [privateLocation]), 'default');
+      expect(result).toMatchObject({ valid: true, reason: '', details: '' });
+    });
+
+    it('ignores disabled Kerberos and NTLM blocks on a public location', () => {
+      const result = validateMonitor(
+        buildMonitor(
+          {
+            [ConfigKey.KERBEROS]: { ...kerberos, enabled: false, realm: '' },
+            [ConfigKey.NTLM]: { ...ntlm, enabled: false },
+          },
+          [publicLocation]
+        ),
+        'default'
+      );
+      expect(result).toMatchObject({ valid: true, reason: '', details: '' });
+    });
+
+    it.each(['', '   '])('invalidates Kerberos with the realm %j', (realm) => {
+      const result = validateMonitor(
+        buildMonitor({ [ConfigKey.KERBEROS]: { ...kerberos, realm } }, [privateLocation]),
+        'default'
+      );
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'Monitor authentication configuration is invalid',
+        details: 'Kerberos authentication requires a realm.',
+      });
+    });
+
+    // Monitors saved before these checks existed must stay switchable off: the enable toggle
+    // (single and bulk) revalidates the whole merged monitor.
+    describe('when the monitor is disabled', () => {
+      it.each(authCases)('accepts %s on a public location', (_name, auth) => {
+        const monitor = buildMonitor(auth, [publicLocation]);
+
+        expect(validateMonitor(monitor, 'default')).toMatchObject({ valid: false });
+        expect(
+          validateMonitor({ ...monitor, [ConfigKey.ENABLED]: false } as MonitorFields, 'default')
+        ).toMatchObject({ valid: true, reason: '', details: '' });
+      });
+
+      it('accepts Kerberos with an empty realm on a private location', () => {
+        const monitor = buildMonitor({ [ConfigKey.KERBEROS]: { ...kerberos, realm: '' } }, [
+          privateLocation,
+        ]);
+
+        expect(validateMonitor(monitor, 'default')).toMatchObject({ valid: false });
+        expect(
+          validateMonitor({ ...monitor, [ConfigKey.ENABLED]: false } as MonitorFields, 'default')
+        ).toMatchObject({ valid: true, reason: '', details: '' });
+      });
+
+      it('still validates the rest of the Kerberos configuration', () => {
+        const result = validateMonitor(
+          buildMonitor(
+            {
+              [ConfigKey.ENABLED]: false,
+              [ConfigKey.KERBEROS]: { ...kerberos, config_path: '', krb5_conf: '' },
+            },
+            [privateLocation]
+          ),
+          'default'
+        );
+
+        expect(result).toMatchObject({
+          valid: false,
+          reason: 'Monitor authentication configuration is invalid',
+        });
+      });
+    });
+  });
+
   describe('should invalidate when incomplete properties are received', () => {
     it('for ICMP monitor', () => {
       const testMonitor = {
@@ -566,7 +1162,7 @@ describe('validateMonitor', () => {
   // Partial updates validate the *merged* monitor (previous + patch), not the patch alone.
   describe('merged partial-update gate', () => {
     const mergedWith = (patch: Record<string, unknown>) =>
-      ({ ...testHTTPFields, ...patch } as unknown as MonitorFields);
+      ({ ...testHTTPFields, ...patch }) as unknown as MonitorFields;
 
     it('accepts a valid partial patch on a known field', () => {
       const result = validateMonitor(mergedWith({ [ConfigKey.ENABLED]: false }), 'default');
@@ -795,6 +1391,21 @@ describe('normalizeAPIConfig', () => {
     });
   });
 
+  it('drops the derived schedule interval instead of rejecting the save', function () {
+    const result = normalizeAPIConfig({
+      type: 'http',
+      schedule: { number: '10', unit: 's' },
+      schedule_interval_seconds: 600,
+    } as any);
+
+    expect(result).toEqual({
+      formattedConfig: {
+        type: 'http',
+        schedule: { number: '10', unit: 's' },
+      },
+    });
+  });
+
   it('urls key mappings', function () {
     expect(normalizeAPIConfig({ type: 'http', urls: 'https://www.google.com' } as any)).toEqual({
       formattedConfig: {
@@ -945,6 +1556,76 @@ describe('normalizeAPIConfig', () => {
       formattedConfig: {
         type: 'browser',
         params: '{"username":"test","pass":"test"}',
+      },
+    });
+  });
+
+  it.each(['[]', '["secret"]', '"secret"', '42', 'true', 'null'])(
+    'rejects params that are not a JSON object: %s',
+    (params) => {
+      expect(normalizeAPIConfig({ type: 'browser', params } as any)).toEqual({
+        errorMessage: 'Invalid params: Params must be a JSON object.',
+        formattedConfig: {
+          type: 'browser',
+          params,
+        },
+      });
+    }
+  );
+
+  it.each([
+    [['secret']],
+    [new Date('2026-01-01T00:00:00.000Z')],
+    [new Set()],
+    ['secret'],
+    [/regex/],
+  ])('rejects non-string params that are not a plain record of strings: %p', (params) => {
+    expect(normalizeAPIConfig({ type: 'browser', params } as any).errorMessage).toMatch(
+      /^Invalid params: /
+    );
+  });
+
+  it.each([[false], [0], [null]])(
+    'rejects falsy params that would silently clear stored params: %p',
+    (params) => {
+      expect(
+        normalizeAPIConfig({ type: 'browser', params } as any, { previousParams: '{"a":"b"}' })
+          .errorMessage
+      ).toMatch(/^Invalid params: /);
+    }
+  );
+
+  it('still treats empty string params as clearing them', () => {
+    expect(
+      normalizeAPIConfig({ type: 'browser', params: '' } as any, { previousParams: '{"a":"b"}' })
+        .errorMessage
+    ).toBeUndefined();
+  });
+
+  it('tolerates null params when there is no stored value to lose', () => {
+    expect(
+      normalizeAPIConfig({ type: 'browser', params: null } as any).errorMessage
+    ).toBeUndefined();
+  });
+
+  it('accepts params objects with nested values', () => {
+    const params = '{"retries":3,"options":{"mode":"fast"}}';
+    expect(normalizeAPIConfig({ type: 'browser', params } as any)).toEqual({
+      formattedConfig: {
+        type: 'browser',
+        params,
+      },
+    });
+  });
+
+  it('keeps unchanged stored params that are not a JSON object', () => {
+    const params = '["secret"]';
+    expect(
+      normalizeAPIConfig({ type: 'browser', params } as any, { previousParams: params })
+    ).toEqual({
+      formattedConfig: {
+        type: 'browser',
+        params,
       },
     });
   });

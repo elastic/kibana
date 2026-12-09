@@ -1,0 +1,61 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { lazySchema, z } from '@kbn/zod/v4';
+import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
+import type { InvestigationJudgeOutput } from '@kbn/nightshift-investigation-evaluators';
+
+export const investigationExampleSchema = lazySchema(() =>
+  z.object({
+    input: z.object({ question: z.string().trim().min(1).max(MAX_TEXT_LENGTH) }).catchall(z.json()),
+    output: z.record(z.string(), z.json()).optional(),
+    metadata: z.object({ case_id: z.string().trim().min(1).max(500) }).catchall(z.json()),
+  })
+);
+
+export type InvestigationExample = z.infer<typeof investigationExampleSchema>;
+
+export type {
+  AccessedDecisionTree,
+  TrajectoryStep,
+  InvestigationReport,
+} from '@kbn/nightshift-investigation-evaluators';
+
+/** Model usage and wall-clock time summed over every round of the investigation's conversation. */
+export interface InvestigationUsage {
+  /** Total input tokens, including the cached ones. */
+  input_tokens: number;
+  /** Input tokens served from the provider's cache, a subset of `input_tokens`. */
+  cached_input_tokens: number;
+  output_tokens: number;
+  llm_calls: number;
+  latency_ms: number;
+}
+
+/** `running` while the investigation agent runs, `complete` after. */
+export type InvestigationRunState = 'running' | 'complete';
+
+export interface InvestigationTaskOutput extends InvestigationJudgeOutput {
+  case_id: string;
+  conversation_id?: string;
+  workflow_status?: InvestigationRunState;
+  report_truncated?: boolean;
+  conversation_round_count?: number;
+  traceId?: string;
+  /** Sandbox commands the egress firewall refused, counted over the whole conversation. */
+  sandbox_egress_denied_count?: number;
+  usage?: InvestigationUsage;
+  /**
+   * ORCA only: the four-section `report.md` the model under test wrote from the finished
+   * investigation, which ORCA's graders read. Empty when it concluded that no incident occurred.
+   */
+  orca_report_md?: string;
+  /** ORCA only: `orca_report_md` was cut at its length bound. */
+  orca_report_truncated?: boolean;
+  /** ORCA only: why `orca_report_md` could not be written. */
+  orca_report_error?: string;
+}

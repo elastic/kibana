@@ -6,6 +6,7 @@
  */
 
 import type { CasesFeaturesAllRequired } from '../ui/types';
+import { OBSERVABLE_TYPES_BUILTIN } from './observables';
 
 export * from './owners';
 export * from './files';
@@ -47,6 +48,7 @@ export const CASE_RULES_SAVED_OBJECT = 'cases-rules' as const;
 export const CASE_ID_INCREMENTER_SAVED_OBJECT = 'cases-incrementing-id' as const;
 export const CASE_TEMPLATE_SAVED_OBJECT = 'cases-templates' as const;
 export const CASE_FIELD_DEFINITION_SAVED_OBJECT = 'cases-field-definition' as const;
+export const CASE_OBSERVABLE_SAVED_OBJECT = 'cases-observables' as const;
 
 /**
  * If more values are added here please also add them here: x-pack/test/cases_api_integration/common/plugins
@@ -80,6 +82,9 @@ export const CASE_REPORTERS_URL = `${CASES_URL}/reporters` as const;
 export const CASE_TAGS_URL = `${CASES_URL}/tags` as const;
 export const CASE_TEMPLATES_URL = `${CASES_URL}/templates` as const;
 export const CASE_TEMPLATE_DETAILS_URL = `${CASE_TEMPLATES_URL}/{template_id}` as const;
+export const CASE_FIELD_DEFINITIONS_URL = `${CASES_URL}/field_definitions` as const;
+export const CASE_FIELD_DEFINITION_DETAILS_URL =
+  `${CASE_FIELD_DEFINITIONS_URL}/{field_definition_id}` as const;
 // Public discovery of the `extended_fields` a caller may apply. `fields` is a static segment,
 // so — like `templates`/`reporters`/`tags` — it resolves ahead of the `{case_id}` param route.
 export const CASE_FIELDS_URL = `${CASES_URL}/fields` as const;
@@ -89,6 +94,9 @@ export const CASE_FIND_USER_ACTIONS_URL = `${CASE_USER_ACTIONS_URL}/_find` as co
 
 export const CASE_ALERTS_URL = `${CASES_URL}/alerts/{alert_id}` as const;
 export const CASE_DETAILS_ALERTS_URL = `${CASE_DETAILS_URL}/alerts` as const;
+
+export const CASE_ATTACHMENTS_URL = `${CASE_DETAILS_URL}/attachments` as const;
+export const CASE_ATTACHMENT_DETAILS_URL = `${CASE_ATTACHMENTS_URL}/{id}` as const;
 
 export const CASE_FILES_URL = `${CASE_DETAILS_URL}/files` as const;
 
@@ -101,6 +109,8 @@ export const INTERNAL_BULK_CREATE_ATTACHMENTS_URL =
   `${CASES_INTERNAL_URL}/{case_id}/attachments/_bulk_create` as const;
 export const INTERNAL_BULK_GET_ATTACHMENTS_URL =
   `${CASES_INTERNAL_URL}/{case_id}/attachments/_bulk_get` as const;
+export const INTERNAL_BULK_DELETE_ATTACHMENTS_URL =
+  `${CASES_INTERNAL_URL}/{case_id}/attachments/_bulk_delete` as const;
 export const INTERNAL_SUGGEST_USER_PROFILES_URL =
   `${CASES_INTERNAL_URL}/_suggest_user_profiles` as const;
 export const INTERNAL_CONNECTORS_URL = `${CASES_INTERNAL_URL}/{case_id}/_connectors` as const;
@@ -120,6 +130,8 @@ export const INTERNAL_CASE_OBSERVABLES_PATCH_URL =
   `${INTERNAL_CASE_OBSERVABLES_URL}/{observable_id}` as const;
 export const INTERNAL_CASE_OBSERVABLES_DELETE_URL =
   `${INTERNAL_CASE_OBSERVABLES_URL}/{observable_id}` as const;
+export const INTERNAL_CASE_OBSERVABLES_BULK_DELETE_URL =
+  `${INTERNAL_CASE_OBSERVABLES_URL}/_bulk_delete` as const;
 export const INTERNAL_CASE_WORKFLOW_RUN_URL =
   `${CASES_INTERNAL_URL}/workflows/{workflow_id}/run` as const;
 export const INTERNAL_CASE_FIND_USER_ACTIONS_URL =
@@ -158,6 +170,7 @@ export const MAX_DOCS_PER_PAGE = 10000 as const;
 export const MAX_BULK_GET_ATTACHMENTS = 100 as const;
 export const MAX_CONCURRENT_SEARCHES = 10 as const;
 export const MAX_BULK_GET_CASES = 1000 as const;
+export const MAX_ATTACHMENT_IDS_PER_CASES_LOOKUP = 1000 as const;
 export const MAX_COMMENTS_PER_PAGE = 100 as const;
 export const MAX_CASES_PER_PAGE = 100 as const;
 export const MAX_USER_ACTIONS_PER_PAGE = 100 as const;
@@ -182,10 +195,16 @@ export const MAX_SUPPORTED_CONNECTORS_RETURNED = 1000 as const;
  */
 
 export const MAX_TITLE_LENGTH = 160 as const;
+export const MAX_INDEX_NAME_LENGTH = 255 as const; // ES index name upper bound
 export const MAX_OWNER_LENGTH = 30 as const;
 export const MAX_ISO_DATE_LENGTH = 30 as const;
 export const MAX_ATTACHMENT_ID_LENGTH = 512 as const; // ES `_id` upper bound
+export const MAX_IDS_PER_ATTACHMENT = 1000 as const; // `attachmentId` array size on 1 attachment, not a per-case limit
+export const MAX_SOURCE_ATTACHMENT_IDS = 100 as const; // `metadata.sourceAttachmentIds` on 1 alert attachment
 export const MAX_ATTACHMENT_TYPE_LENGTH = 50 as const;
+export const MAX_ATTACHMENT_JSON_LENGTH = 524288 as const; // serialized characters per `data` / `metadata` object
+export const MAX_ATTACHMENT_JSON_DEPTH = 30 as const; // nesting levels per `data` / `metadata` object
+export const MAX_SAVED_OBJECT_VERSION_LENGTH = 128 as const;
 export const MAX_USERNAME_LENGTH = 1024 as const;
 export const MAX_RULE_NAME_LENGTH = 100 as const;
 export const MAX_SUFFIX_LENGTH = 60 as const;
@@ -198,6 +217,8 @@ export const MAX_DELETE_IDS_LENGTH = 100 as const;
 export const MAX_SUGGESTED_PROFILES = 10 as const;
 export const MAX_CASES_TO_UPDATE = 100 as const;
 export const MAX_BULK_CREATE_ATTACHMENTS = 100 as const;
+export const MAX_ATTACHMENT_TYPES_PER_QUERY = 20 as const;
+export const MAX_BULK_DELETE_ATTACHMENTS = 100 as const;
 export const MAX_USER_ACTIONS_PER_CASE = 10000 as const;
 export const MAX_PERSISTABLE_STATE_AND_EXTERNAL_REFERENCES = 100 as const;
 export const MAX_CUSTOM_FIELDS_PER_CASE = 10 as const;
@@ -207,6 +228,8 @@ export const MAX_CUSTOM_FIELD_TEXT_VALUE_LENGTH = 160 as const;
 export const MAX_TEMPLATE_KEY_LENGTH = 36 as const; // uuidv4 length
 export const MAX_CASE_ID_LENGTH = 512 as const; // ES `_id` upper bound; connector-generated case ids are 64-char SHA-256 digests and bulk_create accepts arbitrary ids
 export const MAX_TEMPLATE_VERSION_STRING_LENGTH = 10 as const;
+/** Sentinel stored in `templateVersion` of a case action so it always resolves the newest template version. */
+export const LATEST_TEMPLATE_VERSION = 'latest' as const;
 export const MAX_TEMPLATE_NAME_LENGTH = 50 as const;
 export const MAX_TEMPLATE_DESCRIPTION_LENGTH = 1000 as const;
 export const MAX_TEMPLATE_DEFINITION_LENGTH = 30000 as const;
@@ -214,6 +237,10 @@ export const MAX_TEMPLATES_LENGTH = 10 as const;
 export const MAX_TEMPLATE_TAG_LENGTH = 50 as const;
 export const MAX_TAGS_PER_TEMPLATE = 10 as const;
 export const MAX_FIELD_DEFINITIONS_PER_OWNER = 200 as const;
+export const MAX_FIELD_DEFINITION_ID_LENGTH = 36 as const; // uuidv4 length
+export const MAX_FIELD_DEFINITION_NAME_LENGTH = 50 as const;
+export const MAX_FIELD_DEFINITION_DESCRIPTION_LENGTH = 1000 as const;
+export const MAX_FIELD_DEFINITION_DEFINITION_LENGTH = 30000 as const;
 /**
  * Caps on the templates-v2 / extended-fields system, enforced on new writes only (existing data is
  * never retroactively rejected). These bound what the public mutative template API can create so
@@ -394,6 +421,8 @@ export const NO_ASSIGNEES_FILTERING_KEYWORD = 'none';
 export const NO_ACTION_SOURCE_FILTERING_KEYWORD = 'none';
 export const KIBANA_SYSTEM_USERNAME = 'elastic/kibana';
 export const MAX_OBSERVABLES_PER_CASE = 50;
+/** Safety limit on the observables a case holds across the case field and `cases-observables`. */
+export const MAX_STORED_OBSERVABLES_PER_CASE = 10_000;
 
 /**
  * Delays
@@ -427,6 +456,7 @@ export const LOCAL_STORAGE_KEYS = {
   templateEditorTourSeen: 'cases.templates.editor.tour.seen.v1',
   templatesListInfoPanelDismissed: 'cases.templates.list.infoPanel.dismissed.v1',
   showLegacyCustomFields: 'cases.showLegacyCustomFields',
+  similarCasesTableColumns: 'cases.similar.tableColumns',
 };
 
 /**
@@ -478,9 +508,35 @@ export const MAX_OBSERVABLE_TYPE_KEY_LENGTH = 36;
 /** v4 UUID — 8-4-4-4-12 hex + 4 hyphens */
 export const OBSERVABLE_ID_MAX_LENGTH = 36;
 
+export const MAX_OBSERVABLE_VALUE_LENGTH = 1024;
+
+export const MAX_OBSERVABLE_DESCRIPTION_LENGTH = 2048;
+
+/**
+ * Source attachment ids on one stored observable. Older nodes read newer observables through this
+ * bound, so a later writer's cap must stay at or below it.
+ */
+export const MAX_OBSERVABLE_SOURCE_ATTACHMENT_IDS = 10000;
+
+export const MIN_BULK_DELETE_OBSERVABLE_IDS = 1;
+
 export const MAX_OBSERVABLE_TYPE_LABEL_LENGTH = 50;
 
 export const MAX_CUSTOM_OBSERVABLE_TYPES = 10;
+
+/** One settings entry for each built-in type and each custom type. */
+export const MAX_OBSERVABLE_TYPE_SETTINGS =
+  MAX_CUSTOM_OBSERVABLE_TYPES + OBSERVABLE_TYPES_BUILTIN.length;
+
+export const MAX_OBSERVABLE_TYPE_PATHS = 50;
+
+export const MAX_OBSERVABLE_TYPE_PATH_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES = 50;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH = 256;
 
 /**
  * EBT events
@@ -491,9 +547,6 @@ export const CASE_ATTACH_EVENTS_EVENT_TYPE = 'case_attach_events' as const;
 
 export const CASE_VIEW_ATTACHMENTS_TAB_CLICKED_EVENT_TYPE =
   'case_view_attachments_tab_clicked' as const;
-
-export const CASE_VIEW_ATTACHMENTS_SUB_TAB_CLICKED_EVENT_TYPE =
-  'case_view_attachments_sub_tab_clicked' as const;
 
 export const CASES_LIST_VIEW_MODE_CHANGED_EVENT_TYPE = 'cases_list_view_mode_changed' as const;
 
@@ -545,6 +598,13 @@ export const CASES_TEMPLATE_APPLIED_ON_CREATE_EVENT_TYPE =
 export const CASES_TEMPLATE_APPLIED_EVENT_TYPE = 'cases_template_applied' as const;
 
 export const CASES_TEMPLATE_CLEARED_EVENT_TYPE = 'cases_template_cleared' as const;
+
+/**
+ * Observable management events. One confirmed UI write each — a bulk delete reports one event
+ * whatever the number of removed observables. Server-side usage counters increment once per client
+ * method call across all callers; they do not report removed counts or UI delete scope.
+ */
+export const CASES_OBSERVABLES_DELETED_EVENT_TYPE = 'cases_observables_deleted' as const;
 
 /**
  * Field Library management events. One confirmed UI write each, never a total — see

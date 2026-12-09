@@ -1,5 +1,5 @@
 {
-  "sha1": "211834a2303f11de5d02bf634165ce18eb43d1da",
+  "sha1": "ef76f3a3bdf6d4476b923f6d43217ab30183136b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -18,6 +18,19 @@
       }
     },
     {
+      "id": "62adfc428dda212-2bd156e4cde7b8b",
+      "title": "Lens Convert to ES|QL datatable keeps row-then-metrics order and Rows/Metrics grouping after conversion",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/datatable.spec.ts",
+        "line": 35,
+        "column": 38
+      }
+    },
+    {
       "id": "b6cc271e75cf463-e5040a56b0ee7d7",
       "title": "Lens Convert to ES|QL should display ES|QL conversion modal for inline visualizations",
       "expectedStatus": "passed",
@@ -26,7 +39,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 42,
+        "line": 41,
         "column": 21
       }
     },
@@ -39,8 +52,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 94,
-        "column": 21
+        "line": 89,
+        "column": 13
+      }
+    },
+    {
+      "id": "b6cc271e75cf463-271977c54caef04",
+      "title": "Lens Convert to ES|QL should disable Convert to ES|QL button when any data layer is unsupported",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
+        "line": 112,
+        "column": 13
       }
     },
     {
@@ -52,8 +78,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 119,
-        "column": 23
+        "line": 120,
+        "column": 16
       }
     },
     {
@@ -65,8 +91,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/enabled.spec.ts",
-        "line": 138,
-        "column": 46
+        "line": 134,
+        "column": 11
       }
     },
     {
@@ -80,6 +106,58 @@
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/metric_trendline.spec.ts",
         "line": 77,
         "column": 23
+      }
+    },
+    {
+      "id": "b2cee63396b6a19-05f26bbc3453e93",
+      "title": "Lens Convert to ES|QL multi-layer and annotations converts eligible data layers and preserves annotation and reference layers",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/multi_layer_annotations.spec.ts",
+        "line": 42,
+        "column": 23
+      }
+    },
+    {
+      "id": "b2cee63396b6a19-4821c43f204953d",
+      "title": "Lens Convert to ES|QL multi-layer and annotations converts query annotations of layers that use global filters and keeps the setting",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/multi_layer_annotations.spec.ts",
+        "line": 82,
+        "column": 14
+      }
+    },
+    {
+      "id": "b2cee63396b6a19-885857d16b83b87",
+      "title": "Lens Convert to ES|QL multi-layer and annotations converts query annotations to ES|QL annotations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/esql_conversion/multi_layer_annotations.spec.ts",
+        "line": 116,
+        "column": 18
+      }
+    },
+    {
+      "id": "dedb3a2f988636a-cd215a45f9f4ce4",
+      "title": "Lens managed content requires a copy when saving a managed visualization",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/ui/tests/managed_content.spec.ts",
+        "line": 27,
+        "column": 28
       }
     }
   ]

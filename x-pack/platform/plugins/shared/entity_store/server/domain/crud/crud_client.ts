@@ -13,12 +13,15 @@ import type {
   QueryDslQueryContainer,
   Result,
   SearchHit,
+  SortCombinations,
   SortOrder,
+  SortResults,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { Entity } from '../../../common/domain/definitions/entity.gen';
 import type { EntityType } from '../../../common';
 import { hashEuid, getEuidFromObject } from '../../../common/domain/euid';
+import { getBuiltInEntityDefinition } from '../../../common/domain/definitions/registry';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import {
   BadCRUDRequestError,
@@ -32,6 +35,11 @@ import type { EntityCreationRejectionReason } from '../../../common/domain/defin
 import type { EntityCreatedBy } from '../../../common/domain/definitions/common_fields';
 import { validateAndTransformDoc } from './utils';
 import { buildEntityFromSource } from './entity_from_source';
+import {
+  ENTITY_RISK_INPUT_FIELDS,
+  buildEntityRiskInputFromDocValues,
+  type EntityRiskInput,
+} from './entity_from_doc_values';
 import { runWithSpan } from '../../telemetry/traces';
 import {
   searchEntitiesV2,
@@ -68,6 +76,8 @@ export interface ListEntitiesParams {
   size?: number;
   source?: string[] | undefined;
   searchAfter?: Array<string | number>;
+  /** Cursor-mode sort; defaults to `@timestamp` desc. A `_shard_doc` tiebreaker is always appended. */
+  sort?: SortCombinations[];
   fields?: (QueryDslFieldAndFormat | string)[];
   /** Page/search mode (unified latest index); mutually exclusive with KQL `filter` / cursor params on the route. */
   entityTypes?: EntityType[];
@@ -88,6 +98,24 @@ export interface ListEntitiesResult {
   inspect?: SearchEntitiesV2Inspect;
 }
 
+export interface ListEntityRiskInputsParams {
+  filter?: ListEntitiesParams['filter'];
+  size?: number;
+  searchAfter?: SortResults;
+  /** The sort should end with `entity.id` to keep the order stable. */
+  sort: SortCombinations[];
+}
+
+export interface ListEntityRiskInputsResult {
+  /**
+   * A hit without exactly one `entity.id` is dropped, so callers must page with `nextSearchAfter`
+   * and not with the length of `entities`.
+   */
+  entities: EntityRiskInput[];
+  nextSearchAfter?: SortResults;
+  took: number;
+}
+
 export type ListEntitiesBatchParams = SearchEntitiesV2Params;
 export type ListEntitiesBatchItemResult = SearchEntitiesV2BatchItemResult;
 
@@ -106,6 +134,11 @@ export interface BulkObjectResponse {
 interface BulkUpdateEntityParams {
   objects: BulkObject[];
   force?: boolean;
+  /**
+   * Defaults to `wait_for`, so callers can read their writes right away. Batch writers that don't
+   * read them back can pass `false` and refresh the entity index once when they're done.
+   */
+  refresh?: 'wait_for' | false;
 }
 
 export interface CreateEntityFromSourceRequest {
@@ -153,6 +186,7 @@ export class CRUDClient {
   private readonly esClient: ElasticsearchClient;
   private readonly namespace: string;
   private readonly eventPublisher: WorkflowEventPublisher;
+  private latestIndexNamePromise: Promise<string> | undefined;
 
   constructor(deps: CRUDClientDependencies) {
     this.logger = deps.logger;
@@ -287,6 +321,25 @@ export class CRUDClient {
       writable: true,
     });
 
+    const baseListEntityRiskInputs = this.listEntityRiskInputs.bind(this);
+    const tracedListEntityRiskInputs = (
+      params: ListEntityRiskInputsParams
+    ): Promise<ListEntityRiskInputsResult> =>
+      runWithSpan({
+        name: 'entityStore.crud.list_entity_risk_inputs',
+        namespace,
+        attributes: {
+          'entity_store.crud.operation': 'list_entity_risk_inputs',
+        },
+        cb: () => baseListEntityRiskInputs(params),
+      });
+
+    Object.defineProperty(this, 'listEntityRiskInputs', {
+      value: tracedListEntityRiskInputs,
+      configurable: true,
+      writable: true,
+    });
+
     const baseListEntitiesBatch = this.listEntitiesBatch.bind(this);
     const tracedListEntitiesBatch = (
       paramsList: ListEntitiesBatchParams[]
@@ -358,8 +411,14 @@ export class CRUDClient {
     }
   }
 
-  public async latestIndexName(): Promise<string> {
-    return resolveLatestEntitiesIndexName(this.esClient, this.namespace);
+  /**
+   * Resolving the index name checks for legacy indices and takes several requests, so each client
+   * resolves it once. Clients live for one request, task run or workflow step, so a migration that
+   * lands mid-way only affects the current one.
+   */
+  public latestIndexName(): Promise<string> {
+    this.latestIndexNamePromise ??= resolveLatestEntitiesIndexName(this.esClient, this.namespace);
+    return this.latestIndexNamePromise;
   }
 
   /**
@@ -384,7 +443,7 @@ export class CRUDClient {
   // 3. Identity only - no ID and identifying data - ID will be generated
   public async updateEntity(entityType: EntityType, doc: Entity, force: boolean): Promise<void> {
     await this.assertInstalled();
-    const generatedId = getEuidFromObject(entityType, doc);
+    const generatedId = getEuidFromObject(getBuiltInEntityDefinition(entityType), doc);
     const valid = validateAndTransformDoc(
       'update',
       entityType,
@@ -428,6 +487,7 @@ export class CRUDClient {
   public async bulkUpdateEntity({
     objects,
     force = false,
+    refresh = 'wait_for',
   }: BulkUpdateEntityParams): Promise<BulkObjectResponse[]> {
     await this.assertInstalled();
 
@@ -436,7 +496,7 @@ export class CRUDClient {
 
     this.logger.debug(`Preparing ${objects.length} entities for bulk update`);
     for (const { type: entityType, doc } of objects) {
-      const generatedId = getEuidFromObject(entityType, doc);
+      const generatedId = getEuidFromObject(getBuiltInEntityDefinition(entityType), doc);
       const valid = validateAndTransformDoc(
         'update',
         entityType,
@@ -461,7 +521,7 @@ export class CRUDClient {
     const resp = await this.esClient.bulk({
       index: await this.latestIndexName(),
       operations,
-      refresh: 'wait_for',
+      refresh,
     });
 
     const errors: BulkObjectResponse[] = resp.errors
@@ -475,7 +535,7 @@ export class CRUDClient {
                 status: value.status,
                 type: value.error?.type,
                 reason: value.error?.reason,
-              } as BulkObjectResponse)
+              }) as BulkObjectResponse
           )
       : [];
 
@@ -499,7 +559,7 @@ export class CRUDClient {
   // createEntity generates EUID and creates the entity in the LATEST index
   public async createEntity(entityType: EntityType, doc: Entity): Promise<void> {
     await this.assertInstalled();
-    const id = getEuidFromObject(entityType, doc);
+    const id = getEuidFromObject(getBuiltInEntityDefinition(entityType), doc);
     if (!id) {
       throw new BadCRUDRequestError(`Could not derive EUID from document`);
     }
@@ -672,7 +732,7 @@ export class CRUDClient {
 
     this.logger.debug('Listing entities (cursor mode)');
 
-    const { filter, size, searchAfter, source, fields } = p;
+    const { filter, size, searchAfter, source, fields, sort } = p;
 
     let query: QueryDslQueryContainer = { match_all: {} };
     if (filter) {
@@ -689,7 +749,7 @@ export class CRUDClient {
       index: await this.latestIndexName(),
       query,
       size,
-      sort: [{ '@timestamp': 'desc' }, { _shard_doc: 'desc' }],
+      sort: [...(sort ?? [{ '@timestamp': 'desc' }]), { _shard_doc: 'desc' }],
       search_after: searchAfter,
       ...(fields && fields.length > 0 ? { fields } : {}),
       ...buildEntityListSourceFilter({
@@ -707,6 +767,42 @@ export class CRUDClient {
       nextSearchAfter: lastHit?.sort as Array<string | number> | undefined,
       ...(entityFields ? { fields: entityFields } : {}),
     };
+  }
+
+  /** Lists risk scoring inputs from doc values, which avoids loading `_source`. */
+  public async listEntityRiskInputs({
+    filter,
+    size,
+    searchAfter,
+    sort,
+  }: ListEntityRiskInputsParams): Promise<ListEntityRiskInputsResult> {
+    this.logger.debug('Listing entity risk inputs');
+
+    const resp = await this.esClient.search({
+      allow_no_indices: true,
+      ignore_unavailable: true,
+      index: await this.latestIndexName(),
+      query: filter
+        ? { bool: { filter: Array.isArray(filter) ? filter : [filter] } }
+        : { match_all: {} },
+      size,
+      sort,
+      search_after: searchAfter,
+      // `_none_` stops Elasticsearch from loading `_id` and `_source`, so only the doc values are read.
+      stored_fields: '_none_',
+      docvalue_fields: [...ENTITY_RISK_INPUT_FIELDS],
+    });
+
+    const hits = resp.hits.hits;
+    const entities: EntityRiskInput[] = [];
+    for (const hit of hits) {
+      const entity = buildEntityRiskInputFromDocValues(hit.fields);
+      if (entity) {
+        entities.push(entity);
+      }
+    }
+
+    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort, took: resp.took };
   }
 
   // Runs several page-mode queries as one ES `_msearch` request instead of N

@@ -48,6 +48,9 @@ import { getFirstValue } from '../../../pure_utils';
 import {
   getDisallowedTermsMessage,
   getMultiTermsScriptedFieldErrorMessage,
+  getOrderAggErrorMessages,
+  getOrderAggLastValueSortFieldStatus,
+  isCustomLastValueOrderAgg,
   getFieldsByValidationState,
   isSortableByColumn,
   isPercentileRankSortable,
@@ -69,7 +72,7 @@ export function supportsRarityRanking(field?: IndexPatternField) {
     ['double', 'float', 'half_float', 'scaled_float'].includes(esType)
   );
 }
-export function supportsSignificantRanking(field?: IndexPatternField) {
+function supportsSignificantRanking(field?: IndexPatternField) {
   return field?.esTypes?.some((esType) => esType === 'keyword');
 }
 function isRareOrSignificant(orderBy: TermsIndexPatternColumn['params']['orderBy']) {
@@ -217,6 +220,7 @@ export const termsOperation: OperationDefinition<
       ...getInvalidFieldMessage(layer, columnId, indexPattern),
       ...getDisallowedTermsMessage(layer, columnId, indexPattern),
       ...getMultiTermsScriptedFieldErrorMessage(layer, columnId, indexPattern),
+      ...getOrderAggErrorMessages(layer, columnId, indexPattern),
     ];
   },
   getNonTransferableFields: (column, newIndexPattern) => {
@@ -227,8 +231,8 @@ export const termsOperation: OperationDefinition<
 
     return Boolean(
       allFields.length &&
-        invalidFields.length === 0 &&
-        (!column.params.otherBucket || !newIndexPattern.hasRestrictions)
+      invalidFields.length === 0 &&
+      (!column.params.otherBucket || !newIndexPattern.hasRestrictions)
     );
   },
   buildColumn({ layer, field, indexPattern }, columnParams) {
@@ -328,12 +332,28 @@ export const termsOperation: OperationDefinition<
       orderBy = 'custom';
       const def = operationDefinitionMap?.[orderAggColumn?.operationType];
       if (def && 'toEsAggsFn' in def) {
+        let resolvedOrderAggColumn = orderAggColumn;
+        if (isCustomLastValueOrderAgg(column)) {
+          const status = getOrderAggLastValueSortFieldStatus(column, _indexPattern);
+          const { orderAgg: lastValueOrderAgg } = column.params;
+          const resolvedOrderAgg = {
+            ...lastValueOrderAgg,
+            params: {
+              ...lastValueOrderAgg.params,
+              sortField:
+                status.status === 'missing-with-default'
+                  ? status.defaultField
+                  : (lastValueOrderAgg.params?.sortField ?? ''),
+            },
+          };
+          resolvedOrderAggColumn = resolvedOrderAgg;
+        }
         orderAgg = [
           {
             type: 'expression' as const,
             chain: [
               def.toEsAggsFn(
-                orderAggColumn,
+                resolvedOrderAggColumn,
                 `${columnId}-orderAgg`,
                 _indexPattern,
                 layer,
@@ -555,7 +575,7 @@ export const termsOperation: OperationDefinition<
     const currentColumn = layer.columns[columnId];
 
     const fieldErrorMessage = getErrorMessage(
-      selectedColumn,
+      Boolean(props.incompleteField ?? selectedColumn?.sourceField),
       Boolean(props.incompleteOperation),
       'field',
       props.currentFieldIsInvalid

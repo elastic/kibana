@@ -9,7 +9,10 @@ import type { KibanaUrl, ScoutPage } from '@kbn/scout-oblt';
 import { EXTENDED_TIMEOUT } from '..';
 
 export class FlamegraphPage {
-  constructor(public readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {}
+  constructor(
+    public readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {}
 
   async gotoWithTimeRange(rangeFrom: string, rangeTo: string) {
     await this.page.goto(
@@ -23,11 +26,11 @@ export class FlamegraphPage {
   }
 
   async getWebGLWarning() {
-    return this.page.testSubj.locator('profilingFlamegraphWebGLWarning');
+    return this.page.getByTestId('profilingFlamegraphWebGLWarning');
   }
 
   async getFlamegraphChart() {
-    return this.page.testSubj.locator('profilingFlamegraphChart');
+    return this.page.getByTestId('profilingFlamegraphChart');
   }
 
   async disableWebGL() {

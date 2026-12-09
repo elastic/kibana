@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MISSING_UIAM_API_KEY_TAG } from '@kbn/alerting-plugin/common';
 import expect from '@kbn/expect';
 import { unset } from 'lodash';
 import {
@@ -29,6 +30,7 @@ import {
   ALERT_RULE_UUID,
   ALERT_START,
   ALERT_STATUS,
+  ALERT_TRACKED,
   ALERT_TIME_RANGE,
   ALERT_URL,
   ALERT_UUID,
@@ -166,6 +168,12 @@ export default function ({ getService }: FtrProviderContext) {
         unset(hits1, field);
       }
 
+      // The rule is created with an Elasticsearch API key, so when rules run with UIAM API keys
+      // alerting adds a system tag to it on its first run.
+      for (const field of [TAGS, ALERT_RULE_TAGS]) {
+        hits1[field] = hits1[field].filter((tag: string) => tag !== MISSING_UIAM_API_KEY_TAG);
+      }
+
       const expected = {
         [EVENT_KIND]: 'signal',
         [TAGS]: [],
@@ -180,6 +188,7 @@ export default function ({ getService }: FtrProviderContext) {
         [ALERT_SNOOZED]: false,
         [ALERT_INSTANCE_ID]: 'query matched',
         [ALERT_STATUS]: 'active',
+        [ALERT_TRACKED]: true,
         [ALERT_WORKFLOW_STATUS]: 'open',
         [ALERT_RULE_CATEGORY]: 'Elasticsearch query',
         [ALERT_RULE_CONSUMER]: 'alerts',

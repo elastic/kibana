@@ -8,8 +8,8 @@
  */
 
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/public';
 import {
   ON_APPLY_FILTER,
@@ -28,9 +28,10 @@ import type {
 import { ACTION_GLOBAL_APPLY_FILTER, UPDATE_FILTER_REFERENCES_ACTION } from './actions/constants';
 import { FiltersBuilderLazy } from './filters_builder';
 
-export class UnifiedSearchPublicPlugin
-  implements Plugin<UnifiedSearchPluginSetup, UnifiedSearchPublicPluginStart>
-{
+export class UnifiedSearchPublicPlugin implements Plugin<
+  UnifiedSearchPluginSetup,
+  UnifiedSearchPublicPluginStart
+> {
   private readonly storage: IStorageWrapper;
   private usageCollection: UsageCollectionSetup | undefined;
 
@@ -58,6 +59,7 @@ export class UnifiedSearchPublicPlugin
       kql: { autocomplete: autocompleteStart },
       esql,
       licensing,
+      searchSessionsManagement,
     }: UnifiedSearchStartDependencies
   ): UnifiedSearchPublicPluginStart {
     setCoreStart(core);
@@ -85,6 +87,7 @@ export class UnifiedSearchPublicPlugin
         cps: crossProjectSearch,
         esql,
         licensing,
+        searchSessionsManagement,
       });
 
     const SearchBar = getCustomSearchBar();

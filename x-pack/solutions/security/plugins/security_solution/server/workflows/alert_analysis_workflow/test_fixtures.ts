@@ -20,7 +20,7 @@ export const createWorkflowAction = (workflowId: string): RuleAlertType['actions
         summaryMode: true,
       },
     },
-  } as RuleAlertType['actions'][number]);
+  }) as RuleAlertType['actions'][number];
 
 export const createWorkflowSystemAction = (
   workflowId: string
@@ -35,7 +35,7 @@ export const createWorkflowSystemAction = (
         summaryMode: true,
       },
     },
-  } as NonNullable<RuleAlertType['systemActions']>[number]);
+  }) as NonNullable<RuleAlertType['systemActions']>[number];
 
 export const createConnectorAction = (id = 'connector-id'): RuleAlertType['actions'][number] =>
   ({
@@ -50,18 +50,20 @@ export const createConnectorAction = (id = 'connector-id'): RuleAlertType['actio
       notifyWhen: 'onActiveAlert',
       throttle: null,
     },
-  } as RuleAlertType['actions'][number]);
+  }) as RuleAlertType['actions'][number];
 
 export const createRule = ({
   id,
   actions = [],
   systemActions = [],
   enabled = true,
+  type,
 }: {
   id: string;
   actions?: RuleAlertType['actions'];
   systemActions?: RuleAlertType['systemActions'];
   enabled?: boolean;
+  type?: RuleAlertType['params']['type'];
 }): RuleAlertType =>
   ({
     id,
@@ -71,5 +73,6 @@ export const createRule = ({
     systemActions,
     params: {
       immutable: false,
+      ...(type ? { type } : {}),
     },
-  } as RuleAlertType);
+  }) as RuleAlertType;

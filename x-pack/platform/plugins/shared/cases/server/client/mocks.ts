@@ -56,6 +56,7 @@ import {
   createNotificationServiceMock,
   createTemplatesServiceMock,
   createFieldDefinitionsServiceMock,
+  createObservableServiceMock,
 } from '../services/mocks';
 import { ConfigSchema } from '../config';
 import {
@@ -71,11 +72,13 @@ export const createCasesEventBusMock = (): CasesEventBus =>
     emitCaseCreated: jest.fn(),
     emitCaseUpdated: jest.fn(),
     emitAttachmentsAdded: jest.fn(),
+    emitAttachmentsDeleted: jest.fn(),
     emitObservablesAdded: jest.fn(),
     emitAlertStatusChanged: jest.fn(),
     onCaseCreated: jest.fn(),
     onCaseUpdated: jest.fn(),
     onAttachmentsAdded: jest.fn(),
+    onAttachmentsDeleted: jest.fn(),
     onObservablesAdded: jest.fn(),
     onAlertStatusChanged: jest.fn(),
     hasAlertStatusChangedListeners: jest.fn().mockReturnValue(false),
@@ -98,6 +101,7 @@ const createCasesSubClientMock = (): CasesSubClientMock => {
     getTags: jest.fn(),
     getReporters: jest.fn(),
     getCasesByAlertID: jest.fn(),
+    getCasesByAttachmentIDs: jest.fn(),
     getCategories: jest.fn(),
     replaceCustomField: jest.fn(),
     similar: jest.fn(),
@@ -105,6 +109,8 @@ const createCasesSubClientMock = (): CasesSubClientMock => {
     updateObservable: jest.fn(),
     deleteObservable: jest.fn(),
     bulkAddObservables: jest.fn(),
+    bulkDeleteObservables: jest.fn(),
+    bulkGetObservables: jest.fn().mockResolvedValue([]),
     getApplicableFields: jest.fn(),
   });
 };
@@ -125,15 +131,20 @@ const createAttachmentsSubClientMock = (): AttachmentsSubClientMock => {
   return lazyObject({
     bulkGet: jest.fn(),
     add: jest.fn(),
+    addAndGetCase: jest.fn(),
     addFile: jest.fn(),
+    addFileAndGetCase: jest.fn(),
     bulkCreate: jest.fn(),
+    bulkCreateAndGetCase: jest.fn(),
     delete: jest.fn(),
     deleteAll: jest.fn(),
+    bulkDelete: jest.fn(),
     bulkDeleteFileAttachments: jest.fn(),
     find: jest.fn(),
     getAll: jest.fn(),
     get: jest.fn(),
     update: jest.fn(),
+    updateAndGetCase: jest.fn(),
     getAllDocumentsAttachedToCase: jest.fn(),
   });
 };
@@ -184,7 +195,9 @@ const createFieldDefinitionsSubClientMock = (): FieldDefinitionsSubClientMock =>
     getFieldDefinitions: jest.fn(),
     getFieldDefinition: jest.fn(),
     createFieldDefinition: jest.fn(),
+    validateCreateFieldDefinition: jest.fn(),
     updateFieldDefinition: jest.fn(),
+    validateUpdateFieldDefinition: jest.fn(),
     deleteFieldDefinition: jest.fn(),
   });
 };
@@ -236,7 +249,7 @@ export const createCasesClientFactory = (): CasesClientFactoryMock => {
   const factory: PublicMethodsOf<CasesClientFactory> = {
     initialize: jest.fn(),
     create: jest.fn(),
-    createWorkflowRunAuthorizer: jest.fn(),
+    createWorkflowRunContext: jest.fn(),
   };
 
   return factory as unknown as CasesClientFactoryMock;
@@ -269,6 +282,7 @@ export const createCasesClientMockArgs = () => {
       notificationService: createNotificationServiceMock(),
       templatesService: createTemplatesServiceMock(),
       fieldDefinitionsService: createFieldDefinitionsServiceMock(),
+      observableService: createObservableServiceMock(),
     },
     authorization: createAuthorizationMock(),
     logger: loggingSystemMock.createLogger(),

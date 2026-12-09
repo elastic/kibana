@@ -49,13 +49,14 @@ import {
   AlertService,
   TemplatesService,
   FieldDefinitionsService,
+  ObservableService,
 } from '../services';
 
 import { AuthorizationAuditLogger } from '../authorization';
 import type { CasesClient } from '.';
 import { createCasesClient } from '.';
 import type { UnifiedAttachmentTypeRegistry } from '../attachment_framework/unified_attachment_registry';
-import type { CasesServices, CasesClientSource } from './types';
+import type { CasesClientArgs, CasesServices, CasesClientSource } from './types';
 import type { ActionSource } from '../../common/types/domain';
 import { getDefaultActionSource } from '../common/get_default_action_source';
 import { LicensingService } from '../services/licensing';
@@ -63,11 +64,8 @@ import { EmailNotificationService } from '../services/notifications/email_notifi
 import type { ConfigType } from '../config';
 import type { CasesEventBus } from '../events/event_bus';
 import { getSavedObjectsTypes } from '../../common';
-import type {
-  EnsureAuthorizedToRunWorkflowParams,
-  WorkflowRunAuthorizationDeps,
-} from '../workflows/execution/authorize_workflow_run';
-import { ensureAuthorizedToRunWorkflow } from '../workflows/execution/authorize_workflow_run';
+import type { CasesWorkflowRunContext } from './workflows/operations';
+import { createCasesWorkflowOperations } from './workflows/operations';
 import type {
   CasesActivityV2WriterContract,
   CasesAnalyticsV2DataViewRefresher,
@@ -125,6 +123,14 @@ interface CasesClientFactoryArgs {
   analyticsV2DataViewRefresher: CasesAnalyticsV2DataViewRefresher;
 }
 
+interface CreateCasesClientParams {
+  request: KibanaRequest;
+  savedObjectsService: SavedObjectsServiceStart;
+  scopedClusterClient: ElasticsearchClient;
+  clientSource: CasesClientSource;
+  actionSource?: ActionSource;
+}
+
 /**
  * This class handles the logic for creating a CasesClient. We need this because some of the member variables
  * can't be initialized until a plugin's start() method but we need to register the case context in the setup() method.
@@ -156,19 +162,28 @@ export class CasesClientFactory {
    * Creates a cases client for the current request. This request will be used to authorize the operations done through
    * the client.
    */
-  public async create({
+  public async create(params: CreateCasesClientParams): Promise<CasesClient> {
+    return createCasesClient(await this.createClientArgs(params));
+  }
+
+  public async createWorkflowRunContext(
+    params: CreateCasesClientParams
+  ): Promise<CasesWorkflowRunContext> {
+    const clientArgs = await this.createClientArgs(params);
+
+    return {
+      casesClient: createCasesClient(clientArgs),
+      workflowOperations: createCasesWorkflowOperations(clientArgs),
+    };
+  }
+
+  private async createClientArgs({
     request,
     scopedClusterClient,
     savedObjectsService,
     clientSource,
     actionSource,
-  }: {
-    request: KibanaRequest;
-    savedObjectsService: SavedObjectsServiceStart;
-    scopedClusterClient: ElasticsearchClient;
-    clientSource: CasesClientSource;
-    actionSource?: ActionSource;
-  }): Promise<CasesClient> {
+  }: CreateCasesClientParams): Promise<CasesClientArgs> {
     this.validateInitialization();
 
     const auditLogger = this.options.securityPluginSetup.audit.asScoped(request);
@@ -202,7 +217,7 @@ export class CasesClientFactory {
       ? (closeReason: string, owner: string) => closeReasonValidator(closeReason, owner, request)
       : undefined;
 
-    return createCasesClient({
+    return {
       services,
       unsecuredSavedObjectsClient,
       user: userInfo,
@@ -222,36 +237,6 @@ export class CasesClientFactory {
       request,
       closeReasonValidator: boundCloseReasonValidator,
       clientSource,
-    });
-  }
-
-  /**
-   * Creates a request-scoped authorizer for the workflow-run entry point.
-   */
-  public async createWorkflowRunAuthorizer({
-    request,
-    savedObjectsService,
-  }: {
-    request: KibanaRequest;
-    savedObjectsService: SavedObjectsServiceStart;
-  }): Promise<{
-    ensureAuthorizedToRunWorkflow: (params: EnsureAuthorizedToRunWorkflowParams) => Promise<void>;
-  }> {
-    this.validateInitialization();
-
-    const authorization = await this.createAuthorization(request);
-    const unsecuredSavedObjectsClient = this.getUnsecuredSavedObjectsClient(
-      request,
-      savedObjectsService
-    );
-    const caseService = this.createCaseService(
-      unsecuredSavedObjectsClient,
-      this.createAttachmentService(unsecuredSavedObjectsClient)
-    );
-
-    const deps: WorkflowRunAuthorizationDeps = { authorization, caseService, logger: this.logger };
-    return {
-      ensureAuthorizedToRunWorkflow: (params) => ensureAuthorizedToRunWorkflow(params, deps),
     };
   }
 
@@ -301,13 +286,15 @@ export class CasesClientFactory {
 
   private createCaseService(
     unsecuredSavedObjectsClient: SavedObjectsClientContract,
-    attachmentService: AttachmentService
+    attachmentService: AttachmentService,
+    observableService: ObservableService
   ): CasesService {
     this.validateInitialization();
     return new CasesService({
       log: this.logger,
       unsecuredSavedObjectsClient,
       attachmentService,
+      observableService,
       analyticsV2Writer: this.options.analyticsV2Writer,
       analyticsV2ActivityWriter: this.options.analyticsV2ActivityWriter,
       analyticsV2AttachmentsWriter: this.options.analyticsV2AttachmentsWriter,
@@ -369,7 +356,18 @@ export class CasesClientFactory {
           .then(({ fieldDefinitions }) => fieldDefinitions),
     });
 
-    const caseService = this.createCaseService(unsecuredSavedObjectsClient, attachmentService);
+    const observableService = new ObservableService({
+      log: this.logger,
+      unsecuredSavedObjectsClient,
+      savedObjectsSerializer,
+      namespace,
+    });
+
+    const caseService = this.createCaseService(
+      unsecuredSavedObjectsClient,
+      attachmentService,
+      observableService
+    );
 
     const licensingService = new LicensingService(
       this.options.licensingPluginStart.license$,
@@ -414,6 +412,7 @@ export class CasesClientFactory {
       attachmentService,
       licensingService,
       notificationService,
+      observableService,
     };
   }
 

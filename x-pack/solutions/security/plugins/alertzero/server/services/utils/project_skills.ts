@@ -7,7 +7,7 @@
 
 import type { WatchCallableRef } from '@kbn/alertzero-common';
 import type { WorkflowYaml } from '@kbn/workflows';
-import { isRecord } from '@kbn/workflows-management-plugin/common/lib/type_guards';
+import { isRecord } from '@kbn/workflows-yaml';
 import type { AgentLookup } from './build_agent_lookup';
 
 const asString = (value: unknown, fallback = ''): string =>
@@ -85,7 +85,7 @@ export const projectSkillsFromDefinition = (
           const baseSkills: readonly string[] = agentTypeDef?.baseConfiguration?.skill_ids ?? [];
           // When the step has no overrides, fall back to the agent's own skill list.
           const agentSkills: readonly string[] =
-            overrideSkillIds === null ? agentDef.configuration.skill_ids ?? [] : [];
+            overrideSkillIds === null ? (agentDef.configuration.skill_ids ?? []) : [];
           for (const id of [...baseSkills, ...(overrideSkillIds ?? agentSkills)]) {
             if (id) skillIds.add(id);
           }

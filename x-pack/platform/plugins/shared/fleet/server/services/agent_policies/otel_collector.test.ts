@@ -7,7 +7,7 @@
 
 import type { Output, FullAgentPolicyInput, TemplateAgentPolicyInput } from '../../types';
 
-import { OTEL_COLLECTOR_INPUT_TYPE, outputType } from '../../../common/constants';
+import { OTEL_COLLECTOR_INPUT_TYPE, outputType, otlpProtocol } from '../../../common/constants';
 
 import { generateOtelcolConfig } from './otel_collector';
 
@@ -3865,6 +3865,299 @@ describe('generateOtelcolConfig', () => {
           otel_disable_beatsauth: true,
         })
       ).not.toThrow();
+    });
+  });
+
+  describe('OTLP data output', () => {
+    const otlpOutputId = 'my-otlp-output';
+    const otlpEndpoint = 'my-cluster.ingest.elastic.cloud:4317';
+
+    const baseOtlpOutput: Output = {
+      type: outputType.Otlp,
+      is_default: false,
+      is_default_monitoring: false,
+      name: 'My OTLP output',
+      id: otlpOutputId,
+      otlp_exporter: {
+        endpoint: otlpEndpoint,
+        protocol: otlpProtocol.Grpc,
+      },
+    } as unknown as Output;
+
+    describe('authentication', () => {
+      const getOtlpExporter = (output: Partial<Output>) =>
+        generateOtelcolConfig({
+          inputs: [otelInput1],
+          dataOutput: { ...baseOtlpOutput, ...output } as Output,
+        }).exporters?.[`otlp/${otlpOutputId}`] as Record<string, any>;
+
+      it.each([
+        ['api_key', 'ApiKey $co.elastic.secret{cred-id}'],
+        ['bearer_token', 'Bearer $co.elastic.secret{cred-id}'],
+      ])('sets the Authorization header for the %s scheme', (scheme, expected) => {
+        const exporter = getOtlpExporter({
+          auth: { type: 'auth_header', scheme: scheme as 'api_key' },
+          secrets: { auth: { credential: { id: 'cred-id' } } },
+        } as Partial<Output>);
+
+        expect(exporter.headers).toEqual({ Authorization: expected });
+        expect(exporter).not.toHaveProperty('auth');
+      });
+
+      it('sets the custom header and keeps the other headers', () => {
+        const exporter = getOtlpExporter({
+          otlp_exporter: {
+            ...(baseOtlpOutput as any).otlp_exporter,
+            headers: { 'x-tenant': 'acme' },
+          },
+          auth: { type: 'custom_header', name: 'x-api-key' },
+          secrets: { auth: { credential: { id: 'cred-id' } } },
+        } as Partial<Output>);
+
+        expect(exporter.headers).toEqual({
+          'x-tenant': 'acme',
+          'x-api-key': '$co.elastic.secret{cred-id}',
+        });
+      });
+
+      it('does not set a header without a stored credential', () => {
+        const exporter = getOtlpExporter({
+          auth: { type: 'custom_header', name: 'x-api-key' },
+        } as Partial<Output>);
+
+        expect(exporter).not.toHaveProperty('headers');
+        expect(exporter).not.toHaveProperty('auth');
+      });
+
+      describe('Azure', () => {
+        const extensionId = `azure_auth/${otlpOutputId}`;
+        const generateAzureConfig = (output: Partial<Output>) =>
+          generateOtelcolConfig({
+            inputs: [otelInput1],
+            dataOutput: {
+              ...baseOtlpOutput,
+              otlp_exporter: { endpoint: otlpEndpoint, protocol: otlpProtocol.HttpProtobuf },
+              ...output,
+            } as Output,
+          });
+
+        it('wires the service principal extension into the exporter and the service', () => {
+          const result = generateAzureConfig({
+            auth: {
+              type: 'azure',
+              azure_auth_method: 'service_principal',
+              tenant_id: 'tenant',
+              client_id: 'client',
+              scopes: ['https://monitor.azure.com/.default'],
+            },
+            secrets: { auth: { azure_client_secret: { id: 'secret-id' } } },
+          } as Partial<Output>);
+
+          expect(result.extensions).toEqual({
+            [extensionId]: {
+              service_principal: {
+                tenant_id: 'tenant',
+                client_id: 'client',
+                client_secret: '$co.elastic.secret{secret-id}',
+              },
+              scopes: ['https://monitor.azure.com/.default'],
+            },
+          });
+          expect(result.service?.extensions).toEqual([extensionId]);
+          const exporter = result.exporters?.[`otlphttp/${otlpOutputId}`] as Record<string, any>;
+          expect(exporter.auth).toEqual({ authenticator: extensionId });
+          expect(exporter).not.toHaveProperty('headers');
+        });
+
+        it('wires the system-assigned managed identity extension', () => {
+          const result = generateAzureConfig({
+            auth: { type: 'azure', azure_auth_method: 'managed_identity' },
+          } as Partial<Output>);
+
+          expect(result.extensions).toEqual({ [extensionId]: { managed_identity: {} } });
+          expect(result.service?.extensions).toEqual([extensionId]);
+          expect(
+            (result.exporters?.[`otlphttp/${otlpOutputId}`] as Record<string, any>).auth
+          ).toEqual({ authenticator: extensionId });
+        });
+
+        it('does not wire a service principal without a stored client secret', () => {
+          const result = generateAzureConfig({
+            auth: {
+              type: 'azure',
+              azure_auth_method: 'service_principal',
+              tenant_id: 'tenant',
+              client_id: 'client',
+            },
+          } as Partial<Output>);
+
+          expect(result.extensions).toBeUndefined();
+          expect(result.exporters?.[`otlphttp/${otlpOutputId}`]).not.toHaveProperty('auth');
+        });
+      });
+    });
+
+    it('generates otlp/<id> exporter for gRPC protocol', () => {
+      const result = generateOtelcolConfig({ inputs: [otelInput1], dataOutput: baseOtlpOutput });
+
+      expect(result.exporters).toEqual({
+        [`otlp/${otlpOutputId}`]: { endpoint: otlpEndpoint },
+      });
+    });
+
+    it('generates otlphttp/<id> exporter for HTTP/protobuf protocol', () => {
+      const httpOutput = {
+        ...baseOtlpOutput,
+        otlp_exporter: { endpoint: otlpEndpoint, protocol: otlpProtocol.HttpProtobuf },
+      } as unknown as Output;
+
+      const result = generateOtelcolConfig({ inputs: [otelInput1], dataOutput: httpOutput });
+
+      expect(result.exporters).toEqual({
+        [`otlphttp/${otlpOutputId}`]: { endpoint: otlpEndpoint },
+      });
+    });
+
+    describe('sending queue batching', () => {
+      const getOtlpSendingQueue = (sendingQueue: unknown) =>
+        (
+          generateOtelcolConfig({
+            inputs: [otelInput1],
+            dataOutput: {
+              ...baseOtlpOutput,
+              otlp_exporter: {
+                ...(baseOtlpOutput as any).otlp_exporter,
+                sending_queue: sendingQueue,
+              },
+            } as Output,
+          }).exporters?.[`otlp/${otlpOutputId}`] as Record<string, any>
+        ).sending_queue;
+
+      it('leaves out a null batch, so the exporter does not batch', () => {
+        const sendingQueue = getOtlpSendingQueue({ sizer: 'requests', batch: null });
+
+        expect(sendingQueue).toEqual({ sizer: 'requests' });
+        expect(sendingQueue).not.toHaveProperty('batch');
+      });
+
+      it('keeps an empty batch, which enables batching with the defaults', () => {
+        expect(getOtlpSendingQueue({ sizer: 'requests', batch: {} })).toEqual({
+          sizer: 'requests',
+          batch: {},
+        });
+      });
+
+      it('leaves out a null sending queue', () => {
+        const result = generateOtelcolConfig({
+          inputs: [otelInput1],
+          dataOutput: {
+            ...baseOtlpOutput,
+            otlp_exporter: { ...(baseOtlpOutput as any).otlp_exporter, sending_queue: null },
+          } as Output,
+        });
+
+        expect(result.exporters?.[`otlp/${otlpOutputId}`]).toEqual({ endpoint: otlpEndpoint });
+      });
+    });
+
+    it('does not generate a beatsauth extension', () => {
+      const result = generateOtelcolConfig({ inputs: [otelInput1], dataOutput: baseOtlpOutput });
+
+      expect(result.extensions).toBeUndefined();
+      expect(result.service?.extensions).toBeUndefined();
+      expect(JSON.stringify(result)).not.toContain('beatsauth');
+    });
+
+    it('wires the forward connector and fan-in pipeline', () => {
+      const result = generateOtelcolConfig({ inputs: [otelInput1], dataOutput: baseOtlpOutput });
+
+      expect(result.connectors).toEqual({ [`forward/${otlpOutputId}`]: {} });
+      expect(result.service?.pipelines?.[`metrics/${otlpOutputId}`]).toEqual({
+        receivers: [`forward/${otlpOutputId}`],
+        exporters: [`otlp/${otlpOutputId}`],
+      });
+    });
+
+    it('passes protocol field through to the exporter', () => {
+      const outputWithHeaders = {
+        ...baseOtlpOutput,
+        otlp_exporter: {
+          endpoint: otlpEndpoint,
+          protocol: otlpProtocol.Grpc,
+          headers: { 'X-Custom-Header': 'my-value' },
+          timeout: '30s',
+        },
+      } as unknown as Output;
+
+      const result = generateOtelcolConfig({ inputs: [otelInput1], dataOutput: outputWithHeaders });
+      const exporter = result.exporters?.[`otlp/${otlpOutputId}`];
+
+      expect(exporter).toEqual({
+        endpoint: otlpEndpoint,
+        headers: { 'X-Custom-Header': 'my-value' },
+        timeout: '30s',
+      });
+      expect(exporter).not.toHaveProperty('protocol');
+    });
+
+    it('includes tls secrets in the exporter when present', () => {
+      const tlsSecret = { id: 'secret-ref-abc' };
+      const outputWithSecrets = {
+        ...baseOtlpOutput,
+        secrets: { otlp_exporter: { tls: { key_pem: tlsSecret } } },
+      } as unknown as Output;
+
+      const result = generateOtelcolConfig({ inputs: [otelInput1], dataOutput: outputWithSecrets });
+      const exporter = result.exporters?.[`otlp/${otlpOutputId}`];
+
+      expect(exporter?.secrets).toEqual({ tls: { key_pem: tlsSecret } });
+    });
+  });
+
+  describe('standalone', () => {
+    const inputs: FullAgentPolicyInput[] = [otelInput1];
+
+    it('should add an encoded API key placeholder to the elasticsearch exporter', () => {
+      const result = generateOtelcolConfig({ inputs, dataOutput: defaultOutput, standalone: true });
+
+      expect(result.exporters?.['elasticsearch/default']).toMatchObject({
+        api_key: '${ENCODED_API_KEY}',
+      });
+    });
+
+    it('should keep an api_key set in otel_exporter_config_yaml', () => {
+      const result = generateOtelcolConfig({
+        inputs,
+        dataOutput: { ...defaultOutput, otel_exporter_config_yaml: 'api_key: from-yaml' },
+        standalone: true,
+      });
+
+      expect(result.exporters?.['elasticsearch/default']).toMatchObject({
+        api_key: 'from-yaml',
+      });
+    });
+
+    it('should not add the placeholder for managed policies', () => {
+      const result = generateOtelcolConfig({ inputs, dataOutput: defaultOutput });
+
+      expect(result.exporters?.['elasticsearch/default']).not.toHaveProperty('api_key');
+    });
+
+    it('should not add the placeholder for remote elasticsearch outputs', () => {
+      const result = generateOtelcolConfig({
+        inputs,
+        dataOutput: {
+          ...defaultOutput,
+          id: 'remote-output',
+          name: 'remote-output',
+          is_default: false,
+          type: outputType.RemoteElasticsearch,
+          hosts: ['https://remote-es.example.com:9200'],
+        },
+        standalone: true,
+      });
+
+      expect(result.exporters?.['elasticsearch/remote-output']).not.toHaveProperty('api_key');
     });
   });
 });

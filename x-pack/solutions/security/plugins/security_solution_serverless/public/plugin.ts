@@ -23,6 +23,7 @@ import type {
   SecuritySolutionServerlessPluginSetupDeps,
   SecuritySolutionServerlessPluginStartDeps,
 } from './types';
+import { isAlertZeroAvailable } from '../common/alertzero_availability';
 import { registerUpsellings } from './upselling';
 import { createServices } from './common/services/create_services';
 import { startNavigation } from './navigation';
@@ -34,15 +35,12 @@ import { setOnboardingSettings } from './onboarding';
 import { getAdditionalChargesMessage } from './components/additional_charges_message';
 import { getEnabledProductFeatures } from '../common/pli/pli_features';
 
-export class SecuritySolutionServerlessPlugin
-  implements
-    Plugin<
-      SecuritySolutionServerlessPluginSetup,
-      SecuritySolutionServerlessPluginStart,
-      SecuritySolutionServerlessPluginSetupDeps,
-      SecuritySolutionServerlessPluginStartDeps
-    >
-{
+export class SecuritySolutionServerlessPlugin implements Plugin<
+  SecuritySolutionServerlessPluginSetup,
+  SecuritySolutionServerlessPluginStart,
+  SecuritySolutionServerlessPluginSetupDeps,
+  SecuritySolutionServerlessPluginStartDeps
+> {
   private config: ServerlessSecurityPublicConfig;
   private experimentalFeatures: ExperimentalFeatures;
   private managementCardsSubscription?: Subscription;
@@ -79,6 +77,7 @@ export class SecuritySolutionServerlessPlugin
     const { productTypes } = this.config;
     const services = createServices(core, startDeps, this.experimentalFeatures);
 
+    startDeps.alertzero?.setServerlessTierAvailable(isAlertZeroAvailable(productTypes));
     registerUpsellings(productTypes, services);
 
     securitySolution.setComponents({

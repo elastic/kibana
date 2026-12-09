@@ -9,7 +9,7 @@
 
 import type { OverlayRef } from '@kbn/core-mount-utils-browser';
 import type { EuiFlyoutProps } from '@elastic/eui';
-import type { FlyoutTemplateProps } from '@kbn/flyout-template';
+import type { FlyoutTemplateProps, FlyoutTemplateRef } from '@kbn/flyout-template';
 import type { OverlayFlyoutOpenOptions } from './flyout';
 
 /**
@@ -17,7 +17,10 @@ import type { OverlayFlyoutOpenOptions } from './flyout';
  *
  * @deprecated Use {@link OverlayFlyoutTemplateOpenOptions} with `openFlyoutTemplate` instead.
  */
-export type OverlaySystemFlyoutOpenOptions = Omit<OverlayFlyoutOpenOptions, 'session'> & {
+export type OverlaySystemFlyoutOpenOptions = Omit<
+  OverlayFlyoutOpenOptions,
+  'session' | 'onClose'
+> & {
   /**
    * Control the flyout session behavior. See {@link EuiFlyoutProps.session}
    * @default "start"
@@ -32,7 +35,39 @@ export type OverlaySystemFlyoutOpenOptions = Omit<OverlayFlyoutOpenOptions, 'ses
    * If `title` is provided here, it takes precedence over the top-level `title`.
    */
   flyoutMenuProps?: EuiFlyoutProps['flyoutMenuProps'];
+  /**
+   * Notifies that the flyout was dismissed. The returned {@link OverlayRef} is closed
+   * afterwards, without waiting on the handler.
+   */
+  onClose?: () => void;
+  /**
+   * Fires with the new pixel width when the user finishes resizing a `resizable` flyout. Use it to
+   * persist the width and reopen the flyout at that size (as a numeric `size`).
+   */
+  onResize?: (width: number) => void;
+  /**
+   * The size the flyout resets back to when `resetSize` is called on {@link SystemFlyoutSizeContext}.
+   * Defaults to `size`. Set this to the flyout's default named size when opening at a persisted
+   * pixel width, so a reset can return to the default.
+   */
+  defaultSize?: EuiFlyoutProps['size'];
 };
+
+/**
+ * Reference to an opened system flyout. Adds the ability to retitle it after open.
+ */
+export interface OverlaySystemFlyoutRef extends OverlayRef {
+  /**
+   * Replaces the flyout's title (also its label in the flyout manager history menu).
+   * Ignored when the flyout was opened with `flyoutMenuProps.title`, which takes precedence.
+   *
+   * WARNING: EUI captures the title when the flyout registers with the flyout manager, so a title
+   * change re-registers it. For a foreground main flyout that closes every session in its history
+   * group (and their children), not just this one. Only call this when the flyout is alone in its
+   * history group and has no child.
+   */
+  setTitle(title: string): void;
+}
 
 /**
  * APIs to open and manage fly-out dialogs.
@@ -51,7 +86,10 @@ export interface OverlaySystemFlyoutStart {
    *
    * @deprecated Use `openFlyoutTemplate` instead.
    */
-  open(content: React.ReactElement, options?: OverlaySystemFlyoutOpenOptions): OverlayRef;
+  open(
+    content: React.ReactElement,
+    options?: OverlaySystemFlyoutOpenOptions
+  ): OverlaySystemFlyoutRef;
 }
 
 /**
@@ -68,6 +106,9 @@ export interface OverlaySystemFlyoutStart {
  * the returned {@link OverlayRef} is closed. The dismiss handler passed into
  * the content component is supplied by the opener.
  *
+ * `ref` is declared here as an option, because the content component cannot reach the
+ * flyout's element: the flyout is rendered around it.
+ *
  * @public
  */
 export type OverlayFlyoutTemplateOpenOptions = Omit<FlyoutTemplateProps, 'children' | 'onClose'> & {
@@ -75,6 +116,17 @@ export type OverlayFlyoutTemplateOpenOptions = Omit<FlyoutTemplateProps, 'childr
    * Called when the flyout is dismissed, just before the returned {@link OverlayRef} is closed.
    */
   onClose?: () => void;
+  /**
+   * A React ref that receives the flyout's DOM element, for example to move focus into a push
+   * flyout when it opens. It is set once the flyout mounts, which is after `open` returns.
+   *
+   * This is separate from the {@link OverlayRef} that `open` returns: that one controls the
+   * flyout's lifecycle (`close()`, `onClose`) and gives no access to the element.
+   *
+   * EUI can call a callback ref again whenever the flyout re-renders, so a callback ref has to
+   * be idempotent.
+   */
+  ref?: FlyoutTemplateRef;
 };
 
 /**
@@ -119,7 +171,9 @@ export interface OverlayFlyoutTemplateStart {
    *
    * @param options {@link OverlayFlyoutTemplateOpenOptions} - the template's props
    * @param content {@link OverlayFlyoutTemplateContent} - the component rendering the template
-   * @return {@link OverlayRef} A reference to the opened flyout panel.
+   * @return {@link OverlayRef} A lifecycle reference to the opened flyout panel: it closes the
+   * flyout and reports when it closed, and does not expose the flyout's element. For the element,
+   * pass `ref` in the options.
    */
   open(
     options: OverlayFlyoutTemplateOpenOptions,

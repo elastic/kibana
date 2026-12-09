@@ -32,9 +32,10 @@ export type JsonSchemaType = (typeof JSON_SCHEMA_TYPE_VALUES)[number];
  * Single source of truth for autocomplete suggestions.
  * Reference: https://json-schema.org/draft-07/schema#section-7.3
  *
- * Only formats that fromJSONSchema actively validates are listed here.
- * Omitted formats (ipv4, ipv6, hostname, regex, etc.) are not enforced by the
- * converter, so we don't suggest them — users can use `pattern` instead.
+ * Validated formats are the ones fromJSONSchema enforces. `password` only masks
+ * the input on workflow pages and wait-for-input forms; the submitted value is
+ * still stored and shown in plain text in the execution. Omitted formats
+ * (ipv4, ipv6, hostname, regex, etc.) are not enforced, so we don't suggest them.
  */
 export const JSON_SCHEMA_FORMAT_VALUES = [
   'date-time',
@@ -43,6 +44,7 @@ export const JSON_SCHEMA_FORMAT_VALUES = [
   'email',
   'uuid',
   'uri',
+  'password',
 ] as const;
 
 export interface JsonSchema {
@@ -60,7 +62,8 @@ export interface JsonSchema {
 
   // Structure
   properties?: Record<string, JsonSchema>;
-  additionalProperties?: boolean;
+  /** `true`/`false`, or a schema describing the value of unknown keys (typed maps). */
+  additionalProperties?: boolean | JsonSchema;
   items?: JsonSchema | JsonSchema[];
   required?: string[];
 
@@ -83,6 +86,14 @@ export interface JsonSchema {
   maxItems?: number;
   uniqueItems?: boolean;
 }
+
+/** True when `additionalProperties` is a value schema rather than a boolean. */
+export const isSchemaValuedAdditionalProperties = (
+  additionalProperties: unknown
+): additionalProperties is JsonSchema =>
+  typeof additionalProperties === 'object' &&
+  additionalProperties !== null &&
+  !Array.isArray(additionalProperties);
 
 /**
  * JSON Schema property keywords available for autocomplete.
@@ -145,7 +156,7 @@ export const JsonModelShapeSchema: z.ZodType<JsonSchema> = z
 
       // --- Object Properties ---
       properties: z.record(z.string(), JsonModelShapeSchema).optional(),
-      additionalProperties: z.boolean().optional(),
+      additionalProperties: z.union([z.boolean(), JsonModelShapeSchema]).optional(),
       required: z.array(z.string()).optional(),
 
       // --- Array Properties ---
@@ -188,7 +199,7 @@ export const JsonModelRootShapeSchema = z
     description: z.string().optional(),
     $ref: builtinWorkflowInputDefinitionRefSchema.optional(),
     properties: z.record(z.string(), JsonModelShapeSchema).optional(),
-    additionalProperties: z.boolean().optional(),
+    additionalProperties: z.union([z.boolean(), JsonModelShapeSchema]).optional(),
     required: z.array(z.string()).optional(),
     definitions: z.record(z.string(), JsonModelShapeSchema).optional(),
     $defs: z.record(z.string(), JsonModelShapeSchema).optional(),

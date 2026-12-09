@@ -855,7 +855,7 @@ describe('Fleet - storedPackagePoliciesToAgentInputs', () => {
     ]);
   });
 
-  it('returns agent inputs with overridden data_stream.type from stream vars', async () => {
+  it('ignores the data_stream.type var when the package data stream does not declare it', async () => {
     expect(
       await storedPackagePoliciesToAgentInputs(
         [
@@ -903,13 +903,54 @@ describe('Fleet - storedPackagePoliciesToAgentInputs', () => {
         streams: [
           {
             id: 'test-logs-foo',
-            data_stream: { dataset: 'foo', type: 'metrics' },
+            data_stream: { dataset: 'foo', type: 'logs' },
             fooKey: 'fooValue1',
             fooKey2: ['fooValue2'],
           },
         ],
       },
     ]);
+  });
+
+  it('applies the data_stream.type var when the package data stream declares it', () => {
+    // Input packages get the data_stream.type var on their normalized data stream.
+    const inputPackageInfo: any = {
+      name: 'mock_input_package',
+      version: '0.0.0',
+      release: 'beta',
+      type: 'input',
+      policy_templates: [
+        {
+          name: 'logs',
+          type: 'logs',
+          input: 'test-logs',
+          title: 'Logs',
+          description: '',
+          template_path: 'input.yml.hbs',
+          vars: [],
+        },
+      ],
+    };
+    const result = storedPackagePolicyToAgentInputs(
+      {
+        ...mockPackagePolicy,
+        package: { name: 'mock_input_package', title: 'Mock input package', version: '0.0.0' },
+        inputs: [
+          {
+            ...mockInput,
+            streams: [
+              {
+                ...mockInput.streams[0],
+                data_stream: { type: 'logs', dataset: 'mock_input_package.logs' },
+                vars: { [DATA_STREAM_TYPE_VAR_NAME]: { value: 'metrics' } },
+              },
+            ],
+          },
+        ],
+      },
+      inputPackageInfo
+    );
+    expect(result[0].streams?.[0].data_stream.type).toEqual('metrics');
   });
 
   it('does not override data_stream.type when stream var is not set', async () => {
@@ -1630,6 +1671,62 @@ describe('Fleet - storedPackagePoliciesToAgentInputs - version specific inputs b
     expect(logger.warn).not.toHaveBeenCalled();
     expect(logger.debug).toHaveBeenCalledWith(
       expect.stringContaining('the saved object changed concurrently')
+    );
+  });
+
+  it('scopes soClient.get and soClient.update to the packagePoliciesNamespace for a custom-space policy', async () => {
+    const soClient = makeSoClient(undefined);
+
+    await storedPackagePoliciesToAgentInputs(
+      [versionedPackagePolicy],
+      packageInfoCache,
+      undefined,
+      undefined,
+      undefined,
+      '9.6',
+      soClient,
+      true,
+      'my-space'
+    );
+
+    expect(soClient.get).toHaveBeenCalledWith(
+      LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+      versionedPackagePolicy.id,
+      { namespace: 'my-space' }
+    );
+    expect(soClient.update).toHaveBeenCalledWith(
+      LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+      versionedPackagePolicy.id,
+      expect.anything(),
+      expect.objectContaining({ namespace: 'my-space' })
+    );
+  });
+
+  it('omits namespace from soClient.get and soClient.update for a shared (all-spaces) policy', async () => {
+    const soClient = makeSoClient(undefined);
+
+    await storedPackagePoliciesToAgentInputs(
+      [versionedPackagePolicy],
+      packageInfoCache,
+      undefined,
+      undefined,
+      undefined,
+      '9.6',
+      soClient,
+      true,
+      undefined
+    );
+
+    expect(soClient.get).toHaveBeenCalledWith(
+      LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+      versionedPackagePolicy.id,
+      undefined
+    );
+    expect(soClient.update).toHaveBeenCalledWith(
+      LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+      versionedPackagePolicy.id,
+      expect.anything(),
+      expect.not.objectContaining({ namespace: expect.anything() })
     );
   });
 });

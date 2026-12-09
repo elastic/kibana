@@ -82,6 +82,19 @@ jest.mock('../hooks/use_unified_data_table_services', () => ({
   useUnifiedDataTableServices: () => ({}),
 }));
 
+// The diagnose button's Agent Builder wiring is covered in the hook's own tests.
+let mockCanDiagnose = true;
+jest.mock('../../../hooks/use_rule_diagnose_button', () => ({
+  useRuleDiagnoseButton: () =>
+    mockCanDiagnose
+      ? (execution: { id: string }) => (
+          <button type="button" data-test-subj={`mockDiagnose-${execution.id}`}>
+            {'Diagnose'}
+          </button>
+        )
+      : null,
+}));
+
 jest.mock('../../../hooks/use_fetch_rule_executions', () => ({
   useFetchRuleExecutions: (...args: unknown[]) => mockUseFetchRuleExecutions(...args),
 }));
@@ -92,20 +105,24 @@ jest.mock('@kbn/alerting-v2-episodes-ui/hooks/use_alerting_rules_cache', () => (
 
 const buildItem = (overrides: Partial<RuleExecutionView> = {}): RuleExecutionView => ({
   id: 'exec-1',
-  rule: { id: 'rule-1', version: null },
-  space_id: 'default',
+  rule: { id: 'rule-1' },
   started_at: '2026-05-05T10:00:00.000Z',
   ended_at: '2026-05-05T10:00:01.500Z',
-  timings: { duration: 1500, scheduled_delay: 0 },
+  timings: { duration_ms: 1500, scheduled_delay_ms: 0 },
   outcome: 'success',
   reason: 'Completed successfully',
-  error: null,
   ...overrides,
 });
 
 const mockResult = (
   overrides: Partial<{
-    data: { items: RuleExecutionView[]; total: number; page: number; per_page: number };
+    data: {
+      items: RuleExecutionView[];
+      total: number;
+      page: number;
+      per_page: number;
+      search_matches?: { rule_count: number; is_truncated: boolean };
+    };
     isFetching: boolean;
     isError: boolean;
   }> = {}
@@ -142,6 +159,7 @@ describe('RulesTabContent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCanReadRules = true;
+    mockCanDiagnose = true;
     mockUseAlertingRulesCache.mockReturnValue({
       rulesCache: {
         'rule-1': { id: 'rule-1', metadata: { name: 'My Rule' } },
@@ -166,8 +184,8 @@ describe('RulesTabContent', () => {
     expect(mockUseFetchRuleExecutions).toHaveBeenCalledWith({
       page: 1,
       perPage: 10,
-      outcome: undefined,
-      sort: 'startedAt',
+      outcomes: undefined,
+      sortField: 'startedAt',
       sortOrder: 'desc',
     });
   });
@@ -204,7 +222,7 @@ describe('RulesTabContent', () => {
       loading: false,
       error: undefined,
     });
-    mockResult(withRows([buildItem({ rule: { id: 'rule-orphan', version: null } })]));
+    mockResult(withRows([buildItem({ rule: { id: 'rule-orphan' } })]));
     renderComponent();
 
     expect(screen.getByText('rule-orphan')).toBeInTheDocument();
@@ -218,8 +236,8 @@ describe('RulesTabContent', () => {
       withRows([
         buildItem({
           outcome: 'failure',
-          reason: null,
-          error: { message: 'Index not found', stack_trace: null },
+          reason: undefined,
+          error: { message: 'Index not found' },
         }),
       ])
     );
@@ -229,15 +247,41 @@ describe('RulesTabContent', () => {
     expect(screen.getByText('Index not found')).toBeInTheDocument();
   });
 
+  it('shows the Diagnose button only on failed executions', () => {
+    mockResult(
+      withRows([
+        buildItem({ id: 'failed-exec', outcome: 'failure', error: { message: 'Index not found' } }),
+        buildItem({ id: 'ok-exec', outcome: 'success', reason: undefined, error: undefined }),
+      ])
+    );
+    renderComponent();
+
+    expect(screen.getByTestId('mockDiagnose-failed-exec')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiagnose-ok-exec')).not.toBeInTheDocument();
+  });
+
+  it('does not show the Diagnose button when the user cannot use Agent Builder', () => {
+    mockCanDiagnose = false;
+    mockResult(
+      withRows([
+        buildItem({ id: 'failed-exec', outcome: 'failure', error: { message: 'Index not found' } }),
+      ])
+    );
+    renderComponent();
+
+    expect(screen.getByText('failure')).toBeInTheDocument();
+    expect(screen.queryByTestId('mockDiagnose-failed-exec')).not.toBeInTheDocument();
+  });
+
   it('shows "Rule executed successfully" when outcome is success and no reason or error', () => {
-    mockResult(withRows([buildItem({ outcome: 'success', reason: null, error: null })]));
+    mockResult(withRows([buildItem({ outcome: 'success', reason: undefined, error: undefined })]));
     renderComponent();
 
     expect(screen.getByText('Rule executed successfully')).toBeInTheDocument();
   });
 
   it('shows em dash when outcome is failure but neither reason nor error.message is present', () => {
-    mockResult(withRows([buildItem({ outcome: 'failure', reason: null, error: null })]));
+    mockResult(withRows([buildItem({ outcome: 'failure', reason: undefined, error: undefined })]));
     renderComponent();
 
     expect(screen.getByText('—')).toBeInTheDocument();
@@ -266,8 +310,8 @@ describe('RulesTabContent', () => {
       expect(mockUseFetchRuleExecutions).toHaveBeenLastCalledWith({
         page: 1,
         perPage: 10,
-        outcome: ['failure'],
-        sort: 'startedAt',
+        outcomes: ['failure'],
+        sortField: 'startedAt',
         sortOrder: 'desc',
       });
     });
@@ -286,10 +330,112 @@ describe('RulesTabContent', () => {
   });
 
   it('formats duration in ms for sub-second values', () => {
-    mockResult(withRows([buildItem({ timings: { duration: 250, scheduled_delay: 0 } })]));
+    mockResult(withRows([buildItem({ timings: { duration_ms: 250, scheduled_delay_ms: 0 } })]));
     renderComponent();
 
     expect(screen.getByText('250 ms')).toBeInTheDocument();
+  });
+
+  describe('search', () => {
+    it('sends the trimmed search after the debounce and resets to page 1', async () => {
+      mockResult(withRows([buildItem()]));
+      renderComponent();
+
+      await userEvent.type(screen.getByTestId('ruleExecutionHistorySearch'), '  my rule ');
+
+      await waitFor(() => {
+        expect(mockUseFetchRuleExecutions).toHaveBeenLastCalledWith(
+          expect.objectContaining({ page: 1, search: 'my rule' })
+        );
+      });
+    });
+
+    it('drops the search param when the field is cleared', async () => {
+      mockResult(withRows([buildItem()]));
+      renderComponent();
+
+      const field = screen.getByTestId('ruleExecutionHistorySearch');
+      await userEvent.type(field, 'my rule');
+      await waitFor(() => {
+        expect(mockUseFetchRuleExecutions).toHaveBeenLastCalledWith(
+          expect.objectContaining({ search: 'my rule' })
+        );
+      });
+
+      await userEvent.clear(field);
+
+      await waitFor(() => {
+        expect(mockUseFetchRuleExecutions).toHaveBeenLastCalledWith(
+          expect.objectContaining({ search: undefined })
+        );
+      });
+    });
+
+    it('shows the filtered empty state when a search matches nothing', async () => {
+      mockResult();
+      renderComponent();
+
+      await userEvent.type(screen.getByTestId('ruleExecutionHistorySearch'), 'nothing');
+
+      expect(await screen.findByTestId('executionHistoryFilteredEmptyPrompt')).toBeInTheDocument();
+    });
+
+    it('warns when the search matched more rules than the server could filter on', async () => {
+      mockResult({
+        data: {
+          items: [buildItem()],
+          total: 1,
+          page: 1,
+          per_page: 10,
+          search_matches: { rule_count: 600, is_truncated: true },
+        },
+      });
+      renderComponent();
+
+      await userEvent.type(screen.getByTestId('ruleExecutionHistorySearch'), 'cpu');
+
+      expect(await screen.findByText(/matched 600 matching rules/i)).toBeInTheDocument();
+    });
+
+    it('warns about a truncated search even when the page has no executions', async () => {
+      mockResult({
+        data: {
+          items: [],
+          total: 0,
+          page: 1,
+          per_page: 10,
+          search_matches: { rule_count: 600, is_truncated: true },
+        },
+      });
+      renderComponent();
+
+      await userEvent.type(screen.getByTestId('ruleExecutionHistorySearch'), 'cpu');
+
+      expect(await screen.findByText(/matched 600 matching rules/i)).toBeInTheDocument();
+      expect(screen.getByTestId('executionHistoryFilteredEmptyPrompt')).toBeInTheDocument();
+    });
+
+    it('limits the search field to the length the API accepts', () => {
+      mockResult();
+      renderComponent();
+
+      expect(screen.getByTestId('ruleExecutionHistorySearch')).toHaveAttribute('maxlength', '256');
+    });
+
+    it('asks for a rule name or ID when the user can read rules', () => {
+      mockResult();
+      renderComponent();
+
+      expect(screen.getByPlaceholderText('Search by rule name or ID')).toBeInTheDocument();
+    });
+
+    it('asks for a rule ID only when the user cannot read rules', () => {
+      mockCanReadRules = false;
+      mockResult();
+      renderComponent();
+
+      expect(screen.getByPlaceholderText('Search by rule ID')).toBeInTheDocument();
+    });
   });
 
   describe('sorting', () => {
@@ -303,7 +449,7 @@ describe('RulesTabContent', () => {
 
       await waitFor(() => {
         expect(mockUseFetchRuleExecutions).toHaveBeenLastCalledWith(
-          expect.objectContaining({ page: 1, sort: 'duration', sortOrder: 'asc' })
+          expect.objectContaining({ page: 1, sortField: 'duration', sortOrder: 'asc' })
         );
       });
     });
@@ -321,7 +467,7 @@ describe('RulesTabContent', () => {
 
       await waitFor(() => {
         expect(mockUseFetchRuleExecutions).toHaveBeenLastCalledWith(
-          expect.objectContaining({ sort: 'startedAt', sortOrder: 'desc' })
+          expect.objectContaining({ sortField: 'startedAt', sortOrder: 'desc' })
         );
       });
     });

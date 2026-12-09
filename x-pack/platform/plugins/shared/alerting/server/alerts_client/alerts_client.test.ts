@@ -6,6 +6,8 @@
  */
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { UpdateByQueryRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { MaintenanceWindow } from '@kbn/maintenance-windows-plugin/common';
 import { MaintenanceWindowStatus } from '@kbn/maintenance-windows-plugin/common';
@@ -14,6 +16,7 @@ import type { AlertsFilter, RuleAlertData } from '../types';
 import { DEFAULT_FLAPPING_SETTINGS, RecoveredActionGroup } from '../types';
 import {
   ALERT_ACTION_GROUP,
+  ALERT_CASE_IDS,
   ALERT_CONSECUTIVE_MATCHES,
   ALERT_DURATION,
   ALERT_END,
@@ -44,8 +47,10 @@ import {
   ALERT_STATUS_DELAYED,
   ALERT_STATUS_UNTRACKED,
   ALERT_TIME_RANGE,
+  ALERT_TRACKED,
   ALERT_UUID,
   ALERT_WORKFLOW_STATUS,
+  ALERT_WORKFLOW_TAGS,
   EVENT_ACTION,
   EVENT_KIND,
   SPACE_IDS,
@@ -87,6 +92,7 @@ import {
 import type { KibanaRequest } from '@kbn/core/server';
 import { rule } from './lib/test_fixtures';
 import { RUNTIME_MAINTENANCE_WINDOW_ID_FIELD } from './lib/get_summarized_alerts_query';
+import { MAX_ORPHANED_ALERTS_PER_RUN } from './lib/untrack_orphaned_alerts';
 import { DEFAULT_MAX_ALERTS } from '../config';
 import * as RetryTransientEsErrorsModule from '../lib/retry_transient_es_errors';
 
@@ -269,6 +275,7 @@ const getNewIndexedAlertDoc = (overrides = {}) => ({
   [ALERT_START]: date,
   [ALERT_STATUS]: 'active',
   [ALERT_TIME_RANGE]: { gte: date },
+  [ALERT_TRACKED]: true,
   [ALERT_UUID]: 'uuid',
   [ALERT_WORKFLOW_STATUS]: 'open',
   [SPACE_IDS]: ['default'],
@@ -483,12 +490,12 @@ describe('Alerts Client', () => {
             timed_out: false,
             _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
             hits: {
-              total: { relation: 'eq', value: 0 },
+              total: { relation: 'eq', value: 1 },
               hits: [
                 {
                   _id: 'abc',
                   _index: '.internal.alerts-test.alerts-default-000001',
-                  fields: { [ALERT_RULE_EXECUTION_UUID]: ['exec-uuid-1'] },
+                  _source: fetchedAlert1,
                 },
               ],
             },
@@ -502,30 +509,32 @@ describe('Alerts Client', () => {
           await alertsClient.initializeExecution({
             ...defaultExecutionOpts,
           });
+          // the fetched active alert is missing from task state, so it is restored
           expect(mockLegacyAlertsClient.initializeExecution).toHaveBeenCalledWith({
             ...defaultExecutionOpts,
-          });
-
-          expect(clusterClient.search).toHaveBeenNthCalledWith(1, {
-            size: 20,
-            ignore_unavailable: true,
-            index: useDataStreamForAlerts
-              ? '.alerts-test.alerts-default'
-              : '.internal.alerts-test.alerts-default-*',
-            query: {
-              bool: {
-                must: [{ term: { [ALERT_RULE_UUID]: '1' } }],
+            activeAlertsFromState: {
+              '1': {
+                state: { start: '2023-03-28T12:27:28.159Z', duration: '0' },
+                meta: {
+                  uuid: 'abc',
+                  flapping: false,
+                  flappingHistory: [true],
+                  activeCount: 0,
+                  pendingRecoveredCount: 0,
+                  maintenanceWindowIds: [],
+                  maintenanceWindowNames: [],
+                },
               },
             },
-            collapse: {
-              field: ALERT_RULE_EXECUTION_UUID,
-            },
-            _source: false,
-            sort: [{ [TIMESTAMP]: { order: 'desc' } }],
           });
+          expect(logger.warn).toHaveBeenCalledWith(
+            `Restored 1 tracked alert(s) missing from task state ${ruleInfo}: 1`,
+            logTags
+          );
 
-          expect(clusterClient.search).toHaveBeenNthCalledWith(2, {
-            size: 2000,
+          expect(clusterClient.search).toHaveBeenCalledTimes(1);
+          expect(clusterClient.search).toHaveBeenNthCalledWith(1, {
+            size: 10000,
             ignore_unavailable: true,
             seq_no_primary_term: true,
             index: useDataStreamForAlerts
@@ -533,9 +542,8 @@ describe('Alerts Client', () => {
               : '.internal.alerts-test.alerts-default-*',
             query: {
               bool: {
-                must: [{ term: { [ALERT_RULE_UUID]: '1' } }],
+                must: [{ term: { [ALERT_RULE_UUID]: '1' } }, { term: { [ALERT_TRACKED]: true } }],
                 must_not: [{ term: { [ALERT_STATUS]: ALERT_STATUS_UNTRACKED } }],
-                filter: [{ terms: { [ALERT_RULE_EXECUTION_UUID]: ['exec-uuid-1'] } }],
               },
             },
           });
@@ -543,32 +551,32 @@ describe('Alerts Client', () => {
           spy.mockRestore();
         });
 
-        test('should query for alerts and filter out null execution uuids', async () => {
-          clusterClient.search.mockResolvedValueOnce({
-            took: 10,
-            timed_out: false,
-            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
-            hits: {
-              total: { relation: 'eq', value: 0 },
-              hits: [
-                {
-                  _id: 'abc',
-                  _index: '.internal.alerts-test.alerts-default-000001',
-                  fields: { [ALERT_RULE_EXECUTION_UUID]: ['exec-uuid-1'] },
-                },
-                {
-                  _id: 'abc',
-                  _index: '.internal.alerts-test.alerts-default-000001',
-                  fields: { [ALERT_RULE_EXECUTION_UUID]: [null] },
-                },
-                {
-                  _id: 'abc',
-                  _index: '.internal.alerts-test.alerts-default-000001',
-                  fields: { [ALERT_RULE_EXECUTION_UUID]: null },
-                },
-              ],
-            },
-          });
+        test('should fetch missing alerts by id when task state has extra uuids', async () => {
+          clusterClient.search
+            .mockResolvedValueOnce({
+              took: 10,
+              timed_out: false,
+              _shards: { failed: 0, successful: 1, total: 0, skipped: 0 },
+              hits: {
+                total: { relation: 'eq', value: 0 },
+                hits: [],
+              },
+            })
+            .mockResolvedValueOnce({
+              took: 10,
+              timed_out: false,
+              _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+              hits: {
+                total: { relation: 'eq', value: 1 },
+                hits: [
+                  {
+                    _id: 'missing-uuid',
+                    _index: '.internal.alerts-test.alerts-default-000001',
+                    _source: fetchedAlert1,
+                  },
+                ],
+              },
+            });
           const spy = jest
             .spyOn(LegacyAlertsClientModule, 'LegacyAlertsClient')
             .mockImplementation(() => mockLegacyAlertsClient);
@@ -577,31 +585,14 @@ describe('Alerts Client', () => {
 
           await alertsClient.initializeExecution({
             ...defaultExecutionOpts,
-          });
-          expect(mockLegacyAlertsClient.initializeExecution).toHaveBeenCalledWith({
-            ...defaultExecutionOpts,
+            activeAlertsFromState: {
+              'alert-1': { meta: { uuid: 'missing-uuid' } },
+            },
           });
 
-          expect(clusterClient.search).toHaveBeenNthCalledWith(1, {
-            size: 20,
-            ignore_unavailable: true,
-            index: useDataStreamForAlerts
-              ? '.alerts-test.alerts-default'
-              : '.internal.alerts-test.alerts-default-*',
-            query: {
-              bool: {
-                must: [{ term: { [ALERT_RULE_UUID]: '1' } }],
-              },
-            },
-            collapse: {
-              field: ALERT_RULE_EXECUTION_UUID,
-            },
-            _source: false,
-            sort: [{ [TIMESTAMP]: { order: 'desc' } }],
-          });
-
+          expect(clusterClient.search).toHaveBeenCalledTimes(2);
           expect(clusterClient.search).toHaveBeenNthCalledWith(2, {
-            size: 2000,
+            size: 1,
             ignore_unavailable: true,
             seq_no_primary_term: true,
             index: useDataStreamForAlerts
@@ -611,7 +602,7 @@ describe('Alerts Client', () => {
               bool: {
                 must: [{ term: { [ALERT_RULE_UUID]: '1' } }],
                 must_not: [{ term: { [ALERT_STATUS]: ALERT_STATUS_UNTRACKED } }],
-                filter: [{ terms: { [ALERT_RULE_EXECUTION_UUID]: ['exec-uuid-1'] } }],
+                filter: [{ ids: { values: ['missing-uuid'] } }],
               },
             },
           });
@@ -643,19 +634,94 @@ describe('Alerts Client', () => {
 
           const alertsClient = new AlertsClient(alertsClientParams);
 
-          try {
-            await alertsClient.initializeExecution(defaultExecutionOpts);
-          } catch (e) {
-            spy.mockRestore();
-            expect(e.message).toBe(`search failed!`);
-          }
-
-          expect(mockLegacyAlertsClient.initializeExecution).toHaveBeenCalledWith(
-            defaultExecutionOpts
+          await expect(alertsClient.initializeExecution(defaultExecutionOpts)).rejects.toThrow(
+            'search failed!'
           );
+
+          expect(mockLegacyAlertsClient.initializeExecution).not.toHaveBeenCalled();
 
           expect(logger.error).toHaveBeenCalledWith(
             `Error searching for tracked alerts by UUID ${ruleInfo} - search failed!`,
+            logTags
+          );
+
+          spy.mockRestore();
+        });
+
+        test('should log an error and throw if fetching missing alerts by id fails', async () => {
+          clusterClient.search
+            .mockResolvedValueOnce({
+              took: 10,
+              timed_out: false,
+              _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+              hits: {
+                total: { relation: 'eq', value: 0 },
+                hits: [],
+              },
+            })
+            .mockRejectedValueOnce(new Error('search failed!'));
+
+          const spy = jest
+            .spyOn(LegacyAlertsClientModule, 'LegacyAlertsClient')
+            .mockImplementation(() => mockLegacyAlertsClient);
+
+          const alertsClient = new AlertsClient(alertsClientParams);
+
+          await expect(
+            alertsClient.initializeExecution({
+              ...defaultExecutionOpts,
+              activeAlertsFromState: {
+                'alert-1': { meta: { uuid: 'missing-uuid' } },
+              },
+            })
+          ).rejects.toThrow('search failed!');
+
+          expect(clusterClient.search).toHaveBeenCalledTimes(2);
+          expect(mockLegacyAlertsClient.initializeExecution).not.toHaveBeenCalled();
+          expect(logger.error).toHaveBeenCalledWith(
+            `Error searching for tracked alerts by UUID ${ruleInfo} - search failed!`,
+            logTags
+          );
+
+          spy.mockRestore();
+        });
+
+        test('should log an error and throw if the tracked alerts query fails on some shards', async () => {
+          clusterClient.search.mockResolvedValueOnce({
+            took: 10,
+            timed_out: false,
+            _shards: {
+              failed: 1,
+              successful: 1,
+              total: 2,
+              skipped: 0,
+              failures: [
+                {
+                  shard: 0,
+                  index: '.internal.alerts-test.alerts-default-000001',
+                  reason: { type: 'circuit_breaking_exception', reason: '[parent] Data too large' },
+                },
+              ],
+            },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [],
+            },
+          });
+
+          const spy = jest
+            .spyOn(LegacyAlertsClientModule, 'LegacyAlertsClient')
+            .mockImplementation(() => mockLegacyAlertsClient);
+
+          const alertsClient = new AlertsClient(alertsClientParams);
+
+          await expect(alertsClient.initializeExecution(defaultExecutionOpts)).rejects.toThrow(
+            'Failed to load tracked alerts from 1 of 2 shards: circuit_breaking_exception'
+          );
+
+          expect(mockLegacyAlertsClient.initializeExecution).not.toHaveBeenCalled();
+          expect(logger.error).toHaveBeenCalledWith(
+            `Error searching for tracked alerts by UUID ${ruleInfo} - Failed to load tracked alerts from 1 of 2 shards: circuit_breaking_exception`,
             logTags
           );
 
@@ -674,6 +740,265 @@ describe('Alerts Client', () => {
           expect(retrySpy).toHaveBeenCalled();
 
           retrySpy.mockRestore();
+        });
+
+        describe('untracking orphaned alerts', () => {
+          const orphanedAlertIndex = '.internal.alerts-test.alerts-default-000001';
+          // written before the tracked field existed and unknown to the task state
+          const orphanedAlert = {
+            ...fetchedAlert1,
+            [ALERT_INSTANCE_ID]: 'orphan',
+            [ALERT_UUID]: 'orphan-uuid',
+          };
+          const getSearchResponse = (
+            hits: Array<{ _id: string; _source: Record<string, unknown> }>
+          ) => ({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq' as const, value: hits.length },
+              hits: hits.map((hit) => ({
+                _index: orphanedAlertIndex,
+                _seq_no: 41,
+                _primary_term: 665,
+                ...hit,
+              })),
+            },
+          });
+          const orphanedAlertsResponse = getSearchResponse([
+            { _id: 'orphan-uuid', _source: orphanedAlert },
+          ]);
+          const executionOpts = { ...defaultExecutionOpts, shouldUntrackOrphanedAlerts: true };
+          let spy: jest.SpyInstance;
+
+          beforeEach(() => {
+            spy = jest
+              .spyOn(LegacyAlertsClientModule, 'LegacyAlertsClient')
+              .mockImplementation(() => mockLegacyAlertsClient);
+          });
+
+          afterEach(() => {
+            spy.mockRestore();
+          });
+
+          test('should untrack active alert documents that are not tracked and not in task state', async () => {
+            clusterClient.search
+              .mockResolvedValueOnce(getSearchResponse([]))
+              .mockResolvedValueOnce(orphanedAlertsResponse);
+
+            const alertsClient = new AlertsClient(alertsClientParams);
+            await alertsClient.initializeExecution(executionOpts);
+
+            expect(clusterClient.search).toHaveBeenCalledTimes(2);
+            expect(clusterClient.search).toHaveBeenNthCalledWith(
+              2,
+              expect.objectContaining({
+                size: MAX_ORPHANED_ALERTS_PER_RUN,
+                seq_no_primary_term: true,
+                query: {
+                  bool: {
+                    filter: [
+                      { term: { [ALERT_RULE_UUID]: '1' } },
+                      { term: { [ALERT_STATUS]: 'active' } },
+                    ],
+                    must_not: [{ term: { [ALERT_TRACKED]: true } }],
+                  },
+                },
+              })
+            );
+            expect(clusterClient.bulk).toHaveBeenCalledTimes(1);
+            expect(clusterClient.bulk).toHaveBeenCalledWith({
+              operations: [
+                {
+                  index: {
+                    _id: 'orphan-uuid',
+                    _index: orphanedAlertIndex,
+                    if_seq_no: 41,
+                    if_primary_term: 665,
+                    require_alias: false,
+                  },
+                },
+                {
+                  ...orphanedAlert,
+                  [ALERT_STATUS]: 'untracked',
+                  [ALERT_END]: date,
+                  [ALERT_TIME_RANGE]: { gte: '2023-03-28T12:27:28.159Z', lte: date },
+                  [ALERT_TRACKED]: false,
+                },
+              ],
+            });
+            expect(logger.warn).toHaveBeenCalledWith(
+              `Untracked 1 orphaned active alert document(s) ${ruleInfo}`,
+              logTags
+            );
+          });
+
+          test('should keep orphaned alert documents away from the task state and the rule executor', async () => {
+            clusterClient.search
+              .mockResolvedValueOnce(getSearchResponse([]))
+              .mockResolvedValueOnce(orphanedAlertsResponse);
+
+            const alertsClient = new AlertsClient(alertsClientParams);
+            await alertsClient.initializeExecution(executionOpts);
+
+            // the state is passed on as it came in: the orphan is not restored into it
+            expect(mockLegacyAlertsClient.initializeExecution).toHaveBeenCalledWith(executionOpts);
+            expect(alertsClient.isTrackedAlert('orphan')).toBe(false);
+          });
+
+          test('should exclude the alert documents the run has loaded and the ones in task state', async () => {
+            clusterClient.search
+              // tracked alerts query
+              .mockResolvedValueOnce(
+                getSearchResponse([
+                  { _id: 'abc', _source: { ...fetchedAlert1, [ALERT_TRACKED]: true } },
+                  {
+                    _id: 'not-in-state',
+                    _source: {
+                      ...fetchedAlert1,
+                      [ALERT_INSTANCE_ID]: '3',
+                      [ALERT_UUID]: 'not-in-state',
+                      [ALERT_TRACKED]: true,
+                    },
+                  },
+                ])
+              )
+              // lookup of the task state UUID that the tracked alerts query did not return
+              .mockResolvedValueOnce(getSearchResponse([]))
+              // orphaned alerts query
+              .mockResolvedValueOnce(getSearchResponse([]));
+
+            const alertsClient = new AlertsClient(alertsClientParams);
+            await alertsClient.initializeExecution({
+              ...executionOpts,
+              activeAlertsFromState: { '1': trackedAlert1Raw, '2': trackedAlert2Raw },
+            });
+
+            expect(clusterClient.search).toHaveBeenCalledTimes(3);
+            expect(clusterClient.search.mock.calls[2][0]).toEqual(
+              expect.objectContaining({
+                query: {
+                  bool: expect.objectContaining({
+                    must_not: [
+                      { term: { [ALERT_TRACKED]: true } },
+                      { ids: { values: ['abc', 'not-in-state', 'def'] } },
+                    ],
+                  }),
+                },
+              })
+            );
+            expect(clusterClient.bulk).not.toHaveBeenCalled();
+          });
+
+          test('should not look for orphaned alert documents unless the caller asks for it', async () => {
+            clusterClient.search.mockResolvedValueOnce(getSearchResponse([]));
+
+            const alertsClient = new AlertsClient(alertsClientParams);
+            await alertsClient.initializeExecution(defaultExecutionOpts);
+
+            expect(clusterClient.search).toHaveBeenCalledTimes(1);
+            expect(clusterClient.bulk).not.toHaveBeenCalled();
+          });
+
+          test('should look for orphaned alert documents once per rule when the cleanup completed', async () => {
+            const rulesWithoutOrphanedAlerts = new Set<string>();
+            const params = { ...alertsClientParams, rulesWithoutOrphanedAlerts };
+            clusterClient.search
+              .mockResolvedValueOnce(getSearchResponse([]))
+              .mockResolvedValueOnce(orphanedAlertsResponse);
+
+            await new AlertsClient(params).initializeExecution(executionOpts);
+
+            expect(clusterClient.search).toHaveBeenCalledTimes(2);
+            expect(rulesWithoutOrphanedAlerts).toEqual(new Set(['default:1']));
+
+            await new AlertsClient(params).initializeExecution(executionOpts);
+
+            // only the tracked alerts query ran again
+            expect(clusterClient.search).toHaveBeenCalledTimes(3);
+            expect(clusterClient.bulk).toHaveBeenCalledTimes(1);
+          });
+
+          test('should look for orphaned alert documents again when the cleanup did not complete', async () => {
+            const rulesWithoutOrphanedAlerts = new Set<string>();
+            const params = { ...alertsClientParams, rulesWithoutOrphanedAlerts };
+            clusterClient.search
+              .mockResolvedValueOnce(getSearchResponse([]))
+              .mockResolvedValueOnce(orphanedAlertsResponse);
+            clusterClient.bulk.mockResponseOnce({
+              errors: true,
+              took: 1,
+              items: [
+                {
+                  index: {
+                    _index: orphanedAlertIndex,
+                    _id: 'orphan-uuid',
+                    status: 409,
+                    error: { type: 'version_conflict_engine_exception', reason: 'conflict' },
+                  },
+                },
+              ],
+            });
+
+            await new AlertsClient(params).initializeExecution(executionOpts);
+
+            expect(rulesWithoutOrphanedAlerts.size).toEqual(0);
+            expect(logger.warn).toHaveBeenCalledWith(
+              `Failed to untrack 1 orphaned active alert document(s) ${ruleInfo}: version_conflict_engine_exception`,
+              logTags
+            );
+
+            await new AlertsClient(params).initializeExecution(executionOpts);
+
+            expect(clusterClient.search).toHaveBeenCalledTimes(4);
+            expect(rulesWithoutOrphanedAlerts).toEqual(new Set(['default:1']));
+          });
+
+          test('should not fail the run when looking for orphaned alert documents fails', async () => {
+            clusterClient.search
+              .mockResolvedValueOnce(getSearchResponse([]))
+              .mockRejectedValueOnce(new Error('search failed!'));
+
+            const alertsClient = new AlertsClient(alertsClientParams);
+            await expect(alertsClient.initializeExecution(executionOpts)).resolves.toBeUndefined();
+
+            expect(mockLegacyAlertsClient.initializeExecution).toHaveBeenCalledWith(executionOpts);
+            expect(logger.warn).toHaveBeenCalledWith(
+              `Error untracking orphaned active alert documents ${ruleInfo} - search failed!`,
+              logTags
+            );
+            expect(logger.error).not.toHaveBeenCalled();
+          });
+
+          test('should not look for orphaned alert documents when the rule type does not write alerts', async () => {
+            const alertsClient = new AlertsClient({
+              ...alertsClientParams,
+              ruleType: {
+                ...alertsClientParams.ruleType,
+                alerts: {
+                  context: 'test',
+                  mappings: { fieldMap: { field: { type: 'keyword', required: false } } },
+                  shouldWrite: false,
+                },
+              },
+            });
+            await alertsClient.initializeExecution(executionOpts);
+
+            expect(clusterClient.search).toHaveBeenCalledTimes(1);
+            expect(clusterClient.bulk).not.toHaveBeenCalled();
+          });
+
+          test('should not look for orphaned alert documents when the rule type does not recover alerts', async () => {
+            const alertsClient = new AlertsClient({
+              ...alertsClientParams,
+              ruleType: { ...alertsClientParams.ruleType, autoRecoverAlerts: false },
+            });
+            await alertsClient.initializeExecution(executionOpts);
+
+            expect(clusterClient.search).not.toHaveBeenCalled();
+            expect(clusterClient.bulk).not.toHaveBeenCalled();
+          });
         });
       });
 
@@ -971,6 +1296,7 @@ describe('Alerts Client', () => {
                 [ALERT_SNOOZED]: false,
                 [ALERT_STATUS]: 'active',
                 [ALERT_TIME_RANGE]: { gte: '2023-03-28T12:27:28.159Z' },
+                [ALERT_TRACKED]: true,
                 [ALERT_WORKFLOW_STATUS]: 'open',
                 [SPACE_IDS]: ['default'],
                 [VERSION]: '8.9.0',
@@ -989,6 +1315,75 @@ describe('Alerts Client', () => {
             request: fakeRequest,
             ruleTypeCategory: 'test',
             spaceId: 'space1',
+          });
+        });
+
+        test('should reactivate the recovered alert doc of an alert that task state still has as active', async () => {
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 1 },
+              hits: [
+                {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: getRecoveredIndexedAlertDoc({
+                    [ALERT_UUID]: 'abc',
+                    [ALERT_WORKFLOW_STATUS]: 'acknowledged',
+                    [ALERT_WORKFLOW_TAGS]: ['investigating'],
+                    [ALERT_CASE_IDS]: ['case-1'],
+                  }),
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            activeAlertsFromState: {
+              '1': trackedAlert1Raw,
+            },
+          });
+
+          alertsClient.factory().create('1').scheduleActions('default');
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          expect(clusterClient.bulk).toHaveBeenCalledWith({
+            index: '.alerts-test.alerts-default',
+            refresh: 'wait_for',
+            require_alias: !useDataStreamForAlerts,
+            body: [
+              {
+                index: {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  if_seq_no: 41,
+                  if_primary_term: 665,
+                  require_alias: false,
+                },
+              },
+              getOngoingIndexedAlertDoc({
+                [ALERT_UUID]: 'abc',
+                [ALERT_STATE_NAMESPACE]: { foo: true },
+                [ALERT_WORKFLOW_STATUS]: 'acknowledged',
+                [ALERT_WORKFLOW_TAGS]: ['investigating'],
+                [ALERT_CASE_IDS]: ['case-1'],
+              }),
+            ],
           });
         });
 
@@ -1053,11 +1448,13 @@ describe('Alerts Client', () => {
 
           await alertsClient.persistAlerts();
 
-          expect(spy).toHaveBeenCalledTimes(4);
+          expect(spy).toHaveBeenCalledTimes(6);
           expect(spy).toHaveBeenNthCalledWith(1, 'active');
           expect(spy).toHaveBeenNthCalledWith(2, 'delayed');
           expect(spy).toHaveBeenNthCalledWith(3, 'recovered');
-          expect(spy).toHaveBeenNthCalledWith(4, 'delayed');
+          expect(spy).toHaveBeenNthCalledWith(4, 'trackedRecoveredAlerts');
+          expect(spy).toHaveBeenNthCalledWith(5, 'delayed');
+          expect(spy).toHaveBeenNthCalledWith(6, 'delayed');
 
           expect(logger.error).toHaveBeenCalledWith(
             `Error writing alert(2) to .alerts-test.alerts-default - alert(2) doesn't exist in active or delayed alerts ${ruleInfo}.`,
@@ -1304,6 +1701,7 @@ describe('Alerts Client', () => {
                 [ALERT_SNOOZED]: false,
                 [ALERT_STATUS]: 'active',
                 [ALERT_TIME_RANGE]: { gte: '2023-03-28T02:27:28.159Z' },
+                [ALERT_TRACKED]: true,
                 [ALERT_WORKFLOW_STATUS]: 'open',
                 [SPACE_IDS]: ['default'],
                 [VERSION]: '8.9.0',
@@ -1354,6 +1752,7 @@ describe('Alerts Client', () => {
                 [ALERT_END]: date,
                 [ALERT_STATUS]: 'recovered',
                 [ALERT_TIME_RANGE]: { gte: '2023-03-28T12:27:28.159Z', lte: date },
+                [ALERT_TRACKED]: true,
                 [ALERT_WORKFLOW_STATUS]: 'open',
                 [SPACE_IDS]: ['default'],
                 [VERSION]: '8.9.0',
@@ -1370,6 +1769,798 @@ describe('Alerts Client', () => {
             ruleTypeCategory: 'test',
             spaceId: 'space1',
           });
+        });
+
+        test('should set tracked to false on newly recovered alerts dropped by the max-alerts cap', async () => {
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [
+                {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: fetchedAlert1,
+                },
+                {
+                  _id: 'def',
+                  _index: '.internal.alerts-test.alerts-default-000002',
+                  _seq_no: 42,
+                  _primary_term: 666,
+                  _source: fetchedAlert2,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            maxAlerts: 1,
+            activeAlertsFromState: {
+              '1': trackedAlert1Raw,
+              '2': trackedAlert2Raw,
+            },
+          });
+
+          // Do not report either alert so both recover. Alert 2 has the longer
+          // flapping history and is dropped from task state by the max-alerts cap.
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          const recoveredDocs = bulkBody.filter((item) => item[ALERT_STATUS] === 'recovered');
+          const trackedByInstanceId = Object.fromEntries(
+            recoveredDocs.map((doc) => [doc[ALERT_INSTANCE_ID], doc[ALERT_TRACKED]])
+          );
+
+          expect(trackedByInstanceId).toEqual({
+            '1': true,
+            '2': false,
+          });
+        });
+
+        test('should set tracked to false on ongoing recovered alerts dropped by the max-alerts cap', async () => {
+          const recoveredAlert1 = {
+            ...fetchedAlert1,
+            [ALERT_STATUS]: 'recovered',
+            [ALERT_FLAPPING_HISTORY]: [true, true],
+          };
+          const recoveredAlert2 = {
+            ...fetchedAlert2,
+            [ALERT_STATUS]: 'recovered',
+            [ALERT_FLAPPING_HISTORY]: new Array(20).fill(true),
+          };
+
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [
+                {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: recoveredAlert1,
+                },
+                {
+                  _id: 'def',
+                  _index: '.internal.alerts-test.alerts-default-000002',
+                  _seq_no: 42,
+                  _primary_term: 666,
+                  _source: recoveredAlert2,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            maxAlerts: 1,
+            recoveredAlertsFromState: {
+              '1': {
+                meta: {
+                  uuid: 'abc',
+                  flapping: false,
+                  flappingHistory: [true, true],
+                },
+              },
+              '2': {
+                meta: {
+                  uuid: 'def',
+                  flapping: false,
+                  flappingHistory: new Array(20).fill(true),
+                },
+              },
+            },
+          });
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          const recoveredDocs = bulkBody.filter((item) => item[ALERT_STATUS] === 'recovered');
+          const trackedByInstanceId = Object.fromEntries(
+            recoveredDocs.map((doc) => [doc[ALERT_INSTANCE_ID], doc[ALERT_TRACKED]])
+          );
+
+          expect(trackedByInstanceId).toEqual({
+            '1': true,
+            '2': false,
+          });
+        });
+
+        test('should set tracked to false on newly recovered alerts that will not be kept in task state', async () => {
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [
+                {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: {
+                    ...fetchedAlert1,
+                    [ALERT_FLAPPING_HISTORY]: [false, false, false],
+                  },
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            flappingSettings: { ...DEFAULT_FLAPPING_SETTINGS, enabled: false },
+            activeAlertsFromState: {
+              '1': {
+                ...trackedAlert1Raw,
+                meta: {
+                  ...trackedAlert1Raw.meta,
+                  flapping: false,
+                  flappingHistory: [false, false, false],
+                },
+              },
+            },
+          });
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          const recoveredDocs = bulkBody.filter((item) => item[ALERT_STATUS] === 'recovered');
+          expect(recoveredDocs).toHaveLength(1);
+          expect(recoveredDocs[0][ALERT_TRACKED]).toEqual(false);
+        });
+
+        test('should set tracked to false on tracked AAD docs that are not in the working set', async () => {
+          const orphanAlert = {
+            ...fetchedAlert1,
+            [ALERT_STATUS]: 'recovered',
+            [ALERT_INSTANCE_ID]: 'orphan',
+            [ALERT_UUID]: 'orphan-uuid',
+            [ALERT_TRACKED]: true,
+          };
+
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [
+                {
+                  _id: 'orphan-uuid',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: orphanAlert,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution(defaultExecutionOpts);
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          const orphanDoc = bulkBody.find((item) => item[ALERT_UUID] === 'orphan-uuid');
+          // only tracked changes: the document was already closed
+          expect(orphanDoc).toEqual({ ...orphanAlert, [ALERT_TRACKED]: false });
+        });
+
+        test('should untrack active tracked AAD docs that are not in the working set', async () => {
+          // Two active documents for the same alert instance. Only the most recently started
+          // one is restored into the task state, so the older one is left without an owner.
+          const restoredAlert = {
+            ...fetchedAlert1,
+            [ALERT_INSTANCE_ID]: 'duplicated',
+            [ALERT_UUID]: 'newer-uuid',
+            [ALERT_TRACKED]: true,
+          };
+          const leftoverAlert = {
+            ...restoredAlert,
+            [ALERT_UUID]: 'older-uuid',
+            [ALERT_START]: '2023-03-27T12:27:28.159Z',
+            [ALERT_TIME_RANGE]: { gte: '2023-03-27T12:27:28.159Z' },
+          };
+
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 2 },
+              hits: [
+                {
+                  _id: 'older-uuid',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: leftoverAlert,
+                },
+                {
+                  _id: 'newer-uuid',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 42,
+                  _primary_term: 665,
+                  _source: restoredAlert,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution(defaultExecutionOpts);
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          expect(bulkBody).toContainEqual({
+            index: {
+              _id: 'older-uuid',
+              _index: '.internal.alerts-test.alerts-default-000001',
+              if_seq_no: 41,
+              if_primary_term: 665,
+              require_alias: false,
+            },
+          });
+          expect(bulkBody.find((item) => item[ALERT_UUID] === 'older-uuid')).toEqual({
+            ...leftoverAlert,
+            [ALERT_STATUS]: 'untracked',
+            [ALERT_END]: date,
+            [ALERT_TIME_RANGE]: { gte: '2023-03-27T12:27:28.159Z', lte: date },
+            [ALERT_TRACKED]: false,
+          });
+          // the restored document is not reported by the rule, so it recovers as usual
+          expect(bulkBody.find((item) => item[ALERT_UUID] === 'newer-uuid')).toEqual(
+            expect.objectContaining({ [ALERT_STATUS]: 'recovered' })
+          );
+          expect(logger.warn).toHaveBeenCalledWith(
+            `Untracking 1 active alert document(s) that this run does not track ${ruleInfo}: duplicated`,
+            logTags
+          );
+        });
+
+        test('should delete delayed tracked AAD docs that are not in the working set', async () => {
+          // An active and a delayed document for the same alert instance. Only the active one
+          // is restored into the task state, so the delayed one is left without an owner.
+          const restoredAlert = {
+            ...fetchedAlert1,
+            [ALERT_INSTANCE_ID]: 'duplicated',
+            [ALERT_UUID]: 'active-uuid',
+            [ALERT_TRACKED]: true,
+          };
+          const leftoverAlert = {
+            ...restoredAlert,
+            [ALERT_UUID]: 'delayed-uuid',
+            [ALERT_STATUS]: 'delayed',
+            [ALERT_CONSECUTIVE_MATCHES]: 1,
+          };
+
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 2 },
+              hits: [
+                {
+                  _id: 'delayed-uuid',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: leftoverAlert,
+                },
+                {
+                  _id: 'active-uuid',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 42,
+                  _primary_term: 665,
+                  _source: restoredAlert,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution(defaultExecutionOpts);
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          // the delete only applies to the version of the document this run loaded
+          expect(bulkBody).toContainEqual({
+            delete: {
+              _id: 'delayed-uuid',
+              _index: '.internal.alerts-test.alerts-default-000001',
+              if_seq_no: 41,
+              if_primary_term: 665,
+            },
+          });
+          // the delayed document is not written again, not even as a recovered alert
+          expect(bulkBody.find((item) => item[ALERT_UUID] === 'delayed-uuid')).toBeUndefined();
+          // the restored document is not reported by the rule, so it recovers as usual
+          expect(bulkBody.find((item) => item[ALERT_UUID] === 'active-uuid')).toEqual(
+            expect.objectContaining({ [ALERT_STATUS]: 'recovered' })
+          );
+          expect(logger.warn).toHaveBeenCalledWith(
+            `Deleting 1 delayed alert document(s) that this run does not track ${ruleInfo}: duplicated`,
+            logTags
+          );
+          expect(logger.warn).not.toHaveBeenCalledWith(
+            expect.stringContaining('Untracking'),
+            logTags
+          );
+        });
+
+        test('should recover still-active tracked AAD docs that are missing from task state', async () => {
+          const orphanAlert = {
+            ...fetchedAlert1,
+            [ALERT_STATUS]: 'active',
+            [ALERT_INSTANCE_ID]: 'orphan',
+            [ALERT_UUID]: 'orphan-uuid',
+            [ALERT_TRACKED]: true,
+          };
+
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [
+                {
+                  _id: 'orphan-uuid',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: orphanAlert,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution(defaultExecutionOpts);
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          expect(logger.warn).toHaveBeenCalledWith(
+            `Restored 1 tracked alert(s) missing from task state ${ruleInfo}: orphan`,
+            logTags
+          );
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          // the existing document is updated in place, not created again
+          expect(bulkBody).toContainEqual({
+            index: {
+              _id: 'orphan-uuid',
+              _index: '.internal.alerts-test.alerts-default-000001',
+              if_seq_no: 41,
+              if_primary_term: 665,
+              require_alias: false,
+            },
+          });
+          const orphanDoc = bulkBody.find((item) => item[ALERT_UUID] === 'orphan-uuid');
+          expect(orphanDoc).toEqual(
+            expect.objectContaining({
+              [ALERT_STATUS]: 'recovered',
+              [ALERT_ACTION_GROUP]: 'recovered',
+              [EVENT_ACTION]: 'close',
+              [ALERT_END]: date,
+              [ALERT_START]: '2023-03-28T12:27:28.159Z',
+            })
+          );
+        });
+
+        test('should reuse the existing active alert document when it is missing from task state', async () => {
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [
+                {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: fetchedAlert1,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          // task state is empty, e.g. the previous run persisted the alert and then died
+          await alertsClient.initializeExecution(defaultExecutionOpts);
+
+          // Report the same instance id again
+          const alertExecutorService = alertsClient.factory();
+          alertExecutorService.create('1').scheduleActions('default');
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          // The alert keeps the uuid of the existing document
+          const { rawActiveAlerts } = alertsClient.getRawAlertInstancesForState();
+          expect(rawActiveAlerts['1'].meta?.uuid).toBe('abc');
+          expect(alertsClient.getProcessedAlerts('new')).toEqual({});
+
+          expect(clusterClient.bulk).toHaveBeenCalledWith({
+            index: '.alerts-test.alerts-default',
+            refresh: 'wait_for',
+            require_alias: !useDataStreamForAlerts,
+            body: [
+              {
+                index: {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  if_seq_no: 41,
+                  if_primary_term: 665,
+                  require_alias: false,
+                },
+              },
+              // ongoing alert doc, no new alert doc
+              getOngoingIndexedAlertDoc({ [ALERT_UUID]: 'abc' }),
+            ],
+          });
+        });
+
+        test('should keep the task state alert when the same instance id exists in both', async () => {
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [
+                {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: fetchedAlert1,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            activeAlertsFromState: {
+              '1': trackedAlert1Raw,
+            },
+          });
+
+          expect(logger.warn).not.toHaveBeenCalledWith(
+            expect.stringContaining('Restored'),
+            expect.anything()
+          );
+          const { rawActiveAlerts } = alertsClient.getRawAlertInstancesForState();
+          expect(rawActiveAlerts).toEqual({});
+        });
+
+        test('should not restore a doc whose recovery write was lost and let the recovered state repair it', async () => {
+          // Instance 1 recovered as u1 in the previous run and the state says so, but the
+          // bulk item that wrote the recovered doc failed: u1 is still active in the index.
+          const staleActiveDoc = { ...fetchedAlert1, [ALERT_UUID]: 'u1', [ALERT_TRACKED]: true };
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 1 },
+              hits: [
+                {
+                  _id: 'u1',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: staleActiveDoc,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            flappingSettings: { ...DEFAULT_FLAPPING_SETTINGS, enabled: true },
+            recoveredAlertsFromState: {
+              '1': { meta: { uuid: 'u1', flappingHistory: [true, true] } },
+            },
+          });
+
+          // Instance 1 does not fire this run either
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          // Not restored, so it does not recover a second time
+          expect(logger.warn).not.toHaveBeenCalledWith(
+            expect.stringContaining('Restored'),
+            expect.anything()
+          );
+          expect(alertsClient.getProcessedAlerts('recovered')).toEqual({});
+          const { rawActiveAlerts, rawRecoveredAlerts } =
+            alertsClient.getRawAlertInstancesForState();
+          expect(rawActiveAlerts).toEqual({});
+          expect(rawRecoveredAlerts['1'].meta?.uuid).toBe('u1');
+
+          // The stale document is repaired to recovered in place
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          expect(bulkBody).toContainEqual({
+            index: {
+              _id: 'u1',
+              _index: '.internal.alerts-test.alerts-default-000001',
+              if_seq_no: 41,
+              if_primary_term: 665,
+              require_alias: false,
+            },
+          });
+          expect(bulkBody.find((item) => item[ALERT_UUID] === 'u1')).toEqual(
+            expect.objectContaining({
+              [ALERT_STATUS]: 'recovered',
+              [EVENT_ACTION]: 'close',
+            })
+          );
+        });
+
+        test('should recover the restored alert doc, not the older recovered one, when the alert stops firing', async () => {
+          // Instance 1 recovered as u1, fired again as u2 in a run that died before its
+          // state was saved. Task state still holds the recovered u1 entry only.
+          const recoveredDoc = {
+            ...fetchedAlert1,
+            [ALERT_UUID]: 'u1',
+            [ALERT_STATUS]: 'recovered',
+            [ALERT_END]: '2023-03-28T13:27:28.159Z',
+            [ALERT_TRACKED]: true,
+          };
+          const activeDoc = {
+            ...fetchedAlert1,
+            [ALERT_UUID]: 'u2',
+            [ALERT_START]: '2023-03-28T14:27:28.159Z',
+            [ALERT_FLAPPING_HISTORY]: [true, false],
+            [ALERT_TRACKED]: true,
+          };
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 2 },
+              hits: [
+                {
+                  _id: 'u1',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: recoveredDoc,
+                },
+                {
+                  _id: 'u2',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 42,
+                  _primary_term: 665,
+                  _source: activeDoc,
+                },
+              ],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            flappingSettings: { ...DEFAULT_FLAPPING_SETTINGS, enabled: true },
+            recoveredAlertsFromState: {
+              '1': { meta: { uuid: 'u1', flappingHistory: [true, true] } },
+            },
+          });
+
+          // Instance 1 does not fire this run
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          // The recovered state now points at the restored lifecycle
+          const { rawActiveAlerts, rawRecoveredAlerts } =
+            alertsClient.getRawAlertInstancesForState();
+          expect(rawActiveAlerts).toEqual({});
+          expect(rawRecoveredAlerts['1'].meta?.uuid).toBe('u2');
+
+          const bulkBody = clusterClient.bulk.mock.calls[0][0].body as Array<
+            Record<string, unknown>
+          >;
+          // u2 is recovered in place
+          expect(bulkBody).toContainEqual({
+            index: {
+              _id: 'u2',
+              _index: '.internal.alerts-test.alerts-default-000001',
+              if_seq_no: 42,
+              if_primary_term: 665,
+              require_alias: false,
+            },
+          });
+          expect(bulkBody.find((item) => item[ALERT_UUID] === 'u2')).toEqual(
+            expect.objectContaining({
+              [ALERT_STATUS]: 'recovered',
+              [EVENT_ACTION]: 'close',
+              [ALERT_END]: date,
+              [ALERT_START]: '2023-03-28T14:27:28.159Z',
+            })
+          );
+          // u1 is a closed historical span: only untracked, not recovered again
+          expect(bulkBody.find((item) => item[ALERT_UUID] === 'u1')).toEqual(
+            expect.objectContaining({
+              [ALERT_STATUS]: 'recovered',
+              [ALERT_TRACKED]: false,
+              [ALERT_END]: '2023-03-28T13:27:28.159Z',
+            })
+          );
+        });
+
+        test('should log when a recovered alert has no existing AAD document', async () => {
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 0 },
+              hits: [],
+            },
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            activeAlertsFromState: {
+              '1': trackedAlert1Raw,
+            },
+          });
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          await alertsClient.persistAlerts();
+
+          expect(logger.error).toHaveBeenCalledWith(
+            `Error writing recovered alert(1) to .alerts-test.alerts-default - existing alert document not found ${ruleInfo}.`,
+            logTags
+          );
         });
 
         test('should use startedAt time if provided', async () => {
@@ -1696,10 +2887,11 @@ describe('Alerts Client', () => {
 
           await alertsClient.initializeExecution(defaultExecutionOpts);
 
-          // Report 2 new alerts
+          // Report 3 new alerts
           const alertExecutorService = alertsClient.factory();
           alertExecutorService.create('1').scheduleActions('default');
           alertExecutorService.create('2').scheduleActions('default');
+          alertExecutorService.create('3').scheduleActions('default');
 
           await alertsClient.processAlerts();
           alertsClient.determineFlappingAlerts();
@@ -1708,7 +2900,7 @@ describe('Alerts Client', () => {
 
           await alertsClient.persistAlerts();
 
-          expect(clusterClient.bulk).toHaveBeenCalled();
+          expect(clusterClient.bulk).toHaveBeenCalledTimes(1);
           expect(logger.error).toHaveBeenCalledWith(
             `Error writing alerts ${ruleInfo}: 1 successful, 0 conflicts, 2 errors: Validation Failed: 1: index is missing;2: type is missing;; failed to parse field [process.command_line] of type [wildcard] in document with id 'f0c9805be95fedbc3c99c663f7f02cc15826c122'.`,
             { tags: ['test.rule-type', '1', 'resolve-alert-conflicts'] }
@@ -1935,6 +3127,250 @@ describe('Alerts Client', () => {
           await expect(alertsClient.persistAlerts()).rejects.toThrow(
             'index [.internal.alerts-default.alerts-default-000001] blocked by: [FORBIDDEN/8/index write (api)];'
           );
+        });
+
+        test('should retry the bulk request if it fails with a transient error', async () => {
+          jest.spyOn(Math, 'random').mockReturnValue(0);
+          clusterClient.bulk.mockRejectedValueOnce(
+            new EsErrors.ResponseError(
+              elasticsearchClientMock.createApiResponse({ statusCode: 429 })
+            )
+          );
+          clusterClient.bulk.mockResponseOnce({ errors: false, took: 1, items: [] });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution(defaultExecutionOpts);
+
+          const alertExecutorService = alertsClient.factory();
+          alertExecutorService.create('1').scheduleActions('default');
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          const persistPromise = alertsClient.persistAlerts();
+          await jest.runAllTimersAsync();
+          await persistPromise;
+
+          expect(clusterClient.bulk).toHaveBeenCalledTimes(2);
+          expect(logger.warn).toHaveBeenCalledWith(
+            expect.stringContaining('Retrying Elasticsearch operation')
+          );
+        });
+
+        test.each([
+          { isServerless: false, refresh: 'wait_for' },
+          { isServerless: true, refresh: true },
+        ])(
+          'should retry alerts that failed with a retryable error (isServerless: $isServerless)',
+          async ({ isServerless, refresh }) => {
+            jest.spyOn(Math, 'random').mockReturnValue(0);
+            clusterClient.bulk.mockResponseOnce({
+              errors: true,
+              took: 1,
+              items: [
+                {
+                  create: {
+                    _index: '.internal.alerts-test.alerts-default-000001',
+                    status: 201,
+                    _seq_no: 0,
+                    _primary_term: 1,
+                  },
+                },
+                {
+                  create: {
+                    _index: '.internal.alerts-test.alerts-default-000001',
+                    status: 429,
+                    error: {
+                      type: 'es_rejected_execution_exception',
+                      reason: 'rejected execution of coordinating operation',
+                    },
+                  },
+                },
+              ],
+            });
+            clusterClient.bulk.mockResponseOnce({
+              errors: false,
+              took: 1,
+              items: [
+                {
+                  create: {
+                    _index: '.internal.alerts-test.alerts-default-000001',
+                    status: 201,
+                    _seq_no: 1,
+                    _primary_term: 1,
+                  },
+                },
+              ],
+            });
+
+            const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>({
+              ...alertsClientParams,
+              isServerless,
+            });
+
+            await alertsClient.initializeExecution(defaultExecutionOpts);
+
+            const alertExecutorService = alertsClient.factory();
+            alertExecutorService.create('1').scheduleActions('default');
+            alertExecutorService.create('2').scheduleActions('default');
+
+            await alertsClient.processAlerts();
+            alertsClient.determineFlappingAlerts();
+            alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+            alertsClient.logAlerts(logAlertsOpts);
+
+            const persistPromise = alertsClient.persistAlerts();
+            await jest.runAllTimersAsync();
+            await persistPromise;
+
+            const { rawActiveAlerts } = alertsClient.getRawAlertInstancesForState();
+            const uuid2 = rawActiveAlerts['2'].meta?.uuid;
+
+            expect(clusterClient.bulk).toHaveBeenCalledTimes(2);
+            expect(clusterClient.bulk).toHaveBeenNthCalledWith(2, {
+              index: '.alerts-test.alerts-default',
+              refresh,
+              require_alias: !useDataStreamForAlerts,
+              operations: [
+                {
+                  create: {
+                    _id: uuid2,
+                    ...(useDataStreamForAlerts ? {} : { require_alias: true }),
+                  },
+                },
+                getNewIndexedAlertDoc({ [ALERT_UUID]: uuid2, [ALERT_INSTANCE_ID]: '2' }),
+              ],
+            });
+          }
+        );
+
+        test('should throw if alerts still fail with a retryable error after all retries', async () => {
+          jest.spyOn(Math, 'random').mockReturnValue(0);
+          clusterClient.bulk.mockResponse({
+            errors: true,
+            took: 1,
+            items: [
+              {
+                create: {
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  status: 429,
+                  error: {
+                    type: 'circuit_breaking_exception',
+                    reason: '[parent] Data too large',
+                  },
+                },
+              },
+            ],
+          });
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution(defaultExecutionOpts);
+
+          const alertExecutorService = alertsClient.factory();
+          alertExecutorService.create('1').scheduleActions('default');
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          const persistExpectation = expect(alertsClient.persistAlerts()).rejects.toThrow(
+            'Failed to write 1 of 1 alerts: 1 circuit_breaking_exception'
+          );
+          await jest.runAllTimersAsync();
+          await persistExpectation;
+
+          expect(clusterClient.bulk).toHaveBeenCalledTimes(4);
+          expect(logger.error).toHaveBeenCalledWith(
+            `Error writing 1 alerts to .alerts-test.alerts-default ${ruleInfo} - Failed to write 1 of 1 alerts: 1 circuit_breaking_exception`,
+            logTags
+          );
+        });
+
+        test('should throw if alert conflicts are still unresolved after all retries', async () => {
+          jest.spyOn(Math, 'random').mockReturnValue(0);
+          clusterClient.search.mockResolvedValue({
+            took: 10,
+            timed_out: false,
+            _shards: { failed: 0, successful: 1, total: 1, skipped: 0 },
+            hits: {
+              total: { relation: 'eq', value: 1 },
+              hits: [
+                {
+                  _id: 'abc',
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _seq_no: 41,
+                  _primary_term: 665,
+                  _source: fetchedAlert1,
+                },
+              ],
+            },
+          });
+          clusterClient.bulk.mockResponse({
+            errors: true,
+            took: 1,
+            items: [
+              {
+                index: {
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _id: 'abc',
+                  status: 409,
+                  error: {
+                    type: 'version_conflict_engine_exception',
+                    reason: '[abc]: version conflict',
+                  },
+                },
+              },
+            ],
+          });
+          for (let mgetCall = 0; mgetCall < 3; mgetCall++) {
+            clusterClient.mget.mockResponseOnce({
+              docs: [
+                {
+                  _index: '.internal.alerts-test.alerts-default-000001',
+                  _id: 'abc',
+                  _seq_no: 42,
+                  _primary_term: 665,
+                  found: true,
+                  _source: {},
+                },
+              ],
+            });
+          }
+
+          const alertsClient = new AlertsClient<{}, {}, {}, 'default', 'recovered'>(
+            alertsClientParams
+          );
+
+          await alertsClient.initializeExecution({
+            ...defaultExecutionOpts,
+            activeAlertsFromState: { '1': trackedAlert1Raw },
+          });
+
+          const alertExecutorService = alertsClient.factory();
+          alertExecutorService.create('1').scheduleActions('default');
+
+          await alertsClient.processAlerts();
+          alertsClient.determineFlappingAlerts();
+          alertsClient.determineDelayedAlerts(determineDelayedAlertsOpts);
+          alertsClient.logAlerts(logAlertsOpts);
+
+          const persistExpectation = expect(alertsClient.persistAlerts()).rejects.toThrow(
+            'Failed to write 1 of 1 alerts: 1 version_conflict_engine_exception'
+          );
+          await jest.runAllTimersAsync();
+          await persistExpectation;
+
+          expect(clusterClient.mget).toHaveBeenCalledTimes(3);
+          expect(clusterClient.bulk).toHaveBeenCalledTimes(4);
         });
       });
 
@@ -3010,7 +4446,7 @@ describe('Alerts Client', () => {
           maintenanceWindowsService.getMaintenanceWindows.mockReturnValue({
             maintenanceWindows: [
               ...getParamsByUpdateMaintenanceWindowIds.maintenanceWindows,
-              { id: 'mw3' } as unknown as MaintenanceWindow,
+              { id: 'mw3', scope: { alerting: { enabled: true } } } as unknown as MaintenanceWindow,
             ],
             maintenanceWindowsWithoutScopedQueryIds: [],
           });
@@ -3051,7 +4487,7 @@ describe('Alerts Client', () => {
           maintenanceWindowsService.getMaintenanceWindows.mockReturnValueOnce({
             maintenanceWindows: [
               ...getParamsByUpdateMaintenanceWindowIds.maintenanceWindows,
-              { id: 'mw3' } as unknown as MaintenanceWindow,
+              { id: 'mw3', scope: { alerting: { enabled: true } } } as unknown as MaintenanceWindow,
             ],
             maintenanceWindowsWithoutScopedQueryIds: [],
           });
@@ -3846,6 +5282,7 @@ describe('Alerts Client', () => {
                 [ALERT_START]: '2023-03-28T12:27:28.159Z',
                 [ALERT_STATUS]: 'active',
                 [ALERT_TIME_RANGE]: { gte: '2023-03-28T12:27:28.159Z' },
+                [ALERT_TRACKED]: true,
                 [ALERT_WORKFLOW_STATUS]: 'open',
                 [SPACE_IDS]: ['default'],
                 [VERSION]: '8.9.0',
@@ -3953,6 +5390,7 @@ describe('Alerts Client', () => {
                 [ALERT_START]: '2023-03-28T12:27:28.159Z',
                 [ALERT_STATUS]: 'recovered',
                 [ALERT_TIME_RANGE]: { gte: '2023-03-28T12:27:28.159Z', lte: date },
+                [ALERT_TRACKED]: true,
                 [ALERT_WORKFLOW_STATUS]: 'open',
                 [SPACE_IDS]: ['default'],
                 [VERSION]: '8.9.0',

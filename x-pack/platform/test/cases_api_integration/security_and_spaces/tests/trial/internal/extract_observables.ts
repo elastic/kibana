@@ -7,14 +7,17 @@
 
 import expect from '@kbn/expect';
 
-import { OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
-import { AttachmentType } from '@kbn/cases-plugin/common';
-import { getPostCaseRequest } from '../../../../common/lib/mock';
+import { CASE_SAVED_OBJECT, OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
+import type { Observable } from '@kbn/cases-plugin/common/types/domain';
+import { buildUnifiedAlertReq, getPostCaseRequest } from '../../../../common/lib/mock';
 import {
   createCase,
   deleteAllCaseItems,
   bulkCreateAttachments,
+  createComment,
   getCase,
+  getSOFromKibanaIndex,
+  seedObservables,
 } from '../../../../common/lib/api';
 
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
@@ -79,13 +82,11 @@ export default ({ getService }: FtrProviderContext): void => {
           supertest,
           caseId: theCase.id,
           params: [
-            {
-              type: AttachmentType.alert,
+            buildUnifiedAlertReq('securitySolutionFixture', {
               alertId: 'ext-alert-1',
               index: alertIndex,
               rule: { id: 'rule-1', name: 'Rule 1' },
-              owner: 'securitySolutionFixture',
-            },
+            }),
           ],
           expectedHttpCode: 200,
         });
@@ -105,6 +106,55 @@ export default ({ getService }: FtrProviderContext): void => {
         ).to.be(true);
       });
 
+      it('returns the extracted observables in the bulkCreate response', async () => {
+        const theCase = await createCase(
+          supertest,
+          getPostCaseRequest({ settings: { syncAlerts: false, extractObservables: true } })
+        );
+
+        const updatedCase = await bulkCreateAttachments({
+          supertest,
+          caseId: theCase.id,
+          params: [
+            buildUnifiedAlertReq('securitySolutionFixture', {
+              alertId: 'ext-alert-1',
+              index: alertIndex,
+              rule: { id: 'rule-1', name: 'Rule 1' },
+            }),
+          ],
+          expectedHttpCode: 200,
+        });
+
+        const refreshedCase = await getCase({ supertest, caseId: theCase.id });
+
+        expect(updatedCase.observables.length).to.be(2);
+        expect(updatedCase.total_observables).to.be(2);
+        expect(updatedCase.version).to.be(refreshedCase.version);
+      });
+
+      it('returns the extracted observables in the legacy comments API response', async () => {
+        const theCase = await createCase(
+          supertest,
+          getPostCaseRequest({ settings: { syncAlerts: false, extractObservables: true } })
+        );
+
+        const updatedCase = await createComment({
+          supertest,
+          caseId: theCase.id,
+          params: buildUnifiedAlertReq('securitySolutionFixture', {
+            alertId: 'ext-alert-1',
+            index: alertIndex,
+            rule: { id: 'rule-1', name: 'Rule 1' },
+          }),
+        });
+
+        const refreshedCase = await getCase({ supertest, caseId: theCase.id });
+
+        expect(updatedCase.observables.length).to.be(2);
+        expect(updatedCase.total_observables).to.be(2);
+        expect(updatedCase.version).to.be(refreshedCase.version);
+      });
+
       it('deduplicates observables when the same alert is attached more than once', async () => {
         const theCase = await createCase(
           supertest,
@@ -116,13 +166,11 @@ export default ({ getService }: FtrProviderContext): void => {
           supertest,
           caseId: theCase.id,
           params: [
-            {
-              type: AttachmentType.alert,
+            buildUnifiedAlertReq('securitySolutionFixture', {
               alertId: 'ext-alert-2',
               index: alertIndex,
               rule: { id: 'rule-1', name: 'Rule 1' },
-              owner: 'securitySolutionFixture',
-            },
+            }),
           ],
           expectedHttpCode: 200,
         });
@@ -132,13 +180,11 @@ export default ({ getService }: FtrProviderContext): void => {
           supertest,
           caseId: theCase.id,
           params: [
-            {
-              type: AttachmentType.alert,
+            buildUnifiedAlertReq('securitySolutionFixture', {
               alertId: 'ext-alert-2',
               index: alertIndex,
               rule: { id: 'rule-1', name: 'Rule 1' },
-              owner: 'securitySolutionFixture',
-            },
+            }),
           ],
           expectedHttpCode: 200,
         });
@@ -161,13 +207,11 @@ export default ({ getService }: FtrProviderContext): void => {
           supertest,
           caseId: theCase.id,
           params: [
-            {
-              type: AttachmentType.alert,
+            buildUnifiedAlertReq('securitySolutionFixture', {
               alertId: 'ext-alert-no-ecs',
               index: alertIndex,
               rule: { id: 'rule-1', name: 'Rule 1' },
-              owner: 'securitySolutionFixture',
-            },
+            }),
           ],
           expectedHttpCode: 200,
         });
@@ -187,20 +231,16 @@ export default ({ getService }: FtrProviderContext): void => {
           supertest,
           caseId: theCase.id,
           params: [
-            {
-              type: AttachmentType.alert,
+            buildUnifiedAlertReq('securitySolutionFixture', {
               alertId: 'ext-alert-1',
               index: alertIndex,
               rule: { id: 'rule-1', name: 'Rule 1' },
-              owner: 'securitySolutionFixture',
-            },
-            {
-              type: AttachmentType.alert,
+            }),
+            buildUnifiedAlertReq('securitySolutionFixture', {
               alertId: 'ext-alert-2',
               index: alertIndex,
               rule: { id: 'rule-2', name: 'Rule 2' },
-              owner: 'securitySolutionFixture',
-            },
+            }),
           ],
           expectedHttpCode: 200,
         });
@@ -210,6 +250,47 @@ export default ({ getService }: FtrProviderContext): void => {
         // ext-alert-1 contributes source.ip 1.2.3.4 + destination.ip 10.0.0.1,
         // ext-alert-2 contributes source.ip 5.6.7.8 → 3 distinct observables total
         expect(refreshedCase.observables.length).to.be(3);
+      });
+
+      it('skips a value the case holds in the cases-observables type', async () => {
+        const theCase = await createCase(
+          supertest,
+          getPostCaseRequest({ settings: { syncAlerts: false, extractObservables: true } })
+        );
+        await seedObservables({
+          es,
+          caseId: theCase.id,
+          observables: [
+            {
+              id: 'type-1',
+              typeKey: OBSERVABLE_TYPE_IPV4.key,
+              value: '1.2.3.4',
+              createdAt: '2026-11-06T09:30:00.000Z',
+            },
+          ],
+        });
+
+        await bulkCreateAttachments({
+          supertest,
+          caseId: theCase.id,
+          params: [
+            buildUnifiedAlertReq('securitySolutionFixture', {
+              alertId: 'ext-alert-1',
+              index: alertIndex,
+              rule: { id: 'rule-1', name: 'Rule 1' },
+            }),
+          ],
+          expectedHttpCode: 200,
+        });
+
+        const { body } = await getSOFromKibanaIndex({
+          es,
+          soType: CASE_SAVED_OBJECT,
+          soId: theCase.id,
+        });
+        const storedCase = body._source?.[CASE_SAVED_OBJECT];
+        expect(storedCase.observables.map(({ value }: Observable) => value)).to.eql(['10.0.0.1']);
+        expect(storedCase.total_observables).to.be(2);
       });
     });
 
@@ -224,13 +305,11 @@ export default ({ getService }: FtrProviderContext): void => {
           supertest,
           caseId: theCase.id,
           params: [
-            {
-              type: AttachmentType.alert,
+            buildUnifiedAlertReq('securitySolutionFixture', {
               alertId: 'ext-alert-1',
               index: alertIndex,
               rule: { id: 'rule-1', name: 'Rule 1' },
-              owner: 'securitySolutionFixture',
-            },
+            }),
           ],
           expectedHttpCode: 200,
         });

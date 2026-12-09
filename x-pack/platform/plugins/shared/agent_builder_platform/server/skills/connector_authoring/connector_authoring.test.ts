@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import type { AgentsStart } from '@kbn/agent-builder-server';
 import type {
   ToolHandlerContext,
   ToolHandlerStandardReturn,
@@ -23,6 +25,8 @@ import { createConnectorSetupAttachmentType } from '../../attachment_types/conne
 jest.mock('@kbn/connector-specs', () => ({
   connectorsSpecs: {},
   getConnectorSpec: jest.fn(),
+  isEarsExperimentalConnector: jest.fn().mockReturnValue(false),
+  resolveActionScope: jest.fn().mockReturnValue('read'),
 }));
 
 const getConnectorSpecMock = getConnectorSpec as jest.MockedFunction<typeof getConnectorSpec>;
@@ -73,7 +77,7 @@ const makeActionsStart = (
         supportedFeatureIds: ['agentBuilder'],
       }))
     ),
-  } as unknown as ActionsPluginStart);
+  }) as unknown as ActionsPluginStart;
 
 /**
  * Build a minimal `ToolHandlerContext` carrying a real `AttachmentStateManager`
@@ -82,7 +86,11 @@ const makeActionsStart = (
  * drift between the tool schema and the attachment type's `validate`).
  */
 const createTestContext = () => {
-  const setupType = createConnectorSetupAttachmentType();
+  const setupType = createConnectorSetupAttachmentType({
+    getAgentsStart: async () => ({}) as AgentsStart,
+    getActionsStart: async () => ({}) as ActionsPluginStart,
+    logger: loggingSystemMock.createLogger(),
+  });
   const attachments = createAttachmentStateManager([], {
     getTypeDefinition: (type) =>
       type === CONNECTOR_SETUP_ATTACHMENT_TYPE
@@ -132,7 +140,6 @@ describe('connector-authoring inline tools', () => {
           connector_type: '.github',
           name: 'GitHub',
           auth_methods: ['bearer', 'oauth_authorization_code'],
-          tool_actions: [{ name: 'searchRepositories', description: 'Search repos' }],
           available_in_chat: true,
         })
       );
@@ -198,10 +205,59 @@ describe('connector-authoring inline tools', () => {
           description: 'Send a HTTP request',
           minimum_license: 'gold',
           auth_methods: [],
-          tool_actions: [],
           available_in_chat: false,
         })
       );
+    });
+
+    it('omits tool_actions by default and includes them when requested', async () => {
+      getConnectorSpecMock.mockReturnValue(githubSpec as never);
+      const actionsStart = makeActionsStart([{ id: '.github', name: 'GitHub' }]);
+      const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
+
+      const getFirst = async (input: Record<string, unknown>) => {
+        const result = (await tool.handler(
+          input,
+          {} as ToolHandlerContext
+        )) as ToolHandlerStandardReturn;
+        return (result.results[0].data as { connector_types: Array<Record<string, unknown>> })
+          .connector_types[0];
+      };
+
+      expect(await getFirst({})).not.toHaveProperty('tool_actions');
+      expect(await getFirst({ include_tool_actions: true })).toMatchObject({
+        tool_actions: [{ name: 'searchRepositories', description: 'Search repos' }],
+      });
+    });
+
+    it('pages through the full list with limit and offset', async () => {
+      getConnectorSpecMock.mockReturnValue(undefined);
+      const actionsStart = makeActionsStart(
+        ['a', 'b', 'c', 'd', 'e'].map((n) => ({ id: `.${n}`, name: n }))
+      );
+      const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
+
+      const getPage = async (input: Record<string, unknown>) => {
+        const result = (await tool.handler(
+          input,
+          {} as ToolHandlerContext
+        )) as ToolHandlerStandardReturn;
+        return result.results[0].data as {
+          connector_types: Array<{ name: string }>;
+          total: number;
+          next_offset: number | null;
+        };
+      };
+
+      const names: string[] = [];
+      let offset: number | null = 0;
+      while (offset !== null) {
+        const page: Awaited<ReturnType<typeof getPage>> = await getPage({ limit: 2, offset });
+        expect(page.total).toBe(5);
+        names.push(...page.connector_types.map((t) => t.name));
+        offset = page.next_offset;
+      }
+      expect(names).toEqual(['a', 'b', 'c', 'd', 'e']);
     });
 
     it('marks the MCP connector as available in chat despite having no connector-specs entry', async () => {

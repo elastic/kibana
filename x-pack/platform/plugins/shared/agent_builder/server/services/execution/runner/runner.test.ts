@@ -13,6 +13,7 @@ import type {
   RunAgentParams,
   ToolHandlerFn,
   RunApprovals,
+  AgentHandlerContext,
 } from '@kbn/agent-builder-server';
 import type {
   CreateScopedRunnerDepsMock,
@@ -30,6 +31,7 @@ import {
   createToolRegistryMock,
 } from '../../../test_utils';
 import { createScopedRunner, createRunner } from './runner';
+import { createEmptyConversation } from '../../../test_utils/conversations';
 import { createAgentHandler } from '../run_agent/create_handler';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { getToolResultId } from '@kbn/agent-builder-server/tools/utils';
@@ -40,7 +42,9 @@ import {
   AGENT_BUILDER_API_DISCOVERY_SETTING_ID,
   AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID,
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
+  CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID,
 } from '@kbn/management-settings-ids';
+import { uiSettingsServiceMock } from '@kbn/core/server/mocks';
 
 jest.mock('../run_agent/create_handler');
 jest.mock('@kbn/agent-builder-server/tools/utils');
@@ -321,30 +325,58 @@ describe('AgentBuilder runner', () => {
       });
     });
 
+    describe('conversation access', () => {
+      const runWith = async (params: Partial<RunAgentParams>) => {
+        const runnerDeps = createRunnerDepsMock();
+        runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
+        await createRunner(runnerDeps).runAgent({
+          agentId: 'test-tool',
+          agentParams: {
+            nextInput: { message: 'dolly' },
+            conversation: createEmptyConversation({ id: 'conversation-1' }),
+          },
+          request: scopedRunnerDeps.request,
+          ...params,
+        } as RunAgentParams);
+        return (agentHandler.mock.calls[0][1] as AgentHandlerContext).conversationAccess;
+      };
+
+      it('defaults to readWrite', async () => {
+        expect(await runWith({})).toBe('readWrite');
+      });
+
+      it.each(['readWrite', 'readOnly', 'none'] as const)(
+        'passes %s to the agent handler',
+        async (conversationAccess) => {
+          expect(await runWith({ conversationAccess })).toBe(conversationAccess);
+        }
+      );
+    });
+
     it.each([
       {
         experimentalEnabled: false,
         contextEngineEnabled: false,
-        expectedAiIndices: false,
+        expectedSml: false,
       },
       {
         experimentalEnabled: false,
         contextEngineEnabled: true,
-        expectedAiIndices: false,
+        expectedSml: false,
       },
       {
         experimentalEnabled: true,
         contextEngineEnabled: false,
-        expectedAiIndices: false,
+        expectedSml: true,
       },
       {
         experimentalEnabled: true,
         contextEngineEnabled: true,
-        expectedAiIndices: true,
+        expectedSml: true,
       },
     ])(
-      'sets AI index instructions to $expectedAiIndices when experimental=$experimentalEnabled and contextEngine=$contextEngineEnabled',
-      async ({ experimentalEnabled, contextEngineEnabled, expectedAiIndices }) => {
+      'sets sml=$expectedSml when experimental=$experimentalEnabled and contextEngine=$contextEngineEnabled',
+      async ({ experimentalEnabled, contextEngineEnabled, expectedSml }) => {
         const runnerDeps = createRunnerDepsMock();
         runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
         (runnerDeps.uiSettings.asScopedToClient as jest.Mock).mockReturnValue({
@@ -376,7 +408,7 @@ describe('AgentBuilder runner', () => {
           expect.any(Object),
           expect.objectContaining({
             experimentalFeatures: expect.objectContaining({
-              aiIndices: expectedAiIndices,
+              sml: expectedSml,
             }),
           })
         );
@@ -422,5 +454,111 @@ describe('AgentBuilder runner', () => {
         );
       }
     );
+
+    describe('memoryTools', () => {
+      const runWithSettings = async ({
+        experimentalEnabled,
+        contextEngineEnabled,
+        readMemorySetting,
+      }: {
+        experimentalEnabled: boolean;
+        contextEngineEnabled: boolean;
+        readMemorySetting: () => Promise<boolean>;
+      }) => {
+        const runnerDeps = createRunnerDepsMock();
+        runnerDeps.agentsService.getRegistry.mockResolvedValue(agentClient);
+
+        const spaceSettings = uiSettingsServiceMock.createClient();
+        spaceSettings.get.mockImplementation(async (settingId: string) => {
+          if (settingId === AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID) {
+            return experimentalEnabled;
+          }
+          return settingId === CONTEXT_ENGINE_ENABLED_SETTING_ID ? contextEngineEnabled : false;
+        });
+        jest.mocked(runnerDeps.uiSettings.asScopedToClient).mockReturnValue(spaceSettings);
+
+        const globalSettings = uiSettingsServiceMock.createClient();
+        globalSettings.get.mockImplementation(async (settingId: string) =>
+          settingId === CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID ? readMemorySetting() : false
+        );
+        jest.mocked(runnerDeps.uiSettings.globalAsScopedToClient).mockReturnValue(globalSettings);
+
+        await createRunner(runnerDeps).runAgent({
+          agentId: 'test-tool',
+          agentParams: { nextInput: { message: 'dolly' } },
+          request: scopedRunnerDeps.request,
+        });
+
+        return { globalSettings };
+      };
+
+      const expectMemoryTools = (memoryTools: boolean) =>
+        expect(agentHandler).toHaveBeenCalledWith(
+          expect.any(Object),
+          expect.objectContaining({
+            experimentalFeatures: expect.objectContaining({ memoryTools }),
+          })
+        );
+
+      it.each([
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          memoryEnabled: true,
+          expected: true,
+        },
+        {
+          experimentalEnabled: false,
+          contextEngineEnabled: true,
+          memoryEnabled: true,
+          expected: false,
+        },
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: false,
+          memoryEnabled: true,
+          expected: false,
+        },
+        {
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          memoryEnabled: false,
+          expected: false,
+        },
+      ])(
+        'is $expected when experimental=$experimentalEnabled, contextEngine=$contextEngineEnabled and the global memory setting=$memoryEnabled',
+        async ({ experimentalEnabled, contextEngineEnabled, memoryEnabled, expected }) => {
+          await runWithSettings({
+            experimentalEnabled,
+            contextEngineEnabled,
+            readMemorySetting: async () => memoryEnabled,
+          });
+
+          expectMemoryTools(expected);
+        }
+      );
+
+      it('is false when the global memory setting cannot be read', async () => {
+        await runWithSettings({
+          experimentalEnabled: true,
+          contextEngineEnabled: true,
+          readMemorySetting: async () => {
+            throw new Error('boom');
+          },
+        });
+
+        expectMemoryTools(false);
+      });
+
+      it('does not read the global memory setting when Context Engine is off', async () => {
+        const { globalSettings } = await runWithSettings({
+          experimentalEnabled: true,
+          contextEngineEnabled: false,
+          readMemorySetting: async () => true,
+        });
+
+        expect(globalSettings.get).not.toHaveBeenCalled();
+      });
+    });
   });
 });

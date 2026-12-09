@@ -30,8 +30,7 @@ export function isKeaReactReduxImport(
  * Get externals mapping for shared dependencies.
  *
  * Spreads the canonical externals from @kbn/ui-shared-deps-src (the single
- * source of truth shared with the legacy webpack optimizer) so that any
- * addition there is automatically picked up here.
+ * source of truth) so that any addition there is automatically picked up here.
  */
 export function getExternals(): Record<string, string> {
   return {
@@ -47,8 +46,16 @@ export function getExternals(): Record<string, string> {
     // Server-only URI parsing helper for the mongodb driver; loaded via
     // dynamic import alongside 'mongodb' above, same rationale.
     'mongodb-connection-string-url': 'commonjs mongodb-connection-string-url',
+    // Native SQL Server (TDS) driver — server-only, keep out of the browser bundle.
+    mssql: 'commonjs mssql',
     // Native MySQL driver — keep out of the browser bundle (mirrors webpack).
     mysql2: 'commonjs mysql2',
     'mysql2/promise': 'commonjs mysql2/promise',
+    // Native Oracle (TNS) driver, Thin mode — server-only, keep out of the browser bundle.
+    oracledb: 'commonjs oracledb',
+    // Redis client (RESP protocol) — server-only, keep out of the browser bundle.
+    ioredis: 'commonjs ioredis',
+    // LDAP client — server-only, keep out of the browser bundle.
+    ldapts: 'commonjs ldapts',
   };
 }

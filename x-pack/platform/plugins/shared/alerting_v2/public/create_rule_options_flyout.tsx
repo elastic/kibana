@@ -21,17 +21,21 @@ import type { History } from 'history';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { CreateRuleData } from '@kbn/alerting-v2-schemas';
 import { AGENT_BUILDER_APP_ID } from '@kbn/deeplinks-agent-builder';
-import type { ComposeDiscoverFlyoutProps } from '@kbn/alerting-v2-rule-form';
-import { Context } from '@kbn/core-di-browser';
+import type {
+  ComposeDiscoverFlyoutProps,
+  RuleBuilderRegistryContract,
+} from '@kbn/alerting-v2-rule-form';
+import { Context, useService } from '@kbn/core-di-browser';
+import { PluginStart } from '@kbn/core-di';
+import type { SharePluginStart } from '@kbn/share-plugin/public';
 import { untilPluginStartServicesReady, type AlertingV2KibanaServices } from './kibana_services';
+import { applyRuleBuilderRegistrations } from './rule_builder_registration';
 import { RuleCreateOptionsFlyout } from './components/rule_create_options/rule_create_options_flyout';
-import { getCreateWithAgentTooltipText } from './components/rule_create_options/rule_create_options_panel';
-import {
-  getAreAgentBuilderSkillsAvailable,
-  getAgentBuilderSkillsRequirements,
-} from './hooks/use_are_agent_builder_skills_available';
 import { RulesApi } from './services/rules_api';
 import { CREATE_WITH_AGENT_INITIAL_PROMPT, AGENT_BUILDER_NEW_CONVERSATION_PATH } from './constants';
+import { useCreateActionPolicyDisabledReason } from './hooks/use_create_action_policy_disabled_reason';
+import { getAlertingV2Locators } from './application/bind_locators_to_host';
+import { OBSERVABILITY_ALERTING_HOST } from '../common/locators';
 
 export interface CreateRuleOptionsFlyoutLegacyItem {
   id: string;
@@ -61,13 +65,42 @@ export interface CreateRuleOptionsFlyoutProps {
 type Step =
   | { type: 'selector' }
   | { type: 'esql' }
-  | { type: 'threshold' }
+  | { type: 'builder'; builderType: string }
   | { type: 'legacy'; id: string };
 
 interface LoadedModules {
   services: AlertingV2KibanaServices;
   ComposeDiscoverFlyout: React.ComponentType<ComposeDiscoverFlyoutProps>;
+  ruleBuilderRegistry: RuleBuilderRegistryContract;
 }
+
+const ActionPolicyAwareComposeDiscoverFlyout = ({
+  services,
+  ComposeDiscoverFlyout,
+  ...props
+}: Omit<ComposeDiscoverFlyoutProps, 'services'> & {
+  services: AlertingV2KibanaServices;
+  ComposeDiscoverFlyout: React.ComponentType<ComposeDiscoverFlyoutProps>;
+}) => {
+  const createActionPolicyDisabledReason = useCreateActionPolicyDisabledReason();
+  const share = useService(PluginStart('share')) as SharePluginStart;
+
+  const getActionPolicyEditHref = useCallback(
+    (actionPolicyId: string) =>
+      getAlertingV2Locators(share).actionPolicyLocators.getRedirectUrl({
+        page: 'edit',
+        actionPolicyId,
+        host: OBSERVABILITY_ALERTING_HOST.actionPolicies,
+      }),
+    [share]
+  );
+  const actionPolicyAwareServices = useMemo(
+    () => ({ ...services, createActionPolicyDisabledReason, getActionPolicyEditHref }),
+    [services, createActionPolicyDisabledReason, getActionPolicyEditHref]
+  );
+
+  return <ComposeDiscoverFlyout {...props} services={actionPolicyAwareServices} />;
+};
 
 const noopSubscribe = () => () => {};
 
@@ -119,13 +152,20 @@ const CreateRuleOptionsFlyoutInner = ({
   const { query, esqlVariables } = useSyncExternalStore(wrappedSubscribe, getDiscoverQuerySnapshot);
 
   const { loading, value } = useAsync(async (): Promise<LoadedModules> => {
-    const [services, mod] = await Promise.all([
-      untilPluginStartServicesReady(),
-      import('@kbn/alerting-v2-rule-form'),
-    ]);
+    const [services, ruleFormModule, actionPolicyFormModule, ruleBuilderRegistry] =
+      await Promise.all([
+        untilPluginStartServicesReady(),
+        import('@kbn/alerting-v2-rule-form'),
+        import('./components/action_policy/form_flyout/create_action_policy_form_flyout'),
+        applyRuleBuilderRegistrations(),
+      ]);
     return {
-      services,
-      ComposeDiscoverFlyout: mod.ComposeDiscoverFlyout,
+      services: {
+        ...services,
+        createActionPolicyFormFlyout: actionPolicyFormModule.CreateActionPolicyFormFlyout,
+      },
+      ComposeDiscoverFlyout: ruleFormModule.ComposeDiscoverFlyout,
+      ruleBuilderRegistry,
     };
   }, []);
 
@@ -181,7 +221,20 @@ const CreateRuleOptionsFlyoutInner = ({
     onClose();
   }, [value, onClose]);
 
+  const handleHistoryBack = useCallback(() => {
+    setStep({ type: 'selector' });
+  }, []);
   const historyKey = useMemo(() => Symbol('discoverCreateAlert'), []);
+  const closeRequestRef = useRef<(() => void) | null>(null);
+  const isAuthoringStep = step.type === 'esql' || step.type === 'builder';
+
+  const handlePickerClose = useCallback(() => {
+    if (isAuthoringStep) {
+      closeRequestRef.current?.();
+      return;
+    }
+    onClose();
+  }, [isAuthoringStep, onClose]);
 
   const rulesApi = useMemo(
     () => (value?.services ? new RulesApi(value.services.http) : undefined),
@@ -243,54 +296,7 @@ const CreateRuleOptionsFlyoutInner = ({
     );
   }
 
-  const { services, ComposeDiscoverFlyout } = value;
-
-  const abSkillRequirements = getAgentBuilderSkillsRequirements(
-    services.application,
-    services.uiSettings
-  );
-  // Always render the "Create with agent" option; disable it (and show a tooltip naming the missing
-  // prerequisite) when unavailable.
-  const createWithAgentDisabled = !getAreAgentBuilderSkillsAvailable(
-    services.application,
-    services.uiSettings
-  );
-  const createWithAgentTooltipText = getCreateWithAgentTooltipText(abSkillRequirements);
-
-  if (step.type === 'esql') {
-    return (
-      <Context.Provider value={services.container}>
-        <ComposeDiscoverFlyout
-          historyKey={historyKey}
-          mode="create"
-          onClose={onClose}
-          services={services}
-          onCreateRule={handleCreateRule}
-          isSaving={isSaving}
-          initialQuery={query}
-          esqlVariables={esqlVariables}
-        />
-      </Context.Provider>
-    );
-  }
-
-  if (step.type === 'threshold') {
-    return (
-      <Context.Provider value={services.container}>
-        <ComposeDiscoverFlyout
-          historyKey={historyKey}
-          mode="create"
-          onClose={onClose}
-          services={services}
-          builderType="threshold"
-          onCreateRule={handleCreateRule}
-          isSaving={isSaving}
-          initialQuery={query}
-          esqlVariables={esqlVariables}
-        />
-      </Context.Provider>
-    );
-  }
+  const { services, ComposeDiscoverFlyout, ruleBuilderRegistry } = value;
 
   if (step.type === 'legacy') {
     const legacyItem = legacyRuleTypes?.find((item) => item.id === step.id);
@@ -300,15 +306,35 @@ const CreateRuleOptionsFlyoutInner = ({
   }
 
   return (
-    <RuleCreateOptionsFlyout
-      onClose={onClose}
-      onCreateEsqlRule={() => setStep({ type: 'esql' })}
-      onCreateWithAgent={navigateToAgentBuilder}
-      createWithAgentDisabled={createWithAgentDisabled}
-      createWithAgentTooltipText={createWithAgentTooltipText}
-      onCreateThresholdRule={() => setStep({ type: 'threshold' })}
-      legacyRuleTypes={legacyPanelItems}
-    />
+    <Context.Provider value={services.container}>
+      <RuleCreateOptionsFlyout
+        historyKey={historyKey}
+        retainOnCascade={isAuthoringStep}
+        onClose={handlePickerClose}
+        onCreateEsqlRule={() => setStep({ type: 'esql' })}
+        onCreateWithAgent={navigateToAgentBuilder}
+        onCreateBuilderRule={(builderType) => setStep({ type: 'builder', builderType })}
+        legacyRuleTypes={legacyPanelItems}
+      />
+      {isAuthoringStep ? (
+        <ActionPolicyAwareComposeDiscoverFlyout
+          ComposeDiscoverFlyout={ComposeDiscoverFlyout}
+          historyKey={historyKey}
+          mode="create"
+          onClose={onClose}
+          onHistoryBack={handleHistoryBack}
+          closeRequestRef={closeRequestRef}
+          stackedOnPicker
+          services={services}
+          builderType={step.type === 'builder' ? step.builderType : undefined}
+          ruleBuilderRegistry={ruleBuilderRegistry}
+          onCreateRule={handleCreateRule}
+          isSaving={isSaving}
+          initialQuery={query}
+          esqlVariables={esqlVariables}
+        />
+      ) : null}
+    </Context.Provider>
   );
 };
 

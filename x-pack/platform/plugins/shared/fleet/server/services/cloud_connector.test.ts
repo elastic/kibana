@@ -9,6 +9,7 @@ import type { SavedObject, SavedObjectsClientContract } from '@kbn/core-saved-ob
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import {
   CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
@@ -32,6 +33,8 @@ import type {
   CloudConnector,
   CloudConnectorSecretReference,
 } from '../../common/types/models/cloud_connector';
+
+import { CloudConnectorGetListError, CloudConnectorNotFoundError } from '../errors';
 
 import { CloudConnectorService } from './cloud_connector';
 import { appContextService } from './app_context';
@@ -106,6 +109,28 @@ describe('CloudConnectorService', () => {
         updated_at: '2023-01-01T00:00:00.000Z',
       },
     };
+
+    it('creates the saved object under the given id when one is passed', async () => {
+      jest
+        .spyOn(await import('./spaces/helpers'), 'isSpaceAwarenessEnabled')
+        .mockResolvedValue(true);
+      mockSoClient.find.mockResolvedValue({
+        saved_objects: [],
+        total: 0,
+        page: 1,
+        per_page: 10000,
+      });
+      mockSoClient.create.mockResolvedValue({ ...mockSavedObject, id: 'given-id' });
+
+      const result = await service.create(mockSoClient, mockCreateRequest, { id: 'given-id' });
+
+      expect(mockSoClient.create).toHaveBeenCalledWith(
+        CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+        expect.objectContaining({ name: 'test-connector' }),
+        { id: 'given-id' }
+      );
+      expect(result.id).toBe('given-id');
+    });
 
     it('should create a cloud connector successfully with space awareness enabled', async () => {
       jest
@@ -979,6 +1004,38 @@ describe('CloudConnectorService', () => {
       });
     });
 
+    it('throws CloudConnectorNotFoundError when the saved object does not exist', async () => {
+      mockSoClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+          'deleted-id'
+        )
+      );
+
+      const result = service.getById(mockSoClient, 'deleted-id');
+
+      await expect(result).rejects.toBeInstanceOf(CloudConnectorNotFoundError);
+      // Still a get error, so callers that catch the broader type keep working.
+      await expect(result).rejects.toBeInstanceOf(CloudConnectorGetListError);
+    });
+
+    // The edit page reads a saved identity by id, so a deleted one is an expected answer.
+    it('logs a missing cloud connector at debug, not error', async () => {
+      mockSoClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+          'deleted-id'
+        )
+      );
+
+      await expect(service.getById(mockSoClient, 'deleted-id')).rejects.toBeInstanceOf(
+        CloudConnectorNotFoundError
+      );
+
+      expect(mockLogger.error).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith('Cloud connector deleted-id not found');
+    });
+
     it('should throw error when cloud connector is not found', async () => {
       const error = new Error('Saved object [cloud-connector/non-existent-id] not found');
       mockSoClient.get.mockRejectedValue(error);
@@ -1316,6 +1373,18 @@ describe('CloudConnectorService', () => {
       ).resolves.toBeDefined();
 
       expect(mockSoClient.update).toHaveBeenCalled();
+    });
+
+    it('should reject updating vars with a role_arn that is not an IAM role ARN', async () => {
+      mockSoClient.get.mockResolvedValue(mockExistingSavedObject);
+
+      await expect(
+        service.update(mockSoClient, 'cloud-connector-123', {
+          vars: { role_arn: { value: '123456', type: 'text' as const } },
+        })
+      ).rejects.toThrow('role_arn must be an IAM role ARN');
+
+      expect(mockSoClient.update).not.toHaveBeenCalled();
     });
 
     it('should throw error when cloud connector not found', async () => {
@@ -1911,6 +1980,26 @@ describe('CloudConnectorService', () => {
 
         expect(() => (service as any).validateCloudConnectorDetails(invalidRequest)).toThrow(
           'Package policy must contain role_arn variable'
+        );
+      });
+
+      it.each([
+        ['123456', 'not an ARN'],
+        ['arn:aws:iam::123:role/TestRole', 'a short account id'],
+        ['arn:aws:cloudformation:us-east-1:123456789012:stack/s/u', 'a stack ARN'],
+        [' arn:aws:iam::123456789012:role/TestRole', 'surrounding whitespace'],
+        ['   ', 'whitespace only'],
+      ])('should throw error when role_arn is %p (%s)', (roleArn) => {
+        const invalidRequest: CreateCloudConnectorRequest = {
+          name: 'test-connector',
+          cloudProvider: 'aws',
+          vars: {
+            role_arn: { value: roleArn, type: 'text' },
+          },
+        };
+
+        expect(() => (service as any).validateCloudConnectorDetails(invalidRequest)).toThrow(
+          'role_arn must be an IAM role ARN (arn:<partition>:iam::<account>:role/<name>)'
         );
       });
 
@@ -2863,6 +2952,65 @@ describe('CloudConnectorService', () => {
           'gcp_credentials_cloud_connector_id must be a valid string'
         );
       });
+    });
+  });
+
+  describe('iac fields', () => {
+    const baseCreate: CreateCloudConnectorRequest = {
+      name: 'iac-connector',
+      cloudProvider: 'aws',
+      vars: { role_arn: { value: 'arn:aws:iam::123456789012:role/TestRole', type: 'text' } },
+    };
+
+    it('create leaves iac fields unset when not provided (static template)', async () => {
+      mockSoClient.find.mockResolvedValue({ saved_objects: [], total: 0, page: 1, per_page: 1 });
+      mockSoClient.create.mockImplementation(async (_type, attributes) => ({
+        id: 'cc-1',
+        type: CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+        references: [],
+        attributes,
+      }));
+
+      await service.create(mockSoClient, baseCreate);
+
+      const [, attributes] = mockSoClient.create.mock.calls[0];
+      expect(attributes).not.toHaveProperty('iac_key');
+      expect(attributes).not.toHaveProperty('iac_deployment_id');
+    });
+
+    it('update writes iac_key and iac_deployment_id only when present in the request', async () => {
+      const existing = {
+        id: 'cc-1',
+        type: CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+        references: [],
+        attributes: {
+          name: 'iac-connector',
+          namespace: '*',
+          cloudProvider: 'aws',
+          vars: { role_arn: { value: 'arn:aws:iam::123456789012:role/TestRole', type: 'text' } },
+          created_at: '2026-01-01T00:00:00.000Z',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      };
+      mockSoClient.get.mockResolvedValue(existing);
+      mockSoClient.update.mockImplementation(async (_type, _id, attributes) => ({
+        ...existing,
+        attributes: { ...existing.attributes, ...attributes },
+      }));
+      mockSoClient.find.mockResolvedValue({ saved_objects: [], total: 0, page: 1, per_page: 0 });
+
+      await service.update(mockSoClient, 'cc-1', { iac_key: 'sha256:new' });
+      expect(mockSoClient.update).toHaveBeenCalledWith(
+        CLOUD_CONNECTOR_SAVED_OBJECT_TYPE,
+        'cc-1',
+        expect.objectContaining({ iac_key: 'sha256:new' })
+      );
+      const [, , firstUpdate] = mockSoClient.update.mock.calls[0];
+      expect(firstUpdate).not.toHaveProperty('iac_deployment_id');
+
+      await service.update(mockSoClient, 'cc-1', { name: 'renamed' });
+      const [, , secondUpdate] = mockSoClient.update.mock.calls[1];
+      expect(secondUpdate).not.toHaveProperty('iac_key');
     });
   });
 });

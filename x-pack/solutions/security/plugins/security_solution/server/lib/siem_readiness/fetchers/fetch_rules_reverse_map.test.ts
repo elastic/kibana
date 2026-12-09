@@ -17,7 +17,7 @@ const createMockLogger = (): Logger =>
     warn: jest.fn(),
     debug: jest.fn(),
     error: jest.fn(),
-  } as unknown as Logger);
+  }) as unknown as Logger;
 
 const createMockEsClient = (overrides: Partial<ElasticsearchClient> = {}): ElasticsearchClient =>
   ({
@@ -33,7 +33,7 @@ const createMockEsClient = (overrides: Partial<ElasticsearchClient> = {}): Elast
       },
     }),
     ...overrides,
-  } as unknown as ElasticsearchClient);
+  }) as unknown as ElasticsearchClient;
 
 const createMockRulesClient = (rules: unknown[] = []): RulesClient =>
   ({
@@ -43,14 +43,14 @@ const createMockRulesClient = (rules: unknown[] = []): RulesClient =>
       page: 1,
       perPage: 1000,
     }),
-  } as unknown as RulesClient);
+  }) as unknown as RulesClient;
 
 const createMockDataViewsService = (): DataViewsService =>
   ({
     get: jest.fn().mockResolvedValue({
       getIndexPattern: () => 'logs-*',
     }),
-  } as unknown as DataViewsService);
+  }) as unknown as DataViewsService;
 
 describe('fetchRulesReverseMap', () => {
   describe('index-pattern rules', () => {
@@ -253,6 +253,59 @@ describe('fetchRulesReverseMap', () => {
 
       const rules = result.indexToRules.get('logs-test');
       expect(rules?.[0].tactics).toEqual([]);
+    });
+  });
+
+  describe('MITRE framework filtering', () => {
+    const run = async (threat: unknown[]) => {
+      const rulesClient = createMockRulesClient([
+        {
+          id: 'rule-fw',
+          name: 'Framework Rule',
+          enabled: true,
+          params: { type: 'query', index: ['logs-*'], threat },
+          tags: [],
+        },
+      ]);
+      const esClient = createMockEsClient({
+        indices: {
+          getSettings: jest.fn().mockResolvedValue({}),
+          resolveIndex: jest.fn().mockResolvedValue({
+            indices: [{ name: 'logs-test' }],
+            data_streams: [],
+          }),
+        },
+      } as unknown as Partial<ElasticsearchClient>);
+      const result = await fetchRulesReverseMap({
+        rulesClient,
+        esClient,
+        dataViewsService: createMockDataViewsService(),
+        logger: createMockLogger(),
+      });
+      return result.indexToRules.get('logs-test')?.[0].tactics;
+    };
+
+    const attack = {
+      framework: 'MITRE ATT&CK',
+      tactic: { id: 'TA0001', name: 'Initial Access' },
+    };
+    const atlas = {
+      framework: 'MITRE ATLAS',
+      tactic: { id: 'AML.TA0000', name: 'Reconnaissance' },
+    };
+
+    it('should yield no tactics for an ATLAS-only entry', async () => {
+      expect(await run([atlas])).toEqual([]);
+    });
+
+    it('should keep only the ATT&CK tactic for a mixed rule', async () => {
+      expect(await run([atlas, attack])).toEqual([{ id: 'TA0001', name: 'Initial Access' }]);
+    });
+
+    it('should keep entries with no framework', async () => {
+      expect(await run([{ tactic: attack.tactic }])).toEqual([
+        { id: 'TA0001', name: 'Initial Access' },
+      ]);
     });
   });
 

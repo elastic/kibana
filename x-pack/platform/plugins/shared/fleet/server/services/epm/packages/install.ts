@@ -60,6 +60,7 @@ import {
   FleetUnauthorizedError,
   FleetTooManyRequestsError,
   PackageInvalidDeploymentMode,
+  PackageFipsIncompatibleError,
   PackageAssetsVerificationError,
 } from '../../../errors';
 import {
@@ -72,7 +73,7 @@ import { appContextService } from '../../app_context';
 import { AUTO_INSTALL_CONTENT_PACKAGES_TASK_ID } from '../../../tasks/auto_install_content_packages_task';
 import * as Registry from '../registry';
 import { setPackageInfo, deleteVerificationResult, unpackBufferToAssetsMap } from '../archive';
-import { createArchiveIteratorFromMap } from '../archive/archive_iterator';
+import { createArchiveIterator, createArchiveIteratorFromMap } from '../archive/archive_iterator';
 import { toAssetReference } from '../kibana/assets/install';
 import type { ArchiveAsset } from '../kibana/assets/install';
 import type { PackageUpdateEvent } from '../../upgrade_sender';
@@ -91,6 +92,7 @@ import { brandInstallationSpaceId } from './brand_installation_space_id';
 import { getInstallation, getInstallationObject } from './get';
 import { getPackageSavedObjects } from './get';
 import { validatePackageUpload } from './validate_package_upload';
+import { isPackageFipsIncompatible } from './filter_fips_packages';
 import { removeOldAssets } from './cleanup';
 import { getBundledPackageByPkgKey } from './bundled_packages';
 import { convertStringToTitle, generateDescription } from './custom_integrations/utils';
@@ -100,6 +102,7 @@ import { generateDatastreamEntries } from './custom_integrations/assets/dataset/
 import { checkForNamingCollision } from './custom_integrations/validation/check_naming_collision';
 import { checkDatasetsNameFormat } from './custom_integrations/validation/check_dataset_name_format';
 import { addErrorToLatestFailedAttempts } from './install_errors_helpers';
+import { assertBreakingChangesAcknowledged } from './breaking_changes';
 import { setLastUploadInstallCache, getLastUploadInstallCache } from './utils';
 import { removeInstallation } from './remove';
 import {
@@ -281,6 +284,8 @@ export async function handleInstallPackageFailure({
   spaceId,
   request,
   keepFailedInstallation,
+  skipAssetVerification,
+  installSource,
 }: {
   savedObjectsClient: SavedObjectsClientContract;
   error: FleetError | Boom.Boom | Error;
@@ -291,6 +296,8 @@ export async function handleInstallPackageFailure({
   spaceId: string;
   request?: KibanaRequest;
   keepFailedInstallation?: boolean;
+  skipAssetVerification?: boolean;
+  installSource?: InstallSource;
 }) {
   if (error instanceof ConcurrentInstallOperationError) {
     return;
@@ -301,6 +308,7 @@ export async function handleInstallPackageFailure({
     version: pkgVersion,
   });
 
+  const isAssetsVerificationError = error instanceof PackageAssetsVerificationError;
   const latestInstallFailedAttempts = addErrorToLatestFailedAttempts({
     error,
     targetVersion: pkgVersion,
@@ -324,19 +332,34 @@ export async function handleInstallPackageFailure({
     });
     // in case of install, uninstall any package assets
     if (installType === 'install') {
+      // Keep a fresh install that failed asset verification as install_failed, so the missing assets
+      // stay visible and Fleet setup can back off from retrying it (see bulkInstallPackages).
+      // Only for registry and bundled packages: their package info can still be read while the
+      // installation is not `installed`, unlike uploaded and custom packages.
+      const keepFailedVerification =
+        isAssetsVerificationError && (installSource === 'registry' || installSource === 'bundled');
+      if (keepFailedInstallation || keepFailedVerification) {
+        logger.error(
+          `Error installing ${pkgkey}: [${error.toString()}] with install type: ${installType}, keeping the failed installation`
+        );
+        return;
+      }
       logger.error(
         `Uninstalling ${pkgkey} after error installing: [${error.toString()}] with install type: ${installType}`
       );
-      if (keepFailedInstallation) {
-        return;
-      }
       await removeInstallation({ savedObjectsClient, pkgName, pkgVersion, esClient });
       return;
     }
 
     // in case of reinstall, restart install where it left off
     // retry MAX_REINSTALL_RETRIES times before exiting, in case the error persists
-    if (installType === 'reinstall' && attemptNumber <= MAX_REINSTALL_RETRIES) {
+    // a retry would resume at verify_assets without a pre-install baseline and only warn, so an
+    // asset verification failure is not retried
+    if (
+      installType === 'reinstall' &&
+      !isAssetsVerificationError &&
+      attemptNumber <= MAX_REINSTALL_RETRIES
+    ) {
       logger.error(`Error installing ${pkgkey}: [${error.toString()}]`);
       logger.debug(
         `Retrying install of ${pkgkey} with install type: ${installType} - Attempt ${attemptNumber} `
@@ -349,6 +372,7 @@ export async function handleInstallPackageFailure({
         spaceId,
         request,
         retryFromLastState: true,
+        skipAssetVerification,
       });
       return;
     }
@@ -370,6 +394,8 @@ export async function handleInstallPackageFailure({
         spaceId,
         force: true,
         request,
+        // The rollback restores the previously installed version, it must not fail on verification.
+        skipAssetVerification: true,
       });
     }
   } catch (e) {
@@ -418,6 +444,11 @@ interface InstallRegistryPackageParams {
   automaticInstall?: boolean;
   installedAsDependencyOf?: { name: string; version: string };
   skipDependencyCheck?: boolean;
+  /** Reject upgrades whose version range includes breaking changes, unless acknowledged. */
+  checkBreakingChanges?: boolean;
+  acknowledgeBreakingChanges?: boolean;
+  /** Only warn about ES assets that are missing after the install instead of failing it. */
+  skipAssetVerification?: boolean;
 }
 
 export interface CustomPackageDatasetConfiguration {
@@ -446,6 +477,8 @@ interface InstallUploadedArchiveParams {
   skipDataStreamRollover?: boolean;
   isBundledPackage?: boolean;
   skipRateLimitCheck?: boolean;
+  /** Only warn about ES assets that are missing after the install instead of failing it. */
+  skipAssetVerification?: boolean;
 }
 
 function getTelemetryEvent(pkgName: string, pkgVersion: string): PackageUpdateEvent {
@@ -506,6 +539,9 @@ async function installPackageFromRegistry({
   automaticInstall = false,
   installedAsDependencyOf,
   skipDependencyCheck = false,
+  checkBreakingChanges = false,
+  acknowledgeBreakingChanges = false,
+  skipAssetVerification = false,
 }: InstallRegistryPackageParams): Promise<InstallResult> {
   const logger = appContextService.getLogger();
   // TODO: change epm API to /packageName/version so we don't need to do this
@@ -576,8 +612,8 @@ async function installPackageFromRegistry({
           force
             ? 'force flag'
             : allowOutdatedVersion
-            ? 'allow_outdated_version flag'
-            : `install type ${installType}`
+              ? 'allow_outdated_version flag'
+              : `install type ${installType}`
         }`
       );
     }
@@ -594,6 +630,17 @@ async function installPackageFromRegistry({
       logger.debug(
         `${pkgkey} contains agentless policy templates, agentless is not available on this deployment but installing anyway due to force flag`
       );
+    }
+
+    assertFipsCompatibleOrThrow(packageInfo, force);
+
+    if (checkBreakingChanges && !acknowledgeBreakingChanges && installType === 'update') {
+      await assertBreakingChangesAcknowledged({
+        pkgName,
+        fromVersion: installedPkg!.attributes.version,
+        toVersion: pkgVersion,
+        archiveIterator,
+      });
     }
 
     const result = await installPackageWithStateMachine({
@@ -618,6 +665,7 @@ async function installPackageFromRegistry({
       automaticInstall,
       installedAsDependencyOf,
       skipDependencyCheck,
+      skipAssetVerification,
     });
 
     // After a successful, user-initiated (non-automatic) non-content-package install, trigger an
@@ -651,6 +699,26 @@ async function installPackageFromRegistry({
   }
 }
 
+function assertFipsCompatibleOrThrow(
+  packageInfo: Pick<ArchivePackage, 'name' | 'policy_templates'>,
+  force = false
+) {
+  if (
+    !appContextService.getIsFipsEnabled() ||
+    !isPackageFipsIncompatible(packageInfo.policy_templates, packageInfo.name)
+  ) {
+    return;
+  }
+  if (!force) {
+    throw new PackageFipsIncompatibleError(
+      `${packageInfo.name} is not FIPS compatible and cannot be installed on a FIPS-enabled deployment`
+    );
+  }
+  appContextService
+    .getLogger()
+    .debug(`${packageInfo.name} is not FIPS compatible, installing anyway due to force flag`);
+}
+
 function getElasticSubscription(packageInfo: ArchivePackage) {
   const subscription = packageInfo.conditions?.elastic?.subscription as LicenseType | undefined;
   // Keep packageInfo.license for backward compatibility
@@ -681,6 +749,7 @@ export async function installPackageWithStateMachine(options: {
   installedAsDependencyOf?: { name: string; version: string };
   skipDependencyCheck?: boolean;
   authorizedSpaces?: string[];
+  skipAssetVerification?: boolean;
 }): Promise<InstallResult> {
   const packageInfo = options.packageInstallContext.packageInfo;
 
@@ -706,6 +775,7 @@ export async function installPackageWithStateMachine(options: {
     installedAsDependencyOf,
     skipDependencyCheck,
     authorizedSpaces,
+    skipAssetVerification,
   } = options;
   let { telemetryEvent } = options;
   const logger = appContextService.getLogger();
@@ -833,6 +903,7 @@ export async function installPackageWithStateMachine(options: {
       installedAsDependencyOf,
       skipDependencyCheck,
       authorizedSpaces,
+      skipAssetVerification,
     })
       .then(async (assets) => {
         logger.debug(`Removing old assets from previous versions of ${pkgName}`);
@@ -867,6 +938,8 @@ export async function installPackageWithStateMachine(options: {
           esClient,
           request,
           keepFailedInstallation,
+          skipAssetVerification,
+          installSource,
         });
         sendEventWithLatestState(
           telemetryEvent,
@@ -904,6 +977,7 @@ async function installPackageByUpload({
   skipDataStreamRollover,
   isBundledPackage,
   skipRateLimitCheck,
+  skipAssetVerification,
 }: InstallUploadedArchiveParams): Promise<InstallResult> {
   const logger = appContextService.getLogger();
 
@@ -937,6 +1011,7 @@ async function installPackageByUpload({
       contentType
     );
     pkgName = packageInfo.name;
+    assertFipsCompatibleOrThrow(packageInfo);
     const useStreaming = PACKAGES_TO_INSTALL_WITH_STREAMING.includes(pkgName);
 
     // Allow for overriding the version in the manifest for cases where we install
@@ -977,6 +1052,7 @@ async function installPackageByUpload({
       await validatePackageUpload({
         packageInfo,
         paths,
+        archiveIterator,
         installedPkg,
         savedObjectsClient,
         esClient,
@@ -997,8 +1073,11 @@ async function installPackageByUpload({
       paths,
       archiveIterator,
     };
-    // update the timestamp of latest installation
-    setLastUploadInstallCache();
+    // update the timestamp of latest installation, unless this install is exempt
+    // from the rate limit check — it must not push back the deadline for uploads
+    if (!skipRateLimitCheck) {
+      setLastUploadInstallCache();
+    }
 
     return await installPackageWithStateMachine({
       packageInstallContext,
@@ -1016,6 +1095,7 @@ async function installPackageByUpload({
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
       useStreaming,
+      skipAssetVerification,
     });
   } catch (e) {
     return {
@@ -1069,6 +1149,9 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       automaticInstall,
       installedAsDependencyOf,
       skipDependencyCheck,
+      checkBreakingChanges,
+      acknowledgeBreakingChanges,
+      skipAssetVerification,
     } = args;
 
     const matchingBundledPackage = await getBundledPackageByPkgKey(pkgkey);
@@ -1079,6 +1162,30 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       );
 
       const archiveBuffer = await matchingBundledPackage.getBuffer();
+
+      if (checkBreakingChanges && !acknowledgeBreakingChanges) {
+        const installation = await getInstallation({
+          savedObjectsClient,
+          pkgName: matchingBundledPackage.name,
+        });
+        if (installation) {
+          try {
+            await assertBreakingChangesAcknowledged({
+              pkgName: matchingBundledPackage.name,
+              fromVersion: installation.version,
+              toVersion: matchingBundledPackage.version,
+              archiveIterator: createArchiveIterator(archiveBuffer, 'application/zip'),
+            });
+          } catch (error) {
+            return {
+              error,
+              installType: 'update',
+              installSource: 'bundled',
+              pkgName: matchingBundledPackage.name,
+            };
+          }
+        }
+      }
 
       const response = await installPackageByUpload({
         savedObjectsClient,
@@ -1092,6 +1199,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
         skipDataStreamRollover,
         isBundledPackage: true,
         skipRateLimitCheck: true,
+        skipAssetVerification,
       });
 
       return { ...response, installSource: 'bundled' };
@@ -1117,6 +1225,9 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       automaticInstall,
       installedAsDependencyOf,
       skipDependencyCheck,
+      checkBreakingChanges,
+      acknowledgeBreakingChanges,
+      skipAssetVerification,
     });
 
     return response;
@@ -1127,6 +1238,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       spaceId,
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
+      skipAssetVerification,
     } = args;
     logger.debug(`Installing package by upload`);
     const response = await installPackageByUpload({
@@ -1138,6 +1250,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       request,
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
+      skipAssetVerification,
     });
     return response;
   } else if (args.installSource === 'custom') {
@@ -1284,6 +1397,7 @@ export async function restartInstallation(options: {
   installedAsDependencyOf?: { name: string; version: string };
   existingIsDependencyOf?: { name: string; version: string }[];
   dependencies?: PackageDependencies | null;
+  installStartedAt?: string;
 }) {
   const {
     savedObjectsClient,
@@ -1293,12 +1407,13 @@ export async function restartInstallation(options: {
     verificationResult,
     previousVersion,
     dependencies,
+    installStartedAt = new Date().toISOString(),
   } = options;
 
   let savedObjectUpdate: Partial<Installation> = {
     install_version: pkgVersion,
     install_status: 'installing',
-    install_started_at: new Date().toISOString(),
+    install_started_at: installStartedAt,
     install_source: installSource,
     previous_version: previousVersion,
     ...(dependencies ? { dependencies } : {}),
@@ -1343,6 +1458,7 @@ export async function createInstallation(options: {
   verificationResult?: PackageVerificationResult;
   installedAsDependencyOf?: { name: string; version: string };
   dependencies?: PackageDependencies | null;
+  installStartedAt?: string;
 }) {
   const {
     savedObjectsClient,
@@ -1351,6 +1467,7 @@ export async function createInstallation(options: {
     verificationResult,
     dependencies,
     installedAsDependencyOf,
+    installStartedAt = new Date().toISOString(),
   } = options;
   const { name: pkgName, version: pkgVersion } = packageInfo;
   const typedStreams = getNormalizedDataStreams(packageInfo, GENERIC_DATASET_NAME).filter(
@@ -1378,7 +1495,7 @@ export async function createInstallation(options: {
     version: pkgVersion,
     install_version: pkgVersion,
     install_status: 'installing',
-    install_started_at: new Date().toISOString(),
+    install_started_at: installStartedAt,
     install_source: installSource,
     install_format_schema_version: FLEET_INSTALL_FORMAT_VERSION,
     keep_policies_up_to_date: defaultKeepPoliciesUpToDate,

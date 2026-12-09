@@ -17,7 +17,7 @@ import { useFlyoutApi } from '../../../use_flyout_api';
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
 import { useExpandSection } from '../../../shared/hooks/use_expand_section';
 import { ExpandableSection } from '../../../shared/components/expandable_section';
-import { PREFIX } from '../../../../flyout/shared/test_ids';
+import { PREFIX } from '../../../shared/test_ids';
 import { InvestigationGuide } from './investigation_guide';
 import { HighlightedFields } from './highlighted_fields';
 import { HIGHLIGHTED_FIELDS_LINKED_CELL_TEST_ID } from './test_ids';
@@ -29,11 +29,15 @@ import {
   LEGACY_SIGNAL_RULE_NAME_FIELD_NAME,
   SIGNAL_RULE_NAME_FIELD_NAME,
 } from '../../../../timelines/components/timeline/body/renderers/constants';
+import {
+  CustomYaraSignatureHighlightedFieldLink,
+  isCustomYaraSignatureHighlightedField,
+} from './custom_yara_signature_highlighted_field_link';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
 import { INVESTIGATION_SECTION_TITLE } from '../../../shared/constants/flyout_titles';
 import { isRulePreviewDocument } from '../../../shared/utils/is_rule_preview_document';
 import { getNonLocalQualifiedIndex } from '../../../shared/utils/non_local_index';
-import { getAncestorsIndexById } from '../utils/get_ancestors_index_by_id';
+import { getAncestorsIndexPatternById } from '../utils/get_ancestors_index_by_id';
 import { LEGACY_ANCESTOR_INDEX } from '../constants/field_names';
 
 export const INVESTIGATION_SECTION_TEST_ID = `${PREFIX}InvestigationSection` as const;
@@ -93,9 +97,9 @@ export const InvestigationSection = memo(
     );
 
     // Maps each ancestor id to its own index, so a "Source event" value resolves to the index that
-    // specific ancestor lives in — not the first ancestor's. See getAncestorsIndexById / #288207.
-    const ancestorsIndexById = useMemo(
-      () => getAncestorsIndexById(hit, documentIndexName),
+    // specific ancestor lives in — not the first ancestor's. See getAncestorsIndexPatternById / #288207.
+    const ancestorsIndexPatternById = useMemo(
+      () => getAncestorsIndexPatternById(hit, documentIndexName),
       [hit, documentIndexName]
     );
 
@@ -112,7 +116,7 @@ export const InvestigationSection = memo(
     const renderFlyoutLink = useCallback(
       (props: OpenFlyoutLinkProps) => {
         // Source event: open the ancestor document in a new flyout. The value is the ancestor
-        // document id; its index is looked up per-id from `ancestorsIndexById` (each ancestor keeps
+        // document id; its index is looked up per-id from `ancestorsIndexPatternById` (each ancestor keeps
         // its own index — using a single shared index mis-pairs source events for EQL sequence
         // alerts). Render plain text when either piece is missing.
         //
@@ -123,7 +127,7 @@ export const InvestigationSection = memo(
         // instead lets cross-cluster search reach the document (matching the legacy flyout's
         // behavior). See SDH https://github.com/elastic/sdh-security-team/issues/1666.
         if (props.field === EVENT_SOURCE_FIELD_DESCRIPTOR) {
-          const indexName = ancestorsIndexById[props.value];
+          const indexName = ancestorsIndexPatternById[props.value];
           if (!props.value || !indexName) {
             return <>{props.children}</>;
           }
@@ -154,9 +158,17 @@ export const InvestigationSection = memo(
           }
           return <OpenFlyoutLink {...props} value={ruleId} />;
         }
+        // Custom YARA Signature fields: navigate to the CYS management page for the matching artifact
+        if (isCustomYaraSignatureHighlightedField(props.field)) {
+          return (
+            <CustomYaraSignatureHighlightedFieldLink hit={props.hit}>
+              {props.children}
+            </CustomYaraSignatureHighlightedFieldLink>
+          );
+        }
         return <OpenFlyoutLink {...props} />;
       },
-      [ruleId, isRulePreview, ancestorsIndexById, openDocumentFlyoutFromPattern]
+      [ruleId, isRulePreview, ancestorsIndexPatternById, openDocumentFlyoutFromPattern]
     );
 
     return (

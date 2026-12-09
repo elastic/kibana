@@ -45,7 +45,7 @@ const createReasoningResponse = (arguments_: Record<string, unknown>) =>
       },
     ],
     tokens: { prompt: 10, completion: 5, total: 15 },
-  } as unknown as Awaited<ReturnType<typeof executeAsReasoningAgent>>);
+  }) as unknown as Awaited<ReturnType<typeof executeAsReasoningAgent>>;
 
 const responseWithoutFinalTool = {
   content: '',
@@ -186,10 +186,10 @@ describe('identifyFeatures', () => {
     expect(result.features).toEqual([
       expect.objectContaining({
         id: 'okta',
-        stream_name: 'logs.test',
         filter: undefined,
       }),
     ]);
+    expect(result.features[0]).not.toHaveProperty('source_id');
     expect(result.ignoredFeatures).toEqual([
       {
         feature_id: 'excluded',

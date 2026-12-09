@@ -56,21 +56,21 @@ import { useConfirmOpenUnverified } from '../../applications/integrations/hooks/
 import type { RequestError } from './use_request';
 import { useRequest, sendRequest, sendRequestForRq } from './use_request';
 
-export function useGetAppendCustomIntegrationsQuery() {
-  return useQuery(['get-append-custom-integrations'], () => {
-    const customIntegrations = getCustomIntegrations();
-    return customIntegrations.getAppendCustomIntegrations();
-  });
+export function useGetAppendCustomIntegrationsQuery(options: { enabled?: boolean } = {}) {
+  return useQuery(
+    ['get-append-custom-integrations'],
+    () => {
+      const customIntegrations = getCustomIntegrations();
+      return customIntegrations.getAppendCustomIntegrations();
+    },
+    { enabled: options.enabled }
+  );
 }
 
-export function useGetReplacementCustomIntegrationsQuery() {
-  return useQuery(['get-replacemenet-custom-integrations'], () => {
-    const customIntegrations = getCustomIntegrations();
-    return customIntegrations.getReplacementCustomIntegrations();
-  });
-}
-
-export function useGetCategoriesQuery(query: GetCategoriesRequest['query'] = {}) {
+export function useGetCategoriesQuery(
+  query: GetCategoriesRequest['query'] = {},
+  options: { enabled?: boolean } = {}
+) {
   return useQuery<GetCategoriesResponse, RequestError>(
     ['categories', query],
     () =>
@@ -83,6 +83,7 @@ export function useGetCategoriesQuery(query: GetCategoriesRequest['query'] = {})
     {
       retry: (_, error) => !isUserError(error) && !isRegistryConnectionError(error),
       refetchOnWindowFocus: false,
+      enabled: options.enabled,
     }
   );
 }
@@ -346,8 +347,19 @@ export const sendGetFileByPath = (filePath: string) => {
   });
 };
 
-export const sendInstallPackage = (pkgName: string, pkgVersion: string, force: boolean = false) => {
-  const body = force ? { force } : undefined;
+export const sendInstallPackage = (
+  pkgName: string,
+  pkgVersion: string,
+  force: boolean = false,
+  options?: { acknowledgeBreakingChanges?: boolean }
+) => {
+  const body =
+    force || options?.acknowledgeBreakingChanges
+      ? {
+          ...(force ? { force } : {}),
+          ...(options?.acknowledgeBreakingChanges ? { acknowledge_breaking_changes: true } : {}),
+        }
+      : undefined;
   return sendRequest<InstallPackageResponse, FleetErrorResponse>({
     path: epmRouteService.getInstallPath(pkgName, pkgVersion),
     method: 'post',

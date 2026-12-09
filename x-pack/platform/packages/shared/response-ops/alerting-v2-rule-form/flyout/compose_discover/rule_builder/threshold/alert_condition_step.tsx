@@ -31,12 +31,12 @@ import {
 } from '@elastic/eui';
 import { useDebouncedValue } from '@kbn/react-hooks';
 import { getDatasets } from '@kbn/esql-utils';
+import { recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import type { FormValues } from '../../../../form/types';
 import { useResolveTimeField } from '../../use_resolve_time_field';
 import { useDataFields } from '../../../../form/hooks/use_data_fields';
 import { useIndexSources } from '../../../../form/hooks/use_index_sources';
 import type { RuleBuilderStepProps } from '../types';
-import { useBuilderState } from '../builder_state_context';
 import type {
   ThresholdFormValues,
   StatDefinition,
@@ -79,13 +79,13 @@ import {
 } from './translations';
 import { getInvalidExpressionReferences } from './validate_metric_references';
 
-export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
+export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps<ThresholdFormValues>> = ({
   state,
   dispatch,
   services,
+  builderState: thresholdValues,
+  setBuilderState: onThresholdValuesChange,
 }) => {
-  const { state: thresholdValues, setState: onThresholdValuesChange } =
-    useBuilderState<ThresholdFormValues>();
   const thresholdValuesRef = useRef(thresholdValues);
   thresholdValuesRef.current = thresholdValues;
   const { setValue, watch } = useFormContext<FormValues>();
@@ -95,6 +95,7 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
     http: services.http,
     application: services.application,
     getDatasets: () => getDatasets(services.http),
+    projectRouting: services.cps?.cpsManager?.getDefaultProjectRouting(),
   });
 
   const fromQuery = thresholdValues.indexPattern ? `FROM ${thresholdValues.indexPattern}` : '';
@@ -108,6 +109,7 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
     http: services.http,
     dataViews: services.dataViews,
     search: services.data.search.search,
+    projectRouting: services.cps?.cpsManager?.getDefaultProjectRouting(),
   });
 
   const numericFields = useMemo(
@@ -133,7 +135,12 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
 
   const handleTimeFieldChange = useCallback(
     (field: string) => {
-      onThresholdValuesChange({ ...thresholdValuesRef.current, timeField: field });
+      // Auto-resolution after mount is not a user edit. Marking it dirty makes Back
+      // and X confirm on a form the user has not touched.
+      onThresholdValuesChange(
+        { ...thresholdValuesRef.current, timeField: field },
+        { origin: 'init' }
+      );
     },
     [onThresholdValuesChange]
   );
@@ -149,6 +156,7 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
     http: services.http,
     dataViews: services.dataViews,
     search: services.data.search.search,
+    projectRouting: services.cps?.cpsManager?.getDefaultProjectRouting(),
   });
 
   const esqlQuery = useMemo(() => buildThresholdEsql(thresholdValues), [thresholdValues]);
@@ -166,16 +174,12 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
 
     if (isAlert) {
       const { base, alertBlock } = splitQuery(esqlQuery);
-      setValue('query', {
-        format: 'composed',
-        base,
-        breach: {
-          segment: alertBlock,
-        },
-        ...(recoveryBlock ? { recovery: { segment: recoveryBlock } } : {}),
-      });
+      setValue('query', { base, breach: { segment: alertBlock } });
+      if (recoveryBlock) {
+        setValue('recovery', { strategy: recoveryStrategy.condition, segment: recoveryBlock });
+      }
     } else {
-      setValue('query', { format: 'standalone', breach: { query: esqlQuery } });
+      setValue('query', { base: esqlQuery, breach: { segment: '' } });
     }
     setValue('timeField', thresholdValues.timeField);
     if (thresholdValues.groupByFields.length > 0) {
@@ -454,10 +458,11 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
   );
 
   const addCondition = useCallback(() => {
-    const next = [
-      ...thresholdValues.alertConditions,
-      { id: generateId(), ...DEFAULT_ALERT_CONDITION },
-    ];
+    const next = reconcileAlertConditionMetrics(
+      [...thresholdValues.alertConditions, { id: generateId(), ...DEFAULT_ALERT_CONDITION }],
+      thresholdValues.stats,
+      thresholdValues.evaluations
+    );
     onThresholdValuesChange({
       ...thresholdValues,
       alertConditions: next,
@@ -468,7 +473,11 @@ export const RuleBuilderAlertConditionStep: React.FC<RuleBuilderStepProps> = ({
   const removeCondition = useCallback(
     (index: number) => {
       const filtered = thresholdValues.alertConditions.filter((_, i) => i !== index);
-      const next = filtered.length ? filtered : [{ id: generateId(), ...DEFAULT_ALERT_CONDITION }];
+      const next = reconcileAlertConditionMetrics(
+        filtered.length ? filtered : [{ id: generateId(), ...DEFAULT_ALERT_CONDITION }],
+        thresholdValues.stats,
+        thresholdValues.evaluations
+      );
       onThresholdValuesChange({
         ...thresholdValues,
         alertConditions: next,

@@ -23,6 +23,9 @@ import { convertSecurityApi as actualConvertSecurityApi } from './utils/convert_
 import { configServiceMock } from '@kbn/config-mocks';
 import { getFips } from 'crypto';
 
+// No Saved Objects type in these tests has an access policy.
+const startDeps = { typeRegistry: { getAccessPolicy: () => undefined } };
+
 const createStubInternalContract = (): CoreSecurityDelegateContract => {
   return Symbol('stubContract') as unknown as CoreSecurityDelegateContract;
 };
@@ -61,6 +64,81 @@ describe('SecurityService', function () {
         expect(() => registerSecurityDelegate(contract)).toThrowErrorMatchingInlineSnapshot(
           `"security API can only be registered once"`
         );
+      });
+
+      it('returns the names of workload types, including ones registered later', () => {
+        const setup = service.setup();
+        const { serviceAccounts } = setup.registerSecurityDelegate(createStubInternalContract());
+
+        expect(serviceAccounts.getWorkloadTypeName('workflows', 'workflow')).toBeUndefined();
+
+        setup.serviceAccounts.registerWorkloadType('workflows', {
+          type: 'workflow',
+          name: 'Workflow',
+        });
+
+        expect(serviceAccounts.getWorkloadTypeName('workflows', 'workflow')).toBe('Workflow');
+        expect(serviceAccounts.getWorkloadTypeName('alerting', 'workflow')).toBeUndefined();
+      });
+
+      it('resolves bound workloads through their workload type', async () => {
+        const setup = service.setup();
+        const { serviceAccounts } = setup.registerSecurityDelegate(createStubInternalContract());
+        setup.serviceAccounts.registerWorkloadType('workflows', {
+          type: 'workflow',
+          name: 'Workflow',
+          resolveWorkloads: async (workloads) =>
+            workloads.map(({ workloadId }) => ({
+              status: 'present',
+              title: `Workflow ${workloadId}`,
+              path: `/app/workflows/${workloadId}`,
+            })),
+        });
+
+        await expect(
+          serviceAccounts.resolveBoundWorkloads([
+            {
+              pluginId: 'workflows',
+              workloadType: 'workflow',
+              workloadId: 'w-1',
+              spaceId: 'marketing',
+            },
+          ])
+        ).resolves.toEqual([
+          { status: 'present', title: 'Workflow w-1', href: '/s/marketing/app/workflows/w-1' },
+        ]);
+      });
+
+      it('builds links under the configured base path', async () => {
+        configService = configServiceMock.create({
+          getConfig$: {
+            server: { basePath: '/kbn' },
+            xpack: { security: { fipsMode: { enabled: !!getFips() } } },
+          },
+        });
+        service = new SecurityService(mockCoreContext.create({ configService }));
+        const setup = service.setup();
+        const { serviceAccounts } = setup.registerSecurityDelegate(createStubInternalContract());
+        setup.serviceAccounts.registerWorkloadType('workflows', {
+          type: 'workflow',
+          name: 'Workflow',
+          resolveWorkloads: async (workloads) =>
+            workloads.map(({ workloadId }) => ({
+              status: 'present',
+              path: `/app/workflows/${workloadId}`,
+            })),
+        });
+
+        await expect(
+          serviceAccounts.resolveBoundWorkloads([
+            {
+              pluginId: 'workflows',
+              workloadType: 'workflow',
+              workloadId: 'w-1',
+              spaceId: 'default',
+            },
+          ])
+        ).resolves.toEqual([{ status: 'present', href: '/kbn/app/workflows/w-1' }]);
       });
     });
 
@@ -182,10 +260,11 @@ describe('SecurityService', function () {
         };
         setup.registerSecurityDelegate({
           authc: { apiKeys: {} },
+          authz: { uiam: null, ols: null },
           serviceAccounts,
         } as unknown as CoreSecurityDelegateContract);
 
-        const start = service.start();
+        const start = service.start(startDeps);
         const params = { workloadType: 'rule', workloadId: 'rule-id', spaceId: 'default' };
 
         await start.serviceAccounts.asScopedToPlugin('alerting').getWorkloadBinding(params);
@@ -250,7 +329,7 @@ describe('SecurityService', function () {
   describe('#start', () => {
     it('logs a warning if the security API was not registered', () => {
       service.setup();
-      service.start();
+      service.start(startDeps);
 
       expect(loggerMock.collect(coreContext.logger as MockedLogger).warn).toMatchInlineSnapshot(`
         Array [
@@ -267,12 +346,13 @@ describe('SecurityService', function () {
       const contract = createStubInternalContract();
       registerSecurityDelegate(contract);
 
-      service.start();
+      service.start(startDeps);
 
       expect(convertSecurityApiMock).toHaveBeenCalledTimes(1);
       expect(convertSecurityApiMock).toHaveBeenCalledWith(
         contract,
-        expect.any(WorkloadTypeRegistry)
+        expect.any(WorkloadTypeRegistry),
+        expect.objectContaining({ asScoped: expect.any(Function) })
       );
     });
 
@@ -281,12 +361,14 @@ describe('SecurityService', function () {
       getDefaultSecurityImplementationMock.mockReturnValue(contract);
 
       service.setup();
-      service.start();
+      service.start(startDeps);
 
+      expect(getDefaultSecurityImplementationMock).toHaveBeenCalledWith(startDeps.typeRegistry);
       expect(convertSecurityApiMock).toHaveBeenCalledTimes(1);
       expect(convertSecurityApiMock).toHaveBeenCalledWith(
         contract,
-        expect.any(WorkloadTypeRegistry)
+        expect.any(WorkloadTypeRegistry),
+        expect.objectContaining({ asScoped: expect.any(Function) })
       );
     });
 
@@ -295,7 +377,7 @@ describe('SecurityService', function () {
       convertSecurityApiMock.mockReturnValue(convertedContract);
 
       service.setup();
-      const startContract = service.start();
+      const startContract = service.start(startDeps);
 
       expect(startContract).toEqual(convertedContract);
     });

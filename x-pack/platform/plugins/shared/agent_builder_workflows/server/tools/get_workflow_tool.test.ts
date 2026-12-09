@@ -84,7 +84,11 @@ describe('registerGetWorkflowTool', () => {
 
     const result = await invokeHandler(registeredTool, { workflowId: 'wf-support-cases' }, context);
 
-    expect(mockApi.getWorkflow).toHaveBeenCalledWith('wf-support-cases', 'default');
+    expect(mockApi.getWorkflow).toHaveBeenCalledWith(
+      'wf-support-cases',
+      'default',
+      expect.any(Object)
+    );
     expect(result.results).toHaveLength(1);
     expect(result.results[0]).toEqual({
       type: ToolResultType.other,
@@ -232,6 +236,49 @@ describe('registerGetWorkflowTool', () => {
     const result = await invokeHandler(registeredTool, { workflowId: 'wf-missing' }, context);
 
     expect(result.results[0]?.type).toBe(ToolResultType.error);
+  });
+
+  describe('managed workflows', () => {
+    const managedWorkflow = { ...workflow, managed: true };
+    const context = () =>
+      ({
+        spaceId: 'default',
+        request: { headers: {} },
+        attachments: createAttachmentsMock(),
+      }) as any;
+
+    it('returns not-found without the managed read privilege', async () => {
+      mockApi.getWorkflow.mockResolvedValue(managedWorkflow);
+      mockSecurity.authz.checkPrivilegesWithRequest.mockReturnValue({
+        atSpace: jest.fn(async (_spaceId: string, { kibana }: { kibana: string[] }) => ({
+          hasAllRequested: !kibana.includes('workflowsManagement:managed:read'),
+        })),
+      });
+      const ctx = context();
+
+      const result = await invokeHandler(
+        registeredTool,
+        { workflowId: 'wf-support-cases', includeYaml: true, attach: true },
+        ctx
+      );
+
+      expect(result.results[0]?.type).toBe(ToolResultType.error);
+      expect(JSON.stringify(result)).not.toContain(managedWorkflow.yaml.trim());
+      expect(ctx.attachments.add).not.toHaveBeenCalled();
+    });
+
+    it('returns the workflow with the managed read privilege', async () => {
+      mockApi.getWorkflow.mockResolvedValue(managedWorkflow);
+
+      const result = await invokeHandler(
+        registeredTool,
+        { workflowId: 'wf-support-cases', includeYaml: true },
+        context()
+      );
+
+      expect(result.results[0]?.type).toBe(ToolResultType.other);
+      expect((result.results[0] as any).data.yaml).toBe(managedWorkflow.yaml);
+    });
   });
 
   it('returns an error when the caller lacks read privilege', async () => {

@@ -30,6 +30,7 @@ import {
   type RuntimeStateManager,
   RuntimeStateProvider,
   selectTabRuntimeState,
+  setTabChartBreakdownFieldNames,
   internalStateActions,
   useInternalStateSelector,
   useInternalStateDispatch,
@@ -106,7 +107,7 @@ const UnifiedHistogramGuard = ({
     currentTabRuntimeState.scopedProfilesManager$
   );
   const currentScopedEbtManager = useRuntimeState(currentTabRuntimeState.scopedEbtManager$);
-  const currentDataView = useRuntimeState(currentTabRuntimeState.currentDataView$);
+  const currentDataSource = useRuntimeState(currentTabRuntimeState.currentDataSource$);
   const adHocDataViews = useRuntimeState(runtimeStateManager.adHocDataViews$);
   const isInitialized = useRef(false);
 
@@ -114,7 +115,7 @@ const UnifiedHistogramGuard = ({
     (!isSelected && !isInitialized.current) ||
     !currentCustomizationService ||
     !currentDataStateContainer ||
-    !currentDataView
+    !currentDataSource
   ) {
     return null;
   }
@@ -124,7 +125,7 @@ const UnifiedHistogramGuard = ({
   return (
     <CurrentTabProvider currentTabId={tabId}>
       <DiscoverCustomizationProvider value={currentCustomizationService}>
-        <RuntimeStateProvider currentDataView={currentDataView} adHocDataViews={adHocDataViews}>
+        <RuntimeStateProvider currentDataSource={currentDataSource} adHocDataViews={adHocDataViews}>
           <ScopedServicesProvider
             scopedProfilesManager={currentScopedProfilesManager}
             scopedEBTManager={currentScopedEbtManager}
@@ -222,7 +223,11 @@ const CustomChartSectionWrapper = ({
   const localStorageKeyPrefix =
     chartSectionConfig.localStorageKeyPrefix ?? unifiedHistogramProps.localStorageKeyPrefix;
 
-  const { setUnifiedHistogramApi, ...restProps } = unifiedHistogramProps;
+  const {
+    setUnifiedHistogramApi,
+    onChartLoaded: onFetchChartLoaded,
+    ...restProps
+  } = unifiedHistogramProps;
   const { api, stateProps, fetch$, fetchParams, hasValidFetchParams } = useServicesBootstrap({
     ...restProps,
     initialState: unifiedHistogramProps.initialState,
@@ -244,6 +249,19 @@ const CustomChartSectionWrapper = ({
   useEffect(() => {
     setUnifiedHistogramApi(api);
   }, [setUnifiedHistogramApi, api]);
+
+  const fetchAbortController = fetchParams?.abortController;
+  const onChartLoaded = useCallback(
+    () => onFetchChartLoaded(fetchAbortController),
+    [onFetchChartLoaded, fetchAbortController]
+  );
+
+  const runtimeStateManager = useRuntimeStateManager();
+  const setBreakdownFieldNames = useCallback(
+    (fieldNames: string[] | undefined) =>
+      setTabChartBreakdownFieldNames(runtimeStateManager, currentTabId, fieldNames),
+    [runtimeStateManager, currentTabId]
+  );
 
   const layoutProps = useMemo<UnifiedHistogramPartialLayoutProps>(
     () => ({
@@ -292,8 +310,10 @@ const CustomChartSectionWrapper = ({
         fetchParams,
         isComponentVisible,
         isTabSelected,
-        ...unifiedHistogramProps,
+        ...restProps,
+        onChartLoaded,
         setLensRequestAdapter: api.setLensRequestAdapter,
+        setBreakdownFieldNames,
         initialState: metricsGridState,
         onInitialStateChange,
       })}

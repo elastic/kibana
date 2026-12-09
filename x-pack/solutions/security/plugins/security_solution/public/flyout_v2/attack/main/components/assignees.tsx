@@ -6,7 +6,7 @@
  */
 
 import type { FC } from 'react';
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
 
 import {
   EuiButtonIcon,
@@ -15,6 +15,7 @@ import {
   EuiFlexItem,
   EuiPopover,
   EuiPopoverTitle,
+  EuiResizeObserver,
   EuiToolTip,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -29,6 +30,8 @@ import { UsersAvatarsPanel } from '../../../../common/components/user_profiles/u
 import { useBulkGetUserProfiles } from '../../../../common/components/user_profiles/use_bulk_get_user_profiles';
 import { useLicense } from '../../../../common/hooks/use_license';
 import { useUpsellingMessage } from '../../../../common/hooks/use_upselling';
+import { withActionIcons } from '../../../../common/utils/action_menu_items';
+import { ACTION_ICONS_BY_ID } from '../../../../common/utils/action_icons';
 import { useAttackAssigneesContextMenuItems } from '../../../../detections/hooks/attacks/bulk_actions/context_menu_items/use_attack_assignees_context_menu_items';
 import { useAttacksPrivileges } from '../../../../detections/hooks/attacks/bulk_actions/use_attacks_privileges';
 import { useInvalidateFindAttackDiscoveries } from '../../../../attack_discovery/pages/use_find_attack_discoveries';
@@ -107,6 +110,15 @@ export const Assignees = memo(({ hit, onAttackUpdated }: AssigneesProps) => {
   const closePopover = useCallback(() => setIsPopoverOpen(false), []);
   const assigneesTitleId = useGeneratedHtmlId();
 
+  // Going from the menu to the "Assign attack" panel makes the popover taller (the context menu
+  // animates its height, then the users load). EuiPopover only re-checks its side on open, so a
+  // popover opened below the button grows past the bottom of the viewport. The first focus inside
+  // the user list then scrolls the page, and the option moves out from under the pointer between
+  // mousedown and mouseup, so the click never selects it. Re-fit the popover whenever its content
+  // resizes.
+  const popoverRef = useRef<EuiPopover>(null);
+  const repositionPopover = useCallback(() => popoverRef.current?.positionPopoverFluid(), []);
+
   const attacksWithAssignees = useMemo(
     () => [{ attackId, relatedAlertIds: alertIds, assignees }],
     [attackId, alertIds, assignees]
@@ -123,6 +135,7 @@ export const Assignees = memo(({ hit, onAttackUpdated }: AssigneesProps) => {
     onSuccess,
     telemetrySource: 'attacks_page_flyout_header',
   });
+  const decoratedItems = useMemo(() => withActionIcons(items, ACTION_ICONS_BY_ID), [items]);
 
   const uids = useMemo(() => new Set(assignees), [assignees]);
   const { data: assignedUsers } = useBulkGetUserProfiles({ uids });
@@ -173,6 +186,7 @@ export const Assignees = memo(({ hit, onAttackUpdated }: AssigneesProps) => {
           )}
           <EuiFlexItem grow={false}>
             <EuiPopover
+              ref={popoverRef}
               aria-labelledby={assigneesTitleId}
               button={button}
               isOpen={isPopoverOpen}
@@ -188,11 +202,17 @@ export const Assignees = memo(({ hit, onAttackUpdated }: AssigneesProps) => {
                   }
                 )}
               </EuiPopoverTitle>
-              <EuiContextMenu
-                panels={[{ id: 0, items }, ...panels]}
-                initialPanelId={0}
-                data-test-subj="attack-flyout-v2-header-assignees-context-menu"
-              />
+              <EuiResizeObserver onResize={repositionPopover}>
+                {(resizeRef) => (
+                  <div ref={resizeRef}>
+                    <EuiContextMenu
+                      panels={[{ id: 0, items: decoratedItems }, ...panels]}
+                      initialPanelId={0}
+                      data-test-subj="attack-flyout-v2-header-assignees-context-menu"
+                    />
+                  </div>
+                )}
+              </EuiResizeObserver>
             </EuiPopover>
           </EuiFlexItem>
         </EuiFlexGroup>

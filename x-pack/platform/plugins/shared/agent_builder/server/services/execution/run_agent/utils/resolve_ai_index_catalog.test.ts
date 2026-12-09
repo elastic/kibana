@@ -9,7 +9,7 @@ import type { Logger } from '@kbn/logging';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { agentBuilderDefaultAiIndexId } from '@kbn/agent-builder-common';
 import { smlIndexName } from '@kbn/agent-builder-sml-plugin/server';
-import { resolveAiIndexCatalog } from './resolve_ai_index_catalog';
+import { getResolvedAiIndices, resolveAiIndexCatalog } from './resolve_ai_index_catalog';
 
 const request = {} as KibanaRequest;
 
@@ -33,16 +33,24 @@ describe('resolveAiIndexCatalog', () => {
   });
 
   it('describes custom AI Indices through the resolver', async () => {
-    const resolver = jest
-      .fn()
-      .mockResolvedValue([
-        { id: 'my-custom', esqlTarget: 'ai-index-idx-custom', description: 'Support tickets.' },
-      ]);
+    const resolver = jest.fn().mockResolvedValue([
+      {
+        id: 'my-custom',
+        esqlTarget: 'ai-index-idx-custom',
+        description: 'Support tickets.',
+        memoryEnabled: true,
+      },
+    ]);
 
     const catalog = await resolveAiIndexCatalog({ aiIndices: ['my-custom'], request, resolver });
 
     expect(catalog).toEqual([
-      { id: 'my-custom', esqlTarget: 'ai-index-idx-custom', description: 'Support tickets.' },
+      {
+        id: 'my-custom',
+        esqlTarget: 'ai-index-idx-custom',
+        description: 'Support tickets.',
+        memoryEnabled: true,
+      },
     ]);
   });
 
@@ -188,5 +196,18 @@ describe('resolveAiIndexCatalog', () => {
 
     expect(catalog).toEqual([{ id: 'my-custom' }]);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('string failure'));
+  });
+});
+
+describe('getResolvedAiIndices', () => {
+  it('keeps the entries that resolved, in order', () => {
+    const resolved = { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks' };
+    const other = { id: 'elastic', esqlTarget: 'sml-main', description: 'Kibana resources.' };
+
+    expect(getResolvedAiIndices([resolved, { id: 'deleted' }, other])).toEqual([resolved, other]);
+  });
+
+  it('returns nothing when no entry resolved', () => {
+    expect(getResolvedAiIndices([{ id: 'deleted' }])).toEqual([]);
   });
 });

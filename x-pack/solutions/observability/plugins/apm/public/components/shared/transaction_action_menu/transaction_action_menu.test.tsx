@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { act, fireEvent, render } from '@testing-library/react';
-import { waitForEuiPopoverOpen } from '@elastic/eui/lib/test/rtl';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryHistory } from 'history';
@@ -274,6 +274,11 @@ describe('TransactionActionMenu ', () => {
 
   it('matches the snapshot', async () => {
     const { container } = await renderTransaction(Transactions.transactionWithAllData);
+
+    //  wait for it to settle as EuiPopover applies euiPopover-isOpen via requestAnimationFrame
+    await waitFor(() => {
+      expect(container.querySelector('.euiPopover')).toHaveClass('euiPopover-isOpen');
+    });
 
     expect(container).toMatchSnapshot();
   });
