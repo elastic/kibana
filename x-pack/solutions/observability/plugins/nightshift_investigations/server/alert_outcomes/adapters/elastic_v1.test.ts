@@ -313,6 +313,27 @@ describe('elastic v1 alerts adapter', () => {
       ).resolves.toHaveProperty('transient_error');
     });
 
+    it('falls back to rule_id + instance_key when alert_id matches no documents', async () => {
+      const execute = jest
+        .fn()
+        .mockResolvedValueOnce({ status: 'ok', data: { hits: { hits: [] } } })
+        .mockResolvedValueOnce({ status: 'ok', data: { hits: { hits: [alertDoc()] } } });
+      const { context } = createContext({ execute });
+      await expect(
+        elasticV1AlertsAdapter.resolve(
+          proposal({
+            identifying_metadata: {
+              alert_id: 'not-a-kibana-uuid',
+              rule_id: 'rule-1',
+              instance_key: 'host-a',
+            },
+          }),
+          { postReceivedAt: POST },
+          context
+        )
+      ).resolves.toHaveProperty('ref.metadata.alert_uuid', 'alert-1');
+    });
+
     it('reports an alert it cannot find', async () => {
       const { context } = createContext({ hits: [] });
       await expect(

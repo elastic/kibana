@@ -141,7 +141,7 @@ describe('createLocalElasticsearchConnector', () => {
       action: {
         actionTypeId: '.elasticsearch',
         name: 'Local Elasticsearch',
-        config: { url: URL, selectedActions: ['_test', 'search'] },
+        config: { url: URL, selectedActions: ['_test'] },
         secrets: { authType: 'api_key_header', Authorization: 'ApiKey ZW5jb2RlZA==' },
       },
     });

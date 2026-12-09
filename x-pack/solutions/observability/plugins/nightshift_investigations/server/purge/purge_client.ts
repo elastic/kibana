@@ -116,14 +116,23 @@ export const createKnowledgePurgeClient = ({
     };
   };
 
-  const deleteAlertOutcomeTracking = async (since: string): Promise<void> => {
+  const deleteAlertOutcomeTracking = async (
+    since: string,
+    deletedInvestigationIds: readonly string[]
+  ): Promise<void> => {
     try {
+      const should: QueryDslQueryContainer[] = [{ range: { created_at: { gte: since } } }];
+      if (deletedInvestigationIds.length > 0) {
+        should.push({ terms: { investigation_id: [...deletedInvestigationIds] } });
+      }
       await esClient.deleteByQuery(
         {
           index: ALERT_OUTCOME_TRACKING_INDEX,
           query: {
             bool: {
-              filter: [{ term: { space_id: spaceId } }, { range: { created_at: { gte: since } } }],
+              filter: [{ term: { space_id: spaceId } }],
+              should,
+              minimum_should_match: 1,
             },
           },
           refresh: true,
@@ -141,16 +150,16 @@ export const createKnowledgePurgeClient = ({
     const conversations = await getConversations();
     if (!conversations) return 0;
     const { investigations } = await findInvestigations(since);
-    let deleted = 0;
+    const deletedIds: string[] = [];
     for (const { id } of investigations) {
       signal?.throwIfAborted();
       if (await conversations.delete(id)) {
-        deleted++;
+        deletedIds.push(id);
       }
     }
     signal?.throwIfAborted();
-    await deleteAlertOutcomeTracking(since);
-    return deleted;
+    await deleteAlertOutcomeTracking(since, deletedIds);
+    return deletedIds.length;
   };
 
   return {

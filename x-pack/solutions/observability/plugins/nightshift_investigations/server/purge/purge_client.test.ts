@@ -154,10 +154,12 @@ describe('createKnowledgePurgeClient', () => {
           index: '.kibana-nightshift-alert-outcomes',
           query: {
             bool: {
-              filter: [
-                { term: { space_id: 'marketing' } },
+              filter: [{ term: { space_id: 'marketing' } }],
+              should: [
                 { range: { created_at: { gte: SINCE } } },
+                { terms: { investigation_id: ['inv-new'] } },
               ],
+              minimum_should_match: 1,
             },
           },
         }),

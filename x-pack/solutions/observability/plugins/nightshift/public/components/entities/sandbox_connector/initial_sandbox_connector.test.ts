@@ -9,19 +9,11 @@ import { TEST_CONNECTOR_SUB_ACTION } from '@kbn/connector-specs';
 import { getInitialSandboxConnector } from './initial_sandbox_connector';
 
 describe('getInitialSandboxConnector', () => {
-  it('limits other spec connectors to shared auth and the test sub-action', () => {
+  it('limits spec connectors to shared auth and the test sub-action', () => {
     expect(getInitialSandboxConnector({ id: '.github', source: 'spec' })).toEqual({
       actionTypeId: '.github',
       authMode: 'shared',
       config: { selectedActions: [TEST_CONNECTOR_SUB_ACTION] },
-    });
-  });
-
-  it('also enables read-only search for Elasticsearch spec connectors', () => {
-    expect(getInitialSandboxConnector({ id: '.elasticsearch', source: 'spec' })).toEqual({
-      actionTypeId: '.elasticsearch',
-      authMode: 'shared',
-      config: { selectedActions: [TEST_CONNECTOR_SUB_ACTION, 'search'] },
     });
   });
 

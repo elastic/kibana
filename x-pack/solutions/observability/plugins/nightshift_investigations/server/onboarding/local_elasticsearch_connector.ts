@@ -142,7 +142,7 @@ export const createLocalElasticsearchConnector = async ({
       action: {
         actionTypeId: LOCAL_ELASTICSEARCH_CONNECTOR_TYPE_ID,
         name: LOCAL_ELASTICSEARCH_CONNECTOR_NAME,
-        config: { url, selectedActions: ['_test', 'search'] },
+        config: { url, selectedActions: ['_test'] },
         secrets: { authType: 'api_key_header', Authorization: `ApiKey ${apiKey.encoded}` },
       },
     });

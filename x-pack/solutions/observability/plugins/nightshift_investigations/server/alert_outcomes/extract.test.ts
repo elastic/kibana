@@ -32,6 +32,25 @@ describe('parseIdentityProposal', () => {
     });
   });
 
+  it('drops model placeholder tokens on IDs while preserving literal instance keys', () => {
+    expect(
+      parseIdentityProposal({
+        source: 'elastic',
+        connector_id: '<UNKNOWN>',
+        alert_id: 'N/A',
+        rule_id: 'rule-1',
+        instance_key: 'unknown',
+      })
+    ).toEqual({
+      source: 'elastic',
+      connector_id: null,
+      identifying_metadata: {
+        rule_id: 'rule-1',
+        instance_key: 'unknown',
+      },
+    });
+  });
+
   it('rejects a source outside the list', () => {
     expect(() => parseIdentityProposal({ source: 'splunk' })).toThrow(/Invalid identity proposal/);
   });

@@ -44,7 +44,7 @@ export const EXTRACTION_SYSTEM_PROMPT = `You identify the single monitoring aler
 You get the message that started an investigation (often a Slack post from an alerting tool), the connectors assigned to this investigation agent (id, name, type and, for Elasticsearch connectors, the cluster host), and the tool calls the investigator made, with their results.
 
 Rules:
-- Copy identifiers verbatim from the message, its links, or tool results. Never invent, complete, or reformat an identifier. Leave a field empty when you did not see it.
+- Copy identifiers verbatim from the message, its links, or tool results. Never invent, complete, or reformat an identifier. Leave a field empty ("") or omit it when you did not see it — never write placeholder text like "<UNKNOWN>", "unknown", or "N/A".
 - source: "elastic" for a Kibana alerting rule or alert (links to /app/observability/alerts, /app/management/insightsAndAlerting/triggersActions/rule/<id>, or kibana.alert.* fields). Use the tool's name for other alerting tools (pagerduty, servicenow, grafana, datadog, newrelic, rootly, alertmanager, opsgenie), "other" for a tool not listed, and "unknown" when the message does not come from an alerting tool.
 - connector_id: for an elastic alert, the id of the Elasticsearch connector that reaches the cluster holding the alert: match the link's deployment host to the connector host or name (Elastic Cloud Kibana and Elasticsearch hosts share the deployment alias, for example "prod.kb.us-east-1.aws.elastic.cloud" and "prod.es.us-east-1.aws.elastic.cloud"). If multiple Elasticsearch connectors share the same cluster host, pick any one of them, preferring one used in the investigator's tool calls. Use "${LOCAL_CONNECTOR_ID}" when the investigator found the alert in this deployment's own .alerts-* indices. Leave it empty when no connector clearly matches.
 - alert_id: the alert's unique id (for Elastic: kibana.alert.uuid from an /app/observability/alerts/<uuid> link or a tool result; for other tools: the incident or alert id).
@@ -58,10 +58,10 @@ const OUTPUT_SCHEMA = {
   type: 'object',
   properties: {
     source: { type: 'string', enum: [...ALERT_OUTCOME_SOURCES] },
-    connector_id: { type: 'string', description: 'Empty when unknown.' },
-    alert_id: { type: 'string', description: 'Empty when unknown.' },
-    rule_id: { type: 'string', description: 'Empty when unknown.' },
-    instance_key: { type: 'string', description: 'Empty when unknown.' },
+    connector_id: { type: 'string', description: 'Leave empty ("") or omit when unknown.' },
+    alert_id: { type: 'string', description: 'Leave empty ("") or omit when unknown.' },
+    rule_id: { type: 'string', description: 'Leave empty ("") or omit when unknown.' },
+    instance_key: { type: 'string', description: 'Leave empty ("") or omit when unknown.' },
     extra_identifiers: {
       type: 'array',
       description: 'Optional provider-specific key/value identifiers.',
@@ -75,7 +75,7 @@ const OUTPUT_SCHEMA = {
       },
     },
   },
-  required: ['source', 'connector_id', 'alert_id', 'rule_id', 'instance_key'],
+  required: ['source'],
 } as const satisfies ToolSchema;
 
 const truncate = (text: string, max: number) =>
@@ -108,8 +108,17 @@ export const renderExtractionInput = ({
     renderToolCalls(toolCalls),
   ].join('\n');
 
-const emptyToNull = (value: unknown): string | null =>
-  typeof value === 'string' && value.trim() ? value.trim() : null;
+const BRACKETED_PLACEHOLDER_RE =
+  /^<\s*(unknown|none|null|empty|n\/a|missing|not[_\s-]?found|unspecified)\s*>$/i;
+const BARE_ID_PLACEHOLDER_RE = /^(unknown|none|null|n\/a|na|missing|unspecified)$/i;
+
+const emptyToNull = (value: unknown, { rejectBarePlaceholder = false } = {}): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || BRACKETED_PLACEHOLDER_RE.test(trimmed)) return null;
+  if (rejectBarePlaceholder && BARE_ID_PLACEHOLDER_RE.test(trimmed)) return null;
+  return trimmed;
+};
 
 const normalizeMetadata = (raw: Record<string, unknown>): Record<string, string> => {
   const metadata: Record<string, string> = {};
@@ -120,8 +129,8 @@ const normalizeMetadata = (raw: Record<string, unknown>): Record<string, string>
     metadata[cleanKey] = truncate(value, MAX_METADATA_VALUE_LENGTH);
   };
 
-  put('alert_id', emptyToNull(raw.alert_id));
-  put('rule_id', emptyToNull(raw.rule_id));
+  put('alert_id', emptyToNull(raw.alert_id, { rejectBarePlaceholder: true }));
+  put('rule_id', emptyToNull(raw.rule_id, { rejectBarePlaceholder: true }));
   put('instance_key', emptyToNull(raw.instance_key));
 
   if (Array.isArray(raw.extra_identifiers)) {
@@ -143,7 +152,7 @@ export const parseIdentityProposal = (output: unknown): IdentityProposal => {
   const raw = (output ?? {}) as Record<string, unknown>;
   const parsed = identityProposalSchema.safeParse({
     source: raw.source,
-    connector_id: emptyToNull(raw.connector_id),
+    connector_id: emptyToNull(raw.connector_id, { rejectBarePlaceholder: true }),
     identifying_metadata: normalizeMetadata(raw),
   });
   if (!parsed.success) {

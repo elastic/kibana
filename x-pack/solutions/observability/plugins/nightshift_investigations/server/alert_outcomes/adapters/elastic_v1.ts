@@ -317,12 +317,14 @@ export const elasticV1AlertsAdapter: ProviderAdapter = {
         MAX_RESOLVE_CANDIDATES
       );
       if (!search.ok) return search.result;
-      if (search.docs.length === 0) return untrackable('not_found');
-
-      const active = uniqueActiveByUuid(search.docs, postReceivedAt);
-      if (active.length === 0) return untrackable('inconsistent_timing');
-      if (active.length > 1) return untrackable('ambiguous', `${active.length} alerts were active`);
-      return { ref: toAlertRef(connectorId, active[0]) };
+      if (search.docs.length > 0) {
+        const active = uniqueActiveByUuid(search.docs, postReceivedAt);
+        if (active.length === 0) return untrackable('inconsistent_timing');
+        if (active.length > 1)
+          return untrackable('ambiguous', `${active.length} alerts were active`);
+        return { ref: toAlertRef(connectorId, active[0]) };
+      }
+      if (!ruleId) return untrackable('not_found');
     }
 
     const timeFilter = activeAtFilter(postReceivedAt);
