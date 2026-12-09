@@ -822,6 +822,7 @@ describe('Discover state', () => {
         return cloneDeep(savedResponse);
       };
       const apiClient: jest.Mocked<DiscoverSessionClient> = {
+        search: jest.fn(),
         create: jest.fn(respondToSave),
         upsert: jest.fn((_id: string, data: DiscoverSessionClientRequestData) =>
           respondToSave(data)

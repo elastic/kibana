@@ -23,9 +23,15 @@ import {
   EuiTitle,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { PAGINATION_DEFAULT_PER_PAGE } from '@kbn/as-code-shared-schemas';
+import { toStoredTags } from '@kbn/as-code-shared-transforms';
 import { SavedSearchType, SavedSearchTypeDisplayName } from '@kbn/saved-search-plugin/common';
-import { SavedObjectFinder } from '@kbn/saved-objects-finder-plugin/public';
+import {
+  SavedObjectFinder,
+  type SavedObjectFinderFindItems,
+} from '@kbn/saved-objects-finder-plugin/public';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
+import type { DiscoverSessionClient } from '../../../../session/api_client';
 import { ImportDiscoverSessionJsonFlyoutContent } from './import_discover_session/json_flyout_content';
 
 interface OpenSearchPanelProps {
@@ -39,7 +45,7 @@ export function OpenSearchPanel({ onClose, onOpenSavedSearch }: OpenSearchPanelP
     addBasePath,
     capabilities,
     savedObjectsTagging,
-    contentClient,
+    discoverSessionClient,
     notifications,
     uiSettings,
   } = useDiscoverServices();
@@ -86,11 +92,8 @@ export function OpenSearchPanel({ onClose, onOpenSavedSearch }: OpenSearchPanelP
           <EuiFlyoutBody>
             <SavedObjectFinder
               id="discoverOpenSearch"
-              services={{
-                savedObjectsTagging,
-                contentClient,
-                uiSettings,
-              }}
+              findItems={toFinderSavedObject(discoverSessionClient)}
+              services={{ savedObjectsTagging, uiSettings }}
               noItemsMessage={
                 <FormattedMessage
                   id="discover.topNav.openSearchPanel.noSearchesFoundDescription"
@@ -159,3 +162,31 @@ export function OpenSearchPanel({ onClose, onOpenSavedSearch }: OpenSearchPanelP
     </EuiFlyout>
   );
 }
+
+const toFinderSavedObject =
+  (client: Pick<DiscoverSessionClient, 'search'>): SavedObjectFinderFindItems =>
+  async ({ search, tags, limit = PAGINATION_DEFAULT_PER_PAGE }) => {
+    const { data } = await client.search({
+      query: search,
+      tags: tags?.included,
+      perPage: limit,
+    });
+    return {
+      hits: data.map(
+        ({
+          id,
+          data: { title, description, tags: sessionTags },
+          meta: { created_at: createdAt, updated_at: updatedAt, managed, version },
+        }) => ({
+          id,
+          type: SavedSearchType,
+          attributes: { title, description },
+          references: toStoredTags({ tags: sessionTags }).references,
+          createdAt,
+          updatedAt,
+          managed,
+          version,
+        })
+      ),
+    };
+  };
