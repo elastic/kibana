@@ -38,6 +38,7 @@ describe('dataFilterStepDefinition', () => {
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-filter-step',
     stepType: 'data.filter',
   });

@@ -89,6 +89,7 @@ describe('workflow.getLastRun', () => {
     },
     logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'last_run',
     stepType: 'workflow.getLastRun',
   });

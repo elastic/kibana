@@ -30,6 +30,7 @@ describe('dataParseJsonStepDefinition', () => {
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-parse-json-step',
     stepType: 'data.parseJson',
   });

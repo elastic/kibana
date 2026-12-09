@@ -381,6 +381,11 @@ export interface StepHandlerContext<TInput = z.ZodType, TConfig = z.ZodObject> {
   stepId: string;
 
   /**
+   * Id of this step attempt. Stable across poll and resume, different for a retry or another loop iteration.
+   */
+  stepExecutionId: string;
+
+  /**
    * Current step's type
    */
   stepType: string;

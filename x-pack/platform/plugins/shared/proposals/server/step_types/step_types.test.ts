@@ -74,6 +74,7 @@ const createContext = (
     },
     logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'create_proposal',
     stepType: 'proposals.createProposal',
   }) as unknown as StepHandlerContext<never, never>;

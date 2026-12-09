@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { ToolHandlerContext } from '@kbn/agent-builder-server/tools';
 import { getAgentFromRunContext } from '@kbn/agent-builder-server';
 import type {
@@ -65,6 +66,7 @@ export async function invokeStepHandler(
     // cannot be cancelled when the HTTP request is aborted. Using a fresh
     // (never-aborted) signal satisfies the StepHandlerContext type contract.
     abortSignal: new AbortController().signal,
+    stepExecutionId: randomUUID(),
     stepId: stepDef.id,
     stepType: stepDef.id,
   } as StepHandlerContext;

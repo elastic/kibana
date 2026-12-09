@@ -50,6 +50,7 @@ const createContext = (input: Record<string, unknown>): StepHandlerContext<never
     },
     logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'attach_impact',
     stepType: 'investigations.attachImpact',
   }) as unknown as StepHandlerContext<never, never>;

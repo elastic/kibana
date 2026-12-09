@@ -104,6 +104,7 @@ const createContext = (
     input,
     logger: { debug: jest.fn(), error: jest.fn(), info: jest.fn(), warn: jest.fn() },
     rawInput: input,
+    stepExecutionId: 'step-exec-1',
     stepId: 'report_run_completed',
     stepType: ReportWorkerOutcomeStepId,
   }) as unknown as StepHandlerContext<never, never>;

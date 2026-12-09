@@ -99,6 +99,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
         error: jest.fn(),
       },
       abortSignal: new AbortController().signal,
+      stepExecutionId: 'step-exec-1',
       stepId: 'test-step',
       stepType: 'ai.agent',
       ...overrides,

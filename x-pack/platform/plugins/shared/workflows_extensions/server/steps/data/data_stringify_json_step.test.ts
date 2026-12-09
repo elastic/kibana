@@ -30,6 +30,7 @@ describe('dataStringifyJsonStepDefinition', () => {
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-to-json-step',
     stepType: 'data.stringifyJson',
   });

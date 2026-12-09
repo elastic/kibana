@@ -38,6 +38,7 @@ describe('dataFindStepDefinition', () => {
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-find-step',
     stepType: 'data.find',
   });

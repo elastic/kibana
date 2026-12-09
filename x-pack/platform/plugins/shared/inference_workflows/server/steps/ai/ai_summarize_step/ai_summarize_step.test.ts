@@ -108,6 +108,7 @@ describe('aiSummarizeStepDefinition', () => {
         error: jest.fn(),
       },
       abortSignal: mockAbortController.signal,
+      stepExecutionId: 'step-exec-1',
       stepId: 'test-step-id',
       stepType: 'ai.summarize',
     };

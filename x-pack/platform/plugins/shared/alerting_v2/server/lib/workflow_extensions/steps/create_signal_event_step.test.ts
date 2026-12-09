@@ -28,6 +28,7 @@ const createMockContext = (
   },
   logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
   abortSignal,
+  stepExecutionId: 'step-exec-1',
   stepId: 'test-step',
   stepType: 'alerting.create_signal',
 });

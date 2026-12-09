@@ -29,6 +29,7 @@ const createMockContext = (input: Record<string, unknown>) => {
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-step',
     stepType: 'security.setAttackTags',
   } as unknown as StepHandlerContext<unknown, unknown>;

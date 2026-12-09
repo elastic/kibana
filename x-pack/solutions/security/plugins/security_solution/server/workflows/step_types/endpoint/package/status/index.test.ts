@@ -74,6 +74,7 @@ const createContext = (input: Context['input']): Context => {
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-step',
     stepType: 'security.getEndpointPackageStatus',
   } as unknown as Context;

@@ -39,6 +39,7 @@ export const createMockStepContext = ({
     },
     logger: { debug: jest.fn(), info: jest.fn(), warn: jest.fn(), error: jest.fn() },
     abortSignal: abortController.signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-step',
     stepType: 'context-engine.test',
   } as unknown as StepHandlerContext;

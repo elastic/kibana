@@ -70,6 +70,7 @@ const createMockContext = (
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-step',
     stepType: 'entityStore.updateAssetCriticality',
   } as unknown as StepHandlerContext<unknown, unknown>;

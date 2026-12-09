@@ -41,6 +41,7 @@ describe('dataAggregateStepDefinition', () => {
       error: jest.fn(),
     },
     abortSignal: abortSignal ?? new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-aggregate',
     stepType: 'data.aggregate',
   });

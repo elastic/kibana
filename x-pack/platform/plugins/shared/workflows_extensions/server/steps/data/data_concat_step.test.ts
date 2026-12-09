@@ -30,6 +30,7 @@ describe('dataConcatStepDefinition', () => {
       error: jest.fn(),
     },
     abortSignal: new AbortController().signal,
+    stepExecutionId: 'step-exec-1',
     stepId: 'test-concat-step',
     stepType: 'data.concat',
   });
