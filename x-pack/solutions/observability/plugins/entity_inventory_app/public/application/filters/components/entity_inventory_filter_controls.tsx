@@ -10,16 +10,13 @@ import { isEqual, isUndefined, omit, omitBy } from 'lodash';
 import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import type { EbtClickAttrsWithoutAction } from '@kbn/ebt-click';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
+import type { TimeRange } from '@kbn/es-query';
 import {
   ENTITY_INVENTORY_EBT_ACTIONS,
   ENTITY_INVENTORY_EBT_DETAILS,
   ENTITY_INVENTORY_EBT_ELEMENTS,
 } from '../../../ebt_constants';
-import type {
-  EntityInventoryAttributeValuesParams,
-  EntityInventoryTypeDefinition,
-} from '../../../inventory_api_types';
 import { AttributeFilter } from './attribute_filter';
 import { FilterSelect } from './filter_select';
 import { getFilterControls, getTypesInScope } from '../utils/get_filter_controls';
@@ -31,16 +28,16 @@ import {
   ALL_TYPES_LABEL,
   CATEGORY_FILTER_LABEL,
   CLEAR_FILTERS_LABEL,
-  TYPES_ERROR_MESSAGE,
   TYPE_FILTER_LABEL,
 } from '../translations';
 
 interface EntityInventoryFilterControlsProps {
-  typeDefinitions: EntityInventoryTypeDefinition[];
+  typeDefinitions: InventoryType[];
   isLoading?: boolean;
   error?: Error;
   pageCategory?: string;
-  timeRange: EntityInventoryAttributeValuesParams['timeRange'];
+  timeRange: TimeRange;
+  refreshToken?: number;
   selection: FilterControlsSelection;
   onSelectionChange: (selection: FilterControlsSelection) => void;
 }
@@ -74,6 +71,7 @@ export function EntityInventoryFilterControls({
   error,
   pageCategory,
   timeRange,
+  refreshToken,
   selection: currentSelection,
   onSelectionChange,
 }: EntityInventoryFilterControlsProps) {
@@ -97,7 +95,7 @@ export function EntityInventoryFilterControls({
   }, [currentSelection, onSelectionChange, selection]);
 
   if (error) {
-    return <KbnDangerCallout announceOnMount size="s" title={TYPES_ERROR_MESSAGE} />;
+    return null;
   }
 
   const scope = {
@@ -195,6 +193,7 @@ export function EntityInventoryFilterControls({
                 types={typeIds}
                 filters={omit(selection.attributes, name)}
                 timeRange={timeRange}
+                refreshToken={refreshToken}
                 selected={selection.attributes[name] ?? []}
                 onChange={(values) => updateAttribute(name, values)}
               />

@@ -125,7 +125,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Command to redirect users to the index management page
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.policies.create', (...args) => {
+    monaco.editor.registerCommand('esql.policies.create', () => {
       application?.navigateToApp('management', {
         path: 'data/index_management/enrich_policies/create',
         openInNewTab: true,
@@ -135,7 +135,7 @@ export const registerCustomCommands = (deps: MonacoCommandDependencies): monaco.
 
   // Choose timepicker command
   commandDisposables.push(
-    monaco.editor.registerCommand('esql.timepicker.choose', (...args) => {
+    monaco.editor.registerCommand('esql.timepicker.choose', () => {
       openTimePickerPopover();
     })
   );

@@ -16,6 +16,9 @@ interface UseAiIndexOverviewSectionsParams {
 
 export interface AiIndexOverviewSections {
   hideEditControls: boolean;
+  /** Not managed, loaded and 0 knowledge documents. */
+  showNoDocsOverview: boolean;
+  /** The connect agent panel on the full Overview. The no docs Overview always shows it. */
   showOnboardingPanel: boolean;
   showAutomationsPanel: boolean;
 }
@@ -30,11 +33,13 @@ export const useAiIndexOverviewSections = ({
   const isManaged = aiIndex?.managed === true;
   const hasSources = (aiIndex?.sources.length ?? 0) > 0;
   const hasAutomations = (aiIndex?.automations.length ?? 0) > 0;
+  const showNoDocsOverview =
+    !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators;
 
   return {
     hideEditControls: isLoading || isManaged,
-    showOnboardingPanel:
-      !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators,
+    showNoDocsOverview,
+    showOnboardingPanel: !showNoDocsOverview && !isManaged && !isLoading,
     showAutomationsPanel: isManaged || isLoading || hasSources || hasAutomations,
   };
 };

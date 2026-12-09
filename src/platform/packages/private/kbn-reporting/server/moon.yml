@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/screenshotting-plugin'
   - '@kbn/field-formats-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/logging'
   - '@kbn/core'
   - '@kbn/reporting-common'
@@ -39,6 +38,7 @@ dependsOn:
   - '@kbn/licensing-types'
   - '@kbn/licensing-plugin'
   - '@kbn/logging-mocks'
+  - '@kbn/kibana-utils-common'
 tags:
   - shared-server
   - package

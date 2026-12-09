@@ -87,11 +87,6 @@ export interface AiIndexFeedbackAnalysis {
 
 export interface AiIndexProperties {
   description?: string;
-  /**
-   * Set `true` on a managed registration for the AI index to take memories; see
-   * `takesMemories`. Ignored from API callers, whose AI indices always take memories.
-   */
-  memory_enabled?: boolean;
   dest: AiIndexDest;
   automations: AiIndexAutomation[];
   sources: AiIndexSource[];
@@ -99,7 +94,7 @@ export interface AiIndexProperties {
   feedback_analysis?: AiIndexFeedbackAnalysis;
 }
 
-export interface AiIndexHttpItem extends Omit<AiIndexProperties, 'traces' | 'memory_enabled'> {
+export interface AiIndexHttpItem extends Omit<AiIndexProperties, 'traces'> {
   id: string;
   managed: boolean;
   date_created: string;
@@ -111,8 +106,6 @@ export interface AiIndexHttpItem extends Omit<AiIndexProperties, 'traces' | 'mem
 export interface AiIndexItem extends AiIndexHttpItem {
   /** What the AI index learns from its memories, and how often. Set through the internal dreaming route. */
   dreaming?: AiIndexDreamingConfig;
-  /** For a managed AI index, the `memory_enabled` of its registration; see `takesMemories`. */
-  memory_enabled?: boolean;
 }
 
 export type GetAiIndexResponse = AiIndexHttpItem;

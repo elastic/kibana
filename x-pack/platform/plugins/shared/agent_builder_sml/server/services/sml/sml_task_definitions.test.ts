@@ -48,6 +48,8 @@ const mockGetCrawlerDeps = jest.fn().mockResolvedValue({
 const mockTaskManager = {
   registerTaskDefinitions: jest.fn(),
   ensureScheduled: jest.fn().mockResolvedValue(undefined),
+  fetch: jest.fn().mockResolvedValue({ docs: [] }),
+  bulkRemove: jest.fn().mockResolvedValue(undefined),
 };
 
 const createMockDefinition = (overrides: Partial<SmlTypeDefinition> = {}): SmlTypeDefinition => ({
@@ -88,6 +90,9 @@ describe('sml_task_definitions', () => {
     });
     mockSmlService.listTypeDefinitions.mockReturnValue([]);
     mockSmlService.getCrawler.mockReturnValue(mockCrawler);
+    mockTaskManager.ensureScheduled.mockResolvedValue(undefined);
+    mockTaskManager.fetch.mockResolvedValue({ docs: [] });
+    mockTaskManager.bulkRemove.mockResolvedValue({ statuses: [] });
   });
 
   describe('registerSmlCrawlerTaskDefinition', () => {
@@ -278,7 +283,7 @@ describe('sml_task_definitions', () => {
     it('logs error when ensureScheduled fails', async () => {
       const def = createMockDefinition({ id: 'visualization' });
       mockSmlService.listTypeDefinitions.mockReturnValue([def]);
-      mockTaskManager.ensureScheduled.mockRejectedValue(new Error('schedule failed'));
+      mockTaskManager.ensureScheduled.mockRejectedValueOnce(new Error('schedule failed'));
 
       await scheduleSmlCrawlerTasks({
         taskManager: mockTaskManager as unknown as TaskManagerStartContract,
@@ -288,6 +293,116 @@ describe('sml_task_definitions', () => {
 
       expect(mockLogger.error).toHaveBeenCalledWith(
         "Failed to schedule SML crawler task for type 'visualization': schedule failed"
+      );
+    });
+
+    it('removes tasks for types that are no longer registered', async () => {
+      mockSmlService.listTypeDefinitions.mockReturnValue([
+        createMockDefinition({ id: 'visualization' }),
+      ]);
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [
+          { id: 'agent_builder_sml:sml_crawler:visualization' },
+          { id: 'agent_builder_sml:sml_crawler:rule' },
+          { id: 'agent_builder_sml:sml_crawler:action_policy' },
+        ],
+      });
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockTaskManager.fetch).toHaveBeenCalledWith({
+        query: { term: { 'task.taskType': SML_CRAWLER_TASK_TYPE } },
+        size: 100,
+      });
+      expect(mockTaskManager.bulkRemove).toHaveBeenCalledWith([
+        'agent_builder_sml:sml_crawler:rule',
+        'agent_builder_sml:sml_crawler:action_policy',
+      ]);
+      expect(mockTaskManager.ensureScheduled).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'agent_builder_sml:sml_crawler:visualization' })
+      );
+    });
+
+    it('does not remove tasks when every task has a registered type', async () => {
+      mockSmlService.listTypeDefinitions.mockReturnValue([
+        createMockDefinition({ id: 'visualization' }),
+      ]);
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [{ id: 'agent_builder_sml:sml_crawler:visualization' }],
+      });
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockTaskManager.bulkRemove).not.toHaveBeenCalled();
+    });
+
+    it('logs error and still schedules tasks when removing orphaned tasks fails', async () => {
+      mockSmlService.listTypeDefinitions.mockReturnValue([
+        createMockDefinition({ id: 'visualization' }),
+      ]);
+      mockTaskManager.fetch.mockRejectedValue(new Error('fetch failed'));
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockLogger.error).toHaveBeenCalledTimes(1);
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to remove orphaned SML crawler tasks: fetch failed'
+      );
+      expect(mockTaskManager.ensureScheduled).toHaveBeenCalledTimes(1);
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        "SML crawler task scheduled for type 'visualization' with interval '10m'"
+      );
+    });
+
+    it('logs only removed tasks and reports failed deletions', async () => {
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [
+          { id: 'agent_builder_sml:sml_crawler:rule' },
+          { id: 'agent_builder_sml:sml_crawler:action_policy' },
+          { id: 'agent_builder_sml:sml_crawler:dashboard' },
+        ],
+      });
+      mockTaskManager.bulkRemove.mockResolvedValue({
+        statuses: [
+          { id: 'agent_builder_sml:sml_crawler:rule', type: 'task', success: true },
+          {
+            id: 'agent_builder_sml:sml_crawler:action_policy',
+            type: 'task',
+            success: false,
+            error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+          },
+          {
+            id: 'agent_builder_sml:sml_crawler:dashboard',
+            type: 'task',
+            success: false,
+            error: { statusCode: 409, error: 'Conflict', message: 'version conflict' },
+          },
+        ],
+      });
+
+      await scheduleSmlCrawlerTasks({
+        taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+        smlService: mockSmlService as unknown as SmlService,
+        logger: mockLogger as unknown as Logger,
+      });
+
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        'Removed SML crawler tasks for unregistered types: [agent_builder_sml:sml_crawler:rule, agent_builder_sml:sml_crawler:action_policy]'
+      );
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        'Failed to remove orphaned SML crawler tasks: [agent_builder_sml:sml_crawler:dashboard: version conflict]'
       );
     });
   });

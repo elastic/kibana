@@ -22,8 +22,13 @@ tasks:
         cacheStrategy: hash
     inputs:
       - '@group(default)'
-      - '!README*'
+      - '!**/README.{md,mdx,asciidoc,txt}'
+      - '!**/CHANGELOG*'
+      - '!**/*.md'
       - '!**/*.test.{js,mjs,ts,tsx}'
+      - '!**/jest.config.{js,cjs,json}'
+      - '!**/jest.integration.config.{js,cjs,json}'
+      - '!**/integration_tests*/**/*'
       - '!test/{functional,ftr}/**/*'
       - '@group(scoutConfigs)'
       - '@group(scoutGlobals)'

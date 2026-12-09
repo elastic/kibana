@@ -88,6 +88,31 @@ const IfConditionSchema = z
     'KQL condition that controls whether this step runs, e.g. "steps.prev.output.status : \'success\'"'
   );
 
+export const BaseSerializedErrorSchema = lazySchema(() =>
+  z.object({
+    type: z.string(),
+    message: z.string(),
+    details: z.record(z.string(), z.unknown()).optional(),
+    /** `false` when retrying cannot succeed, so `on-failure.retry` without a `condition` skips it. */
+    retryable: z.boolean().optional(),
+  })
+);
+export type SerializedError = z.infer<typeof BaseSerializedErrorSchema>;
+
+export const StepMockSchema = lazySchema(() =>
+  z
+    .union([
+      z.strictObject({
+        output: z.unknown(),
+      }),
+      z.strictObject({
+        error: BaseSerializedErrorSchema,
+      }),
+    ])
+    .describe('Mocked step output or error used only when running the workflow in debug mode.')
+);
+export type StepMock = z.infer<typeof StepMockSchema>;
+
 // Base step schema, with recursive steps property
 export const BaseStepSchema = z.object({
   name: z.string().min(1),
@@ -296,13 +321,16 @@ export const StepWithOnFailureSchema = z.object({
   'on-failure': WorkflowOnFailureSchema.optional(),
 });
 
-export const BaseConnectorStepSchema = BaseStepSchema.extend({
-  type: z.string().min(1),
-  with: z.record(z.string(), z.any()).optional(),
-})
-  .merge(StepWithForEachSchema)
-  .merge(DynamicTimeoutPropSchema)
-  .merge(StepWithOnFailureSchema);
+export const BaseConnectorStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.string().min(1),
+    with: z.record(z.string(), z.any()).optional(),
+    mock: StepMockSchema.optional(),
+  })
+    .merge(StepWithForEachSchema)
+    .merge(DynamicTimeoutPropSchema)
+    .merge(StepWithOnFailureSchema)
+);
 export type ConnectorStep = z.infer<typeof BaseConnectorStepSchema>;
 
 export const BuiltInStepProperties = [
@@ -310,6 +338,7 @@ export const BuiltInStepProperties = [
   'type',
   'with',
   'if',
+  'mock',
   'foreach',
   'timeout',
   'max-step-size',
@@ -636,10 +665,13 @@ export const DataSetStepInputSchema = z
   .describe(
     'Key-value pairs where keys are variable names and values are the data to store. Values support Liquid expressions. Access via {{ variables.key_name }}'
   );
-export const DataSetStepSchema = BaseStepSchema.extend({
-  type: z.literal('data.set').describe('Set variables in the workflow context'),
-  with: DataSetStepInputSchema,
-});
+export const DataSetStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.literal('data.set').describe('Set variables in the workflow context'),
+    with: DataSetStepInputSchema,
+    mock: StepMockSchema.optional(),
+  })
+);
 export type DataSetStep = z.infer<typeof DataSetStepSchema>;
 
 // Fetcher configuration for HTTP request customization (shared across formats)
@@ -713,13 +745,16 @@ export const ElasticsearchStepInputSchema = z.union([
     .and(z.record(z.string(), z.any())), // Allow additional properties for flexibility
 ]);
 // Generic Elasticsearch step schema for backend validation
-export const ElasticsearchStepSchema = BaseStepSchema.extend({
-  type: z.string().refine((val) => val.startsWith('elasticsearch.'), {
-    message: 'Elasticsearch step type must start with "elasticsearch."',
-  }),
-  with: ElasticsearchStepInputSchema,
-  timeout: DynamicTimeoutSchema.optional(),
-});
+export const ElasticsearchStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.string().refine((val) => val.startsWith('elasticsearch.'), {
+      message: 'Elasticsearch step type must start with "elasticsearch."',
+    }),
+    with: ElasticsearchStepInputSchema,
+    timeout: DynamicTimeoutSchema.optional(),
+    mock: StepMockSchema.optional(),
+  })
+);
 export type ElasticsearchStep = z.infer<typeof ElasticsearchStepSchema>;
 
 // Kibana step meta options that control routing and debugging (not forwarded as HTTP params)
@@ -783,13 +818,16 @@ export const KibanaStepInputSchema = z.union([
     })
     .and(z.record(z.string(), z.any())), // Allow additional properties for flexibility
 ]);
-export const KibanaStepSchema = BaseStepSchema.extend({
-  type: z.string().refine((val) => val.startsWith('kibana.'), {
-    message: 'Kibana step type must start with "kibana."',
-  }),
-  with: KibanaStepInputSchema,
-  timeout: DynamicTimeoutSchema.optional(),
-});
+export const KibanaStepSchema = lazySchema(() =>
+  BaseStepSchema.extend({
+    type: z.string().refine((val) => val.startsWith('kibana.'), {
+      message: 'Kibana step type must start with "kibana."',
+    }),
+    with: KibanaStepInputSchema,
+    timeout: DynamicTimeoutSchema.optional(),
+    mock: StepMockSchema.optional(),
+  })
+);
 export type KibanaStep = z.infer<typeof KibanaStepSchema>;
 
 export const ForEachStepConfigSchema = z.object({
@@ -1389,6 +1427,7 @@ export const WorkflowAwaitExecutionsStepSchema = lazySchema(() =>
   BaseStepSchema.extend({
     type: z.literal('workflow.awaitExecutions'),
     with: WorkflowAwaitExecutionsStepInputSchema,
+    mock: StepMockSchema.optional(),
     ...TimeoutPropSchema.shape,
   }).merge(StepWithOnFailureSchema)
 );
@@ -1760,56 +1799,63 @@ export const WorkflowTemplatePersistedContextSchema = z.object({
   hitl: WorkflowHitlTemplateContextSchema.optional(),
 });
 
-export const WorkflowContextSchema = z.object({
-  /**
-   * Persisted execution-context values exposed to templates as `context.*`
-   * (for example `context.hitl.externalFormLink` during external waitForInput).
-   */
-  context: WorkflowTemplatePersistedContextSchema.optional(),
-  /**
-   * Alias for the inputs defined on the manual trigger (`triggers[type=manual].inputs`) or
-   * workflow call trigger (`triggers[type=workflow_call].inputs`). Populated from the trigger's
-   * event.input values at execution time.
-   */
-  inputs: z.record(z.string(), z.unknown()).optional(),
-  event: AlertEventSchema.optional(),
-  execution: WorkflowExecutionContextSchema,
-  workflow: WorkflowDataContextSchema,
-  kibanaUrl: z.string(),
-  output: z
-    .record(
-      z.string(),
-      z.union([
+export const WorkflowContextSchema = lazySchema(() =>
+  z.object({
+    /**
+     * Persisted execution-context values exposed to templates as `context.*`
+     * (for example `context.hitl.externalFormLink` during external waitForInput).
+     */
+    context: WorkflowTemplatePersistedContextSchema.optional(),
+    /**
+     * Alias for the inputs defined on the manual trigger (`triggers[type=manual].inputs`) or
+     * workflow call trigger (`triggers[type=workflow_call].inputs`). Populated from the trigger's
+     * event.input values at execution time.
+     */
+    inputs: z.record(z.string(), z.unknown()).optional(),
+    /** A page run's submitted values (`triggers[type=page].inputs`). Untrusted, so apart from `inputs`. */
+    page: z.object({ inputs: z.record(z.string(), z.unknown()).optional() }).optional(),
+    event: AlertEventSchema.optional(),
+    execution: WorkflowExecutionContextSchema,
+    workflow: WorkflowDataContextSchema,
+    kibanaUrl: z.string(),
+    output: z
+      .record(
         z.string(),
-        z.number(),
-        z.boolean(),
-        z.union([z.array(z.string()), z.array(z.number()), z.array(z.boolean())]),
-      ])
-    )
-    .optional(),
-  consts: z.record(z.string(), z.any()).optional(),
-  now: z.date().optional(),
-  parent: z
-    .object({
-      workflowId: z.string(),
-      executionId: z.string(),
-      depth: z.number().optional(),
-    })
-    .optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
+        z.union([
+          z.string(),
+          z.number(),
+          z.boolean(),
+          z.union([z.array(z.string()), z.array(z.number()), z.array(z.boolean())]),
+        ])
+      )
+      .optional(),
+    consts: z.record(z.string(), z.any()).optional(),
+    now: z.date().optional(),
+    parent: z
+      .object({
+        workflowId: z.string(),
+        executionId: z.string(),
+        depth: z.number().optional(),
+      })
+      .optional(),
+    metadata: z.record(z.string(), z.unknown()).optional(),
+  })
+);
 export type WorkflowContext = z.infer<typeof WorkflowContextSchema>;
 
-export const DynamicWorkflowContextSchema = WorkflowContextSchema.extend({
-  // overriding record with object to avoid type mismatch when
-  // extending with actual inputs, outputs and consts of different types
-  inputs: z.object({}),
-  output: z.object({}),
-  consts: z.object({}),
-  // overriding event with base event schema (spaceId only) so it can be
-  // dynamically extended with trigger-specific properties (e.g., alerts, rule)
-  event: BaseEventSchema.optional(),
-});
+// `page` exists only for a workflow with a page trigger, so the dynamic schema adds it back then.
+export const DynamicWorkflowContextSchema = lazySchema(() =>
+  WorkflowContextSchema.omit({ page: true }).extend({
+    // overriding record with object to avoid type mismatch when
+    // extending with actual inputs, outputs and consts of different types
+    inputs: z.object({}),
+    output: z.object({}),
+    consts: z.object({}),
+    // overriding event with base event schema (spaceId only) so it can be
+    // dynamically extended with trigger-specific properties (e.g., alerts, rule)
+    event: BaseEventSchema.optional(),
+  })
+);
 export type DynamicWorkflowContext = z.infer<typeof DynamicWorkflowContextSchema>;
 
 export const StepDataSchema = z.object({
@@ -1826,17 +1872,6 @@ export const ForEachContextSchema = z.object({
   total: z.number().int(),
 });
 export type ForEachContext = z.infer<typeof ForEachContextSchema>;
-
-export const BaseSerializedErrorSchema = lazySchema(() =>
-  z.object({
-    type: z.string(),
-    message: z.string(),
-    details: z.record(z.string(), z.unknown()).optional(),
-    /** `false` when retrying cannot succeed, so `on-failure.retry` without a `condition` skips it. */
-    retryable: z.boolean().optional(),
-  })
-);
-export type SerializedError = z.infer<typeof BaseSerializedErrorSchema>;
 
 export const WhileContextSchema = z.object({
   iteration: z.number().int(),

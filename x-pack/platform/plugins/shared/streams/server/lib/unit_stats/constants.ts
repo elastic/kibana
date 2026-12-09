@@ -75,6 +75,25 @@ export const STEP_ROUTE_INDEX_FIELD = 'scope.attributes.streams.route.index';
 export const STEP_ITEMS_FIELD = 'metrics.streams.step.items';
 export const STEP_DURATION_FIELD = 'metrics.streams.step.duration';
 
+/**
+ * The unit heartbeat: the collector reports its uptime every export interval, with or without
+ * traffic. The field is a counter, so a query can test it for presence but not aggregate it.
+ */
+export const UNIT_UPTIME_FIELD = 'metrics.streams.unit.uptime';
+
+/** A unit whose newest heartbeat is older than this is down. The export interval is 30 seconds. */
+export const UNIT_HEARTBEAT_DOWN_THRESHOLD_MS = 2 * 60 * 1000;
+
+/** How far back to look for a heartbeat. A unit that has been silent for longer has none. */
+export const UNIT_HEARTBEAT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * How long after it is first published a unit may still be starting, so a missing heartbeat is not down yet. It
+ * has to cover the publish, the rollout, the pod becoming ready, the first export interval and
+ * indexing.
+ */
+export const NEW_UNIT_COME_UP_PERIOD_MS = 10 * 60 * 1000;
+
 /** Columns the stats queries return and the mappers read into the response. */
 export const STATS_COLUMN = {
   id: 'id',
@@ -98,6 +117,7 @@ export const STATS_COLUMN = {
   authenticationItems: 'authentication_items',
   authorizationItems: 'authorization_items',
   avgDurationPerItem: 'avg_duration_per_item',
+  lastSeen: 'last_seen',
 } as const;
 
 /**

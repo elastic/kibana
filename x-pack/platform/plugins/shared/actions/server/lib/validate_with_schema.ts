@@ -102,7 +102,11 @@ function validateWithSchema<
         case 'params':
           name = 'action params';
           if (actionType.validate.params) {
-            const validatedValue = actionType.validate.params.schema.parse(value);
+            const validator = actionType.validate.params;
+            const schema = validator.resolveSchema
+              ? validator.resolveSchema(validatorServices)
+              : validator.schema;
+            const validatedValue = schema.parse(value);
 
             if (actionType.validate.params.customValidator) {
               actionType.validate.params.customValidator(
@@ -116,7 +120,11 @@ function validateWithSchema<
         case 'config':
           name = 'connector type config';
           if (actionType.validate.config) {
-            const validatedValue = actionType.validate.config.schema.parse(value);
+            const validator = actionType.validate.config;
+            const schema = validator.resolveSchema
+              ? validator.resolveSchema(validatorServices)
+              : validator.schema;
+            const validatedValue = schema.parse(value);
 
             if (actionType.validate.config.customValidator) {
               actionType.validate.config.customValidator(
@@ -131,7 +139,11 @@ function validateWithSchema<
         case 'secrets':
           name = 'connector type secrets';
           if (actionType.validate.secrets && value !== undefined && value !== null) {
-            const validatedValue = actionType.validate.secrets.schema.parse(value);
+            const validator = actionType.validate.secrets;
+            const schema = validator.resolveSchema
+              ? validator.resolveSchema(validatorServices)
+              : validator.schema;
+            const validatedValue = schema.parse(value);
 
             if (actionType.validate.secrets.customValidator) {
               actionType.validate.secrets.customValidator(

@@ -1,5 +1,5 @@
 {
-  "sha1": "68ed83a03e948ccb49e9f43eab1b08435eccb3b6",
+  "sha1": "97f93bb55b0dc53224bcfbb93eccdb33751b321d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -715,6 +715,102 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_tabs_suite.ts",
         "line": 187,
         "column": 29
+      }
+    },
+    {
+      "id": "9667109acb83f7a-9b14c972faacd03",
+      "title": "Artifact list page — Host isolation exceptions T1 analyst sees no privileges on the list page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 72,
+        "column": 54
+      }
+    },
+    {
+      "id": "9667109acb83f7a-36b31a8283ffe4d",
+      "title": "Artifact list page — Host isolation exceptions READ user sees empty state without add",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 84,
+        "column": 9
+      }
+    },
+    {
+      "id": "9667109acb83f7a-e76515e18156003",
+      "title": "Artifact list page — Host isolation exceptions READ user can view artifacts but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 91,
+        "column": 29
+      }
+    },
+    {
+      "id": "9667109acb83f7a-62b79f9e7c2c97e",
+      "title": "Artifact list page — Host isolation exceptions WRITE user can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 158,
+        "column": 25
+      }
+    },
+    {
+      "id": "9667109acb83f7a-8ca946bef75f19f",
+      "title": "Artifact list page — Host isolation exceptions WRITE user with only Security read and artifact all can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_suite.ts",
+        "line": 165,
+        "column": 23
+      }
+    },
+    {
+      "id": "5a47fc7a53789bd-329afaaa93aedf6",
+      "title": "Host isolation exceptions — edit the IP WRITE user can replace the IP with a CIDR range",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/host_isolation_exceptions.spec.ts",
+        "line": 29,
+        "column": 10
       }
     },
     {
