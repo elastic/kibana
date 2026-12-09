@@ -87,6 +87,60 @@ describe('#logout', () => {
     );
   });
 
+  describe('when called more than once', () => {
+    const next = `&next=${encodeURIComponent(CURRENT_URL)}`;
+    const redirectOptions = { forceRedirect: true, skipAppLeave: true };
+
+    it('redirects only once for the same reason', () => {
+      const sessionExpired = new SessionExpired(application, LOGOUT_URL, TENANT);
+      sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+      sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+
+      expect(application.navigateToUrl).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a session expiration reason when a generic reason follows', () => {
+      const sessionExpired = new SessionExpired(application, LOGOUT_URL, TENANT);
+      sessionExpired.logout(LogoutReason.SESSION_EXPIRED);
+      sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+
+      expect(application.navigateToUrl).toHaveBeenCalledTimes(1);
+      expect(application.navigateToUrl).toHaveBeenCalledWith(
+        `${LOGOUT_URL}?msg=SESSION_EXPIRED${next}`,
+        redirectOptions
+      );
+    });
+
+    it('keeps the first specific reason when another specific reason follows', () => {
+      const sessionExpired = new SessionExpired(application, LOGOUT_URL, TENANT);
+      sessionExpired.logout(LogoutReason.SESSION_EXPIRED);
+      sessionExpired.logout(LogoutReason.CONCURRENCY_LIMIT);
+
+      expect(application.navigateToUrl).toHaveBeenCalledTimes(1);
+      expect(application.navigateToUrl).toHaveBeenCalledWith(
+        `${LOGOUT_URL}?msg=SESSION_EXPIRED${next}`,
+        redirectOptions
+      );
+    });
+
+    it.each([
+      LogoutReason.SESSION_EXPIRED,
+      LogoutReason.SESSION_IDLE_TIMEOUT,
+      LogoutReason.SESSION_LIFESPAN_TIMEOUT,
+      LogoutReason.CONCURRENCY_LIMIT,
+    ])('replaces a generic reason with %s', (reason) => {
+      const sessionExpired = new SessionExpired(application, LOGOUT_URL, TENANT);
+      sessionExpired.logout(LogoutReason.AUTHENTICATION_ERROR);
+      sessionExpired.logout(reason);
+
+      expect(application.navigateToUrl).toHaveBeenCalledTimes(2);
+      expect(application.navigateToUrl).toHaveBeenLastCalledWith(
+        `${LOGOUT_URL}?msg=${reason}${next}`,
+        redirectOptions
+      );
+    });
+  });
+
   it(`adds 'provider' parameter when sessionStorage contains the provider name for this tenant`, async () => {
     const providerName = 'basic';
     mockGetItem.mockReturnValueOnce(providerName);

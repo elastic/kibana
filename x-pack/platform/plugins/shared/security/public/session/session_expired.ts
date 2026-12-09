@@ -12,7 +12,7 @@ import {
   LOGOUT_REASON_QUERY_STRING_PARAMETER,
   NEXT_URL_QUERY_STRING_PARAMETER,
 } from '../../common/constants';
-import type { LogoutReason } from '../../common/types';
+import { LogoutReason } from '../../common/types';
 
 const getNextParameter = () => {
   const { location } = window;
@@ -28,7 +28,25 @@ const getProviderParameter = (tenant: string) => {
     : '';
 };
 
+/**
+ * Reasons that say why the session ended. The logged out page uses them to offer a way back to
+ * the current URL, so a generic reason never replaces one of these.
+ */
+const SPECIFIC_LOGOUT_REASONS: ReadonlySet<LogoutReason> = new Set([
+  LogoutReason.SESSION_EXPIRED,
+  LogoutReason.SESSION_IDLE_TIMEOUT,
+  LogoutReason.SESSION_LIFESPAN_TIMEOUT,
+  LogoutReason.CONCURRENCY_LIMIT,
+]);
+
 export class SessionExpired {
+  /**
+   * The reason of the redirect that is already in progress. The page keeps running until the
+   * browser leaves it, so concurrent requests that fail can each call `logout`, and the last
+   * redirect wins.
+   */
+  private pendingReason?: LogoutReason;
+
   constructor(
     private application: ApplicationStart,
     private logoutUrl: string,
@@ -36,6 +54,14 @@ export class SessionExpired {
   ) {}
 
   logout(reason: LogoutReason) {
+    if (
+      this.pendingReason !== undefined &&
+      (SPECIFIC_LOGOUT_REASONS.has(this.pendingReason) || !SPECIFIC_LOGOUT_REASONS.has(reason))
+    ) {
+      return;
+    }
+
+    this.pendingReason = reason;
     const next = getNextParameter();
     const provider = getProviderParameter(this.tenant);
     this.application.navigateToUrl(
