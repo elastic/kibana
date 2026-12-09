@@ -43,15 +43,19 @@ export type ResponseActionStepEndpointStatus =
 export const RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES = [
   'DISPATCH_UNCONFIRMED',
   'ACTION_NOT_VISIBLE',
-  'LICENSE_INSUFFICIENT',
   'STATUS_UNREADABLE_FORBIDDEN',
 ] as const;
 export type ResponseActionStepOutputErrorCode =
   (typeof RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES)[number];
 
-/** `details.code` values on the pre-dispatch `ExecutionError`. */
+/**
+ * `details.code` values on the pre-dispatch `ExecutionError`. `INVALID_INPUT` is for step input the step
+ * rejects itself; `REQUEST_REJECTED` is for any other 4xx the response action route returns, except a 404
+ * without a route code, which can come from after dispatch and so is reported as `DISPATCH_UNCONFIRMED`.
+ */
 export const RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES = [
   'INVALID_INPUT',
+  'REQUEST_REJECTED',
   'UNSUPPORTED_AGENT_TYPE_COMMAND',
   'AGENTS_NOT_IN_SPACE',
   'MISSING_PRIVILEGE',
@@ -76,3 +80,5 @@ export const RESPONSE_ACTION_STEP_MAX_AGENT_TYPE_LENGTH = 64;
 export const RESPONSE_ACTION_STEP_MAX_HOST_NAME_LENGTH = 256;
 export const RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH = 64;
 export const RESPONSE_ACTION_STEP_MAX_RESULT_ERROR_LENGTH = 10_000;
+/** Shorter cap for the per-host error kept in step state, so 250 hosts stay small between polls. */
+export const RESPONSE_ACTION_STEP_MAX_STATE_ERROR_LENGTH = 1_000;

@@ -177,11 +177,11 @@ describe('response action step schemas', () => {
       expect(RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES).toEqual([
         'DISPATCH_UNCONFIRMED',
         'ACTION_NOT_VISIBLE',
-        'LICENSE_INSUFFICIENT',
         'STATUS_UNREADABLE_FORBIDDEN',
       ]);
       expect(RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES).toEqual([
         'INVALID_INPUT',
+        'REQUEST_REJECTED',
         'UNSUPPORTED_AGENT_TYPE_COMMAND',
         'AGENTS_NOT_IN_SPACE',
         'MISSING_PRIVILEGE',

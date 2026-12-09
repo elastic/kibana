@@ -6,7 +6,7 @@
  */
 
 import { isValidDuration, parseDuration } from '@kbn/workflows';
-import type { ActionDetails } from '../../../endpoint/types/actions';
+import type { ActionDetails } from '../../../../endpoint/types/actions';
 import type {
   ResponseActionStepEndpointStatus,
   ResponseActionStepStatus,
