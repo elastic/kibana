@@ -19,7 +19,7 @@ const putSLOGlobalSettingsParamsSchema = lazySchema(() =>
         sliIndexRounding: sliIndexRoundingSchema
           .nullable()
           .describe(
-            'The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day. Send `null` to remove the saved value and return to the default.'
+            'The SLI index rounding settings. The request replaces the whole block. The saved rounding is not applied to SLI data yet. Send `null` to remove the saved value and return to the default.'
           )
           .optional(),
       })
