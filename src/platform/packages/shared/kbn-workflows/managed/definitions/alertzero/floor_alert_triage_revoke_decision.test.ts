@@ -16,7 +16,7 @@ interface ParsedRevoke {
     type: string;
     inputs: { properties: { decision_id: { pattern: string } }; required: string[] };
   }>;
-  steps: Array<{ name: string; type: string; with: Record<string, string> }>;
+  steps: Array<{ name: string; type: string; if?: string; with: Record<string, string> }>;
 }
 
 const parsed = parse(FLOOR_ALERT_TRIAGE_REVOKE_DECISION_YAML) as ParsedRevoke;
@@ -44,15 +44,18 @@ describe('floor_alert_triage_revoke_decision.yaml', () => {
   });
 
   it('hands the decision id to the revoke step and reports what it did', () => {
-    const [revoke, result] = parsed.steps;
+    const [revoke, forget, result] = parsed.steps;
 
     expect(revoke.type).toBe('alertzero.triage.revokeFpDecision');
     expect(revoke.with.decision_id).toBe('{{ inputs.decision_id }}');
+    expect(forget.type).toBe('alertzero.poc.forgetTriageDecisionMemory');
+    expect(forget.if).toBe("${{ steps.revoke_decision.output.status == 'ok' }}");
     expect(Object.keys(result.with)).toEqual([
       'status',
       'alerts_reopened',
       'alerts_released',
       'failures',
+      'memory_forget',
     ]);
   });
 });

@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlertZero memory demo: the flows</title>
+<style>
+:root {
+  --bg: #f4f1e8;
+  --grid: rgba(36, 70, 120, 0.07);
+  --ink: #1b1d21;
+  --ink-soft: #4a4f57;
+  --lane: rgba(255, 255, 255, 0.55);
+  --lane-line: rgba(36, 70, 120, 0.18);
+  --edge: #6d7480;
+  --edge-hot: #c2410c;
+  --panel: #fffdf8;
+  --panel-line: #d9d3c4;
+  --focus: #1d4ed8;
+
+  --product-fill: #dcefdc; --product-line: #2f7a43;
+  --built-fill: #dbe7fa;   --built-line: #2459a8;
+  --configured-fill: #d6f0ef; --configured-line: #1d7472;
+  --constructed-fill: #f9eebf; --constructed-line: #8a6100;
+  --mocked-fill: #fde1cd;  --mocked-line: #b4521b;
+  --notbuilt-fill: #ebebeb; --notbuilt-line: #75777b;
+  --person-fill: #ffffff;  --person-line: #23262b;
+
+  --sans: "Avenir Next", "Avenir", "Segoe UI", "Helvetica Neue", sans-serif;
+  --mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
+  font-size: 16px;
+  line-height: 1.6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e141b;
+    --grid: rgba(120, 170, 230, 0.06);
+    --ink: #e7eaee;
+    --ink-soft: #a9b1bc;
+    --lane: rgba(255, 255, 255, 0.025);
+    --lane-line: rgba(140, 180, 230, 0.18);
+    --edge: #8590a0;
+    --edge-hot: #ff9a5c;
+    --panel: #151d27;
+    --panel-line: #2b3644;
+    --focus: #7fb0ff;
+
+    --product-fill: #15331f; --product-line: #5fcf88;
+    --built-fill: #142847;   --built-line: #74adff;
+    --configured-fill: #0f3231; --configured-line: #5cd1cc;
+    --constructed-fill: #352c0e; --constructed-line: #e6bf4c;
+    --mocked-fill: #3a2213;  --mocked-line: #ff9a5c;
+    --notbuilt-fill: #23272d; --notbuilt-line: #8c939c;
+    --person-fill: #1a2029;  --person-line: #dfe4ea;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--ink);
+  font-family: var(--sans);
+}
+header {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 36px 28px 8px;
+}
+.kicker {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin: 0 0 6px;
+}
+h1 {
+  font-size: 34px;
+  line-height: 1.15;
+  font-weight: 600;
+  margin: 0 0 10px;
+  letter-spacing: -0.01em;
+}
+.lede { max-width: 66ch; margin: 0 0 22px; color: var(--ink-soft); }
+
+.controls { display: flex; flex-direction: column; gap: 12px; }
+.control-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.control-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+  min-width: 70px;
+}
+.chip {
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+.chip:hover { border-color: var(--ink-soft); }
+.chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chip[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.swatch {
+  width: 14px; height: 14px; border-radius: 4px;
+  border: 1.5px solid; display: inline-block; flex: none;
+}
+.swatch.dashed { border-style: dashed; }
+.scene-num {
+  font-family: var(--mono);
+  font-size: 12px;
+  border: 1px solid var(--panel-line);
+  border-radius: 4px;
+  padding: 0 5px;
+}
+.caption {
+  min-height: 1.6em;
+  max-width: 90ch;
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+.scene-more {
+  max-width: 1100px;
+  margin: 6px 0 0;
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.scene-more[hidden] { display: none; }
+.scene-more summary {
+  cursor: pointer;
+  padding: 10px 16px;
+  font-weight: 600;
+  font-size: 15px;
+  list-style-position: inside;
+}
+.scene-more summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 12px; }
+.scene-more-body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  padding: 4px 16px 16px;
+}
+@media (max-width: 900px) { .scene-more-body { grid-template-columns: minmax(0, 1fr); } }
+.scene-more-body h3 {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink-soft);
+  margin: 0 0 6px;
+}
+.scene-more-body ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.scene-more-body li { margin-bottom: 6px; max-width: 66ch; }
+.scene-more-body .owner { color: var(--ink-soft); }
+.toolbar {
+  max-width: 1200px;
+  margin: 10px auto 0;
+  padding: 0 28px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hint { font-size: 13px; color: var(--ink-soft); font-family: var(--mono); }
+.zoom { display: flex; gap: 6px; }
+.zoom button { font-family: var(--mono); font-size: 13px; padding: 4px 10px; }
+
+.stage-wrap {
+  margin: 12px auto 48px;
+  padding: 0 16px;
+  max-width: 100%;
+}
+.stage {
+  position: relative;
+  overflow: auto;
+  border: 1px solid var(--panel-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 70%, var(--panel));
+}
+svg#diagram { display: block; }
+
+.lane-rect { fill: var(--lane); stroke: var(--lane-line); stroke-width: 1; }
+.group-rect {
+  fill: color-mix(in srgb, var(--built-line) 5%, transparent);
+  stroke: var(--ink-soft);
+  stroke-width: 1.2;
+}
+.group-label {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--ink);
+}
+.group-label-bg { fill: color-mix(in srgb, var(--bg) 85%, var(--panel)); }
+.lane-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  fill: var(--ink-soft);
+}
+
+.edge path.line {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.4;
+  transition: stroke 120ms ease, stroke-width 120ms ease, opacity 160ms ease;
+}
+.edge.dotted path.line { stroke-dasharray: 5 4; }
+.edge .elabel {
+  font-family: var(--mono);
+  font-size: 12px;
+  fill: var(--ink-soft);
+}
+.edge .elabel-bg { fill: color-mix(in srgb, var(--bg) 70%, var(--panel)); }
+.edge.hot path.line { stroke: var(--edge-hot); stroke-width: 2.4; }
+.edge.hot .elabel { fill: var(--edge-hot); font-weight: 600; }
+.arrowhead { fill: var(--edge); }
+.arrowhead-hot { fill: var(--edge-hot); }
+
+.node { cursor: pointer; outline: none; transition: opacity 160ms ease; }
+.node rect.box {
+  stroke-width: 1.5;
+  transition: transform 140ms ease, stroke-width 120ms ease;
+}
+.node text.title { font-family: var(--sans); font-size: 14px; font-weight: 600; fill: var(--ink); }
+.node text.sub { font-family: var(--sans); font-size: 12px; fill: var(--ink-soft); }
+.node:hover rect.box, .node.active rect.box { stroke-width: 2.6; }
+.node:focus-visible rect.ring { stroke: var(--focus); stroke-width: 2; fill: none; }
+.node rect.ring { fill: none; stroke: transparent; }
+
+.s-product rect.box { fill: var(--product-fill); stroke: var(--product-line); }
+.s-built rect.box { fill: var(--built-fill); stroke: var(--built-line); }
+.s-configured rect.box { fill: var(--configured-fill); stroke: var(--configured-line); }
+.s-standin rect.box { fill: url(#hatch); stroke: var(--built-line); }
+#hatch .hatch-bg { fill: var(--built-fill); }
+#hatch .hatch-line { stroke: var(--built-line); stroke-width: 3; opacity: 0.22; }
+.swatch.hatched, .pill.hatched {
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--built-line) 28%, transparent) 0 2px, transparent 2px 6px);
+}
+.tip { pointer-events: none; }
+.tip .tip-line { margin: 0; }
+.tip .tip-hint {
+  margin: 12px -16px -12px;
+  padding: 9px 16px;
+  border-top: 1px solid var(--panel-line);
+  border-radius: 0 0 12px 12px;
+  background: color-mix(in srgb, var(--focus) 10%, var(--panel));
+  color: var(--focus);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 92vw);
+  z-index: 10;
+  background: var(--panel);
+  border-left: 1px solid var(--panel-line);
+  box-shadow: -18px 0 40px -28px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+.panel[hidden] { display: none; }
+.panel-body {
+  overflow-y: auto;
+  padding: 22px 24px 32px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.panel-body h2 { font-size: 22px; line-height: 1.25; margin: 10px 0 2px; font-weight: 600; }
+.panel-body .panel-sub { margin: 0 0 6px; color: var(--ink-soft); }
+.panel-body dl { margin: 0; }
+.panel-body dt {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-line);
+}
+.panel-body dd { margin: 4px 0 0; }
+.panel-body code { font-family: var(--mono); font-size: 13px; background: color-mix(in srgb, var(--panel-line) 45%, transparent); padding: 0 4px; border-radius: 4px; word-break: break-word; }
+.panel-body ul { margin: 2px 0 0; padding-left: 18px; }
+.panel-body li { margin-bottom: 4px; }
+.panel-body .more { display: inline-block; margin-top: 6px; font-size: 14px; color: var(--focus); }
+.panel-body .scenes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 18px; }
+.panel-body .scenes span { font-family: var(--mono); font-size: 12px; border: 1px solid var(--panel-line); border-radius: 4px; padding: 0 6px; }
+.panel-body .pill { font-family: var(--mono); font-size: 12px; border: 1.5px solid; border-radius: 10px; padding: 2px 9px; display: inline-block; max-width: calc(100% - 44px); line-height: 1.4; }
+.panel-body .pill.dashed { border-style: dashed; }
+.panel-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  font-size: 22px;
+  line-height: 1;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--panel-line);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+.panel-close:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+body.panel-open .stage-wrap, body.panel-open .toolbar, body.panel-open header { margin-right: min(440px, 92vw); }
+@media (max-width: 900px) {
+  body.panel-open .stage-wrap, body.panel-open .toolbar, body.panel-open header { margin-right: 0; }
+}
+.s-constructed rect.box { fill: var(--constructed-fill); stroke: var(--constructed-line); }
+.s-mocked rect.box { fill: var(--mocked-fill); stroke: var(--mocked-line); stroke-dasharray: 7 4; }
+.s-notbuilt rect.box { fill: var(--notbuilt-fill); stroke: var(--notbuilt-line); stroke-dasharray: 3 3; }
+.s-notbuilt text.title, .s-notbuilt text.sub { fill: var(--ink-soft); }
+.s-person rect.box { fill: var(--person-fill); stroke: var(--person-line); }
+
+.dim { opacity: 0.16; }
+
+.tip {
+  position: absolute;
+  z-index: 5;
+  width: min(380px, calc(100vw - 48px));
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 12px;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.45);
+  padding: 14px 16px 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  pointer-events: auto;
+}
+.tip[hidden] { display: none; }
+.tip .tip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.tip .pill {
+  font-family: var(--mono);
+  font-size: 12px;
+  border: 1.5px solid;
+  border-radius: 10px;
+  padding: 2px 9px;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 1.4;
+  white-space: normal;
+}
+.tip .pill.dashed { border-style: dashed; }
+.tip h2 { font-size: 18px; line-height: 1.3; margin: 4px 0 8px; font-weight: 600; }
+.tip dl { margin: 0; }
+.tip dt {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+  margin-top: 8px;
+}
+.tip dd { margin: 2px 0 0; }
+.tip code { font-family: var(--mono); font-size: 12.5px; background: color-mix(in srgb, var(--panel-line) 45%, transparent); padding: 0 4px; border-radius: 4px; word-break: break-word; }
+.tip .scenes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tip .scenes span { font-family: var(--mono); font-size: 12px; border: 1px solid var(--panel-line); border-radius: 4px; padding: 0 6px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .node.enter { opacity: 0; transform: translateY(6px); }
+  .node { transition: opacity 380ms ease, transform 380ms ease; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <p class="kicker">AlertZero · shared memory · demo</p>
+  <h1>Memory demo flows</h1>
+  <p class="lede"><strong>The story.</strong> One SOC runs AlertZero. Its Windows servers run the Acme updater: a program that IT deploys, that carries Acme's code signature (proof that Acme published it), and that checks for updates every night as SYSTEM. A detection rule for suspicious PowerShell-launched processes keeps firing on it. Every scene follows those alerts; scene 3 adds sign-ins from unusual countries, because learning how to investigate needs several investigations of another kind too.</p>
+  <p class="lede">Every box is coloured by how real it is today. Hover over a box, or tab to it, for a summary. Click it, or press Enter, to open its details beside the diagram: what ran in the demo, what it stands in for, and the open questions about it. Pick a scene or a status to trace it.</p>
+
+  <div class="controls">
+    <div class="control-row" id="status-row" aria-label="Filter by status">
+      <span class="control-label">status</span>
+    </div>
+    <div class="control-row" id="scene-row" aria-label="Filter by scene">
+      <span class="control-label">scene</span>
+    </div>
+    <p class="caption" id="caption" aria-live="polite"></p>
+    <details class="scene-more" id="scene-more" hidden>
+      <summary>Product needs this scene covers</summary>
+      <div class="scene-more-body" id="scene-more-body"></div>
+    </details>
+  </div>
+</header>
+
+<div class="toolbar">
+  <span class="hint">Click a box for details · Esc closes them</span>
+  <div class="zoom" aria-label="Zoom">
+    <button class="chip" type="button" id="zoom-out" aria-label="Zoom out">−</button>
+    <button class="chip" type="button" id="zoom-fit">Fit</button>
+    <button class="chip" type="button" id="zoom-in" aria-label="Zoom in">+</button>
+  </div>
+</div>
+
+<div class="stage-wrap">
+  <div class="stage" id="stage">
+    <svg id="diagram" viewBox="0 0 1740 950" role="group" aria-label="Memory demo flows between the SOC specialist, AlertZero and Context Engine, coloured by status">
+      <defs>
+        <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect class="hatch-bg" width="8" height="8"></rect>
+          <line class="hatch-line" x1="0" y1="0" x2="0" y2="8"></line>
+        </pattern>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="arrowhead" d="M0,0 L10,5 L0,10 z"></path>
+        </marker>
+        <marker id="arrow-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="arrowhead-hot" d="M0,0 L10,5 L0,10 z"></path>
+        </marker>
+      </defs>
+      <g id="lanes"></g>
+      <g id="edges"></g>
+      <g id="nodes"></g>
+    </svg>
+    <div class="tip" id="tip" role="tooltip" hidden></div>
+  </div>
+</div>
+
+<aside class="panel" id="panel" role="dialog" aria-modal="false" aria-labelledby="panel-title" hidden>
+  <button class="panel-close" id="panel-close" type="button" aria-label="Close details">×</button>
+  <div class="panel-body" id="panel-body"></div>
+</aside>
+
+<script>
+const VIEW_W = 1740;
+const NODE_W = 184;
+const NODE_H = 48;
+const col = (k) => 115 + 215 * k;
+const ROW = { P: 75, r1: 230, r2: 315, r3: 400, r4: 485, R1: 610, R2: 710, R3: 810, B: 905 };
+
+const STATUSES = {
+  product: { label: 'In the product', legend: 'In the product today', dashed: false },
+  built: { label: 'Built by us, would ship', legend: 'Built by us: AlertZero\'s own part, as it would ship', dashed: false },
+  standin: { label: 'Built by us, stand-in', legend: 'Built by us: stand-in for a missing feature', dashed: false, hatched: true },
+  configured: { label: 'Configured by us', legend: 'Existing feature, configured by us', dashed: false },
+  constructed: { label: 'Constructed', legend: 'Constructed data or script stand-in', dashed: false },
+  mocked: { label: 'Mocked', legend: 'Mocked, shown but not run', dashed: true },
+  notbuilt: { label: 'Not built', dashed: true },
+  person: { label: 'Person', dashed: false },
+};
+
+const SCENES = {
+  1: { name: 'Told knowledge', caption: 'The SOC writes a runbook line saying the Acme updater is deployed by IT and runs nightly as SYSTEM. Alert Triage reads it and cites it in all six of its verdicts on the updater\'s alerts. A model never writes to the SOC\'s document.' },
+  2: { name: 'Learning and sharing', caption: 'The analyst approves closing six alerts on the Acme updater as false positives. A minute later Rule Tuning reads the approval as recent memory; after dreaming it reads the learned lesson. Both times its exception covers only what was approved: the updater\'s program file, the process that started it, and Acme\'s code signature.' },
+  3: { name: 'Learning how to investigate', caption: 'Analysts close and record investigations of two rules, and dreaming learns one approach per rule: ask the user first for sign-ins, check the code signature for the Acme updater. The next sign-in asks the user first, and Rule Tuning cites the updater approach. A reopened sign-in rewrites its approach, and the next one is not proposed for closing.' },
+  4: { name: 'Trust and correction', caption: 'One approval leaves a lesson tentative; a second, independent approval makes it established. The analyst narrows a lesson to change windows, and Rule Tuning follows the edit.' },
+  5: { name: 'Contradiction', caption: 'An alert that matches the approved Acme updater pattern, but also launches hidden PowerShell that downloads a script, is a true positive. The lesson narrows and is marked contested, Rule Tuning keeps the attack alerting, and a later approval is refused.' },
+  6: { name: 'Forgetting', caption: 'The approval expires and is then revoked. Its memory is forgotten, what was learned from it first drops out of every read and is then retracted, and the analyst\'s edit is kept for review. The contradiction and the runbook line remain.' },
+};
+
+const SCENE_NEEDS = {
+  1: {
+    wants: [
+      'to write down what is true about my environment once, such as what IT deploys and what runs as SYSTEM, so every Worker uses it',
+      'no model to change what I wrote silently; when evidence goes against it, to be shown that and decide whether to fix it',
+      'to see that a verdict relied on it',
+    ],
+    shows: [
+      'A runbook line becomes a knowledge item that quotes it word for word.',
+      'Alert Triage classifies six alerts on the Acme updater, and all six verdicts cite the line. An unrelated line about a backup agent is in the same prompt and is not cited.',
+      'The SOC\'s document stays the source; the item is regenerated from it.',
+    ],
+    product: [
+      ['Writing SOC knowledge inside AlertZero', 'AlertZero'],
+      ['Runbooks from a Drive, GitHub or Confluence folder through a connector source; supported today', 'Context Engine'],
+      ['A Recall tool a Worker can call, instead of our read step', 'Context Engine, Agent Builder'],
+    ],
+  },
+  2: {
+    wants: [
+      'what I approve in one Worker to shape what other Workers do, so I don\'t decide the same thing twice',
+      'that to work right away, not only after a nightly consolidation',
+      'an unconfirmed record to be treated as unconfirmed',
+      'a proposal built on it to stay as narrow as what I approved',
+    ],
+    shows: [
+      'Rule Tuning reads Alert Triage\'s approval a minute later as recent memory, labelled unconfirmed, and after dreaming as a learned lesson.',
+      'Both times its exception covers only what was approved: the updater\'s program file, the process that started it, and Acme\'s code signature. Without memory, it left the signature out, so the exception would also have hidden a copy of the program signed by someone else.',
+    ],
+    product: [
+      ['An index AlertZero owns that takes memories; managed indices refuse them since kibana#308270', 'Context Engine'],
+      ['Worker roles with read and write access on the knowledge index', 'Worker role owners'],
+      ['A scoped grant to read another Worker\'s recent memory, instead of the broad manage_memory', 'Context Engine'],
+      ['A Recall tool for Workers', 'Context Engine, Agent Builder'],
+    ],
+  },
+  3: {
+    wants: [
+      'AlertZero to learn how I investigate a kind of alert from the cases I closed',
+      'the next alert of that kind investigated that way from the start, so the deciding evidence is gathered first',
+      'to see which approach was followed, and what it was learned from',
+    ],
+    shows: [
+      'Dreaming, configured with procedure instructions, learns one approach per rule from four closed investigations each, citing all four.',
+      'The next sign-in asks the user before the model call and is called a false positive (0.96 to 0.99), naming the approach it followed. The reply is constructed and always confirms, so this shows the change in behaviour, not that the verdict is right.',
+      'Rule Tuning cites the updater approach. Scene 2 already taught the signature, so the approach shows in its tool call, asking for the code-signature fields, in 1 of 3 replays.',
+      'A reopened sign-in rewrites its approach, and the next sign-in is not proposed for closing.',
+    ],
+    product: [
+      ['An Investigation that records the steps an analyst took', 'AlertZero'],
+      ['A citation error that does not lose a dreamed approach', 'Context Engine'],
+      ['Procedures as knowledge: a prompt that keeps how it was found, and exclusions as data a step can check', 'Context Engine'],
+      ['A real path for asking the user, for example on Slack', 'AlertZero'],
+      ['The sign-in context fields in Alert Triage\'s prompt', 'Alert Triage and Alert Analysis owners'],
+    ],
+  },
+  4: {
+    wants: [
+      'to see why the system believes something, back to the approvals and investigations behind it',
+      'a lesson from one approval to stay tentative until an independent case confirms it',
+      'every Worker to follow my correction of a lesson, and no model to undo it silently',
+    ],
+    shows: [
+      'Each learned item links to the approval\'s Investigation on Context Engine\'s knowledge page.',
+      'The lessons are tentative after one approval and established after a second, independent one.',
+      'The analyst\'s change-window note is kept as a person\'s edit, and Rule Tuning cites it in every run.',
+    ],
+    product: [
+      ['A trust status with a promotion rule, and evidence counted by source', 'Context Engine'],
+      ['An analyst-facing "why" view', 'AlertZero'],
+      ['Approval history kept on Alert Triage\'s decisions', 'Alert Triage'],
+      ['Open: does a second approval by the same analyst count as independent?', 'decided at the end of the POC'],
+    ],
+  },
+  5: {
+    wants: [
+      'a true positive to challenge what was learned, so a lesson can never hide an attack',
+      'knowledge I wrote to be visibly challenged when evidence goes against it, so I can fix it',
+      'a later approval not to erase the contradiction just because it is newer',
+      'a hard stop on an exception that would exclude an alert judged malicious, whatever memory says',
+    ],
+    shows: [
+      'The lesson narrows to the exact benign command line and is marked contested.',
+      'Rule Tuning keeps the attack alerting. The exception guard never had to act in the demo; in the guard probe it withheld the attack-hiding exception in 3 of 3 runs.',
+      'A later approval of more Acme updater alerts is refused while the true positive stands.',
+      'Flagging the runbook line itself is not built: dreaming never looks at hand-written documents.',
+    ],
+    product: [
+      ['A contested status a fact can carry, and counter-evidence that never loses to recency', 'Context Engine'],
+      ['Room for product rules beyond dreaming\'s 8,192-character instructions', 'Context Engine'],
+      ['The exception guard in Rule Tuning', 'Rule Tuning owners'],
+    ],
+  },
+  6: {
+    wants: [
+      'revoking an approval to remove everything learned from it',
+      'knowledge to expire with its source',
+      'my own edits and the evidence against a pattern to survive the clean-up',
+    ],
+    shows: [
+      'An expiry takes the 15 items learned from the decision, relationships included, out of every read.',
+      'The later revoke retracts the 7 items learned from it. Both act on one decision, so the revoke only retracts what the expiry had already hidden.',
+      'The analyst-edited fact is kept and flagged for review; the true positive and the runbook line remain.',
+      'The investigation approaches stay, since they come from closed investigations, and Rule Tuning proposed an exception from the updater approach alone. Whether an approach should end with an approval it agrees with is not decided.',
+    ],
+    product: [
+      ['Retraction of knowledge whose memories were all forgotten (PR #308549, open)', 'Context Engine'],
+      ['An expiry carried from the source, with decay at recall and event-based memories planned for January and February 2027', 'Context Engine'],
+      ['A step in Alert Triage\'s sweep that forgets an expired decision\'s memory', 'AlertZero'],
+    ],
+  },
+};
+
+const N = (id, c, r, status, title, sub, scenes, d) => ({ id, x: col(c), y: ROW[r], status, title, sub, scenes, d });
+
+const NODES = [
+  N('AN', 3, 'P', 'person', 'SOC specialist', 'writes, approves, revokes', [1, 2, 3, 4, 6], {
+    what: 'The person in the SOC: writes its own knowledge, kept apart from anything a model learns, and decides on AlertZero\'s proposals.',
+    demo: 'Writes two runbook lines (scene 1): the Acme updater is deployed by IT and checks nightly as SYSTEM, and an unrelated line about a backup agent. Approves Alert Triage\'s closure proposals (scenes 2 and 4), asks each sign-in user and closes the alert (scene 3), narrows a lesson on Context Engine\'s knowledge page (scene 4), and revokes the first approval (scene 6).',
+    missing: 'A SOC authoring flow in AlertZero (AlertZero).',
+  }),
+
+  N('SEEDU', 1, 'P', 'constructed', 'Seeded alerts', 'Acme updater and attack', [2, 3, 4, 5], {
+    what: 'Constructed alerts from a seed script, raised by a constructed detection rule that reads an index with no data.',
+    demo: 'Six Acme updater alerts per approval, and near misses where one thing differs (another code signature, another starting process or another program file). Four more for scene 3\'s investigations, one of them a replaced binary at the updater\'s path signed "Unknown Publisher". And scene 5\'s attack: the updater launching hidden PowerShell that downloads a script.',
+  }),
+  N('SEEDS', 0, 'P', 'constructed', 'Seeded sign-in alerts', 'four users, four countries', [3], {
+    what: 'A new seed mode for a rule called "Sign-in from an unusual country".',
+    demo: 'Mode <code>signin-history</code> seeds four sign-ins by four users; <code>signin-next</code> seeds the next one.',
+  }),
+  N('AT', 1, 'r2', 'product', 'Classify alerts', 'one model prompt', [1, 2, 3, 5], {
+    what: 'The existing core of the Alert Triage Worker: it classifies a batch of alerts with one model call through Alert Analysis and proposes closures. Everything else in the Alert Triage box is a step of the same Worker\'s workflows.',
+    demo: 'All six verdicts on the Acme updater\'s alerts cite the runbook item. It calls the attack a true positive (0.98 to 0.99). With the learned approach it asks the sign-in user first and returns a false positive (0.96 to 0.99); after the reopen it asks nobody and returns a true positive (0.61 to 0.66). From every scene on, it also reads the learned knowledge before classifying.',
+    caveat: 'The demo branch adds a <code>workerContext</code> input to Alert Analysis so recalled items reach the prompt. That change exists only on the demo branch.',
+  }),
+  N('RT', 6, 'r2', 'product', 'Tuning agent', 'agent with tools', [2, 3, 4, 5, 6], {
+    what: 'The existing core of the Rule Tuning Worker: its agent reviews a noisy rule and proposes an exception behind an analyst gate. The recall step and the guard in the Rule Tuning box are steps of the same workflow.',
+    demo: 'Proposes an exception on only what was approved, from recent memory and from the lesson alike: the program file, the process that started it, and Acme\'s code signature. Follows the analyst\'s change-window note. After the attack, its exception needs the exact benign command line, so the attack keeps alerting.',
+  }),
+  N('DEC', 3, 'r1', 'product', 'Triage decisions', 'Worker state', [2, 4, 5, 6], {
+    what: 'Alert Triage\'s false-positive decisions: one per exact pattern key, so approving the same pattern again overwrites it. A true-positive or inconclusive tag on an alert of that pattern blocks a new decision.',
+    demo: 'In scene 5, a later approval of six more Acme updater alerts is refused while the true positive stands, and nothing is written.',
+  }),
+  N('APPR', 2, 'r1', 'built', 'Approvals list', 'change to the decisions', [4], {
+    what: 'POC change: each decision keeps a list of its approvals (capped at 20), carried over a re-approval. Its memory carries the approval count and the investigations behind it.',
+    demo: 'Scene 4\'s second approval: six more alerts of the same pattern, approved in a new investigation. The decision\'s approvals list names both investigations, and the lessons learned from it become established.',
+    missing: 'Approval history on decisions in Alert Triage itself, to raise with its owner.',
+    where: 'POC commit <code>c25d78bfc1b0</code>, merged into the demo at <code>72626c0242e2</code>',
+  }),
+  N('RREAD', 2, 'r3', 'standin', 'Read the runbook', 'new step in batch', [1], {
+    what: 'A POC step in Alert Triage\'s batch that calls Recall as Alert Triage\'s service account and puts matching runbook items into the prompt.',
+    demo: 'Calls Recall with a query built from the batch: the rule, the programs, the users and the actions. Recall searches and ranks; with two items in the index it returns both, so an unrelated line about the backup agent was in the prompt too, and no verdict cited it.',
+    caveat: 'Each item is cut at 6,000 characters, and the whole context at 29,000. A runbook of hundreds of pages, written as one item, would lose the line a verdict needs.',
+    standin: 'A supported way for a workflow step to call Recall: a product step type, or Recall\'s HTTP route, which is not registered (Context Engine). Agent Builder\'s recall tool does not help here, since only agents get it.',
+    where: 'Demo branch commit <code>dd582256cbfa</code>',
+  }),
+  N('MEM', 3, 'r2', 'built', 'Remember the approval', 'new step in closure review', [2, 4], {
+    what: 'A POC step in Alert Triage\'s approval flow that writes one session memory per decision as its service account, and keeps the memory ID on the decision.',
+    demo: 'Each approval becomes one memory, which dreaming learns from and Rule Tuning can read as recent memory.',
+    missing: 'An index AlertZero registers that takes memories: managed indices refuse them since kibana#308270 (Context Engine). Worker roles with write access on the knowledge index (Worker role owners).',
+  }),
+  N('TPM', 2, 'r2', 'built', 'Remember true positive', 'new step in batch', [5], {
+    what: 'A POC step in Alert Triage\'s batch that writes a true-positive verdict as a memory.',
+    demo: 'The attack\'s verdict becomes the counter-evidence dreaming uses to narrow and contest the lesson. It also survives the revoke in scene 6.',
+  }),
+  N('RECALL', 6, 'r3', 'standin', 'Recall knowledge', 'new step in tuning review', [2, 3, 4, 5, 6], {
+    what: 'A POC workflow step in Rule Tuning\'s review that calls Recall as Rule Tuning\'s service account: learned knowledge, plus Alert Triage\'s recent session memory before dreaming has run.',
+    demo: 'Read Alert Triage\'s approval as recent memory a minute after it, labelled unconfirmed, then the learned lesson after dreaming. From scene 3 it also reads the investigation approaches; the agent cites the updater approach, and in 1 of 3 replays asked its alert tool for the code-signature fields because of it. After the expiry and the revoke, it read only the two approaches and the true positive as recent memory, and in the final replay proposed an exception on the trusted Acme signature from the updater approach alone.',
+    standin: 'A Recall tool for Workers (Context Engine, Agent Builder). Reading another Worker\'s memory needs <code>manage_memory</code>, which also lets the holder read, write and forget every identity\'s memory in the space; a scoped grant is missing (Context Engine).',
+  }),
+  N('OPT', 5, 'r4', 'standin', 'AlertZero optimizer', 'new workflow', [4, 5, 6], {
+    what: 'A workflow that runs after dreaming: one step plans changes from the learned items and the decisions behind them, and Context Engine\'s own update and delete steps apply them.',
+    demo: 'Marks lessons tentative or established, counting the approvals of one decision from distinct investigations; sets contested while a true positive stands, gives items the expiry of their decisions, retracts items whose decisions were all revoked (person-edited ones are kept and flagged for review), and links each item to its approval\'s Investigation.',
+    standin: 'Context Engine\'s planned "flexible dreaming", a trust status and source counting, expiry, counter-evidence, and retraction (PR #308549).',
+    where: 'Workflow <code>memory-demo-optimize-learned-knowledge</code>; trust over a decision\'s approvals since demo commit <code>3b6daa5c9610</code>',
+  }),
+  N('GUARD', 5, 'r1', 'built', 'Exception guard', 'new steps in tuning review', [5], {
+    what: 'A deterministic check in Rule Tuning\'s review: it stops an exception that would exclude an alert judged a true positive, and tells the analyst why.',
+    demo: 'Never triggered in the demo: it checked every exception Rule Tuning proposed and passed each, because none would exclude an alert judged a true positive. In the guard probe it withheld the attack-hiding exception in 3 of 3 runs while memory still called the pattern expected.',
+    missing: 'The guard in Rule Tuning itself, proposed to its owners.',
+    where: 'POC commit <code>39cab0235732</code>, merged into the demo at <code>72626c0242e2</code>',
+  }),
+  N('FORGET', 4, 'r2', 'built', 'Forget on revoke', 'new step in revoke flow', [6], {
+    what: 'A POC step in Alert Triage\'s revoke flow that forgets the decision\'s memory, using the memory ID kept on the decision.',
+    demo: 'The decision, already expired, is revoked. Its memory was already forgotten at expiry, and the optimizer then retracts the 7 items learned from it. Because expiry came first, the revoke only retracts what the expiry had already hidden.',
+  }),
+  N('EXP', 4, 'B', 'constructed', 'Expiry stand-in', 'replay script forgets', [6], {
+    what: 'The replay script moves the second decision\'s expiry into the past and forgets its memory as the owner.',
+    demo: 'The optimizer then gives the 15 items learned from the decision, relationships included, a past expiry, and Context Engine\'s reads leave them out.',
+    missing: 'A step in Alert Triage\'s scheduled sweep (not built), and an expiry carried from the source (Context Engine).',
+  }),
+  N('ASK', 0, 'r2', 'standin', 'Ask the user', 'new workflow and step', [3], {
+    what: 'A POC step that asks the user whether a sign-in was them and records the answer.',
+    demo: 'Used by the analyst on the first four sign-ins, and by the follow step on the next one. Everything a person sees labels the reply constructed.',
+    standin: 'An ask-the-user path in AlertZero (AlertZero).',
+    where: 'Step <code>alertzero.poc.askUser</code>',
+  }),
+  N('REPLY', 0, 'r3', 'constructed', 'Constructed reply', '"yes, that was me"', [3], {
+    what: 'The answer the ask-user step records: "Yes, that was me. I\'m travelling for work."',
+    demo: 'It always confirms, so scene 3 shows a change in behaviour, not that the verdict is right.',
+    standin: 'A real round trip with the user, for example on Slack, which is mocked: no AlertZero Worker contacts users today.',
+  }),
+  N('LEARN', 0, 'r4', 'standin', 'Record the investigation', 'new workflow', [3], {
+    what: 'A POC workflow the analyst runs at the close: it closes the alert with the analyst\'s reason, records what was checked in order, and remembers the same text as one memory per investigation. A reopen revises the memory.',
+    demo: 'Eight closed investigations: four sign-ins closed after asking the user, and four Acme updater alerts closed after checking the code signature, one of them a replaced binary closed as a true positive. Later, one sign-in is reopened and closed as a true positive.',
+    standin: 'An AlertZero Investigation that records the steps an analyst took, which no Worker keeps today (AlertZero).',
+    where: 'Workflow <code>memory-demo-record-closed-investigation</code>, from the POC branch\'s <code>record_closed_investigation.yaml</code>',
+  }),
+  N('FOLLOW', 1, 'r4', 'built', 'Follow the approach', 'new step in batch', [3], {
+    what: 'A POC step in Alert Triage\'s batch that looks up a learned approach for the alert\'s rule, asks the user first when the approach says so, and passes the reply to the model.',
+    demo: 'The next sign-in is investigated that way from the start, and its Investigation names the dreamed approach and says the reply was constructed. After the reopen, the rewritten approach\'s first step is "none", so it asks nobody, and the next sign-in is called a true positive.',
+    where: 'Step <code>alertzero.poc.followInvestigationApproach</code>, from the POC branch',
+  }),
+  N('WHY', 7, 'r2', 'mocked', 'AlertZero "why" screen', 'evidence for the analyst', [4], {
+    what: 'An analyst-facing view answering "why does the system believe this?".',
+    demo: 'Mocked. The demo shows Context Engine\'s knowledge page instead, where each learned item links to the approval\'s Investigation.',
+    missing: 'A provenance view in AlertZero (AlertZero).',
+  }),
+
+  N('STORE', 2, 'B', 'standin', 'SOC runbook store', 'stand-in for a Drive folder', [1], {
+    what: 'An index holding the SOC\'s runbook lines as documents, set as the source of the runbook AI index.',
+    demo: 'Two documents, written as the <code>elastic</code> user.',
+    standin: 'A Drive, GitHub or Confluence folder behind a connector source, which Context Engine supports.',
+  }),
+  N('AUTO', 2, 'R2', 'configured', 'Bottom-Up automation', 'document to knowledge item', [1], {
+    what: 'Not a feature we built: Context Engine\'s existing Bottom-Up automation template, which turns each source document into a knowledge item, set up by us on the runbook AI index.',
+    demo: 'Rendered the way Agent Builder\'s install tool renders it. The one change is its instructions text, edited so the item quotes the SOC\'s line verbatim instead of summarising it.',
+    caveat: 'It writes one item per source document. For a two-line demo store that is fine; a long runbook would need an item per section or procedure, so that Recall can rank the right one.',
+  }),
+  N('RBI', 2, 'R1', 'product', 'Runbook items', "quote the SOC's line", [1, 5], {
+    what: 'Knowledge items in the runbook AI index. The SOC\'s document is the source of truth; no model writes to it, and the automation regenerates the item from it.',
+    demo: 'Cited by Alert Triage in scene 1. Stays as written through the contradiction and the forgetting.',
+  }),
+  N('FLAG', 1, 'R1', 'notbuilt', 'Runbook line flagged', 'as contested', [5], {
+    what: 'The plan: dreaming writes the contradiction beside the SOC\'s runbook line.',
+    demo: 'Not possible on the documented path: dreaming never looks at document items. The contradiction lives in the learned knowledge as contested items, and in the true positive\'s memory.',
+  }),
+  N('SM', 3, 'R1', 'product', 'Session memory', 'per service account', [2, 3, 4, 5, 6], {
+    what: 'Context Engine\'s session memory: remember and forget, keyed to the caller. A Worker\'s memory is keyed to its service account.',
+    demo: 'Holds one memory per approval and the true positive, as Alert Triage\'s service account, and one memory per closed investigation, as the analyst. Revoke and expiry forget the approval\'s memory; the true positive\'s stays. A reopen revises an investigation\'s memory.',
+  }),
+  N('DR', 3, 'R2', 'product', 'Dreaming', 'batch; "Run now" in the demo', [2, 3, 4, 5], {
+    what: 'Context Engine\'s batch consolidation over memories, on a 24-hour schedule. It cites the memories it learned from, and reads a memory again only when it was revised.',
+    demo: 'Started with "Run now" to stand in for the schedule. On the learned index it learned the approved pattern, the program, rule, host and user entities, and the facts linking them. On the procedures index it learned one investigation approach per rule, and rewrote the sign-in approach after the reopen.',
+    caveat: 'The replay feeds the procedures index at most four new memories per run: with eight in one run, one miscopied citation made Context Engine drop a whole approach in the probe.',
+  }),
+  N('INSTR', 3, 'R3', 'configured', 'Dreaming instructions', 'config, no code', [2, 3, 5], {
+    what: 'Not a feature we built: the text field dreaming already offers on every AI index, filled in by us. Two sets: on the learned index, how to handle entities and counter-evidence (the counter-evidence probe); on the procedures index, what an investigation approach is, how to title it, and what to do after a reopen (the investigation-approach probe).',
+    demo: 'With them, dreaming narrowed the approved pattern to the exact benign command line and set <code>contested_by</code> on it, and wrote one approach per rule instead of one fact per case.',
+    caveat: 'Instructions are capped at 8,192 characters per index. The counter-evidence set takes 7,226 and the procedure set 3,312, so each needs an index of its own.',
+    missing: 'Room for product rules beyond the instructions: a rule hook outside the prompt, or flexible dreaming, and counter-evidence as a primitive.',
+  }),
+  N('KI', 4, 'R2', 'product', 'Learned knowledge', 'facts, entities, links', [2, 4, 5, 6], {
+    what: 'The learned AI index: facts, the approved-pattern entity, program, rule, host and user entities, and relationships between them. Recall returns their attributes.',
+    demo: 'Tentative after one approval, established after two, contested after the attack. After the expiry and the revoke, no item is active; the analyst-edited fact is kept, expired, and flagged for review.',
+  }),
+  N('KPAGE', 4, 'R3', 'product', 'Knowledge page', 'view, edit, delete', [4], {
+    what: 'Context Engine\'s knowledge page. It shows memory metadata and offers Edit and Delete on every item, learned ones included.',
+    demo: 'The analyst narrows the expected-activity fact to "only during Platform-team change windows". The edit is recorded as a person\'s edit, so dreaming leaves it unchanged.',
+    caveat: 'The edit route records which route made the edit, not which person.',
+  }),
+  N('APP', 0, 'R1', 'product', 'Approaches', 'one per rule, dreamed', [3, 6], {
+    what: 'Investigation approaches that dreaming learned from the closed investigations: one entity per rule, citing every investigation behind it, labelled unconfirmed, with the rule and the first step as attributes a follower matches on.',
+    demo: 'The sign-in approach says to ask the user first; the updater approach says the code signature settles it. After the reopen, dreaming rewrote the sign-in approach with a "Reopened:" line and a step saying a reply on a channel tied to the signed-in account does not settle it. Both approaches outlive the approval revoked in scene 6.',
+  }),
+];
+
+const KINDS = {
+  AN: 'A person. In the demo, the <code>elastic</code> user.',
+  SEEDU: 'Security alerts in <code>.alerts-security.alerts-default</code>, not part of AlertZero. Written by the seed script <code>seed_triage_decisions.js</code> for the constructed rule <code>7c1f0c9e-…0b0001</code>.',
+  SEEDS: 'Security alerts in <code>.alerts-security.alerts-default</code>, not part of AlertZero. Written by the seed script <code>seed_triage_decisions.js</code>, modes <code>signin-history</code> and <code>signin-next</code>.',
+  AT: 'Existing steps of the managed workflow <code>Alert Triage batch</code>, calling the <code>Security Alert Analysis</code> workflow. The Worker also runs <code>Alert Triage closure review</code> (proposal and approval) and <code>Alert Triage revoke decision</code>, all as service account <code>kibana/alertzero_alert_triage</code>.',
+  RT: 'The existing <code>ai.agent</code> step of the managed workflow <code>Detection Rule Tuning Review</code>, run as service account <code>kibana/alertzero_rule_tuning</code>.',
+  DEC: 'Alert Triage\'s own state, stored in AI index <code>security-triage-decisions</code>, registered by AlertZero: one knowledge item of type <code>security.fp_decision</code> per pattern key. Written by step <code>store_fp_decisions_after_approval</code> (type <code>alertzero.triage.storeFpDecisions</code>) in the <code>Alert Triage closure review</code> workflow.',
+  APPR: 'Attribute <code>approvals</code> on each <code>security.fp_decision</code> item, written by step type <code>alertzero.triage.storeFpDecisions</code>. Memory attributes <code>approval_count</code> and <code>approval_investigation_ids</code>.',
+  RREAD: 'Step <code>recall_soc_runbook</code> (new step type <code>alertzero.poc.recallLearnedKnowledge</code>) in the <code>Alert Triage batch</code> workflow, reading AI index <code>security-memory-demo-runbook</code>. Results reach the model through the new <code>workerContext</code> input of <code>Security Alert Analysis</code>.',
+  MEM: 'Step <code>remember_fp_decisions_after_approval</code> (new step type <code>alertzero.poc.rememberTriageDecisions</code>) in the <code>Alert Triage closure review</code> workflow. Files each memory under AI index <code>security-memory-demo-learned</code>.',
+  TPM: 'Step <code>remember_conflicting_verdicts</code> (new step type <code>alertzero.poc.rememberConflictingVerdicts</code>) in the <code>Alert Triage batch</code> workflow. Files the memory under AI index <code>security-memory-demo-learned</code>.',
+  RECALL: 'Step <code>recall_learned_knowledge</code> (new step type <code>alertzero.poc.recallLearnedKnowledge</code>) in the <code>Detection Rule Tuning Review</code> workflow. Reads AI index <code>security-memory-demo-learned</code> and, from scene 3, <code>security-memory-demo-procedures</code>, and the session memory of <code>service_account:kibana/alertzero_alert_triage</code> as recent memory.',
+  OPT: 'New workflow <code>memory-demo-optimize-learned-knowledge</code>: step type <code>alertzero.poc.planLearnedKnowledgeAdjustments</code> (new), then Context Engine\'s <code>context-engine.updateKi</code> and <code>context-engine.deleteKi</code> steps, on AI index <code>security-memory-demo-learned</code>. Writes the attributes <code>alertzero.trust</code> and <code>alertzero.contested</code>.',
+  GUARD: 'Steps <code>guard_exception_verdicts</code> (<code>elasticsearch.esql.query</code>), <code>guard_exception_outcome</code> (<code>data.set</code>) and <code>post_exception_guard</code> (<code>ai.conversation.add_user_message</code>) in the <code>Detection Rule Tuning Review</code> workflow. Existing step types; only the workflow YAML is new.',
+  FORGET: 'Step <code>forget_decision_memory</code> (new step type <code>alertzero.poc.forgetTriageDecisionMemory</code>) in the managed <code>Alert Triage revoke decision</code> workflow, after its <code>revoke_decision</code> step.',
+  EXP: 'Demo tooling, not part of AlertZero: the scene 6 replay script <code>scene6_forgetting.sh</code>, calling Context Engine\'s forget as the memory\'s owner.',
+  ASK: 'New step type <code>alertzero.poc.askUser</code>, run by the new workflow <code>memory-demo-ask-user</code> and inside the follow step.',
+  REPLY: 'The fixed answer that step type <code>alertzero.poc.askUser</code> returns.',
+  LEARN: 'New workflow <code>memory-demo-record-closed-investigation</code>: closes the alert with the analyst\'s reason, writes a record to the plain index <code>poc-alertzero-closed-investigations</code>, and remembers the same text as one session memory filed under AI index <code>security-memory-demo-procedures</code>, as <code>elastic</code>.',
+  FOLLOW: 'Step <code>follow_investigation_approach</code> (new step type <code>alertzero.poc.followInvestigationApproach</code>) in the <code>Alert Triage batch</code> workflow, reading AI index <code>security-memory-demo-procedures</code>.',
+  WHY: 'An AlertZero UI screen that does not exist; shown only. Context Engine\'s knowledge page stands in for it.',
+  STORE: 'Plain Elasticsearch index <code>soc-runbooks-memory-demo</code>, not part of Context Engine and not an AI index. Context Engine reads it as the source of AI index <code>security-memory-demo-runbook</code>.',
+  AUTO: 'Workflow <code>memory-demo-runbook-automation</code>, the automation of AI index <code>security-memory-demo-runbook</code>. Built from Context Engine\'s Bottom-Up template (<code>document_orchestration</code>), one of four automation templates that Context Engine\'s setup agent in Agent Builder installs for a user. The replay renders it with <code>render_runbook_automation.js</code> instead, because the agent\'s install tool works only inside a chat with the AI index attached.',
+  RBI: 'Knowledge items in AI index <code>security-memory-demo-runbook</code>, generated from the source documents.',
+  FLAG: 'Nothing runs: not built.',
+  SM: 'Context Engine session memory (<code>remember</code>, <code>forget</code>), filed under AI index <code>security-memory-demo-learned</code> and keyed <code>service_account:kibana/alertzero_alert_triage</code>.',
+  DR: 'Context Engine dreaming on AI indices <code>security-memory-demo-learned</code> and <code>security-memory-demo-procedures</code>, started with "Run now".',
+  INSTR: 'Configuration, no code: the dreaming instructions setting of AI indices <code>security-memory-demo-learned</code> and <code>security-memory-demo-procedures</code> (each capped at 8,192 characters by <code>MAX_DREAMING_INSTRUCTIONS_LENGTH</code>). Copies are kept as <code>dreaming-config-learned.json</code> and <code>dreaming-config-procedures.json</code> in the demo artifacts.',
+  KI: 'AI index <code>security-memory-demo-learned</code>, created by hand, with dreaming on. Items of types <code>fact.*</code>, <code>entity.*</code> and <code>memory.relationship</code>.',
+  KPAGE: 'Context Engine\'s knowledge page in Kibana. An edit goes through Context Engine\'s internal knowledge item update route, recorded as <code>api://context_engine.ki.update</code>.',
+  APP: 'AI index <code>security-memory-demo-procedures</code>, created by hand with dreaming on: entities of type <code>investigation_approach</code>, titled "Investigation approach: &lt;rule name&gt;", with the attributes <code>rule_id</code>, <code>first_step</code>, <code>fields_to_check</code>, <code>learned_from_count</code> and <code>trust</code>.',
+};
+const SHIPS = {
+  MEM: 'Only Alert Triage knows when an analyst approves, so writing the memory is AlertZero\'s job in any design. To ship: an index AlertZero owns that takes memories, and a Worker role with write access on it.',
+  TPM: 'Only Alert Triage knows its verdicts, so telling memory about a true positive is AlertZero\'s job. To ship: the same index and role as the approval memory.',
+  FORGET: 'AlertZero\'s half of retraction: only AlertZero knows when a decision is revoked. To ship: the same index and role; Context Engine\'s half is retracting what was learned.',
+  GUARD: 'Deterministic logic in Rule Tuning\'s own workflow, from existing step types. Ships as a workflow change once Rule Tuning\'s owners agree.',
+  APPR: 'A change to Alert Triage\'s own decision state. Ships with Alert Triage once its owner agrees, and moves with the decisions when they leave Context Engine.',
+  FOLLOW: 'The shape a single-prompt Worker needs to follow an approach: the workflow does the step, the model only sees its result. To ship: a real ask-the-user path, and approaches from procedural dreaming or AlertZero\'s own learning.',
+};
+
+const QUESTIONS = {
+  AN: [
+    'When a model\'s verdict and an analyst\'s close disagree, which one does memory follow?',
+    'Where is what the SOC knows written and corrected: in its own tools, in Elastic, or in AlertZero?',
+  ],
+  AT: [
+    'Who decides what a Worker reads: its workflow, before the model call, or its agent? Alert Triage is not an agent, so only its workflow can.',
+  ],
+  RT: [
+    'Should a Worker\'s own reasoning feed shared memory, and on what terms: never, labelled unconfirmed, or once whole investigations are saved with the analyst\'s decision?',
+  ],
+  DEC: [
+    'Memory holds knowledge, decisions stay Worker state: is that the line for every Worker?',
+  ],
+  APPR: [
+    'Does a second approval by the same analyst count as independent?',
+  ],
+  RREAD: [
+    'Who decides what a Worker reads: its workflow, or its agent?',
+  ],
+  MEM: [
+    'Is AlertZero\'s knowledge a product-owned AI index or one the customer owns? Either way it is a contract with Context Engine.',
+  ],
+  TPM: [
+    'Which sources of counter-evidence should reach memory? An analyst\'s close as true positive does not today.',
+    'What clears a contradiction that came from a model\'s mistake?',
+  ],
+  RECALL: [
+    'Is a one-day learning lag acceptable for each reader, or does some reader need recent memory?',
+  ],
+  OPT: [
+    'Where does the trust rule run: dreaming\'s instructions, an AlertZero step after dreaming, or Context Engine?',
+    'Who retracts what was learned when its source is revoked or expires?',
+    'Should learned knowledge expire, and with what?',
+  ],
+  GUARD: [
+    'Should deterministic checks guard every Worker\'s actions against alert verdicts, not only Rule Tuning\'s exceptions?',
+  ],
+  FORGET: [
+    'Who retracts what was learned: split between AlertZero and Context Engine, AlertZero alone, or Context Engine alone?',
+  ],
+  EXP: [
+    'Should learned knowledge expire with the decision it came from, on its own schedule, or never?',
+  ],
+  LEARN: [
+    'Who learns investigation approaches: AlertZero\'s own step, dreaming, or both?',
+  ],
+  FOLLOW: [
+    'May an investigation approach drive deterministic steps, or only a model?',
+  ],
+  FLAG: [
+    'Where is counter-evidence held, so a reader cannot apply the old knowledge as before?',
+  ],
+  INSTR: [
+    'Where is counter-evidence held: instructions like these, a guard, or a status from Context Engine?',
+  ],
+  KI: [
+    'What shape should learned knowledge take: standalone facts, facts linked to one entity, or pages?',
+    'Which concepts are worth modelling as dreamed entities, without competing with Entity Store?',
+  ],
+  KPAGE: [
+    'What happens to an item a person edited, when its only source is revoked: deleted, kept for review, or kept as standing knowledge?',
+  ],
+  APP: [
+    'Does a learned approach start confirmed or unconfirmed? Leaning: unconfirmed until an analyst reviews the approach itself.',
+    'What retires an approach: a reopened investigation, a change in its tools or data, an approval it agrees with being revoked?',
+  ],
+};
+NODES.forEach((n) => {
+  n.d.kind = KINDS[n.id];
+  n.d.ships = SHIPS[n.id];
+  n.d.questions = QUESTIONS[n.id];
+});
+
+const byId = Object.fromEntries(NODES.map((n) => [n.id, n]));
+const port = (id, side, off = 0) => {
+  const n = byId[id];
+  if (side === 'l') return [n.x - NODE_W / 2, n.y + off];
+  if (side === 'r') return [n.x + NODE_W / 2, n.y + off];
+  if (side === 't') return [n.x + off, n.y - NODE_H / 2];
+  return [n.x + off, n.y + NODE_H / 2];
+};
+
+const E = (from, to, pts, label, scenes, opts = {}) => ({ from, to, pts, label, scenes, ...opts });
+
+const EDGES = [
+  E('AN', 'STORE', [port('AN', 't', -60), [700, 20], [10, 20], [10, 905], port('STORE', 'l')], '1 · writes runbook lines', [1], { labelAt: [360, 20] }),
+  E('STORE', 'AUTO', [port('STORE', 't'), port('AUTO', 'b')], '', [1]),
+  E('AUTO', 'RBI', [port('AUTO', 't'), port('RBI', 'b')], '', [1]),
+  E('RBI', 'RREAD', [port('RBI', 't'), port('RREAD', 'b')], '1', [1], { labelAt: [545, 505] }),
+  E('RREAD', 'AT', [port('RREAD', 'l'), port('AT', 'r', 12)], '', [1]),
+  E('SEEDU', 'AT', [port('SEEDU', 'b', 25), port('AT', 't', 25)], '', [2, 4, 5]),
+  E('RBI', 'FLAG', [port('RBI', 'l'), port('FLAG', 'r')], '', [5], { dotted: true, noArrow: true }),
+
+  E('AT', 'AN', [port('AT', 't', -25), [305, 110], [715, 110], port('AN', 'b', -45)], '2 · proposes FP close', [2], { labelAt: [520, 110] }),
+  E('AN', 'DEC', [port('AN', 'b'), port('DEC', 't')], '2 · 4 · approves', [2, 4], { labelAt: [818, 150] }),
+  E('DEC', 'APPR', [port('DEC', 'l'), port('APPR', 'r')], '', [4], { dotted: true, noArrow: true }),
+  E('DEC', 'MEM', [port('DEC', 'b'), port('MEM', 't')], '', [2, 4]),
+  E('MEM', 'SM', [port('MEM', 'b'), port('SM', 't')], '2 · 4', [2, 4], { labelAt: [760, 470] }),
+  E('AT', 'TPM', [port('AT', 'r'), port('TPM', 'l')], '', [5]),
+  E('TPM', 'SM', [port('TPM', 'r'), [652, 315], [652, 600], port('SM', 'l', -10)], '5 · true positive', [5], { labelAt: [652, 430] }),
+  E('DEC', 'GUARD', [port('DEC', 'r'), port('GUARD', 'l')], '5 · TP blocks', [5], { labelAt: [1030, 230] }),
+  E('GUARD', 'RT', [port('GUARD', 'r'), [1297, 230], [1297, 315], port('RT', 'l')], '5', [5], { labelAt: [1297, 272] }),
+
+  E('SM', 'DR', [port('SM', 'b'), port('DR', 't')], '2', [2, 3, 4, 5]),
+  E('INSTR', 'DR', [port('INSTR', 't'), port('DR', 'b')], '', [2, 3, 5], { dotted: true }),
+  E('DR', 'KI', [port('DR', 'r'), port('KI', 'l')], '', [2, 4, 5]),
+  E('KI', 'RECALL', [port('KI', 'r', -10), [1430, 700], port('RECALL', 'b', 25)], '2 · Recall', [2, 4, 5, 6], { labelAt: [1250, 700] }),
+  E('SM', 'RECALL', [port('SM', 'r', 6), [1380, 616], port('RECALL', 'b', -25)], '2 · recent memory', [2, 5, 6], { labelAt: [1250, 616] }),
+  E('RECALL', 'RT', [port('RECALL', 't'), port('RT', 'b')], '', [2, 3, 4, 5, 6]),
+  E('RT', 'AN', [port('RT', 't'), [1405, 38], [760, 38], port('AN', 't')], '2 · narrow exception', [2, 3, 4, 5], { labelAt: [1080, 38] }),
+
+  E('AN', 'KPAGE', [port('AN', 'r', 13), [1082, 88], [1082, 790], port('KPAGE', 'r', -20)], '4 · edits a lesson', [4], { labelAt: [1082, 540] }),
+  E('KPAGE', 'KI', [port('KPAGE', 't'), port('KI', 'b')], '4', [4]),
+  E('OPT', 'KI', [port('OPT', 'b'), [1040, 686]], '4 · 5 · 6', [4, 5, 6], { labelAt: [1150, 575] }),
+
+  E('AN', 'FORGET', [port('AN', 'r', -7), [975, 68], port('FORGET', 't')], '6 · revokes', [6], { labelAt: [975, 262] }),
+  E('FORGET', 'SM', [port('FORGET', 'l'), [862, 315], [862, 588], [852, 588]], '6', [6], { labelAt: [862, 450] }),
+  E('EXP', 'SM', [port('EXP', 'l'), [874, 905], [874, 602], [852, 602]], '6', [6], { labelAt: [874, 860] }),
+
+  E('SEEDS', 'ASK', [port('SEEDS', 'b'), port('ASK', 't')], '3', [3]),
+  E('ASK', 'REPLY', [port('ASK', 'b'), port('REPLY', 't')], '', [3]),
+  E('REPLY', 'LEARN', [port('REPLY', 'b'), port('LEARN', 't')], '3 · closed', [3]),
+  E('LEARN', 'SM', [port('LEARN', 'b', 25), [140, 540], [640, 540], [640, 622], port('SM', 'l', 12)], '3 · a memory per investigation', [3], { labelAt: [400, 540] }),
+  E('DR', 'APP', [port('DR', 'l', 15), [652, 725], [652, 770], [115, 770], port('APP', 'b')], '3 · dreams approaches', [3], { labelAt: [330, 770] }),
+  E('APP', 'FOLLOW', [port('APP', 'r'), [220, 610], [220, 485], port('FOLLOW', 'l')], '', [3]),
+  E('FOLLOW', 'AT', [port('FOLLOW', 't'), port('AT', 'b')], '3 · next alert', [3], { labelAt: [330, 400] }),
+];
+
+const GROUPS = [
+  { label: 'Alert Triage Worker', x: 226, y: 178, w: 849, h: 343, labelX: 460 },
+  { label: 'Rule Tuning Worker', x: 1090, y: 178, w: 419, h: 258, labelX: 1110 },
+];
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => {
+  const node = document.createElementNS(SVG_NS, tag);
+  Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+  if (parent) parent.appendChild(node);
+  return node;
+};
+
+const lanes = document.getElementById('lanes');
+[
+  { y: 160, h: 375, label: 'AlertZero' },
+  { y: 545, h: 305, label: 'Context Engine', bottom: true },
+].forEach(({ y, h, label, bottom }) => {
+  el('rect', { class: 'lane-rect', x: 20, y, width: VIEW_W - 34, height: h, rx: 12 }, lanes);
+  const t = el('text', { class: 'lane-label', x: 34, y: bottom ? y + h - 12 : y + 18 }, lanes);
+  t.textContent = label;
+});
+
+GROUPS.forEach(({ label, x, y, w, h, labelX }) => {
+  el('rect', { class: 'group-rect', x, y, width: w, height: h, rx: 12 }, lanes);
+  const bg = el('rect', { class: 'group-label-bg', rx: 4 }, lanes);
+  const t = el('text', { class: 'group-label', x: labelX, y: y + 17 }, lanes);
+  t.textContent = label;
+  const bb = t.getBBox();
+  bg.setAttribute('x', bb.x - 6);
+  bg.setAttribute('y', bb.y - 2);
+  bg.setAttribute('width', bb.width + 12);
+  bg.setAttribute('height', bb.height + 4);
+});
+
+const roundedPath = (pts, r = 9) => {
+  if (pts.length === 2) return `M${pts[0][0]},${pts[0][1]} L${pts[1][0]},${pts[1][1]}`;
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [px, py] = pts[i - 1];
+    const [cx, cy] = pts[i];
+    const [nx, ny] = pts[i + 1];
+    const d1 = Math.hypot(cx - px, cy - py);
+    const d2 = Math.hypot(nx - cx, ny - cy);
+    const rr = Math.min(r, d1 / 2, d2 / 2);
+    const ax = cx - ((cx - px) / d1) * rr;
+    const ay = cy - ((cy - py) / d1) * rr;
+    const bx = cx + ((nx - cx) / d2) * rr;
+    const by = cy + ((ny - cy) / d2) * rr;
+    d += ` L${ax},${ay} Q${cx},${cy} ${bx},${by}`;
+  }
+  const last = pts[pts.length - 1];
+  return `${d} L${last[0]},${last[1]}`;
+};
+
+const longestMid = (pts) => {
+  let best = 0;
+  let mid = pts[0];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const len = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    if (len > best) {
+      best = len;
+      mid = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+    }
+  }
+  return mid;
+};
+
+const edgeLayer = document.getElementById('edges');
+const edgeEls = EDGES.map((e) => {
+  const g = el('g', { class: `edge${e.dotted ? ' dotted' : ''}` }, edgeLayer);
+  const path = el('path', { class: 'line', d: roundedPath(e.pts) }, g);
+  if (!e.noArrow) path.setAttribute('marker-end', 'url(#arrow)');
+  if (e.label) {
+    const [lx, ly] = e.labelAt || longestMid(e.pts);
+    const bg = el('rect', { class: 'elabel-bg', rx: 4 }, g);
+    const t = el('text', { class: 'elabel', x: lx, y: ly + 4, 'text-anchor': 'middle' }, g);
+    t.textContent = e.label;
+    const bb = t.getBBox();
+    bg.setAttribute('x', bb.x - 5);
+    bg.setAttribute('y', bb.y - 2);
+    bg.setAttribute('width', bb.width + 10);
+    bg.setAttribute('height', bb.height + 4);
+  }
+  return { e, g, path };
+});
+
+const nodeLayer = document.getElementById('nodes');
+const nodeEls = NODES.map((n, i) => {
+  const g = el('g', {
+    class: `node s-${n.status} enter`,
+    tabindex: '0',
+    role: 'button',
+    'aria-label': `${n.title}, ${STATUSES[n.status].label}`,
+  }, nodeLayer);
+  el('rect', { class: 'ring', x: n.x - NODE_W / 2 - 4, y: n.y - NODE_H / 2 - 4, width: NODE_W + 8, height: NODE_H + 8, rx: 12 }, g);
+  el('rect', { class: 'box', x: n.x - NODE_W / 2, y: n.y - NODE_H / 2, width: NODE_W, height: NODE_H, rx: 9 }, g);
+  const title = el('text', { class: 'title', x: n.x, y: n.y - 4, 'text-anchor': 'middle' }, g);
+  title.textContent = n.title;
+  const sub = el('text', { class: 'sub', x: n.x, y: n.y + 14, 'text-anchor': 'middle' }, g);
+  sub.textContent = n.sub;
+  const delay = (n.x / VIEW_W) * 420 + (i % 3) * 30;
+  setTimeout(() => g.classList.remove('enter'), 60 + delay);
+  return { n, g };
+});
+
+const tip = document.getElementById('tip');
+const stage = document.getElementById('stage');
+
+const colourKey = (s) => (s === 'standin' ? 'built' : s);
+const statusClasses = (s) => `${STATUSES[s].dashed ? ' dashed' : ''}${STATUSES[s].hatched ? ' hatched' : ''}`;
+const statusStyle = (s) => `border-color:var(--${colourKey(s)}-line);background-color:var(--${colourKey(s)}-fill)`;
+
+const statusPill = (s) => `<span class="pill${statusClasses(s)}" style="${statusStyle(s)}">${STATUSES[s].label}</span>`;
+
+const detailRows = (d) => [
+  ['Kind', d.kind],
+  ['What it does', d.what],
+  ['In the demo', d.demo],
+  ['Why it would ship', d.ships],
+  ['Stands in for, to be replaced by', d.standin],
+  ['Missing for a product', d.missing],
+  ['Open questions and gaps', d.questions && `<ul>${d.questions.map((q) => `<li>${q}</li>`).join('')}</ul>`],
+  ['Watch out', d.caveat],
+  ['Where', d.where],
+].filter(([, v]) => v);
+
+const firstSentence = (html) => {
+  const text = html.replace(/<[^>]+>/g, '');
+  const end = text.search(/\.\s/);
+  return end > 0 ? text.slice(0, end + 1) : text;
+};
+
+const renderTip = (n) => {
+  tip.innerHTML = `
+    <div class="tip-head">${statusPill(n.status)}</div>
+    <h2>${n.title}</h2>
+    <p class="tip-line">${firstSentence(n.d.what)}</p>
+    <p class="tip-hint">Click the box to open its details →</p>`;
+};
+
+const placeTip = (g) => {
+  const sr = stage.getBoundingClientRect();
+  const br = g.getBoundingClientRect();
+  tip.hidden = false;
+  const tw = tip.offsetWidth;
+  const th = tip.offsetHeight;
+  let left = br.right - sr.left + stage.scrollLeft + 12;
+  if (br.right + tw + 24 > sr.right) left = br.left - sr.left + stage.scrollLeft - tw - 12;
+  if (left < stage.scrollLeft + 8) left = stage.scrollLeft + 8;
+  let top = br.top - sr.top + stage.scrollTop - 8;
+  const maxTop = stage.scrollTop + stage.clientHeight - th - 8;
+  if (top > maxTop) top = Math.max(stage.scrollTop + 8, maxTop);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+};
+
+const setHot = (id) => {
+  edgeEls.forEach(({ e, g, path }) => {
+    const hot = id && (e.from === id || e.to === id);
+    g.classList.toggle('hot', !!hot);
+    if (!e.noArrow) path.setAttribute('marker-end', hot ? 'url(#arrow-hot)' : 'url(#arrow)');
+  });
+  nodeEls.forEach(({ n, g }) => g.classList.toggle('active', n.id === id));
+};
+
+const panel = document.getElementById('panel');
+const panelBody = document.getElementById('panel-body');
+let selected = null;
+
+const renderPanel = (n) => {
+  panelBody.innerHTML = `
+    <div class="tip-head">${statusPill(n.status)}</div>
+    <h2 id="panel-title">${n.title}</h2>
+    <p class="panel-sub">${n.sub}</p>
+    <dl>${detailRows(n.d).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <div class="scenes">${n.scenes.map((s) => `<span>${s} · ${SCENES[s].name}</span>`).join('')}</div>`;
+};
+
+const openPanel = (n) => {
+  selected = n.id;
+  renderPanel(n);
+  tip.hidden = true;
+  setHot(n.id);
+  const wasOpen = document.body.classList.contains('panel-open');
+  panel.hidden = false;
+  document.body.classList.add('panel-open');
+  panelBody.scrollTop = 0;
+  if (!wasOpen && zoom === null) requestAnimationFrame(fit);
+};
+
+const closePanel = () => {
+  if (!selected) return;
+  const { g } = nodeEls.find(({ n }) => n.id === selected);
+  selected = null;
+  panel.hidden = true;
+  document.body.classList.remove('panel-open');
+  setHot(null);
+  if (zoom === null) requestAnimationFrame(fit);
+  g.focus({ preventScroll: true });
+};
+
+const showTip = (n, g) => {
+  if (selected) return;
+  renderTip(n);
+  placeTip(g);
+  setHot(n.id);
+};
+const hideTip = () => {
+  tip.hidden = true;
+  setHot(selected);
+};
+
+nodeEls.forEach(({ n, g }) => {
+  g.addEventListener('mouseenter', () => showTip(n, g));
+  g.addEventListener('mouseleave', hideTip);
+  g.addEventListener('focus', () => showTip(n, g));
+  g.addEventListener('blur', hideTip);
+  const choose = (ev) => {
+    ev.stopPropagation();
+    if (selected === n.id) closePanel();
+    else openPanel(n);
+  };
+  g.addEventListener('click', choose);
+  g.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(ev); }
+  });
+});
+
+document.getElementById('panel-close').addEventListener('click', closePanel);
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closePanel(); });
+stage.addEventListener('click', () => closePanel());
+
+const caption = document.getElementById('caption');
+const statusRow = document.getElementById('status-row');
+const sceneRow = document.getElementById('scene-row');
+let filter = null;
+
+const applyFilter = () => {
+  nodeEls.forEach(({ n, g }) => {
+    let on = true;
+    if (filter?.type === 'status') on = n.status === filter.value;
+    if (filter?.type === 'scene') on = n.scenes.includes(filter.value);
+    g.classList.toggle('dim', !on);
+  });
+  edgeEls.forEach(({ e, g }) => {
+    let on = true;
+    if (filter?.type === 'status') on = byId[e.from].status === filter.value || byId[e.to].status === filter.value;
+    if (filter?.type === 'scene') on = e.scenes.includes(filter.value);
+    g.classList.toggle('dim', !on);
+  });
+  document.querySelectorAll('[data-filter]').forEach((b) => {
+    const [type, value] = b.dataset.filter.split(':');
+    const active = filter && filter.type === type && String(filter.value) === value;
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  caption.textContent = filter?.type === 'scene'
+    ? `Scene ${filter.value}, ${SCENES[filter.value].name.toLowerCase()}: ${SCENES[filter.value].caption}`
+    : '';
+  renderSceneNeeds(filter?.type === 'scene' ? filter.value : null);
+};
+
+const sceneMore = document.getElementById('scene-more');
+const sceneMoreBody = document.getElementById('scene-more-body');
+const renderSceneNeeds = (scene) => {
+  if (!scene) { sceneMore.hidden = true; return; }
+  const { wants, shows, product } = SCENE_NEEDS[scene];
+  sceneMoreBody.innerHTML = `
+    <section>
+      <h3>As a SOC specialist, I want…</h3>
+      <ul>${wants.map((w) => `<li>${w}</li>`).join('')}</ul>
+    </section>
+    <section>
+      <h3>The demo shows</h3>
+      <ul>${shows.map((s) => `<li>${s}</li>`).join('')}</ul>
+    </section>
+    <section>
+      <h3>Still needed for a product</h3>
+      <ul>${product.map(([need, owner]) => `<li>${need} <span class="owner">· ${owner}</span></li>`).join('')}</ul>
+    </section>`;
+  sceneMore.hidden = false;
+};
+
+const setFilter = (type, value) => {
+  filter = filter && filter.type === type && filter.value === value ? null : { type, value };
+  applyFilter();
+};
+
+const usedStatuses = new Set(NODES.map((n) => n.status).filter((s) => s !== 'person'));
+Object.entries(STATUSES).filter(([key]) => usedStatuses.has(key)).forEach(([key, s]) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip';
+  b.dataset.filter = `status:${key}`;
+  b.setAttribute('aria-pressed', 'false');
+  b.innerHTML = `<span class="swatch${statusClasses(key)}" style="${statusStyle(key)}"></span>${s.legend || s.label}`;
+  b.addEventListener('click', () => setFilter('status', key));
+  statusRow.appendChild(b);
+});
+
+Object.entries(SCENES).forEach(([num, s]) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'chip';
+  b.dataset.filter = `scene:${num}`;
+  b.setAttribute('aria-pressed', 'false');
+  b.innerHTML = `<span class="scene-num">${num}</span>${s.name}`;
+  b.addEventListener('click', () => setFilter('scene', Number(num)));
+  sceneRow.appendChild(b);
+});
+
+const svg = document.getElementById('diagram');
+let zoom = null;
+const setWidth = (w) => { svg.style.width = `${Math.round(w)}px`; svg.style.height = 'auto'; };
+const fit = () => { zoom = null; setWidth(Math.max(stage.clientWidth - 2, 900)); };
+document.getElementById('zoom-fit').addEventListener('click', fit);
+document.getElementById('zoom-in').addEventListener('click', () => {
+  zoom = (zoom || svg.getBoundingClientRect().width / VIEW_W) * 1.15;
+  setWidth(VIEW_W * zoom);
+});
+document.getElementById('zoom-out').addEventListener('click', () => {
+  zoom = (zoom || svg.getBoundingClientRect().width / VIEW_W) / 1.15;
+  setWidth(Math.max(VIEW_W * zoom, 700));
+});
+window.addEventListener('resize', () => { if (zoom === null) fit(); });
+fit();
+</script>
+</body>
+</html>

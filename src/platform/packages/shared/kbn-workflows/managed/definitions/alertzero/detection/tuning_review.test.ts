@@ -727,4 +727,164 @@ describe('tuning_review proposal text', () => {
       );
     }
   );
+
+  describe('exception guard (POC)', () => {
+    const guardOutcome = stepByName('guard_exception_outcome');
+
+    // One row of guard_exception_verdicts, in its KEEP order.
+    const verdictRow = ({
+      excluded = 7,
+      analystTp = [] as string[],
+      modelTp = [] as string[],
+      modelTpClosedBenign = [] as string[],
+      inconclusive = [] as string[],
+    }) => [
+      excluded,
+      analystTp.length,
+      modelTp.length,
+      modelTpClosedBenign.length,
+      inconclusive.length,
+      ...[analystTp, modelTp, modelTpClosedBenign, inconclusive].map((ids) =>
+        ids.length > 0 ? ids.join(',') : null
+      ),
+    ];
+
+    const renderGuard = (verdicts: { output?: { values: unknown[][] }; error?: unknown }) => {
+      const context = { steps: { guard_exception_verdicts: verdicts } };
+      return Object.fromEntries(
+        Object.entries(guardOutcome?.with ?? {}).map(([key, value]) => [
+          key,
+          engine.parseAndRenderSync(String(value), context),
+        ])
+      ) as { outcome: string; blocking_alert_ids: string; headline: string; finding: string };
+    };
+
+    const renderGuardedComment = (guard: ReturnType<typeof renderGuard>) =>
+      renderComment(
+        { change_type: 'exception', title: 'Exclude the vendor updater' },
+        {},
+        {
+          ...exceptionEntries([
+            { field: 'process.code_signature.subject_name', operator: 'is', value: 'Acme Corp' },
+          ]),
+          build_exception_name: { output: { name: 'Acme updater' } },
+          guard_exception_outcome: { output: guard },
+        }
+      );
+
+    it('runs after the exception filter is built and before the proposal, with no model', () => {
+      const order = allSteps.map((step) => step.name);
+      expect(order.indexOf('guard_exception_verdicts')).toBeGreaterThan(
+        order.indexOf('build_exception_filter')
+      );
+      expect(order.indexOf('compose_proposal')).toBeGreaterThan(
+        order.indexOf('guard_exception_outcome')
+      );
+      expect(stepByName('guard_exception_verdicts')?.type).toBe('elasticsearch.esql.query');
+      expect(guardOutcome?.type).toBe('data.set');
+    });
+
+    it('checks the alerts the exception would suppress, with the exception filter itself', () => {
+      const filter = stepByName('guard_exception_verdicts')?.with?.filter as {
+        bool: { must_not: string[] };
+      };
+      expect(filter.bool.must_not).toEqual([
+        '${{ steps.build_exception_filter.output.filters | last }}',
+      ]);
+    });
+
+    it('stops on a true positive from Alert Triage or an analyst', () => {
+      const model = renderGuard({ output: { values: [verdictRow({ modelTp: ['attack'] })] } });
+      expect(model.outcome).toBe('stop');
+      expect(model.blocking_alert_ids).toBe('attack');
+      expect(model.finding).toContain('1 classified true positive by Alert Triage: `attack`');
+      // A blank line ends the list, so the closing paragraph does not render inside the last item.
+      expect(model.finding).toContain('No analyst has confirmed it.\n\nAn exception stops');
+
+      const both = renderGuard({
+        output: { values: [verdictRow({ analystTp: ['a1', 'a2'], modelTp: ['m1'] })] },
+      });
+      expect(both.outcome).toBe('stop');
+      expect(both.blocking_alert_ids).toBe('a1,a2,m1');
+      expect(both.finding).toContain('2 closed by an analyst as true positive: `a1`, `a2`');
+    });
+
+    it('flags an inconclusive alert and a model true positive an analyst closed as benign', () => {
+      const flagged = renderGuard({
+        output: { values: [verdictRow({ modelTpClosedBenign: ['c1'], inconclusive: ['i1'] })] },
+      });
+      expect(flagged.outcome).toBe('flag');
+      expect(flagged.blocking_alert_ids).toBe('');
+      expect(flagged.finding).toContain('None carries a true positive verdict that stands.');
+    });
+
+    it('passes when no alert the exception excludes carries a verdict against it', () => {
+      const passed = renderGuard({ output: { values: [verdictRow({})] } });
+      expect(passed.outcome).toBe('pass');
+      expect(passed.finding).toContain('The exception would exclude 7 alerts of this rule.');
+    });
+
+    it('stops when the check did not run', () => {
+      expect(renderGuard({ error: { message: 'index unreadable' } }).outcome).toBe('stop');
+      expect(renderGuard({ output: { values: [] } }).outcome).toBe('stop');
+      expect(renderGuard({}).outcome).toBe('stop');
+      expect(renderGuard({}).headline).toBe(
+        'Exception withheld: it could not be checked against alert verdicts'
+      );
+      expect(renderGuard({}).finding).toContain('could not be turned into a query');
+    });
+
+    it('routes a withheld exception to the manual arm', () => {
+      const expression = (stepByName('propose_tuning') as unknown as { expression: string })
+        .expression;
+      const route = (outcome: string) =>
+        engine.parseAndRenderSync(expression, {
+          steps: {
+            diagnose_rule: { output: { structured_output: { change_type: 'exception' } } },
+            guard_exception_outcome: { output: { outcome } },
+          },
+        });
+      expect(route('stop')).toBe('withheld_exception');
+      expect(route('flag')).toBe('exception');
+      expect(route('pass')).toBe('exception');
+    });
+
+    it('withholds the exception in the proposal text and shows why', () => {
+      const comment = renderGuardedComment(
+        renderGuard({ output: { values: [verdictRow({ modelTp: ['attack'] })] } })
+      );
+      expect(proposedChange(comment)).toContain(
+        '**Proposed change**\n**Exception withheld: it would exclude alerts judged true positive**'
+      );
+      expect(comment).toContain(
+        'The exception the agent recommended, **Acme updater**, which is not proposed:\n```\nprocess.code_signature.subject_name is Acme Corp\n```'
+      );
+      expect(comment).not.toContain('Approve to add the exception');
+      expect(comment).not.toContain('Approving still applies');
+      expect(backtest(comment)).toBe('');
+      expect(comment).not.toMatch(/\n\n\n/);
+    });
+
+    it('keeps a passed exception as it was and adds the finding to a flagged one', () => {
+      const unguarded = renderComment(
+        { change_type: 'exception', title: 'Exclude the vendor updater' },
+        {},
+        {
+          ...exceptionEntries([
+            { field: 'process.code_signature.subject_name', operator: 'is', value: 'Acme Corp' },
+          ]),
+          build_exception_name: { output: { name: 'Acme updater' } },
+        }
+      );
+      expect(renderGuardedComment(renderGuard({ output: { values: [verdictRow({})] } }))).toBe(
+        unguarded
+      );
+
+      const flagged = renderGuardedComment(
+        renderGuard({ output: { values: [verdictRow({ inconclusive: ['i1'] })] } })
+      );
+      expect(flagged).toContain('Approve to add the exception to the exception list of the rule.');
+      expect(flagged).toContain('1 tagged inconclusive by Alert Triage: `i1`');
+    });
+  });
 });

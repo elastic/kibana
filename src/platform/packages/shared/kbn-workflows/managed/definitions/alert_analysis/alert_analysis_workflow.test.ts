@@ -132,6 +132,7 @@ describe('SECURITY_ALERT_ANALYSIS_WORKFLOW yaml', () => {
     expect(manualInputs.properties).toHaveProperty('alerts');
     expect(manualInputs.properties).toHaveProperty('calledByWorker');
     expect(manualInputs.properties).toHaveProperty('connectorIdByFeature');
+    expect(manualInputs.properties).toHaveProperty('workerContext');
     // The agent and the prompt option come from the space's settings, not from the caller.
     expect(manualInputs.properties).not.toHaveProperty('agentId');
     expect(manualInputs.properties).not.toHaveProperty('useDirectPrompt');

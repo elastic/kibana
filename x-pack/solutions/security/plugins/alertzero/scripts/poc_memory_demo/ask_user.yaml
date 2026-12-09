@@ -1,0 +1,70 @@
+version: "1"
+name: "Memory demo: ask the user about an alert (POC)"
+description: >-
+  POC, AlertZero memory demo; not product code. An analyst's investigation step: asks the user
+  each alert is about whether the activity was theirs, records the question and the reply as a
+  note on the alert, and tags the alert so the learning step can find investigations that asked
+  the user. The reply is constructed: no AlertZero Worker contacts users today, and a Slack round
+  trip is mocked in the demo. Closing the alert stays the analyst's decision.
+enabled: true
+tags:
+  - security
+  - alertzero
+  - poc-memory-demo
+
+triggers:
+  - type: manual
+    inputs:
+      required:
+        - alert_ids
+      properties:
+        alert_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+          description: The alerts whose users to ask.
+
+steps:
+  - name: ask_user
+    type: alertzero.poc.askUser
+    with:
+      alert_ids: "${{ inputs.alert_ids }}"
+
+  - name: record_replies
+    type: foreach
+    foreach: "${{ steps.ask_user.output.asked | json }}"
+    steps:
+      - name: add_reply_note
+        type: kibana.request
+        with:
+          method: PATCH
+          path: "/s/{{ workflow.spaceId }}/api/note"
+          body:
+            note:
+              eventId: "{{ foreach.item.alert_id }}"
+              timelineId: ''
+              note: |
+                **Asked the user** ({{ foreach.item.user_name }}):
+                > {{ foreach.item.question }}
+
+                **Reply:** "{{ foreach.item.reply }}"
+
+                *Reply constructed for the demo: no Worker contacts users today, and the Slack round trip is mocked.*
+          headers:
+            kbn-xsrf: string
+            Content-Type: application/json
+
+  - name: tag_asked
+    type: kibana.SetAlertTags
+    if: "${{ steps.ask_user.output.asked.size > 0 }}"
+    with:
+      ids: "${{ steps.ask_user.output.asked | map: 'alert_id' }}"
+      tags:
+        tags_to_add:
+          - "az:poc_asked_user"
+          - "az:poc_user_confirmed"
+        tags_to_remove: []

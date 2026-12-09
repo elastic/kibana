@@ -480,6 +480,7 @@ const storeFpDecisionsOutputSchema = lazySchema(() =>
     keys_over_cap: z.number().describe('Keys left out by the per-approval cap.'),
     written: z.number(),
     failed: z.number(),
+    decision_ids: z.array(z.string()).describe('The decisions this run wrote.'),
   })
 );
 

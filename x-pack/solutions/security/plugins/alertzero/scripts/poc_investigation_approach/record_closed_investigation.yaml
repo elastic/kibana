@@ -1,0 +1,204 @@
+version: "1"
+name: "Investigation approach probe: close an alert and record the investigation (POC)"
+description: >-
+  POC, shared-memory investigation-approach probe; not product code. An analyst's close: it closes
+  the alert with the analyst's reason, keeps a record of the investigation (what was checked, what
+  each check showed, how it was closed) in AlertZero-owned storage, and remembers the same text as
+  one session memory per investigation, filed under the AI indices whose dreaming learns
+  investigation approaches. A reopened investigation replaces its record and revises its memory.
+  Stands in for an AlertZero Investigation that records the steps taken, which does not exist; the
+  steps and findings are given by the analyst, constructed for the probe.
+enabled: true
+tags:
+  - security
+  - alertzero
+  - poc-investigation-approach
+
+consts:
+  records_index: poc-alertzero-closed-investigations
+
+triggers:
+  - type: manual
+    inputs:
+      required:
+        - alert_id
+        - rule_id
+        - rule_name
+        - alert_summary
+        - steps
+        - close_reason
+        - outcome
+      properties:
+        alert_id:
+          type: string
+          minLength: 1
+          maxLength: 256
+        rule_id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: The detection rule's saved-object id (kibana.alert.rule.uuid).
+        rule_name:
+          type: string
+          minLength: 1
+          maxLength: 512
+        alert_summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the alert is about, in the analyst's words.
+        triage_verdict:
+          type: string
+          maxLength: 500
+          default: none
+          description: Alert Triage's verdict on the alert before the investigation, if any.
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 1000
+          description: What was checked, in order, each with what it showed.
+        close_reason:
+          type: string
+          enum:
+            - false_positive
+            - true_positive
+            - benign_positive
+            - other
+        outcome:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Why the analyst closed it this way.
+        reopened:
+          type: boolean
+          default: false
+          description: True when an earlier close of this investigation was reopened.
+        analyst:
+          type: string
+          maxLength: 256
+          default: elastic
+        ai_index_ids:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            minLength: 1
+            maxLength: 256
+          default:
+            - security-shared-memory-procedures
+            - security-shared-memory-procedures-plain
+            - security-shared-memory-procedures-staged
+          description: The AI indices the memory is filed under.
+
+steps:
+  - name: find_record
+    type: elasticsearch.search
+    with:
+      index: "{{ consts.records_index }}"
+      query:
+        ids:
+          values:
+            - "{{ inputs.alert_id }}"
+
+  - name: build_record
+    type: data.set
+    with:
+      previous_memory_id: "{{ steps.find_record.output.hits.hits[0]._source.memory_id }}"
+      previous_close: "{{ steps.find_record.output.hits.hits[0]._source.close_reason }}"
+      memory_text: |-
+        {% if inputs.reopened %}Reopened investigation{% else %}Closed investigation{% endif %} of alert {{ inputs.alert_id }}, detection rule "{{ inputs.rule_name }}" (rule id {{ inputs.rule_id }}), closed by analyst {{ inputs.analyst }}.
+        The alert: {{ inputs.alert_summary }}
+        Alert Triage's verdict before the investigation: {{ inputs.triage_verdict }}
+        What was checked, in order, and what each check showed:
+        {% for s in inputs.steps %}{{ forloop.index }}. {{ s }}
+        {% endfor %}How the analyst closed it: {{ inputs.close_reason }}. {{ inputs.outcome }}
+        {%- if inputs.reopened and steps.find_record.output.hits.hits[0]._source.close_reason != blank %}
+        This investigation was first closed as {{ steps.find_record.output.hits.hits[0]._source.close_reason }}, then reopened and closed again as above; the earlier close no longer holds.
+        {%- endif %}
+
+  - name: close_alert
+    type: kibana.request
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/signals/status"
+      body:
+        signal_ids:
+          - "{{ inputs.alert_id }}"
+        status: closed
+        reason: "{{ inputs.close_reason }}"
+      headers:
+        kbn-xsrf: string
+        Content-Type: application/json
+
+  - name: remember_new
+    type: kibana.request
+    if: "${{ variables.previous_memory_id == blank }}"
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/api/context_engine/memory/_remember"
+      body:
+        session_id: "investigation-{{ inputs.alert_id }}"
+        ai_index_ids: "${{ inputs.ai_index_ids }}"
+        content: "{{ variables.memory_text }}"
+        attributes:
+          source: closed_investigation
+          rule_id: "{{ inputs.rule_id }}"
+          rule_name: "{{ inputs.rule_name }}"
+          alert_id: "{{ inputs.alert_id }}"
+          close_reason: "{{ inputs.close_reason }}"
+          reopened: "{{ inputs.reopened }}"
+          analyst: "{{ inputs.analyst }}"
+      headers:
+        kbn-xsrf: string
+        Content-Type: application/json
+        elastic-api-version: "2023-10-31"
+
+  - name: remember_revision
+    type: kibana.request
+    if: "${{ variables.previous_memory_id != blank }}"
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/api/context_engine/memory/_remember"
+      body:
+        id: "{{ variables.previous_memory_id }}"
+        session_id: "investigation-{{ inputs.alert_id }}"
+        ai_index_ids: "${{ inputs.ai_index_ids }}"
+        content: "{{ variables.memory_text }}"
+        attributes:
+          source: closed_investigation
+          rule_id: "{{ inputs.rule_id }}"
+          rule_name: "{{ inputs.rule_name }}"
+          alert_id: "{{ inputs.alert_id }}"
+          close_reason: "{{ inputs.close_reason }}"
+          reopened: "{{ inputs.reopened }}"
+          analyst: "{{ inputs.analyst }}"
+      headers:
+        kbn-xsrf: string
+        Content-Type: application/json
+        elastic-api-version: "2023-10-31"
+
+  - name: write_record
+    type: elasticsearch.index
+    with:
+      index: "{{ consts.records_index }}"
+      id: "{{ inputs.alert_id }}"
+      refresh: wait_for
+      document:
+        "@timestamp": "${{ now }}"
+        alert_id: "{{ inputs.alert_id }}"
+        rule_id: "{{ inputs.rule_id }}"
+        rule_name: "{{ inputs.rule_name }}"
+        alert_summary: "{{ inputs.alert_summary }}"
+        triage_verdict: "{{ inputs.triage_verdict }}"
+        steps: "${{ inputs.steps }}"
+        close_reason: "{{ inputs.close_reason }}"
+        outcome: "{{ inputs.outcome }}"
+        reopened: "${{ inputs.reopened }}"
+        previous_close: "{{ variables.previous_close }}"
+        analyst: "{{ inputs.analyst }}"
+        memory_id: "{% if variables.previous_memory_id != blank %}{{ variables.previous_memory_id }}{% else %}{{ steps.remember_new.output.id }}{% endif %}"
+        text: "{{ variables.memory_text }}"
