@@ -7,6 +7,7 @@
 
 import type { AuditEvent } from '@kbn/core-security-server';
 import type { EcsEvent } from '@kbn/core/server';
+import type { NonEmptyRecallSessionStores } from '../recall/include';
 
 export enum AiIndexAuditAction {
   CREATE = 'ai_index_create',
@@ -161,9 +162,43 @@ export const improvementAuditEvent = ({
 
 export enum MemoryAuditAction {
   FORGET = 'memory_forget',
+  RECALL = 'memory_recall',
   REMEMBER = 'memory_remember',
   SAVE_EVENT = 'memory_save_event',
 }
+
+export interface MemoryRecallAuditEventParams {
+  stores: NonEmptyRecallSessionStores;
+  targetUserId?: string;
+  error?: Error;
+}
+
+/** Audits one `_recall` request that reads short-term memory; core adds the caller, the space, and the request id. */
+export const memoryRecallAuditEvent = ({
+  stores,
+  targetUserId,
+  error,
+}: MemoryRecallAuditEventParams): AuditEvent => {
+  const storeList = stores.join(', ');
+
+  return {
+    message: error ? `Failed attempt to recall ${storeList}` : `User has recalled ${storeList}`,
+    event: {
+      action: MemoryAuditAction.RECALL,
+      category: ['database'],
+      type: ['access'],
+      outcome: error ? 'failure' : 'success',
+    },
+    tags: [...stores],
+    ...(targetUserId !== undefined && { user: { target: { id: targetUserId } } }),
+    ...(error !== undefined && {
+      error: {
+        code: error.name,
+        message: error.message,
+      },
+    }),
+  };
+};
 
 export interface SessionMemoryForgetAuditEventParams {
   memoryId: string;
