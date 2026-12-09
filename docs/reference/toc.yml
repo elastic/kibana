@@ -103,6 +103,7 @@ toc:
           - file: connectors-kibana/box-action-type.md
           - file: connectors-kibana/brave-search-action-type.md
           - file: connectors-kibana/buildkite-action-type.md
+          - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
