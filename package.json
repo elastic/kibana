@@ -1506,7 +1506,7 @@
     "@opentelemetry/semantic-conventions": "1.45.0",
     "@reduxjs/toolkit": "2.12.0",
     "@rrweb/types": "2.2.2",
-    "@slack/webhook": "7.0.6",
+    "@slack/webhook": "8.1.0",
     "@smithy/eventstream-codec": "4.5.2",
     "@smithy/eventstream-serde-node": "4.5.2",
     "@smithy/middleware-stack": "4.5.2",
