@@ -4,9 +4,8 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
-import { apm } from '@elastic/apm-rum';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import useMountedState from 'react-use/lib/useMountedState';
 
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import type { CloudStart } from '@kbn/cloud-plugin/public';
@@ -18,7 +17,6 @@ import { SECURITY_APP_ID } from '@kbn/deeplinks-security';
 import { HOME_APP_ID } from '@kbn/deeplinks-shared';
 import { VECTORDB_APP_ID } from '@kbn/deeplinks-vectordb';
 import { i18n } from '@kbn/i18n';
-import { useQuery } from '@kbn/react-query';
 
 import type { Space } from '../../../common';
 
@@ -61,27 +59,29 @@ export const useFooterLinks = ({
   isServerless,
   activeSpaceSolution,
 }: UseFooterLinksProps): LinksListItem[] => {
-  const { data: usersAndRolesUrl } = useQuery({
-    queryKey: ['usersAndRolesUrl'],
-    queryFn: async () => {
-      try {
-        const response = await cloud?.getPrivilegedUrls();
-        return response?.usersAndRolesUrl;
-      } catch (error) {
-        apm.captureError(error, {
-          labels: {
-            errorContext: 'projectContextSwitcher',
-          },
-        });
-      }
-    },
-    enabled: isServerless && Boolean(cloud),
-  });
+  const [usersAndRolesUrl, setUsersAndRolesUrl] = useState<string | undefined>(undefined);
 
   const canAccessApp = useCallback(
     (appId: string): boolean => application.capabilities.navLinks?.[appId] === true,
     [application.capabilities.navLinks]
   );
+
+  const isMounted = useMountedState();
+
+  useEffect(() => {
+    if (!cloud || !isServerless) {
+      setUsersAndRolesUrl(undefined);
+      return;
+    }
+    cloud
+      .getPrivilegedUrls()
+      .then((urls) => {
+        if (isMounted()) setUsersAndRolesUrl(urls.usersAndRolesUrl);
+      })
+      .catch(() => {
+        if (isMounted()) setUsersAndRolesUrl(undefined);
+      });
+  }, [cloud, isServerless, isMounted]);
 
   return useMemo(() => {
     const items: LinksListItem[] = [];

@@ -4,8 +4,6 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
-import { apm } from '@elastic/apm-rum';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { CloudStart } from '@kbn/cloud-plugin/public';
@@ -15,7 +13,6 @@ import type {
 } from '@kbn/context-switcher-components';
 import type { CoreStart } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { useQuery } from '@kbn/react-query';
 
 const FALLBACK_ENVIRONMENT_NAME: Record<'project' | 'deployment', string> = {
   project: i18n.translate('xpack.spaces.contextSwitcher.environment.projectFallback', {
@@ -41,39 +38,19 @@ export const useEnvironmentContext = ({
     isServerless ? (cloud?.serverless.projectName ?? '') : ''
   );
 
-  const { data: cloudDeploymentResourceName } = useQuery({
-    queryKey: ['cloudDeploymentResourceName'],
-    queryFn: async () => {
-      try {
-        const response = await http.get<{ resourceData?: { deployment?: { name?: string } } }>(
-          '/internal/cloud/solution',
-          {
-            version: '1',
-          }
-        );
-
-        return response?.resourceData?.deployment?.name ?? '';
-      } catch (error) {
-        apm.captureError(error, {
-          labels: {
-            errorContext: 'projectContextSwitcher',
-          },
-        });
-      }
-    },
-    enabled: isCloud && !isServerless,
-    refetchOnWindowFocus: false,
-  });
-
   useEffect(() => {
     if (!isCloud || isServerless) return;
 
-    if (cloudDeploymentResourceName) {
-      setEnvironmentName(cloudDeploymentResourceName);
-    }
-
-    return;
-  }, [isCloud, isServerless, cloudDeploymentResourceName]);
+    http
+      .get<{ resourceData?: { deployment?: { name?: string } } }>('/internal/cloud/solution', {
+        version: '1',
+      })
+      .then((response) => {
+        const name = response?.resourceData?.deployment?.name;
+        if (name) setEnvironmentName(name);
+      })
+      .catch(() => {});
+  }, [http, isCloud, isServerless]);
 
   return useMemo((): ContextSwitcherEnvironmentConfig | undefined => {
     if (!cloud || (!isCloud && !isServerless)) return undefined;
