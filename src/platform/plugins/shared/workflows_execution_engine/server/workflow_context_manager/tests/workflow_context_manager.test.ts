@@ -2141,7 +2141,6 @@ describe('WorkflowContextManager', () => {
       // predecessors) the resolver returns [].
       expect(args.predecessorsResolver(testContainer.underTest.node)).toEqual([]);
     });
-
   });
 
   describe('callKibanaApi', () => {
