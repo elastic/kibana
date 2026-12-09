@@ -67,8 +67,10 @@ endpoint/
 │   └── steps/              # find step common definition
 ├── integration_knowledge/  # security.searchIntegrationKnowledge: .integration_knowledge grounding
 ├── policies/               # typed policy reads, change assessment and apply
-├── response_actions/       # response action steps (security.isolateHost), registered on their own flag
-│   ├── isolate_host/       # validate, pre-flight, dispatch and poll for security.isolateHost
+├── response_actions/       # response action steps (security.isolateHost, security.releaseHost), registered on their own flag
+│   ├── isolate_host/       # security.isolateHost handler
+│   ├── release_host/       # security.releaseHost handler
+│   ├── shared/             # shared validation, pre-flight, dispatch, polling and outputs
 │   ├── poll_settings.ts    # poll policy and attempt ceilings shared by response action steps
 │   └── register_response_action_steps.ts
 └── register_workflow_steps.ts

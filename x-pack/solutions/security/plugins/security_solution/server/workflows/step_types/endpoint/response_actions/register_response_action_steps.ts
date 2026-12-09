@@ -11,7 +11,23 @@ import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extens
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
 import type { ProductFeaturesService } from '../../../../lib/product_features_service/product_features_service';
+import { IsolateHostStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
+import { ReleaseHostStepId } from '../../../../../common/workflows/step_types/endpoint/response_actions/release_host/release_host_step_common';
+import { createReleaseHostStepDefinition } from './release_host/release_host_step';
 import { createIsolateHostStepDefinition } from './isolate_host/isolate_host_step';
+
+const RESPONSE_ACTION_STEPS = [
+  {
+    id: IsolateHostStepId,
+    productFeature: ProductFeatureSecurityKey.endpointResponseActions,
+    create: createIsolateHostStepDefinition,
+  },
+  {
+    id: ReleaseHostStepId,
+    productFeature: ProductFeatureSecurityKey.endpointHostIsolation,
+    create: createReleaseHostStepDefinition,
+  },
+] as const;
 
 export interface RegisterResponseActionWorkflowStepsDeps {
   experimentalFeatures: Pick<ExperimentalFeatures, 'responseActionsWorkflowStepsEnabled'>;
@@ -34,19 +50,21 @@ export const registerResponseActionWorkflowSteps = (
   } = deps;
   if (!experimentalFeatures.responseActionsWorkflowStepsEnabled) return;
 
-  workflowsExtensions.registerStepDefinition(async () => {
-    await getStartServices();
+  for (const { id, productFeature, create } of RESPONSE_ACTION_STEPS) {
+    workflowsExtensions.registerStepDefinition(async () => {
+      await getStartServices();
 
-    try {
-      if (!productFeaturesService.isEnabled(ProductFeatureSecurityKey.endpointResponseActions)) {
-        logger.debug('Skipping response action workflow steps: product feature is disabled');
+      try {
+        if (!productFeaturesService.isEnabled(productFeature)) {
+          logger.debug(`Skipping ${id}: product feature is disabled`);
+          return undefined;
+        }
+      } catch {
+        logger.debug(`Skipping ${id}: product feature is unavailable`);
         return undefined;
       }
-    } catch {
-      logger.debug('Skipping response action workflow steps: product feature is unavailable');
-      return undefined;
-    }
 
-    return createIsolateHostStepDefinition({ endpointAppContextService });
-  });
+      return create({ endpointAppContextService });
+    });
+  }
 };
