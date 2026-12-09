@@ -1,4 +1,6 @@
 project: 'Kibana reference'
+suppress:
+  - DeepLinkingVirtualFile
 toc:
   - file: index.md
   - file: kibana-accessibility-statement.md
