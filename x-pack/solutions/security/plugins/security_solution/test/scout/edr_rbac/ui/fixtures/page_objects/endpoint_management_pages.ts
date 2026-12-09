@@ -8,6 +8,8 @@
 import type { Locator, ScoutPage } from '@kbn/scout-security';
 import type { EndpointManagementArea } from '../endpoint_management_areas';
 
+const ARTIFACT_LIST_CONTAINER_SUFFIX = '-container';
+
 /** The routed Endpoint management pages and the Fleet agent list, opened by URL. */
 export class EndpointManagementPagesPage {
   readonly noPrivilegesPage: Locator;
@@ -22,6 +24,23 @@ export class EndpointManagementPagesPage {
 
   readyContent({ readyTestSubj }: EndpointManagementArea): Locator {
     return this.page.testSubj.locator(readyTestSubj);
+  }
+
+  /**
+   * The add control of an artifact list page: the header button when the list has items, the empty
+   * state's button when it has none. Neither renders for a role without write access.
+   */
+  artifactAddControl(area: EndpointManagementArea): Locator {
+    const { pagePath, readyTestSubj } = area;
+    if (!readyTestSubj.endsWith(ARTIFACT_LIST_CONTAINER_SUFFIX)) {
+      throw new Error(`${pagePath} is not an artifact list page`);
+    }
+    const prefix = readyTestSubj.slice(0, -ARTIFACT_LIST_CONTAINER_SUFFIX.length);
+    const container = this.readyContent(area);
+
+    return container
+      .getByTestId(`${prefix}-pageAddButton`)
+      .or(container.getByTestId(`${prefix}-emptyState-addButton`));
   }
 
   /**
