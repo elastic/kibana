@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiBetaBadge, EuiIcon, EuiToolTip } from '@elastic/eui';
+import { EuiBetaBadge, EuiIcon, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { VisualizationListItem } from './types';
@@ -82,13 +82,6 @@ export const getCustomColumn = () => {
             {renderItemTypeIcon(record)}
             {record.typeTitle}
             {getBadge(record)}
-            {record.isLegacy && (
-              <EuiBadge className="visListingTable__legacyBadge" color="hollow">
-                {i18n.translate('visualizations.listing.legacyBadgeLabel', {
-                  defaultMessage: 'Legacy',
-                })}
-              </EuiBadge>
-            )}
           </span>
         );
       }

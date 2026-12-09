@@ -514,7 +514,6 @@ describe('saved_visualize_utils', () => {
           icon: 'wizardIcon',
           typeTitle: 'Wizard',
           savedObjectType: 'visualization',
-          isLegacy: true,
         }));
 
         const { hits } = await findListItems(
@@ -530,7 +529,6 @@ describe('saved_visualize_utils', () => {
             icon: 'wizardIcon',
             typeTitle: 'Wizard',
             savedObjectType: 'visualization',
-            isLegacy: true,
             references: legacyHit.references,
           },
           expect.objectContaining({ id: 'other-1', editor: { editUrl: '/edit/other-1' } }),

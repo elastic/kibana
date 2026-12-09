@@ -77,31 +77,24 @@ describe('getVegaLibraryVisTypeAlias', () => {
   });
 
   describe('legacy Vega visualizations', () => {
-    it('lists them under the Vega type with a legacy badge', () => {
-      const { legacy } = getAlias().appExtensions.visualizations;
-
-      expect(legacy.visTypes).toEqual([VEGA_VIS_NAME]);
-      expect(legacy.toListItem(legacyVegaVisualization)).toEqual(
-        expect.objectContaining({
-          id: 'legacy-1',
-          title: 'Legacy chart',
-          description: 'A legacy chart',
-          updatedAt: '2026-10-23T19:44:56.091Z',
-          icon: VegaIcon,
-          typeTitle: 'Vega',
-          isLegacy: true,
-          savedObjectType: 'visualization',
-        })
-      );
-    });
-
-    it('opens one in the library editor as a new item', () => {
+    it('lists them like Vega library items, without a legacy badge, and opens them in the Vega editor', () => {
       const openLegacyVisualization = jest.fn();
       const { legacy } = getAlias({ openLegacyVisualization }).appExtensions.visualizations;
 
-      const listItem = legacy.toListItem(legacyVegaVisualization);
-
-      expect(listItem?.editor).toEqual({ onEdit: openLegacyVisualization });
+      expect(legacy.visTypes).toEqual([VEGA_VIS_NAME]);
+      expect(legacy.toListItem(legacyVegaVisualization)).toEqual({
+        id: 'legacy-1',
+        title: 'Legacy chart',
+        description: 'A legacy chart',
+        updatedAt: '2026-10-23T19:44:56.091Z',
+        managed: false,
+        icon: VegaIcon,
+        typeTitle: 'Vega',
+        stage: 'production',
+        // Deleting and editing details act on the legacy saved object.
+        savedObjectType: 'visualization',
+        editor: { onEdit: openLegacyVisualization },
+      });
     });
 
     it('leaves them as regular visualizations when legacy panel replacement is off', () => {

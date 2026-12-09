@@ -26,8 +26,6 @@ export interface VisualizationListItem {
   icon: IconType;
   id: string;
   stage?: VisualizationStage;
-  /** Shows a "Legacy" badge next to the type. */
-  isLegacy?: boolean;
   savedObjectType: string;
   title: string;
   description?: string;
