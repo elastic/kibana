@@ -117,7 +117,6 @@ function buildEuiGridColumn({
   isSummaryOnlyColumn,
   isSortEnabled,
   isResizable,
-  isPlainRecord,
   toastNotifications,
   uiActions,
   hasEditDataViewPermission,
@@ -147,7 +146,6 @@ function buildEuiGridColumn({
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
   isResizable: boolean;
-  isPlainRecord?: boolean;
   toastNotifications: ToastsStart;
   uiActions?: UiActionsStart;
   hasEditDataViewPermission: () => boolean;
@@ -392,8 +390,6 @@ export function getEuiGridColumns({
   dataView,
   isSummaryOnlyColumn,
   isSortEnabled,
-  isResizable = true,
-  isPlainRecord,
   services,
   hasEditDataViewPermission,
   valueToStringConverter,
@@ -419,8 +415,6 @@ export function getEuiGridColumns({
   dataView: DataView;
   isSummaryOnlyColumn: boolean;
   isSortEnabled: boolean;
-  isResizable?: boolean;
-  isPlainRecord?: boolean;
   services: {
     uiSettings: IUiSettingsClient;
     toastNotifications: ToastsStart;
@@ -456,8 +450,7 @@ export function getEuiGridColumns({
       dataView,
       isSummaryOnlyColumn,
       isSortEnabled: isSortEnabled && isInteractive,
-      isResizable: isResizable && isInteractive,
-      isPlainRecord,
+      isResizable: isInteractive,
       toastNotifications: services.toastNotifications,
       uiActions: services.uiActions,
       hasEditDataViewPermission,
