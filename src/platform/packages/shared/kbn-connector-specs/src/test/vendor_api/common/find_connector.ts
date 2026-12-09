@@ -10,6 +10,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import type { ConnectorSpec } from '../../../connector_spec';
+import { isRecord } from '../../../lib/is_record';
 
 export interface FoundConnector {
   readonly connector: ConnectorSpec;
@@ -22,11 +23,10 @@ const SPEC_EXPORT = /^export (?:\*|\{[^}]*\}) from '\.\/(specs\/[^']+)';$/gm;
 const UNWRITTEN_CONNECTOR_ID = /^\.[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 
 const isConnectorSpec = (value: unknown): value is ConnectorSpec =>
-  typeof value === 'object' &&
-  value !== null &&
-  'metadata' in value &&
+  isRecord(value) &&
   'actions' in value &&
-  typeof (value as ConnectorSpec).metadata?.id === 'string';
+  isRecord(value.metadata) &&
+  typeof value.metadata.id === 'string';
 
 /** Every connector exported from `all_specs.ts`, with its `vendor_api` folder. */
 export const listConnectors = async (): Promise<FoundConnector[]> => {

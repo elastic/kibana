@@ -54,10 +54,7 @@ interface GraphQLParams {
 }
 
 export const isGraphQLSpec = (spec: unknown): spec is GraphQLSpec =>
-  typeof spec === 'object' &&
-  spec !== null &&
-  (spec as Partial<GraphQLSpec>).format === 'graphql' &&
-  typeof (spec as Partial<GraphQLSpec>).sdl === 'string';
+  isRecord(spec) && spec.format === 'graphql' && typeof spec.sdl === 'string';
 
 const violation = (path: string[], code: string, message: string): Violation => ({
   path,

@@ -46,6 +46,10 @@ const CONVENTIONS: readonly Convention[] = [
     packageWide: true,
   },
   {
+    rule: 'use isRecord rather than a bare null check',
+    pattern: /typeof ([\w.$]+) ={2,3} ['"]object['"]\s*&&\s*\1 !={1,2} null(?![^;{}]*isArray)/,
+  },
+  {
     rule: 'use errorMessage',
     pattern: /instanceof Error \? \w+\.message : String\(/,
     definedIn: 'common/values.ts',
@@ -87,6 +91,10 @@ const CONVENTIONS: readonly Convention[] = [
   {
     rule: 'give a declaration one doc comment',
     pattern: /\*\/[ \t]*\n[ \t]*\/\*\*/,
+  },
+  {
+    rule: 'keep a comment next to what it explains',
+    pattern: /^[ \t]*\/\/[^\n]*\n[ \t]*\n/m,
   },
 ];
 

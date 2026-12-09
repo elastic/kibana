@@ -28,7 +28,6 @@ import type {
 // object. Endpoint pages state `METHOD /path`, then list parameters, the request body and the
 // response as nested bullets: `- \`name\` (type, required|optional[, Deprecated])`, followed by
 // the description and `Default:`, `Example:`, `Constraints:` and `Possible values:` lines.
-
 const METHOD_LINE = /^`(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (\/[^`\s]*)`$/;
 const OBJECT_TITLE = /^The (\S+) object$/;
 const FIELD_LINE = /^( *)- `([^`]+)` \(([^)]*)\)\s*$/;

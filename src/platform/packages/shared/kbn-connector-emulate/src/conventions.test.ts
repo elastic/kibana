@@ -41,9 +41,9 @@ interface Convention {
 const CONVENTIONS: readonly Convention[] = [
   {
     rule: 'use isRecord from schema/schema_walk',
-    // Either order, with or without a null check, over as many lines as the expression takes.
+    // Either order, over as many lines as the expression takes; a null check alone also counts.
     pattern:
-      /typeof ([\w.$]+) ={2,3} ['"]object['"][^;{}]*?!Array\.isArray\(\1\)|!Array\.isArray\(([\w.$]+)\)[^;{}]*?typeof \2 ={2,3} ['"]object['"]/,
+      /typeof ([\w.$]+) ={2,3} ['"]object['"][^;{}]*?!Array\.isArray\(\1\)|!Array\.isArray\(([\w.$]+)\)[^;{}]*?typeof \2 ={2,3} ['"]object['"]|typeof ([\w.$]+) ={2,3} ['"]object['"]\s*&&\s*\3 !={1,2} null(?![^;{}]*isArray)/,
     exempt: (file) => file === path.join(SRC, 'schema/schema_walk.ts'),
   },
   {
@@ -101,6 +101,10 @@ const CONVENTIONS: readonly Convention[] = [
     rule: 'give a declaration one doc comment',
     pattern: /\*\/[ \t]*\n[ \t]*\/\*\*/,
   },
+  {
+    rule: 'keep a comment next to what it explains',
+    pattern: /^[ \t]*\/\/[^\n]*\n[ \t]*\n/m,
+  },
 ];
 
 // Each folder of src may import from those of a lower rank. Folders of the same rank, such as
@@ -116,7 +120,9 @@ const LAYERS: Readonly<Record<string, number>> = {
   server: 5,
 };
 
-const RELATIVE_IMPORT = /from '(\.{1,2}\/[^']+)'/g;
+// Static and dynamic imports, re-exports, side-effect imports and Jest's module mocks.
+const RELATIVE_IMPORT =
+  /(?:from |import\(|require\(|jest\.(?:mock|requireActual)\(|^import )'(\.{1,2}\/[^']+)'/gm;
 
 const DECLARED_EXPORT =
   /^export (?:declare )?(?:const|let|function|async function|class|abstract class|type|interface|enum) ([\w$]+)/gm;
