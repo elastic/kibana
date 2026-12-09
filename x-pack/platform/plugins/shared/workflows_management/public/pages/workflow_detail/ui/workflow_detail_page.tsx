@@ -43,6 +43,7 @@ import {
   setIsTestModalOpen,
   setRemixTemplate,
   setReplayExecutionId,
+  setYamlString,
 } from '../../../entities/workflows/store';
 import {
   selectActiveTab,
@@ -207,9 +208,10 @@ export function WorkflowDetailPage({ id }: { id?: string }) {
     // Without the visual editor the user lands in the YAML editor, so they get the runnable
     // hello-world sample instead of the empty structure the canvas starts from.
     const isVisual = isVisualEditorEnabledRef.current;
-    dispatch(
-      seedCreateYaml(initialYaml || (isVisual ? workflowDefaultYaml : workflowYamlEditorSeedYaml))
-    );
+    const seedYaml = initialYaml || (isVisual ? workflowDefaultYaml : workflowYamlEditorSeedYaml);
+    // The baseline that lets an untouched create page leave without a prompt belongs to the
+    // visual editor; without it the page keeps counting as changed.
+    dispatch(isVisual ? seedCreateYaml(seedYaml) : setYamlString(seedYaml));
     // Reset on every create session, so a plain create never inherits an earlier remix.
     dispatch(
       setRemixTemplate(
