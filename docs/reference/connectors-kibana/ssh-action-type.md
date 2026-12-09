@@ -55,3 +55,27 @@ Each destination has to pass the allowlist, and the network where {{kib}} runs h
 
 Egress
 :   On a self-managed deployment, the network where {{kib}} runs must allow outbound TCP to the host and port. `xpack.actions.allowedHosts` is not a firewall. A hostname that passes the allowlist is still unreachable when egress blocks it. A destination that egress allows is still refused when its hostname is not in the list, unless the list is `["*"]`. On Elastic Cloud Hosted, outbound access depends on the deployment. Limit addresses and ports in the egress rules when you control them. This allowlist cannot do that.
+
+## SSH connector actions [ssh-connector-actions]
+
+In **Agent Builder** the connector actions are:
+
+`exec`
+:   Run a shell script on the remote host. `script` is required. Returns `stdout`, `stderr`, and the exit `code`.
+
+`uploadFile`
+:   Write a file at an absolute `remotePath`. `content` is base64 and `encoding` is `base64`. Returns nothing when the write succeeds.
+
+`downloadFile`
+:   Read a file at an absolute `remotePath`. `maxBytes` is optional. Returns `content` as base64 and `encoding` set to `base64`.
+
+In **Workflows** the steps are:
+
+`ssh.run`
+:   Run a shell command. `command` is required. `env` and `cwd` are optional, and `cwd` must be an absolute path. The step output is what the command writes to `$STEP_OUTPUT`.
+
+`ssh.uploadFile`
+:   Write text `content` to an absolute `remotePath`. Returns null.
+
+`ssh.downloadFile`
+:   Read an absolute `remotePath`. Returns `content` as text.
