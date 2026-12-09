@@ -1,5 +1,5 @@
 {
-  "sha1": "6ac0fa05b4094581b9558a2d37769f18f34b828d",
+  "sha1": "901ea14309fb63caeb99bd5ad28b749d8d80a196",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -834,7 +834,7 @@
     {
       "id": "ddd5b28c53d0781-79f59ef964bafc1",
       "title": "Custom resolution rules Security all can manage rules, and enabling one needs write on the entity index; Security read can list them but not write",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -844,13 +844,13 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/custom_resolution_rules.spec.ts",
         "line": 110,
-        "column": 5
+        "column": 46
       }
     },
     {
       "id": "ddd5b28c53d0781-6aca8d0c60f925e",
       "title": "Custom resolution rules rejects invalid rules with a clear error and saves nothing",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -859,14 +859,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/custom_resolution_rules.spec.ts",
-        "line": 214,
-        "column": 98
+        "line": 215,
+        "column": 82
       }
     },
     {
       "id": "ddd5b28c53d0781-c77d58aee342dfb",
       "title": "Custom resolution rules previews, links local users to AD, stops on disable, resumes on enable, and cleans up on delete",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -876,7 +876,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/crud_and_resolution/api/tests/custom_resolution_rules.spec.ts",
         "line": 282,
-        "column": 16
+        "column": 11
       }
     },
     {
@@ -1170,7 +1170,7 @@
     {
       "id": "fc8fec24ce63075-f8c198fdf451522",
       "title": "Entity Store Status API tests hides non-priority internal config and cursor state from the public response",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1186,7 +1186,7 @@
     {
       "id": "fc8fec24ce63075-e6c43c81299ce12",
       "title": "Entity Store Status API tests reports a nonPriority block only for types that run one",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -1202,7 +1202,7 @@
     {
       "id": "fc8fec24ce63075-e600f4f5de93468",
       "title": "Entity Store Status API tests reports a null nonPriority block with the dual-process flag off",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",

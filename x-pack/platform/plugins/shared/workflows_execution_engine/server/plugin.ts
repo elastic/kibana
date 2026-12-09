@@ -2515,6 +2515,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       __internalStorage: {
         workflowExecutionsDataClient: this.dataClientBundle.createWorkflowDataClient(),
         stepExecutionsDataClient: this.dataClientBundle.createStepDataClient(),
+        executionsIoDataClient: this.dataClientBundle.createIoDataClient(),
       },
     };
   }

@@ -11,6 +11,7 @@ import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { EvalConnector } from '@kbn/evals';
 import { ToolingLog } from '@kbn/tooling-log';
 import type { InvestigationTaskOutput } from '../types';
+import { streamedToolCall } from '../judges/streamed_tool_call.mock';
 import {
   NO_CONCLUSION_ERROR,
   ROUND_FAILED_ERROR_PREFIX,
@@ -41,9 +42,9 @@ jest.mock('@kbn/inference-tracing', () => ({
 const judgeReturning = (...answers: JsonValue[]) => {
   const prompt = jest.fn();
   for (const answer of answers) {
-    prompt.mockResolvedValueOnce({ toolCalls: [{ function: { arguments: answer } }] });
+    prompt.mockReturnValueOnce(streamedToolCall(answer));
   }
-  prompt.mockResolvedValue({ toolCalls: [{ function: { arguments: answers.at(-1) } }] });
+  prompt.mockImplementation(() => streamedToolCall(answers.at(-1)));
   return {
     prompt,
     deps: {
