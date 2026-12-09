@@ -2336,6 +2336,9 @@ importers:
       '@kbn/files-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/shared/files
+      '@kbn/fleet-add-integration-modal-host-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/test_plugins/fleet_add_integration_modal_host
       '@kbn/fleet-plugin':
         specifier: workspace:*
         version: link:x-pack/platform/plugins/shared/fleet
@@ -9743,6 +9746,8 @@ importers:
   x-pack/platform/test_plugins/cloud_integration/saml_provider: {}
 
   x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin: {}
+
+  x-pack/platform/test_plugins/fleet_add_integration_modal_host: {}
 
   x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test: {}
 
