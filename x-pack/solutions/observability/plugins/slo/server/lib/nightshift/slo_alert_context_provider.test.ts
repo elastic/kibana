@@ -70,7 +70,8 @@ const setup = () => {
   const burnRatesClient = createBurnRatesClientMock();
   const summaryClient = createSummaryClientMock();
   const getClients = jest.fn().mockResolvedValue({ repository, burnRatesClient, summaryClient });
-  const provider = createSloAlertContextProvider({ getClients, logger: loggerMock.create() });
+  const logger = loggerMock.create();
+  const provider = createSloAlertContextProvider({ getClients, logger });
 
   repository.findById.mockResolvedValue(
     createSLO({
@@ -108,7 +109,7 @@ const setup = () => {
     burnRateWindows: [],
   });
 
-  return { provider, getClients, repository, burnRatesClient, summaryClient };
+  return { provider, getClients, repository, burnRatesClient, summaryClient, logger };
 };
 
 describe('createSloAlertContextProvider', () => {
@@ -184,6 +185,34 @@ describe('createSloAlertContextProvider', () => {
     });
 
     expect(text).toContain('  revision: 1 (changed since the alert, which ran on revision 0)');
+  });
+
+  it('renders the SLO without burn rates when they cannot be computed', async () => {
+    const { provider, burnRatesClient, logger } = setup();
+    burnRatesClient.calculate.mockRejectedValue(new Error('search_phase_execution_exception'));
+
+    const text = await provider.provide({ alert: createAlert(), spaceId: 'default' });
+
+    expect(text).toContain(
+      '    Critical (threshold 14.4): long 1h n/a, short 5m n/a, current action group'
+    );
+    expect(text).toContain('  status: HEALTHY');
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not compute the burn rates for the SLO alert context: search_phase_execution_exception'
+    );
+  });
+
+  it('renders the SLO without the summary when it cannot be computed', async () => {
+    const { provider, summaryClient, logger } = setup();
+    summaryClient.computeSummary.mockRejectedValue(new Error('index_not_found'));
+
+    const text = await provider.provide({ alert: createAlert(), spaceId: 'default' });
+
+    expect(text).toContain('summary now: unavailable');
+    expect(text).toContain('long 1h 14.5, short 5m 50');
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not compute the summary for the SLO alert context: index_not_found'
+    );
   });
 
   it('returns undefined without an slo.id', async () => {

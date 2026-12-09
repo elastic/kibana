@@ -22,8 +22,8 @@ import type { Indicator, SLODefinition, Summary } from '../../domain/models';
 export interface BurnRateWindowContext {
   actionGroup: string;
   threshold: number;
-  long: { name: string; burnRate: number };
-  short: { name: string; burnRate: number };
+  long: { name: string; burnRate?: number };
+  short: { name: string; burnRate?: number };
   isCurrentActionGroup: boolean;
 }
 
@@ -35,7 +35,7 @@ export interface RenderSloContextParams {
   alertStart: string;
   actionGroup: string;
   windows: BurnRateWindowContext[];
-  summaryNow: Summary;
+  summaryNow?: Summary;
   evidence?: { from: string; to: string; queries: BadEventsEsql };
 }
 
@@ -50,6 +50,9 @@ const ACTION_GROUP_NAMES: Record<string, string> = {
 };
 
 const formatNumber = (value: number): string => String(Number(value.toFixed(2)));
+
+const formatBurnRate = (value: number | undefined): string =>
+  value === undefined ? 'n/a' : formatNumber(value);
 
 const formatPercent = (ratio: number): string => `${formatNumber(ratio * 100)}%`;
 
@@ -107,9 +110,22 @@ const windowLine = ({
 }: BurnRateWindowContext): string =>
   `    ${actionGroupName(actionGroup)} (threshold ${formatNumber(threshold)}): long ${
     long.name
-  } ${formatNumber(long.burnRate)}, short ${short.name} ${formatNumber(short.burnRate)}${
+  } ${formatBurnRate(long.burnRate)}, short ${short.name} ${formatBurnRate(short.burnRate)}${
     isCurrentActionGroup ? ', current action group' : ''
   }`;
+
+const summaryLines = (summary: Summary | undefined): string[] => {
+  if (!summary) return ['summary now: unavailable'];
+  const { status, sliValue, errorBudget } = summary;
+  return [
+    'summary now:',
+    `  status: ${status}`,
+    `  SLI: ${sliValue < 0 ? 'no data' : formatPercent(sliValue)}`,
+    `  error budget: ${formatPercent(errorBudget.consumed)} consumed, ${formatPercent(
+      errorBudget.remaining
+    )} remaining`,
+  ];
+};
 
 const evidenceLines = (
   { evidence, instanceId }: RenderSloContextParams,
@@ -138,7 +154,6 @@ const render = (
 ): string => {
   const { slo, ruleName, alertStart, actionGroup, windows, summaryNow } = params;
   const { target } = slo.objective;
-  const sliValue = summaryNow.sliValue < 0 ? 'no data' : formatPercent(summaryNow.sliValue);
 
   return [
     '<slo_context>',
@@ -159,12 +174,7 @@ const render = (
     `  action group (now): ${actionGroup} (${actionGroupName(actionGroup)})`,
     `  burn rates at alert start (${alertStart}), not now:`,
     ...windows.map(windowLine),
-    'summary now:',
-    `  status: ${summaryNow.status}`,
-    `  SLI: ${sliValue}`,
-    `  error budget: ${formatPercent(summaryNow.errorBudget.consumed)} consumed, ${formatPercent(
-      summaryNow.errorBudget.remaining
-    )} remaining`,
+    ...summaryLines(summaryNow),
     ...evidenceLines(params, withSample),
     '</slo_context>',
   ]
