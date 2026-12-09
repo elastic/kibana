@@ -342,19 +342,22 @@ apiTest.describe(
     );
 
     apiTest(
-      'a direct delete and an access control write answer bad request to everyone',
+      'a direct delete and an access control write answer bad request to the owner, not found to a stranger',
       async ({ apiClient }) => {
-        for (const user of [owner, stranger]) {
+        for (const [user, expectedStatus] of [
+          [owner, 400],
+          [stranger, 404],
+        ] as const) {
           const remove = await apiClient.delete(conversationUrl(threadId), {
             headers: headersFor(user),
           });
-          expect(remove).toHaveStatusCode(400);
+          expect(remove).toHaveStatusCode(expectedStatus);
 
           const accessControl = await apiClient.put(`${conversationUrl(threadId)}/access_control`, {
             headers: headersFor(user),
-            body: { access_mode: ConversationAccessControlMode.Public },
+            body: { access_mode: ConversationAccessControlMode.Public, entries: [] },
           });
-          expect(accessControl).toHaveStatusCode(400);
+          expect(accessControl).toHaveStatusCode(expectedStatus);
         }
 
         const read = await apiClient.get(conversationUrl(threadId), { headers: headersFor(owner) });

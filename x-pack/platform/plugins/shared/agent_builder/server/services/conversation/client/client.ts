@@ -151,7 +151,7 @@ import { buildSearchSort, compileConversationFilter } from '../search';
 import {
   fromEs,
   fromEsWithoutRounds,
-  type AccessSubject,
+  type StoredConversation,
   toEs,
   toConversationResponse,
   toConversationResponseFromDocument,
@@ -165,10 +165,13 @@ import {
 import { currentUserActor } from './rounds_to_events';
 import {
   buildThreadsOfParentConversationsFilter,
-  assertThreadSupports,
   copyForThread,
+  threadAccessControlError,
+  threadDeleteError,
+  threadMetadataError,
   threadCreatedEvent,
   threadLimitError,
+  nestedThreadError,
   threadStartedEvent,
   toThread,
   toThreadSummary,
@@ -177,7 +180,6 @@ import {
   THREADS_PER_LIST_ROW_MAX,
   THREADS_PER_PARENT_MAX,
   threadWithoutParentHistory,
-  type ThreadRefusedAction,
 } from './threads';
 import type {
   ConversationMetadataPatchedPayload,
@@ -874,7 +876,7 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async get(conversationId: string): Promise<ConversationWithPermissions> {
-    const { document, accessSubject } = await this.getDocumentAndAccessSubject({
+    const { document, accessSubject } = await this.getDocumentWithAccess({
       conversationId,
       access: 'converse',
     });
@@ -896,7 +898,7 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async getWithVersion(conversationId: string): Promise<ConversationWithVersion> {
-    const document = await this.getDocumentWithAccess({ conversationId, access: 'converse' });
+    const { document } = await this.getDocumentWithAccess({ conversationId, access: 'converse' });
     return {
       conversation: toConversationResponseFromDocument({
         document,
@@ -1097,7 +1099,7 @@ class ConversationClientImpl implements ConversationClient {
     }
 
     try {
-      const document = await this.getDocumentWithAccess({
+      const { document } = await this.getDocumentWithAccess({
         conversationId: hit._id,
         access: 'converse',
       });
@@ -1255,15 +1257,15 @@ class ConversationClientImpl implements ConversationClient {
     { parentConversationId, threadId, cutEventId, title }: CreateThreadRequest,
     { source }: ConversationWriteOptions
   ): Promise<ConversationWithPermissions> {
-    await this.assertThreadSupports(parentConversationId, 'createThread');
+    const { document: parentDocument } = await this.getDocumentWithAccess({
+      conversationId: parentConversationId,
+      access: 'converse',
+    });
+    const parent = fromEs(parentDocument, this.getUser());
 
-    const parent = fromEs(
-      await this.getDocumentWithAccess({
-        conversationId: parentConversationId,
-        access: 'converse',
-      }),
-      this.getUser()
-    );
+    if (isThread(parent)) {
+      throw nestedThreadError(parentConversationId);
+    }
 
     const { total } = (await this.searchThreads(parentConversationId, 0)).hits;
     const threadCount = typeof total === 'number' ? total : (total?.value ?? 0);
@@ -1606,7 +1608,12 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async delete(conversationId: string): Promise<boolean> {
-    await this.assertThreadSupports(conversationId, 'delete');
+    const { conversation } = await this.getDocumentWithAccess({ conversationId, access: 'delete' });
+
+    // Only a direct delete: a parent's cascade deletes its threads.
+    if (isThread(conversation)) {
+      throw threadDeleteError(conversationId);
+    }
 
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
@@ -1662,8 +1669,6 @@ class ConversationClientImpl implements ConversationClient {
     update: UpdateConversationAccessControlRequestBody,
     { source, activity }: ConversationWriteOptions & { activity?: ActivityContext }
   ): Promise<ConversationAccessControl> {
-    await this.assertThreadSupports(conversationId, 'updateAccessControl');
-
     const envelope = this.activityEnvelope(activity);
 
     const conversation = await this.writeConversation({
@@ -1671,6 +1676,10 @@ class ConversationClientImpl implements ConversationClient {
       access: 'updateAccessControl',
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadAccessControlError(current.id);
+        }
+
         const previous = normalizeConversationAccessControl(current.access_control);
         const next = this.buildAccessControlUpdate({ current, update });
         return {
@@ -1692,8 +1701,6 @@ class ConversationClientImpl implements ConversationClient {
       activity,
     }: ConversationWriteOptions & { access?: ConversationAccess; activity?: ActivityContext }
   ): Promise<Conversation> {
-    await this.assertThreadSupports(conversationId, 'updateAccessControl');
-
     const envelope = this.activityEnvelope(activity);
 
     return this.writeConversation({
@@ -1701,6 +1708,10 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadAccessControlError(current.id);
+        }
+
         // Public conversations use access_mode filtering; ACL entries are not valid on them.
         if (isPublicConversation(current.access_control)) {
           throw skipWrite(current);
@@ -1761,8 +1772,6 @@ class ConversationClientImpl implements ConversationClient {
       activity,
     }: ConversationWriteOptions & { access?: ConversationAccess; activity?: ActivityContext }
   ): Promise<Conversation> {
-    await this.assertThreadSupports(conversationId, 'updateAccessControl');
-
     const envelope = this.activityEnvelope(activity);
 
     return this.writeConversation({
@@ -1770,6 +1779,10 @@ class ConversationClientImpl implements ConversationClient {
       access,
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadAccessControlError(current.id);
+        }
+
         // Public conversations use access_mode filtering; ACL entries are not relevant.
         if (isPublicConversation(current.access_control)) {
           throw skipWrite(current);
@@ -1813,8 +1826,6 @@ class ConversationClientImpl implements ConversationClient {
     templateId: string,
     { source, activity }: ConversationWriteOptions & { activity?: ActivityContext }
   ): Promise<Conversation> {
-    await this.assertThreadSupports(conversationId, 'applyTemplate');
-
     const template = getTemplate(templateId);
     if (!template) {
       throw createBadRequestError(`Template not found: ${templateId}`);
@@ -1830,6 +1841,10 @@ class ConversationClientImpl implements ConversationClient {
       access: 'owner',
       source,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadMetadataError(current.id);
+        }
+
         // Reject switching to a different template — one template per conversation.
         // Re-applying the same template is the explicit version-migration action.
         if (current.template_id && current.template_id !== templateId) {
@@ -1889,8 +1904,6 @@ class ConversationClientImpl implements ConversationClient {
       refresh?: Refresh;
     }
   ): Promise<{ conversation: Conversation; changedFields: string[] }> {
-    await this.assertThreadSupports(conversationId, 'patchMetadata');
-
     let changedFields: string[] = [];
     const envelope = this.activityEnvelope(activity);
 
@@ -1900,6 +1913,10 @@ class ConversationClientImpl implements ConversationClient {
       source,
       refresh,
       fields: (current) => {
+        if (isThread(current)) {
+          throw threadMetadataError(current.id);
+        }
+
         if (!current.template_id) {
           throw createBadRequestError(
             `Conversation "${conversationId}" has no template — apply a template before writing metadata`
@@ -1979,18 +1996,6 @@ class ConversationClientImpl implements ConversationClient {
     };
   }
 
-  /** Throws a bad request when the conversation is a thread, which does not support the action. A missing one is left to the access check. */
-  private async assertThreadSupports(
-    conversationId: string,
-    action: ThreadRefusedAction
-  ): Promise<void> {
-    const document = await this.getDocument(conversationId);
-
-    if (document) {
-      assertThreadSupports(action, fromEsWithoutRounds(document, this.getUser()));
-    }
-  }
-
   private async getDocument(conversationId: string): Promise<Document | undefined> {
     let response: GetResponse<ConversationProperties>;
     try {
@@ -2029,12 +2034,14 @@ class ConversationClientImpl implements ConversationClient {
   }
 
   async listThreads(parentConversationId: string): Promise<ListThreadsResponse> {
-    await this.assertThreadSupports(parentConversationId, 'listThreads');
-
-    await this.getDocumentWithAccess({
+    const { conversation: parent } = await this.getDocumentWithAccess({
       conversationId: parentConversationId,
       access: 'converse',
     });
+
+    if (isThread(parent)) {
+      throw nestedThreadError(parentConversationId);
+    }
 
     const response = await this.searchThreads(parentConversationId);
 
@@ -2155,28 +2162,20 @@ class ConversationClientImpl implements ConversationClient {
    * Fetches a conversation and applies the requested access gate. Converse access
    * requires current use access to the underlying agent even for conversation
    * owners; all denials are masked as not-found responses so callers cannot
-   * distinguish inaccessible conversations.
+   * distinguish inaccessible conversations. A thread's access is decided by its parent, returned
+   * as `accessSubject`; for any other conversation it is the conversation itself.
    */
-  private async getDocumentWithAccess(params: {
-    conversationId: string;
-    access: ConversationAccess;
-  }): Promise<Document> {
-    const { document } = await this.getDocumentAndAccessSubject(params);
-
-    return document;
-  }
-
-  /**
-   * Loads a conversation the user may access, with the conversation whose owner and access control
-   * decided it: its parent for a thread, itself otherwise.
-   */
-  private async getDocumentAndAccessSubject({
+  private async getDocumentWithAccess({
     conversationId,
     access,
   }: {
     conversationId: string;
     access: ConversationAccess;
-  }): Promise<{ document: Document; accessSubject: AccessSubject }> {
+  }): Promise<{
+    document: Document;
+    conversation: StoredConversation;
+    accessSubject: StoredConversation;
+  }> {
     const document = await this.getDocument(conversationId);
 
     if (!document) {
@@ -2238,11 +2237,13 @@ class ConversationClientImpl implements ConversationClient {
       throw createConversationNotFoundError({ conversationId });
     }
 
-    return { document, accessSubject };
+    return { document, conversation, accessSubject };
   }
 
   /** The conversation whose owner and access control decide: the parent of a thread, undefined when it is gone. */
-  private async getAccessSubject(conversation: AccessSubject): Promise<AccessSubject | undefined> {
+  private async getAccessSubject(
+    conversation: StoredConversation
+  ): Promise<StoredConversation | undefined> {
     if (!isThread(conversation)) {
       return conversation;
     }
@@ -2385,7 +2386,7 @@ class ConversationClientImpl implements ConversationClient {
   }): OccWriter<NormalizedConversation> {
     return new OccWriter<NormalizedConversation>({
       get: async (id) => {
-        const document = await this.getDocumentWithAccess({ conversationId: id, access });
+        const { document } = await this.getDocumentWithAccess({ conversationId: id, access });
         const execution = await readHeldExecution({
           document,
           update: activeExecution,

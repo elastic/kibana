@@ -25,7 +25,6 @@ import {
   canStartThreadAt,
   createBadRequestError,
   isExecutionTerminatedEvent,
-  isThread,
   isThreadStartedEvent,
   isUserMessageEvent,
 } from '@kbn/agent-builder-common';
@@ -73,43 +72,15 @@ export const threadMetadataError = (conversationId: string) =>
     `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
   );
 
-/** Threads are one level deep: a thread cannot have threads. */
-export const nestedThreadError = (conversationId: string) =>
-  createBadRequestError(`Conversation ${conversationId} is a thread and cannot have threads`);
-
 /** Threads are deleted with their parent, never on their own. */
 export const threadDeleteError = (conversationId: string) =>
   createBadRequestError(
     `Conversation ${conversationId} is a thread: it is deleted with its parent`
   );
 
-/** The operations a thread does not support, whoever asks. */
-export type ThreadRefusedAction =
-  | 'updateAccessControl'
-  | 'applyTemplate'
-  | 'patchMetadata'
-  | 'delete'
-  | 'createThread'
-  | 'listThreads';
-
-const threadRefusals: Record<ThreadRefusedAction, (conversationId: string) => Error> = {
-  updateAccessControl: threadAccessControlError,
-  applyTemplate: threadMetadataError,
-  patchMetadata: threadMetadataError,
-  delete: threadDeleteError,
-  createThread: nestedThreadError,
-  listThreads: nestedThreadError,
-};
-
-/** Throws a bad request when the conversation is a thread, which does not support the action. */
-export const assertThreadSupports = (
-  action: ThreadRefusedAction,
-  conversation: Pick<Conversation, 'id' | 'parent_conversation'>
-): void => {
-  if (isThread(conversation)) {
-    throw threadRefusals[action](conversation.id);
-  }
-};
+/** Threads are one level deep: a thread cannot have threads. */
+export const nestedThreadError = (conversationId: string) =>
+  createBadRequestError(`Conversation ${conversationId} is a thread and cannot have threads`);
 
 /** The most threads a parent lists, and so the most it can have. */
 export const THREADS_PER_PARENT_MAX = 100;

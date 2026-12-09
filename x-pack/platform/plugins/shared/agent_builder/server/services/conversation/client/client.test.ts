@@ -610,6 +610,10 @@ describe('ConversationClient', () => {
           parentConversation: { id: 'grand-parent', relation: ConversationParentRelation.thread },
         })
       );
+      stored.set('grand-parent', {
+        source: createConversationDocument({ id: 'grand-parent' })._source,
+        seqNo: 1,
+      });
 
       await expect(
         client.createThread(
@@ -1083,12 +1087,11 @@ describe('ConversationClient', () => {
       );
 
       it.each(operations)(
-        '%s answers bad request to a stranger to the parent, without reading the parent',
+        '%s answers not found to a stranger to the parent, like any operation they cannot see',
         async (_name, operation) => {
           serveDocuments(threadDocument(OTHER_USER), parentDocument());
 
-          await expect(operation(client)).rejects.toThrow(/is a thread/);
-          expect(mockRawEsClient.get).toHaveBeenCalledTimes(1);
+          await expect(operation(client)).rejects.toThrow(/not found/i);
           expect(mockEsClient.index).not.toHaveBeenCalled();
           expect(mockEsClient.delete).not.toHaveBeenCalled();
         }
