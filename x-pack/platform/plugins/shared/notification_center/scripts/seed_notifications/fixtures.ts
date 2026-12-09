@@ -22,9 +22,7 @@ import {
 } from '../../common/notification_registry_utils';
 import type { Cta, Notification, Severity } from '../../common/types';
 
-const MINUTE = 60 * 1000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
+const SECOND = 1000;
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
@@ -70,26 +68,33 @@ const TEST_USER_UID = 'u_EWATCHX9oIEsmcXj8aA1FkcaY3DE-XEpsiGTjrR2PmM_0';
 const NOTIFIED_PETE_UID = 'u_AbFGoTkJdUSTvej5vxWddBwcnj8kWFzxj9CvK1Yymus_0';
 const NOTIFIED_USER_UID = 'u_aDvfj1o3-VnEwDoE47bRsYlRcpvsiymjaozvjhfqIFo_0';
 
+type CaseNotificationType = 'assignment' | 'unassignment' | 'mention';
+
 /**
  * One document addressed to several users: `profile_uid` is a keyword, so each recipient's `term`
  * filter matches it. The row renders `<sender> <title>`, so the title is a phrase that follows
  * the sender's name. `test_user` has an uploaded profile image, which the avatar should show.
  */
-const caseAssignment = (): Notification => {
-  const { namespace, type } = NOTIFICATION_TYPES.cases.assignment;
-  const epochMs = Date.now() - 9 * MINUTE;
+const caseEvent = (
+  type: CaseNotificationType,
+  event: string,
+  title: string,
+  age: number
+): Notification => {
+  const { namespace } = NOTIFICATION_TYPES.cases[type];
+  const epochMs = Date.now() - age;
   return {
     '@timestamp': new Date(epochMs).toISOString(),
     notification_id: buildTimeseriesNotificationId({
       namespace,
       type,
-      event: 'caseAssigned',
+      event,
       epochMs,
     }),
     event_timestamp: new Date(epochMs).toISOString(),
     namespace,
     type,
-    title: 'added you to a security case',
+    title,
     severity: SEVERITY.info,
     sender: { id: TEST_USER_UID, name: 'Test User' },
     profile_uid: [NOTIFIED_PETE_UID, NOTIFIED_USER_UID],
@@ -98,8 +103,9 @@ const caseAssignment = (): Notification => {
 };
 
 /**
- * Variety here comes from severity, age and content shape, plus one multi-recipient case
- * assignment, rather than from many distinct types.
+ * One fixture per registered type, plus extra model-status copies for severity, content shape,
+ * and collapse history. Ages stay within the last minute so a read horizon stamped when the bell
+ * was last opened still leaves the chunk unread.
  */
 const REGISTERED_FIXTURES: Notification[] = [
   modelStatus({
@@ -107,7 +113,7 @@ const REGISTERED_FIXTURES: Notification[] = [
     state: 'deprecated',
     title: 'ELSER v2 is deprecated',
     severity: SEVERITY.warning,
-    age: 2 * DAY,
+    age: 2 * SECOND,
     cta: INFERENCE_ENDPOINTS_CTA,
     sender: { id: 'inference.lifecycle', name: 'Model lifecycle' },
   }),
@@ -118,14 +124,14 @@ const REGISTERED_FIXTURES: Notification[] = [
     state: 'deprecated',
     title: 'ELSER v2 is deprecated (earlier copy)',
     severity: SEVERITY.info,
-    age: 9 * DAY,
+    age: 30 * SECOND,
   }),
   modelStatus({
     entity: 'e5-small-multilingual',
     state: 'eol',
     title: 'e5-small-multilingual has reached end of life',
     severity: SEVERITY.critical,
-    age: 6 * HOUR,
+    age: 4 * SECOND,
     cta: INFERENCE_ENDPOINTS_CTA,
   }),
   modelStatus({
@@ -133,14 +139,14 @@ const REGISTERED_FIXTURES: Notification[] = [
     state: 'preview',
     title: 'Reranking is available in preview',
     severity: SEVERITY.info,
-    age: 3 * DAY,
+    age: 6 * SECOND,
   }),
   modelStatus({
     entity: 'my-openai-gpt4',
     state: 'deprecated',
     title: 'my-openai-gpt4 points at a deprecated provider model',
     severity: SEVERITY.error,
-    age: 20 * DAY,
+    age: 8 * SECOND,
     cta: INFERENCE_ENDPOINTS_CTA,
   }),
   // Deliberately long, to exercise truncation and wrapping in the bell flyout.
@@ -150,9 +156,11 @@ const REGISTERED_FIXTURES: Notification[] = [
     title:
       'multilingual-e5-large-with-a-deliberately-long-endpoint-identifier is deprecated and scheduled for removal',
     severity: SEVERITY.warning,
-    age: 45 * DAY,
+    age: 10 * SECOND,
   }),
-  caseAssignment(),
+  caseEvent('assignment', 'caseAssigned', 'added you to a security case', 12 * SECOND),
+  caseEvent('unassignment', 'caseUnassigned', 'unassigned you from a security case', 14 * SECOND),
+  caseEvent('mention', 'caseMentioned', 'mentioned you in a security case', 16 * SECOND),
 ];
 
 /**
@@ -162,7 +170,7 @@ const REGISTERED_FIXTURES: Notification[] = [
  */
 const UNREGISTERED_FIXTURES: Notification[] = [
   {
-    '@timestamp': ago(12 * HOUR),
+    '@timestamp': ago(18 * SECOND),
     notification_id: buildStateNotificationId({
       namespace: 'cloud',
       type: 'maintenance',
@@ -175,7 +183,7 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     severity: SEVERITY.info,
   },
   {
-    '@timestamp': ago(30 * MINUTE),
+    '@timestamp': ago(20 * SECOND),
     notification_id: buildStateNotificationId({
       namespace: 'alerts',
       type: 'ruleStatus',
@@ -192,7 +200,7 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     },
   },
   {
-    '@timestamp': ago(5 * MINUTE),
+    '@timestamp': ago(22 * SECOND),
     notification_id: buildStateNotificationId({
       namespace: 'reporting',
       type: 'reportStatus',
@@ -206,7 +214,7 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     cta: { link: '/app/management/insightsAndAlerting/reporting', linkText: 'Download report' },
   },
   {
-    '@timestamp': ago(8 * MINUTE),
+    '@timestamp': ago(24 * SECOND),
     notification_id: buildStateNotificationId({
       namespace: 'cases',
       type: 'caseInvite',
@@ -224,14 +232,14 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     },
   },
   {
-    '@timestamp': ago(45 * MINUTE),
+    '@timestamp': ago(26 * SECOND),
     notification_id: buildTimeseriesNotificationId({
       namespace: 'alerts',
       type: 'ruleTriggered',
       event: 'diskUsage',
-      epochMs: Date.now() - 45 * MINUTE,
+      epochMs: Date.now() - 26 * SECOND,
     }),
-    event_timestamp: ago(45 * MINUTE),
+    event_timestamp: ago(26 * SECOND),
     namespace: 'alerts',
     type: 'ruleTriggered',
     title: 'Disk usage above 90% on node-2',
