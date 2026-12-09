@@ -37,12 +37,6 @@ export const servers: ScoutServerConfig = {
       // The audit log is shared by every spec in this config set, so audit specs match events by
       // the unique account or workload they create.
       ...securityAuditServerArgs,
-      // Lets the stale binding cleanup consider a binding as soon as it exists, so its spec does
-      // not wait out the default day. Other specs leave bindings stale on purpose, so after its
-      // first run at startup the task only runs when the cleanup spec asks. That spec waits for
-      // each run it asks for to finish.
-      '--xpack.security.serviceAccounts.bindingCleanup.gracePeriod=0s',
-      '--xpack.security.serviceAccounts.bindingCleanup.interval=24h',
       `--plugin-path=${resolve(REPO_ROOT, 'examples/developer_examples')}`,
       `--plugin-path=${resolve(REPO_ROOT, 'examples/workflows_extensions_example')}`,
       `--plugin-path=${resolve(

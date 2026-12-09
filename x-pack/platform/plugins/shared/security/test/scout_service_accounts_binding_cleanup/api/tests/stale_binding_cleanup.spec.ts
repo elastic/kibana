@@ -13,12 +13,12 @@ import { ES_SERVICE_ACCOUNT_NAMESPACE } from '../../../../common/service_account
 import {
   deleteServiceAccounts,
   type ServiceAccountPrincipal,
-} from '../fixtures/service_account_cleanup';
+} from '../../../scout_service_accounts/api/fixtures/service_account_cleanup';
 import {
   type TestWorkload,
   unbindWorkloads,
   workloadPath,
-} from '../fixtures/service_account_workloads';
+} from '../../../scout_service_accounts/api/fixtures/service_account_workloads';
 
 const SERVICE_ACCOUNT_ENDPOINT = 'internal/security/service_account';
 const CLEANUP_ENDPOINT = 'internal/service_accounts_test/_binding_cleanup';
@@ -63,10 +63,11 @@ const waitForIdleCleanup = async (esClient: EsClient, timeout = CLEANUP_RUN_TIME
     .toBe(true);
 };
 
-// The config set sets the cleanup's grace period to zero, so a run considers a binding as soon as
-// it exists. It also sets a day-long interval, so after its first run at startup the task only
-// runs when this spec asks. Every test leaves the task idle, so no run is left to remove a binding
-// that the next test checks.
+// This spec has its own config set, because it sets the cleanup's grace period to zero and other
+// specs leave bindings stale on purpose. With zero grace, a run considers a binding as soon as it
+// exists. The config set also sets a day-long interval, so after its first run at startup the task
+// only runs when this spec asks. Every test leaves the task idle, so no run is left to remove a
+// binding that the next test checks.
 apiTest.describe(
   'Stale service account binding cleanup',
   { tag: ['@local-stateful-classic'] },
