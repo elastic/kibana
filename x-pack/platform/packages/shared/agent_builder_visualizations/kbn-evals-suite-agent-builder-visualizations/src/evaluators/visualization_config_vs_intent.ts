@@ -47,7 +47,7 @@ const mergeReports = (target: MatchReport, source: MatchReport): void => {
  * visualization and scores the fraction of gold leaf assertions that hold.
  * Leaves are `column` / `field` bindings (alias-tolerant), string / number /
  * boolean values (strict equality), and `null`, which holds when the key is
- * unset or `null`. The chart form (root `type`,
+ * unset or `null` on an object that exists. The chart form (root `type`,
  * `layers[].type`, `spec.mark`, `spec.layer[].mark`) is left to the Chart Type
  * vs Intent judge.
  * Keys absent from gold are never checked, so
@@ -173,7 +173,8 @@ function matchValue(
   path: string,
   goldQuery: string,
   actualQuery: string,
-  report: MatchReport
+  report: MatchReport,
+  parentMissing = false
 ): void {
   if (gold === undefined) {
     return;
@@ -185,11 +186,13 @@ function matchValue(
   if (isPrimitiveLeaf(gold) || typeof gold === 'string') {
     report.checked += 1;
     // Lens configs omit a setting they do not use, so a `null` gold leaf asserts the key is unset.
-    const holds = gold === null ? actual === undefined || actual === null : actual === gold;
+    // That needs the object holding the key: a missing column is not an undecorated one.
+    const holds =
+      gold === null ? !parentMissing && (actual === undefined || actual === null) : actual === gold;
     if (!holds) {
-      report.mismatches.push(
-        `${path || 'value'}: expected ${JSON.stringify(gold)}, got ${JSON.stringify(actual)}`
-      );
+      const got =
+        gold === null && parentMissing ? 'no object holding the key' : JSON.stringify(actual);
+      report.mismatches.push(`${path || 'value'}: expected ${JSON.stringify(gold)}, got ${got}`);
     }
     return;
   }
@@ -214,7 +217,8 @@ function matchValue(
     }
   }
 
-  // A missing parent still recurses so every gold leaf below it is counted and reported.
+  // A missing parent still recurses so every gold leaf below it is counted and reported,
+  // `null` leaves included.
   const actualRecord = isRecord(actual) ? actual : {};
   for (const [key, goldChild] of Object.entries(gold)) {
     if (
@@ -230,7 +234,8 @@ function matchValue(
       path ? `${path}.${key}` : key,
       goldQuery,
       actualQuery,
-      report
+      report,
+      !isRecord(actual)
     );
   }
 }

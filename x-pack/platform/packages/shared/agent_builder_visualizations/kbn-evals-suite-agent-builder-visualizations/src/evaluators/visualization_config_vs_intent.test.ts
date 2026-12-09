@@ -365,6 +365,28 @@ describe('createVisualizationConfigVsIntentEvaluator', () => {
     expect(mismatchesOf(decorated)).toEqual(['rows[0].apply_color_to: expected null, got "badge"']);
   });
 
+  it('fails a null gold leaf when the column holding it is missing', async () => {
+    const esql = `FROM kibana_sample_data_logs | STATS \`Request Count\` = COUNT(*), \`Total Bytes\` = SUM(bytes) BY machine.os.keyword`;
+    const result = await evaluate({
+      config: {
+        type: 'data_table',
+        metrics: [
+          { column: 'Request Count', apply_color_to: null },
+          { column: 'Total Bytes', apply_color_to: null },
+        ],
+      },
+      visualizations: [
+        { esql, visualization: { type: 'data_table', metrics: [{ column: 'Request Count' }] } },
+      ],
+    });
+
+    expect(result.score).toBe(0.5);
+    expect(mismatchesOf(result)).toEqual([
+      'metrics[1]: missing column',
+      'metrics[1].apply_color_to: expected null, got no object holding the key',
+    ]);
+  });
+
   it('scores 0 when no visualization was produced but a structural config was expected', async () => {
     const result = await evaluate({
       config: { type: 'metric', metrics: [{ column: 'Total Requests' }] },
