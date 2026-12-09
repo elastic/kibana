@@ -15,7 +15,7 @@ import type { DataViewListItem, SerializedSearchSourceFields } from '@kbn/data-p
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
 import { i18n } from '@kbn/i18n';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { getNextTabNumber, type TabItem } from '@kbn/unified-tabs';
 import { createAsyncThunk, miniSerializeError } from '@reduxjs/toolkit';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
@@ -45,7 +45,7 @@ export const createInternalStateAsyncThunk: CreateInternalStateAsyncThunk = ((
     serializeError: (error) => {
       return error instanceof SavedObjectNotFound
         ? error
-        : options?.serializeError?.(error) ?? miniSerializeError(error);
+        : (options?.serializeError?.(error) ?? miniSerializeError(error));
     },
   });
 }) as CreateInternalStateAsyncThunk;
@@ -167,7 +167,7 @@ export const extractEsqlVariables = (
       acc.push({
         key: panel.variable_name,
         type: panel.variable_type as ESQLVariableType,
-        value: isSingleSelect ? selectedValues[0] ?? '' : selectedValues,
+        value: isSingleSelect ? (selectedValues[0] ?? '') : selectedValues,
       });
     }
     return acc;
