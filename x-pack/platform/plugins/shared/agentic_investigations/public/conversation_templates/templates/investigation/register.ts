@@ -17,10 +17,8 @@ import {
 } from '@kbn/agentic-investigations-common';
 import { INVESTIGATION_TEMPLATE_ID } from '../../../../common';
 import { EscalationModalBoundary } from '../../shared/escalation_modal/escalation_modal_boundary';
-import {
-  ProposedActionsBoundary,
-  ProposedActionsCountBoundary,
-} from '../../shared/proposed_actions/proposed_actions_boundary';
+import { OptionalContentBoundary } from '../../shared/optional_content_boundary';
+import { ProposedActionsBoundary } from '../../shared/proposed_actions/proposed_actions_boundary';
 import { getSharedInvestigationsQueryClient } from '../../../shared_query_client';
 import { copyLink } from '../../shared/copy_link';
 import type { TemplateDefinition } from '../../registry/types';
@@ -236,7 +234,7 @@ export const investigationTemplate: TemplateDefinition = {
       renderProposedActionsCount: proposals
         ? (props) =>
             React.createElement(
-              ProposedActionsCountBoundary,
+              OptionalContentBoundary,
               null,
               React.createElement(LazyProposedActionsCount, props)
             )

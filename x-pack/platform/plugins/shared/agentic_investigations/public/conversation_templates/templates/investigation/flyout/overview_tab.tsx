@@ -15,12 +15,12 @@ import {
   type OverviewSlotRenderProps,
 } from '@kbn/agentic-investigations-common';
 import type { ImpactEntityTarget } from '@kbn/agentic-investigations-impact';
-import { KibanaErrorBoundary } from '@kbn/shared-ux-error-boundary';
 import type { Investigation } from '../../../../../common';
 import { HypothesisTreeCard } from '../../../../hypotheses/tree/hypothesis_tree_card';
 import { ImpactContent } from '../../../../impact/attachments/impact_view';
 import { SubjectList } from '../../../../subjects/attachments/subject_view';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
+import { OptionalContentBoundary } from '../../../shared/optional_content_boundary';
 import { getInvestigationDisplayTitle } from '../to_view_model';
 import type { InvestigationOverviewCallout } from '../../../../types';
 
@@ -153,9 +153,9 @@ export const InvestigationOverview: React.FC<
   return (
     <>
       {OverviewCallout && (
-        <KibanaErrorBoundary>
-          <OverviewCallout key={conversation.id} investigationId={conversation.id} />
-        </KibanaErrorBoundary>
+        <OptionalContentBoundary key={conversation.id}>
+          <OverviewCallout investigationId={conversation.id} />
+        </OptionalContentBoundary>
       )}
       <OverviewTab
         investigation={investigation}
