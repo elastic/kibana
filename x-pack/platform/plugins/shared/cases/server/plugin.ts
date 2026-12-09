@@ -34,7 +34,6 @@ import {
 } from '../common/constants';
 
 import type { CasesClient } from './client';
-import { ObservablesWriteModeTracker } from './client/cases/observables_write_mode';
 import type {
   CasesRequestHandlerContext,
   CasesServerSetup,
@@ -104,7 +103,6 @@ export class CasePlugin implements Plugin<
   private casesEventBus?: CasesEventBus;
   private readonly closeReasonValidators: Map<string, CloseReasonValidator> = new Map();
   private casesAnalyticsV2Service?: CasesAnalyticsV2Service;
-  private readonly observablesWriteMode = new ObservablesWriteModeTracker();
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.caseConfig = initializerContext.config.get<ConfigType>();
@@ -490,8 +488,6 @@ export class CasePlugin implements Plugin<
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
     registerCasesWorkflowEventBridge(this.casesEventBus!, plugins.workflowsExtensions, this.logger);
 
-    this.observablesWriteMode.start(core.featureFlags);
-
     this.clientFactory.initialize({
       // securityPluginSetup will be set to a defined value in the setup() function
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -517,7 +513,6 @@ export class CasePlugin implements Plugin<
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
       usageCounter: this.usageCounter!,
       config: this.caseConfig,
-      getObservablesWriteMode: this.observablesWriteMode.getMode,
       casesEventBus: this.casesEventBus,
       closeReasonValidator:
         this.closeReasonValidators.size > 0
@@ -566,7 +561,6 @@ export class CasePlugin implements Plugin<
   public stop() {
     this.logger.debug(`Stopping Case Workflow`);
     this.casesAnalyticsV2Service?.stop();
-    this.observablesWriteMode.stop();
   }
 
   private createRouteHandlerContext = ({

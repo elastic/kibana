@@ -1043,26 +1043,14 @@ describe('applyObservablesToCase', () => {
     // All duplicates — applyObservablesToCase returns early before the patch
     const result = await applyObservablesToCase(caseSO.id, [mockObservablePost], mockClientArgs);
 
-    expect(result).toEqual({
-      status: 'skipped',
-      reason: 'nothing_new',
-      skippedRepeats: [mockObservablePost],
-      skippedOverLimit: [],
-      maxPerCase: MAX_OBSERVABLES_PER_CASE,
-    });
+    expect(result).toEqual({ status: 'skipped', reason: 'nothing_new' });
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
   });
 
   it('reports nothing new when the input is empty', async () => {
     const result = await applyObservablesToCase(caseSO.id, [], mockClientArgs);
 
-    expect(result).toEqual({
-      status: 'skipped',
-      reason: 'nothing_new',
-      skippedRepeats: [],
-      skippedOverLimit: [],
-      maxPerCase: MAX_OBSERVABLES_PER_CASE,
-    });
+    expect(result).toEqual({ status: 'skipped', reason: 'nothing_new' });
   });
 
   it('reports the limit and adds nothing when the case is already at the cap', async () => {
@@ -1083,15 +1071,7 @@ describe('applyObservablesToCase', () => {
       mockClientArgs
     );
 
-    expect(result).toEqual({
-      status: 'skipped',
-      reason: 'limit_reached',
-      skippedRepeats: [],
-      skippedOverLimit: [
-        { value: '192.168.99.1', typeKey: OBSERVABLE_TYPE_IPV4.key, description: null },
-      ],
-      maxPerCase: MAX_OBSERVABLES_PER_CASE,
-    });
+    expect(result).toEqual({ status: 'skipped', reason: 'limit_reached' });
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
     expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
   });
@@ -1395,13 +1375,7 @@ describe('optimistic concurrency on observable writes', () => {
 
       const result = await applyObservablesToCase(caseSO.id, [newObservablePost], mockClientArgs);
 
-      expect(result).toEqual(
-        expect.objectContaining({
-          status: 'skipped',
-          reason: 'nothing_new',
-          skippedRepeats: [newObservablePost],
-        })
-      );
+      expect(result).toEqual({ status: 'skipped', reason: 'nothing_new' });
       expect(mockCaseService.patchCase).toHaveBeenCalledTimes(1);
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
     });
@@ -2136,14 +2110,7 @@ describe('observables in either store', () => {
       expect(mockObservableGetter.findExisting.mock.calls[0][1]).toHaveLength(
         MAX_OBSERVABLES_PER_CASE + 1
       );
-      // The 50 the type holds are repeats; the one searched past them and the 49 never searched are over the limit.
-      expect(result).toEqual({
-        status: 'skipped',
-        reason: 'limit_reached',
-        skippedRepeats: candidates.slice(0, MAX_OBSERVABLES_PER_CASE),
-        skippedOverLimit: candidates.slice(MAX_OBSERVABLES_PER_CASE),
-        maxPerCase: MAX_OBSERVABLES_PER_CASE,
-      });
+      expect(result).toEqual({ status: 'skipped', reason: 'limit_reached' });
       expect(mockCaseService.patchCase).not.toHaveBeenCalled();
     });
   });

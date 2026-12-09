@@ -25,7 +25,6 @@ import { createCasesClientMockArgs } from '../mocks';
 import { createCaseServiceMock, createLicensingServiceMock } from '../../services/mocks';
 import { mockCases } from '../../mocks';
 import { extractAndAddObservables } from './extract_observables';
-import { toObservablesWriteMode } from '../cases/observables_write_mode';
 import type { AlertService } from '../../services';
 
 const caseSO = mockCases[0];
@@ -470,41 +469,6 @@ describe('extractAndAddObservables', () => {
         expect.objectContaining({
           observableIds: [patchArgs.updatedAttributes.observables?.[0].id],
         })
-      );
-    });
-  });
-
-  describe('when new observables are saved as cases-observables objects', () => {
-    beforeEach(() => {
-      clientArgs.getObservablesWriteMode.mockResolvedValue(toObservablesWriteMode(true));
-    });
-
-    it('saves the extracted observables as objects and leaves the case field as it is', async () => {
-      licensingService.isAtLeastPlatinum.mockResolvedValue(true);
-      alertsService.getAlerts.mockResolvedValue({
-        docs: [makeEcsDoc({ 'source.ip': '1.2.3.4', 'host.name': 'host-1' })],
-      });
-      caseService.getCase.mockResolvedValue(caseSO);
-      caseService.patchCase.mockResolvedValue(caseSO);
-      const { observableService } = clientArgs.services;
-      observableService.bulkCreate.mockImplementation(async ({ observables }) =>
-        observables.map((observable) => ({ ...observable, updatedAt: null }))
-      );
-      observableService.getter.countForCase.mockResolvedValueOnce(0).mockResolvedValue(2);
-
-      await extractAndAddObservables('case-1', [alertAttachment], makeCase(true), clientArgs);
-
-      const [[{ observables: created }]] = observableService.bulkCreate.mock.calls;
-      expect(created).toEqual([
-        expect.objectContaining({ typeKey: OBSERVABLE_TYPE_IPV4.key, value: '1.2.3.4' }),
-        expect.objectContaining({ value: 'host-1' }),
-      ]);
-      const [[patchArgs]] = caseService.patchCase.mock.calls;
-      expect(patchArgs.updatedAttributes).not.toHaveProperty('observables');
-      expect(patchArgs.updatedAttributes.total_observables).toBe(2);
-      expect(clientArgs.casesEventBus.emitObservablesAdded).toHaveBeenCalledWith(
-        clientArgs.request,
-        expect.objectContaining({ observableIds: created.map(({ id }) => id) })
       );
     });
   });

@@ -192,7 +192,7 @@ export const extractAndAddObservables = async (
     const result = await applyObservablesToCase(caseId, observablesWithinBounds, clientArgs);
     if (result.status === 'skipped') {
       logger.debug(
-        `[extractAndAddObservables] No new observables added to case ${caseId} (${result.reason}): ${result.skippedRepeats.length} repeated, ${result.skippedOverLimit.length} over the limit of ${result.maxPerCase}`
+        `[extractAndAddObservables] No new observables added to case ${caseId} (${result.reason})`
       );
       return;
     }
