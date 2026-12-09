@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { APP_MAIN_SCROLL_CONTAINER_ID } from '@kbn/core-chrome-layout';
 
 import { basicCase } from '../../containers/mock';
-import { ADD_COMMENT_ACTION_ID } from './constants';
+import { ADD_COMMENT_ACTION_ID, MAX_FULLY_RENDERED_ACTIVITIES } from './constants';
 import { UserActionsList } from './user_actions_list';
 import { mockVirtualizedListLayout, renderWithTestingProviders } from '../../common/mock';
 
@@ -122,6 +122,7 @@ describe('UserActionsList', () => {
   });
 
   describe('virtualization', () => {
+    const longFeedLength = MAX_FULLY_RENDERED_ACTIVITIES + 1;
     let removePageScroller: (() => void) | undefined;
 
     afterEach(() => {
@@ -158,7 +159,7 @@ describe('UserActionsList', () => {
     };
 
     it('mounts only the activities near the viewport', async () => {
-      const comments = Array.from({ length: 200 }, (_, i) => ({
+      const comments = Array.from({ length: longFeedLength }, (_, i) => ({
         actionId: `action-${i}-0`,
         username: 'elastic',
         children: <div>{`Comment number ${i}`}</div>,
@@ -174,9 +175,26 @@ describe('UserActionsList', () => {
       expect(screen.queryByText('Comment number 199')).not.toBeInTheDocument();
     });
 
+    it('mounts every activity of a short feed', async () => {
+      const comments = Array.from({ length: MAX_FULLY_RENDERED_ACTIVITIES }, (_, i) => ({
+        actionId: `action-${i}-0`,
+        username: 'elastic',
+        children: <div>{`Comment number ${i}`}</div>,
+      }));
+
+      renderWithTestingProviders(<UserActionsList {...defaultProps} comments={comments} />);
+
+      const list = await screen.findByTestId('user-actions-list');
+
+      expect(within(list).getAllByRole('listitem')).toHaveLength(MAX_FULLY_RENDERED_ACTIVITIES);
+      expect(
+        screen.getByText(`Comment number ${MAX_FULLY_RENDERED_ACTIVITIES - 1}`)
+      ).toBeInTheDocument();
+    });
+
     it('uses the measured row height, not the estimate, to decide which activities to mount', async () => {
       // Rows are 50 px tall here (see mockVirtualizedListLayout), far below the estimate.
-      const comments = Array.from({ length: 200 }, (_, i) => ({
+      const comments = Array.from({ length: longFeedLength }, (_, i) => ({
         actionId: `action-${i}-0`,
         username: 'elastic',
         children: <div>{`Comment number ${i}`}</div>,
@@ -191,7 +209,7 @@ describe('UserActionsList', () => {
 
     it('keeps the comment editor mounted when it is far outside the viewport', async () => {
       const comments = [
-        ...Array.from({ length: 200 }, (_, i) => ({
+        ...Array.from({ length: longFeedLength }, (_, i) => ({
           actionId: `action-${i}-0`,
           username: 'elastic',
           children: <div>{`Comment number ${i}`}</div>,
@@ -223,7 +241,7 @@ describe('UserActionsList', () => {
         window.setTimeout(() => fireEvent.scroll(pageScroller, { target: { scrollTop: top } }));
       };
 
-      const comments = Array.from({ length: 200 }, (_, i) => ({
+      const comments = Array.from({ length: longFeedLength }, (_, i) => ({
         actionId: `action-${i}-0`,
         linkId: `comment-${i}`,
         username: 'elastic',
@@ -255,7 +273,7 @@ describe('UserActionsList', () => {
     it('mounts other activities when the page scroll container is scrolled', async () => {
       const pageScroller = addPageScroller();
 
-      const comments = Array.from({ length: 200 }, (_, i) => ({
+      const comments = Array.from({ length: longFeedLength }, (_, i) => ({
         actionId: `action-${i}-0`,
         username: 'elastic',
         children: <div>{`Comment number ${i}`}</div>,
