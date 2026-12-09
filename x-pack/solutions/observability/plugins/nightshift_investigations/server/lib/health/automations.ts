@@ -46,12 +46,19 @@ export const checkAutomations = async ({
     fix: HealthCheck['fix'] = 'none'
   ): HealthCheck[] => [{ area: 'automations', status, item: name, reason, fix, automationId: id }];
 
-  const checkAutomation = async (automation: NightshiftAutomationRecord): Promise<HealthCheck[]> => {
+  const checkAutomation = async (
+    automation: NightshiftAutomationRecord
+  ): Promise<HealthCheck[]> => {
     if (!automation.isEnabled) {
       return check(automation, 'healthy', getHealthAutomationDisabledMessage());
     }
     if (
-      await isAutomationWorkflowMissing(automation.workflowId, spaceId, request, getWorkflowsManagement)
+      await isAutomationWorkflowMissing(
+        automation.workflowId,
+        spaceId,
+        request,
+        getWorkflowsManagement
+      )
     ) {
       return check(automation, 'error', getHealthAutomationWorkflowMissingMessage(), 'repair');
     }

@@ -7,7 +7,10 @@
 
 import { useCallback } from 'react';
 import { useQuery } from '@kbn/react-query';
-import type { HealthCheck, HealthStatus } from '@kbn/nightshift-investigations-plugin/common/health';
+import type {
+  HealthCheck,
+  HealthStatus,
+} from '@kbn/nightshift-investigations-plugin/common/health';
 import { getWorstHealthStatus } from '@kbn/nightshift-investigations-plugin/common/health';
 import { useKibana } from '../../hooks/use_kibana';
 import { NIGHTSHIFT_DETECTION_HEALTH_QUERY_KEY, NIGHTSHIFT_HEALTH_QUERY_KEY } from '../query_keys';
@@ -67,7 +70,15 @@ export const useHealth = ({ enabled }: { enabled: boolean }) => {
       : [];
 
   const serverChecks: HealthCheck[] = server.isError
-    ? [{ area: 'infrastructure', status: 'unverified', item: 'infrastructure', reason: '', fix: 'none' }]
+    ? [
+        {
+          area: 'infrastructure',
+          status: 'unverified',
+          item: 'infrastructure',
+          reason: '',
+          fix: 'none',
+        },
+      ]
     : (server.data?.checks ?? []);
   const checks = [...serverChecks, ...detectionChecks];
   const isComplete = Boolean(server.data) && !detection.isLoading;

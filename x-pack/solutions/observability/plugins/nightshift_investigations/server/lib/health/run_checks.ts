@@ -15,17 +15,15 @@ export const runHealthChecks = async (
   const results = await Promise.all(
     (Object.entries(checks) as Array<[ServerHealthArea, () => Promise<HealthCheck[]>]>).map(
       ([area, run]) =>
-        run().catch(
-          (): HealthCheck[] => [
-            {
-              area,
-              status: 'unverified',
-              item: area,
-              reason: getHealthUnverifiedMessage(),
-              fix: 'none',
-            },
-          ]
-        )
+        run().catch((): HealthCheck[] => [
+          {
+            area,
+            status: 'unverified',
+            item: area,
+            reason: getHealthUnverifiedMessage(),
+            fix: 'none',
+          },
+        ])
     )
   );
   const all = results.flat();

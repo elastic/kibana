@@ -6,7 +6,10 @@
  */
 
 import type { HealthCheck } from '../../../common/health';
-import { getHealthConnectorBrokenMessage, getHealthUnverifiedMessage } from '../../routes/error_messages';
+import {
+  getHealthConnectorBrokenMessage,
+  getHealthUnverifiedMessage,
+} from '../../routes/error_messages';
 import type { HealthContext } from './types';
 
 export const checkConnectors = async ({
@@ -26,8 +29,8 @@ export const checkConnectors = async ({
     ];
   }
   const automations = await getAutomations();
-  const referenced = automations.filter(({ isEnabled, completions }) =>
-    isEnabled && completions.some(({ connectorId }) => connectorId)
+  const referenced = automations.filter(
+    ({ isEnabled, completions }) => isEnabled && completions.some(({ connectorId }) => connectorId)
   );
   if (referenced.length === 0) return [];
 

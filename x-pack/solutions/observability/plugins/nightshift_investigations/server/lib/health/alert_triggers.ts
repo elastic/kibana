@@ -33,7 +33,9 @@ const matchesRule = (row: AlertRow, rule: RuleSummary): boolean => {
   if (!matchesName(row, rule.name)) return false;
   const exact = [...(row.ruleNames ?? []), ...(row.tags ?? [])];
   if (exact.length === 0) return true;
-  return (row.ruleNames ?? []).includes(rule.name) || (row.tags ?? []).some((t) => rule.tags.includes(t));
+  return (
+    (row.ruleNames ?? []).includes(rule.name) || (row.tags ?? []).some((t) => rule.tags.includes(t))
+  );
 };
 
 const dependsOnUnverifiableFilters = ({ severities, alertSources }: AlertRow): boolean =>
@@ -82,7 +84,9 @@ export const checkAlertTriggers = async ({
         return [check(automation, 'error', getHealthMatchingRulesFailingMessage())];
       }
       const noRecover = matched.some((r) => !alerting.getType(r.alertTypeId).autoRecoverAlerts);
-      return noRecover ? [check(automation, 'warning', getHealthRuleTypeNoAutoRecoverMessage())] : [];
+      return noRecover
+        ? [check(automation, 'warning', getHealthRuleTypeNoAutoRecoverMessage())]
+        : [];
     } catch {
       return [check(automation, 'unverified', getHealthUnverifiedMessage())];
     }

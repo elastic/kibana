@@ -82,7 +82,13 @@ interface HealthFlyoutProps {
   onClose: () => void;
 }
 
-export function HealthFlyout({ checks, isComplete, canRepair, onRepaired, onClose }: HealthFlyoutProps) {
+export function HealthFlyout({
+  checks,
+  isComplete,
+  canRepair,
+  onRepaired,
+  onClose,
+}: HealthFlyoutProps) {
   const repair = useRepairAutomation();
   const problems = checks.filter(isProblem);
 
