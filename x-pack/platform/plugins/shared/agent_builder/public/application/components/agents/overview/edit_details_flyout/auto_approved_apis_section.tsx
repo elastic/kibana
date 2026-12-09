@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiHorizontalRule, EuiPanel, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import { EuiPanel, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
 import { getAutoApprovedApisDisabledReason } from '../../../../utils/auto_approved_apis';
 import { labels } from '../../../../utils/i18n';
@@ -23,7 +23,6 @@ export const AutoApprovedApisSection = ({ agentId, canEdit }: AutoApprovedApisSe
 
   return (
     <>
-      <EuiHorizontalRule margin="xl" />
       <EuiPanel hasBorder paddingSize="l" data-test-subj="editDetailsAutoApprovedApisSection">
         <EuiTitle size="xxs">
           <h4>{labels.autoApprovedApis.sectionTitle}</h4>

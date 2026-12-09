@@ -6,9 +6,10 @@
  */
 
 import React from 'react';
-import { EuiSpacer, EuiText, EuiTextArea, EuiTitle } from '@elastic/eui';
+import { EuiTextArea } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
 import { labels } from '../../../../utils/i18n';
+import { FlyoutSection } from './flyout_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -17,16 +18,11 @@ export const CustomInstructionsSection: React.FC = () => {
   const { control } = useFormContext<EditDetailsFormData>();
 
   return (
-    <>
-      <EuiTitle size="xs">
-        <h3>{flyoutLabels.instructionsTitle}</h3>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiText size="s" color="subdued" component="p">
-        {flyoutLabels.instructionsDescription}
-      </EuiText>
-      <EuiSpacer size="l" />
-
+    <FlyoutSection
+      title={flyoutLabels.instructionsTitle}
+      description={flyoutLabels.instructionsDescription}
+      data-test-subj="editDetailsInstructionsSection"
+    >
       <Controller
         name="configuration.instructions"
         control={control}
@@ -42,6 +38,6 @@ export const CustomInstructionsSection: React.FC = () => {
           />
         )}
       />
-    </>
+    </FlyoutSection>
   );
 };

@@ -10,7 +10,6 @@ import {
   EuiCheckbox,
   EuiComboBox,
   EuiFormRow,
-  EuiHorizontalRule,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -92,7 +91,6 @@ export const SubagentsSection: React.FC<SubagentsSectionProps<any>> = ({
 
   return (
     <>
-      <EuiHorizontalRule margin="xl" />
       <EuiPanel hasBorder paddingSize="l" data-test-subj="subagentsSection">
         <EuiTitle size="xxs">
           <h4>

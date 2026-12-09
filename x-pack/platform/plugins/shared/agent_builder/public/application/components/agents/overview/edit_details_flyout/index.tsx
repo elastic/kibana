@@ -39,7 +39,6 @@ import { useAgentBuilderServices } from '../../../../hooks/use_agent_builder_ser
 import { useToasts } from '../../../../hooks/use_toasts';
 import { queryKeys } from '../../../../query_keys';
 import { labels } from '../../../../utils/i18n';
-import { FLYOUT_WIDTH } from '../../common/constants';
 import { AccessSection } from './access_section';
 import { AutoApprovedApisSection } from './auto_approved_apis_section';
 import { CustomInstructionsSection } from './custom_instructions_section';
@@ -144,7 +143,7 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
     <FormProvider {...methods}>
       <EuiFlyout
         onClose={onClose}
-        size={FLYOUT_WIDTH}
+        size="l"
         aria-labelledby={flyoutTitleId}
         data-test-subj="editDetailsFlyout"
       >
@@ -187,8 +186,10 @@ export const EditDetailsFlyout: React.FC<EditDetailsFlyoutProps> = ({
             <EuiHorizontalRule margin="xl" />
             <CustomizationSection showWorkflowSection={showWorkflowSection} agentId={agent.id} />
 
+            <EuiHorizontalRule margin="xl" />
             <SubagentsSection agentId={agent.id} />
 
+            <EuiHorizontalRule margin="xl" />
             <AutoApprovedApisSection agentId={agent.id} canEdit={canUpdateAgentApprovals} />
 
             <EuiHorizontalRule margin="xl" />

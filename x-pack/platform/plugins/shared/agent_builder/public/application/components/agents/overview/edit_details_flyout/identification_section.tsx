@@ -15,12 +15,12 @@ import {
   EuiSpacer,
   EuiText,
   EuiTextArea,
-  EuiTitle,
 } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
 import { isValidAgentAvatarColor } from '../../../../utils/color';
 import { truncateAvatarSymbol } from '../../edit/agent_form_validation';
 import { labels } from '../../../../utils/i18n';
+import { FlyoutSection } from './flyout_section';
 import type { EditDetailsFormData } from './types';
 
 const { editDetails: flyoutLabels } = labels.agentOverview;
@@ -29,16 +29,11 @@ export const IdentificationSection: React.FC = () => {
   const { control, formState } = useFormContext<EditDetailsFormData>();
 
   return (
-    <>
-      <EuiTitle size="xs">
-        <h3>{flyoutLabels.identificationTitle}</h3>
-      </EuiTitle>
-      <EuiSpacer size="s" />
-      <EuiText size="s" color="subdued" component="p">
-        {flyoutLabels.identificationDescription}
-      </EuiText>
-      <EuiSpacer size="l" />
-
+    <FlyoutSection
+      title={flyoutLabels.identificationTitle}
+      description={flyoutLabels.identificationDescription}
+      data-test-subj="editDetailsIdentificationSection"
+    >
       <EuiFormRow
         label={flyoutLabels.nameLabel}
         isInvalid={!!formState.errors.name}
@@ -153,6 +148,6 @@ export const IdentificationSection: React.FC = () => {
           </EuiFormRow>
         </EuiFlexItem>
       </EuiFlexGroup>
-    </>
+    </FlyoutSection>
   );
 };
