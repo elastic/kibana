@@ -33,6 +33,8 @@ import {
 } from '../../../common/constants';
 import type { SLODefinition } from '../../domain/models';
 import { Duration, toDurationUnit } from '../../domain/models';
+import { getDelayInSecondsFromSLO } from '../../domain/services/get_delay_in_seconds_from_slo';
+import { getLookbackDateRange } from '../../domain/services/get_lookback_date_range';
 import { SLONotFound } from '../../errors';
 import type { BurnRatesClient } from '../../services/burn_rates_client';
 import type { SLODefinitionRepository } from '../../services/slo_definition_repository';
@@ -188,15 +190,15 @@ export const createSloAlertContextProvider = ({
       burnRates?.find((burnRate) => burnRate.name === name)?.burnRate;
 
     const evidenceWindow = getEvidenceWindow(ruleWindows, actionGroup);
-    const from = evidenceWindow
-      ? new Date(alertStartDate.getTime() - evidenceWindow.asSeconds() * 1000)
+    // Same delayed, minute-rounded range the burn rate rule evaluated.
+    const evidenceRange = evidenceWindow
+      ? getLookbackDateRange(alertStartDate, evidenceWindow, getDelayInSecondsFromSLO(slo))
       : undefined;
     const queries =
-      from &&
+      evidenceRange &&
       getBadEventsEsql({
         indicator: slo.indicator,
-        from,
-        to: alertStartDate,
+        ...evidenceRange,
         groupings: Object.fromEntries(groups.map(({ field, value }) => [field, value])),
         groupBy: [slo.groupBy].flat(),
       });
@@ -223,8 +225,12 @@ export const createSloAlertContextProvider = ({
       })),
       summaryNow: summaryResult?.summary,
       evidence:
-        from && queries
-          ? { from: from.toISOString(), to: alertStartDate.toISOString(), queries }
+        evidenceRange && queries
+          ? {
+              from: evidenceRange.from.toISOString(),
+              to: evidenceRange.to.toISOString(),
+              queries,
+            }
           : undefined,
     });
   },

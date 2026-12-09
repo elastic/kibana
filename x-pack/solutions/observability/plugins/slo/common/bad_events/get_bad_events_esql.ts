@@ -46,8 +46,14 @@ const toExpression = (query: KqlQuery | undefined): string => {
     .join(' AND ');
 };
 
+// Untranslatable filters (custom DSL, scripted) cannot be dropped without changing which events are bad.
+const isTranslatable = (query: KqlQuery | undefined): boolean =>
+  !is(kqlWithFiltersSchema, query) ||
+  convertFiltersToESQLExpression(query.filters).untranslatableFilters.length === 0;
+
+// The match operator, unlike `==`, also matches a value of a multivalued field, as terms grouping does.
 const toGroupingExpression = ([field, value]: [string, string | number]): string =>
-  `${toField(field)} == ${typeof value === 'number' ? value : escapeStringValue(value)}`;
+  `${toField(field)} : ${typeof value === 'number' ? value : escapeStringValue(value)}`;
 
 export const getBadEventsEsql = ({
   indicator,
@@ -59,6 +65,8 @@ export const getBadEventsEsql = ({
   if (indicator.type !== 'sli.kql.custom') return undefined;
 
   const { index, timestampField, filter, total, good } = indicator.params;
+  if (![filter, total, good].every(isTranslatable)) return undefined;
+
   const timestamp = toField(timestampField);
   const conditions = [
     toExpression(filter),

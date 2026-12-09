@@ -148,15 +148,16 @@ describe('createSloAlertContextProvider', () => {
     expect(text).toContain('  rule: Admin Console availability burn rate (slo.rules.burnRate)');
   });
 
-  it('builds the bad events evidence over the fired long window, scoped to the instance', async () => {
+  it('builds the bad events evidence over the delayed fired long window, scoped to the instance', async () => {
     const { provider } = setup();
 
     const text = await provider.provide({ alert: createAlert(), spaceId: 'default' });
 
+    // 3 minutes of delay: 1m fixed interval + 1m sync delay + 1m frequency.
     expect(text).toContain(
-      '`@timestamp` >= TO_DATETIME("2026-12-07T13:17:00.000Z") AND `@timestamp` <= TO_DATETIME("2026-12-07T14:17:00.000Z")'
+      '`@timestamp` >= TO_DATETIME("2026-12-07T13:14:00.000Z") AND `@timestamp` <= TO_DATETIME("2026-12-07T14:14:00.000Z")'
     );
-    expect(text).toContain('`host.name` == "admin-console.prod.001"');
+    expect(text).toContain('`host.name` : "admin-console.prod.001"');
   });
 
   it('reads the fired window from the reason when the alert is suppressed', async () => {

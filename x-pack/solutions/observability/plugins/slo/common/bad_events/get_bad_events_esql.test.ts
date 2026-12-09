@@ -78,6 +78,30 @@ describe('getBadEventsEsql', () => {
     );
   });
 
+  it('returns undefined when a filter cannot be translated to ES|QL', () => {
+    expect(
+      getBadEventsEsql({
+        indicator: {
+          ...kqlIndicator,
+          params: {
+            ...kqlIndicator.params,
+            good: {
+              kqlQuery: '',
+              filters: [
+                {
+                  meta: { type: 'custom' },
+                  query: { bool: { must_not: { term: { 'http.response.status_code': 500 } } } },
+                },
+              ],
+            },
+          },
+        },
+        from,
+        to,
+      })
+    ).toBeUndefined();
+  });
+
   it('narrows to the instance and groups by the SLO group-by fields', () => {
     const queries = getBadEventsEsql({
       indicator: kqlIndicator,
@@ -88,7 +112,7 @@ describe('getBadEventsEsql', () => {
     });
 
     expect(queries?.sample.split('\n')[2]).toBe(
-      '| WHERE KQL("""service.environment : "production\"""") AND KQL("""http.response.status_code : *""") AND NOT (KQL("""http.response.status_code < 500""")) AND `host.name` == "admin-console.prod.001" AND `http.response.status_code` == 500'
+      '| WHERE KQL("""service.environment : "production\"""") AND KQL("""http.response.status_code : *""") AND NOT (KQL("""http.response.status_code < 500""")) AND `host.name` : "admin-console.prod.001" AND `http.response.status_code` : 500'
     );
     expect(queries?.byGroup?.split('\n').slice(3)).toEqual([
       '| STATS bad_events = COUNT(*) BY `host.name`, `url.path`',
