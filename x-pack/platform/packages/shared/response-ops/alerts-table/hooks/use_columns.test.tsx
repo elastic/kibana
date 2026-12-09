@@ -199,6 +199,43 @@ describe('useColumns', () => {
         expect(columns.find(({ id }) => id === unmappedField)?.isSortable).toBe(true);
       });
 
+      it('should keep the subfields of a composite runtime field sortable', () => {
+        // The column is `calculated.value`, while the runtime mapping is keyed by `calculated`
+        const compositeField = 'calculated.value';
+        const compositeColumns: EuiDataGridColumn[] = [{ id: compositeField }];
+        const compositeFields: BrowserFields = {
+          calculated: {
+            fields: {
+              [compositeField]: {
+                category: 'calculated',
+                name: compositeField,
+                type: 'string',
+                aggregatable: true,
+              },
+            },
+          },
+        };
+        const { result } = renderHook(
+          () =>
+            useColumns({
+              columns: compositeColumns,
+              updateColumns: jest.fn(),
+              defaultColumns: compositeColumns,
+              visibleColumns: [compositeField],
+              updateVisibleColumns: jest.fn(),
+              defaultVisibleColumns: [compositeField],
+              alertsFields: compositeFields,
+              alertsIndexFieldNames: new Set(['host.name']),
+              runtimeMappings: {
+                calculated: { type: 'composite', fields: { value: { type: 'keyword' } } },
+              },
+            }),
+          { wrapper }
+        );
+
+        expect(result.current.columnsWithFieldsData[0].isSortable).toBe(true);
+      });
+
       it('should not recompute the columns when runtimeMappings is a new but equal object', () => {
         // An unstable columns reference re-triggers the table's updates and can loop it
         const { result, rerender } = renderHook(

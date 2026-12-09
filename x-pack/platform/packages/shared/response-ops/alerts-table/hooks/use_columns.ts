@@ -10,7 +10,7 @@ import { useCallback, useMemo } from 'react';
 import type { EuiDataGridColumn, EuiDataGridOnColumnResizeData } from '@elastic/eui';
 import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
 import type { BrowserField, BrowserFields } from '@kbn/alerting-types';
-import { isEmpty } from 'lodash';
+import { castArray, isEmpty } from 'lodash';
 import { isDataViewFieldSubtypeNested } from '@kbn/es-query';
 import { ALERT_CASE_IDS, ALERT_MAINTENANCE_WINDOW_IDS } from '@kbn/rule-data-utils';
 import { createKbnFieldTypes } from '@kbn/field-types/src/kbn_field_types_factory';
@@ -105,6 +105,18 @@ const isMappedInAlertsIndex = (
   !alertsIndexFieldNames?.size ||
   alertsIndexFieldNames.has(columnId) ||
   Boolean(runtimeFieldNames?.has(columnId));
+
+/**
+ * Names of the fields a runtime mapping makes available. A composite runtime field exposes its
+ * subfields as `<name>.<subfield>`, and those are the columns, not the composite itself.
+ */
+const getRuntimeFieldNames = (runtimeMappings: MappingRuntimeFields = {}): string[] =>
+  Object.entries(runtimeMappings).flatMap(([name, definitions]) => [
+    name,
+    ...castArray(definitions).flatMap(({ type, fields }) =>
+      type === 'composite' ? Object.keys(fields ?? {}).map((subField) => `${name}.${subField}`) : []
+    ),
+  ]);
 
 const getBrowserFieldProps = (
   columnId: string,
@@ -207,9 +219,7 @@ export const useColumns = ({
   runtimeMappings,
 }: UseColumnsArgs): UseColumnsResp => {
   // Keyed by the names, so a new but equal runtimeMappings object does not recompute the columns
-  const runtimeFieldNamesKey = Object.keys(runtimeMappings ?? {})
-    .sort()
-    .join('\n');
+  const runtimeFieldNamesKey = getRuntimeFieldNames(runtimeMappings).sort().join('\n');
 
   const columnsWithFieldsData = useMemo(() => {
     const runtimeFieldNames = new Set(runtimeFieldNamesKey ? runtimeFieldNamesKey.split('\n') : []);
