@@ -793,6 +793,47 @@ describe('RebalancePrivateLocationShardsTask', () => {
       expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([]);
     });
 
+    it('reports recovery when a returning agent crosses RECOVERY_STABILITY_MS and receives monitors', async () => {
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([location()]);
+      const getAgentInfo = jest.spyOn(getAgentInfoModule, 'getAgentInfo').mockResolvedValue(
+        new Map([
+          ['agent-1', agentInfo(NOW)],
+          ['agent-2', agentInfo(NOW)],
+        ])
+      );
+      mockRebalanceShards.mockResolvedValueOnce(rebalanceResult({ total: 4, moved: 0 }));
+
+      // agent-2 just returned; hysteresis prevents moves on this run.
+      const first = await run({
+        ...SNAPSHOT_STATE,
+        healthySince: {
+          [healthySinceKey('ap-1', 'agent-1')]: NOW - RECOVERY_STABILITY_MS - 60_000,
+        },
+      });
+      expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([]);
+
+      // Advance past RECOVERY_STABILITY_MS: agent-2 becomes recovery-eligible and takes monitors.
+      const afterHysteresis = NOW + RECOVERY_STABILITY_MS;
+      jest.setSystemTime(afterHysteresis);
+      getAgentInfo.mockResolvedValue(
+        new Map([
+          ['agent-1', agentInfo(afterHysteresis)],
+          ['agent-2', agentInfo(afterHysteresis)],
+        ])
+      );
+      mockRebalanceShards.mockResolvedValueOnce(rebalanceResult({ total: 4, moved: 2 }));
+
+      await run({ ...first.state, snapshotAt: { 'loc-1': afterHysteresis } });
+
+      expect(eventsOf(PL_REBALANCE_EVENT_TYPE)).toEqual([
+        expect.objectContaining({
+          reason: 'recovery',
+          monitorsMoved: 2,
+          agentsRecoveryEligible: 2,
+        }),
+      ]);
+    });
+
     it('reports a location error once with stage and code, not every run', async () => {
       jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([location()]);
       const boom = Object.assign(new Error('fleet timeout'), { code: 'ETIMEDOUT' });

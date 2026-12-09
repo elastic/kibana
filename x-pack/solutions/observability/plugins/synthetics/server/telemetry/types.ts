@@ -42,10 +42,7 @@ export type PrivateLocationRebalanceReason =
   | 'no_healthy_agents'
   | 'error';
 
-export type PrivateLocationRebalanceErrorStage =
-  | 'get_agents'
-  | 'liveness_query'
-  | 'rebalance_writes';
+export type PrivateLocationRebalanceErrorStage = 'get_agents' | 'rebalance_writes';
 
 export interface PrivateLocationRebalanceEvent {
   locationHash: string;

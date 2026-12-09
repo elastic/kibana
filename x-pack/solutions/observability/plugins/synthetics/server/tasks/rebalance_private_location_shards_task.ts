@@ -20,6 +20,7 @@ import { getRecentlyActiveAgentIds } from '../synthetics_service/private_locatio
 import {
   isCheckinStale,
   planLocationRebalance,
+  RECOVERY_STABILITY_MS,
   STALE_DATA_MS,
 } from '../synthetics_service/private_location/plan_rebalance';
 import type { SyntheticsMonitorClient } from '../synthetics_service/synthetics_monitor/synthetics_monitor_client';
@@ -32,6 +33,7 @@ import {
 import {
   buildRebalanceEvent,
   classifyShardingError,
+  countNewlyRecoveryEligible,
   diffHealthyAgents,
   getRebalanceReason,
   hashLocationId,
@@ -100,6 +102,8 @@ interface RebalanceTaskState extends Record<string, unknown> {
   shardingMode?: PrivateLocationShardingMode;
   /** Telemetry only: epoch ms of each location's last daily snapshot. */
   snapshotAt?: Record<string, number>;
+  /** Telemetry only: epoch ms of the previous rebalance run, to detect agents crossing RECOVERY_STABILITY_MS. */
+  lastRunAt?: number;
   /** Telemetry only: locations already reported as broken, so a persistent fault is reported once. */
   locationIssues?: Record<string, PrivateLocationRebalanceReason>;
 }
@@ -219,9 +223,6 @@ export class RebalancePrivateLocationShardsTask {
           // we skip it, so a healthy location adds no extra ES load.
           agentsTotal = agents.size;
           const hasStaleAgent = [...agents.values()].some((info) => isCheckinStale(info, now));
-          if (hasStaleAgent) {
-            errorStage = 'liveness_query';
-          }
           const activeAgentIds = hasStaleAgent
             ? await getRecentlyActiveAgentIds(
                 this.serverSetup,
@@ -312,8 +313,16 @@ export class RebalancePrivateLocationShardsTask {
           // `healthySince` is empty after an all-unhealthy run, so the diff can't see the return.
           const recoveredFromNoHealthyAgents = priorIssues[location.id] === 'no_healthy_agents';
           const recovered = recoveredFromNoHealthyAgents ? healthyAgentIds.length : recoveredByDiff;
+          const newlyRecoveryEligible = countNewlyRecoveryEligible({
+            priorHealthySince,
+            agentPolicyId: location.agentPolicyId,
+            recoveryAgentIds,
+            priorRunAt: taskState.lastRunAt,
+            stabilityMs: RECOVERY_STABILITY_MS,
+          });
           const reason = getRebalanceReason({
             recovered,
+            newlyRecoveryEligible,
             recoveredFromNoHealthyAgents,
             monitorsFailedOver: result.failedOver,
             monitorsMoved: result.moved,
@@ -393,6 +402,7 @@ export class RebalancePrivateLocationShardsTask {
           healthySince: nextHealthySince,
           ...PIN_DRAIN_RESET,
           shardingMode: mode,
+          lastRunAt: now,
           locationIssues: nextIssues,
           snapshotAt: nextSnapshotAt,
         }),

@@ -8,6 +8,7 @@
 import {
   SNAPSHOT_INTERVAL_MS,
   classifyShardingError,
+  countNewlyRecoveryEligible,
   diffHealthyAgents,
   getRebalanceReason,
   isSnapshotDue,
@@ -38,9 +39,35 @@ describe('diffHealthyAgents', () => {
   });
 });
 
+describe('countNewlyRecoveryEligible', () => {
+  it('counts agents whose healthy streak crossed stabilityMs since priorRunAt', () => {
+    expect(
+      countNewlyRecoveryEligible({
+        priorHealthySince: { 'ap:old': 0, 'ap:newly-stable': 100, 'other:x': 100 },
+        agentPolicyId: 'ap',
+        recoveryAgentIds: ['old', 'newly-stable'],
+        priorRunAt: 250,
+        stabilityMs: 200,
+      })
+    ).toBe(1);
+  });
+
+  it('returns 0 when priorRunAt is missing', () => {
+    expect(
+      countNewlyRecoveryEligible({
+        priorHealthySince: { 'ap:a': 100 },
+        agentPolicyId: 'ap',
+        recoveryAgentIds: ['a'],
+        stabilityMs: 200,
+      })
+    ).toBe(0);
+  });
+});
+
 describe('getRebalanceReason', () => {
   const none = {
     recovered: 0,
+    newlyRecoveryEligible: 0,
     recoveredFromNoHealthyAgents: false,
     monitorsFailedOver: 0,
     monitorsMoved: 0,
@@ -50,8 +77,10 @@ describe('getRebalanceReason', () => {
   it.each([
     [{}, undefined],
     [{ recovered: 1 }, undefined],
+    [{ newlyRecoveryEligible: 1 }, undefined],
     [{ monitorsFailedOver: 2, recovered: 1 }, 'failover'],
     [{ recovered: 1, monitorsMoved: 1 }, 'recovery'],
+    [{ newlyRecoveryEligible: 1, monitorsMoved: 2 }, 'recovery'],
     [{ recoveredFromNoHealthyAgents: true }, 'recovery'],
     [{ monitorsMoved: 1 }, 'rebalance'],
     [{ moveFailures: 1 }, 'move_failed'],

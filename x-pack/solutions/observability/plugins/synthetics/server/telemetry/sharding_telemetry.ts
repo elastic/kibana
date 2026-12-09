@@ -53,22 +53,53 @@ export const diffHealthyAgents = ({
   };
 };
 
+/** Agents whose healthy streak crossed `stabilityMs` since the previous run. */
+export const countNewlyRecoveryEligible = ({
+  priorHealthySince,
+  agentPolicyId,
+  recoveryAgentIds,
+  priorRunAt,
+  stabilityMs,
+}: {
+  priorHealthySince: Readonly<Record<string, number>>;
+  agentPolicyId: string;
+  recoveryAgentIds: readonly string[];
+  priorRunAt?: number;
+  stabilityMs: number;
+}): number => {
+  if (priorRunAt === undefined) {
+    return 0;
+  }
+  const prefix = `${agentPolicyId}:`;
+  return recoveryAgentIds.filter((agentId) => {
+    const since = priorHealthySince[`${prefix}${agentId}`];
+    return since !== undefined && priorRunAt - since < stabilityMs;
+  }).length;
+};
+
 /** `undefined` means the run changed nothing worth reporting. */
 export const getRebalanceReason = ({
   recovered,
+  newlyRecoveryEligible = 0,
   recoveredFromNoHealthyAgents = false,
   monitorsFailedOver,
   monitorsMoved,
   moveFailures,
 }: {
   recovered: number;
+  newlyRecoveryEligible?: number;
   recoveredFromNoHealthyAgents?: boolean;
   monitorsFailedOver: number;
   monitorsMoved: number;
   moveFailures: number;
 }): PrivateLocationRebalanceReason | undefined => {
   if (monitorsFailedOver > 0) return 'failover';
-  if (recoveredFromNoHealthyAgents || (recovered > 0 && monitorsMoved > 0)) return 'recovery';
+  if (
+    recoveredFromNoHealthyAgents ||
+    ((recovered > 0 || newlyRecoveryEligible > 0) && monitorsMoved > 0)
+  ) {
+    return 'recovery';
+  }
   if (monitorsMoved > 0) return 'rebalance';
   if (moveFailures > 0) return 'move_failed';
   return undefined;

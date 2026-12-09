@@ -37,7 +37,7 @@ const rebalanceSchema: RootSchema<PrivateLocationRebalanceEvent> = {
     'Why the event fired: failover, recovery, rebalance, move_failed, no_healthy_agents or error'
   ),
   errorStage: optionalKeyword(
-    'Stage that failed when reason is error: get_agents, liveness_query or rebalance_writes'
+    'Stage that failed when reason is error: get_agents or rebalance_writes'
   ),
   errorCode: optionalKeyword('Low-cardinality error identifier when reason is error'),
   agentsTotal: count('Agents enrolled in the location'),
