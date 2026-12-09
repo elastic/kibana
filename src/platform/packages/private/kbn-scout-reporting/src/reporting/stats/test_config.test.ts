@@ -120,6 +120,27 @@ describe('ScoutTestConfigStats.fromElasticsearch', () => {
     expect(stats.data.configs[1].runtime.estimate).toBe(12000);
   });
 
+  it('leaves partial results to the cluster default unless told otherwise', async () => {
+    const { client, esql } = esClientReturning([statsRecord()]);
+
+    await fetch(client);
+
+    expect(esql.mock.calls[0][0]).not.toHaveProperty('allow_partial_results');
+  });
+
+  it('can refuse partial results', async () => {
+    const { client, esql } = esClientReturning([statsRecord()]);
+
+    await ScoutTestConfigStats.fromElasticsearch(client, {
+      configPaths: [],
+      lookbackDays: 1,
+      buildkite: {},
+      allowPartialResults: false,
+    });
+
+    expect(esql.mock.calls[0][0].allow_partial_results).toBe(false);
+  });
+
   it('drops records carrying attributes this branch does not know about', async () => {
     const { client } = esClientReturning([
       statsRecord({ target_attributes: 'quantum' }),
@@ -162,6 +183,27 @@ describe('ScoutTestConfigStats.fromElasticsearch', () => {
   });
 });
 
+describe('ScoutTestConfigStats.fetchPipelineSlugs', () => {
+  it('lists pipelines that reported config runs within the lookback window', async () => {
+    const esql = jest.fn().mockReturnValue({
+      toRecords: jest.fn().mockResolvedValue({
+        records: [{ slug: 'kibana-batch-testing' }, { slug: 'kibana-pull-request' }],
+      }),
+    });
+
+    const slugs = await ScoutTestConfigStats.fetchPipelineSlugs({ helpers: { esql } } as never, {
+      lookbackDays: 7,
+    });
+    const query = esql.mock.calls[0][0].query as string;
+
+    expect(query).toContain('@timestamp >= NOW() - 7day');
+    expect(query).toContain('event.action == "run-end"');
+    expect(query).toContain('STATS BY buildkite.pipeline.slug');
+    expect(esql.mock.calls[0][0].allow_partial_results).toBe(false);
+    expect(slugs).toEqual(['kibana-batch-testing', 'kibana-pull-request']);
+  });
+});
+
 describe('ScoutTestConfigStats', () => {
   let tmpDir: string;
 
@@ -196,7 +238,19 @@ describe('ScoutTestConfigStats', () => {
       );
     });
 
-    it('reads lastUpdated from file mtime', () => {
+    it('reads lastUpdated from the file', () => {
+      const filePath = path.join(tmpDir, 'stats.json');
+      fs.writeFileSync(
+        filePath,
+        JSON.stringify({ lastUpdated: '2025-01-01T00:00:00.000Z', ...sampleStatsData })
+      );
+
+      const stats = ScoutTestConfigStats.fromFile(filePath);
+
+      expect(stats.data.lastUpdated.toISOString()).toBe('2025-01-01T00:00:00.000Z');
+    });
+
+    it('falls back to the file mtime when lastUpdated is missing', () => {
       const filePath = path.join(tmpDir, 'stats.json');
       fs.writeFileSync(filePath, JSON.stringify(sampleStatsData));
 
@@ -226,7 +280,7 @@ describe('ScoutTestConfigStats', () => {
   });
 
   describe('writeToFile', () => {
-    it('excludes lastUpdated from written file', () => {
+    it('includes lastUpdated in the written file', () => {
       const stats = new ScoutTestConfigStats(
         ScoutTestConfigStatsDataSchema.parse({
           lastUpdated: new Date('2025-01-01T00:00:00Z'),
@@ -238,7 +292,7 @@ describe('ScoutTestConfigStats', () => {
       stats.writeToFile(filePath);
 
       const written = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-      expect(written).not.toHaveProperty('lastUpdated');
+      expect(written.lastUpdated).toBe('2025-01-01T00:00:00.000Z');
     });
 
     it('creates parent directories recursively', () => {

@@ -38,12 +38,6 @@ jest.mock('@kbn/cell-actions', () => ({
   ),
 }));
 
-jest.mock('@kbn/expandable-flyout', () => ({
-  ExpandableFlyoutProvider: ({ children }: { children: React.ReactNode }) => (
-    <div data-test-subj="expandableFlyoutProviderMock">{children}</div>
-  ),
-}));
-
 jest.mock('@kbn/security-solution-navigation', () => ({
   NavigationProvider: ({ children }: { children: React.ReactNode }) => (
     <div data-test-subj="navigationProviderMock">{children}</div>
@@ -104,7 +98,6 @@ describe('SecurityReduxEmbeddedProvider', () => {
     expect(screen.getByTestId('reduxProviderMock')).toBeInTheDocument();
     expect(screen.getByTestId('upsellingProviderMock')).toBeInTheDocument();
     expect(screen.getByTestId('caseProviderMock')).toBeInTheDocument();
-    expect(screen.getByTestId('expandableFlyoutProviderMock')).toBeInTheDocument();
     expect(resolveCanvasContext).toHaveBeenCalledTimes(1);
   });
 

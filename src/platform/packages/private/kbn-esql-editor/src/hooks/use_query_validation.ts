@@ -80,7 +80,7 @@ export const useQueryValidation = ({
     errors: MonacoMessage[];
     warnings: MonacoMessage[];
   }>({
-    errors: serverErrors ? parseErrors(serverErrors, code) : [],
+    errors: serverErrors ? parseErrors(serverErrors) : [],
     warnings: serverWarning ? parseWarning(serverWarning) : [],
   });
 
@@ -195,7 +195,7 @@ export const useQueryValidation = ({
 
       // Only merge external messages if the flag is enabled
       if (mergeExternalMessages) {
-        const externalErrorsParsedErrors = serverErrors ? parseErrors(serverErrors, code) : [];
+        const externalErrorsParsedErrors = serverErrors ? parseErrors(serverErrors) : [];
         const externalErrorsParsedWarnings = serverWarning ? parseWarning(serverWarning) : [];
 
         allErrors = [...parserErrors, ...externalErrorsParsedErrors];
@@ -238,7 +238,6 @@ export const useQueryValidation = ({
     [
       parseMessages,
       serverErrors,
-      code,
       serverWarning,
       dataErrorsControl?.enabled,
       mergeExternalMessages,
@@ -312,7 +311,7 @@ export const useQueryValidation = ({
         if (code === lastErroredCode && (serverErrors || serverWarning)) {
           resetValidationTracking();
 
-          const parsedErrors = parseErrors(serverErrors || [], code);
+          const parsedErrors = parseErrors(serverErrors || []);
           const parsedWarning = serverWarning ? parseWarning(serverWarning) : [];
           setEditorMessages({
             errors: parsedErrors,

@@ -11,9 +11,7 @@ applies_to:
 
 The Redis connector connects directly to a Redis server so you can browse keys, read values, and inspect the server from chat conversations.
 
-::::{note}
-This connector is available in **Agent Builder** only. Actions marked _(not yet available)_ are not exposed to agents, and you can only run them through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 :::{include} _snippets/native-driver-memory-note.md
 :::
@@ -86,8 +84,8 @@ Get Key
     - **key** (required): The exact key name.
     - **limit** (optional): The maximum number of elements for a hash, list, set, sorted set, or stream (1-500, default: 100).
 
-Execute Command _(not yet available)_
-:   Run any single Redis command with its arguments. No restrictions: `SET`, `DEL`, `HSET`, `FLUSHDB`, and every other command the user is allowed to run are permitted. Use only when a write or destructive operation is explicitly required. The command runs on its own connection, so a command such as `SELECT` doesn't change the database used by the other actions. Not exposed to AI agents; run it through the Run a connector API. Use **Get Key** and **List Keys** for reading.
+Execute Command _(Not exposed to agents)_
+:   Run any single Redis command with its arguments. No restrictions: `SET`, `DEL`, `HSET`, `FLUSHDB`, and every other command the user is allowed to run are permitted. Use only when a write or destructive operation is explicitly required. The command runs on its own connection, so a command such as `SELECT` doesn't change the database used by the other actions. Use **Get Key** and **List Keys** for reading.
     - **command** (required): The command name, for example `SET`.
     - **args** (optional): The command arguments, in order, each as a string.
 

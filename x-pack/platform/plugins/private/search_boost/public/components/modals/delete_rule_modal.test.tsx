@@ -103,6 +103,20 @@ describe('DeleteRuleModal', () => {
     expect(screen.getByRole('columnheader', { name: 'Affected data stream' })).toBeInTheDocument();
   });
 
+  it('pluralizes the data streams wording', () => {
+    renderModal({
+      type: 'data_streams',
+      fallbacks: [
+        { name: 'logs-oracle', nextRuleName: 'logs', nextProfileName: 'logs-fast' },
+        { name: 'logs-mysql', nextRuleName: 'logs', nextProfileName: 'logs-fast' },
+      ],
+    });
+
+    expect(screen.getByTestId('searchBoostDeleteRuleModalBody').textContent).toBe(
+      "Deleting this rule will cause the 2 data streams below to switch to the next matching rule and its boost profile. The boost profile for this rule won't be deleted. You can't undo this action."
+    );
+  });
+
   it('says the rule is deleted without a table when it applies to nothing', () => {
     renderModal({ fallbacks: [] });
 

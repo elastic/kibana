@@ -162,6 +162,9 @@ dependsOn:
   - '@kbn/core-http-browser-mocks'
   - '@kbn/projects-solutions-groups'
   - '@kbn/flyout-template'
+  - '@kbn/context-engine-common'
+  - '@kbn/core-user-profile-server'
+  - '@kbn/core-user-profile-server-mocks'
 tags:
   - plugin
   - prod

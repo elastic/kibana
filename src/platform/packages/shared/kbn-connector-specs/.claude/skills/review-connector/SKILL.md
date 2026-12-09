@@ -20,7 +20,7 @@ Start with the deterministic checks and report every failure for the connector u
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
 ```
 
 They cover the docs page location, the availability statement and workflow claims on the docs page,
@@ -43,16 +43,9 @@ and whether the vendor API artifacts are trustworthy.
   they operate on (e.g., "Search messages, list public channels, and send messages in Slack"). Flag descriptions that
   are vague ("Connect to X to pull data"), say nothing about capabilities ("Kibana Stack Connector for X"), or omit
   actions the connector actually provides. Keep to one sentence, ~15 words.
-- **`supportedFeatureIds` on a brand-new connector type**: A new connector must reach Production-NonCanary
-  before it can declare user-facing features, otherwise a rollout or rollback can leave a node without the
-  type and break any user action referencing it. A PR that adds a connector may only declare
-  `['agentBuilder']`. Flag `'workflows'` or any other user-facing feature ID on a newly added
-  connector and ask for it to move to a follow-up PR. Flag `events` on that same first PR. Triggers are
-  registered from `events.definitions` without reading `supportedFeatureIds`, and
-  `getAvailableConnectors()` includes event connector types even without `'workflows'`, so the feature
-  id does not hide them. `events` land in the follow-up that adds `'workflows'`. A PR that adds feature
-  IDs or `events` to an existing connector is fine as long as that connector is already registered in
-  every Production-NonCanary version.
+- **`supportedFeatureIds` on a new connector type**: A new connector ships
+  `['agentBuilder', 'workflows']` and its `events` in the same PR. Flag a new connector that leaves out
+  `'workflows'` or the agreed `events` for a follow-up PR.
 - **Schema UI**: Every config field in `schema` has `.meta()` with at least `label` (or uses a `UISchemas.*` helper).
   Otherwise fields render as unlabeled.
 - **Config fields without a widget**: Flag a `z.boolean()`, `z.array()`, or `z.record()` field in the
@@ -169,15 +162,48 @@ See "Vendor API artifacts" in the package README for the formats.
   from `manifest.json` should match the handler changes. A snapshot diff means the vendor's spec changed
   (`--refresh`); check whether the connector needs to follow.
 
+### Keep the Spec Small
+
+A connector is a thin bridge to the vendor. Workflows and agents chain actions, retry steps, and read
+errors, so the spec should not do that work for them.
+
+- **One vendor call per action**: Flag an action that makes more than one vendor request: a composite
+  (create, then edit, then delete), a GET to fill in fields the caller left out, a page loop inside a
+  mutation, or a follow-up GET to enrich the answer. A composite is not atomic, and a workflow can chain
+  the single actions. Palo Alto `blockIp`/`unblockIp` made up to 3 calls that `createAddress`,
+  `editAddressGroup`, and `deleteAddress` already covered; Netskope read the URL list when `name` or `type`
+  was missing, where making both required removed the read. The exception is an endpoint that only takes
+  the whole object or list (the Zscaler allowlist): a read-modify-write is fine there, and the action's
+  `description` says so.
+- **No retries**: Flag any retry in a spec: a retry on 429 or 5xx, backoff or `Retry-After` handling, or
+  a new login after a 401. A failed call fails, and the caller decides what to do (a workflow step can
+  set `on-failure` retry). Each execution gets a fresh client, so a 401 right after a login means a
+  wrong credential or a missing permission, not an expired token.
+- **No module-level state**: Flag a module-level map, cache, pending-promise table, or lock in a spec.
+  It only lives in one Kibana node, so a second node (or an admin editing the same object in the vendor
+  console) is not protected, and it leaks state across connectors. Tokens and sessions belong to an auth
+  type in `src/auth_types/` (owned by `@elastic/response-ops`). If no auth type fits, extend one or add
+  one; do not cache in the spec. Cisco FTD and FMC kept sessions in module-level maps with a refresh
+  flow and a 401 retry; Cato serialized policy changes with a per-account lock.
+- **Keep the axios error**: Flag code that builds a new `Error` from a failed response, which drops
+  `response.data`, and long message formatters (regex parsing of the body, per-status text, redaction
+  helpers). Keep the axios error and at most prepend the status and the vendor's own message:
+  ``error.message = `${error.message}: ${text}` `` in `onelogin/client.ts` is the pattern.
+- **No defensive code**: Flag checks for what the schema or the vendor already guarantees: an
+  `Array.isArray` on a documented list response, a `typeof` on a schema-validated input, a `String()` on
+  a numeric ID, a fallback for a field the vendor always returns. A bad response should fail loudly
+  rather than be smoothed over. A bad tenant URL already fails the request; it needs no extra guard.
+
 ### Vendor API Correctness
 
 These are easy to write incorrectly by assuming generic REST conventions instead of checking the vendor's
 actual documented behavior — flag them even without live access to the API, based on what the code assumes:
 
 - **Partial vs. full-replace updates**: If an update action sends only the fields present in its input,
-  check whether the underlying endpoint is a `PATCH`/merge or a `PUT`/full-replace. A `PUT` handler that
-  doesn't first `GET` the current resource and backfill omitted fields will silently drop or reject
-  partial updates. This is easy to miss in review because the code "looks like" a normal partial update.
+  check whether the underlying endpoint is a `PATCH`/merge or a `PUT`/full-replace. A `PUT` handler with
+  optional fields will silently drop or reject partial updates. Make the fields the endpoint replaces
+  required; a `GET` to backfill them is only for an endpoint that takes the whole object (see "One vendor
+  call per action"). This is easy to miss in review because the code "looks like" a normal partial update.
 - **Nested objects replaced whole**: Apply the same check one level down. For every sub-object a handler
   sends to a "set X config" endpoint, open the vendor's type for it (often already in `types.ts` as a
   response type) and compare its fields with the ones the handler sends. Flag any field the input does not
@@ -280,9 +306,9 @@ actual documented behavior — flag them even without live access to the API, ba
   URL the *caller* supplies (a `nextCursor` handed back as input), an origin check is not enough: flag it
   unless the path is also restricted to this action's endpoint for the configured tenant and requested
   resource. The Bitbucket cursor passed a host check while naming another workspace's repository.
-- **Poll and retry loops that swallow permanent errors**: Flag a poll or retry loop that catches every
-  error. Only transient statuses (a short-lived 404 while an operation is created, 429, 5xx) should be
-  retried; 400/401/403 should surface at once with the vendor's message rather than as a timeout. Flag
+- **Poll loops that swallow permanent errors**: Flag a poll loop that catches every error. Only a
+  short-lived 404 while an operation is created should be polled through; 400/401/403 should surface at
+  once with the vendor's message rather than as a timeout. Retry loops are flagged under "No retries". Flag
   a friendly error branch that gives 401 (credential rejected) and 403 (credential lacks a permission) the
   same explanation.
 - **Identifier patterns reused across fields**: Flag a single regex helper applied to identifier fields
@@ -445,7 +471,7 @@ Report documentation issues alongside code issues.
 
 ### PR Description
 
-- **`## Actions` section**: Present and complete; see "Chosen set" under Tool Design.
+- **`## Connector actions` section**: Present and complete; see "Chosen set" under Tool Design.
 - **`## Validated` table**: The PR description must include a `## Validated` section with a table
   listing every action the spec exposes (plus the connectivity `test` handler, if present) and whether
   it's been observed working — see
@@ -582,7 +608,7 @@ Report documentation issues alongside code issues.
 
 ### Tool Design
 
-- **Chosen set**: The PR description's `## Actions` section (format in
+- **Chosen set**: The PR description's `## Connector actions` section (format in
   `create-connector/reference/pr-validation-table.md`) lists each action with its vendor operation and
   the question it answers, says whether the user confirmed the set, and gives a reason for each notable
   operation left out. Flag a PR without it, an action that answers no question a user would ask, a

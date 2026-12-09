@@ -9,7 +9,7 @@ import React, { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useHistory } from 'react-router-dom';
 import { EuiEmptyPrompt, EuiLoadingLogo, EuiPageSection } from '@elastic/eui';
-import { AppHeader } from '@kbn/app-header';
+import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
 import { APPLICATION_SOURCE, APPLICATION_TYPE } from '../../../common/application_source';
@@ -18,6 +18,7 @@ import {
   type ApplicationSource,
   type ApplicationType,
   type ApplicationTabId,
+  type ReportTemplateId,
   type WebApplicationTabId,
 } from '../../../common/types/applications';
 import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
@@ -32,7 +33,10 @@ import { useTimeRange } from '../../hooks/use_time_range';
 import { APPLICATIONS_LABEL, APPLICATION_TAB_LABELS, COMPARE_LABEL } from '../../labels';
 import { ErrorsTab } from '../errors/errors_tab';
 import { NetworkTab } from '../network/network_tab';
+import { REPORT_TEMPLATES } from '../reports/report_templates';
 import { ReportsTab } from '../reports/reports_tab';
+import { ScorecardReport } from '../reports/scorecard/scorecard_report';
+import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 import { SessionsTab } from '../sessions/sessions_tab';
 import { MobileApplicationPage } from './mobile_overview/mobile_application_page';
 import { OtelOverview } from './otel_overview/otel_overview';
@@ -142,12 +146,15 @@ export function ApplicationPage({
   source,
   applicationType,
   selectedTab,
+  report,
 }: {
   serviceName: string;
   source: ApplicationSource;
   /** Whether the application is a web or a mobile one; web when unset. */
   applicationType?: ApplicationType;
   selectedTab: ApplicationTabId;
+  /** The report open on a web application's Reports tab; the template gallery when unset. */
+  report?: ReportTemplateId;
 }) {
   // Mobile applications are EDOT data: their type, not their source, gives them their own page.
   if (source === APPLICATION_SOURCE.otel && applicationType === APPLICATION_TYPE.mobile) {
@@ -161,7 +168,14 @@ export function ApplicationPage({
       />
     );
   }
-  return <WebApplicationPage serviceName={serviceName} source={source} selectedTab={selectedTab} />;
+  return (
+    <WebApplicationPage
+      serviceName={serviceName}
+      source={source}
+      selectedTab={selectedTab}
+      report={report}
+    />
+  );
 }
 
 /** A web application's page: the Overview of its source and, for EDOT Browser, its other tabs. */
@@ -169,16 +183,29 @@ function WebApplicationPage({
   serviceName,
   source,
   selectedTab,
+  report,
 }: {
   serviceName: string;
   source: ApplicationSource;
   selectedTab: ApplicationTabId;
+  /** The report open on the Reports tab; the template gallery when unset. */
+  report?: ReportTemplateId;
 }) {
   const applicationsHref = useApplicationsHref();
   const history = useHistory();
-  const { overviewHref, overviewPath, errorsHref, networkHref, reportsHref, sessionsHref } =
-    useApplicationLinks(serviceName, source);
-  const shareAction = useShareAction({ serviceName, source, tab: selectedTab });
+  const {
+    overviewHref,
+    overviewPath,
+    errorsHref,
+    networkHref,
+    reportsHref,
+    scorecardReportHref,
+    sessionsHref,
+  } = useApplicationLinks(serviceName, source);
+  const shareAction = useShareAction({ serviceName, source, tab: selectedTab, report });
+  const sessionsSettings = useSessionsSettingsMenu({
+    enabled: source === APPLICATION_SOURCE.otel && selectedTab === 'sessions',
+  });
   // In the URL, so a reload or Share keeps it; the EDOT Browser Overview's KPIs read it.
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
@@ -198,10 +225,16 @@ function WebApplicationPage({
     sessions: sessionsHref(),
   };
 
-  useRouteBreadcrumb([
-    { text: serviceName, href: overviewHref },
-    { text: APPLICATION_TAB_LABELS[selectedTab] },
-  ]);
+  const reportTitle = REPORT_TEMPLATES.find(({ id }) => id === report)?.title;
+  useRouteBreadcrumb(
+    reportTitle
+      ? [
+          { text: serviceName, href: overviewHref },
+          { text: APPLICATION_TAB_LABELS[selectedTab], href: reportsHref },
+          { text: reportTitle },
+        ]
+      : [{ text: serviceName, href: overviewHref }, { text: APPLICATION_TAB_LABELS[selectedTab] }]
+  );
 
   const renderOverview = () =>
     source === APPLICATION_SOURCE.otel ? (
@@ -213,7 +246,11 @@ function WebApplicationPage({
   const renderSessions = () =>
     withPagePadding(
       source === APPLICATION_SOURCE.otel ? (
-        <SessionsTab serviceName={serviceName} source={source} />
+        <SessionsTab
+          serviceName={serviceName}
+          source={source}
+          onOpenSettings={sessionsSettings.openSettings}
+        />
       ) : (
         sessionsUnavailablePrompt
       )
@@ -231,10 +268,37 @@ function WebApplicationPage({
       case 'sessions':
         return renderSessions();
       case 'reports':
-        return withPagePadding(<ReportsTab />);
+        return withPagePadding(
+          report === 'scorecard' ? (
+            <ScorecardReport serviceName={serviceName} />
+          ) : (
+            <ReportsTab serviceName={serviceName} hrefs={{ scorecard: scorecardReportHref }} />
+          )
+        );
       default:
         return renderOverview();
     }
+  };
+
+  const getMenu = (): AppHeaderMenu | undefined => {
+    if (source === APPLICATION_SOURCE.otel && selectedTab === 'overview') {
+      return {
+        items: [
+          {
+            id: 'compare',
+            order: 1,
+            label: COMPARE_LABEL,
+            iconType: 'compare',
+            isSelected: isComparing,
+            run: () => setCompare(isComparing ? undefined : 'true'),
+            testId: 'digitalExperienceOverviewCompareToggle',
+            ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
+          },
+        ],
+      };
+    }
+    // The settings serve every application, so they're in the menu rather than on the tab.
+    return sessionsSettings.menuItem ? { items: [sessionsSettings.menuItem] } : undefined;
   };
 
   return (
@@ -243,24 +307,7 @@ function WebApplicationPage({
         title={serviceName}
         back={{ href: applicationsHref, label: APPLICATIONS_LABEL }}
         share={shareAction}
-        menu={
-          source === APPLICATION_SOURCE.otel && selectedTab === 'overview'
-            ? {
-                items: [
-                  {
-                    id: 'compare',
-                    order: 1,
-                    label: COMPARE_LABEL,
-                    iconType: 'compare',
-                    isSelected: isComparing,
-                    run: () => setCompare(isComparing ? undefined : 'true'),
-                    testId: 'digitalExperienceOverviewCompareToggle',
-                    ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.TOGGLE_COMPARE },
-                  },
-                ],
-              }
-            : undefined
-        }
+        menu={getMenu()}
         tabs={tabsOf(source).map((id) => ({
           id,
           label: APPLICATION_TAB_LABELS[id],
@@ -270,6 +317,7 @@ function WebApplicationPage({
         }))}
       />
       {renderTab()}
+      {sessionsSettings.flyout}
     </>
   );
 }

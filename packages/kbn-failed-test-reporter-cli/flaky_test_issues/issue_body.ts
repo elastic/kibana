@@ -345,9 +345,27 @@ const failedDayCount = (suite: FlakySuite, { thresholds, window }: FlakyTestRepo
   return new Set(days.flatMap((testDays) => [...(testDays?.failed ?? [])])).size;
 };
 
+/** `2 pipelines, 2 branches and 32 PRs` the suite's tests failed on; none for older reports. */
+const failureSpread = ({ tests }: FlakySuite): string | undefined => {
+  const errors = tests.flatMap((test) => test.errors);
+  const pipelines = new Set(
+    errors.flatMap(({ byPipeline }) => byPipeline.map(({ pipeline }) => pipeline))
+  );
+  const refs = [...new Set(errors.flatMap(({ branches }) => branches))];
+  const pullRequests = refs.filter(isPullRequestRef).length;
+  const counts: Array<[count: number, singular: string, pluralForm?: string]> = [
+    [pipelines.size, 'pipeline'],
+    [refs.length - pullRequests, 'branch', 'branches'],
+    [pullRequests, 'PR'],
+  ];
+  const parts = counts.filter(([count]) => count > 0).map((count) => plural(...count));
+  return parts.length > 0 ? andList(parts) : undefined;
+};
+
 /**
  * `3 tests in the [\`Default status alert\`](…/default_status_alert.spec.ts) suite appear to be
- * flaky. They failed on **2 of the past 7 days**:`, without the days for older reports.
+ * flaky. They failed on **2 of the past 7 days**, across 2 pipelines, 1 branch and 3 PRs:`,
+ * without the days and the counts for older reports.
  */
 const opening = (suite: FlakySuite, report: FlakyTestReport): string => {
   const subject = suite.suiteTitle ?? Path.basename(suite.filePath);
@@ -360,9 +378,11 @@ const opening = (suite: FlakySuite, report: FlakyTestReport): string => {
   if (failedDays === undefined) {
     return `${lead}:`;
   }
+  const spread = failureSpread(suite);
   return (
     `${lead}. ${count === 1 ? 'It' : 'They'} failed on ` +
-    `**${failedDays} of the past ${report.window.lookbackDays}${NBSP}days**:`
+    `**${failedDays} of the past ${report.window.lookbackDays}${NBSP}days**` +
+    `${spread ? `, across ${spread}` : ''}:`
   );
 };
 
@@ -575,6 +595,26 @@ const statusByBranch = (suite: FlakySuite, { thresholds }: FlakyTestReport): str
 /** What frameworks without a Scout target (Jest, FTR, Cypress) record as the target mode. */
 const UNKNOWN_TARGET_MODE = 'unknown';
 
+/** The branch each pipeline judged on its own ran the suite on, when it is a single one. */
+const singleBranchByPipeline = (suite: FlakySuite): Map<string, string> => {
+  const branchesByPipeline = new Map<string, Set<string>>();
+  for (const test of suite.tests) {
+    for (const { branch, pipeline } of test.byBranch) {
+      if (pipeline !== undefined) {
+        branchesByPipeline.set(
+          pipeline,
+          (branchesByPipeline.get(pipeline) ?? new Set<string>()).add(branch)
+        );
+      }
+    }
+  }
+  return new Map(
+    [...branchesByPipeline]
+      .filter(([, branches]) => branches.size === 1)
+      .map(([pipeline, [branch]]) => [pipeline, branch])
+  );
+};
+
 /**
  * Which Scout targets the suite fails on and which it does not, with where each ran (local
  * deployment or serverless simulation, ECH, MKI). Runs that recorded no target are left out, so
@@ -584,19 +624,24 @@ const statusByTarget = (suite: FlakySuite): string | undefined => {
   const targets = worstPerKey(
     suite,
     (test) => test.byTarget.filter((stats) => stats.mode !== UNKNOWN_TARGET_MODE),
-    // a pipeline judged on its own, such as FIPS, has rows of its own for the same targets
-    (stats) => [stats.mode, stats.type, stats.pipeline ?? ''].join(' · ')
+    // a pipeline judged on its own, such as FIPS, has rows of its own, one per run scope
+    (stats) => [stats.mode, stats.type, stats.pipeline ?? '', stats.scope ?? ''].join(' · ')
   );
   if (targets.length === 0) {
     return undefined;
   }
-  const rows = targets.map((row) => [
-    `${
-      row.worst.failedBuilds > 0 ? '🔴 **Failures**' : '✅ **No failures**'
-    }: ${pipelineTargetEnvironment(row.worst)}`,
-    inlineCode(row.worst.mode),
-    ...failuresCells(row),
-  ]);
+  const branches = singleBranchByPipeline(suite);
+  const rows = targets.map((row) => {
+    const { failedBuilds, mode, pipeline } = row.worst;
+    const branch = pipeline === undefined ? undefined : branches.get(pipeline);
+    return [
+      `${
+        failedBuilds > 0 ? '🔴 **Failures**' : '✅ **No failures**'
+      }: ${pipelineTargetEnvironment({ ...row.worst, branch })}`,
+      inlineCode(mode),
+      ...failuresCells(row),
+    ];
+  });
   return [
     '#### Status by Target',
     '',

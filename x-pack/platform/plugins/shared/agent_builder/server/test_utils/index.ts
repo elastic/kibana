@@ -18,6 +18,8 @@ export {
   type CreateRunnerDepsMock,
   createToolHandlerContextMock,
   type ToolHandlerContextMock,
+  createToolScopeMock,
+  type ToolScopeMock,
   createAgentHandlerContextMock,
   type AgentHandlerContextMock,
   createInMemoryConversationTemplates,

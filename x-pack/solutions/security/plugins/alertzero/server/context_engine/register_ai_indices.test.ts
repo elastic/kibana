@@ -18,21 +18,18 @@ describe('registerAiIndices', () => {
       'security-investigations',
       expect.objectContaining({
         dest: { type: 'index', value: 'ai-index-idx-security-investigations' },
-        memory_enabled: false,
       })
     );
     expect(registerAiIndex).toHaveBeenCalledWith(
       'security-attack-fingerprints',
       expect.objectContaining({
         dest: { type: 'index', value: 'ai-index-idx-security-attack-fingerprints' },
-        memory_enabled: false,
       })
     );
     expect(registerAiIndex).toHaveBeenCalledWith(
       'security-triage-decisions',
       expect.objectContaining({
         dest: { type: 'index', value: '.ai-index-idx-security-triage-decisions' },
-        memory_enabled: false,
       })
     );
   });
@@ -47,7 +44,6 @@ describe('registerAiIndices', () => {
 
     expect(registerAiIndex).toHaveBeenCalledWith('security-example', {
       description: 'Example index.',
-      memory_enabled: false,
       dest: { type: 'index', value: 'ai-index-idx-security-example' },
       automations: [],
       sources: [],
