@@ -161,20 +161,56 @@ const resolvePage = async (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Removes the `default` of every password field, at any depth. The run still applies it. */
+const SCHEMA_MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions'] as const;
+const SCHEMA_KEYS = ['items', 'additionalProperties', 'not'] as const;
+const SCHEMA_LIST_KEYS = ['anyOf', 'oneOf', 'allOf', 'prefixItems'] as const;
+
+const isPasswordWithDefault = (schema: unknown): boolean =>
+  isRecord(schema) &&
+  schema.type === 'string' &&
+  schema.format === 'password' &&
+  schema.default !== undefined;
+
+/**
+ * Removes the `default` of every password field. The run still applies it, so a required field
+ * with a default leaves `required`: the visitor may leave it empty. Only keywords that hold
+ * schemas are walked, so data in `default`, `enum`, or `const` stays as it is.
+ */
 const omitPasswordDefaults = (schema: unknown): unknown => {
-  if (Array.isArray(schema)) {
-    return schema.map(omitPasswordDefaults);
-  }
   if (!isRecord(schema)) {
     return schema;
   }
-  const isPassword = schema.type === 'string' && schema.format === 'password';
-  return Object.fromEntries(
-    Object.entries(schema)
-      .filter(([key]) => !(isPassword && key === 'default'))
-      .map(([key, value]) => [key, omitPasswordDefaults(value)])
-  );
+  const { default: defaultValue, ...rest } = schema;
+  const result: Record<string, unknown> = isPasswordWithDefault(schema)
+    ? rest
+    : { ...rest, ...(defaultValue === undefined ? {} : { default: defaultValue }) };
+  for (const key of SCHEMA_MAP_KEYS) {
+    const map = schema[key];
+    if (isRecord(map)) {
+      result[key] = Object.fromEntries(
+        Object.entries(map).map(([name, child]) => [name, omitPasswordDefaults(child)])
+      );
+    }
+  }
+  for (const key of SCHEMA_KEYS) {
+    const child = schema[key];
+    if (child !== undefined) {
+      result[key] = Array.isArray(child)
+        ? child.map(omitPasswordDefaults)
+        : omitPasswordDefaults(child);
+    }
+  }
+  for (const key of SCHEMA_LIST_KEYS) {
+    const list = schema[key];
+    if (Array.isArray(list)) {
+      result[key] = list.map(omitPasswordDefaults);
+    }
+  }
+  const { properties, required } = schema;
+  if (isRecord(properties) && Array.isArray(required)) {
+    result.required = required.filter((name) => !isPasswordWithDefault(properties[name]));
+  }
+  return result;
 };
 
 /**
