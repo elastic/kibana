@@ -37,6 +37,8 @@ const docs = await fromCache('docs', DOC_CACHE, async () => fetchDocs());
 | `createLocalDirDiskCacheStore({ dir, ttl? })` | `cache-manager-fs-hash` on `<REPO_ROOT>/data/{dir}` | Persist in `./data` with an unknown ttl                    |
 | `createTmpDirDiskCacheStore({ dir, ttl? })`   | `cache-manager-fs-hash` on `<OS_TMP_DIR>/{dir}`     | Persist in os tmp dir which might be cleared over restarts |
 
+Both stores name the cache files after the SHA-256 hash of the key, so they work when Node.js runs in FIPS mode where the MD5 default of `cache-manager-fs-hash` is not available.
+
 ---
 
 ## Cache invalidation strategies
