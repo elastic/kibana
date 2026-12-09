@@ -9,7 +9,11 @@
 
 import type { BuildContext } from './client_type_spec';
 import { getResponseLimit } from './postgresql_response_limit';
-import { postgresqlClientType, PROXY_NOT_SUPPORTED_MESSAGE } from './postgresql';
+import {
+  NUL_BYTE_NOT_ALLOWED_MESSAGE,
+  postgresqlClientType,
+  PROXY_NOT_SUPPORTED_MESSAGE,
+} from './postgresql';
 
 const mockRelease = jest.fn();
 const mockPoolConnect = jest.fn();
@@ -141,6 +145,48 @@ describe('postgresqlClientType', () => {
         host: 'other.example.com',
         port: 6543,
         database: 'prod',
+      });
+    });
+
+    describe('NUL bytes', () => {
+      // pg-protocol writes user and database into the startup message as NUL-terminated strings, so a NUL
+      // would end the value early and inject the rest as a server parameter such as search_path.
+      it.each([
+        [
+          'database',
+          {
+            config: { host: 'db.example.com', port: 5432, database: 'app\0search_path\0evil' },
+          },
+        ],
+        ['username', { credential: makeCredential('alice\0search_path', 'secret') }],
+        ['password', { credential: makeCredential('alice', 'sec\0ret') }],
+      ])('refuses to connect when the %s contains a NUL byte', async (field, overrides) => {
+        const ctx = makeCtx(overrides as Partial<BuildContext>);
+
+        const error = await postgresqlClientType.build(ctx).catch((e: Error) => e);
+
+        expect(error).toEqual(new Error(`${NUL_BYTE_NOT_ALLOWED_MESSAGE}: ${field}`));
+        // The message names the field but never echoes a value, which may be a credential.
+        expect((error as Error).message).not.toContain('search_path');
+        expect((error as Error).message).not.toContain('sec');
+        expect(mockConstructor).not.toHaveBeenCalled();
+        expect(mockPoolConnect).not.toHaveBeenCalled();
+        expect(ctx.logger.info).not.toHaveBeenCalled();
+      });
+
+      it('still accepts non-ASCII database names and credentials', async () => {
+        await postgresqlClientType.build(
+          makeCtx({
+            config: { host: 'db.example.com', port: 5432, database: 'données' },
+            credential: makeCredential('josé', 'pässwörd'),
+          })
+        );
+
+        expect(lastPoolOptions()).toMatchObject({
+          database: 'données',
+          user: 'josé',
+          password: 'pässwörd',
+        });
       });
     });
 
@@ -285,6 +331,10 @@ describe('postgresqlClientType', () => {
 
     it('returns true for the proxy-not-supported error, which is a configuration problem', () => {
       expect(isUserError(new Error(PROXY_NOT_SUPPORTED_MESSAGE))).toBe(true);
+    });
+
+    it('returns true for a NUL byte in a connection setting, which is a configuration problem', () => {
+      expect(isUserError(new Error(`${NUL_BYTE_NOT_ALLOWED_MESSAGE}: database`))).toBe(true);
     });
 
     it('returns true when TLS is required but the server does not support it', () => {

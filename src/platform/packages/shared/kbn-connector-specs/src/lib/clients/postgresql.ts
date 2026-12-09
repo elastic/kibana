@@ -41,6 +41,23 @@ export const PROXY_NOT_SUPPORTED_MESSAGE =
   'the PostgreSQL wire protocol cannot be tunnelled through an HTTP(S) forward proxy. ' +
   "Add the connector's host to xpack.actions.proxyBypassHosts to allow a direct connection.";
 
+// The PostgreSQL startup message is a series of NUL-terminated strings, and `pg-protocol` writes the user and
+// database into it without stripping NUL bytes. A NUL in either value would end it early and shift every later
+// key/value pair (parameter injection). The password travels in its own message, where a NUL only truncates it,
+// but it is rejected too so a credential is never silently altered. NUL is never valid in a PostgreSQL identifier,
+// role name or password, so rejecting loses nothing, and unlike stripping it can't turn one credential into another.
+export const NUL_BYTE_NOT_ALLOWED_MESSAGE =
+  'PostgreSQL connection settings must not contain NUL (\\0) characters';
+
+const assertNoNulBytes = (values: Record<string, string>): void => {
+  for (const [field, value] of Object.entries(values)) {
+    if (value.includes('\0')) {
+      // Names the field only, never the value, which may be a credential.
+      throw new Error(`${NUL_BYTE_NOT_ALLOWED_MESSAGE}: ${field}`);
+    }
+  }
+};
+
 export const postgresqlClientType: ClientTypeSpec<Pool> = {
   id: 'postgresql',
 
@@ -57,6 +74,8 @@ export const postgresqlClientType: ClientTypeSpec<Pool> = {
     const credentials = parseBasicAuthHeader(headers.Authorization ?? headers.authorization ?? '');
     const { username = '', password = '' } = credentials ?? {};
     const { timeout, maxContentLength } = ctx.networkSettings.getResponseSettings();
+
+    assertNoNulBytes({ database, username, password });
 
     // Merges the global xpack.actions.ssl settings with any matching customHostSettings entry for this host.
     // The result is a Node TLS options object, which node-postgres passes straight to `tls.connect`, so every
@@ -110,7 +129,11 @@ export const postgresqlClientType: ClientTypeSpec<Pool> = {
 
   isUserError(err: unknown): boolean {
     if (!(err instanceof Error)) return false;
-    if (err.message === PROXY_NOT_SUPPORTED_MESSAGE || err.message === SSL_NOT_SUPPORTED_MESSAGE) {
+    if (
+      err.message === PROXY_NOT_SUPPORTED_MESSAGE ||
+      err.message === SSL_NOT_SUPPORTED_MESSAGE ||
+      err.message.startsWith(NUL_BYTE_NOT_ALLOWED_MESSAGE)
+    ) {
       return true;
     }
     const { code = '' } = err as NodeJS.ErrnoException;

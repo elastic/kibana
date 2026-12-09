@@ -142,6 +142,11 @@ export const PostgresqlConnector: ConnectorSpec = {
         .string()
         .min(1)
         .max(63)
+        // The database name is sent to the server in the connection startup message, where a NUL byte would
+        // split the message and inject parameters. The client type re-checks this right before connecting.
+        .refine((value) => !value.includes('\0'), {
+          message: 'Database must not contain NUL characters',
+        })
         .describe(
           i18n.translate('connectorSpecs.postgresql.config.database.description', {
             defaultMessage: 'The database to connect to',

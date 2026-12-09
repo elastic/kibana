@@ -201,6 +201,17 @@ describe('PostgresqlConnector', () => {
       expect(configSchema.safeParse(makeConfig({ host })).success).toBe(true);
     });
 
+    it.each(['\0', 'app\0search_path', 'app\0'])(
+      'rejects a database name with a NUL byte (%j) that would split the startup message',
+      (database) => {
+        expect(configSchema.safeParse(makeConfig({ database })).success).toBe(false);
+      }
+    );
+
+    it('accepts a non-ASCII database name', () => {
+      expect(configSchema.safeParse(makeConfig({ database: 'données' })).success).toBe(true);
+    });
+
     it('rejects an unknown ssl mode', () => {
       expect(configSchema.safeParse(makeConfig({ ssl: 'verify-full' })).success).toBe(false);
     });
