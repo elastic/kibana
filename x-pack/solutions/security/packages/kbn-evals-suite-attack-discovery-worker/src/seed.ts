@@ -669,13 +669,44 @@ const removeSeededAlertsById = async ({
 };
 
 /**
- * Deletes a seed's world documents by exact `_id`, then counts the ids back. A delete by query on
- * the ids reaches an alias and a data stream alike, which a delete by id does not; it refreshes, so
- * the count sees every document the delete left. Every one of the `rounds` rounds runs, and only the
- * count of the LAST round is judged: with an unsettled seed bulk a first count of 0 proves nothing,
- * because a document may land after it (the same rule as `removeSeededAlertsById`). Ids that remain
- * after the last round throw.
+ * Deletes documents by exact `_id`, then counts the ids back. A delete by query on the ids reaches
+ * an alias and a data stream alike, which a delete by id does not; it refreshes, so the count sees
+ * every document the delete left. Every one of the `rounds` rounds runs, and only the count of the
+ * LAST round is judged: with an unsettled seed bulk a first count of 0 proves nothing, because a
+ * document may land after it (the same rule as `removeSeededAlertsById`). Ids that remain after the
+ * last round throw.
  */
+const removeIdsInRounds = async ({
+  esClient,
+  index,
+  ids,
+  what,
+  rounds,
+  wait,
+}: {
+  esClient: Client;
+  index: string;
+  ids: string[];
+  what: string;
+  rounds: number;
+  wait?: (ms: number) => Promise<void>;
+}): Promise<void> => {
+  const query = { ids: { values: ids } };
+  let remaining = 0;
+  for (let round = 1; round <= rounds; round++) {
+    await deleteMatching({ esClient, index, query });
+    ({ count: remaining } = await esClient.count({ index, query, ignore_unavailable: true }));
+    if (round < rounds && wait) await wait(UNSETTLED_REMOVE_PAUSE_MS);
+  }
+  if (remaining === 0) return;
+  throw new Error(
+    `${remaining} of ${ids.length} ${what} still exist in "${index}" after ${rounds} delete ${
+      rounds === 1 ? 'round' : 'rounds'
+    }`
+  );
+};
+
+/** Deletes a seed's world documents by exact `_id` over `rounds` rounds (see `removeIdsInRounds`). */
 const removeWorldDocs = async ({
   esClient,
   seeded: { worldDocs },
@@ -694,23 +725,9 @@ const removeWorldDocs = async ({
   // Every index is rolled back to the end even when another fails: `Promise.all` would reject at
   // the first failure and let the caller go on while the other indices are still deleting.
   const removals = await Promise.allSettled(
-    [...idsByIndex].map(async ([index, ids]) => {
-      const query = { ids: { values: ids } };
-      let remaining = 0;
-      for (let round = 1; round <= rounds; round++) {
-        await deleteMatching({ esClient, index, query });
-        ({ count: remaining } = await esClient.count({ index, query, ignore_unavailable: true }));
-        if (round < rounds && wait) await wait(UNSETTLED_REMOVE_PAUSE_MS);
-      }
-      if (remaining === 0) return;
-      throw new Error(
-        `${remaining} of ${
-          ids.length
-        } seeded world documents still exist in "${index}" after ${rounds} delete ${
-          rounds === 1 ? 'round' : 'rounds'
-        }`
-      );
-    })
+    [...idsByIndex].map(([index, ids]) =>
+      removeIdsInRounds({ esClient, index, ids, what: 'seeded world documents', rounds, wait })
+    )
   );
   const failures = removals.flatMap((removal) =>
     removal.status === 'rejected' ? [removal.reason] : []
@@ -1051,10 +1068,14 @@ export const seedScenario = async ({
       // The workflow has not started, so no fingerprints or discoveries of this row exist, except
       // the seeded discovery itself, which the same bulk wrote and a failed seed must remove.
       seeded.seededDiscoveryId !== undefined
-        ? deleteMatching({
+        ? // Same window as the alerts and world documents: a late-landing write needs a later round.
+          removeIdsInRounds({
             esClient,
             index: attackDiscoveryIndexForSpace(spaceId),
-            query: { ids: { values: [seeded.seededDiscoveryId] } },
+            ids: [seeded.seededDiscoveryId],
+            what: 'seeded discoveries',
+            rounds: bulkSettled ? 1 : UNSETTLED_REMOVE_ROUNDS,
+            wait,
           })
         : Promise.resolve(),
     ]);

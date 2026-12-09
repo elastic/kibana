@@ -768,6 +768,82 @@ describe('seedScenario world documents', () => {
       for (const rounds of perIndex.values()) expect(rounds).toBe(1);
     });
 
+    describe('the authored discovery', () => {
+      const discoveryAlias = attackDiscoveryIndexForSpace('s');
+      const seedDiscoveryFailing = (esClient: Client) =>
+        seedScenario({
+          esClient,
+          log,
+          scenario: scenarioById('seeded-false-positive'),
+          spaceId: 's',
+          wait,
+        }).catch((error: unknown) => error);
+
+      /** A discovery that becomes visible only after its `landsAfterDelete`-th delete ran. */
+      const lateLandingDiscovery = (landsAfterDelete: number) => {
+        let present = false;
+        let deletes = 0;
+        const deleteByQuery = jest.fn(async ({ index }: { index: string; query?: unknown }) => {
+          if (index !== discoveryAlias) return {};
+          deletes++;
+          const deleted = present ? 1 : 0;
+          present = false;
+          if (deletes === landsAfterDelete) present = true;
+          return { deleted, total: deleted };
+        });
+        const count = jest.fn(async ({ index, query }: { index: string; query?: unknown }) => ({
+          count:
+            index === discoveryAlias && isRollbackCount({ query: query as { ids?: unknown } })
+              ? Number(present)
+              : 0,
+        }));
+        return { deleteByQuery, count, deletes: () => deletes };
+      };
+      const unsettledBulk = () =>
+        jest
+          .fn()
+          .mockRejectedValueOnce(new Error('socket hang up'))
+          .mockResolvedValue({ errors: false, items: [] });
+
+      it('keeps deleting it for the whole window when it lands after the first delete', async () => {
+        const harness = lateLandingDiscovery(1);
+        const error = await seedDiscoveryFailing(
+          esWith({ bulk: unsettledBulk(), count: harness.count, deleteByQuery: harness.deleteByQuery })
+        );
+        expect(harness.deletes()).toBe(8);
+        // Gone by the last read-back, so only the seed failure is reported.
+        expect(error).not.toBeInstanceOf(AggregateError);
+        expect((error as Error).message).toMatch(/socket hang up/);
+      });
+
+      it('fails loudly when it is still there when the window expires', async () => {
+        const harness = lateLandingDiscovery(8);
+        const error = await seedDiscoveryFailing(
+          esWith({ bulk: unsettledBulk(), count: harness.count, deleteByQuery: harness.deleteByQuery })
+        );
+        expect(error).toBeInstanceOf(AggregateError);
+        expect((error as Error).message).toMatch(
+          /1 of 1 seeded discoveries still exist in ".*" after 8 delete rounds/
+        );
+      });
+
+      it('keeps one round when the bulk returned', async () => {
+        const harness = lateLandingDiscovery(1);
+        const bulk = jest
+          .fn()
+          .mockResolvedValueOnce(rejected)
+          .mockResolvedValue({ errors: false, items: [] });
+        const error = await seedDiscoveryFailing(
+          esWith({ bulk, count: harness.count, deleteByQuery: harness.deleteByQuery })
+        );
+        expect(harness.deletes()).toBe(1);
+        expect(error).toBeInstanceOf(AggregateError);
+        expect((error as Error).message).toMatch(
+          /1 of 1 seeded discoveries still exist in ".*" after 1 delete round\b/
+        );
+      });
+    });
+
     describe('when one world index fails while another is still rolling back', () => {
       const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
