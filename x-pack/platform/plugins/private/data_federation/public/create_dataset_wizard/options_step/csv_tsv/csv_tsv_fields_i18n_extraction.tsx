@@ -15,6 +15,26 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const columnPrefixFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.column_prefix.label', {
+    defaultMessage: 'Column prefix',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.column_prefix.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.column_prefix.infoText', {
+    defaultMessage: 'Prefix for generated column names when no header row is present.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.column_prefix.placeholder',
+    { defaultMessage: 'Enter a column prefix' }
+  ),
+};
+
 export const trimSpacesFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.trim_spaces.label', {
     defaultMessage: 'Trim whitespace',

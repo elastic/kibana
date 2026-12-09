@@ -927,27 +927,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsColumnPrefixLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsColumnPrefixLabel',
-    {
-      defaultMessage: 'Column prefix',
-    }
-  ),
-
-  settingsColumnPrefixDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsColumnPrefixDescription',
-    {
-      defaultMessage: 'Prefix for generated column names when no header row is present.',
-    }
-  ),
-
-  settingsColumnPrefixPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsColumnPrefixPlaceholder',
-    {
-      defaultMessage: 'Enter a column prefix',
-    }
-  ),
-
   settingsDatetimeFormatLabel: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsDatetimeFormatLabel',
     {

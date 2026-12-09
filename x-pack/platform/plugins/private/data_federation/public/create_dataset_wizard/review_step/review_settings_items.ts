@@ -14,11 +14,13 @@ import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error
 import { getDelimiterDisplayLabel } from '../options_step/csv_tsv/fields/delimiter_select';
 import { getQuoteModeDisplayLabel } from '../options_step/csv_tsv/fields/quote_mode';
 import {
+  COLUMN_PREFIX_FIELD_ID,
   getCsvTsvFieldDefinition,
   getFieldLabel,
   TRIM_SPACES_FIELD_ID,
 } from '../options_step/csv_tsv/csv_tsv_field_definitions';
 
+const columnPrefixDefinition = getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID);
 const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
 
 type SettingKey = keyof DatasetSettings;
@@ -57,7 +59,7 @@ const settingLabelsByStep = {
     { key: 'encoding', label: createDatasetWizardStrings.settingsEncodingLabel },
     { key: 'quote', label: createDatasetWizardStrings.settingsQuoteLabel },
     { key: 'escape', label: createDatasetWizardStrings.settingsEscapeLabel },
-    { key: 'column_prefix', label: createDatasetWizardStrings.settingsColumnPrefixLabel },
+    { key: 'column_prefix', label: getFieldLabel(columnPrefixDefinition) },
     { key: 'trim_spaces', label: getFieldLabel(trimSpacesDefinition) },
     { key: 'file_exclusions', label: createDatasetWizardStrings.settingsFileExclusionsLabel },
     {

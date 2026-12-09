@@ -25,6 +25,7 @@ import { emptyCreateDatasetSettingsFormValues } from '../create_dataset_form_sta
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../doc_links_mock';
 import {
+  COLUMN_PREFIX_FIELD_ID,
   getCsvTsvFieldDefinition,
   getFieldPlaceholder,
   TRIM_SPACES_FIELD_ID,
@@ -392,7 +393,7 @@ describe('CreateDatasetAdditionalSettings', () => {
     expect(columnPrefixField).toHaveValue('');
     expect(columnPrefixField).toHaveAttribute(
       'placeholder',
-      createDatasetWizardStrings.settingsColumnPrefixPlaceholder
+      getFieldPlaceholder(getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID))
     );
     const columnPrefixRow = columnPrefixField.closest('.euiFormRow');
     expect(columnPrefixRow).not.toBeNull();

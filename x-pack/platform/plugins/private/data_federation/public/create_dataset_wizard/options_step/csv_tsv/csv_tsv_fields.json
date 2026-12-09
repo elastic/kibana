@@ -160,6 +160,7 @@
     "label": "Column prefix",
     "helpText": "{defaultValue} by default",
     "infoText": "Prefix for generated column names when no header row is present.",
+    "placeholder": "Enter a column prefix",
     "defaultValue": "col"
   },
   {

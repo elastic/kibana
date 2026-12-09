@@ -14,7 +14,6 @@ import { useController, useWatch } from 'react-hook-form';
 import { CSV_CHARACTER_NONE } from '../../../../common';
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import {
-  DEFAULT_COLUMN_PREFIX,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateQuoteCharacter,
@@ -22,9 +21,15 @@ import {
   type DatasetFormatFormValue,
 } from '../../create_dataset_form_state';
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
-import { getCsvTsvFieldDefinition, TRIM_SPACES_FIELD_ID } from './csv_tsv_field_definitions';
+import {
+  COLUMN_PREFIX_FIELD_ID,
+  getCsvTsvFieldDefinition,
+  TRIM_SPACES_FIELD_ID,
+} from './csv_tsv_field_definitions';
 import { FieldDefinitionBooleanRow } from './fields/field_definition_boolean_row';
+import { FieldDefinitionStringRow } from './fields/field_definition_string_row';
 
+const columnPrefixDefinition = getCsvTsvFieldDefinition(COLUMN_PREFIX_FIELD_ID);
 const trimSpacesDefinition = getCsvTsvFieldDefinition(TRIM_SPACES_FIELD_ID);
 
 export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
@@ -48,8 +53,6 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
       deps: ['settings.delimiter', 'settings.quote'],
     },
   });
-  const { field: columnPrefixField } = useController({ name: 'settings.column_prefix', control });
-
   return (
     <div data-test-subj="createDatasetCsvTsvAdvancedSettings">
       <EuiFormRow
@@ -152,32 +155,7 @@ export function CsvTsvAdvancedSettings({ control }: { control: Control<CreateDat
           inputRef={escapeField.ref}
         />
       </EuiFormRow>
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsColumnPrefixLabel}
-            infoText={createDatasetWizardStrings.settingsColumnPrefixDescription}
-          />
-        }
-        helpText={
-          <FormattedMessage
-            id="xpack.dataFederation.createDatasetForm.settingsColumnPrefixHelpText"
-            defaultMessage="{defaultValue} by default"
-            values={{ defaultValue: <EuiCode>{DEFAULT_COLUMN_PREFIX}</EuiCode> }}
-          />
-        }
-        fullWidth
-      >
-        <EuiFieldText
-          data-test-subj="createDatasetSettingsColumnPrefix"
-          fullWidth
-          placeholder={createDatasetWizardStrings.settingsColumnPrefixPlaceholder}
-          value={columnPrefixField.value}
-          onChange={(e) => columnPrefixField.onChange(e.target.value)}
-          name={columnPrefixField.name}
-          inputRef={columnPrefixField.ref}
-        />
-      </EuiFormRow>
+      <FieldDefinitionStringRow definition={columnPrefixDefinition} />
       <FieldDefinitionBooleanRow definition={trimSpacesDefinition} />
     </div>
   );

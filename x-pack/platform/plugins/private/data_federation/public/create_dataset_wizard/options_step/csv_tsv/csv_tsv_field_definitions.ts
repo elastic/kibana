@@ -53,6 +53,7 @@ const FIELD_DEFINITIONS: readonly FieldDefinition[] = csvTsvFields.map(
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
+export const COLUMN_PREFIX_FIELD_ID = 'column_prefix';
 export const TRIM_SPACES_FIELD_ID = 'trim_spaces';
 
 /** Returns the definition with the given id from `csv_tsv_fields.json`. */
@@ -74,22 +75,32 @@ const toPascalCase = (id: string): string =>
 export const getFieldTestSubj = ({ id }: FieldDefinition): string =>
   `createDatasetSettings${toPascalCase(id)}`;
 
+/** Form field a definition binds to, e.g. `column_prefix` binds to `settings.column_prefix`. */
+export const getFieldFormName = ({
+  id,
+}: FieldDefinition): `settings.${keyof CreateDatasetSettingsFormValues}` => {
+  if (!isSettingsFormKey(id)) {
+    throw new Error(`CSV/TSV field definition ${id} has no form field`);
+  }
+  return `settings.${id}`;
+};
+
 /**
  * Form field and combo box validity flag a definition binds to, e.g. `trim_spaces` binds to
  * `settings.trim_spaces` and `trimSpacesIsValid`.
  */
-export const getFieldFormBinding = ({
-  id,
-}: FieldDefinition): {
+export const getFieldFormBinding = (
+  definition: FieldDefinition
+): {
   name: `settings.${keyof CreateDatasetSettingsFormValues}`;
   flag: ComboBoxValidityFlag;
 } => {
-  const pascalCaseId = toPascalCase(id);
+  const pascalCaseId = toPascalCase(definition.id);
   const flag = `${pascalCaseId.charAt(0).toLowerCase()}${pascalCaseId.slice(1)}IsValid`;
-  if (!isSettingsFormKey(id) || !isComboBoxValidityFlag(flag)) {
-    throw new Error(`CSV/TSV field definition ${id} has no form field or combo box validity flag`);
+  if (!isComboBoxValidityFlag(flag)) {
+    throw new Error(`CSV/TSV field definition ${definition.id} has no combo box validity flag`);
   }
-  return { name: `settings.${id}`, flag };
+  return { name: getFieldFormName(definition), flag };
 };
 
 /** Message id for a piece of a field's content, e.g. `label` or `options.true.label`. */

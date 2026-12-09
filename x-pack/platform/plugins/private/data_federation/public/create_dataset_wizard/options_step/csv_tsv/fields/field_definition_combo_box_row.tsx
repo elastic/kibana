@@ -6,26 +6,22 @@
  */
 
 import React, { useMemo } from 'react';
-import { EuiCode, EuiFormRow } from '@elastic/eui';
-import { FormattedMessage } from '@kbn/i18n-react';
 
 import { useComboBoxSelectionValidity } from '../../../components/combo_box_selection_validity';
 import {
   EuiComboBoxNoCustomOption,
   type EuiComboBoxNoCustomOptionOption,
 } from '../../../components/eui_combo_box_no_custom_option';
-import { FormRowLabelWithInfo } from '../../../components/form_row_label_with_info';
 import {
   getFieldFormBinding,
-  getFieldInfoText,
   getFieldLabel,
-  getFieldMessageId,
   getFieldOptionDescription,
   getFieldOptionLabel,
   getFieldPlaceholder,
   getFieldTestSubj,
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
+import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 /**
  * Form row with a combo box restricted to the options of a `csv_tsv_fields.json` definition,
@@ -72,19 +68,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
   );
 
   return (
-    <EuiFormRow
-      label={<FormRowLabelWithInfo label={label} infoText={getFieldInfoText(definition)} />}
-      helpText={
-        <FormattedMessage
-          id={getFieldMessageId(definition.id, 'helpText')}
-          defaultMessage={definition.helpText}
-          values={{ defaultValue: <EuiCode>{defaultValue}</EuiCode> }}
-        />
-      }
-      fullWidth
-      isInvalid={isInvalid}
-      error={error}
-    >
+    <FieldDefinitionFormRow definition={definition} defaultValue={defaultValue} error={error}>
       <EuiComboBoxNoCustomOption
         value={value}
         onChange={onChange}
@@ -96,6 +80,6 @@ export function FieldDefinitionComboBoxRow<T extends string>({
         aria-label={label}
         data-test-subj={getFieldTestSubj(definition)}
       />
-    </EuiFormRow>
+    </FieldDefinitionFormRow>
   );
 }
