@@ -376,7 +376,9 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
 - **Scheduled scorecard reports follow the space's selection.** The workflow step reads the
   settings of the space it runs in as the workflow's user, so an emailed report covers the same
   remote clusters as that space's Reports tab, and under CPS the projects the space routes to.
-- **Left on this cluster:** the summaries task and its source checks, and the ingest estimate.
+- **Left on this cluster:** the summaries task and its source checks, the ingest estimate, and the
+  backend spans counted for a request or session, which are read from the indices APM is
+  configured with, so a request found on a remote cluster counts none.
 - **Privileges.** Users need what the docs name for cross-cluster search on each remote cluster:
   `read` on `logs-*.otel-*`, `traces-*.otel-*` and `digital-experience-sessions-*` as a remote index
   privilege (`remote_indices`) of their role.

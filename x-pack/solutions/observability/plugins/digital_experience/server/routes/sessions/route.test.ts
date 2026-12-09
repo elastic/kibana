@@ -1016,11 +1016,6 @@ describe('sessions routes', () => {
         expect.objectContaining({ index: 'traces-apm*,apm-*-span*' }),
         expect.anything()
       );
-      // APM opens a trace through a transaction in its transaction indices, so those are asked.
-      expect(coreContext.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
-        expect.objectContaining({ index: 'traces-apm*' }),
-        expect.anything()
-      );
     });
 
     it('still returns the visits, their spans not counted, when counting them fails', async () => {

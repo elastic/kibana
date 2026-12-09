@@ -12,8 +12,7 @@ import {
   applicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
-import { addRemoteClusters } from '../../../common/indices';
-import { getApmTransactionIndices, getBackendTraceIndices } from '../../lib/otel/backend_spans';
+import { getBackendTraceIndices } from '../../lib/otel/backend_spans';
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 import { getOtelNetwork } from './otel/get_otel_network';
 
@@ -28,30 +27,13 @@ export const networkRouteRepository = createDigitalExperienceServerRoute({
   params: applicationTabRouteParams,
   handler: async (resources): Promise<ApplicationNetworkResponse> => {
     const { context, logger, plugins } = resources;
-    const search = await toApplicationSearch(resources);
-    // What APM is configured to read, once each: the transaction and span indices the spans are
-    // counted in, and the transaction ones alone, which decide whether APM can open a trace.
-    let backendIndices: Promise<string> | undefined;
-    const getBackendTracesIndices = () => {
-      backendIndices ??= context.core.then(({ savedObjects }) =>
-        getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client)
-      );
-      return backendIndices;
-    };
-    let apmIndices: Promise<string> | undefined;
-    const getApmIndices = () => {
-      apmIndices ??= context.core.then(({ savedObjects }) =>
-        getApmTransactionIndices(plugins.apmDataAccess, savedObjects.client)
-      );
-      return apmIndices;
-    };
     return getOtelNetwork({
-      ...search,
+      ...(await toApplicationSearch(resources)),
       logger,
-      // The backend spans of a request found on a remote cluster are on that cluster.
-      getBackendIndices: async () =>
-        addRemoteClusters(await getBackendTracesIndices(), search.indices.remoteClusters),
-      getApmIndices,
+      getBackendIndices: async () => {
+        const { savedObjects } = await context.core;
+        return getBackendTraceIndices(plugins.apmDataAccess, savedObjects.client);
+      },
     });
   },
 });
