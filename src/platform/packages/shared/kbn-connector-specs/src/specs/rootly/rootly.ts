@@ -109,7 +109,7 @@ export const Rootly: ConnectorSpec = {
     displayName: 'Rootly',
     description: i18n.translate('connectorSpecs.rootly.metadata.description', {
       defaultMessage:
-        'Declare, read, and drive Rootly incidents through their lifecycle, and triage, acknowledge, and resolve Rootly alerts.',
+        'Find previous incidents, your teams and what they own to better investigate',
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
@@ -121,9 +121,9 @@ export const Rootly: ConnectorSpec = {
       {
         type: 'bearer',
         isRecommended: true,
-        // Sandbox use is turned off until Night Shift has evals for this connector.
-        // Set back to true to re-enable it (elastic/nightshift-program#2256).
-        supportsSandbox: false,
+        // DEMO ONLY, not for merge: turned back on for a Night Shift demo. Upstream keeps it off
+        // until Night Shift has evals for this connector (elastic/nightshift-program#2256).
+        supportsSandbox: true,
         defaults: {},
         overrides: {
           meta: {

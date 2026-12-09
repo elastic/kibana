@@ -175,9 +175,19 @@ describe('createConnectorTypeFromSpec', () => {
     expect(connectorType.sandboxSupportedAuthTypes).toEqual([]);
   });
 
-  it('registers the shipped Rootly spec with no sandbox supported auth types', () => {
+  // DEMO ONLY, not for merge: Rootly and PagerDuty are sandbox capable on this demo branch.
+  it('registers the shipped Rootly spec with bearer as its sandbox supported auth type', () => {
     const connectorType = createConnectorTypeFromSpec(connectorsSpecs.Rootly, mockActionsPlugin);
-    expect(connectorType.sandboxSupportedAuthTypes).toEqual([]);
+    expect(connectorType.sandboxSupportedAuthTypes).toEqual(['bearer']);
+  });
+
+  it('registers the shipped PagerDuty spec with its API key header as sandbox supported', () => {
+    const connectorType = createConnectorTypeFromSpec(
+      connectorsSpecs.PagerdutyConnector,
+      mockActionsPlugin
+    );
+    expect(connectorType.sandboxSupportedAuthTypes).toEqual(['api_key_header']);
+    expect(connectorType.getSandboxHosts?.({ config: {} })).toEqual(['api.pagerduty.com']);
   });
 
   it('sets description from metadata.description', () => {

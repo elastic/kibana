@@ -90,7 +90,7 @@ export const PagerdutyConnector: ConnectorSpec = {
     displayName: 'PagerDuty (MCP)',
     description: i18n.translate('connectorSpecs.pagerduty.metadata.description', {
       defaultMessage:
-        'Trigger, acknowledge, resolve, and update PagerDuty incidents; list services, on-call schedules, escalation policies, and users.',
+        "Find your teams, what they own, who's on call, escalation policies and previous incident history",
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
@@ -101,6 +101,9 @@ export const PagerdutyConnector: ConnectorSpec = {
     types: [
       {
         type: 'api_key_header',
+        // DEMO ONLY, not for merge: lets the Night Shift sandbox and ownership import use the key
+        // against the PagerDuty REST API (see `sandbox` below).
+        supportsSandbox: true,
         defaults: { headerField: 'Authorization' },
         overrides: {
           meta: {
@@ -142,6 +145,9 @@ export const PagerdutyConnector: ConnectorSpec = {
   validateUrls: {
     fields: ['serverUrl'],
   },
+
+  // DEMO ONLY, not for merge: the REST API host the key may be sent to from the sandbox.
+  sandbox: { hosts: ['api.pagerduty.com'] },
 
   actions: {
     browseUsers: {
