@@ -31,7 +31,7 @@ function isZodObject(schema: z.ZodType): schema is z.ZodObject<z.ZodRawShape> {
  * Build event schema from workflow triggers: base (spaceId) + alert props when present + custom trigger event schemas.
  * Uses shape spread instead of deprecated Zod v4 .merge().
  */
-function buildEventSchemaFromTriggers(
+export function buildEventSchemaFromTriggers(
   registry: WorkflowContextRegistry,
   triggers: Array<{ type?: string }>,
   inputsZodSchema: z.ZodType<Record<string, unknown>>

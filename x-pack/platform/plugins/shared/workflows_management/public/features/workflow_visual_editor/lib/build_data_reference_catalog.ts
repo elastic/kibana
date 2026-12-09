@@ -20,9 +20,8 @@ import {
   extractNormalizedInputsFromYaml,
   normalizeFieldsToJsonSchema,
 } from '@kbn/workflows/spec/lib/field_conversion';
-import { BaseEventSchema } from '@kbn/workflows/spec/schema/common/base_event';
-import { AlertEventSchema } from '@kbn/workflows/spec/schema/triggers/alert_trigger_schema';
-import { isManualTrigger } from '@kbn/workflows/spec/schema/triggers/manual_trigger_schema';
+import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
+import { buildEventSchemaFromTriggers } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import {
   getAllDocumentOrderSteps,
@@ -198,6 +197,55 @@ const pathLeafItem = ({
   };
 };
 
+/** The object a schema describes, looking through optional wrappers and unions (`object | unknown`). */
+const findObjectSchema = (schema: z.ZodType): z.ZodObject | undefined => {
+  const inner = unwrapSchema(schema);
+  if (inner instanceof z.ZodObject) return inner;
+  if (inner instanceof z.ZodUnion) {
+    for (const option of inner.options) {
+      const found = findObjectSchema(option as z.ZodType);
+      if (found) return found;
+    }
+  }
+  return undefined;
+};
+
+/** The element object of a list of objects, looking through optional wrappers. */
+const getArrayElementObject = (schema: z.ZodType): z.ZodObject | undefined => {
+  const inner = unwrapSchema(schema);
+  if (!(inner instanceof z.ZodArray)) return undefined;
+  const element = findObjectSchema(inner.element as z.ZodType);
+  return element && Object.keys(element.shape).length > 0 ? element : undefined;
+};
+
+/** Relative path → element object, for every list of objects reachable through plain object properties. */
+const collectArrayElementObjects = (
+  schema: z.ZodType,
+  prefix = '',
+  found = new Map<string, z.ZodObject>()
+): Map<string, z.ZodObject> => {
+  const inner = unwrapSchema(schema);
+  if (!(inner instanceof z.ZodObject)) return found;
+  for (const [key, property] of Object.entries(inner.shape as Record<string, z.ZodType>)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    const element = getArrayElementObject(property);
+    if (element) found.set(path, element);
+    else collectArrayElementObjects(property, path, found);
+  }
+  return found;
+};
+
+/** A list of objects: insertable as a whole, with the element fields under its first element. */
+const arrayItem = (path: string, element: z.ZodObject, originLabel: string): DataReferenceItem => {
+  const children = schemaToItems(element, `${path}[0]`, originLabel);
+  return pathLeafItem({
+    path,
+    typeLabel: 'array',
+    originLabel,
+    ...(children.length > 0 ? { children } : {}),
+  });
+};
+
 const schemaToItems = (
   schema: z.ZodType,
   pathPrefix: string,
@@ -213,8 +261,20 @@ const schemaToItems = (
     ];
   }
 
-  const extracted = extractSchemaPropertyPaths(schema, { includeMetadata: true });
-  if (extracted.length === 0) {
+  // A list of objects is one insertable value; its element fields hang under `[0]`.
+  const rootElement = getArrayElementObject(schema);
+  if (rootElement) {
+    return [arrayItem(pathPrefix, rootElement, originLabel)];
+  }
+  const arrayElements = collectArrayElementObjects(schema);
+  const extracted = extractSchemaPropertyPaths(schema, { includeMetadata: true }).filter(
+    ({ path }) => ![...arrayElements.keys()].some((arrayPath) => path.startsWith(`${arrayPath}.`))
+  );
+  const entries = [
+    ...extracted,
+    ...[...arrayElements.keys()].map((path) => ({ path, displayType: 'array', type: 'array' })),
+  ];
+  if (entries.length === 0) {
     return [
       pathLeafItem({
         path: pathPrefix,
@@ -231,7 +291,7 @@ const schemaToItems = (
   }
   const rootChildren = new Map<string, Mutable>();
 
-  for (const entry of extracted) {
+  for (const entry of entries) {
     const segments = entry.path.split('.');
     let cursor = rootChildren;
     let built = pathPrefix;
@@ -256,6 +316,8 @@ const schemaToItems = (
 
   const toItems = (map: Map<string, Mutable>): DataReferenceItem[] =>
     Array.from(map.values()).map((node) => {
+      const element = arrayElements.get(node.path.slice(pathPrefix.length + 1));
+      if (element) return arrayItem(node.path, element, originLabel);
       const kids = toItems(node.children);
       return pathLeafItem({
         path: node.path,
@@ -275,28 +337,22 @@ const buildManualInputsSchema = (definition: WorkflowYaml): z.ZodType => {
   return buildFieldsZodValidator(normalized);
 };
 
-/** Per-trigger event schema — derived only from this workflow's configured trigger. */
+/** Per-trigger event schema, merged the way validation and autocomplete merge it. */
 const buildEventSchemaForTrigger = (
+  registry: WorkflowContextRegistry,
   trigger: { type?: string },
   manualInputsSchema: z.ZodType
-): z.ZodType => {
-  const type = trigger.type ?? '';
-  if (type === 'alert') {
-    return AlertEventSchema;
-  }
-  if (isManualTrigger(trigger)) {
-    if (
-      manualInputsSchema instanceof z.ZodObject &&
-      Object.keys(manualInputsSchema.shape).length > 0
-    ) {
-      return BaseEventSchema.extend({ inputs: manualInputsSchema });
-    }
-    return BaseEventSchema;
-  }
-  return BaseEventSchema;
-};
+): z.ZodType =>
+  buildEventSchemaFromTriggers(
+    registry,
+    [trigger],
+    manualInputsSchema as z.ZodType<Record<string, unknown>>
+  );
 
-const buildTriggerGroup = (definition: WorkflowYaml): DataReferenceGroup => {
+const buildTriggerGroup = (
+  registry: WorkflowContextRegistry,
+  definition: WorkflowYaml
+): DataReferenceGroup => {
   const triggers = definition.triggers ?? [];
   const manualInputsSchema = buildManualInputsSchema(definition);
   const plural = triggers.length > 1;
@@ -329,7 +385,7 @@ const buildTriggerGroup = (definition: WorkflowYaml): DataReferenceGroup => {
       defaultMessage: 'Trigger · {name}',
       values: { name: getTriggerName(type) },
     });
-    const schema = buildEventSchemaForTrigger(trigger, manualInputsSchema);
+    const schema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
     return {
       id: 'triggers',
       title,
@@ -345,7 +401,7 @@ const buildTriggerGroup = (definition: WorkflowYaml): DataReferenceGroup => {
       defaultMessage: 'Trigger · {name}',
       values: { name },
     });
-    const schema = buildEventSchemaForTrigger(trigger, manualInputsSchema);
+    const schema = buildEventSchemaForTrigger(registry, trigger, manualInputsSchema);
     const children = schemaToItems(unwrapSchema(schema) as z.ZodType, 'event', originLabel);
     // Distinct path key when two triggers share a type (not a Liquid path).
     const entityPath = `__trigger_${index}_${type}`;
@@ -400,7 +456,12 @@ const buildStepEntities = (
       ];
     } else {
       children = schemaToItems(outputSchema, outputPath, originLabel);
-      if (children.length === 1 && children[0].path === outputPath && !children[0].drillable) {
+      if (
+        children.length === 1 &&
+        children[0].path === outputPath &&
+        !children[0].drillable &&
+        !children[0].children
+      ) {
         children = [{ ...children[0], note: opaqueNote }];
       }
     }
@@ -429,7 +490,7 @@ const buildConstItems = (
   for (const [key, value] of Object.entries(definition?.consts ?? {})) {
     items.push(
       pathLeafItem({
-        path: `consts.${key}`,
+        path: appendPathSegment('consts', key),
         typeLabel: sampleTypeLabel(value),
         originLabel,
         subtitle: formatConstValue(value),
@@ -508,19 +569,6 @@ const buildContextGroup = (definition: WorkflowYaml | undefined): DataReferenceG
     }),
     items,
   };
-};
-
-/** The object a schema describes, looking through optional wrappers and unions (`object | unknown`). */
-const findObjectSchema = (schema: z.ZodType): z.ZodObject | undefined => {
-  const inner = unwrapSchema(schema);
-  if (inner instanceof z.ZodObject) return inner;
-  if (inner instanceof z.ZodUnion) {
-    for (const option of inner.options) {
-      const found = findObjectSchema(option as z.ZodType);
-      if (found) return found;
-    }
-  }
-  return undefined;
 };
 
 const leafTypeLabel = (schema: z.ZodType): string => {
@@ -606,12 +654,15 @@ const buildStepContextGroup = (stepScope: StepScopeSchemas): DataReferenceGroup 
  * `stepScope` adds a "Step context" group first, only when the step has scope entries.
  */
 export const buildDataReferenceCatalog = ({
+  registry,
   definition,
   currentStepName,
   connectors,
   stepsScope = 'predecessors',
   stepScope,
 }: {
+  /** Resolves the event fields of registered (custom) triggers. */
+  registry: WorkflowContextRegistry;
   definition: WorkflowYaml | undefined;
   currentStepName: string;
   connectors: readonly ConnectorContractUnion[];
@@ -624,7 +675,7 @@ export const buildDataReferenceCatalog = ({
   if (stepContextGroup && stepContextGroup.items.length > 0) groups.push(stepContextGroup);
 
   if (definition) {
-    groups.push(buildTriggerGroup(definition));
+    groups.push(buildTriggerGroup(registry, definition));
   } else {
     groups.push({
       id: 'triggers',
@@ -784,7 +835,7 @@ const buildSampleItem = (
     path,
     label,
     typeLabel: sampleTypeLabel(value),
-    drillable: children.length > 0,
+    drillable: children.length > 0 && !Array.isArray(value),
     originLabel,
     ...(children.length > 0 ? { children } : {}),
   };
@@ -824,5 +875,8 @@ export const overlayValueSample = (item: DataReferenceItem, value: unknown): Dat
       .filter((entry) => !knownPaths.has(entry.path))
       .map((entry) => buildSampleItem(entry, item.originLabel)),
   ];
-  return children.length > 0 ? { ...item, drillable: true, children } : item;
+  // A list stays insertable as a whole while its elements are listed.
+  return children.length > 0
+    ? { ...item, drillable: Array.isArray(value) ? item.drillable : true, children }
+    : item;
 };

@@ -6,7 +6,7 @@
  */
 
 import { Liquid } from 'liquidjs';
-import type { WorkflowYaml } from '@kbn/workflows';
+import type { ConnectorContractUnion, WorkflowYaml } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
@@ -27,6 +27,12 @@ import {
   getDocumentOrderPredecessors,
 } from './get_document_order_predecessors';
 import { getStepScope } from './get_step_scope';
+
+const emptyRegistry: WorkflowContextRegistry = {
+  getStepOutput: () => undefined,
+  getConnector: () => undefined,
+  getTriggerDefinition: () => undefined,
+};
 
 describe('getDocumentOrderPredecessors', () => {
   it('returns only earlier steps in document order', () => {
@@ -166,6 +172,7 @@ describe('buildDataReferenceCatalog', () => {
 
   it('scopes steps to document-order predecessors; empty on the first step', () => {
     const early = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'first',
       connectors: [],
@@ -175,6 +182,7 @@ describe('buildDataReferenceCatalog', () => {
     expect(earlySteps?.emptyMessage).toMatch(/No earlier steps/);
 
     const late = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'second',
       connectors: [],
@@ -212,6 +220,7 @@ describe('buildDataReferenceCatalog', () => {
       ],
     } as unknown as WorkflowYaml;
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition: named,
       currentStepName: 'next',
       connectors: [],
@@ -227,6 +236,7 @@ describe('buildDataReferenceCatalog', () => {
 
   it('includes every step when stepsScope is allSteps', () => {
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'first',
       connectors: [],
@@ -239,6 +249,7 @@ describe('buildDataReferenceCatalog', () => {
 
   it('nests consts under Workflow context as a consts parent', () => {
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'second',
       connectors: [],
@@ -282,8 +293,117 @@ describe('buildDataReferenceCatalog', () => {
     expect(isDataReferenceDraggable(workflowId!)).toBe(true);
   });
 
+  it('writes a const key that is not a plain identifier as a bracket path Liquid can resolve', () => {
+    const dotted = {
+      ...definition,
+      consts: { 'host.name': 'web-1' },
+    } as unknown as WorkflowYaml;
+    const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
+      definition: dotted,
+      currentStepName: 'second',
+      connectors: [],
+    });
+    const constsParent = catalog.groups
+      .find((g) => g.id === 'context')
+      ?.items.find((i) => i.path === 'consts');
+    const [hostName] = constsParent?.children ?? [];
+
+    expect(hostName?.path).toBe('consts["host.name"]');
+    expect(
+      new Liquid().parseAndRenderSync(`{{ ${hostName?.path} }}`, {
+        consts: { 'host.name': 'web-1' },
+      })
+    ).toBe('web-1');
+  });
+
+  describe('array outputs', () => {
+    const searchStep = {
+      type: 'mock.search',
+      outputSchema: z.object({
+        total: z.number(),
+        items: z.array(z.object({ id: z.string(), tags: z.array(z.string()) })),
+      }),
+    } as unknown as ConnectorContractUnion;
+    const steps = {
+      name: 'Demo',
+      triggers: [{ type: 'manual' }],
+      steps: [
+        { name: 'search', type: 'mock.search', with: {} },
+        { name: 'next', type: 'console', with: { message: 'x' } },
+      ],
+    } as unknown as WorkflowYaml;
+    const outputChildren = (): readonly DataReferenceItem[] => {
+      const catalog = buildDataReferenceCatalog({
+        registry: emptyRegistry,
+        definition: steps,
+        currentStepName: 'next',
+        connectors: [searchStep],
+      });
+      const entity = catalog.groups.find((g) => g.id === 'steps')?.items[0];
+      return entity?.children ?? [];
+    };
+    const find = (
+      items: readonly DataReferenceItem[],
+      path: string
+    ): DataReferenceItem | undefined =>
+      items
+        .flatMap((item) => [item, ...(item.children ? [...item.children] : [])])
+        .find((item) => item.path === path);
+
+    it('offers an array of objects as one insertable value, not as the element fields', () => {
+      const items = find(outputChildren(), 'steps.search.output.items');
+
+      expect(items).toMatchObject({ typeLabel: 'array' });
+      expect(isDataReferenceInsertable(items!)).toBe(true);
+      expect(find(outputChildren(), 'steps.search.output.items.id')).toBeUndefined();
+    });
+
+    it('lists the element fields under the first element', () => {
+      const items = find(outputChildren(), 'steps.search.output.items');
+      const paths = items?.children?.flatMap((child) => [
+        child.path,
+        ...(child.children ?? []).map((c) => c.path),
+      ]);
+
+      expect(paths).toEqual(
+        expect.arrayContaining([
+          'steps.search.output.items[0].id',
+          'steps.search.output.items[0].tags',
+        ])
+      );
+    });
+  });
+
+  it('lists the event fields a registered trigger declares', () => {
+    const registered = {
+      ...definition,
+      triggers: [{ type: 'cases.updated' }],
+    } as unknown as WorkflowYaml;
+    const registry: WorkflowContextRegistry = {
+      ...emptyRegistry,
+      getTriggerDefinition: (type) =>
+        type === 'cases.updated'
+          ? ({ eventSchema: z.object({ caseId: z.string() }) } as unknown as ReturnType<
+              WorkflowContextRegistry['getTriggerDefinition']
+            >)
+          : undefined,
+    };
+    const catalog = buildDataReferenceCatalog({
+      registry,
+      definition: registered,
+      currentStepName: 'second',
+      connectors: [],
+    });
+    const paths = catalog.groups.find((g) => g.id === 'triggers')?.items.map((i) => i.path);
+
+    expect(paths).toContain('event.caseId');
+    expect(paths).toContain('event.spaceId');
+  });
+
   it('skips the trigger entity row when there is only one trigger', () => {
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'second',
       connectors: [],
@@ -300,6 +420,7 @@ describe('buildDataReferenceCatalog', () => {
       triggers: [{ type: 'manual' }, { type: 'alert' }],
     } as unknown as WorkflowYaml;
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition: multi,
       currentStepName: 'second',
       connectors: [],
@@ -324,6 +445,7 @@ describe('buildDataReferenceCatalog', () => {
       ],
     } as unknown as WorkflowYaml;
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition: mixed,
       currentStepName: 'after',
       connectors: [
@@ -350,6 +472,7 @@ describe('buildDataReferenceCatalog', () => {
 
   it('flattens leaves for search across groups including undrilled entities', () => {
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'second',
       connectors: [],
@@ -390,6 +513,7 @@ describe('buildDataReferenceCatalog step context', () => {
 
   const catalogFor = (stepName: string) =>
     buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: stepName,
       connectors: [],
@@ -404,6 +528,7 @@ describe('buildDataReferenceCatalog step context', () => {
 
   it('has no Step context group without a scope', () => {
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'inner',
       connectors: [],
@@ -415,6 +540,7 @@ describe('buildDataReferenceCatalog step context', () => {
     expect(stepContextOf('before')).toBeUndefined();
     expect(
       buildDataReferenceCatalog({
+        registry: emptyRegistry,
         definition,
         currentStepName: 'before',
         connectors: [],
@@ -469,6 +595,7 @@ describe('buildDataReferenceCatalog step context', () => {
 
   it('leaves an item without a known object shape as a single row', () => {
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition,
       currentStepName: 'inner',
       connectors: [],
@@ -502,6 +629,7 @@ describe('overlayValueSample', () => {
 
   it('records the step name on step entities', () => {
     const catalog = buildDataReferenceCatalog({
+      registry: emptyRegistry,
       definition: {
         name: 'Demo',
         triggers: [{ type: 'manual' }],
@@ -600,6 +728,25 @@ describe('overlayValueSample', () => {
     expect(items?.children?.[0]).toEqual(
       expect.objectContaining({ path: 'steps.first.output.items[0]', label: '[0]', subtitle: '0' })
     );
+  });
+});
+
+describe('overlayValueSample lists', () => {
+  it('keeps a sampled list insertable as a whole while listing its elements', () => {
+    const entity: DataReferenceItem = {
+      path: 'steps.first.output',
+      label: 'first',
+      typeLabel: 'object',
+      drillable: true,
+      isEntity: true,
+      originLabel: 'Step · first',
+      children: [],
+    };
+    const result = overlayValueSample(entity, { items: [1, 2] });
+    const items = result.children?.find((child) => child.path === 'steps.first.output.items');
+
+    expect(items?.children).toHaveLength(2);
+    expect(isDataReferenceInsertable(items!)).toBe(true);
   });
 });
 
