@@ -43,7 +43,7 @@ jest.mock('../../../common/lib/kibana', () => ({
   useKibana: jest.fn(() => ({
     services: {
       data: {},
-      http: {},
+      http: { basePath: { get: () => '' } },
       notifications: {},
       rendering: {},
       fieldFormats: {},
@@ -53,6 +53,12 @@ jest.mock('../../../common/lib/kibana', () => ({
       settings: {},
       cases: {},
       agentBuilder: {},
+      // no profile: the user settings hooks fall back to localStorage
+      userStorage: {
+        isAvailable: jest.fn(() => false),
+        get$: jest.fn(() => jest.requireActual('rxjs').EMPTY),
+      },
+      storage: { get: jest.fn(() => null), set: jest.fn(), remove: jest.fn() },
     },
   })),
   KibanaServices: {

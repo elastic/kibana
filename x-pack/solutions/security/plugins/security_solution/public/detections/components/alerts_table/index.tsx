@@ -34,6 +34,8 @@ import {
   SECURITY_CELL_ACTIONS_DETAILS_FLYOUT,
 } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { PROJECT_ROUTING } from '@kbn/cps-utils';
+import { readSavedSort } from '../../../common/user_settings/read_saved_sort';
+import { useAlertsTableConfigurationStorage } from '../../../common/user_settings/use_alerts_table_configuration_storage';
 import { FLYOUT_ORIGIN } from '../../../common/lib/telemetry';
 import { PageScope } from '../../../data_view_manager/constants';
 import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
@@ -191,6 +193,8 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
 }) => {
   const { id } = tablePropsOverrides;
   const { services: kibanaServices } = useKibana();
+  // POC: persist the table configuration (columns, sort) per user instead of in localStorage
+  const configurationStorage = useAlertsTableConfigurationStorage();
   const {
     data,
     http,
@@ -333,10 +337,22 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
   // fetches that page itself, so the flyout does not run a second search.
   const [tablePageIndex, setTablePageIndex] = useState(0);
 
-  // `sort` is controlled. Keep the user's choice here so the table query stays
-  // in the order they picked.
-  const [liftedSort, setLiftedSort] = useState<GetSecurityAlertsTableProp<'sort'>>(
-    () => tablePropsOverrides.sort ?? sort
+  // `sort` is controlled, and a controlled table ignores its saved configuration. So the saved sort
+  // is restored here, for the table id in use: switching view mode remounts the table with another id
+  // (and another saved configuration). The user's choice is kept for the id it was made for.
+  const tableConfigId = id ?? `detection-engine-alert-table-${tableType}-${tableView}`;
+  const [chosenSort, setChosenSort] = useState<
+    { id: string; sort: GetSecurityAlertsTableProp<'sort'> } | undefined
+  >();
+  const initialSort = useMemo<GetSecurityAlertsTableProp<'sort'>>(
+    () => tablePropsOverrides.sort ?? readSavedSort(configurationStorage, tableConfigId) ?? sort,
+    [configurationStorage, tableConfigId, tablePropsOverrides.sort]
+  );
+  const liftedSort = chosenSort?.id === tableConfigId ? chosenSort.sort : initialSort;
+  const setLiftedSort = useCallback(
+    (newSort: GetSecurityAlertsTableProp<'sort'>) =>
+      setChosenSort({ id: tableConfigId, sort: newSort }),
+    [tableConfigId]
   );
 
   // The new document details flyout must render alert field cell actions on the details-flyout
@@ -646,6 +662,7 @@ const AlertsTableComponent: FC<Omit<AlertTableProps, 'services' | 'isMutedAlerts
               ref={alertsTableRef}
               // Stores separate configuration based on the view of the table
               id={id ?? `detection-engine-alert-table-${tableType}-${tableView}`}
+              configurationStorage={configurationStorage}
               ruleTypeIds={SECURITY_SOLUTION_RULE_TYPE_IDS}
               consumers={ALERT_TABLE_CONSUMERS}
               projectRouting={PROJECT_ROUTING.ORIGIN}
