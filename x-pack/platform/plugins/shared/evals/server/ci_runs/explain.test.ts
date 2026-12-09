@@ -60,6 +60,7 @@ const shard = (overrides: Partial<CiRunShard>): CiRunShard => ({
 });
 
 const detail: CiRunDetail = {
+  pipeline: 'on_demand',
   number: 42,
   id: 'build-uuid',
   web_url: 'https://buildkite.com/x/42',

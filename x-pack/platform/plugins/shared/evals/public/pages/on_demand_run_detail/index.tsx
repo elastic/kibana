@@ -28,7 +28,7 @@ import {
   useGeneratedHtmlId,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { ChromeAppHeaderRegistration } from '@kbn/app-header';
 import {
@@ -60,6 +60,12 @@ import {
 } from './ai_explanation/ai_explanation';
 import { runDetailStrings } from './translations';
 import { RunCode } from '../on_demand_runs/run_code';
+import {
+  PIPELINE_LABELS,
+  RunPipelineContext,
+  readPipeline,
+  toPipelineSearch,
+} from '../on_demand_runs/pipelines';
 
 const MAX_EXPERIMENTS = 100;
 
@@ -108,10 +114,11 @@ const otherJobColumns: Array<EuiBasicTableColumn<CiRunJob>> = [
 /** One on-demand run: overall state, a section per suite with per-model results, and its steps. */
 export const OnDemandRunDetailPage: React.FC = () => {
   const getAppLink = useAppLink();
+  const backPath = `${ON_DEMAND_RUNS_PATH}${toPipelineSearch(readPipeline(useLocation().search))}`;
   return (
     <>
       <ChromeAppHeaderRegistration
-        back={{ href: getAppLink(ON_DEMAND_RUNS_PATH).href, label: runDetailStrings.backToRuns }}
+        back={{ href: getAppLink(backPath).href, label: runDetailStrings.backToRuns }}
       />
       <OnDemandRunDetail />
     </>
@@ -120,6 +127,8 @@ export const OnDemandRunDetailPage: React.FC = () => {
 
 const OnDemandRunDetail: React.FC = () => {
   const { buildNumber: buildNumberParam } = useParams<{ buildNumber: string }>();
+  const pipeline = readPipeline(useLocation().search);
+  const isOnDemand = pipeline === 'on_demand';
   const buildNumber = Number(buildNumberParam);
   const isValidNumber = Number.isInteger(buildNumber) && buildNumber > 0;
 
@@ -140,7 +149,9 @@ const OnDemandRunDetail: React.FC = () => {
     isLoading,
     error,
     refetch,
-  } = useCiRun(buildNumber, { enabled: canManage && isTokenConfigured && isValidNumber });
+  } = useCiRun(buildNumber, pipeline, {
+    enabled: canManage && isTokenConfigured && isValidNumber,
+  });
   const { data: experimentsData } = useEvaluationExperiments(
     { buildId: run?.id, perPage: MAX_EXPERIMENTS },
     { enabled: Boolean(run?.id) }
@@ -243,13 +254,18 @@ const OnDemandRunDetail: React.FC = () => {
       description: <RunCode run={run} />,
     },
     {
-      title: runDetailStrings.fieldSource,
+      title: runDetailStrings.fieldPipeline,
       description: (
-        <EuiBadge color={run.source === 'evals-ui' ? 'primary' : 'default'}>
-          {run.source === 'evals-ui'
-            ? onDemandRunsStrings.sourceEvalsUi
-            : onDemandRunsStrings.sourceBuildkite}
-        </EuiBadge>
+        <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="default">{PIPELINE_LABELS[pipeline]}</EuiBadge>
+          </EuiFlexItem>
+          {run.source === 'evals-ui' && (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="primary">{onDemandRunsStrings.sourceEvalsUi}</EuiBadge>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
       ),
     },
     { title: runDetailStrings.fieldStartedBy, description: run.triggered_by ?? run.creator ?? '-' },
@@ -264,195 +280,197 @@ const OnDemandRunDetail: React.FC = () => {
   ];
 
   return (
-    <EuiPageSection paddingSize="none" data-test-subj="evalsOnDemandRunDetailPage">
-      <EuiFlexGroup alignItems="flexStart" gutterSize="m" responsive={false} wrap>
-        <EuiFlexItem css={{ minWidth: 0 }}>
-          <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiText size="s">
-                <EuiLink
-                  href={run.web_url}
-                  target="_blank"
-                  external
-                  data-test-subj="evalsOnDemandRunBuildLink"
-                >
-                  {runDetailStrings.getTitle(run.number)}
-                </EuiLink>
-              </EuiText>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiBadge
-                color={toStateBadgeColor(outcomeState)}
-                data-test-subj="evalsOnDemandRunState"
-              >
-                {toStateLabel(outcomeState)}
-              </EuiBadge>
-            </EuiFlexItem>
-            {isFinished && cells.length > 0 && (
+    <RunPipelineContext.Provider value={pipeline}>
+      <EuiPageSection paddingSize="none" data-test-subj="evalsOnDemandRunDetailPage">
+        <EuiFlexGroup alignItems="flexStart" gutterSize="m" responsive={false} wrap>
+          <EuiFlexItem css={{ minWidth: 0 }}>
+            <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
               <EuiFlexItem grow={false}>
-                <EuiText size="s" color="subdued" data-test-subj="evalsOnDemandRunModelsPassed">
-                  {runDetailStrings.getModelsSummary(modelCounts)}
+                <EuiText size="s">
+                  <EuiLink
+                    href={run.web_url}
+                    target="_blank"
+                    external
+                    data-test-subj="evalsOnDemandRunBuildLink"
+                  >
+                    {runDetailStrings.getTitle(run.number)}
+                  </EuiLink>
                 </EuiText>
               </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-          <EuiSpacer size="xs" />
-          <EuiTitle size="s">
-            <h2 css={{ wordBreak: 'break-word' }}>
-              {run.message || runDetailStrings.getTitle(run.number)}
-            </h2>
-          </EuiTitle>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <AiExplainButton
-            state={runExplanation}
-            label={runDetailStrings.summarizeRunButton}
-            tooltip={runDetailStrings.explainRunDescription}
-            size="m"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="none" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiBadge
+                  color={toStateBadgeColor(outcomeState)}
+                  data-test-subj="evalsOnDemandRunState"
+                >
+                  {toStateLabel(outcomeState)}
+                </EuiBadge>
+              </EuiFlexItem>
+              {isFinished && cells.length > 0 && (
+                <EuiFlexItem grow={false}>
+                  <EuiText size="s" color="subdued" data-test-subj="evalsOnDemandRunModelsPassed">
+                    {runDetailStrings.getModelsSummary(modelCounts)}
+                  </EuiText>
+                </EuiFlexItem>
+              )}
+            </EuiFlexGroup>
+            <EuiSpacer size="xs" />
+            <EuiTitle size="s">
+              <h2 css={{ wordBreak: 'break-word' }}>
+                {run.message || runDetailStrings.getTitle(run.number)}
+              </h2>
+            </EuiTitle>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <AiExplainButton
+              state={runExplanation}
+              label={runDetailStrings.summarizeRunButton}
+              tooltip={runDetailStrings.explainRunDescription}
+              size="m"
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="none" alignItems="center" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <ViewExperimentsButton run={run} localExperimentCount={experiments.length} />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  href={run.web_url}
+                  target="_blank"
+                  iconType="external"
+                  iconSide="right"
+                >
+                  {runDetailStrings.openInBuildkite}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+          {isOnDemand && !isFinished && (
             <EuiFlexItem grow={false}>
-              <ViewExperimentsButton run={run} localExperimentCount={experiments.length} />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                href={run.web_url}
-                target="_blank"
-                iconType="external"
-                iconSide="right"
+              <EuiButton
+                color="danger"
+                iconType="stop"
+                onClick={() => setIsCancelOpen(true)}
+                data-test-subj="evalsOnDemandRunDetailCancel"
               >
-                {runDetailStrings.openInBuildkite}
-              </EuiButtonEmpty>
+                {runDetailStrings.cancel}
+              </EuiButton>
             </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
-        {!isFinished && (
+          )}
           <EuiFlexItem grow={false}>
             <EuiButton
-              color="danger"
-              iconType="stop"
-              onClick={() => setIsCancelOpen(true)}
-              data-test-subj="evalsOnDemandRunDetailCancel"
+              fill
+              iconType="refresh"
+              onClick={() => setIsRunAgainOpen(true)}
+              data-test-subj="evalsOnDemandRunDetailRunAgain"
             >
-              {runDetailStrings.cancel}
+              {isOnDemand ? runDetailStrings.runAgain : runDetailStrings.runAgainOnDemand}
             </EuiButton>
           </EuiFlexItem>
+        </EuiFlexGroup>
+        {hasRunExplanationOutput && (
+          <>
+            <EuiSpacer size="m" />
+            <AiExplanationOutput state={runExplanation} />
+          </>
         )}
-        <EuiFlexItem grow={false}>
-          <EuiButton
-            fill
-            iconType="refresh"
-            onClick={() => setIsRunAgainOpen(true)}
-            data-test-subj="evalsOnDemandRunDetailRunAgain"
-          >
-            {runDetailStrings.runAgain}
-          </EuiButton>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      {hasRunExplanationOutput && (
-        <>
-          <EuiSpacer size="m" />
-          <AiExplanationOutput state={runExplanation} />
-        </>
-      )}
-      <EuiSpacer size="l" />
-      <EuiFlexGroup wrap gutterSize="m" data-test-subj="evalsOnDemandRunFacts">
-        {headerFields.map(({ title, description }) => (
-          <EuiFlexItem key={title} css={{ minWidth: 160 }}>
-            <EuiPanel hasShadow={false} hasBorder paddingSize="m">
-              <EuiStat title={description} description={title} titleSize="xxs" />
+        <EuiSpacer size="l" />
+        <EuiFlexGroup wrap gutterSize="m" data-test-subj="evalsOnDemandRunFacts">
+          {headerFields.map(({ title, description }) => (
+            <EuiFlexItem key={title} css={{ minWidth: 160 }}>
+              <EuiPanel hasShadow={false} hasBorder paddingSize="m">
+                <EuiStat title={description} description={title} titleSize="xxs" />
+              </EuiPanel>
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+
+        <EuiSpacer size="l" />
+        <EuiTitle size="s">
+          <h3>{runDetailStrings.suitesTitle}</h3>
+        </EuiTitle>
+        {experiments.length === 0 && (
+          <>
+            <EuiSpacer size="xs" />
+            <EuiText size="xs" color="subdued">
+              <p title={resultsHost}>
+                {resultsHost
+                  ? runDetailStrings.resultsOnGoldenCluster
+                  : runDetailStrings.resultsElsewhere}
+              </p>
+            </EuiText>
+          </>
+        )}
+        <EuiSpacer size="m" />
+        <EuiFlexGroup direction="column" gutterSize="m">
+          {run.suites.map((suite) => (
+            <EuiFlexItem key={suite.suite_id}>
+              <SuiteSection
+                buildNumber={run.number}
+                suite={suite}
+                experiments={experiments}
+                isRunFinished={isFinished}
+                activeStep={activeStep}
+              />
+            </EuiFlexItem>
+          ))}
+        </EuiFlexGroup>
+
+        <EuiSpacer size="l" />
+        <EuiFlexGroup gutterSize="l" alignItems="flexStart">
+          <EuiFlexItem grow={3}>
+            <EuiPanel hasBorder paddingSize="m">
+              <EuiTitle size="xs">
+                <h3>{runDetailStrings.otherStepsTitle}</h3>
+              </EuiTitle>
+              <EuiSpacer size="s" />
+              <EuiBasicTable<CiRunJob>
+                tableCaption={runDetailStrings.otherStepsTitle}
+                items={run.other_jobs}
+                columns={otherJobColumns}
+                compressed
+              />
             </EuiPanel>
           </EuiFlexItem>
-        ))}
-      </EuiFlexGroup>
-
-      <EuiSpacer size="l" />
-      <EuiTitle size="s">
-        <h3>{runDetailStrings.suitesTitle}</h3>
-      </EuiTitle>
-      {experiments.length === 0 && (
-        <>
-          <EuiSpacer size="xs" />
-          <EuiText size="xs" color="subdued">
-            <p title={resultsHost}>
-              {resultsHost
-                ? runDetailStrings.resultsOnGoldenCluster
-                : runDetailStrings.resultsElsewhere}
-            </p>
-          </EuiText>
-        </>
-      )}
-      <EuiSpacer size="m" />
-      <EuiFlexGroup direction="column" gutterSize="m">
-        {run.suites.map((suite) => (
-          <EuiFlexItem key={suite.suite_id}>
-            <SuiteSection
-              buildNumber={run.number}
-              suite={suite}
-              experiments={experiments}
-              isRunFinished={isFinished}
-              activeStep={activeStep}
-            />
+          <EuiFlexItem grow={2}>
+            <EuiPanel hasBorder paddingSize="m">
+              <EuiTitle size="xs">
+                <h3>{runDetailStrings.settingsTitle}</h3>
+              </EuiTitle>
+              <EuiSpacer size="s" />
+              <EuiDescriptionList
+                compressed
+                type="column"
+                listItems={toSettingsList(run)}
+                columnWidths={[2, 3]}
+                css={{ wordBreak: 'break-word' }}
+              />
+            </EuiPanel>
           </EuiFlexItem>
-        ))}
-      </EuiFlexGroup>
+        </EuiFlexGroup>
 
-      <EuiSpacer size="l" />
-      <EuiFlexGroup gutterSize="l" alignItems="flexStart">
-        <EuiFlexItem grow={3}>
-          <EuiPanel hasBorder paddingSize="m">
-            <EuiTitle size="xs">
-              <h3>{runDetailStrings.otherStepsTitle}</h3>
-            </EuiTitle>
-            <EuiSpacer size="s" />
-            <EuiBasicTable<CiRunJob>
-              tableCaption={runDetailStrings.otherStepsTitle}
-              items={run.other_jobs}
-              columns={otherJobColumns}
-              compressed
-            />
-          </EuiPanel>
-        </EuiFlexItem>
-        <EuiFlexItem grow={2}>
-          <EuiPanel hasBorder paddingSize="m">
-            <EuiTitle size="xs">
-              <h3>{runDetailStrings.settingsTitle}</h3>
-            </EuiTitle>
-            <EuiSpacer size="s" />
-            <EuiDescriptionList
-              compressed
-              type="column"
-              listItems={toSettingsList(run)}
-              columnWidths={[2, 3]}
-              css={{ wordBreak: 'break-word' }}
-            />
-          </EuiPanel>
-        </EuiFlexItem>
-      </EuiFlexGroup>
-
-      {isRunAgainOpen && (
-        <RunInCiFlyout
-          initialForm={formStateFromRun(run)}
-          onClose={() => setIsRunAgainOpen(false)}
-        />
-      )}
-      {isCancelOpen && (
-        <EuiConfirmModal
-          aria-labelledby={confirmTitleId}
-          titleProps={{ id: confirmTitleId }}
-          title={onDemandRunsStrings.getCancelConfirmTitle(run.number)}
-          onCancel={() => setIsCancelOpen(false)}
-          onConfirm={confirmCancel}
-          cancelButtonText={onDemandRunsStrings.cancelKeepButton}
-          confirmButtonText={onDemandRunsStrings.cancelConfirmButton}
-          buttonColor="danger"
-          isLoading={cancelRun.isLoading}
-        >
-          <p>{onDemandRunsStrings.cancelConfirmBody}</p>
-        </EuiConfirmModal>
-      )}
-    </EuiPageSection>
+        {isRunAgainOpen && (
+          <RunInCiFlyout
+            initialForm={formStateFromRun(run)}
+            onClose={() => setIsRunAgainOpen(false)}
+          />
+        )}
+        {isCancelOpen && (
+          <EuiConfirmModal
+            aria-labelledby={confirmTitleId}
+            titleProps={{ id: confirmTitleId }}
+            title={onDemandRunsStrings.getCancelConfirmTitle(run.number)}
+            onCancel={() => setIsCancelOpen(false)}
+            onConfirm={confirmCancel}
+            cancelButtonText={onDemandRunsStrings.cancelKeepButton}
+            confirmButtonText={onDemandRunsStrings.cancelConfirmButton}
+            buttonColor="danger"
+            isLoading={cancelRun.isLoading}
+          >
+            <p>{onDemandRunsStrings.cancelConfirmBody}</p>
+          </EuiConfirmModal>
+        )}
+      </EuiPageSection>
+    </RunPipelineContext.Provider>
   );
 };

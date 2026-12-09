@@ -6,12 +6,14 @@
  */
 
 import {
-  BUILDKITE_ON_DEMAND_PIPELINE_SLUG,
   BUILDKITE_ORG_SLUG,
+  CI_PIPELINE_SLUGS,
   CI_RUN_TRIGGERED_FROM,
+  DEFAULT_CI_PIPELINE,
   ciRunSettingsFromEnv,
   fromBuildkiteBranch,
   toRunOutcomeState,
+  type CiPipelineId,
   type CiRunDetail,
   type CiRunJob,
   type CiRunStateFilter,
@@ -23,7 +25,9 @@ import { toCiRunSuites } from './run_results';
 
 const BUILDKITE_API_URL = 'https://api.buildkite.com/v2';
 const REQUEST_TIMEOUT_MS = 15_000;
-const PIPELINE_PATH = `/organizations/${BUILDKITE_ORG_SLUG}/pipelines/${BUILDKITE_ON_DEMAND_PIPELINE_SLUG}`;
+const toPipelinePath = (pipeline: CiPipelineId): string =>
+  `/organizations/${BUILDKITE_ORG_SLUG}/pipelines/${CI_PIPELINE_SLUGS[pipeline]}`;
+const ON_DEMAND_PATH = toPipelinePath('on_demand');
 
 export class BuildkiteApiError extends Error {
   constructor(
@@ -78,6 +82,7 @@ export interface CreateBuildParams {
 }
 
 export interface ListBuildsParams {
+  pipeline?: CiPipelineId;
   page?: number;
   perPage?: number;
   state?: CiRunStateFilter;
@@ -87,12 +92,15 @@ export interface BuildkiteClient {
   getAccessToken: () => Promise<BuildkiteAccessToken>;
   createBuild: (params: CreateBuildParams) => Promise<BuildkiteBuild>;
   listBuilds: (params?: ListBuildsParams) => Promise<BuildkiteBuild[]>;
-  getBuild: (buildNumber: number) => Promise<BuildkiteBuild>;
-  listAnnotations: (buildNumber: number) => Promise<BuildkiteAnnotation[]>;
+  getBuild: (buildNumber: number, pipeline?: CiPipelineId) => Promise<BuildkiteBuild>;
+  listAnnotations: (buildNumber: number, pipeline?: CiPipelineId) => Promise<BuildkiteAnnotation[]>;
   cancelBuild: (buildNumber: number) => Promise<BuildkiteBuild>;
 }
 
-/** Client for the on-demand evals pipeline, authenticated with the caller's own token. */
+/**
+ * Client for the evals pipelines, authenticated with the caller's own token. Builds are only
+ * created and canceled on the on-demand pipeline; the others are read-only.
+ */
 export const createBuildkiteClient = ({
   token,
   fetchImpl = fetch,
@@ -138,7 +146,7 @@ export const createBuildkiteClient = ({
       return { scopes: scopes ?? [], ...(user ? { user } : {}) };
     },
     createBuild: ({ branch, message, env, metaData }) =>
-      request<BuildkiteBuild>(`${PIPELINE_PATH}/builds`, {
+      request<BuildkiteBuild>(`${ON_DEMAND_PATH}/builds`, {
         method: 'POST',
         body: JSON.stringify({
           commit: 'HEAD',
@@ -149,20 +157,21 @@ export const createBuildkiteClient = ({
           ignore_pipeline_branch_filters: true,
         }),
       }),
-    listBuilds: ({ page = 1, perPage = 30, state } = {}) => {
+    listBuilds: ({ pipeline = DEFAULT_CI_PIPELINE, page = 1, perPage = 30, state } = {}) => {
       const query = new URLSearchParams({ page: String(page), per_page: String(perPage) });
       if (state) {
         query.set('state', state);
       }
-      return request<BuildkiteBuild[]>(`${PIPELINE_PATH}/builds?${query.toString()}`);
+      return request<BuildkiteBuild[]>(`${toPipelinePath(pipeline)}/builds?${query.toString()}`);
     },
-    getBuild: (buildNumber) => request<BuildkiteBuild>(`${PIPELINE_PATH}/builds/${buildNumber}`),
-    listAnnotations: (buildNumber) =>
+    getBuild: (buildNumber, pipeline = DEFAULT_CI_PIPELINE) =>
+      request<BuildkiteBuild>(`${toPipelinePath(pipeline)}/builds/${buildNumber}`),
+    listAnnotations: (buildNumber, pipeline = DEFAULT_CI_PIPELINE) =>
       request<BuildkiteAnnotation[]>(
-        `${PIPELINE_PATH}/builds/${buildNumber}/annotations?per_page=100`
+        `${toPipelinePath(pipeline)}/builds/${buildNumber}/annotations?per_page=100`
       ),
     cancelBuild: (buildNumber) =>
-      request<BuildkiteBuild>(`${PIPELINE_PATH}/builds/${buildNumber}/cancel`, { method: 'PUT' }),
+      request<BuildkiteBuild>(`${ON_DEMAND_PATH}/builds/${buildNumber}/cancel`, { method: 'PUT' }),
   };
 };
 
@@ -199,14 +208,51 @@ const toBuildSuites = (
     buildState: build.state,
   });
 
-export const toCiRunSummary = (build: BuildkiteBuild): CiRunSummary => {
+const EIS_CONNECTOR_PREFIX = 'eis-';
+
+/** A connector id from a step label as the model group it came from, e.g. `eis/openai-gpt-6-sol`. */
+const toModelGroup = (connectorId: string): string =>
+  connectorId.startsWith(EIS_CONNECTOR_PREFIX)
+    ? `eis/${connectorId.slice(EIS_CONNECTOR_PREFIX.length)}`
+    : connectorId;
+
+/**
+ * One build as a run. Scheduled and PR builds set suites and models per step, not on the build,
+ * so those come from the step labels when the build env doesn't name them.
+ */
+export const toCiRunSummary = (
+  build: BuildkiteBuild,
+  pipeline: CiPipelineId = DEFAULT_CI_PIPELINE
+): CiRunSummary => {
   const ref = fromBuildkiteBranch(build.branch);
   const settings = ciRunSettingsFromEnv(build.env);
+  const suites = build.jobs ? toBuildSuites(build, settings.suite_ids).suites : undefined;
   // Listed builds include their jobs, so a failed build's outcome can be refined per model.
-  const outcomeState = build.jobs
-    ? toRunOutcomeState(build.state, toBuildSuites(build, settings.suite_ids).suites)
-    : build.state;
+  const outcomeState = suites ? toRunOutcomeState(build.state, suites) : build.state;
+  const suiteIds =
+    settings.suite_ids.length > 0
+      ? settings.suite_ids
+      : (suites ?? []).map(({ suite_id: suiteId }) => suiteId);
+  const modelGroups =
+    settings.model_groups.length > 0
+      ? settings.model_groups
+      : Array.from(
+          new Set(
+            (suites ?? []).flatMap(({ cells }) =>
+              cells.map(({ connector_id: connectorId }) => toModelGroup(connectorId))
+            )
+          )
+        );
+  const prNumber = Number(build.env?.GITHUB_PR_NUMBER);
+  const pullRequest =
+    ref.type === 'pull_request'
+      ? ref.number
+      : Number.isInteger(prNumber) && prNumber > 0
+        ? prNumber
+        : undefined;
+
   return {
+    pipeline,
     number: build.number,
     id: build.id,
     web_url: build.web_url,
@@ -214,7 +260,7 @@ export const toCiRunSummary = (build: BuildkiteBuild): CiRunSummary => {
     outcome_state: outcomeState,
     branch: build.branch,
     ...(build.commit && COMMIT_SHA_PATTERN.test(build.commit) ? { commit: build.commit } : {}),
-    ...(ref.type === 'pull_request' ? { pull_request: ref.number } : {}),
+    ...(pullRequest ? { pull_request: pullRequest } : {}),
     message: build.message,
     created_at: build.created_at,
     started_at: build.started_at ?? undefined,
@@ -222,8 +268,8 @@ export const toCiRunSummary = (build: BuildkiteBuild): CiRunSummary => {
     creator: build.creator?.name,
     triggered_by: build.meta_data?.triggered_by,
     source: build.meta_data?.triggered_from === CI_RUN_TRIGGERED_FROM ? 'evals-ui' : 'buildkite',
-    suite_ids: settings.suite_ids,
-    model_groups: settings.model_groups,
+    suite_ids: suiteIds,
+    model_groups: modelGroups,
     settings,
   };
 };
@@ -231,9 +277,10 @@ export const toCiRunSummary = (build: BuildkiteBuild): CiRunSummary => {
 /** Summary plus the build's steps grouped by suite and model, with recorded failure details. */
 export const toCiRunDetail = (
   build: BuildkiteBuild,
-  annotations: BuildkiteAnnotation[] = []
+  annotations: BuildkiteAnnotation[] = [],
+  pipeline: CiPipelineId = DEFAULT_CI_PIPELINE
 ): CiRunDetail => {
-  const summary = toCiRunSummary(build);
+  const summary = toCiRunSummary(build, pipeline);
   const { suites, otherJobs } = toBuildSuites(build, summary.suite_ids, annotations);
   return { ...summary, suites, other_jobs: otherJobs };
 };

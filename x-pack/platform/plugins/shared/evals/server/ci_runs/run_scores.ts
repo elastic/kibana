@@ -82,10 +82,18 @@ interface BaselineSource {
   };
 }
 
-/** The latest daily or weekly run on `main` for the same suite and model. */
+/**
+ * The latest daily or weekly run on `main` for the same suite and model, other than
+ * `excludeBuildId` (so a scheduled run isn't compared with itself).
+ */
 export const findBaseline = async (
   scoreService: ScoreSearch,
-  { suiteId, modelId, spaceId }: { suiteId: string; modelId: string; spaceId: string }
+  {
+    suiteId,
+    modelId,
+    spaceId,
+    excludeBuildId,
+  }: { suiteId: string; modelId: string; spaceId: string; excludeBuildId?: string }
 ): Promise<CiRunBaseline | undefined> => {
   const response = await scoreService.search({
     size: 1,
@@ -105,6 +113,9 @@ export const findBaseline = async (
           { terms: { 'metadata.ci.pipeline_slug': [...BASELINE_PIPELINE_SLUGS] } },
           buildSpaceFilter(spaceId),
         ],
+        ...(excludeBuildId
+          ? { must_not: [{ term: { 'metadata.ci.build_id': excludeBuildId } }] }
+          : {}),
       },
     },
   });

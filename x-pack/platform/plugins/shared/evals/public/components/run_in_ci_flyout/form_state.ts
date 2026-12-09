@@ -62,18 +62,26 @@ export const toCiRunRef = ({
   return trimmed ? { type: 'branch', branch: trimmed } : undefined;
 };
 
-/** Form values that re-run `run` with the same code and settings. */
+/**
+ * Form values that re-run `run` on demand with the same code and settings. Suites and models come
+ * from the run itself, since scheduled and PR builds don't set them in the build env.
+ */
 export const formStateFromRun = ({
   branch,
   pull_request: pullRequest,
+  suite_ids: suiteIds,
+  model_groups: modelGroups,
   settings,
-}: Pick<CiRunSummary, 'branch' | 'pull_request' | 'settings'>): RunInCiFormState => ({
+}: Pick<
+  CiRunSummary,
+  'branch' | 'pull_request' | 'suite_ids' | 'model_groups' | 'settings'
+>): RunInCiFormState => ({
   ...INITIAL_FORM_STATE,
   ...(pullRequest
     ? { refType: 'pull_request', pullRequest: String(pullRequest) }
     : { refType: 'branch', branch }),
-  suiteIds: settings.suite_ids,
-  modelGroups: settings.model_groups,
+  suiteIds,
+  modelGroups,
   judge: settings.judge_connector_id ?? '',
   grep: settings.grep ?? '',
   repetitions: settings.repetitions !== undefined ? String(settings.repetitions) : '',

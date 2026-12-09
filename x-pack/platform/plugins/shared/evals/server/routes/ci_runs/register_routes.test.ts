@@ -283,6 +283,7 @@ describe('CI runs routes', () => {
       const response = await invoke('get', EVALS_CI_RUNS_URL, { query: { state: 'running' } });
 
       expect(buildkiteClient.listBuilds).toHaveBeenCalledWith({
+        pipeline: 'on_demand',
         page: 1,
         perPage: 30,
         state: 'running',

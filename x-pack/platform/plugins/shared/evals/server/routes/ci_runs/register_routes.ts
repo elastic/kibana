@@ -28,6 +28,8 @@ import {
   EVALS_CI_RUN_URL,
   buildCiRunEnv,
   buildCiRunMessage,
+  DEFAULT_CI_PIPELINE,
+  ciPipelineQuerySchema,
   ciRunParamsSchema,
   ciRunRequestSchema,
   ciRunsListQuerySchema,
@@ -475,7 +477,13 @@ export const registerCiRunsRoutes = ({
         if (!user) {
           return response.badRequest({ body: { message: NO_USER_MESSAGE } });
         }
-        const { scope = 'all', state, suite_id: suiteId, page = 1 } = request.query;
+        const {
+          pipeline = DEFAULT_CI_PIPELINE,
+          scope = 'all',
+          state,
+          suite_id: suiteId,
+          page = 1,
+        } = request.query;
         try {
           const client = await getUserClient(toOwner(user));
           if (!client) {
@@ -483,7 +491,12 @@ export const registerCiRunsRoutes = ({
               body: { message: NO_TOKEN_MESSAGE, attributes: { code: 'BUILDKITE_TOKEN_MISSING' } },
             });
           }
-          const builds = await client.listBuilds({ page, perPage: RUNS_PAGE_SIZE, state });
+          const builds = await client.listBuilds({
+            pipeline,
+            page,
+            perPage: RUNS_PAGE_SIZE,
+            state,
+          });
           const ownership =
             scope === 'mine'
               ? {
@@ -494,7 +507,7 @@ export const registerCiRunsRoutes = ({
           // Buildkite can't filter builds by env, so ownership and suite filter each page.
           const runs = builds
             .filter((build) => !ownership || isOwnBuild(build, ownership))
-            .map(toCiRunSummary)
+            .map((build) => toCiRunSummary(build, pipeline))
             .filter(({ suite_ids: suiteIds }) => !suiteId || suiteIds.includes(suiteId));
 
           const body: CiRunsListResponse = {
@@ -514,12 +527,17 @@ export const registerCiRunsRoutes = ({
       path: EVALS_CI_RUN_URL,
       access: INTERNAL_API_ACCESS,
       security,
-      summary: 'Get an on-demand eval suite run with its steps',
+      summary: 'Get an evals pipeline build with its steps',
     })
     .addVersion(
       {
         version: API_VERSIONS.internal.v1,
-        validate: { request: { params: buildRouteValidationWithZod(ciRunParamsSchema) } },
+        validate: {
+          request: {
+            params: buildRouteValidationWithZod(ciRunParamsSchema),
+            query: buildRouteValidationWithZod(ciPipelineQuerySchema),
+          },
+        },
       },
       async (context, request, response) => {
         if (!(await isEnabled(context))) {
@@ -537,17 +555,18 @@ export const registerCiRunsRoutes = ({
             });
           }
           const { buildNumber } = request.params;
+          const { pipeline = DEFAULT_CI_PIPELINE } = request.query;
           // Annotations only add result links, so the run still loads if they can't be read.
           const [build, annotations] = await Promise.all([
-            client.getBuild(buildNumber),
-            client.listAnnotations(buildNumber).catch((annotationsError) => {
+            client.getBuild(buildNumber, pipeline),
+            client.listAnnotations(buildNumber, pipeline).catch((annotationsError) => {
               logger.debug(
                 `Could not read annotations of build #${buildNumber}: ${annotationsError}`
               );
               return [];
             }),
           ]);
-          const detail = toCiRunDetail(build, annotations);
+          const detail = toCiRunDetail(build, annotations, pipeline);
           // The suites file at the build's commit says which shards pin their own judge.
           const suites = await loadSuites(detail.commit ?? build.branch);
           const body: CiRunDetail = suites ? withShardJudges(detail, suites) : detail;
@@ -608,6 +627,7 @@ export const registerCiRunsRoutes = ({
         validate: {
           request: {
             params: buildRouteValidationWithZod(ciRunParamsSchema),
+            query: buildRouteValidationWithZod(ciPipelineQuerySchema),
             body: buildRouteValidationWithZod(ciRunExplainRequestSchema),
           },
         },
@@ -641,11 +661,12 @@ export const registerCiRunsRoutes = ({
             });
           }
 
+          const { pipeline = DEFAULT_CI_PIPELINE } = request.query;
           const [build, annotations] = await Promise.all([
-            client.getBuild(buildNumber),
-            client.listAnnotations(buildNumber).catch(() => []),
+            client.getBuild(buildNumber, pipeline),
+            client.listAnnotations(buildNumber, pipeline).catch(() => []),
           ]);
-          const detail = toCiRunDetail(build, annotations);
+          const detail = toCiRunDetail(build, annotations, pipeline);
 
           const scopeError = findScopeError(detail, body);
           if (scopeError) {
@@ -799,7 +820,12 @@ const loadCellScores = async ({
         const modelId = toExecutionModelId(executionId);
         const baselineRun =
           current.length > 0 && modelId
-            ? await findBaseline(scoreService, { suiteId: id, modelId, spaceId })
+            ? await findBaseline(scoreService, {
+                suiteId: id,
+                modelId,
+                spaceId,
+                excludeBuildId: detail.id,
+              })
             : undefined;
         const baseline = baselineRun
           ? await getExecutionScores(scoreService, {

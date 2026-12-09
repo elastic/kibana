@@ -118,7 +118,7 @@ const tracingTabLabel = i18n.translate('xpack.evals.navigation.tracing', {
 });
 
 const onDemandRunsTabLabel = i18n.translate('xpack.evals.navigation.onDemandRuns', {
-  defaultMessage: 'On-demand runs',
+  defaultMessage: 'CI runs',
 });
 
 const getOnDemandRunBreadcrumb = (buildNumber: string) =>
@@ -300,15 +300,6 @@ const EvalsNavigation: React.FC = () => {
         <EuiTab isSelected={isExperimentsSelected} onClick={() => history.push(ROOT_PATH)}>
           {experimentsTabLabel}
         </EuiTab>
-        {isOnDemandRunsEnabled && (
-          <EuiTab
-            isSelected={isOnDemandRunsSelected}
-            onClick={() => history.push(ON_DEMAND_RUNS_PATH)}
-            data-test-subj="evalsOnDemandRunsTab"
-          >
-            {onDemandRunsTabLabel}
-          </EuiTab>
-        )}
         <EuiTab isSelected={isDatasetsSelected} onClick={() => history.push(DATASETS_PATH)}>
           {datasetsTabLabel}
         </EuiTab>
@@ -326,6 +317,15 @@ const EvalsNavigation: React.FC = () => {
             {onlineTabLabel}
           </EuiTab>
         ) : null}
+        {isOnDemandRunsEnabled && (
+          <EuiTab
+            isSelected={isOnDemandRunsSelected}
+            onClick={() => history.push(ON_DEMAND_RUNS_PATH)}
+            data-test-subj="evalsOnDemandRunsTab"
+          >
+            {onDemandRunsTabLabel}
+          </EuiTab>
+        )}
         <EuiToolTip title={leaderboardBetaLabel} content={leaderboardBetaTooltip} position="bottom">
           <EuiTab
             isSelected={isLeaderboardSelected}

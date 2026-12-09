@@ -24,7 +24,7 @@ export const runDetailStrings = {
     defaultMessage: 'Could not load this run',
   }),
   backToRuns: i18n.translate('xpack.evals.onDemandRun.backToRuns', {
-    defaultMessage: 'On-demand runs',
+    defaultMessage: 'CI runs',
   }),
   openInBuildkite: i18n.translate('xpack.evals.onDemandRun.openInBuildkite', {
     defaultMessage: 'Open in Buildkite',
@@ -39,8 +39,11 @@ export const runDetailStrings = {
   }),
 
   fieldCode: i18n.translate('xpack.evals.onDemandRun.field.code', { defaultMessage: 'Code' }),
-  fieldSource: i18n.translate('xpack.evals.onDemandRun.field.source', {
-    defaultMessage: 'Source',
+  fieldPipeline: i18n.translate('xpack.evals.onDemandRun.fieldPipeline', {
+    defaultMessage: 'Pipeline',
+  }),
+  runAgainOnDemand: i18n.translate('xpack.evals.onDemandRun.runAgainOnDemand', {
+    defaultMessage: 'Run again on demand',
   }),
   fieldStartedBy: i18n.translate('xpack.evals.onDemandRun.field.startedBy', {
     defaultMessage: 'Started by',
