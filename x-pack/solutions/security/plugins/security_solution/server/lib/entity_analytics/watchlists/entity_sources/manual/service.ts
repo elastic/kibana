@@ -218,9 +218,8 @@ const findManualWatchlistDocs = async (
   watchlist: { id: string; index: string },
   euids: string[]
 ) => {
-  let response;
-  try {
-    response = await esClient.search<WatchlistEntityDoc>({
+  const response = await esClient
+    .search<WatchlistEntityDoc>({
       index: watchlist.index,
       size: euids.length,
       query: {
@@ -233,15 +232,15 @@ const findManualWatchlistDocs = async (
         },
       },
       _source: ['entity.id'],
+    })
+    .catch((error) => {
+      // The backing index is created by the maintainer, so it may not exist yet. No index means
+      // there are no manual memberships to find.
+      if (isNotFoundError(error)) return undefined;
+      throw error;
     });
-  } catch (error) {
-    // The backing index is created by the maintainer, so it may not exist yet. No index means
-    // there are no manual memberships to find.
-    if (isNotFoundError(error)) {
-      return [];
-    }
-    throw error;
-  }
+
+  if (!response) return [];
 
   return response.hits.hits.flatMap((hit) => {
     const euid = hit._source?.entity?.id;

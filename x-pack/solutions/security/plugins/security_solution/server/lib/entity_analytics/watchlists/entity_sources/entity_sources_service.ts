@@ -280,26 +280,25 @@ export const createEntitySourcesService = ({
     ignoredSourceIds: string[] = [MANUAL_SOURCE_ID],
     abortSignal?: AbortSignal
   ) => {
-    let aggResponse;
-    try {
-      aggResponse = await esClient.search({
+    const aggResponse = await esClient
+      .search({
         index: meta.index,
         size: 0,
         query: { term: { 'watchlist.id': meta.id } },
         aggs: {
           source_ids: { terms: { field: 'labels.source_ids', size: 100 } },
         },
+      })
+      .catch((error) => {
+        // The index does not exist in a space where the Entity Store was never installed, so there
+        // is nothing to clean up. Other failures (e.g. a closed index) must still surface.
+        if (isNotFoundError(error)) return undefined;
+        throw error;
       });
-    } catch (error) {
-      // The index does not exist in a space where the Entity Store was never installed, so there
-      // is nothing to clean up. Other failures (e.g. a closed index) must still surface.
-      if (isNotFoundError(error)) {
-        logger.debug(
-          `[WatchlistSync] Watchlist index ${meta.index} does not exist, skipping cleanup`
-        );
-        return;
-      }
-      throw error;
+
+    if (!aggResponse) {
+      logger.debug(`[WatchlistSync] Watchlist index ${meta.index} does not exist, skipping cleanup`);
+      return;
     }
 
     const excludedIds = new Set([...ignoredSourceIds, ...activeSourceIds]);
