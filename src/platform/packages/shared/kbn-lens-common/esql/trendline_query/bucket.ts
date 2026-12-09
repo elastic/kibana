@@ -16,12 +16,12 @@ import {
   isColumn,
 } from '@elastic/esql';
 import type { ESQLCommand, ESQLProperNode } from '@elastic/esql/types';
-import { MIN_AUTO_DATE_MAX_BUCKETS } from '@kbn/data-plugin/common';
+import { DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS } from '@kbn/data-plugin/common';
 
 /**
  * Builds the BUCKET expression used for trendline time bucketing.
  *
- * Uses at most `MIN_AUTO_DATE_MAX_BUCKETS` (100) buckets, the default N of Lens auto date
+ * Uses at most `DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS` (100) buckets, the default N of Lens auto date
  * histograms. The trendline query is built without UI settings, for example by Lens as code, so
  * it can't follow a `histogram:barTarget` above 100.
  *
@@ -34,10 +34,10 @@ import { MIN_AUTO_DATE_MAX_BUCKETS } from '@kbn/data-plugin/common';
  * range changes without needing an alias.
  */
 export const buildTrendlineBucketExpression = (timeField: string): string =>
-  `BUCKET(${esql.col(timeField)}, ${MIN_AUTO_DATE_MAX_BUCKETS}, ?_tstart, ?_tend)`;
+  `BUCKET(${esql.col(timeField)}, ${DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS}, ?_tstart, ?_tend)`;
 
 export const buildTrendlineTbucketExpression = (): string =>
-  `TBUCKET(${MIN_AUTO_DATE_MAX_BUCKETS})`;
+  `TBUCKET(${DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS})`;
 
 /** A time-bucketing grouping found in a STATS BY clause. */
 export interface TimeGrouping {

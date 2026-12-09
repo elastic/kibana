@@ -45,7 +45,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { createPortal } from 'react-dom';
 import useObservable from 'react-use/lib/useObservable';
 import { QuerySource } from '@kbn/esql-types';
-import { getAutoDateMaxBuckets, MIN_AUTO_DATE_MAX_BUCKETS } from '@kbn/data-service';
+import { getDateHistogramMaxBuckets, DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS } from '@kbn/data-service';
 import { useLookupIndexCommand } from './lookup_join';
 import { useCommentToEsql, useGhostLineHint, useVisorNlToEsql } from './comment_to_esql';
 import { useSuggestFix } from './suggest_fix/use_suggest_fix';
@@ -233,9 +233,9 @@ const ESQLEditorInternal = function ESQLEditor({
 
   const esqlService = kibana.services?.esql;
   const variablesService = esqlService?.variablesService;
-  const histogramBarTarget = uiSettings
-    ? getAutoDateMaxBuckets((key) => uiSettings.get(key))
-    : MIN_AUTO_DATE_MAX_BUCKETS;
+  const dateHistogramMaxBuckets = uiSettings
+    ? getDateHistogramMaxBuckets((key) => uiSettings.get(key))
+    : DEFAULT_DATE_HISTOGRAM_MAX_BUCKETS;
   const [code, setCode] = useState<string>(fixedQuery ?? '');
 
   // To make server side errors less "sticky", register the query that last errored
@@ -590,7 +590,7 @@ const ESQLEditorInternal = function ESQLEditor({
     kql,
     fieldsMetadata,
     esqlService,
-    histogramBarTarget,
+    dateHistogramMaxBuckets,
     activeSolutionId,
     minimalQueryRef,
     dataSourcesCache,
