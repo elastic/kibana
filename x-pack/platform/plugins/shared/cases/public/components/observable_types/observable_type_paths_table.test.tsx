@@ -439,6 +439,19 @@ describe('ObservableTypePathsTable', () => {
       expect(screen.queryByText('This value is already excluded.')).not.toBeInTheDocument();
     });
 
+    it('clears the message when the user empties the input', async () => {
+      const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
+
+      await userEvent.type(getCombo('destination.ip'), '127.0.0.1');
+      expect(screen.getByText('This value is already excluded.')).toBeInTheDocument();
+
+      await userEvent.clear(getCombo('destination.ip'));
+
+      expect(getCombo('destination.ip')).toHaveValue('');
+      expect(screen.queryByText('This value is already excluded.')).not.toBeInTheDocument();
+    });
+
     it('removes the excluded values key when the last value is removed', async () => {
       const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
       renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);

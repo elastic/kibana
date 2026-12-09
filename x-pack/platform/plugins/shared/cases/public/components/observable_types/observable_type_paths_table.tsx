@@ -109,11 +109,9 @@ const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
         }}
         onSearchChange={(searchValue) => {
           // The combo box ignores an exact duplicate, so the message appears while the user types.
-          if (searchValue.length > 0) {
-            setError(
-              excludedValues.includes(searchValue) ? i18n.EXCLUDED_VALUE_DUPLICATE : undefined
-            );
-          }
+          setError(
+            excludedValues.includes(searchValue) ? i18n.EXCLUDED_VALUE_DUPLICATE : undefined
+          );
         }}
         onCreateOption={onCreateOption}
         data-test-subj={`observable-type-path-excluded-values-${typeKey}-${path}`}
