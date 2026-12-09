@@ -19,6 +19,5 @@ export const mapUnknownIndex: PanelMessageMapper = (error) => {
   return {
     ...getDataSourceNotFoundMessage(names),
     onViewDetails: error.openInInspector,
-    'data-test-subj': 'dataSourceNotFoundMessage',
   };
 };

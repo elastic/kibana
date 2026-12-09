@@ -18,6 +18,7 @@ import { EuiIcon } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { Writable } from '@kbn/utility-types';
 import type { ProjectRoutingOverrides } from '@kbn/presentation-publishing';
+import { resolvePanelMessage } from '@kbn/presentation-panel-message';
 import { AbstractLayer } from '../layer';
 import type { IVectorStyle } from '../../styles/vector/vector_style';
 import { VectorStyle } from '../../styles/vector/vector_style';
@@ -307,11 +308,13 @@ export class AbstractVectorLayer extends AbstractLayer implements IVectorLayer {
       const joinDataRequest = this.getDataRequest(join.getSourceDataRequestId());
       const joinError = joinDataRequest?.renderError();
       if (joinError) {
+        const error = joinDataRequest?.getError();
         errors.push({
           title: i18n.translate('xpack.maps.vectorLayer.joinFetchErrorTitle', {
             defaultMessage: `An error occurred when loading join metrics`,
           }),
           body: joinError,
+          panelMessage: error ? resolvePanelMessage(error) : undefined,
         });
       }
     });

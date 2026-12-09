@@ -18,9 +18,11 @@ const ID_SEPARATOR = ', ';
 
 /** Shows a missing data view as the "Data not found" message. */
 export const mapMissingDataSource: PanelMessageMapper = (error) => {
-  if (!(error instanceof SavedObjectNotFound)) return undefined;
-  if (error.savedObjectType !== DATA_VIEW_SAVED_OBJECT_TYPE) return undefined;
-
+  if (
+    !(error instanceof SavedObjectNotFound && error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE)
+  ) {
+    return undefined;
+  }
   const { savedObjectId } = error;
   return getDataSourceNotFoundMessage(savedObjectId ? savedObjectId.split(ID_SEPARATOR) : []);
 };

@@ -10,6 +10,7 @@ import type { Adapters } from '@kbn/inspector-plugin/common/adapters';
 import { EuiSpacer } from '@elastic/eui';
 import { useErrorTextStyle } from '@kbn/react-hooks';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { PanelMessage } from '@kbn/presentation-panel-message';
 import type { ILayer } from '../../../../../classes/layers/layer';
 
 interface Props {
@@ -24,11 +25,18 @@ export function LegendDetails({ inspectorAdapters, layer }: Props) {
   if (errors.length) {
     return (
       <>
-        {errors.map(({ title, body }, index) => (
+        {errors.map(({ title, body, panelMessage }, index) => (
           <div key={index}>
-            <KbnDangerCallout announceOnMount size="s" title={title} css={errorTextStyle}>
-              {body}
-            </KbnDangerCallout>
+            {panelMessage ? (
+              <PanelMessage
+                {...panelMessage}
+                severity={'error'} // increased severity so that it matches the header icon
+              />
+            ) : (
+              <KbnDangerCallout announceOnMount size="s" title={title} css={errorTextStyle}>
+                {body}
+              </KbnDangerCallout>
+            )}
             <EuiSpacer size="m" />
           </div>
         ))}

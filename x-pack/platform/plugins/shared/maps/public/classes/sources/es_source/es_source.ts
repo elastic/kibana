@@ -26,7 +26,6 @@ import {
   getSearchService,
   getTimeFilter,
 } from '../../../kibana_services';
-import { getDataViewNotFoundMessage } from '../../../../common/i18n_getters';
 import { createExtentFilter } from '../../../../common/elasticsearch_util';
 import { copyPersistentState } from '../../../reducers/copy_persistent_state';
 import { DataRequestAbortError } from '../../util/data_request';
@@ -351,12 +350,8 @@ export class AbstractESSource extends AbstractVectorSource implements IESSource 
       return this.indexPattern;
     }
 
-    try {
-      this.indexPattern = await getIndexPatternService().get(this.getIndexPatternId());
-      return this.indexPattern;
-    } catch (error) {
-      throw new Error(getDataViewNotFoundMessage(this.getIndexPatternId()));
-    }
+    this.indexPattern = await getIndexPatternService().get(this.getIndexPatternId());
+    return this.indexPattern;
   }
 
   async supportsFitToBounds(): Promise<boolean> {
