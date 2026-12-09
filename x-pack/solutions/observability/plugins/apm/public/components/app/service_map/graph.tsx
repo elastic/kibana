@@ -952,6 +952,7 @@ function GraphInner({
             <EuiScreenReaderLive>{screenReaderAnnouncement}</EuiScreenReaderLive>
             <ReactFlow
               forceColorMode="light"
+              elevateEdgesOnSelect={false}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}

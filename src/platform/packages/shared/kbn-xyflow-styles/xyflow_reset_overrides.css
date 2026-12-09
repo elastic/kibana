@@ -8,9 +8,10 @@
  */
 
 /*
- * React Flow 13 ships its styles in `@layer xyflow`. EUI's global reset is not in a layer, so it
- * wins over every React Flow rule that sets margin, padding or border on a div, or styles a button.
- * These rules restore React Flow's own values for those properties, outside any layer.
+ * React Flow 13 ships its styles in `@layer xyflow`. EUI's global styles (its reset, the focus ring
+ * and link colour) are not in a layer, so they win over React Flow's rules for the same elements.
+ * These rules restore React Flow's own values outside any layer, mirroring `@xyflow/react` 13.0.1
+ * `dist/style.css`.
  */
 .react-flow__panel {
   margin: 15px;
@@ -19,6 +20,10 @@
 .react-flow__attribution {
   padding: 2px 3px;
   margin: 0;
+}
+
+.react-flow__attribution a {
+  color: #999;
 }
 
 .react-flow__handle {
@@ -38,13 +43,22 @@
   border: var(--xy-selection-border, var(--xy-selection-border-default));
 }
 
+.react-flow__node.selectable:focus,
+.react-flow__node.selectable:focus-visible,
+.react-flow__edge.selected,
+.react-flow__edge:focus,
+.react-flow__edge:focus-visible,
+.react-flow__nodesselection-rect:focus,
+.react-flow__nodesselection-rect:focus-visible,
+.react-flow__selection:focus,
+.react-flow__selection:focus-visible {
+  outline: none;
+}
+
 .react-flow__controls-button {
   padding: 4px;
   border: none;
-  background: var(
-    --xy-controls-button-background-color-props,
-    var(--xy-controls-button-background-color, var(--xy-controls-button-background-color-default))
-  );
+  background: var(--xy-controls-button-background-color, var(--xy-controls-button-background-color-default));
   border-bottom: 1px solid
     var(
       --xy-controls-button-border-color-props,
@@ -87,12 +101,10 @@
   border-right: none;
 }
 
-.react-flow__resize-control.handle {
-  border: 1px solid #fff;
-}
-
-.react-flow__resize-control.line {
-  border-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
-  border-width: 0;
-  border-style: solid;
+/*
+ * React Flow 13 follows the OS colour scheme unless `forceColorMode` is set. Fall back to light,
+ * as React Flow 12 did; `forceColorMode="dark"` still applies.
+ */
+.react-flow:not(.dark) {
+  color-scheme: light;
 }

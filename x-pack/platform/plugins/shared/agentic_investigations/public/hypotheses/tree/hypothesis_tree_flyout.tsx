@@ -286,9 +286,9 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     (changes: NodeChangeset<HypothesisTreeFlowNode>) => {
       onNodesChange(changes);
       const measured: Record<string, NodeSize> = {};
-      changes.toArray().forEach((change) => {
-        if (change.type === 'dimensions' && change.dimensions) {
-          measured[change.id] = change.dimensions;
+      changes.getByType('dimensions').forEach(({ id, dimensions }) => {
+        if (dimensions) {
+          measured[id] = dimensions;
         }
       });
       if (Object.keys(measured).length === 0) {
@@ -400,8 +400,9 @@ const HypothesisTreeCanvas = ({ input }: { input: HypothesisTreeInput }): React.
     // An update can remove the fold, for example when the row gets too short to fold.
     toggledFoldIdRef.current = null;
     const keepInViewId = keepInViewIdRef.current;
-    void fitView(FIT_VIEW_OPTIONS).then(() => {
+    void fitView(FIT_VIEW_OPTIONS).then((fitCompleted) => {
       if (
+        !fitCompleted ||
         keepInViewId === null ||
         keepInViewIdRef.current !== keepInViewId ||
         isNodeInViewRef.current(keepInViewId)

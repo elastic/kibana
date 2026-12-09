@@ -138,6 +138,7 @@ const JobMapReactFlowInner: FC<JobMapReactFlowInnerProps> = ({
     <div data-test-subj="mlPageDataFrameAnalyticsMapGraph" css={canvasCss}>
       <ReactFlow
         forceColorMode="light"
+        elevateEdgesOnSelect={false}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}

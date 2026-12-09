@@ -427,11 +427,9 @@ function StreamsCanvasInner() {
 
   const onNodesChange = useCallback(
     (changes: NodeChangeset<ClassicCanvasNode>) => {
-      const positionChanges = changes.toArray().filter((change) => change.type === 'position');
-      const isDragStart = positionChanges.some((change) => 'dragging' in change && change.dragging);
-      const isDragEnd = positionChanges.some(
-        (change) => 'dragging' in change && change.dragging === false
-      );
+      const positionChanges = changes.getByType('position');
+      const isDragStart = positionChanges.some(({ dragging }) => dragging === true);
+      const isDragEnd = positionChanges.some(({ dragging }) => dragging === false);
 
       let shouldRecord = false;
       if (isDragStart) {
@@ -454,10 +452,8 @@ function StreamsCanvasInner() {
         record();
       }
       const completedPositions = Object.fromEntries(
-        positionChanges.flatMap((change) =>
-          'position' in change && change.position && change.dragging === false
-            ? [[change.id, change.position]]
-            : []
+        positionChanges.flatMap(({ id, position, dragging }) =>
+          position && dragging === false ? [[id, position]] : []
         )
       );
       if (Object.keys(completedPositions).length > 0) {

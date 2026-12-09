@@ -19,8 +19,7 @@ import { HypothesisTreeFlyout } from './hypothesis_tree_flyout';
 
 let mockOnNodesChange: OnNodesChange | undefined;
 
-// Stands in for the canvas: renders each node's vertical position and exposes the change handler,
-// so the test can send React Flow's measurements the way the real canvas does.
+// Replaces the canvas so the test can read node positions and send dimension changes.
 jest.mock('@xyflow/react', () => ({
   ...jest.requireActual('@xyflow/react'),
   ReactFlow: ({ nodes, onNodesChange }: { nodes: Node[]; onNodesChange: OnNodesChange }) => {
@@ -74,14 +73,21 @@ describe('HypothesisTreeFlyout measured node sizes', () => {
       HYPOTHESIS_TREE_ESTIMATED_NODE_SIZE.trigger.height + HYPOTHESIS_TREE_ROW_GAP
     );
 
+    const sendNodeChanges = mockOnNodesChange;
+    if (!sendNodeChanges) {
+      throw new Error('The canvas stand-in never received onNodesChange');
+    }
     const measuredTriggerHeight = 300;
     act(() => {
-      mockOnNodesChange?.(
+      sendNodeChanges(
         new NodeChangeset([
           {
             id: HYPOTHESIS_TREE_NODE_IDS.trigger,
             type: 'dimensions',
-            dimensions: { width: 320, height: measuredTriggerHeight },
+            dimensions: {
+              width: HYPOTHESIS_TREE_ESTIMATED_NODE_SIZE.trigger.width,
+              height: measuredTriggerHeight,
+            },
           },
         ])
       );

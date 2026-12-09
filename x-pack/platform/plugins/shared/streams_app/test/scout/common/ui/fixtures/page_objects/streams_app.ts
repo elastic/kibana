@@ -258,6 +258,14 @@ export class StreamsApp {
       .filter({ hasText: streamName });
   }
 
+  /** React Flow's focusable wrapper around a destination node, as a CSS selector for `page.keyTo`. */
+  readonly canvasDestinationNodeWrapperSelector =
+    '.react-flow__node:has([data-test-subj="streamsCanvasDestinationNode"])';
+
+  getCanvasDestinationNodeWrapper() {
+    return this.page.locator(this.canvasDestinationNodeWrapperSelector);
+  }
+
   getCanvasNodeByAriaLabel(ariaLabel: string) {
     return this.page.locator(`.react-flow__node[aria-label="${ariaLabel}"]`);
   }

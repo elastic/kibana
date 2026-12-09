@@ -309,6 +309,7 @@ export const Graph = memo<GraphProps>(
           <SvgDefsMarker />
           <ReactFlow
             forceColorMode="light"
+            elevateEdgesOnSelect={false}
             key={reactFlowKey}
             data-test-subj={GRAPH_ID}
             fitView={true}

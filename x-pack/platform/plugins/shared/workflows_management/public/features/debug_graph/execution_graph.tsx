@@ -8,7 +8,7 @@
 /* eslint-disable react/jsx-no-literals, @typescript-eslint/no-explicit-any */
 
 import { useEuiTheme } from '@elastic/eui';
-import type { Node, NodeTypes } from '@xyflow/react';
+import type { Node, NodeTypes, ReactFlowInstance } from '@xyflow/react';
 import { Background, Controls, ReactFlow } from '@xyflow/react';
 import React, { useMemo } from 'react';
 import { useSelector } from 'react-redux-v7';
@@ -50,7 +50,7 @@ const ReactFlowWrapper: React.FC<{
     return () => clearTimeout(timer);
   }, [nodes, edges]);
 
-  const onInit = React.useCallback((reactFlowInstance: any) => {
+  const onInit = React.useCallback((reactFlowInstance: ReactFlowInstance) => {
     // Fit view once the instance is ready
     setTimeout(() => {
       reactFlowInstance.fitView({ padding: '4.5%' });

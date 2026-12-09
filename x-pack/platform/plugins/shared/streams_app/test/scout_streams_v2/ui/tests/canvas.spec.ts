@@ -14,10 +14,7 @@ const SOURCE_NAME = 'OTLP';
 const DESTINATION_NAME = 'Elasticsearch';
 const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
 
-// React Flow's focusable wrapper around the destination node; the fixture has one destination.
-const DESTINATION_NODE_WRAPPER =
-  '.react-flow__node:has([data-test-subj="streamsCanvasDestinationNode"])';
-// The search field sits right above the map, so a few Tab presses reach the nodes.
+// Starts from the search field, which sits right above the map.
 const MAX_TABS_FROM_SEARCH_TO_NODE = 20;
 
 /**
@@ -229,22 +226,27 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     page,
     pageObjects: { streams },
   }) => {
-    // Tabbing onto a node mirrors its keyboard focus into the canvas selection, so the
-    // arrow keys move it with no click and no Enter press.
     await expect(streams.getCanvasDestinationNode(DESTINATION_NAME)).toBeVisible();
     await streams.canvasSearch.focus();
-    await page.keyTo(DESTINATION_NODE_WRAPPER, 'Tab', MAX_TABS_FROM_SEARCH_TO_NODE);
+    // The fixture has one destination, so the wrapper selector matches a single node.
+    await page.keyTo(
+      streams.canvasDestinationNodeWrapperSelector,
+      'Tab',
+      MAX_TABS_FROM_SEARCH_TO_NODE
+    );
 
-    const destinationNode = page.locator(DESTINATION_NODE_WRAPPER);
+    const destinationNode = streams.getCanvasDestinationNodeWrapper();
     await expect(destinationNode).toHaveClass(/selected/);
-    const positionBefore = await destinationNode.boundingBox();
-    expect(positionBefore).not.toBeNull();
+    // The node's position on the canvas, from its own transform, so a canvas pan doesn't count.
+    const readFlowX = () =>
+      destinationNode.evaluate(
+        (node) => new DOMMatrixReadOnly(getComputedStyle(node).transform).m41
+      );
+    const flowXBefore = await readFlowX();
 
     await page.keyboard.press('ArrowRight');
 
-    await expect
-      .poll(async () => (await destinationNode.boundingBox())?.x)
-      .toBeGreaterThan(positionBefore?.x ?? Number.POSITIVE_INFINITY);
+    await expect.poll(readFlowX).toBeGreaterThan(flowXBefore);
   });
 
   test('warns before leaving the map with unsaved changes, but not for a flyout', async ({
