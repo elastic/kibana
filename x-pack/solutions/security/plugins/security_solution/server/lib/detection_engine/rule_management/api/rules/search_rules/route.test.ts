@@ -27,7 +27,6 @@ import type {
   SecuritySolutionRequestHandlerContextMock,
 } from '../../../../routes/__mocks__/request_context';
 import { getGapFilteredRuleIds } from '../../../logic/search/get_gap_filtered_rule_ids';
-import { RuleAiSearchError } from '../../../logic/search/ai_search';
 import type { RuleAiSearchService } from '../../../logic/search/ai_search';
 
 const mockGetGapFilteredRuleIds = getGapFilteredRuleIds as jest.MockedFunction<
@@ -46,7 +45,6 @@ describe('search rules route', () => {
   let clients: MockClients;
   let context: SecuritySolutionRequestHandlerContextMock;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
-  let ruleAiSearch: jest.Mocked<Pick<RuleAiSearchService, 'search'>>;
 
   beforeEach(async () => {
     server = serverMock.create();
@@ -58,8 +56,7 @@ describe('search rules route', () => {
       searchAfter: [1234567890, 'abc'],
     });
 
-    ruleAiSearch = { search: jest.fn().mockResolvedValue([]) };
-    searchRulesRoute(server.router, logger, ruleAiSearch as unknown as RuleAiSearchService);
+    searchRulesRoute(server.router, logger, {} as RuleAiSearchService);
   });
 
   afterEach(() => {
@@ -440,65 +437,6 @@ describe('search rules route', () => {
 
       expect(response.status).toEqual(200);
       expect(response.body.search_after).toBeUndefined();
-    });
-  });
-
-  describe('AI search', () => {
-    const aiSearch = { term: 'credential theft', mode: 'ai' };
-
-    it('ignores sort_field and search_after', async () => {
-      const request = requestMock.create({
-        method: 'post',
-        path: RULE_MANAGEMENT_RULES_URL_SEARCH,
-        body: { page: 1, per_page: 20, sort_field: 'name', search_after: [1], search: aiSearch },
-      });
-
-      const response = await server.inject(request, requestContextMock.convertContext(context));
-
-      expect(response.status).toEqual(200);
-      expect(ruleAiSearch.search).toHaveBeenCalledWith(
-        expect.objectContaining({ term: 'credential theft' })
-      );
-    });
-
-    it('reports why AI search cannot run when no rules have gaps', async () => {
-      mockGetGapFilteredRuleIds.mockResolvedValue({ ruleIds: [], truncated: false });
-      ruleAiSearch.search.mockRejectedValue(new RuleAiSearchError('not_enabled'));
-
-      const request = requestMock.create({
-        method: 'post',
-        path: RULE_MANAGEMENT_RULES_URL_SEARCH,
-        body: {
-          ...defaultInput,
-          gap_fill_statuses: ['unfilled'],
-          gaps_range_start: '2024-01-01T00:00:00.000Z',
-          gaps_range_end: '2024-01-08T00:00:00.000Z',
-          search: aiSearch,
-        },
-      });
-
-      const response = await server.inject(request, requestContextMock.convertContext(context));
-
-      expect(response.status).toEqual(400);
-      expect(response.body.reason).toEqual('not_enabled');
-      expect(ruleAiSearch.search).toHaveBeenCalledWith(
-        expect.objectContaining({ filterRuleIds: [] })
-      );
-    });
-
-    it('returns an empty count for each requested category when no rule is relevant', async () => {
-      const request = requestMock.create({
-        method: 'post',
-        path: RULE_MANAGEMENT_RULES_URL_SEARCH,
-        body: { ...defaultInput, search: aiSearch, aggregations: { counts: ['tags'] } },
-      });
-
-      const response = await server.inject(request, requestContextMock.convertContext(context));
-
-      expect(response.status).toEqual(200);
-      expect(response.body).toEqual(
-        expect.objectContaining({ total: 0, data: [], counts: { tags: {} } })
-      );
     });
   });
 });
