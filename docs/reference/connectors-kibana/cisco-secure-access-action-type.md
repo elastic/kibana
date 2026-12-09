@@ -17,6 +17,14 @@ You can use this connector in **Agent Builder** and **Workflows**. Agents can us
 Six actions change data in Secure Access, so they aren't available to agents: `addDestination`, `removeDestination`, `createDestinationList`, `deleteDestinationList`, `disconnectVpnUser`, and `revokeDeviceTrust`. You can still run them in workflows, including a workflow that an agent starts, or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API. Anyone with the **Actions and Connectors** `Read` privilege in {{kib}} can run them that way when the API key has write scopes. To keep these actions from running, enable only the read actions on the connector, or give the API key read-only scopes.
 ::::
 
+## Prerequisites [cisco-secure-access-prerequisites]
+
+Before you create a Cisco Secure Access connector:
+
+- You need an Elastic subscription with Enterprise or higher (or an Elastic serverless project).
+- You need a Cisco Secure Access organization and a dashboard account that can add API keys under **Admin** → **API Keys**.
+- You need a Cisco Secure Access API key. The connector accepts only the Secure Access token URLs, so API keys of a Cisco Umbrella-only subscription aren't supported.
+
 ## Create connectors in {{kib}} [define-cisco-secure-access-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
@@ -29,7 +37,7 @@ The connector signs in with a Secure Access API key and its key secret, using th
 2. Go to **Admin** → **API Keys** and add an API key.
 3. Select the scopes of the actions you plan to use. [Required scopes](#cisco-secure-access-scopes) lists the scope of each action. Select **Read-Only** for the actions that read and **Read/Write** for the actions that change data.
 4. Create the key.
-5. Copy the **API Key** and the **Key Secret** into the connector. Secure Access shows the key secret only once.
+5. Copy the **API Key** into the **Client ID** field and the **Key Secret** into the **Client secret** field. Secure Access shows the key secret only once.
 
 ### Connector configuration [cisco-secure-access-connector-configuration]
 
@@ -71,27 +79,31 @@ The Cisco Secure Access connector exposes the following actions:
 :   Lists the destination lists of the organization, one page per call: `id`, `name`, `access` (for example `block` or `allow`), `isGlobal`, and `meta.destinationCount`. `page` starts at 1 and `limit` is 1 to 100 (default 100).
 
     * With `destinationListId`, reads that one list.
-    * With `name`, returns the lists whose name equals the value, ignoring case. The connector reads the pages itself, up to 100 pages of 100 lists, and returns `count`, `pagesScanned`, and `complete` (`false` when it stopped before reading every list). No match returns an empty `data` list.
+    * With `name`, returns the lists whose name equals the value, ignoring case. The connector reads the lists itself, up to the first 10,000, and returns `count`, `pagesScanned`, and `complete` (`false` when it stopped before reading every list). No match returns an empty `data` list.
     * Don't use `name` and `destinationListId` together.
 
 `listDestinations`
 :   Lists the entries of one destination list, one page per call: `id`, `destination`, `type` (`domain`, `url`, or `ipv4`), `comment`, and `createdAt`. `meta.total` is the number of entries. The entry IDs are what `removeDestination` accepts as `destinationIds`.
 
 `addDestination`
-:   Adds 1 to 500 destinations (domains, URLs, or IPv4 addresses) to a destination list, with an optional `comment` stored on each entry. Secure Access derives the type of each value. Before adding, the connector reads the list (up to 100 pages of 100 entries) and leaves out the values already on it, matched exactly and ignoring case. Returns `requested`, `added`, `alreadyPresent`, `pagesScanned`, and the list's `data` (`id`, `name`, `meta.destinationCount`). When every value is already on the list, nothing is sent and `added` is empty. On a list with more than 10,000 entries, a value beyond the first 10,000 is not detected as already present.
+:   Adds 1 to 500 destinations (domains, URLs, or IPv4 addresses) to a destination list, with an optional `comment` stored on each entry. Secure Access derives the type of each value. Before adding, the connector reads the list (up to 10,000 entries) and leaves out the values already on it, matched exactly and ignoring case. When every value is already on the list, nothing is sent and `added` is empty. On a list with more than 10,000 entries, a value beyond the first 10,000 isn't detected as already present.
 
-    A destination list blocks or allows traffic only through the access rules that reference it. Secure Access rejects some URLs of high-volume domains (add the domain instead) and applies a limit of 250,000 destinations across all lists; its error is returned unchanged. Undo with `removeDestination`.
+    Returns `requested`, `added`, `alreadyPresent`, `pagesScanned`, and the list's `data` (`id`, `name`, `meta.destinationCount`).
+
+    A destination list blocks or allows traffic only through the access rules that reference it. Secure Access rejects some URLs of high-volume domains, so add the domain instead. It also limits an organization to 250,000 destinations across all lists. The connector returns the Secure Access error unchanged. Undo with `removeDestination`.
 
 `removeDestination`
 :   Removes destinations from a destination list. Provide exactly one of:
 
-    * `destinations`: 1 to 500 values (domain, URL, or IP address). Secure Access removes entries only by ID, so the connector reads the list (up to 100 pages of 100 entries) to find the IDs, matching each value exactly and ignoring case. Values that aren't on the list are returned in `notFound` and not sent. When none of the values is on the list, the action fails and nothing is removed. When the list has more than 10,000 entries, the error says how many were read: pass `destinationIds` instead.
+    * `destinations`: 1 to 500 values (domain, URL, or IP address). Secure Access removes entries only by ID, so the connector reads the list (up to 10,000 entries) to find the IDs, matching each value exactly and ignoring case. Values that aren't on the list are returned in `notFound` and not sent. When none of the values is on the list, the action fails and nothing is removed. When the list has more than 10,000 entries, the error says how many were read: pass `destinationIds` instead.
     * `destinationIds`: 1 to 500 entry IDs from `listDestinations`, sent as given.
 
     Returns `removedIds`, `notFound`, `pagesScanned`, and the list's `data`. Undo with `addDestination`.
 
 `createDestinationList`
-:   Creates an empty destination list with a `name` and an `access` type: `block` or `allow` for containment, or `url_proxy`, `no_decrypt`, `warn`, or `none`. When a list with the same name (ignoring case) and the same access type exists, the connector returns it with `alreadyExists: true` instead of creating a second one. When the existing list has another access type, the action fails and nothing is created. When there are more than 10,000 destination lists, a list with the same name beyond the first 10,000 is not detected as already existing. Otherwise returns `alreadyExists: false` and the new list, whose `id` you pass to `addDestination`. A new list has no effect until an access rule references it. This connector doesn't change access rules.
+:   Creates an empty destination list with a `name` and an `access` type: `block` or `allow` for containment, or `url_proxy`, `no_decrypt`, `warn`, or `none`. A new list has no effect until an access rule references it. This connector doesn't change access rules.
+
+    When a list with the same name (ignoring case) and the same access type exists, the connector returns it with `alreadyExists: true` instead of creating a second one. When the existing list has another access type, the action fails and nothing is created. When there are more than 10,000 destination lists, a list with the same name beyond the first 10,000 isn't detected as already existing. Otherwise, the action returns `alreadyExists: false` and the new list, whose `id` you pass to `addDestination`.
 
 `deleteDestinationList`
 :   Deletes a destination list and all its entries, and returns `destinationListId`, `deleted`, and the Secure Access `status`. A deleted list can't be restored. A list that doesn't exist fails with a 404 error. What Secure Access does with a list that an access rule still references isn't documented: its answer is returned unchanged.
@@ -106,7 +118,7 @@ The Cisco Secure Access connector exposes the following actions:
 :   Lists active remote-access VPN sessions with the session ID, user name, device, public IP address, login time, and VPN profile, and `total`. `usernames` (1 to 30 email addresses, sent as one comma-separated value) limits the list to those users. An empty list for a user after `disconnectVpnUser` shows the user is disconnected. `limit` is 1 to 1,000 (default 100).
 
 `revokeDeviceTrust`
-:   Revokes the certificates of one zero trust device of a user and removes the device from Secure Access. Needs `userId` and `deviceId`; `listDeviceCertificates` gives the device ID. Returns `userId`, `deviceId`, and `revoked`. The device must enroll again to reconnect. A device that was already removed fails with a 404 error.
+:   Revokes the certificates of one zero trust device of a user and removes the device from Secure Access. Needs `userId` and `deviceId`. `listDeviceCertificates` gives the device ID. Returns `userId`, `deviceId`, and `revoked`. The device must enroll again to reconnect. A device that was already removed fails with a 404 error.
 
 `listDeviceCertificates`
 :   Lists a zero trust user's enrolled devices with `devices[].deviceId` and their certificates, each with `certificateId`, `status` (`active`, `expired`, or `revoked`), `createdAt`, and `expiresAt`.
@@ -133,7 +145,7 @@ The Cisco Secure Access connector exposes the following actions:
 :   Lists the identities known to Secure Access reports (`id`, `label`, `type`, and `deleted`), optionally filtered by `search` (text the label contains) and `identityTypes`. This is the reports identity list, not a user directory. Use the `id` as `identityIds` in the report actions. `limit` is 1 to 5,000 (default 100).
 
 `getDomainIntel`
-:   Returns a domain's `categorization` (`status`: `-1` malicious, `1` safe, `0` undetermined, with the security and content categories and their labels) and its `risk` (`risk_score` from 0 to 100 and the `indicators` behind it). The connector makes two reads; when either fails, the action fails.
+:   Returns a domain's `categorization` (`status`: `-1` malicious, `1` safe, `0` undetermined, with the security and content categories and their labels) and its `risk` (`risk_score` from 0 to 100 and the `indicators` behind it). The connector makes two reads, and the action fails when either one fails.
 
 `getIpIntel`
 :   Returns the passive DNS records of an IPv4 or IPv6 address in `pdns` (names, record types, first and last seen, and categories), one page per call (`limit` 1 to 10,000, default 50). For an IPv4 address it also returns the autonomous system (AS) data in `asn`. When that lookup fails, `asn` is `null` and `asnError` holds the error, and the passive DNS result is still returned. For IPv6, `asn` is `null`.
@@ -143,9 +155,9 @@ The Cisco Secure Access connector exposes the following actions:
 
 ### Behavior of the actions [cisco-secure-access-action-behavior]
 
-* **Pagination.** List actions return one page per call. `listDestinationLists` and `listDestinations` page with `page` (from 1) and `limit` (at most 100). The report actions, `listVpnSessions`, `listAccessPolicies`, `listUsers`, and `getIpIntel` page with `offset` and `limit`: pass `offset` plus `limit` for the next page. Only the `name` search of `listDestinationLists` and the value lookups of `addDestination`, `removeDestination`, and `createDestinationList` read several pages, at most 100 pages of 100.
+* **Pagination.** List actions return one page per call. `listDestinationLists` and `listDestinations` page with `page` (from 1) and `limit` (at most 100). The report actions, `listVpnSessions`, `listAccessPolicies`, `listUsers`, and `getIpIntel` page with `offset` and `limit`: pass `offset` plus `limit` for the next page. Only the `name` search of `listDestinationLists` and the value lookups of `addDestination`, `removeDestination`, and `createDestinationList` read several pages, up to the first 10,000 lists or entries.
 * **Effect of changes.** Read the change back with the list action named in each action's description.
-* **Result size.** Agent Builder cuts a tool result above about 20,000 tokens. Measured on a live organization, a passive DNS record of `getIpIntel` is about 270 bytes (50 records are about 14 KB), an access rule of `listAccessPolicies` about 420 bytes, and a destination list about 350 bytes. Keep `limit` low when an agent reads a large page.
+* **Result size.** Agent Builder cuts a tool result above about 20,000 tokens. A passive DNS record of `getIpIntel` is about 270 bytes (50 records are about 14 KB), an access rule of `listAccessPolicies` about 420 bytes, and a destination list about 350 bytes. Keep `limit` low when an agent reads a large page.
 * **Errors.** A failed request fails the action with the HTTP status and body that Secure Access returned. A 401 error means the API key, the key secret, or the region is wrong. A 403 error means the API key lacks the scope of the action. The **Reporting data region** must match where Secure Access stores your organization's report data (**Admin** → **Log Management** → **Data Storage**). When it doesn't, a report action fails with a message that names the **Reporting data region** setting.
 
 ## Required scopes [cisco-secure-access-scopes]
