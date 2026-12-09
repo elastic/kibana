@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { createHash } from 'crypto';
 import type { VerifiedSshIdentity } from '@kbn/connector-schemas/ssh_host';
 import type { ConnectorCallContext } from './execute_in_connector';
 import {
@@ -83,17 +82,6 @@ interface JobStatusPayload {
   probe?: 'prepare' | 'unknown';
   root?: string;
 }
-
-/** Same directory for a retried start of one step run, including a foreach or while iteration. */
-export const createStableJobId = (parts: {
-  executionId: string;
-  stepId: string;
-  iteration?: number;
-}): string =>
-  createHash('sha256')
-    .update(`${parts.executionId}\0${parts.stepId}\0${parts.iteration ?? ''}`)
-    .digest('hex')
-    .slice(0, 32);
 
 /** Shell expression for the job directory. Expands inside double quotes on the remote host. */
 export const getWorkdir = (jobId: string): string => `${REMOTE_HOST_JOB_ROOT_EXPRESSION}/${jobId}`;

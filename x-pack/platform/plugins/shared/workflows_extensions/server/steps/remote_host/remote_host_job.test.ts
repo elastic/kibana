@@ -13,7 +13,6 @@ import {
   uploadFile,
 } from './execute_in_connector';
 import {
-  createStableJobId,
   getWorkdir,
   killJob,
   parseJobStatus,
@@ -605,16 +604,6 @@ describe('killJob', () => {
 
     await expect(killJob(ctx, 'job-1', identity)).rejects.toThrow(
       'Failed to cancel remote command: denied'
-    );
-  });
-});
-
-describe('createStableJobId', () => {
-  it('is stable for one execution and changes for another iteration', () => {
-    const first = createStableJobId({ executionId: 'exec-1', stepId: 'run', iteration: 0 });
-    expect(createStableJobId({ executionId: 'exec-1', stepId: 'run', iteration: 0 })).toBe(first);
-    expect(createStableJobId({ executionId: 'exec-1', stepId: 'run', iteration: 1 })).not.toBe(
-      first
     );
   });
 });

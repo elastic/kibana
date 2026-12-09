@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { PluginStartContract as ActionsPluginStartContract } from '@kbn/actions-plugin/server';
 import type { VerifiedSshIdentity } from '@kbn/connector-schemas/ssh_host';
 import { ExecutionError } from '@kbn/workflows/server';
@@ -13,7 +14,6 @@ import type { ConnectorCallContext } from './execute_in_connector';
 import { RemoteJobOutcomeUnknownError } from './execute_in_connector';
 import type { RemoteHostJobStatus } from './remote_host_job';
 import {
-  createStableJobId,
   killJob,
   parseScriptOutput,
   pollJob,
@@ -171,13 +171,8 @@ export const createRemoteHostRunCommandStepDefinition = ({ getActionsStart }: De
         return { error: new Error('Command is required') };
       }
 
-      const workflowContext = context.contextManager.getContext();
-      const iteration = workflowContext.foreach?.index ?? workflowContext.while?.iteration;
-      const jobId = createStableJobId({
-        executionId: workflowContext.execution.id,
-        stepId: context.stepId,
-        iteration,
-      });
+      // A new start is a new attempt. Poll and cancel reuse the id saved in step state.
+      const jobId = randomUUID();
       const maxBytes = context.maxStepSizeBytes ?? 0;
       let result: RemoteHostJobStatus & { jobId: string; identity: VerifiedSshIdentity };
       try {

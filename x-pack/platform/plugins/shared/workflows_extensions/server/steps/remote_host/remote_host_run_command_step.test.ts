@@ -7,7 +7,6 @@
 
 import { ExecutionError } from '@kbn/workflows/server';
 import { describeVerifiedIdentity, execScript, uploadFile } from './execute_in_connector';
-import { createStableJobId } from './remote_host_job';
 import { createRemoteHostRunCommandStepDefinition } from './remote_host_run_command_step';
 import type { PollHandlerContext, StepHandlerContext } from '../../step_registry/types';
 
@@ -187,15 +186,23 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
 
       expect(result).toEqual({
         state: {
-          jobId: createStableJobId({ executionId: 'exec-1', stepId: 'run-command' }),
+          jobId: expect.stringMatching(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+          ),
           stdoutOffset: 0,
           stderrOffset: 0,
           polls: 0,
           identity,
         },
       });
-      expect(mockedUploadFile).toHaveBeenCalledTimes(1);
-      expect(mockedExecScript).toHaveBeenCalledTimes(2);
+      const firstJobId = (result as { state: { jobId: string } }).state.jobId;
+      expect(mockedExecScript.mock.calls[0][1]).toContain(firstJobId);
+
+      const again = await start()(createContext());
+      const secondJobId = (again as { state: { jobId: string } }).state.jobId;
+      expect(secondJobId).not.toBe(firstJobId);
+      expect(mockedUploadFile).toHaveBeenCalledTimes(2);
+      expect(mockedExecScript).toHaveBeenCalledTimes(4);
       expect(mockedExecScript).toHaveBeenCalledWith(
         expect.anything(),
         expect.stringContaining('-gt 10485760'),
