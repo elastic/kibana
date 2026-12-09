@@ -70,7 +70,6 @@
     "@kbn/data-views-types",
     "@kbn/shared-ux-router",
     "@kbn/core-saved-objects-api-server",
-    "@kbn/object-versioning",
     "@kbn/field-types",
     "@kbn/core-saved-objects-server",
     "@kbn/maps-vector-tile-utils",
