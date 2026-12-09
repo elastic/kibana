@@ -196,16 +196,13 @@ describe('updateCustomIntegration', () => {
     expect(getClientForSpace).toHaveBeenCalledWith('default');
     expect(getClientForSpace).toHaveBeenCalledWith('space-a');
     expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledTimes(2);
-    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledWith(
-      expect.anything(),
-      esClient,
-      ['policy-default']
-    );
-    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledWith(
-      expect.anything(),
-      esClient,
-      ['policy-a-1', 'policy-a-2']
-    );
+    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledWith(expect.anything(), esClient, [
+      'policy-default',
+    ]);
+    expect(mockPackagePolicyService.bulkUpgrade).toHaveBeenCalledWith(expect.anything(), esClient, [
+      'policy-a-1',
+      'policy-a-2',
+    ]);
     // Never the request-scoped client.
     expect(mockPackagePolicyService.bulkUpgrade).not.toHaveBeenCalledWith(
       savedObjectsClient,
