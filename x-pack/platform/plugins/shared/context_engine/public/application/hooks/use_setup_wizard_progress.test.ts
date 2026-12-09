@@ -43,6 +43,7 @@ describe('useSetupWizardProgress', () => {
     });
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: { enabled: true },
+      budget: 'custom',
       workflowIds: [],
       isLoading: false,
       isError: false,
@@ -119,6 +120,7 @@ describe('useSetupWizardProgress', () => {
     });
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: undefined,
+      budget: 'custom',
       workflowIds: [],
       isLoading: false,
       isError: true,

@@ -39,8 +39,15 @@ import {
   type LatestWorkflowExecution,
 } from '../../../hooks/use_latest_workflow_execution';
 import { useApplyDreamingTemplate } from '../../../hooks/use_apply_dreaming_template';
-import { isDreamingSetUp } from '../../dreaming_config/dreaming_config_editor';
-import { discardChangesLabel, saveChangesLabel } from '../../dreaming_setup/translations';
+import { isBudgetTier, type AiIndexBudget } from '../../../../../common/dreaming_budget';
+import { draftBuildsAnything, isDreamingSetUp } from '../../dreaming_config/dreaming_config_editor';
+import { BudgetSlider } from '../../dreaming_setup/budget_slider';
+import {
+  budgetDescription,
+  budgetTitle,
+  discardChangesLabel,
+  saveChangesLabel,
+} from '../../dreaming_setup/translations';
 import { DreamingInstructionsRow } from './dreaming_instructions_row';
 import { DreamingLastRunStatus } from './dreaming_last_run_status';
 import { DreamingLearnsRows } from './dreaming_learns_rows';
@@ -134,6 +141,7 @@ const DreamingJsonModal = ({
 interface DreamingEditorProps {
   aiIndexId: string;
   dreaming: AiIndexDreamingConfig;
+  budget: AiIndexBudget;
   workflowIds: readonly string[];
   latestExecution: LatestWorkflowExecution;
   onStarted: (executionIds: string[]) => void;
@@ -142,6 +150,7 @@ interface DreamingEditorProps {
 const DreamingEditor = ({
   aiIndexId,
   dreaming,
+  budget: savedBudget,
   workflowIds,
   latestExecution,
   onStarted,
@@ -159,18 +168,32 @@ const DreamingEditor = ({
     intervalError,
     maintenance,
     setMaintenance,
+    budget,
+    setBudget,
     isDirty,
     canSave,
     isSaving,
     save,
     discard,
-  } = useDreamingEditor(aiIndexId, dreaming);
+  } = useDreamingEditor(aiIndexId, dreaming, savedBudget);
+  const isLocked = isBudgetTier(budget);
   const { euiTheme } = useEuiTheme();
   const isCompact = useIsWithinMaxBreakpoint('l');
-  const enabledSwitchId = useGeneratedHtmlId({ prefix: 'contextAiIndexDreamingEnabled' });
+  const enabledSwitchId = useGeneratedHtmlId({
+    prefix: 'contextAiIndexDreamingEnabled',
+  });
 
   return (
     <>
+      <SettingsRow title={budgetTitle} description={budgetDescription}>
+        <BudgetSlider
+          budget={budget}
+          onChange={setBudget}
+          buildsAnything={draftBuildsAnything(draft)}
+          isDisabled={isSaving}
+        />
+      </SettingsRow>
+      <EuiHorizontalRule margin="m" />
       <SettingsRow
         title={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.scheduleTitle', {
           defaultMessage: 'Schedule',
@@ -186,7 +209,13 @@ const DreamingEditor = ({
             columnGap: euiTheme.size.l,
           }}
         >
-          <div css={{ display: 'flex', alignItems: 'center', minHeight: euiTheme.size.xl }}>
+          <div
+            css={{
+              display: 'flex',
+              alignItems: 'center',
+              minHeight: euiTheme.size.xl,
+            }}
+          >
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
               <EuiFlexItem grow={false}>
                 <EuiText size="s">
@@ -199,6 +228,7 @@ const DreamingEditor = ({
                   showLabel={false}
                   label={enabledLabel}
                   checked={enabled}
+                  disabled={isLocked}
                   onChange={(event) => setEnabled(event.target.checked)}
                   data-test-subj="contextAiIndexDreamingEnabled"
                 />
@@ -223,6 +253,7 @@ const DreamingEditor = ({
                       aria-label={intervalAriaLabel}
                       value={interval}
                       isInvalid={intervalError !== undefined}
+                      readOnly={isLocked}
                       onChange={(event) => setScheduleInterval(event.target.value)}
                       data-test-subj="contextAiIndexDreamingInterval"
                     />
@@ -266,7 +297,11 @@ const DreamingEditor = ({
             'Merges duplicates, settles contradictions and removes items whose memories are gone. Items a person edited are never changed.',
         })}
       >
-        <MaintenanceSettings maintenance={maintenance} onChange={setMaintenance} />
+        <MaintenanceSettings
+          maintenance={maintenance}
+          onChange={setMaintenance}
+          isLocked={isLocked}
+        />
       </SettingsRow>
       {isDirty && (
         <>
@@ -313,6 +348,7 @@ export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
   const { applyTemplate, isSaving: isApplying } = useApplyDreamingTemplate();
   const {
     dreaming: savedDreaming,
+    budget,
     workflowIds,
     isLoading,
   } = useAiIndexDreaming(aiIndex.id, { enabled: true });
@@ -340,6 +376,7 @@ export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
           key={JSON.stringify(dreaming)}
           aiIndexId={aiIndex.id}
           dreaming={dreaming}
+          budget={budget}
           workflowIds={workflowIds}
           latestExecution={latestExecution}
           onStarted={setStartedExecutionIds}
@@ -363,7 +400,13 @@ export const DreamingPanel = ({ aiIndex }: DreamingPanelProps) => {
             <EuiHorizontalRule margin="m" />
             <DreamingSetupForm
               isSaving={isApplying}
-              onApply={(config) => applyTemplate({ aiIndexId: aiIndex.id, config })}
+              onApply={(config, budgetToApply) =>
+                applyTemplate({
+                  aiIndexId: aiIndex.id,
+                  config,
+                  budget: budgetToApply,
+                })
+              }
               onDiscard={() => setIsCreating(false)}
             />
           </>

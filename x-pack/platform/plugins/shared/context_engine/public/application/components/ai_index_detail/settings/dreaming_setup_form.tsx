@@ -16,9 +16,12 @@ import {
 } from '@elastic/eui';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import React from 'react';
+import { BudgetSlider } from '../../dreaming_setup/budget_slider';
 import { DreamingTemplatePicker } from '../../dreaming_setup/dreaming_template_picker';
 import {
   applyDisabledTitle,
+  budgetDescription,
+  budgetTitle,
   customHelpText,
   discardChangesLabel,
   loadErrorTitle,
@@ -28,13 +31,14 @@ import {
   summaryLabel,
 } from '../../dreaming_setup/translations';
 import { useDreamingSetupDraft } from '../../dreaming_setup/use_dreaming_setup_draft';
+import type { AiIndexBudget } from '../../../../../common/dreaming_budget';
 import type { DreamingTemplateConfig } from '../../../../../common/dreaming_templates';
 import { DreamingLearnsRows } from './dreaming_learns_rows';
 import { SettingsRow } from './settings_row';
 
 interface DreamingSetupFormProps {
   isSaving: boolean;
-  onApply: (config: DreamingTemplateConfig) => Promise<boolean>;
+  onApply: (config: DreamingTemplateConfig, budget: AiIndexBudget) => Promise<boolean>;
   onDiscard: () => void;
 }
 
@@ -51,6 +55,8 @@ export const DreamingSetupForm = ({ isSaving, onApply, onDiscard }: DreamingSetu
     setSummary,
     draft,
     setDraft,
+    budget,
+    setBudget,
     canApply,
     buildConfig,
   } = useDreamingSetupDraft();
@@ -58,7 +64,7 @@ export const DreamingSetupForm = ({ isSaving, onApply, onDiscard }: DreamingSetu
   const apply = async () => {
     const config = buildConfig();
     if (config) {
-      await onApply(config);
+      await onApply(config, budget);
     }
   };
 
@@ -83,6 +89,10 @@ export const DreamingSetupForm = ({ isSaving, onApply, onDiscard }: DreamingSetu
           isLoading={isLoading}
           onSelect={select}
         />
+      </SettingsRow>
+      <EuiHorizontalRule margin="m" />
+      <SettingsRow title={budgetTitle} description={budgetDescription}>
+        <BudgetSlider budget={budget} onChange={setBudget} buildsAnything isDisabled={isSaving} />
       </SettingsRow>
       {draft && (
         <>

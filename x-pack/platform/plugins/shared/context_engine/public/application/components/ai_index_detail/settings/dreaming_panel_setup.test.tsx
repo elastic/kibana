@@ -72,6 +72,7 @@ const aiIndex: AiIndexHttpItem = {
 
 const notSetUpDreaming: GetAiIndexDreamingResponse = {
   dreaming: { enabled: false },
+  budget: 'custom',
   workflow_ids: [],
 };
 
@@ -81,6 +82,7 @@ const appliedDreaming: GetAiIndexDreamingResponse = {
     instructions: 'Support.',
     facts: [{ type: 'solution' }],
   },
+  budget: 'custom',
   workflow_ids: ['wf-dreaming'],
 };
 

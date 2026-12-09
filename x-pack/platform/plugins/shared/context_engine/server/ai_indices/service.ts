@@ -23,7 +23,12 @@ import type {
   AiIndexItem,
   AiIndexProperties,
 } from '../../common/http_api/ai_indices';
-import type { AiIndexDreamingConfig } from '../../common/dreaming';
+import { validateDreamingConfig, type AiIndexDreamingConfig } from '../../common/dreaming';
+import {
+  resolveBudget,
+  type AiIndexBudget,
+  type ResolvedBudget,
+} from '../../common/dreaming_budget';
 import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 import { decodeAfter } from '../dreaming/session_transcripts';
 import { isIndexPattern } from '../../common/ai_index_dest';
@@ -36,6 +41,7 @@ import {
   AiIndexNotFoundError,
   AiIndexIdConflictError,
   AiIndexAlreadyExistsError,
+  InvalidDreamingConfigError,
 } from './errors';
 import type {
   AiIndexDocument,
@@ -69,11 +75,14 @@ const toAiIndexDocument = (
 
 const toAiIndexItem = (document: AiIndexDocument): AiIndexItem => ({
   id: document.id,
-  ...(document.description !== undefined && { description: document.description }),
+  ...(document.description !== undefined && {
+    description: document.description,
+  }),
   ...(document.feedback_analysis !== undefined && {
     feedback_analysis: document.feedback_analysis,
   }),
   ...(document.dreaming !== undefined && { dreaming: document.dreaming }),
+  ...(document.budget !== undefined && { budget: document.budget }),
   managed: document.managed ?? false,
   dest: document.dest,
   automations: document.automations,
@@ -139,8 +148,9 @@ const isCursorBehind = (
 
 const keptFields = (
   existing: AiIndexDocument | undefined
-): Pick<AiIndexDocument, 'dreaming' | 'dreaming_cursors'> => ({
+): Pick<AiIndexDocument, 'dreaming' | 'budget' | 'dreaming_cursors'> => ({
   ...(existing?.dreaming !== undefined && { dreaming: existing.dreaming }),
+  ...(existing?.budget !== undefined && { budget: existing.budget }),
   ...(existing?.dreaming_cursors !== undefined && {
     dreaming_cursors: existing.dreaming_cursors,
   }),
@@ -149,8 +159,8 @@ const keptFields = (
 /** Whether two reads of an entry differ only in what `keptFields` carries over a replacement. */
 const differOnlyInKeptFields = (before: AiIndexDocument, after: AiIndexDocument): boolean =>
   isEqual(
-    omit(before, ['dreaming', 'dreaming_cursors', 'date_modified']),
-    omit(after, ['dreaming', 'dreaming_cursors', 'date_modified'])
+    omit(before, ['dreaming', 'budget', 'dreaming_cursors', 'date_modified']),
+    omit(after, ['dreaming', 'budget', 'dreaming_cursors', 'date_modified'])
   );
 
 const ADD_AUTOMATION_CONFLICT_RETRIES = 2;
@@ -244,7 +254,7 @@ export class AiIndexService {
    * Creates or fully replaces an AI index, preserving `date_created` on update.
    * Concurrent writes are guarded with optimistic concurrency control. A write that loses
    * is retried only while the entry differs from the one the replacement was based on by
-   * its dreaming config and cursors alone, which a replacement keeps; any other concurrent
+   * its dreaming config, budget and cursors alone, which a replacement keeps; any other concurrent
    * change, including the entry being deleted, surfaces as an {@link AiIndexConflictError}
    * so it is never overwritten or recreated. Managed
    * entries (registered by a plugin at startup) are immutable via this method.
@@ -414,19 +424,42 @@ export class AiIndexService {
     return feedbackAnalysis;
   }
 
-  /** Replaces the dreaming config of an AI index, managed or not, leaving the rest untouched. */
+  /**
+   * Replaces the dreaming config of an AI index, managed or not, leaving the rest untouched. The
+   * config and the budget are written together: a requested tier overwrites the settings it
+   * presets, and without a requested budget a changed preset setting makes the index custom.
+   */
   async setDreaming(
     aiIndexId: string,
     spaceId: string,
-    dreaming: AiIndexDreamingConfig
-  ): Promise<AiIndexDreamingConfig> {
+    dreaming: AiIndexDreamingConfig,
+    requestedBudget?: AiIndexBudget
+  ): Promise<ResolvedBudget> {
     const existing = await this.findDocument(aiIndexId, spaceId);
     if (!existing) {
       throw new AiIndexNotFoundError(aiIndexId);
     }
-    await this.writeDocument(aiIndexId, spaceId, { ...existing.document, dreaming }, existing);
+    const resolved = resolveBudget({
+      stored: existing.document,
+      incoming: dreaming,
+      requested: requestedBudget,
+    });
+    const invalid = validateDreamingConfig(resolved.dreaming);
+    if (invalid !== undefined) {
+      throw new InvalidDreamingConfigError(invalid);
+    }
+    await this.writeDocument(
+      aiIndexId,
+      spaceId,
+      {
+        ...existing.document,
+        dreaming: resolved.dreaming,
+        budget: resolved.budget,
+      },
+      existing
+    );
 
-    return dreaming;
+    return resolved;
   }
 
   /** Where the last dreaming page of a source stopped, or undefined before any run saved one. */
@@ -466,7 +499,10 @@ export class AiIndexService {
           ...(cursor.after !== undefined && cursor.after !== '' && { after: cursor.after }),
         };
         if (kept && isCursorBehind(source, next, kept)) {
-          return { from: kept.from, ...(kept.after !== undefined && { after: kept.after }) };
+          return {
+            from: kept.from,
+            ...(kept.after !== undefined && { after: kept.after }),
+          };
         }
         await this.writeDocument(
           aiIndexId,

@@ -6,6 +6,7 @@
  */
 
 import { useMemo, useState } from 'react';
+import { DEFAULT_BUDGET_TIER, type AiIndexBudget } from '../../../../common/dreaming_budget';
 import {
   buildDreamingTemplateConfig,
   type DreamingTemplateConfig,
@@ -36,6 +37,9 @@ export interface DreamingSetupDraft {
   setSummary: (next: string) => void;
   draft: DreamingConfigDraft | undefined;
   setDraft: (next: DreamingConfigDraft) => void;
+  /** The budget to set the config from. Starts on the default tier. */
+  budget: AiIndexBudget;
+  setBudget: (next: AiIndexBudget) => void;
   canApply: boolean;
   buildConfig: () => DreamingTemplateConfig | undefined;
 }
@@ -44,7 +48,11 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
   const { templates, isLoading, error } = useDreamingTemplates();
   const [pickedId, setPickedId] = useState<string>();
   const [editedSummary, setSummary] = useState<string>();
-  const [edited, setEdited] = useState<{ id: string; draft: DreamingConfigDraft }>();
+  const [budget, setBudget] = useState<AiIndexBudget>(DEFAULT_BUDGET_TIER);
+  const [edited, setEdited] = useState<{
+    id: string;
+    draft: DreamingConfigDraft;
+  }>();
   const selectedId = pickedId;
   const isCustom = selectedId === CUSTOM_TEMPLATE_ID;
   const selected = isCustom ? undefined : templates.find(({ id }) => id === selectedId);
@@ -83,7 +91,10 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
     }
     return buildDreamingTemplateConfig(
       {
-        dreaming: { ...(isCustom ? {} : selected?.dreaming), ...typesOfDraft(draft) },
+        dreaming: {
+          ...(isCustom ? {} : selected?.dreaming),
+          ...typesOfDraft(draft),
+        },
       },
       summary
     );
@@ -101,6 +112,8 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
     setSummary,
     draft,
     setDraft,
+    budget,
+    setBudget,
     canApply,
     buildConfig,
   };

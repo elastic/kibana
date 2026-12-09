@@ -325,6 +325,7 @@ describe('AiIndexDetailPage', () => {
     mockUseSetupWizardEnabled.mockReturnValue(true);
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: undefined,
+      budget: 'custom',
       workflowIds: [],
       isLoading: false,
       isError: false,
@@ -676,6 +677,7 @@ describe('AiIndexDetailPage', () => {
   it('opens the dreaming settings from the Settings tab when memory is globally enabled', async () => {
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: preferenceDreaming,
+      budget: 'custom',
       workflowIds: [],
       isLoading: false,
       isError: false,

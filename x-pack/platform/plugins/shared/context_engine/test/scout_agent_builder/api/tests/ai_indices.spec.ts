@@ -188,7 +188,11 @@ apiTest.describe('context engine AI indices API', { tag: tags.stateful.classic }
             body: dreaming,
           });
           expect(putResponse).toHaveStatusCode(200);
-          expect(putResponse.body).toStrictEqual({ dreaming, workflow_ids: [] });
+          expect(putResponse.body).toStrictEqual({
+            dreaming,
+            budget: 'custom',
+            workflow_ids: [],
+          });
         });
 
         await apiTest.step(
@@ -210,7 +214,11 @@ apiTest.describe('context engine AI indices API', { tag: tags.stateful.classic }
               responseType: 'json',
             });
             expect(dreamingResponse).toHaveStatusCode(200);
-            expect(dreamingResponse.body).toStrictEqual({ dreaming, workflow_ids: [] });
+            expect(dreamingResponse.body).toStrictEqual({
+              dreaming,
+              budget: 'custom',
+              workflow_ids: [],
+            });
           }
         );
 
@@ -229,6 +237,7 @@ apiTest.describe('context engine AI indices API', { tag: tags.stateful.classic }
             expect(putResponse).toHaveStatusCode(200);
             expect(putResponse.body).toStrictEqual({
               dreaming: withMaintenance,
+              budget: 'custom',
               workflow_ids: [],
             });
 
@@ -252,8 +261,130 @@ apiTest.describe('context engine AI indices API', { tag: tags.stateful.classic }
             });
             expect(getResponse.body).toStrictEqual({
               dreaming: withMaintenance,
+              budget: 'custom',
               workflow_ids: [],
             });
+          }
+        );
+      } finally {
+        await apiClient.delete(path, { headers, responseType: 'json' });
+        await esClient.indices.deleteDataStream({ name: dest }, { ignore: [404] });
+        await kbnClient.uiSettings.updateGlobal({
+          [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: false,
+        });
+        await kbnClient.uiSettings.waitForEventualCacheRefresh();
+      }
+    }
+  );
+
+  apiTest(
+    'stores the budget tier with the values it presets and keeps it until a preset setting changes',
+    async ({ apiClient, esClient, kbnClient, requestAuth }) => {
+      const id = 'scout_budget_ai_index';
+      const path = aiIndexPath(id);
+      const dreamingPath = testData.aiIndexDreamingPath(id);
+      const dest = 'ai-index-ds-scout-budget';
+      const credentials = await requestAuth.getApiKey('admin');
+      const headers = { ...credentials.apiKeyHeader, ...API_HEADERS };
+      const internalHeaders = { ...credentials.apiKeyHeader, ...testData.INTERNAL_API_HEADERS };
+      const body = {
+        description: 'Budget integration test',
+        dest: dataStreamDest(dest),
+        automations: [],
+        sources: [],
+      };
+      const content = { facts: [{ type: 'preference' }] };
+      const heavy = {
+        enabled: true,
+        schedule: { interval: '6h' },
+        ...content,
+        maintenance: {
+          enabled: true,
+          schedule: { interval: '6h' },
+          sweep_size: 500,
+          neighbors: 10,
+        },
+      };
+      const put = (requestBody: object) =>
+        apiClient.put(dreamingPath, {
+          headers: internalHeaders,
+          responseType: 'json',
+          body: requestBody,
+        });
+      const get = () =>
+        apiClient.get(dreamingPath, { headers: internalHeaders, responseType: 'json' });
+
+      await kbnClient.uiSettings.updateGlobal({
+        [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: true,
+      });
+      await kbnClient.uiSettings.waitForEventualCacheRefresh();
+      await apiClient.delete(path, { headers, responseType: 'json' });
+      await esClient.indices.createDataStream({ name: dest }, { ignore: [400] });
+
+      try {
+        const created = await apiClient.post(COLLECTION, {
+          headers,
+          responseType: 'json',
+          body: { id, ...body },
+        });
+        expect(created).toHaveStatusCode(201);
+
+        await apiTest.step('writes the values of the requested tier', async () => {
+          const response = await put({ enabled: false, ...content, budget: 'heavy' });
+          expect(response).toHaveStatusCode(200);
+          expect(response.body.budget).toBe('heavy');
+          expect(response.body.dreaming).toStrictEqual(heavy);
+
+          const read = await get();
+          expect(read.body.budget).toBe('heavy');
+          expect(read.body.dreaming).toStrictEqual(heavy);
+        });
+
+        await apiTest.step(
+          'keeps the tier when the same values are sent without a budget',
+          async () => {
+            const response = await put(heavy);
+            expect(response).toHaveStatusCode(200);
+            expect(response.body.budget).toBe('heavy');
+          }
+        );
+
+        await apiTest.step('keeps the tier through a public replace of the AI index', async () => {
+          const replaced = await apiClient.put(path, {
+            headers,
+            responseType: 'json',
+            body: { ...body, description: 'Replaced' },
+          });
+          expect(replaced).toHaveStatusCode(200);
+
+          const read = await get();
+          expect(read.body.budget).toBe('heavy');
+          expect(read.body.dreaming).toStrictEqual(heavy);
+
+          const publicItem = await apiClient.get(path, { headers, responseType: 'json' });
+          expect('budget' in publicItem.body).toBe(false);
+        });
+
+        await apiTest.step(
+          'becomes custom when a preset setting changes without a budget',
+          async () => {
+            const response = await put({
+              ...heavy,
+              maintenance: { ...heavy.maintenance, sweep_size: 300 },
+            });
+            expect(response).toHaveStatusCode(200);
+            expect(response.body.budget).toBe('custom');
+            expect(response.body.dreaming.maintenance.sweep_size).toBe(300);
+            expect((await get()).body.budget).toBe('custom');
+          }
+        );
+
+        await apiTest.step(
+          'rejects a tier that turns maintenance on with nothing to maintain',
+          async () => {
+            const response = await put({ enabled: true, budget: 'normal' });
+            expect(response).toHaveStatusCode(400);
+            expect((await get()).body.budget).toBe('custom');
           }
         );
       } finally {

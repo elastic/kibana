@@ -31,6 +31,7 @@ import type {
   GetAiIndexDreamingResponse,
   RunAiIndexDreamingResponse,
 } from '../../../common/dreaming';
+import type { AiIndexBudget } from '../../../common/dreaming_budget';
 
 interface ListAiIndicesArgs {
   signal?: AbortSignal;
@@ -72,14 +73,25 @@ export const getAiIndexDreaming = (
     ...(signal ? { signal } : {}),
   });
 
-/** Replaces an AI index's dreaming config, including on managed AI indices. */
+/**
+ * Replaces an AI index's dreaming config, including on managed AI indices. With a `budget`, the
+ * server overwrites the settings that tier presets.
+ */
 export const setAiIndexDreaming = (
   http: HttpStart,
-  { aiIndexId, config }: { aiIndexId: string; config: AiIndexDreamingConfig }
+  {
+    aiIndexId,
+    config,
+    budget,
+  }: {
+    aiIndexId: string;
+    config: AiIndexDreamingConfig;
+    budget?: AiIndexBudget;
+  }
 ): Promise<GetAiIndexDreamingResponse> =>
   http.put<GetAiIndexDreamingResponse>(buildPath(AI_INDEX_DREAMING_PATH, { aiIndexId }), {
     version: AI_INDEX_INTERNAL_API_VERSION,
-    body: JSON.stringify(config),
+    body: JSON.stringify(budget === undefined ? config : { ...config, budget }),
   });
 
 /** Starts the dreaming workflows of an AI index on demand. */

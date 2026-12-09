@@ -9,6 +9,7 @@ import {
   dreamingConfigSchema,
   dreamingResponseSchema,
   getDreamingResponseSchema,
+  putDreamingRequestSchema,
   runDreamingResponseSchema,
 } from './dreaming_schema';
 
@@ -182,10 +183,35 @@ describe('dreamingConfigSchema', () => {
   });
 });
 
+describe('putDreamingRequestSchema', () => {
+  it.each(['light', 'normal', 'heavy', 'custom'])('accepts the %s budget', (budget) => {
+    const body = { enabled: true, facts: [{ type: 'note' }], budget };
+    expect(putDreamingRequestSchema.validate(body)).toEqual(body);
+  });
+
+  it('accepts a config with no budget', () => {
+    expect(putDreamingRequestSchema.validate({ enabled: false })).toEqual({ enabled: false });
+  });
+
+  it('rejects an unknown budget', () => {
+    expect(() => putDreamingRequestSchema.validate({ enabled: false, budget: 'huge' })).toThrow();
+  });
+
+  it('still validates the config as a whole', () => {
+    expect(() =>
+      putDreamingRequestSchema.validate({
+        enabled: true,
+        budget: 'normal',
+        maintenance: { enabled: true },
+      })
+    ).toThrow(/Maintenance needs at least one fact or entity type/);
+  });
+});
+
 describe('dreamingResponseSchema', () => {
   it('accepts dreaming with workflow ids', () => {
     const schema = dreamingResponseSchema();
-    const body = { dreaming: { enabled: false }, workflow_ids: [] };
+    const body = { dreaming: { enabled: false }, budget: 'custom', workflow_ids: [] };
     expect(schema.validate(body)).toEqual(body);
   });
 });
@@ -196,6 +222,7 @@ describe('getDreamingResponseSchema', () => {
   it('accepts dreaming with workflow ids', () => {
     const body = {
       dreaming: { enabled: false },
+      budget: 'normal',
       workflow_ids: [],
     };
     expect(schema.validate(body)).toEqual(body);
@@ -204,6 +231,7 @@ describe('getDreamingResponseSchema', () => {
   it('accepts attached workflow ids', () => {
     const body = {
       dreaming: { enabled: true, facts: [{ type: 'note' }] },
+      budget: 'heavy',
       workflow_ids: ['system-context-engine-dreaming-support'],
     };
     expect(schema.validate(body)).toEqual(body);

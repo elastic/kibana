@@ -12,7 +12,7 @@ import type { DreamingScheduleService } from './schedule';
 export const DREAMING_CHANGE_HANDLER_ID = 'dreaming_schedule';
 
 /**
- * Reconciles the dreaming workflows of an AI index when its dreaming config or dest is saved.
+ * Reconciles the dreaming workflows of an AI index when its dreaming config, budget or dest is saved.
  * While dreaming is unavailable, it only removes workflows.
  */
 export const createDreamingChangeHandler = (
@@ -20,7 +20,7 @@ export const createDreamingChangeHandler = (
   isDreamingAvailable: (spaceId: string) => Promise<boolean>
 ): AiIndexChangeHandler => ({
   id: DREAMING_CHANGE_HANDLER_ID,
-  fields: ['dreaming', 'dest'],
+  fields: ['dreaming', 'budget', 'dest'],
   when: 'saved',
   onChange: async ({ aiIndexId, spaceId, request, current }) => {
     if (!current) {
@@ -30,6 +30,10 @@ export const createDreamingChangeHandler = (
     if (shouldDream(current) && !(await isDreamingAvailable(spaceId))) {
       return;
     }
-    await getScheduleService().reconcile({ aiIndex: current, spaceId, request });
+    await getScheduleService().reconcile({
+      aiIndex: current,
+      spaceId,
+      request,
+    });
   },
 });

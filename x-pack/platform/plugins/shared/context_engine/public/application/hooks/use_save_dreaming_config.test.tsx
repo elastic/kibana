@@ -57,4 +57,28 @@ describe('useSaveDreamingConfig', () => {
       queryKey: contextEngineQueryKeys.aiIndex.list(),
     });
   });
+
+  it('sends the budget next to the config only when one is given', async () => {
+    const core = coreMock.createStart();
+    core.http.put.mockResolvedValue({ dreaming, budget: 'light', workflow_ids: [] });
+    const { result } = renderHook(() => useSaveDreamingConfig(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          <KibanaContextProvider services={core}>{children}</KibanaContextProvider>
+        </QueryClientProvider>
+      ),
+    });
+
+    await act(async () => {
+      await result.current.saveConfig({ aiIndexId: 'support', config: dreaming });
+      await result.current.saveConfig({ aiIndexId: 'support', config: dreaming, budget: 'light' });
+    });
+
+    const bodies = core.http.put.mock.calls.map((call) => {
+      const [, { body }] = call as unknown as [string, { body: string }];
+      return JSON.parse(body) as unknown;
+    });
+    expect(bodies[0]).toEqual(dreaming);
+    expect(bodies[1]).toEqual({ ...dreaming, budget: 'light' });
+  });
 });

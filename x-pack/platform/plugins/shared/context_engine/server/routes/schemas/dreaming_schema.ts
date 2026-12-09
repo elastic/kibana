@@ -33,6 +33,7 @@ import {
   MIN_TRANSCRIPT_SETTLE_MINUTES,
   DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
 } from '../../../common/step_types/dreaming_memory';
+import { AI_INDEX_BUDGETS } from '../../../common/dreaming_budget';
 import { validateDreamingInterval } from '../../../common/validation';
 const MAX_WORKFLOW_EXECUTION_ID_LENGTH = 256;
 const MAX_DREAMING_WORKFLOWS = 10;
@@ -244,6 +245,27 @@ export const dreamingConfigSchema = schema.object(
   }
 );
 
+const budgetSchema = schema.oneOf(
+  [
+    schema.literal(AI_INDEX_BUDGETS[0]),
+    schema.literal(AI_INDEX_BUDGETS[1]),
+    schema.literal(AI_INDEX_BUDGETS[2]),
+    schema.literal(AI_INDEX_BUDGETS[3]),
+  ],
+  {
+    meta: {
+      description:
+        'The budget tier: `light`, `normal` or `heavy` overwrite the settings the tier presets with its values; `custom` keeps the config as sent. Omitted: the AI Index keeps its tier unless the config changes a setting a tier presets, which makes it `custom`.',
+    },
+  }
+);
+
+/** The dreaming config, and optionally the budget tier to set it from. */
+export const putDreamingRequestSchema = dreamingConfigSchema.extends(
+  { budget: schema.maybe(budgetSchema) },
+  { validate: validateDreamingConfig }
+);
+
 const workflowIdsSchema = schema.arrayOf(
   schema.string({
     maxLength: MAX_DREAMING_WORKFLOW_ID_LENGTH,
@@ -255,12 +277,14 @@ const workflowIdsSchema = schema.arrayOf(
 export const dreamingResponseSchema = () =>
   schema.object({
     dreaming: dreamingConfigSchema,
+    budget: budgetSchema,
     workflow_ids: workflowIdsSchema,
   });
 
 export const getDreamingResponseSchema = () =>
   schema.object({
     dreaming: dreamingConfigSchema,
+    budget: budgetSchema,
     workflow_ids: workflowIdsSchema,
   });
 

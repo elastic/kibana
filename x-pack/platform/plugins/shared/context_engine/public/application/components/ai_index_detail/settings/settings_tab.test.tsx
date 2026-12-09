@@ -87,9 +87,13 @@ const renderTab = (
 describe('SettingsTab', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest
-      .mocked(useAiIndexDreaming)
-      .mockReturnValue({ dreaming: undefined, isLoading: false, isError: false, workflowIds: [] });
+    jest.mocked(useAiIndexDreaming).mockReturnValue({
+      dreaming: undefined,
+      budget: 'custom',
+      isLoading: false,
+      isError: false,
+      workflowIds: [],
+    });
   });
 
   it('always renders the General section', () => {
@@ -151,9 +155,13 @@ describe('SettingsTab', () => {
     });
 
     it('does not scroll while Dreaming is still loading', () => {
-      jest
-        .mocked(useAiIndexDreaming)
-        .mockReturnValue({ dreaming: undefined, isLoading: true, isError: false, workflowIds: [] });
+      jest.mocked(useAiIndexDreaming).mockReturnValue({
+        dreaming: undefined,
+        budget: 'custom',
+        isLoading: true,
+        isError: false,
+        workflowIds: [],
+      });
 
       renderTab({ aiIndex }, true, automationsPath);
 
@@ -161,14 +169,19 @@ describe('SettingsTab', () => {
     });
 
     it('scrolls to Automations when Dreaming finishes loading on the mounted page', () => {
-      jest
-        .mocked(useAiIndexDreaming)
-        .mockReturnValue({ dreaming: undefined, isLoading: true, isError: false, workflowIds: [] });
+      jest.mocked(useAiIndexDreaming).mockReturnValue({
+        dreaming: undefined,
+        budget: 'custom',
+        isLoading: true,
+        isError: false,
+        workflowIds: [],
+      });
       const { rerenderTab } = renderTab({ aiIndex }, true, automationsPath);
       expect(scrollIntoView).not.toHaveBeenCalled();
 
       jest.mocked(useAiIndexDreaming).mockReturnValue({
         dreaming: undefined,
+        budget: 'custom',
         isLoading: false,
         isError: false,
         workflowIds: [],

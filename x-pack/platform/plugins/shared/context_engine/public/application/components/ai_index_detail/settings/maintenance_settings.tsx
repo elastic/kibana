@@ -80,11 +80,19 @@ const MODE_OPTIONS: Array<{ value: MaintenanceMode; text: string }> = [
 interface MaintenanceSettingsProps {
   maintenance: ResolvedMaintenanceConfig;
   onChange: (maintenance: ResolvedMaintenanceConfig) => void;
+  /** Shows the values without letting them change, as on a budget tier. The mode stays editable. */
+  isLocked?: boolean;
 }
 
 /** Whether, how and how often maintenance tidies the AI index's memory. */
-export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettingsProps) => {
-  const advancedId = useGeneratedHtmlId({ prefix: 'contextAiIndexMaintenanceAdvanced' });
+export const MaintenanceSettings = ({
+  maintenance,
+  onChange,
+  isLocked = false,
+}: MaintenanceSettingsProps) => {
+  const advancedId = useGeneratedHtmlId({
+    prefix: 'contextAiIndexMaintenanceAdvanced',
+  });
   const errors = maintenanceErrorsOf(maintenance);
   const update = (changes: Partial<ResolvedMaintenanceConfig>) =>
     onChange({ ...maintenance, ...changes });
@@ -97,6 +105,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
           { defaultMessage: 'Maintain on a schedule' }
         )}
         checked={maintenance.enabled}
+        disabled={isLocked}
         onChange={(event) => update({ enabled: event.target.checked })}
         data-test-subj="contextAiIndexMaintenanceEnabled"
       />
@@ -131,6 +140,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                 <EuiFieldText
                   value={maintenance.schedule.interval}
                   isInvalid={errors.interval !== undefined}
+                  readOnly={isLocked}
                   onChange={(event) => update({ schedule: { interval: event.target.value } })}
                   data-test-subj="contextAiIndexMaintenanceInterval"
                 />
@@ -162,6 +172,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                     max={MAX_MAINTENANCE_NEIGHBORS}
                     value={fieldValue(maintenance.neighbors)}
                     isInvalid={errors.neighbors !== undefined}
+                    readOnly={isLocked}
                     onChange={(event) => update({ neighbors: event.target.valueAsNumber })}
                     data-test-subj="contextAiIndexMaintenanceNeighbors"
                   />
@@ -181,6 +192,7 @@ export const MaintenanceSettings = ({ maintenance, onChange }: MaintenanceSettin
                     max={MAX_MAINTENANCE_SWEEP_SIZE}
                     value={fieldValue(maintenance.sweep_size)}
                     isInvalid={errors.sweep_size !== undefined}
+                    readOnly={isLocked}
                     onChange={(event) => update({ sweep_size: event.target.valueAsNumber })}
                     data-test-subj="contextAiIndexMaintenanceSweepSize"
                   />

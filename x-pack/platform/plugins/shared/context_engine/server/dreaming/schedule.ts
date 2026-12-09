@@ -37,6 +37,7 @@ import {
   type AiIndexDreamingConfig,
   type RunAiIndexDreamingResponse,
 } from '../../common/dreaming';
+import { budgetOf, budgetRunsRelationships, isBudgetTier } from '../../common/dreaming_budget';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
 import { parseIntervalMinutes } from '../../common/validation';
@@ -62,6 +63,11 @@ export interface DreamingWorkflowExecutionsQuery {
 
 /** The workflows management API dreaming uses. */
 export interface DreamingWorkflowsApi extends WorkflowEnablementApi {
+  getWorkflow(
+    workflowId: string,
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<{ yaml: string; enabled?: boolean } | null>;
   cancelAllActiveWorkflowExecutions(
     workflowId: string,
     spaceId: string,
@@ -92,7 +98,9 @@ const isRunInProgressError = (error: unknown): boolean =>
 export interface DreamingScheduleService {
   /**
    * Installs and enables the dreaming and transcript dreaming workflows of an AI index that dreams,
-   * and its maintenance workflow while maintenance is on, and removes them otherwise.
+   * and its maintenance workflow while maintenance is on, and removes them otherwise. The budget
+   * decides whether the relationships workflow is enabled: on for Normal and Heavy, off for
+   * Light, and for Custom on at first install and then left as it is.
    */
   reconcile(params: {
     aiIndex: AiIndexItem;
@@ -109,9 +117,9 @@ export interface DreamingScheduleService {
   installMissingBatchWorkflows(): Promise<'installed' | 'skipped'>;
   /** Removes the dreaming and maintenance workflows of an AI index. */
   remove(params: { aiIndexId: string; spaceId: string; request: KibanaRequest }): Promise<void>;
-  /** Ids of attached dreaming workflows, or empty when dreaming is off. */
+  /** Ids of attached dreaming workflows, or empty when dreaming is off. Light leaves out relationships. */
   getWorkflowIds(params: { aiIndex: AiIndexItem; spaceId: string }): string[];
-  /** Runs the attached dreaming workflows now. */
+  /** Runs the attached dreaming workflows now, leaving out a relationships workflow that is disabled. */
   run(params: {
     aiIndex: AiIndexItem;
     spaceId: string;
@@ -252,7 +260,13 @@ const MAINTENANCE_WORKFLOW = {
 } as const;
 
 type DreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] | typeof MAINTENANCE_WORKFLOW;
-type AttachedDreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] & { attach: true };
+type AttachedDreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] & {
+  attach: true;
+};
+
+/** Whether a workflow is the one that links the facts and entities of an AI index. */
+const isRelationshipsWorkflow = (workflow: DreamingWorkflow): boolean =>
+  workflow.definitionId === CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID;
 
 const ALL_WORKFLOWS: readonly DreamingWorkflow[] = [...DREAMING_WORKFLOWS, MAINTENANCE_WORKFLOW];
 
@@ -309,7 +323,10 @@ export const createDreamingScheduleService = ({
   };
 
   const automationFor = (workflow: DreamingWorkflow, aiIndexId: string, spaceId: string) =>
-    ({ type: 'workflow', value: workflow.workflowIdFor(aiIndexId, spaceId) }) as const;
+    ({
+      type: 'workflow',
+      value: workflow.workflowIdFor(aiIndexId, spaceId),
+    }) as const;
 
   const attachedWorkflows = DREAMING_WORKFLOWS.filter(
     (workflow): workflow is AttachedDreamingWorkflow => workflow.attach
@@ -453,6 +470,43 @@ export const createDreamingScheduleService = ({
     }
   };
 
+  /** Whether the budget of an AI index leaves the relationships workflow off. */
+  const skipsRelationships = (aiIndex: AiIndexItem, workflow: DreamingWorkflow): boolean => {
+    const budget = budgetOf(aiIndex);
+    return (
+      isRelationshipsWorkflow(workflow) && isBudgetTier(budget) && !budgetRunsRelationships(budget)
+    );
+  };
+
+  /** Whether a Custom AI index has switched its installed relationships workflow off. */
+  const isDisabledRelationships = async (
+    workflow: DreamingWorkflow,
+    aiIndex: AiIndexItem,
+    spaceId: string,
+    request: KibanaRequest,
+    workflowsManagement: DreamingWorkflowsApi | undefined
+  ): Promise<boolean> => {
+    if (!isRelationshipsWorkflow(workflow) || !workflowsManagement) {
+      return false;
+    }
+    try {
+      const installed = await workflowsManagement.getWorkflow(
+        workflow.workflowIdFor(aiIndex.id, spaceId),
+        spaceId,
+        request
+      );
+      return installed?.enabled === false;
+    } catch (error) {
+      log.debug(
+        () =>
+          `Could not read whether relationships is enabled for AI index '${
+            aiIndex.id
+          }': ${error instanceof Error ? error.message : String(error)}`
+      );
+      return false;
+    }
+  };
+
   return {
     async reconcile({ aiIndex, spaceId, request }) {
       const { id: aiIndexId, dreaming } = aiIndex;
@@ -473,16 +527,27 @@ export const createDreamingScheduleService = ({
 
       const values = dreamingTemplateValuesFor(aiIndex, dreaming, spaceId);
       const maintain = shouldMaintain(aiIndex);
+      const budget = budgetOf(aiIndex);
       const client = await getManagedWorkflowsClient();
       for (const workflow of maintain ? ALL_WORKFLOWS : DREAMING_WORKFLOWS) {
+        const workflowId = workflow.workflowIdFor(aiIndexId, spaceId);
+        const keepsEnabledState =
+          isRelationshipsWorkflow(workflow) &&
+          budget === 'custom' &&
+          Boolean(await client.getInstalledWorkflowState(workflowId, spaceId));
         await client.install(workflow.definitionId, {
           spaceId,
           workflowIdSuffix: managedWorkflowIdSuffixFor(aiIndexId, spaceId),
           values,
         });
 
-        const workflowId = workflow.workflowIdFor(aiIndexId, spaceId);
-        await workflowsManagement.updateWorkflow(workflowId, { enabled: true }, spaceId, request);
+        if (!keepsEnabledState) {
+          const enabled =
+            !isRelationshipsWorkflow(workflow) ||
+            !isBudgetTier(budget) ||
+            budgetRunsRelationships(budget);
+          await workflowsManagement.updateWorkflow(workflowId, { enabled }, spaceId, request);
+        }
 
         if (workflow.attach && !aiIndex.managed) {
           await getAiIndexService().addAutomation(
@@ -560,7 +625,9 @@ export const createDreamingScheduleService = ({
       if (!shouldDream(aiIndex)) {
         return [];
       }
-      return attachedWorkflows.map((workflow) => workflow.workflowIdFor(aiIndex.id, spaceId));
+      return attachedWorkflows
+        .filter((workflow) => !skipsRelationships(aiIndex, workflow))
+        .map((workflow) => workflow.workflowIdFor(aiIndex.id, spaceId));
     },
 
     async run({ aiIndex, spaceId, request }) {
@@ -568,8 +635,18 @@ export const createDreamingScheduleService = ({
         throw new DreamingNotSetUpError(aiIndex.id);
       }
 
+      const workflowsManagement = await getWorkflowsManagement();
+      const runnable: AttachedDreamingWorkflow[] = [];
+      for (const workflow of attachedWorkflows) {
+        if (
+          !skipsRelationships(aiIndex, workflow) &&
+          !(await isDisabledRelationships(workflow, aiIndex, spaceId, request, workflowsManagement))
+        ) {
+          runnable.push(workflow);
+        }
+      }
       const results = await Promise.allSettled(
-        attachedWorkflows.map((workflow) => startWorkflow({ workflow, aiIndex, spaceId, request }))
+        runnable.map((workflow) => startWorkflow({ workflow, aiIndex, spaceId, request }))
       );
 
       const outcomes = results.flatMap((result) => {

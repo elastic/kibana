@@ -14,6 +14,11 @@ import {
   type DreamingEntities,
   type ResolvedMaintenanceConfig,
 } from '../../../../../common/dreaming';
+import {
+  applyBudgetTier,
+  isBudgetTier,
+  type AiIndexBudget,
+} from '../../../../../common/dreaming_budget';
 import { matchingTemplateId } from '../../../../../common/dreaming_templates';
 import { validateDreamingInterval } from '../../../../../common/validation';
 import { useDreamingTemplates } from '../../../hooks/use_dreaming_templates';
@@ -42,6 +47,10 @@ export interface DreamingEditorState {
   intervalError: string | undefined;
   maintenance: ResolvedMaintenanceConfig;
   setMaintenance: (next: ResolvedMaintenanceConfig) => void;
+  /** The budget tier the settings are set from, or `custom`. */
+  budget: AiIndexBudget;
+  /** Picking a tier fills the schedule and maintenance with its values; Custom keeps what is shown. */
+  setBudget: (next: AiIndexBudget) => void;
   isDirty: boolean;
   canSave: boolean;
   isSaving: boolean;
@@ -51,7 +60,8 @@ export interface DreamingEditorState {
 
 export const useDreamingEditor = (
   aiIndexId: string,
-  dreaming: AiIndexDreamingConfig
+  dreaming: AiIndexDreamingConfig,
+  savedBudget: AiIndexBudget = 'custom'
 ): DreamingEditorState => {
   const saved = useMemo(() => draftOf(dreaming), [dreaming]);
   const [edited, setDraft] = useState<DreamingConfigDraft>();
@@ -59,6 +69,7 @@ export const useDreamingEditor = (
   const [editedEnabled, setEnabled] = useState<boolean>();
   const [editedInterval, setScheduleInterval] = useState<string>();
   const [editedMaintenance, setMaintenance] = useState<ResolvedMaintenanceConfig>();
+  const [editedBudget, setEditedBudget] = useState<AiIndexBudget>();
   const { saveConfig, isSaving } = useSaveDreamingConfig();
   const { templates } = useDreamingTemplates();
 
@@ -75,7 +86,9 @@ export const useDreamingEditor = (
   );
   const maintenance = editedMaintenance ?? savedMaintenance;
   const maintenanceIsValid = Object.keys(maintenanceErrorsOf(maintenance)).length === 0;
+  const budget = editedBudget ?? savedBudget;
   const isDirty =
+    (editedBudget !== undefined && editedBudget !== savedBudget) ||
     (edited !== undefined && !sameTypes(edited, saved)) ||
     instructions !== savedInstructions ||
     enabled !== dreaming.enabled ||
@@ -86,7 +99,24 @@ export const useDreamingEditor = (
   const suggestedEntities =
     templates.find(({ id }) => id === suggestedId)?.dreaming.entities ?? undefined;
 
+  const setBudget = (next: AiIndexBudget) => {
+    setEditedBudget(next);
+    if (!isBudgetTier(next)) {
+      return;
+    }
+    const shown: AiIndexDreamingConfig = {
+      enabled,
+      schedule: { interval },
+      maintenance,
+    };
+    const applied = applyBudgetTier(shown, next);
+    setEnabled(applied.enabled);
+    setScheduleInterval(applied.schedule?.interval ?? interval);
+    setMaintenance(maintenanceConfigOf(applied.maintenance));
+  };
+
   const discard = () => {
+    setEditedBudget(undefined);
     setDraft(undefined);
     setInstructions(undefined);
     setEnabled(undefined);
@@ -110,12 +140,18 @@ export const useDreamingEditor = (
         maintenance: editedMaintenance.enabled
           ? {
               ...editedMaintenance,
-              schedule: { interval: editedMaintenance.schedule.interval.trim() },
+              schedule: {
+                interval: editedMaintenance.schedule.interval.trim(),
+              },
             }
           : { ...savedMaintenance, enabled: false },
       }),
     };
-    const isSaved = await saveConfig({ aiIndexId, config });
+    const isSaved = await saveConfig({
+      aiIndexId,
+      config,
+      ...(editedBudget !== undefined && { budget: editedBudget }),
+    });
     if (isSaved) {
       discard();
     }
@@ -135,6 +171,8 @@ export const useDreamingEditor = (
     intervalError,
     maintenance,
     setMaintenance,
+    budget,
+    setBudget,
     isDirty,
     canSave,
     isSaving,

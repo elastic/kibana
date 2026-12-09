@@ -58,3 +58,18 @@ export const startFromLabel = i18n.translate(
     defaultMessage: 'Start from',
   }
 );
+
+export const budgetTitle = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.dreaming.budgetTitle',
+  {
+    defaultMessage: 'Budget',
+  }
+);
+
+export const budgetDescription = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.dreaming.budgetDescription',
+  {
+    defaultMessage:
+      'Trade cost for freshness and depth. Light, Normal and Heavy set how often dreaming and maintenance run, and what maintenance reviews. Custom keeps your own schedule and maintenance settings.',
+  }
+);

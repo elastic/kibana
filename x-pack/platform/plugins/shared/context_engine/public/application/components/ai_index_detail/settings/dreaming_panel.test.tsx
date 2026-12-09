@@ -10,6 +10,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../common/dreaming';
+import type { AiIndexBudget } from '../../../../../common/dreaming_budget';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
 import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { useAiIndexDreaming } from '../../../hooks/use_ai_index_dreaming';
@@ -108,9 +109,14 @@ const panel = ({ aiIndex, dreaming }: ReturnType<typeof aiIndexWith>) => (
   </I18nProvider>
 );
 
-const renderPanel = (props: ReturnType<typeof aiIndexWith>, isLoading: boolean = false) => {
+const renderPanel = (
+  props: ReturnType<typeof aiIndexWith>,
+  isLoading: boolean = false,
+  budget: AiIndexBudget = 'custom'
+) => {
   jest.mocked(useAiIndexDreaming).mockReturnValue({
     dreaming: props.dreaming,
+    budget,
     workflowIds: props.dreaming?.enabled ? ['wf-dreaming'] : [],
     isLoading,
     isError: false,
@@ -201,6 +207,7 @@ describe('DreamingPanel', () => {
           facts: [{ type: 'solution' }],
           instructions: 'Support.',
         }),
+        budget: 'normal',
       })
     );
   });
@@ -289,6 +296,132 @@ describe('DreamingPanel', () => {
         config: expect.objectContaining({ instructions: 'Record confirmed fixes only.' }),
       })
     );
+  });
+
+  describe('budget', () => {
+    const slider = () => screen.getByTestId('contextBudgetSliderRange');
+    const pick = (detent: number) =>
+      fireEvent.change(slider(), { target: { value: String(detent) } });
+    const tiered = (budget: AiIndexBudget, dreaming: AiIndexDreamingConfig) =>
+      renderPanel(aiIndexWith(dreaming), false, budget);
+    const normal: AiIndexDreamingConfig = {
+      ...factsOnly,
+      schedule: { interval: '24h' },
+      maintenance: {
+        enabled: true,
+        schedule: { interval: '24h' },
+        sweep_size: 200,
+        neighbors: 5,
+      },
+    };
+
+    it('preselects Normal when dreaming is set up for the first time, and sends it with the template', async () => {
+      renderPanel(aiIndexWith(undefined));
+      fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
+
+      expect(await screen.findByTestId('contextBudgetSliderRange')).toHaveValue('1');
+      expect(screen.queryByTestId('contextBudgetSliderBlockedReason')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeDisabled();
+
+      pick(0);
+      fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
+      fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetupSave'));
+
+      await waitFor(() =>
+        expect(applyTemplate).toHaveBeenCalledWith(expect.objectContaining({ budget: 'light' }))
+      );
+    });
+
+    it('shows the stored tier with the knobs read-only', () => {
+      tiered('normal', normal);
+
+      expect(slider()).toHaveValue('1');
+      expect(screen.getByTestId('contextAiIndexDreamingEnabled')).toBeDisabled();
+      expect(screen.getByTestId('contextAiIndexDreamingInterval')).toHaveAttribute('readonly');
+      expect(screen.getByTestId('contextAiIndexMaintenanceEnabled')).toBeDisabled();
+      expect(screen.getByTestId('contextAiIndexMaintenanceInterval')).toHaveAttribute('readonly');
+      expect(screen.getByTestId('contextAiIndexMaintenanceMode')).toBeEnabled();
+    });
+
+    it('shows Custom with the knobs editable', () => {
+      tiered('custom', normal);
+
+      expect(slider()).toHaveValue('3');
+      expect(screen.getByTestId('contextAiIndexDreamingEnabled')).toBeEnabled();
+      expect(screen.getByTestId('contextAiIndexDreamingInterval')).not.toHaveAttribute('readonly');
+      expect(screen.getByTestId('contextAiIndexMaintenanceEnabled')).toBeEnabled();
+    });
+
+    it('fills the knobs with the values of a tier picked, and saves the tier', async () => {
+      tiered('custom', { ...normal, schedule: { interval: '2h' } });
+
+      pick(2);
+
+      expect(screen.getByTestId('contextAiIndexDreamingInterval')).toHaveValue('6h');
+      expect(screen.getByTestId('contextAiIndexMaintenanceInterval')).toHaveValue('6h');
+      fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
+      await waitFor(() =>
+        expect(saveConfig).toHaveBeenCalledWith({
+          aiIndexId: 'tickets',
+          config: expect.objectContaining({ schedule: { interval: '6h' } }),
+          budget: 'heavy',
+        })
+      );
+    });
+
+    it('unlocks the knobs, seeded from the tier left, when Custom is picked', async () => {
+      tiered('heavy', {
+        ...normal,
+        schedule: { interval: '6h' },
+        maintenance: { ...normal.maintenance!, schedule: { interval: '6h' } },
+      });
+
+      pick(3);
+
+      expect(screen.getByTestId('contextAiIndexDreamingInterval')).toHaveValue('6h');
+      expect(screen.getByTestId('contextAiIndexDreamingInterval')).not.toHaveAttribute('readonly');
+      fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
+      await waitFor(() =>
+        expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({ budget: 'custom' }))
+      );
+    });
+
+    it('turns maintenance off with Light and replaces custom values when a tier is picked again', () => {
+      tiered('custom', { ...normal, maintenance: { ...normal.maintenance!, sweep_size: 321 } });
+
+      pick(0);
+      expect(screen.getByTestId('contextAiIndexMaintenanceEnabled')).not.toBeChecked();
+      expect(screen.getByTestId('contextAiIndexDreamingInterval')).toHaveValue('48h');
+
+      pick(1);
+      expect(screen.getByTestId('contextAiIndexMaintenanceEnabled')).toBeChecked();
+      fireEvent.click(screen.getByText('Advanced settings'));
+      expect(screen.getByTestId('contextAiIndexMaintenanceSweepSize')).toHaveValue(200);
+    });
+
+    it('keeps Normal and Heavy out of reach while the config builds nothing', () => {
+      tiered('light', { enabled: true, schedule: { interval: '48h' } });
+
+      pick(1);
+      pick(2);
+
+      expect(slider()).toHaveValue('0');
+      expect(screen.getByTestId('contextBudgetSliderBlockedReason')).toBeInTheDocument();
+      pick(3);
+      expect(slider()).toHaveValue('3');
+    });
+
+    it('does not send a budget when only the content of a tier is edited', async () => {
+      tiered('normal', normal);
+
+      fireEvent.change(screen.getByTestId('contextAiIndexDreamingInstructions'), {
+        target: { value: 'New instructions.' },
+      });
+      fireEvent.click(screen.getByTestId('contextAiIndexDreamingSave'));
+
+      await waitFor(() => expect(saveConfig).toHaveBeenCalled());
+      expect(saveConfig.mock.calls[0][0]).not.toHaveProperty('budget');
+    });
   });
 
   it('turns dreaming off and changes how often it runs', async () => {

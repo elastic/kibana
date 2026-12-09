@@ -9,6 +9,7 @@ import { i18n } from '@kbn/i18n';
 import { useMutation, useQueryClient } from '@kbn/react-query';
 import { useCallback } from 'react';
 import type { AiIndexDreamingConfig, GetAiIndexDreamingResponse } from '../../../common/dreaming';
+import type { AiIndexBudget } from '../../../common/dreaming_budget';
 import { setAiIndexDreaming } from '../api/ai_indices';
 import { getErrorMessage } from '../utils/get_error_message';
 import { contextEngineQueryKeys } from './query_keys';
@@ -17,6 +18,7 @@ import { useKibana } from './use_kibana';
 interface SaveDreamingConfigArgs {
   aiIndexId: string;
   config: AiIndexDreamingConfig;
+  budget?: AiIndexBudget;
 }
 
 /**
@@ -33,11 +35,20 @@ export const useSaveDreamingConfig = () => {
     Error,
     SaveDreamingConfigArgs
   >({
-    mutationFn: ({ aiIndexId, config }) => setAiIndexDreaming(http, { aiIndexId, config }),
+    mutationFn: ({ aiIndexId, config, budget }) =>
+      setAiIndexDreaming(http, {
+        aiIndexId,
+        config,
+        ...(budget !== undefined && { budget }),
+      }),
     onSuccess: (data, { aiIndexId }) => {
       queryClient.setQueryData(contextEngineQueryKeys.aiIndex.dreaming(aiIndexId), data);
-      queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndexId) });
-      queryClient.invalidateQueries({ queryKey: contextEngineQueryKeys.aiIndex.list() });
+      queryClient.invalidateQueries({
+        queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndexId),
+      });
+      queryClient.invalidateQueries({
+        queryKey: contextEngineQueryKeys.aiIndex.list(),
+      });
     },
     onError: (error) => {
       const toastMessage = getErrorMessage(error);

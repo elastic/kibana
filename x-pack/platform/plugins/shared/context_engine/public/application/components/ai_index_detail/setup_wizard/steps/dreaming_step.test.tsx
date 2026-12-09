@@ -219,6 +219,87 @@ describe('dreamingStep', () => {
         entities: null,
         relationships: [],
       },
+      budget: 'normal',
+    });
+  });
+
+  describe('budget', () => {
+    const slider = () => screen.getByTestId('contextBudgetSliderRange');
+    const pick = (detent: number) =>
+      fireEvent.change(slider(), { target: { value: String(detent) } });
+
+    it('shows the slider with Normal preselected on first setup, without schedule or maintenance knobs', () => {
+      renderStep();
+
+      expect(slider()).toHaveValue('1');
+      expect(screen.getByTestId('contextBudgetSummary')).toHaveTextContent('every 24h');
+      expect(screen.queryByTestId('contextAiIndexDreamingInterval')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextAiIndexMaintenanceEnabled')).not.toBeInTheDocument();
+    });
+
+    it('saves the picked tier with the template', async () => {
+      const { onContinue } = renderStep();
+
+      pick(2);
+      pickTemplate('customer_support');
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+      const [save] = jest.mocked(onContinue).mock.calls[0];
+      expect(await save?.()).toBe(true);
+      expect(mockApplyTemplate).toHaveBeenCalledWith(expect.objectContaining({ budget: 'heavy' }));
+    });
+
+    it('links to settings on Custom, and saves Custom', async () => {
+      const { onContinue } = renderStep();
+
+      expect(
+        screen.queryByTestId('contextSetupWizardDreamingCustomBudget')
+      ).not.toBeInTheDocument();
+      pick(3);
+
+      expect(screen.getByTestId('contextSetupWizardDreamingCustomBudget')).toHaveTextContent(
+        'Change them in Settings'
+      );
+      expect(screen.getByTestId('contextSetupWizardDreamingSettingsLink')).toBeInTheDocument();
+      pickTemplate('customer_support');
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+      const [save] = jest.mocked(onContinue).mock.calls[0];
+      await save?.();
+      expect(mockApplyTemplate).toHaveBeenCalledWith(expect.objectContaining({ budget: 'custom' }));
+    });
+
+    it('shows the stored tier of a set up index, and saves a changed one with the whole config', async () => {
+      useAiIndexDreaming.mockReturnValue({
+        dreaming: SAVED_DREAMING,
+        budget: 'light',
+        workflowIds: [],
+        isLoading: false,
+        isError: false,
+      });
+      const { onContinue } = renderStep({ isDone: true });
+
+      expect(slider()).toHaveValue('0');
+      pick(2);
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+      const [save] = jest.mocked(onContinue).mock.calls[0];
+      expect(await save?.()).toBe(true);
+      expect(mockSaveConfig).toHaveBeenCalledWith({
+        aiIndexId: testAiIndex.id,
+        config: expect.objectContaining({
+          enabled: true,
+          schedule: { interval: '6h' },
+          maintenance: expect.objectContaining({ enabled: true, sweep_size: 500 }),
+        }),
+        budget: 'heavy',
+      });
+    });
+
+    it('shows Custom for a set up index that has no budget, with the settings link in its description', () => {
+      renderStep({ isDone: true });
+
+      expect(slider()).toHaveValue('3');
+      expect(screen.getByTestId('contextSetupWizardDreamingSettingsLink')).toBeInTheDocument();
     });
   });
 
@@ -285,6 +366,7 @@ describe('dreamingStep', () => {
         entities: null,
         relationships: [],
       },
+      budget: 'normal',
     });
   });
 

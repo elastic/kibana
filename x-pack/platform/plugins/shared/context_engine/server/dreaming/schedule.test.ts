@@ -20,6 +20,7 @@ import {
 } from '@kbn/workflows/managed';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
+import { applyBudgetTier, type AiIndexBudget, type BudgetTier } from '../../common/dreaming_budget';
 import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
 import type { AiIndexService } from '../ai_indices/service';
@@ -91,6 +92,7 @@ describe('createDreamingScheduleService', () => {
     cancelAllActiveWorkflowExecutions: jest.Mock;
     getWorkflowExecutions: jest.Mock;
     getWorkflowExecution: jest.Mock;
+    getWorkflow: jest.Mock;
   };
   let aiIndexService: jest.Mocked<Pick<AiIndexService, 'addAutomation' | 'removeAutomation'>>;
   let request: KibanaRequest;
@@ -121,6 +123,7 @@ describe('createDreamingScheduleService', () => {
         size: 1,
       }),
       getWorkflowExecution: jest.fn().mockResolvedValue({ status: ExecutionStatus.RUNNING }),
+      getWorkflow: jest.fn().mockResolvedValue({ yaml: '', enabled: true }),
     };
     aiIndexService = {
       addAutomation: jest.fn().mockResolvedValue('attached'),
@@ -534,6 +537,125 @@ describe('createDreamingScheduleService', () => {
       createService(workflowsManagement).remove({ aiIndexId: 'support', spaceId: SPACE, request })
     ).rejects.toThrow('cluster unavailable');
     expect(workflowsManagement.cancelAllActiveWorkflowExecutions).not.toHaveBeenCalled();
+  });
+
+  describe('budget', () => {
+    const relationshipsWorkflowId = relationshipsWorkflowIdFor('support', SPACE);
+    const budgeted = (budget: AiIndexBudget) => {
+      const config = applyBudgetTier(dreaming, budget as BudgetTier);
+      return aiIndex({ budget, dreaming: config });
+    };
+    const enabledStates = () =>
+      Object.fromEntries(
+        workflowsManagement.updateWorkflow.mock.calls.map(([id, { enabled }]) => [id, enabled])
+      );
+    const installedDefinitionIds = () => client.install.mock.calls.map(([id]) => id);
+
+    it.each([
+      ['light', 48, false, false],
+      ['normal', 24, true, true],
+      ['heavy', 6, true, true],
+    ] as const)(
+      'installs %s with dreaming every %ih, relationships enabled: %s, maintenance: %s',
+      async (budget, hoursEvery, relationshipsEnabled, maintains) => {
+        await createService(workflowsManagement).reconcile({
+          aiIndex: budgeted(budget),
+          spaceId: SPACE,
+          request,
+        });
+
+        const installs = new Map(client.install.mock.calls.map(([id, install]) => [id, install]));
+        expect(installs.get(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID)?.values).toEqual(
+          expect.objectContaining({ intervalMinutes: hoursEvery * 60 })
+        );
+        expect(installs.get(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID)?.values).toEqual(
+          expect.objectContaining({ intervalMinutes: hoursEvery * 60 })
+        );
+        expect(installs.has(CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID)).toBe(true);
+        expect(enabledStates()[relationshipsWorkflowId]).toBe(relationshipsEnabled);
+        expect(installs.has(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID)).toBe(maintains);
+        expect(enabledStates()[dreamingWorkflowIdFor('support', SPACE)]).toBe(true);
+        expect(enabledStates()[transcriptDreamingWorkflowIdFor('support', SPACE)]).toBe(true);
+      }
+    );
+
+    it('runs maintenance in report mode with the tier sweep size and interval', async () => {
+      await createService(workflowsManagement).reconcile({
+        aiIndex: budgeted('heavy'),
+        spaceId: SPACE,
+        request,
+      });
+      const maintenance = client.install.mock.calls.find(
+        ([id]) => id === CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID
+      );
+      expect(maintenance?.[1].values).toEqual(
+        expect.objectContaining({ maintenanceIntervalMinutes: 360, maintenanceMode: 'report' })
+      );
+      expect(installedDefinitionIds()).toContain(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID);
+    });
+
+    it('leaves relationships enabled again when a Light index moves to Normal', async () => {
+      await createService(workflowsManagement).reconcile({
+        aiIndex: budgeted('normal'),
+        spaceId: SPACE,
+        request,
+      });
+      expect(enabledStates()[relationshipsWorkflowId]).toBe(true);
+    });
+
+    it('enables relationships of a Custom index on first install', async () => {
+      await createService(workflowsManagement).reconcile({
+        aiIndex: aiIndex(),
+        spaceId: SPACE,
+        request,
+      });
+      expect(enabledStates()[relationshipsWorkflowId]).toBe(true);
+    });
+
+    it('leaves the enabled state of an installed relationships workflow on a Custom index', async () => {
+      client.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
+        workflowId === relationshipsWorkflowId ? ({} as never) : null
+      );
+      await createService(workflowsManagement).reconcile({
+        aiIndex: aiIndex({ budget: 'custom' }),
+        spaceId: SPACE,
+        request,
+      });
+
+      expect(client.install.mock.calls.map(([id]) => id)).toContain(
+        CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID
+      );
+      expect(enabledStates()).not.toHaveProperty(relationshipsWorkflowId);
+      expect(enabledStates()[dreamingWorkflowIdFor('support', SPACE)]).toBe(true);
+    });
+
+    it('leaves out relationships from the ids and the run of a Light index', async () => {
+      const service = createService(workflowsManagement);
+      const light = budgeted('light');
+      expect(service.getWorkflowIds({ aiIndex: light, spaceId: SPACE })).toEqual([
+        dreamingWorkflowIdFor('support', SPACE),
+        transcriptDreamingWorkflowIdFor('support', SPACE),
+      ]);
+
+      client.execute.mockResolvedValue('execution-1');
+      await service.run({ aiIndex: light, spaceId: SPACE, request });
+      expect(client.execute.mock.calls.map(([, definitionId]) => definitionId)).toEqual([
+        CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+      ]);
+    });
+
+    it('does not run a relationships workflow a Custom index has disabled', async () => {
+      workflowsManagement.getWorkflow.mockResolvedValue({ yaml: '', enabled: false });
+      client.execute.mockResolvedValue('execution-1');
+
+      await createService(workflowsManagement).run({ aiIndex: aiIndex(), spaceId: SPACE, request });
+
+      expect(client.execute.mock.calls.map(([, definitionId]) => definitionId)).toEqual([
+        CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+      ]);
+    });
   });
 
   describe('getWorkflowIds', () => {

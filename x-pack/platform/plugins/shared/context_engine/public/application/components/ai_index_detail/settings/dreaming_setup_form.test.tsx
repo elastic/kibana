@@ -117,9 +117,21 @@ describe('DreamingSetupForm', () => {
           facts: [{ type: 'solution' }],
           entities: null,
           instructions: 'Acme support.',
-        })
+        }),
+        'normal'
       )
     );
+  });
+
+  it('shows the slider with Normal preselected, and applies the tier picked', async () => {
+    renderForm();
+    expect(screen.getByTestId('contextBudgetSliderRange')).toHaveValue('1');
+
+    fireEvent.change(screen.getByTestId('contextBudgetSliderRange'), { target: { value: '0' } });
+    fireEvent.click(screen.getByTestId('contextDreamingTemplateOption-customer_support'));
+    fireEvent.click(await screen.findByTestId('contextAiIndexDreamingSetupSave'));
+
+    await waitFor(() => expect(onApply).toHaveBeenCalledWith(expect.anything(), 'light'));
   });
 
   it('shows an error callout when templates fail to load', () => {

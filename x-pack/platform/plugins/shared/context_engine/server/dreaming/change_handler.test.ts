@@ -48,6 +48,19 @@ describe('createDreamingChangeHandler', () => {
     dreamingAvailable = true;
   });
 
+  it('reconciles the workflow when only the budget changes, since it decides what is enabled', async () => {
+    const before = { ...aiIndex, dreaming, budget: 'normal' as const };
+    const current = { ...aiIndex, dreaming, budget: 'light' as const };
+
+    await notifier.notify({ ...change, previous: before, current });
+
+    expect(scheduleService.reconcile).toHaveBeenCalledWith({
+      aiIndex: current,
+      spaceId: 'default',
+      request,
+    });
+  });
+
   it('reconciles the workflow when the dreaming config changes', async () => {
     const current = { ...aiIndex, dreaming };
 

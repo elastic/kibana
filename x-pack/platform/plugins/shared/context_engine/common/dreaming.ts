@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { AiIndexBudget } from './dreaming_budget';
+
 /** What fact, entity and attribute names may be made of. */
 export const DREAMING_TYPE_PATTERN = /^[a-z0-9_]+$/;
 
@@ -129,7 +131,9 @@ export const maintenanceConfigOf = (
 ): ResolvedMaintenanceConfig => ({
   enabled: maintenance?.enabled ?? false,
   mode: maintenance?.mode ?? 'report',
-  schedule: { interval: maintenance?.schedule?.interval ?? DEFAULT_MAINTENANCE_INTERVAL },
+  schedule: {
+    interval: maintenance?.schedule?.interval ?? DEFAULT_MAINTENANCE_INTERVAL,
+  },
   neighbors: maintenance?.neighbors ?? DEFAULT_MAINTENANCE_NEIGHBORS,
   sweep_size: maintenance?.sweep_size ?? DEFAULT_MAINTENANCE_SWEEP_SIZE,
 });
@@ -174,6 +178,8 @@ export type DreamingTypesConfig = Pick<
 /** Response of `GET` and `PUT /internal/context_engine/ai_index/{aiIndexId}/dreaming`. */
 export interface GetAiIndexDreamingResponse {
   dreaming: AiIndexDreamingConfig;
+  /** The budget tier the config was set from, or `custom`. */
+  budget: AiIndexBudget;
   /**
    * Ids of the workflows dreaming runs for the AI index, in the order their runs are shown.
    * Empty while dreaming is off.

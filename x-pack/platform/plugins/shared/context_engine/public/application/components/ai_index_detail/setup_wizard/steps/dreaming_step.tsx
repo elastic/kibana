@@ -22,17 +22,22 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import React, { useState } from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../../common/dreaming';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
+import { isBudgetTier, type AiIndexBudget } from '../../../../../../common/dreaming_budget';
 import { useAiIndexDreaming } from '../../../../hooks/use_ai_index_dreaming';
 import { useApplyDreamingTemplate } from '../../../../hooks/use_apply_dreaming_template';
 import { useNavigation } from '../../../../hooks/use_navigation';
 import { getAiIndexSettingsPath } from '../../../../paths';
 import {
   DreamingConfigEditor,
+  draftBuildsAnything,
   isDreamingSetUp,
 } from '../../../dreaming_config/dreaming_config_editor';
+import { BudgetSlider } from '../../../dreaming_setup/budget_slider';
 import { DreamingTemplatePicker } from '../../../dreaming_setup/dreaming_template_picker';
 import {
   applyDisabledTitle,
+  budgetDescription,
+  budgetTitle,
   customHelpText,
   loadErrorTitle,
   startFromLabel,
@@ -75,7 +80,7 @@ const settingsLinkLabel = i18n.translate('xpack.contextEngine.setupWizard.dreami
   defaultMessage: 'Settings',
 });
 
-const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
+const SettingsLink = ({ aiIndexId }: { aiIndexId: string }) => {
   const { createContextEngineUrl, navigateToContextEngine } = useNavigation();
   const settingsPath = getAiIndexSettingsPath(aiIndexId);
   const { href, onClick } = getRouterLinkProps({
@@ -84,46 +89,70 @@ const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
   });
 
   return (
-    <FormattedMessage
-      id="xpack.contextEngine.setupWizard.dreaming.setUpDescription"
-      defaultMessage="Dreaming is set up. You can change what it learns here. Its schedule and other options are in {settingsLink}."
-      values={{
-        settingsLink: (
-          <EuiLink
-            href={href}
-            onClick={onClick}
-            data-test-subj="contextSetupWizardDreamingSettingsLink"
-            {...getEbtProps({
-              element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard,
-              action: CONTEXT_ENGINE_UI_EBT.action.setupWizard.OPEN_SETTINGS,
-              detail: dreamingStepId,
-            })}
-          >
-            {settingsLinkLabel}
-          </EuiLink>
-        ),
-      }}
-    />
+    <EuiLink
+      href={href}
+      onClick={onClick}
+      data-test-subj="contextSetupWizardDreamingSettingsLink"
+      {...getEbtProps({
+        element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard,
+        action: CONTEXT_ENGINE_UI_EBT.action.setupWizard.OPEN_SETTINGS,
+        detail: dreamingStepId,
+      })}
+    >
+      {settingsLinkLabel}
+    </EuiLink>
   );
 };
+
+const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => (
+  <FormattedMessage
+    id="xpack.contextEngine.setupWizard.dreaming.setUpDescription"
+    defaultMessage="Dreaming is set up. You can change what it learns here. Its schedule and other options are in {settingsLink}."
+    values={{ settingsLink: <SettingsLink aiIndexId={aiIndexId} /> }}
+  />
+);
+
+/** Fine-tuning a Custom budget happens in settings, not in the wizard. */
+const CustomBudgetHint = ({ aiIndexId }: { aiIndexId: string }) => (
+  <>
+    <EuiSpacer size="s" />
+    <EuiText size="s" color="subdued" data-test-subj="contextSetupWizardDreamingCustomBudget">
+      <p>
+        <FormattedMessage
+          id="xpack.contextEngine.setupWizard.dreaming.customBudgetHint"
+          defaultMessage="Custom keeps the current schedule and maintenance settings. Change them in {settingsLink}."
+          values={{ settingsLink: <SettingsLink aiIndexId={aiIndexId} /> }}
+        />
+      </p>
+    </EuiText>
+  </>
+);
 
 interface DreamingEditFormProps {
   aiIndexId: string;
   dreaming: AiIndexDreamingConfig;
+  budget: AiIndexBudget;
   layout: SetupWizardStepLayoutControls;
 }
 
-const DreamingEditForm = ({ aiIndexId, dreaming, layout }: DreamingEditFormProps) => {
+const DreamingEditForm = ({
+  aiIndexId,
+  dreaming,
+  budget: savedBudget,
+  layout,
+}: DreamingEditFormProps) => {
   const {
     draft,
     setDraft,
     suggestedEntities,
     instructions,
     setInstructions,
+    budget,
+    setBudget,
     isDirty,
     canSave,
     save,
-  } = useDreamingEditor(aiIndexId, dreaming);
+  } = useDreamingEditor(aiIndexId, dreaming, savedBudget);
   const [isSaveStarted, setIsSaveStarted] = useState(false);
   const saveLabel = layout.isLastStep ? saveAndFinishLabel : saveAndContinueLabel;
 
@@ -145,6 +174,15 @@ const DreamingEditForm = ({ aiIndexId, dreaming, layout }: DreamingEditFormProps
       description={<DreamingSetUpDescription aiIndexId={aiIndexId} />}
       {...((isDirty || isSaveStarted) && { continueLabel: saveLabel })}
     >
+      <EuiFormRow label={budgetTitle} helpText={budgetDescription} fullWidth>
+        <BudgetSlider
+          budget={budget}
+          onChange={setBudget}
+          buildsAnything={draftBuildsAnything(draft)}
+          isDisabled={layout.isBusy}
+        />
+      </EuiFormRow>
+      <EuiHorizontalRule margin="m" />
       <DreamingInstructionsRow
         value={instructions}
         onChange={setInstructions}
@@ -176,13 +214,15 @@ const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) 
     setSummary,
     draft,
     setDraft,
+    budget,
+    setBudget,
     canApply,
     buildConfig,
   } = useDreamingSetupDraft();
 
   const save = async (): Promise<boolean> => {
     const config = buildConfig();
-    return config !== undefined && applyTemplate({ aiIndexId: aiIndex.id, config });
+    return config !== undefined && applyTemplate({ aiIndexId: aiIndex.id, config, budget });
   };
 
   const layoutProps = {
@@ -212,6 +252,16 @@ const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) 
         isDisabled={layout.isBusy}
         onSelect={select}
       />
+      <EuiSpacer size="l" />
+      <EuiFormRow label={budgetTitle} helpText={budgetDescription} fullWidth>
+        <BudgetSlider
+          budget={budget}
+          onChange={setBudget}
+          buildsAnything
+          isDisabled={layout.isBusy}
+        />
+      </EuiFormRow>
+      {!isBudgetTier(budget) && <CustomBudgetHint aiIndexId={aiIndex.id} />}
       {draft && (
         <>
           <EuiSpacer size="m" />
@@ -242,7 +292,9 @@ const DreamingStepContent = (props: SetupWizardStepContentProps) => {
   const { aiIndex, layout } = props;
   const [wasDoneOnOpen] = useState(layout.isDone);
 
-  const { dreaming } = useAiIndexDreaming(aiIndex.id, { enabled: wasDoneOnOpen });
+  const { dreaming, budget } = useAiIndexDreaming(aiIndex.id, {
+    enabled: wasDoneOnOpen,
+  });
 
   if (!wasDoneOnOpen) {
     return <DreamingTemplateForm {...props} />;
@@ -254,7 +306,9 @@ const DreamingStepContent = (props: SetupWizardStepContentProps) => {
       </SetupWizardStepLayout>
     );
   }
-  return <DreamingEditForm aiIndexId={aiIndex.id} dreaming={dreaming} layout={layout} />;
+  return (
+    <DreamingEditForm aiIndexId={aiIndex.id} dreaming={dreaming} budget={budget} layout={layout} />
+  );
 };
 
 export const dreamingStep: SetupWizardStep = {

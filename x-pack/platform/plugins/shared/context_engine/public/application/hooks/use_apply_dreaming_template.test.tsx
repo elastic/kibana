@@ -16,6 +16,25 @@ import { useApplyDreamingTemplate } from './use_apply_dreaming_template';
 describe('useApplyDreamingTemplate', () => {
   const config = { facts: [{ type: 'preference' }] };
 
+  it('sends the budget with the template', async () => {
+    const core = coreMock.createStart();
+    core.http.put.mockResolvedValue({ dreaming: { enabled: true, ...config }, budget: 'heavy' });
+    const { result } = renderHook(() => useApplyDreamingTemplate(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={new QueryClient()}>
+          <KibanaContextProvider services={core}>{children}</KibanaContextProvider>
+        </QueryClientProvider>
+      ),
+    });
+
+    await act(async () => {
+      await result.current.applyTemplate({ aiIndexId: 'support', config, budget: 'heavy' });
+    });
+
+    const [, { body }] = core.http.put.mock.calls[0] as unknown as [string, { body: string }];
+    expect(JSON.parse(body)).toEqual({ enabled: true, ...config, budget: 'heavy' });
+  });
+
   it('turns dreaming on, caches the saved config and refetches the AI index', async () => {
     const core = coreMock.createStart();
     core.http.put.mockResolvedValue({ dreaming: { enabled: true, ...config } });

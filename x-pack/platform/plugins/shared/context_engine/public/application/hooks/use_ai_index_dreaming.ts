@@ -7,12 +7,15 @@
 
 import { useQuery } from '@kbn/react-query';
 import type { AiIndexDreamingConfig } from '../../../common/dreaming';
+import type { AiIndexBudget } from '../../../common/dreaming_budget';
 import { getAiIndexDreaming } from '../api/ai_indices';
 import { contextEngineQueryKeys } from './query_keys';
 import { useKibana } from './use_kibana';
 
 interface UseAiIndexDreamingResult {
   dreaming: AiIndexDreamingConfig | undefined;
+  /** `custom` until the config is loaded. */
+  budget: AiIndexBudget;
   workflowIds: string[];
   isLoading: boolean;
   /** True when the request failed. `dreaming` is then unknown, not off. */
@@ -37,6 +40,7 @@ export const useAiIndexDreaming = (
 
   return {
     dreaming: data?.dreaming,
+    budget: data?.budget ?? 'custom',
     workflowIds: data?.workflow_ids ?? [],
     isLoading: isInitialLoading,
     isError,

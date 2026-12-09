@@ -16,6 +16,7 @@ import type {
   AiIndexTrace,
 } from '../../common/http_api/ai_indices';
 import type { AiIndexDreamingConfig, DreamingEntities } from '../../common/dreaming';
+import type { AiIndexBudget } from '../../common/dreaming_budget';
 import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 
 export const aiIndicesIndexName = '.contextengine-ai-indices';
@@ -25,7 +26,7 @@ export const aiIndicesIndexName = '.contextengine-ai-indices';
 export const buildManagedAiIndexDocId = (spaceId: string, aiIndexId: string): string =>
   `${spaceId}:${aiIndexId}`;
 
-const storageSettings = {
+export const storageSettings = {
   name: aiIndicesIndexName,
   schema: {
     properties: {
@@ -45,12 +46,16 @@ const storageSettings = {
       sources: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
-      traces: types.object({ properties: { type: types.keyword({}), value: types.keyword({}) } }),
+      traces: types.object({
+        properties: { type: types.keyword({}), value: types.keyword({}) },
+      }),
       feedback_analysis: types.object({
         properties: {
           enabled: types.boolean({}),
           agent_id: types.keyword({}),
-          schedule: types.object({ properties: { interval: types.keyword({}) } }),
+          schedule: types.object({
+            properties: { interval: types.keyword({}) },
+          }),
           // `from` holds either date math (`now-30d`) or an ISO date, so it is
           // mapped as a keyword rather than a date.
           signal_time_range: types.object({
@@ -63,6 +68,7 @@ const storageSettings = {
           allowed_actions: types.keyword({}),
         },
       }),
+      budget: types.keyword({}),
       dreaming: types.object({ enabled: false }),
       dreaming_cursors: types.object({ enabled: false }),
     },
@@ -82,6 +88,8 @@ interface AiIndexDocumentFields {
   description?: string;
   feedback_analysis?: AiIndexFeedbackAnalysis;
   dreaming?: AiIndexDreamingConfig;
+  // Absent on documents written before budgets existed; absence is `custom`.
+  budget?: AiIndexBudget;
   dreaming_cursors?: Partial<Record<DreamingCursorSource, StoredDreamingCursor>>;
   // Optional for backward compatibility with entries written before managed
   // indices existed; absence is treated as unmanaged (`false`) on read.

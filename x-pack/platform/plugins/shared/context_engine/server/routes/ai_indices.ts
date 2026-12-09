@@ -69,6 +69,7 @@ import {
   type GetAiIndexDreamingResponse,
   type RunAiIndexDreamingResponse,
 } from '../../common/dreaming';
+import { budgetOf } from '../../common/dreaming_budget';
 import type { ListDreamingTemplatesResponse } from '../../common/dreaming_templates';
 import { DreamingNotSetUpError } from '../dreaming/dreaming_not_set_up_error';
 import { DreamingRunNothingStartedError } from '../dreaming/dreaming_run_nothing_started_error';
@@ -88,6 +89,7 @@ import {
   InvalidConnectorSourceError,
   InvalidEsqlSourceError,
   InvalidAiIndexTraceError,
+  InvalidDreamingConfigError,
   KiConflictError,
   KiDeletedError,
   KiNotFoundError,
@@ -141,8 +143,8 @@ import {
   restoreKiResponseSchema,
 } from './schemas/ai_indices_schema';
 import {
-  dreamingConfigSchema,
   dreamingResponseSchema,
+  putDreamingRequestSchema,
   getDreamingResponseSchema,
   runDreamingResponseSchema,
 } from './schemas/dreaming_schema';
@@ -191,8 +193,11 @@ const hasWorkflowPrivileges = (
 const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
   hasWorkflowPrivileges(request, WorkflowsManagementOperationPrivileges.delete);
 
-const toPublicAiIndex = ({ dreaming: _dreaming, ...aiIndex }: AiIndexItem): AiIndexHttpItem =>
-  aiIndex;
+const toPublicAiIndex = ({
+  dreaming: _dreaming,
+  budget: _budget,
+  ...aiIndex
+}: AiIndexItem): AiIndexHttpItem => aiIndex;
 
 const findAiIndex = async (
   aiIndexService: AiIndexService,
@@ -215,6 +220,7 @@ const handleAiIndexError = (error: unknown, response: KibanaResponseFactory, log
     error instanceof InvalidConnectorSourceError ||
     error instanceof InvalidEsqlSourceError ||
     error instanceof InvalidAiIndexTraceError ||
+    error instanceof InvalidDreamingConfigError ||
     error instanceof AiIndexQueryResponseTooLargeError ||
     error instanceof AiIndexDescribeResponseTooLargeError ||
     error instanceof InvalidAiIndexQueryError
@@ -1344,7 +1350,11 @@ export const registerAiIndexRoutes = ({
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const dreaming = aiIndex.dreaming ?? DREAMING_DISABLED;
           const workflowIds = getDreamingScheduleService().getWorkflowIds({ aiIndex, spaceId });
-          const body: GetAiIndexDreamingResponse = { dreaming, workflow_ids: workflowIds };
+          const body: GetAiIndexDreamingResponse = {
+            dreaming,
+            budget: budgetOf(aiIndex),
+            workflow_ids: workflowIds,
+          };
           return response.ok({ body });
         } catch (error) {
           return handleAiIndexError(error, response, logger);
@@ -1365,7 +1375,7 @@ export const registerAiIndexRoutes = ({
       {
         version: AI_INDEX_INTERNAL_API_VERSION,
         validate: {
-          request: { params: aiIndexIdParamsSchema, body: dreamingConfigSchema },
+          request: { params: aiIndexIdParamsSchema, body: putDreamingRequestSchema },
           response: {
             200: { body: dreamingResponseSchema },
             400: { body: errorResponseSchema },
@@ -1384,18 +1394,34 @@ export const registerAiIndexRoutes = ({
         try {
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
-          const dreaming = await aiIndexService.setDreaming(aiIndexId, spaceId, request.body);
+          const { budget: requestedBudget, ...requestedDreaming } = request.body;
+          const { dreaming, budget } = await aiIndexService.setDreaming(
+            aiIndexId,
+            spaceId,
+            requestedDreaming,
+            requestedBudget
+          );
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
-          await notifySaved({ aiIndexId, spaceId, request, previous, saved: ['dreaming'] });
+          await notifySaved({
+            aiIndexId,
+            spaceId,
+            request,
+            previous,
+            saved: ['dreaming', 'budget'],
+          });
           const aiIndexForIds =
             previous !== undefined
-              ? { ...previous, dreaming }
+              ? { ...previous, dreaming, budget }
               : await aiIndexService.get(aiIndexId, spaceId);
           const workflowIds = getDreamingScheduleService().getWorkflowIds({
             aiIndex: aiIndexForIds,
             spaceId,
           });
-          const body: GetAiIndexDreamingResponse = { dreaming, workflow_ids: workflowIds };
+          const body: GetAiIndexDreamingResponse = {
+            dreaming,
+            budget,
+            workflow_ids: workflowIds,
+          };
           return response.ok({ body });
         } catch (error) {
           auditLogger.log(

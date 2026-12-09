@@ -80,6 +80,7 @@ import {
   AiIndexAlreadyExistsError,
   AiIndexQueryResponseTooLargeError,
   InvalidAiIndexQueryError,
+  InvalidDreamingConfigError,
 } from '../ai_indices/errors';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import type { AiIndexService } from '../ai_indices/service';
@@ -3309,9 +3310,9 @@ describe('ai indices routes', () => {
       });
     });
 
-    it('leaves the config out of the public AI index', async () => {
-      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming });
-      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming }]);
+    it('leaves the config and the budget out of the public AI index', async () => {
+      aiIndexService.get.mockResolvedValue({ ...aiIndexItem, dreaming, budget: 'heavy' });
+      readService.list.mockResolvedValue([{ ...aiIndexItem, dreaming, budget: 'heavy' }]);
 
       await callRoute('GET', AI_INDEX_BY_ID_PATH, { params: { aiIndexId: 'customer_support' } });
       await callRoute('GET', AI_INDEX_PATH, {});
@@ -3330,7 +3331,9 @@ describe('ai indices routes', () => {
           params: { aiIndexId: 'customer_support' },
         });
 
-        expect(response.ok).toHaveBeenCalledWith({ body: { dreaming, workflow_ids: [] } });
+        expect(response.ok).toHaveBeenCalledWith({
+          body: { dreaming, budget: 'custom', workflow_ids: [] },
+        });
         expect(dreamingScheduleService.getWorkflowIds).toHaveBeenCalled();
       });
 
@@ -3346,7 +3349,9 @@ describe('ai indices routes', () => {
           params: { aiIndexId: 'customer_support' },
         });
 
-        expect(response.ok).toHaveBeenCalledWith({ body: { dreaming, workflow_ids: workflowIds } });
+        expect(response.ok).toHaveBeenCalledWith({
+          body: { dreaming, budget: 'custom', workflow_ids: workflowIds },
+        });
       });
 
       it('returns dreaming switched off when it was never configured', async () => {
@@ -3355,7 +3360,7 @@ describe('ai indices routes', () => {
         });
 
         expect(response.ok).toHaveBeenCalledWith({
-          body: { dreaming: { enabled: false }, workflow_ids: [] },
+          body: { dreaming: { enabled: false }, budget: 'custom', workflow_ids: [] },
         });
       });
 
@@ -3373,7 +3378,7 @@ describe('ai indices routes', () => {
         const spaces = spacesMock.createStart();
         spaces.spacesService.getSpaceId.mockReturnValue(asSpaceId('marketing'));
         getSpaces.mockResolvedValue(spaces);
-        aiIndexService.setDreaming.mockResolvedValue(dreaming);
+        aiIndexService.setDreaming.mockResolvedValue({ dreaming, budget: 'custom' });
 
         await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
           params: { aiIndexId: 'customer_support' },
@@ -3383,9 +3388,12 @@ describe('ai indices routes', () => {
         expect(aiIndexService.setDreaming).toHaveBeenCalledWith(
           'customer_support',
           'marketing',
-          dreaming
+          dreaming,
+          undefined
         );
-        expect(response.ok).toHaveBeenCalledWith({ body: { dreaming, workflow_ids: [] } });
+        expect(response.ok).toHaveBeenCalledWith({
+          body: { dreaming, budget: 'custom', workflow_ids: [] },
+        });
         expect(auditLogger.log).toHaveBeenCalledWith(
           expect.objectContaining({
             event: expect.objectContaining({ action: 'ai_index_update', outcome: 'success' }),
@@ -3393,12 +3401,59 @@ describe('ai indices routes', () => {
         );
       });
 
+      it('passes the requested budget apart from the config and returns the resolved one', async () => {
+        aiIndexService.setDreaming.mockResolvedValue({ dreaming, budget: 'heavy' });
+
+        await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
+          params: { aiIndexId: 'customer_support' },
+          body: { ...dreaming, budget: 'heavy' },
+        });
+
+        expect(aiIndexService.setDreaming).toHaveBeenCalledWith(
+          'customer_support',
+          defaultSpaceId,
+          dreaming,
+          'heavy'
+        );
+        expect(response.ok).toHaveBeenCalledWith({
+          body: { dreaming, budget: 'heavy', workflow_ids: [] },
+        });
+      });
+
+      it('names the budget among the fields it saved', async () => {
+        aiIndexService.setDreaming.mockResolvedValue({ dreaming, budget: 'light' });
+
+        await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
+          params: { aiIndexId: 'customer_support' },
+          body: { ...dreaming, budget: 'light' },
+        });
+
+        expect(onAiIndexChange).toHaveBeenCalledWith(
+          expect.objectContaining({ saved: new Set(['dreaming', 'budget']) })
+        );
+      });
+
+      it('answers 400 when the tier makes the config invalid', async () => {
+        aiIndexService.setDreaming.mockRejectedValue(
+          new InvalidDreamingConfigError('Maintenance needs at least one fact or entity type.')
+        );
+
+        await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
+          params: { aiIndexId: 'customer_support' },
+          body: { enabled: true, budget: 'normal' },
+        });
+
+        expect(response.badRequest).toHaveBeenCalledWith({
+          body: { message: 'Maintenance needs at least one fact or entity type.' },
+        });
+      });
+
       it('includes workflow ids from the schedule service', async () => {
         const workflowIds = [
           'system-context-engine-dreaming-customer_support',
           'system-context-engine-trace-dreaming-customer_support',
         ];
-        aiIndexService.setDreaming.mockResolvedValue(dreaming);
+        aiIndexService.setDreaming.mockResolvedValue({ dreaming, budget: 'custom' });
         dreamingScheduleService.getWorkflowIds.mockReturnValue(workflowIds);
 
         await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
@@ -3406,7 +3461,9 @@ describe('ai indices routes', () => {
           body: dreaming,
         });
 
-        expect(response.ok).toHaveBeenCalledWith({ body: { dreaming, workflow_ids: workflowIds } });
+        expect(response.ok).toHaveBeenCalledWith({
+          body: { dreaming, budget: 'custom', workflow_ids: workflowIds },
+        });
         expect(dreamingScheduleService.getWorkflowIds).toHaveBeenCalledWith({
           aiIndex: expect.objectContaining({ dreaming }),
           spaceId: defaultSpaceId,
@@ -3416,7 +3473,7 @@ describe('ai indices routes', () => {
       it('tells change handlers what changed, naming dreaming as the field it saved', async () => {
         const updated = { ...aiIndexItem, dreaming };
         aiIndexService.get.mockResolvedValueOnce(aiIndexItem).mockResolvedValueOnce(updated);
-        aiIndexService.setDreaming.mockResolvedValue(dreaming);
+        aiIndexService.setDreaming.mockResolvedValue({ dreaming, budget: 'custom' });
 
         await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
           params: { aiIndexId: 'customer_support' },
@@ -3434,7 +3491,7 @@ describe('ai indices routes', () => {
       });
 
       it('does not reconcile the feedback analysis schedule', async () => {
-        aiIndexService.setDreaming.mockResolvedValue(dreaming);
+        aiIndexService.setDreaming.mockResolvedValue({ dreaming, budget: 'custom' });
 
         await callRoute('PUT', AI_INDEX_DREAMING_PATH, {
           params: { aiIndexId: 'customer_support' },

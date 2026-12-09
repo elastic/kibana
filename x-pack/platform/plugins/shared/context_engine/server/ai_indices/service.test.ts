@@ -19,6 +19,7 @@ import {
   AiIndexNotFoundError,
   AiIndexIdConflictError,
   AiIndexAlreadyExistsError,
+  InvalidDreamingConfigError,
 } from './errors';
 import type { AiIndexDocument, AiIndexStorageClient, StoredAiIndexDocument } from './storage';
 import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
@@ -913,6 +914,28 @@ describe('AiIndexService', () => {
       expect(storageClient.index.mock.calls[0][0].document?.dreaming).toEqual(dreaming);
     });
 
+    it('keeps the stored budget when the AI index is replaced, and when a managed one is registered again', async () => {
+      mockSearchHits(storedHit({ ...aiIndexDocument, dreaming, budget: 'heavy' }));
+      await service.put('customer_support', DEFAULT_SPACE, properties);
+      expect(storageClient.index.mock.calls[0][0].document?.budget).toBe('heavy');
+
+      storageClient.index.mockClear();
+      mockSearchHits(storedHit({ ...aiIndexDocument, managed: true, dreaming, budget: 'light' }));
+      await service.putManaged('customer_support', DEFAULT_SPACE, properties);
+      expect(storageClient.index.mock.calls[0][0].document?.budget).toBe('light');
+    });
+
+    it('reads the stored budget, and no budget on an entry written before budgets', async () => {
+      mockSearchHits(storedHit({ ...aiIndexDocument, dreaming, budget: 'normal' }));
+      await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toEqual(
+        expect.objectContaining({ budget: 'normal' })
+      );
+
+      mockSearchHits(storedHit({ ...aiIndexDocument, dreaming }));
+      const legacy = await service.get('customer_support', DEFAULT_SPACE);
+      expect(legacy.budget).toBeUndefined();
+    });
+
     it('returns the stored config on read', async () => {
       mockSearchHits(storedHit({ ...aiIndexDocument, dreaming }));
 
@@ -944,12 +967,13 @@ describe('AiIndexService', () => {
 
         await expect(
           service.setDreaming('customer_support', DEFAULT_SPACE, dreaming)
-        ).resolves.toEqual(dreaming);
+        ).resolves.toEqual({ dreaming, budget: 'custom' });
 
         const [indexArgs] = storageClient.index.mock.calls[0];
         expect(indexArgs.document).toEqual(
           expect.objectContaining({
             dreaming,
+            budget: 'custom',
             description: aiIndexDocument.description,
             dest: aiIndexDocument.dest,
             automations: aiIndexDocument.automations,
@@ -958,6 +982,51 @@ describe('AiIndexService', () => {
         );
         expect(indexArgs.if_seq_no).toBe(7);
         expect(indexArgs.if_primary_term).toBe(2);
+      });
+
+      it('writes the values of a requested tier together with the tier', async () => {
+        mockSearchHits(storedHit(aiIndexDocument));
+
+        const resolved = await service.setDreaming(
+          'customer_support',
+          DEFAULT_SPACE,
+          dreaming,
+          'heavy'
+        );
+
+        expect(resolved.budget).toBe('heavy');
+        const { document } = storageClient.index.mock.calls[0][0];
+        expect(document?.budget).toBe('heavy');
+        expect(document?.dreaming?.maintenance).toEqual(
+          expect.objectContaining({ enabled: true, sweep_size: 500, neighbors: 10 })
+        );
+        expect(document?.dreaming?.schedule).toEqual({ interval: '6h' });
+      });
+
+      it('makes a stored tier custom when a preset setting changes without a budget', async () => {
+        mockSearchHits(
+          storedHit({
+            ...aiIndexDocument,
+            budget: 'light',
+            dreaming: { ...dreaming, enabled: true, schedule: { interval: '48h' } },
+          })
+        );
+
+        await service.setDreaming('customer_support', DEFAULT_SPACE, {
+          ...dreaming,
+          schedule: { interval: '12h' },
+        });
+
+        expect(storageClient.index.mock.calls[0][0].document?.budget).toBe('custom');
+      });
+
+      it('rejects a tier the config cannot carry, without writing', async () => {
+        mockSearchHits(storedHit(aiIndexDocument));
+
+        await expect(
+          service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: true }, 'normal')
+        ).rejects.toBeInstanceOf(InvalidDreamingConfigError);
+        expect(storageClient.index).not.toHaveBeenCalled();
       });
 
       it('replaces the previous config rather than merging into it', async () => {
