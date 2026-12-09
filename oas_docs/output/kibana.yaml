@@ -24279,7 +24279,9 @@ paths:
 
         Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
 
-        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000). Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000), counting tokens on each result as serialized in the requested `format`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+
+        The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.
 
         The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
 
@@ -24311,8 +24313,17 @@ paths:
                     - ai_index:*
                   query: What caused the checkout-service latency alert?
                   user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+              recallJsonRequestExample:
+                description: Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format
+                summary: Recall from an AI index in JSON format
+                value:
+                  format: json
+                  include:
+                    - ai_index:ops-memory
+                  query: What caused the checkout-service latency alert?
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
               recallRequestExample:
-                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile
+                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format
                 summary: Recall from an AI index
                 value:
                   include:
@@ -24334,8 +24345,10 @@ paths:
               type: object
               properties:
                 format:
-                  description: The response shape. Only `json` is supported.
+                  default: yaml
+                  description: How the recalled results are returned. `yaml` returns `{ context, took_ms }`, with the results as a YAML document in `context`. `json` returns `{ results, took_ms }`, with the results as structured objects.
                   enum:
+                    - yaml
                     - json
                   type: string
                 include:
@@ -24380,14 +24393,15 @@ paths:
             application/json:
               examples:
                 noResultsExample:
-                  description: Nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
+                  description: Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
                   summary: No results
                   value:
-                    results: []
+                    context: |
+                      results: []
                     took_ms: 12
-                recallResponseExample:
-                  description: Knowledge Indicators from the AI index, most relevant first. Each result names the AI index it came from
-                  summary: Recalled results
+                recallJsonResponseExample:
+                  description: Structured `json` response when `format` is `json`. Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (JSON)
                   value:
                     results:
                       - attributes:
@@ -24397,20 +24411,36 @@ paths:
                         id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
                         source: ai_index:ops-memory
                     took_ms: 48
+                recallResponseExample:
+                  description: Default `yaml` response containing Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (YAML)
+                  value:
+                    context: |
+                      results:
+                        - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                          source: ai_index:ops-memory
+                          date: "2026-12-01T09:42:17.000Z"
+                          content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                          attributes:
+                            memory.number_of_occurrences: 2
+                    took_ms: 48
                 sessionMemoryResponseExample:
-                  description: Session memories of the user, most relevant first. Each result names its session
+                  description: Session memories of the user in the default `yaml` format, most relevant first. Each result names its session
                   summary: Recalled session memories
                   value:
-                    results:
-                      - content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
-                        date: '2026-12-01T10:05:41.000Z'
-                        id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
-                        session_id: checkout-incident-2026-12-01
-                        source: session_memory
+                    context: |
+                      results:
+                        - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                          session_id: checkout-incident-2026-12-01
+                          source: session_memory
+                          date: "2026-12-01T10:05:41.000Z"
+                          content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
                     took_ms: 31
               schema:
-                $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
-          description: The recalled results.
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_yaml_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
+          description: The recalled context (`{ context, took_ms }` for `yaml`, or `{ results, took_ms }` for `json`).
         '403':
           content:
             application/json:
@@ -170872,6 +170902,7 @@ components:
       type: object
     Kibana_HTTP_APIs_context_engine_recall_json_response:
       additionalProperties: false
+      description: The response when `format` is `json`.
       properties:
         results:
           description: The recalled results from all included stores, most relevant first.
@@ -170959,6 +170990,21 @@ components:
         - date
         - content
       title: context_engine_recall_session_memory_result
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_yaml_response:
+      additionalProperties: false
+      description: The response when `format` is `yaml`, the default.
+      properties:
+        context:
+          description: The recalled results from all included stores formatted as a YAML document under a top-level `results` key, most relevant first.
+          type: string
+        took_ms:
+          description: How long the recall took, in milliseconds.
+          type: number
+      required:
+        - context
+        - took_ms
+      title: context_engine_recall_yaml_response
       type: object
     Kibana_HTTP_APIs_context_engine_session_event_assistant:
       additionalProperties: true
