@@ -12,6 +12,8 @@ import {
   buildReferences,
   getDataSourceIndex,
   getAdHocDataViewSpec,
+  getAdhocDataviews,
+  buildDataViewSpecDataSource,
   generateAdHocDataViewId,
   addLayerColumn,
   operationFromColumn,
@@ -30,6 +32,8 @@ import type {
   ReferenceBasedIndexPatternColumn,
 } from '@kbn/lens-common';
 import type { TextBasedLayer, TextBasedLayerColumn } from '@kbn/lens-common';
+import { getInlineDataViewId, toStoredDataView } from '@kbn/as-code-data-views-transforms';
+import type { AsCodeDataViewSpec } from '@kbn/as-code-data-views-schema';
 import { AS_CODE_DATA_VIEW_SPEC_TYPE } from '@kbn/as-code-data-views-schema';
 import type { LensApiConfig, MetricConfig } from '../schema';
 import type { AggregateQuery, Filter, Query } from '@kbn/es-query';
@@ -1065,12 +1069,11 @@ describe('generateAdHocDataViewId', () => {
     });
 
     expect(idA).not.toBe(idB);
-    // Both keep the readable `index-timeField` base
-    expect(idA.startsWith('logs-*-@timestamp-')).toBe(true);
-    expect(idB.startsWith('logs-*-@timestamp-')).toBe(true);
+    expect(idA).toMatch(/^inline-[a-f0-9]{64}$/);
+    expect(idB).toMatch(/^inline-[a-f0-9]{64}$/);
   });
 
-  test('identical form-based data views share the same base-<hash> id', () => {
+  test('identical form-based data views share the same inline-<hash> id', () => {
     const idA = generateAdHocDataViewId({
       index: 'logs-*',
       timeFieldName: '@timestamp',
@@ -1183,5 +1186,51 @@ describe('generateAdHocDataViewId', () => {
     });
 
     expect(idA).not.toBe(idB);
+  });
+});
+
+describe('shared inline Data View identity in Lens', () => {
+  test.each([undefined, '@timestamp'])(
+    'preserves the definition and references with time field %s',
+    (timeField) => {
+      const source: AsCodeDataViewSpec = {
+        type: 'data_view_spec',
+        index_pattern: 'logs-*',
+        name: 'Logs',
+        time_field: timeField,
+        allow_hidden_indices: true,
+        field_filters: ['secret.*', 'internal.*'],
+        field_settings: {
+          bytes: { type: 'long', script: 'emit(1)', custom_label: 'Bytes' },
+        },
+      };
+      const inlineDataView = { ...getDataSourceIndex(source), type: 'adHocDataView' as const };
+      const { adHocDataViews, internalReferences } = getAdhocDataviews({
+        first: inlineDataView,
+        second: { ...inlineDataView },
+      });
+      const id = getInlineDataViewId(toStoredDataView(source));
+      const spec = getAdHocDataViewSpec(inlineDataView);
+      expect(spec.id).toBe(id);
+      expect(getInlineDataViewId(spec)).toBe(id);
+      expect(spec.timeFieldName).toBe(timeField);
+      expect(buildDataViewSpecDataSource(spec)).toEqual(source);
+      expect(Object.keys(adHocDataViews)).toEqual([id]);
+      expect(internalReferences.map((ref) => ref.id)).toEqual([id, id]);
+      expect(generateAdHocDataViewId({ ...inlineDataView, fieldFilters: [] })).not.toBe(id);
+      expect(
+        generateAdHocDataViewId({ ...inlineDataView, timeFieldName: 'event.created' })
+      ).not.toBe(id);
+    }
+  );
+
+  test('distinguishes an omitted time field from @timestamp', () => {
+    const withoutTimeField = getDataSourceIndex({
+      type: 'data_view_spec',
+      index_pattern: 'logs-*',
+    });
+    expect(generateAdHocDataViewId(withoutTimeField)).not.toBe(
+      generateAdHocDataViewId({ ...withoutTimeField, timeFieldName: '@timestamp' })
+    );
   });
 });

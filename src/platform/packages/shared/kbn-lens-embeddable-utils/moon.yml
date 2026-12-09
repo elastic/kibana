@@ -39,7 +39,6 @@ dependsOn:
   - '@kbn/palettes'
   - '@kbn/crypto-browser'
   - '@kbn/zod-helpers'
-  - '@kbn/std'
   - '@kbn/chart-icons'
 tags:
   - shared-common
