@@ -102,7 +102,7 @@ const getStatusCode = (error: unknown): number | undefined => {
 };
 
 /** `settings.run_as` of a workflow's YAML, for a workflow whose definition failed validation. */
-const readRunAs = (yaml: string | undefined): string | undefined => {
+export const readRunAs = (yaml: string | undefined): string | undefined => {
   if (!yaml) return undefined;
   try {
     const runAs = parseYaml(yaml)?.settings?.run_as;

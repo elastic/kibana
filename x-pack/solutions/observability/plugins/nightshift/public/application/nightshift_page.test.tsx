@@ -115,6 +115,9 @@ jest.mock('../data/service_accounts/use_investigator_service_account', () => ({
   ...jest.requireActual('../data/service_accounts/use_investigator_service_account'),
   useInvestigatorServiceAccount: () => mockServiceAccount,
 }));
+jest.mock('../data/health/use_health', () => ({
+  useHealth: () => ({ checks: [], status: 'healthy', isComplete: true, refetch: jest.fn() }),
+}));
 
 const mockUseKibana = useKibana as jest.Mock;
 const mockUseSignificantEventsAvailability = useSignificantEventsAvailability as jest.Mock;

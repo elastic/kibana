@@ -11,6 +11,7 @@ import type { AppHeaderBack, AppHeaderTab } from '@kbn/app-header';
 import type { AppMenuConfig, AppMenuRunActionParams } from '@kbn/core-chrome-app-menu-components';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import type { HealthStatus } from '@kbn/nightshift-investigations-plugin/common/health';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../common/ebt_constants';
 
 const nightshiftPageTitle = i18n.translate('xpack.nightshift.pageTitle', {
@@ -28,6 +29,18 @@ const detectionsLabel = i18n.translate('xpack.nightshift.detectionsLabel', {
 const investigateLabel = i18n.translate('xpack.nightshift.header.investigateButtonText', {
   defaultMessage: 'Investigate',
 });
+
+const healthLabel = i18n.translate('xpack.nightshift.header.healthButtonText', {
+  defaultMessage: 'Health',
+});
+
+const HEALTH_ICON: Record<HealthStatus, 'checkInCircleFilled' | 'warning' | 'error' | 'question'> =
+  {
+    healthy: 'checkInCircleFilled',
+    warning: 'warning',
+    error: 'error',
+    unverified: 'question',
+  };
 
 export const SETTINGS_PAGE_TITLE = i18n.translate('xpack.nightshift.settingsPage.title', {
   defaultMessage: 'Settings',
@@ -115,6 +128,8 @@ export interface NightshiftAppHeaderProps {
   detectionsHref?: string;
   /** Renders "Investigate" (opens the start investigation modal) as the primary action when set. */
   onStartInvestigationClick?: () => void;
+  onHealthClick?: () => void;
+  healthStatus?: HealthStatus;
   tabs?: AppHeaderTab[];
   back?: AppHeaderBack;
 }
@@ -133,6 +148,8 @@ export function NightshiftAppHeader({
   onDetectionsClick,
   detectionsHref,
   onStartInvestigationClick,
+  onHealthClick,
+  healthStatus = 'unverified',
   tabs,
   back,
 }: NightshiftAppHeaderProps): React.ReactElement {
@@ -252,6 +269,17 @@ export function NightshiftAppHeader({
             ]
           : []),
 
+        ...(onHealthClick
+          ? [
+              {
+                id: 'nightshiftHealth',
+                label: healthLabel,
+                iconType: HEALTH_ICON[healthStatus],
+                run: onHealthClick,
+                testId: 'nightshiftHealthButton',
+              },
+            ]
+          : []),
         // All other pages: no menu items.
       ],
     }),
@@ -268,6 +296,8 @@ export function NightshiftAppHeader({
       onSourcesClick,
       onSettingsClick,
       onStartInvestigationClick,
+      onHealthClick,
+      healthStatus,
       settingsHref,
       sourcesHref,
     ]

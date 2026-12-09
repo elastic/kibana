@@ -11,7 +11,7 @@ import type {
   PluginSetupContract as ActionsPluginSetup,
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
-import type { AlertingServerSetup } from '@kbn/alerting-plugin/server';
+import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type {
   AlertingServerSetup as AlertingV2ServerSetup,
   AlertingServerStart as AlertingV2ServerStart,
@@ -120,6 +120,7 @@ export interface NightshiftInvestigationsStartDeps {
   actions?: ActionsPluginStart;
   agentBuilder?: AgentBuilderPluginStart;
   agenticInvestigations?: AgenticInvestigationsPluginStart;
+  alerting?: AlertingServerStart;
   alertingVTwo?: AlertingV2ServerStart;
   nightshiftSources: NightshiftSourcesServerStart;
   proposals?: ProposalsPluginStart;

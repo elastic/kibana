@@ -26,6 +26,7 @@ import type { MemoryPageStore } from '../memory/page_store';
 import type { KnowledgePurgeClient } from '../purge/purge_client';
 import type { KnowledgePurgeTasks } from '../purge/purge_task';
 import type { GetTriggerEmitter, SlackChannelBindingChecker } from '../types';
+import type { HealthPluginDeps } from '../lib/health/types';
 import type { InvestigatorServiceAccountService } from '../lib/service_account/investigator_service_account';
 
 export type GetInvestigationsClient = (
@@ -84,6 +85,7 @@ export interface NightshiftInvestigationsRouteHandlerResources extends DefaultRo
   isMemoryEnabled: () => boolean;
   getInvestigatorServiceAccountService: () => InvestigatorServiceAccountService;
   getSpaceId: (request: KibanaRequest) => string;
+  getHealthPluginDeps: (request: KibanaRequest) => HealthPluginDeps;
   getKnowledgePurgeClient: GetKnowledgePurgeClient;
   knowledgePurgeTasks: KnowledgePurgeTasks;
 }

@@ -177,6 +177,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
   private inference?: NightshiftInvestigationsStartDeps['inference'];
   private sandboxStart?: NightshiftInvestigationsStartDeps['sandbox'];
   private ruleRegistry?: NightshiftInvestigationsStartDeps['ruleRegistry'];
+  private alerting?: NightshiftInvestigationsStartDeps['alerting'];
   private alertingVTwo?: NightshiftInvestigationsStartDeps['alertingVTwo'];
   private elasticsearch?: ElasticsearchServiceStart;
   private savedObjects?: CoreStart['savedObjects'];
@@ -838,6 +839,27 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           getInvestigatorServiceAccountService: this.getInvestigatorServiceAccountService,
           getSpaceId: (request: KibanaRequest) =>
             this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+          getHealthPluginDeps: (request: KibanaRequest) => ({
+            infrastructure: {
+              request,
+              featureFlags: this.featureFlags!,
+              agentBuilder: this.agentBuilder,
+              inference: this.inference,
+              agenticInvestigations: this.agenticInvestigations,
+              proposals: this.proposals,
+              logger: this.logger,
+              spaces: this.spaces,
+              workflowsExtensions: this.workflowsExtensionsStart,
+              workflowsManagement: this.workflowsManagement,
+              isServiceAccountExecutionEnabled: this.isServiceAccountExecutionEnabled,
+            },
+            actions: this.actionsStart,
+            alerting: this.alerting,
+            agentBuilder: this.agentBuilder,
+            inference: this.inference,
+            savedObjects: this.savedObjects,
+            uiSettings: this.uiSettings,
+          }),
           getMemoryPageStore: (request: KibanaRequest) => {
             if (!this.elasticsearch) {
               throw new Error(
@@ -899,6 +921,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     this.inference = plugins.inference;
     this.sandboxStart = plugins.sandbox;
     this.ruleRegistry = plugins.ruleRegistry;
+    this.alerting = plugins.alerting;
     this.alertingVTwo = plugins.alertingVTwo;
     this.elasticsearch = coreStart.elasticsearch;
     this.savedObjects = coreStart.savedObjects;

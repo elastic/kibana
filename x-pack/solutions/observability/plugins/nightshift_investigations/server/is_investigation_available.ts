@@ -38,7 +38,13 @@ export interface InvestigationInfrastructureAvailabilityDependencies {
   isServiceAccountExecutionEnabled?: () => boolean;
 }
 
-export const isInvestigationInfrastructureAvailable = async ({
+export type InvestigationInfrastructureIssue =
+  | { kind: 'flagOff' }
+  | { kind: 'missingPlugin'; plugin: string }
+  | { kind: 'serviceAccountsDisabled' }
+  | { kind: 'entryPointNotReady' };
+
+export const getInvestigationInfrastructureIssue = async ({
   request,
   featureFlags,
   agentBuilder,
@@ -51,29 +57,32 @@ export const isInvestigationInfrastructureAvailable = async ({
   workflowsExtensions,
   workflowsManagement,
   isServiceAccountExecutionEnabled,
-}: InvestigationInfrastructureAvailabilityDependencies): Promise<boolean> => {
+}: InvestigationInfrastructureAvailabilityDependencies): Promise<
+  InvestigationInfrastructureIssue | undefined
+> => {
   const isFlagEnabled = await firstValueFrom(
     featureFlags.getBooleanValue$(NIGHTSHIFT_ENABLED_FLAG, false)
   );
   if (!isFlagEnabled) {
-    return false;
+    return { kind: 'flagOff' };
   }
 
-  if (
-    !agentBuilder ||
-    !agenticInvestigations ||
-    !proposals ||
-    !inference ||
-    !workflowsExtensions ||
-    !workflowsManagement
-  ) {
-    return false;
+  const missing = Object.entries({
+    agentBuilder,
+    agenticInvestigations,
+    proposals,
+    inference,
+    workflowsExtensions,
+    workflowsManagement,
+  }).find(([, plugin]) => !plugin);
+  if (missing || !workflowsManagement) {
+    return { kind: 'missingPlugin', plugin: missing?.[0] ?? 'workflowsManagement' };
   }
 
   // Investigations run only as the Nightshift service account, through the workflow an admin
   // binds per space. Without it the space cannot run investigations at all.
   if (!isServiceAccountExecutionEnabled?.()) {
-    return false;
+    return { kind: 'serviceAccountsDisabled' };
   }
 
   try {
@@ -83,12 +92,16 @@ export const isInvestigationInfrastructureAvailable = async ({
       .getClient(request)
       .getWorkflow(getNightshiftBoundInvestigationWorkflowId(resolvedSpaceId), resolvedSpaceId);
 
-    return isEntryPointReady(workflow);
+    return isEntryPointReady(workflow) ? undefined : { kind: 'entryPointNotReady' };
   } catch (error) {
     logger.warn(`Failed to check investigation infrastructure availability: ${String(error)}`);
-    return false;
+    return { kind: 'entryPointNotReady' };
   }
 };
+
+export const isInvestigationInfrastructureAvailable = async (
+  dependencies: InvestigationInfrastructureAvailabilityDependencies
+): Promise<boolean> => (await getInvestigationInfrastructureIssue(dependencies)) === undefined;
 
 export const isInvestigationRunAvailable = async ({
   connectorId,
