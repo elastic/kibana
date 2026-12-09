@@ -574,7 +574,10 @@ export const stackManagementSchema: MakeSchemaFrom<UsageStats> = {
   },
   'notificationCenter:enabled': {
     type: 'boolean',
-    _meta: { description: 'Non-default value of setting.' },
+    _meta: {
+      description:
+        'Whether the Notification Center bell is shown in the header and Kibana notifications are delivered.',
+    },
   },
   'agentBuilder:bashSupport': {
     type: 'boolean',
