@@ -78,6 +78,17 @@ describe('buildInvestigationSummary', () => {
     expect(summary).toContain('Not searched: logs-hidden-* (index not searched)');
   });
 
+  it('says a match was not tied to the report when a confirmed hit left only that behind', () => {
+    const unsearched = dedupeCoverageGaps([
+      { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+    ]);
+    const summary = buildInvestigationSummary({ state: state(), decided, unsearched });
+    expect(summary).toContain('1 match could not be tied to the report; the report is retired.');
+    expect(summary).toContain('Not tied to the report: T1543.002');
+    expect(summary).not.toContain('unsearched');
+    expect(summary).not.toContain('Not searched');
+  });
+
   it('cuts a long gap list at an item boundary and counts the rest', () => {
     const unsearched = dedupeCoverageGaps(
       Array.from({ length: 60 }, (_value, index) => ({

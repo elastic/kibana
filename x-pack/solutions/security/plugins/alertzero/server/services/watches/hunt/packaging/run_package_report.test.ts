@@ -541,6 +541,62 @@ describe('runPackageReport', () => {
       }
     );
 
+    describe('when every gap is a match nothing ties to the report', () => {
+      const unlinked = [
+        { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+        { reason: 'unlinked_to_report', detail: 'matched 1 row', technique_id: 'T1098.004' },
+      ];
+
+      it('says the matches were not tied to the report, not that part of it was unsearched', async () => {
+        const result = await retiredRun({ coverageGaps: unlinked });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.closureSummary).toBe(
+          `Hunt for report ${reportId} found no confirmed hits, but 2 matches could not be tied to the report. Not tied to the report: T1543.002, T1098.004. Closing: the report is retired.`
+        );
+      });
+
+      it('says the same on the report-scoped KI and the Investigation summary', async () => {
+        await retiredRun({ coverageGaps: unlinked });
+
+        const [subjects] = writeCoverageKis.mock.calls[0];
+        expect(subjects[0].threatSummary).toContain(
+          'Not tied to the report by Hunt Watch (2 matches): T1543.002, T1098.004'
+        );
+        expect(subjects[0].investigationSummary).toContain(
+          'Outcome: no confirmed hits, but 2 matches could not be tied to the report; the report is retired.'
+        );
+        expect(subjects[0].investigationSummary).toContain(
+          'Not tied to the report: T1543.002, T1098.004'
+        );
+        expect(subjects[0].investigationSummary).not.toContain('unsearched');
+        expect(subjects[0].investigationSummary).not.toContain('Not searched');
+      });
+
+      it('says so when an open Proposal holds the dismissal', async () => {
+        const result = await retiredRun({
+          coverageGaps: unlinked,
+          hasOpenProposal: async () => true,
+        });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.closureSummary).toContain(
+          'found no confirmed hits, but 2 matches could not be tied to the report. Leaving the Investigation open'
+        );
+      });
+
+      it('keeps the unsearched wording when another gap is a search that did not run', async () => {
+        const result = await retiredRun({ coverageGaps: [...unlinked, gaps[1]] });
+
+        expect(result.status).toBe('packaged');
+        if (result.status !== 'packaged') return;
+        expect(result.closureSummary).toContain('3 gaps left part of the report unsearched');
+        expect(result.closureSummary).toContain('retired without a full search');
+      });
+    });
+
     it('still holds the dismissal for an open Proposal, and says why', async () => {
       const result = await retiredRun({ hasOpenProposal: async () => true });
 
