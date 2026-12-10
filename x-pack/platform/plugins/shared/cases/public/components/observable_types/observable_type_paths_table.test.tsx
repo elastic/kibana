@@ -230,6 +230,23 @@ describe('ObservableTypePathsTable', () => {
       expect(getInput()).toHaveValue('');
     });
 
+    it('clears the input after Enter saves an exact ECS name', async () => {
+      const { rerender } = renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      await userEvent.type(getInput(), 'client.ip{Enter}');
+
+      expect(props.onChange).toHaveBeenCalledTimes(1);
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[...props.paths, { path: 'client.ip', enabled: true }]}
+        />
+      );
+
+      expect(getInput()).toHaveValue('');
+    });
+
     it('adds a field when the user presses Enter', async () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 

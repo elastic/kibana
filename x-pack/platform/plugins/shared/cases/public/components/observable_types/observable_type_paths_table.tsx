@@ -341,8 +341,10 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
               selectedOptions={selectedPath ? [{ label: selectedPath, key: selectedPath }] : []}
               onFocus={loadEcsFieldNames}
               onChange={(options) => {
-                setSelectedPath(options[0]?.label ?? '');
-                setPendingPath(undefined);
+                const label = options[0]?.label ?? '';
+                setSelectedPath(label);
+                // Enter on an exact ECS name saves the field and then selects the match. The pending save stays.
+                setPendingPath((current) => (current === label ? current : undefined));
               }}
               onSearchChange={(searchValue) => {
                 if (searchValue.length > 0) {
