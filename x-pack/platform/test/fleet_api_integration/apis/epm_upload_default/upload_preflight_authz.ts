@@ -270,6 +270,12 @@ export default function (providerContext: FtrProviderContext) {
 
         await uploadAs(testUsers.fleet_all_int_all_manage_ilm, buf).expect(200);
       });
+
+      it('allows an ILM policy for a role limited to the default space with Fleet + manage_ilm — 200', async () => {
+        const buf = await buildPackageZipWithFiles(ilmPolicyFiles);
+
+        await uploadAs(testUsers.fleet_all_int_all_manage_ilm_default_only, buf).expect(200);
+      });
     });
 
     it('allows upload of package with security_rule asset for user with Fleet + SIEM all — 200', async () => {

@@ -312,6 +312,20 @@ export const testUsers: {
     username: 'fleet_all_int_all_manage_ilm',
     password: 'changeme',
   },
+  // Same as above, but only in the default space: the Elasticsearch privileges are not scoped to a
+  // space, so a role limited to some spaces must still pass the Elasticsearch part of the check.
+  fleet_all_int_all_manage_ilm_default_only: {
+    permissions: {
+      feature: {
+        fleetv2: ['all'],
+        fleet: ['all'],
+      },
+      spaces: ['default'],
+    },
+    elasticsearch: { cluster: ['manage_ilm'] },
+    username: 'fleet_all_int_all_manage_ilm_default_only',
+    password: 'changeme',
+  },
 };
 
 export const setupTestUsers = async (security: SecurityService, spaceAwarenessEnabled = false) => {

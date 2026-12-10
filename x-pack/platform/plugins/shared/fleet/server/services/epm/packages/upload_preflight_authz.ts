@@ -573,13 +573,12 @@ export async function checkUploadPackageAssetPrivileges({
   }
 
   if (checkOtherAssets && esPrivileges) {
-    // Elasticsearch privileges are not scoped to a space, but `globally()` also asks for the Kibana
-    // login action at the global resource by default. A caller whose Fleet privileges are limited
-    // to some spaces would fail that, even with every Elasticsearch privilege, so do not ask for it.
-    const esResult = await checker.globally(
-      { elasticsearch: esPrivileges },
-      { requireLoginAction: false }
-    );
+    // Elasticsearch privileges are not scoped to a space, but every check also asks for the Kibana
+    // login action. Asked globally, that fails for a caller whose Fleet privileges are limited to
+    // some spaces, even with every Elasticsearch privilege. Ask for it in the request space instead,
+    // where the route has already authorised the caller. Dropping the login action altogether is not
+    // an option: Elasticsearch rejects a check with an empty application privilege list.
+    const esResult = await checker.atSpaces([spaceId], { elasticsearch: esPrivileges });
     if (!esResult.hasAllRequested) {
       failed = true;
       for (const { privilege, authorized } of esResult.privileges?.elasticsearch?.cluster ?? []) {

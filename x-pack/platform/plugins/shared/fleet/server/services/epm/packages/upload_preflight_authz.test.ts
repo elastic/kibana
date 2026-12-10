@@ -92,11 +92,14 @@ function makeSecurity(
       },
       mode: { useRbacForRequest: jest.fn().mockReturnValue(useRbac) },
       checkPrivilegesWithRequest: jest.fn().mockReturnValue({
-        atSpaces: jest.fn().mockResolvedValue({
-          hasAllRequested,
-          privileges: { kibana: kibanaPrivileges },
-        }),
-        globally: jest.fn().mockResolvedValue(esResult),
+        // The Elasticsearch privileges are checked in a call of their own, in the request space.
+        atSpaces: jest.fn().mockImplementation(async (_spaceIds: string[], payload: any) =>
+          payload.elasticsearch
+            ? esResult
+            : { hasAllRequested, privileges: { kibana: kibanaPrivileges } }
+        ),
+        // Never expected: asked globally, the Kibana login action fails for space-restricted roles.
+        globally: jest.fn(),
       }),
     },
   };
@@ -1385,7 +1388,7 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
       expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
         kibana: DASHBOARD_ACTIONS,
       });
-      expect(checker(security).globally).not.toHaveBeenCalled();
+      expect(checker(security).atSpaces).toHaveBeenCalledTimes(1);
     });
 
     it('rejects with an error naming the missing saved-object type', async () => {
@@ -1738,13 +1741,9 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
       await check({ archiveSignals: { ...emptySignals, hasIlmPolicies: true } });
 
-      expect(checker(security).globally).toHaveBeenCalledWith(
-        {
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
         elasticsearch: { cluster: ['manage_ilm'], index: {} },
-      },
-        { requireLoginAction: false }
-      );
-      expect(checker(security).atSpaces).not.toHaveBeenCalled();
+      });
     });
 
     it('requires manage_ml for ML models', async () => {
@@ -1753,12 +1752,26 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
       await check({ archiveSignals: { ...emptySignals, hasMlModels: true } });
 
-      expect(checker(security).globally).toHaveBeenCalledWith(
-        {
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
         elasticsearch: { cluster: ['manage_ml'], index: {} },
-      },
-        { requireLoginAction: false }
-      );
+      });
+    });
+
+    it('checks the Elasticsearch privileges in the request space, never globally', async () => {
+      // Asked globally, the Kibana login action fails for a role limited to some spaces even when
+      // it holds every Elasticsearch privilege.
+      const security = makeSecurity(true);
+      (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+      await check({
+        spaceId: 'restricted-space',
+        archiveSignals: { ...emptySignals, hasIlmPolicies: true },
+      });
+
+      expect(checker(security).atSpaces).toHaveBeenCalledWith(['restricted-space'], {
+        elasticsearch: { cluster: ['manage_ilm'], index: {} },
+      });
+      expect(checker(security).globally).not.toHaveBeenCalled();
     });
 
     it('rejects with the missing cluster privilege and why it is needed', async () => {
@@ -1833,12 +1846,9 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
         },
       });
 
-      expect(checker(security).globally).toHaveBeenCalledWith(
-        {
+      expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
         elasticsearch: { cluster: ['manage_ilm', 'manage_ml'], index: {} },
-      },
-        { requireLoginAction: false }
-      );
+      });
     });
 
     it('does not gate package-scoped Elasticsearch assets', async () => {
@@ -1889,8 +1899,7 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
         await check({ archiveSignals: viewSignals });
 
-        expect(checker(security).globally).toHaveBeenCalledWith(
-          {
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
           elasticsearch: {
             cluster: [],
             index: {
@@ -1898,9 +1907,7 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
               other_view: ['create_view', 'delete_view'],
             },
           },
-        },
-          { requireLoginAction: false }
-        );
+        });
       });
 
       it('names the view and the missing index privilege', async () => {
@@ -1960,12 +1967,9 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
           },
         });
 
-        expect(checker(security).globally).toHaveBeenCalledWith(
-          {
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
           elasticsearch: { cluster: [], index: { old_view: ['create_view', 'delete_view'] } },
-        },
-          { requireLoginAction: false }
-        );
+        });
       });
     });
   });
