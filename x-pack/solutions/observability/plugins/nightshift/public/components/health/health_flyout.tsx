@@ -14,6 +14,7 @@ import {
   EuiFlyout,
   EuiFlyoutBody,
   EuiFlyoutHeader,
+  EuiIcon,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -24,6 +25,7 @@ import type {
   HealthCheck,
   HealthStatus,
 } from '@kbn/nightshift-investigations-plugin/common/health';
+import { getWorstHealthStatus } from '@kbn/nightshift-investigations-plugin/common/health';
 import { useRepairAutomation } from '../../data/automations/use_automations';
 
 export const HEALTH_STATUS_COLOR: Record<HealthStatus, string> = {
@@ -31,6 +33,26 @@ export const HEALTH_STATUS_COLOR: Record<HealthStatus, string> = {
   warning: 'warning',
   error: 'danger',
   unverified: 'hollow',
+};
+
+const STATUS_ICON: Record<HealthStatus, string> = {
+  healthy: 'checkCircle',
+  warning: 'warning',
+  error: 'crossCircle',
+  unverified: 'question',
+};
+
+const STATUS_LABELS: Record<HealthStatus, string> = {
+  healthy: i18n.translate('xpack.nightshift.health.status.healthy', {
+    defaultMessage: 'Healthy',
+  }),
+  warning: i18n.translate('xpack.nightshift.health.status.warning', {
+    defaultMessage: 'Warning',
+  }),
+  error: i18n.translate('xpack.nightshift.health.status.error', { defaultMessage: 'Error' }),
+  unverified: i18n.translate('xpack.nightshift.health.status.unverified', {
+    defaultMessage: 'Unverified',
+  }),
 };
 
 const AREA_ORDER: HealthArea[] = [
@@ -64,9 +86,6 @@ const AREA_LABELS: Record<HealthArea, string> = {
 const title = i18n.translate('xpack.nightshift.health.flyoutTitle', {
   defaultMessage: 'Nightshift health',
 });
-const allPassed = i18n.translate('xpack.nightshift.health.allPassed', {
-  defaultMessage: 'All checks passed',
-});
 const repairLabel = i18n.translate('xpack.nightshift.health.repair', { defaultMessage: 'Repair' });
 const repairHelp = i18n.translate('xpack.nightshift.health.repairHelp', {
   defaultMessage: 'Recreates the missing workflow. The automation stays paused.',
@@ -90,7 +109,6 @@ export function HealthFlyout({
   onClose,
 }: HealthFlyoutProps) {
   const repair = useRepairAutomation();
-  const problems = checks.filter(isProblem);
 
   return (
     <EuiFlyout onClose={onClose} size="s" aria-labelledby="nightshiftHealthFlyoutTitle">
@@ -100,24 +118,36 @@ export function HealthFlyout({
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody data-test-subj="nightshiftHealthFlyout">
-        {isComplete && problems.length === 0 && <EuiText size="s">{allPassed}</EuiText>}
         {AREA_ORDER.map((area) => {
           const areaChecks = checks.filter((check) => check.area === area);
-          if (areaChecks.length === 0) return null;
+          if (areaChecks.length === 0 && !(isComplete && area !== 'detection')) return null;
           const areaProblems = areaChecks.filter(isProblem);
           const healthyCount = areaChecks.length - areaProblems.length;
+          const areaStatus = getWorstHealthStatus(areaChecks);
           return (
             <div key={area} data-test-subj={`nightshiftHealthArea-${area}`}>
               <EuiSpacer size="m" />
-              <EuiTitle size="xs">
-                <h3>{AREA_LABELS[area]}</h3>
-              </EuiTitle>
+              <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiIcon
+                    type={STATUS_ICON[areaStatus]}
+                    color={HEALTH_STATUS_COLOR[areaStatus] === 'hollow' ? 'subdued' : HEALTH_STATUS_COLOR[areaStatus]}
+                    title={STATUS_LABELS[areaStatus]}
+                    data-test-subj={`nightshiftHealthAreaStatus-${area}-${areaStatus}`}
+                  />
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <EuiTitle size="xs">
+                    <h3>{AREA_LABELS[area]}</h3>
+                  </EuiTitle>
+                </EuiFlexItem>
+              </EuiFlexGroup>
               {areaProblems.map(({ item, reason, status, fix, automationId }) => (
                 <div key={automationId ?? `${item}-${reason}`}>
                   <EuiSpacer size="s" />
                   <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
                     <EuiFlexItem grow={false}>
-                      <EuiBadge color={HEALTH_STATUS_COLOR[status]}>{status}</EuiBadge>
+                      <EuiBadge color={HEALTH_STATUS_COLOR[status]}>{STATUS_LABELS[status]}</EuiBadge>
                     </EuiFlexItem>
                     <EuiFlexItem>
                       <EuiText size="s">
