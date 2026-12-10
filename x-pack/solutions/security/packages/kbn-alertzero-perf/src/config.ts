@@ -1,0 +1,60 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ResultsStore } from './collect/collect';
+
+/** Secrets and endpoints come from the environment so the same commands run locally and in CI. */
+export const ENV = {
+  cloudApiUrl: 'ALERTZERO_PERF_CLOUD_API_URL',
+  cloudApiKey: 'ALERTZERO_PERF_CLOUD_API_KEY',
+  mockLlmUrl: 'ALERTZERO_PERF_MOCK_LLM_URL',
+  mockLlmApiKey: 'ALERTZERO_PERF_MOCK_LLM_API_KEY',
+  geneveSecret: 'ALERTZERO_PERF_GENEVE_SECRET',
+  gcpProject: 'ALERTZERO_PERF_GCP_PROJECT',
+  resultsUrl: 'ALERTZERO_PERF_RESULTS_ES_URL',
+  resultsApiKey: 'ALERTZERO_PERF_RESULTS_API_KEY',
+  resultsIndex: 'ALERTZERO_PERF_RESULTS_INDEX',
+} as const;
+
+type EnvName = (typeof ENV)[keyof typeof ENV];
+
+export const DEFAULTS = {
+  cloudApiUrl: 'https://console.qa.cld.elstc.co',
+  region: 'gcp-us-central1',
+  gcpProject: 'sec-eng-prod',
+  resultsIndex: 'alertzero-perf-results',
+  stateDir: 'target/alertzero_perf',
+  triggersPerSecond: 1,
+  finishWithin: '24h',
+} as const;
+
+export const optionalEnv = (
+  name: EnvName,
+  env: NodeJS.ProcessEnv = process.env
+): string | undefined => {
+  const value = env[name]?.trim();
+  return value ? value : undefined;
+};
+
+export const requireEnv = (name: EnvName, env: NodeJS.ProcessEnv = process.env): string => {
+  const value = optionalEnv(name, env);
+  if (!value) throw new Error(`${name} must be set`);
+  return value;
+};
+
+/** The results store is optional: without it, results are only written to the state dir. */
+export const readResultsStore = (
+  env: NodeJS.ProcessEnv = process.env
+): ResultsStore | undefined => {
+  const url = optionalEnv(ENV.resultsUrl, env);
+  if (!url) return undefined;
+  return {
+    url,
+    apiKey: requireEnv(ENV.resultsApiKey, env),
+    index: optionalEnv(ENV.resultsIndex, env) ?? DEFAULTS.resultsIndex,
+  };
+};

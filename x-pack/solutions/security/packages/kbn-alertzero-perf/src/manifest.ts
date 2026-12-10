@@ -1,0 +1,75 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { mkdir, readFile, writeFile } from 'fs/promises';
+import { dirname, join } from 'path';
+import { z, lazySchema } from '@kbn/zod';
+
+export const LLM_MODES = ['mock', 'eis'] as const;
+export type LlmMode = (typeof LLM_MODES)[number];
+
+/**
+ * Everything a later `collect` or `down` needs to find the run again. It holds no secrets:
+ * project credentials are reset again when needed, so the file can be a CI artifact.
+ */
+export const runManifestSchema = lazySchema(() =>
+  z.object({
+    runId: z.string().min(1),
+    createdAt: z.string(),
+    project: z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      region: z.string().min(1),
+      kibanaUrl: z.string().url(),
+      esUrl: z.string().url(),
+      kibanaImage: z.string().optional(),
+    }),
+    llm: z.object({
+      mode: z.enum(LLM_MODES),
+      connectorId: z.string().optional(),
+    }),
+    load: z
+      .object({
+        startedAt: z.string(),
+        triggersPerSecond: z.number().positive(),
+        finishWithin: z.string(),
+        apiKeySecret: z.string().min(1),
+      })
+      .optional(),
+    workers: z.array(z.string()),
+    collectedAt: z.string().optional(),
+    deletedAt: z.string().optional(),
+  })
+);
+
+export type RunManifest = z.infer<typeof runManifestSchema>;
+
+export const getManifestPath = (stateDir: string, runId: string): string =>
+  join(stateDir, runId, 'manifest.json');
+
+export const writeManifest = async (stateDir: string, manifest: RunManifest): Promise<string> => {
+  const path = getManifestPath(stateDir, manifest.runId);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(runManifestSchema.parse(manifest), null, 2)}\n`);
+  return path;
+};
+
+export const readManifest = async (stateDir: string, runId: string): Promise<RunManifest> => {
+  const raw = await readFile(getManifestPath(stateDir, runId), 'utf8');
+  return runManifestSchema.parse(JSON.parse(raw));
+};
+
+/** Run ids double as project names, so they stay short and DNS-safe. */
+export const createRunId = (now: Date = new Date()): string => {
+  const stamp = now
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\..+$/, '')
+    .replace('T', '-')
+    .toLowerCase();
+  return `az-perf-${stamp}`;
+};
