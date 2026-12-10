@@ -8,6 +8,10 @@
 import type { CoreSetup, CoreStart, Logger } from '@kbn/core/server';
 import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
 import {
+  WORKFLOWS_EXECUTIONS_DATA_STREAM,
+  WORKFLOWS_STEP_EXECUTIONS_DATA_STREAM,
+} from './data_stream/constants';
+import {
   STEP_EXECUTIONS_DATA_STREAM_DEFINITION,
   WORKFLOW_EXECUTIONS_DATA_STREAM_DEFINITION,
 } from './data_stream/data_stream_definitions';
@@ -48,11 +52,13 @@ const createEntityPair = (
           logger,
           indexName: WORKFLOWS_EXECUTIONS_INDEX,
           mappings: WORKFLOWS_EXECUTIONS_INDEX_MAPPINGS,
+          additionalIndexesToQuery: [WORKFLOWS_EXECUTIONS_DATA_STREAM],
         }),
         step: new PlainIndexEntityLifecycle<EsWorkflowStepExecution>({
           logger,
           indexName: WORKFLOWS_STEP_EXECUTIONS_INDEX,
           mappings: WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS,
+          additionalIndexesToQuery: [WORKFLOWS_STEP_EXECUTIONS_DATA_STREAM],
           stampExecutionIoIds: true,
         }),
       };
