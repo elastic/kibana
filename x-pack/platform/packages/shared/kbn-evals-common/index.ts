@@ -38,6 +38,19 @@ export type {
   EvaluatorJudgeModel,
   ExperimentRunKey,
 } from './impl/query_builders';
+export {
+  buildLeaderboardFilterQuery,
+  buildLeaderboardObservationsAggregation,
+  buildLeaderboardSlicesAggregation,
+  buildAvailableSuitesAggregation,
+  parseLeaderboardObservations,
+  parseLeaderboardSlices,
+  parseAvailableSuites,
+  LEADERBOARD_PAGE_SIZE,
+  MAX_LEADERBOARD_BUCKETS,
+  MAX_LEADERBOARD_SUITES,
+} from './impl/leaderboard_query';
+export type { CompositeAfterKey, LeaderboardFilterOptions } from './impl/leaderboard_query';
 export { getDatasetId } from './impl/dataset_ids';
 export { getEvaluatorDefinitionId, getEvaluatorSuccessorId } from './impl/evaluator_ids';
 export { ALL_SPACES_ID, DEFAULT_SPACE_ID, resolveDatasetHomeSpace } from './impl/spaces';
@@ -49,8 +62,15 @@ export {
   PARAMETRIC_UPGRADE_MIN_PAIRS,
   buildRegressionReport,
   DEFAULT_REGRESSION_REPORT_CONFIG,
+  buildLeaderboard,
+  buildLeaderboardSliceId,
+  DEFAULT_LEADERBOARD_BOOTSTRAP_SAMPLES,
 } from './impl/statistics';
 export type {
+  LeaderboardObservation,
+  LeaderboardSliceMetadata,
+  LeaderboardOptions,
+  LeaderboardResult,
   PairedScore,
   GateVerdict,
   GateResult,

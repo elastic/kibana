@@ -1,0 +1,141 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { kibanaResponseFactory } from '@kbn/core/server';
+import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import type { MockedVersionedRouter } from '@kbn/core-http-router-server-mocks';
+import { EVALS_LEADERBOARD_URL, API_VERSIONS } from '@kbn/evals-common';
+import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import { createEvaluatorRegistryMock } from '../../evaluators/registry.mock';
+import { registerGetLeaderboardRoute } from './get_leaderboard';
+
+interface SearchRequest {
+  query: { bool: { filter: Array<Record<string, unknown>> } };
+  aggs: Record<string, { composite?: { after?: Record<string, unknown> } }>;
+}
+
+const observationBucket = (
+  modelId: string,
+  exampleId: string,
+  executionId: string,
+  score: number
+) => ({
+  key: {
+    suite_id: 'suite-a',
+    model_id: modelId,
+    dataset_id: 'ds-1',
+    evaluator_name: 'correctness',
+    example_id: exampleId,
+    execution_id: executionId,
+  },
+  doc_count: 1,
+  avg_score: { value: score },
+  score_count: { value: 1 },
+  latest: { value: 1_000 },
+});
+
+describe('GET /internal/evals/leaderboard', () => {
+  const setup = (search: (request: SearchRequest) => unknown) => {
+    const router = httpServiceMock.createRouter();
+    const logger = loggingSystemMock.createLogger();
+    registerGetLeaderboardRoute({
+      router,
+      logger,
+      canEncrypt: false,
+      evaluatorRegistry: createEvaluatorRegistryMock(),
+      getInferenceStart: async () => ({ getClient: jest.fn() }) as unknown as InferenceServerStart,
+      getEncryptedSavedObjectsStart: async () => encryptedSavedObjectsMock.createStart(),
+      getInternalRemoteConfigsSoClient: async () => savedObjectsClientMock.create(),
+    });
+    const versionedRouter = router.versioned as MockedVersionedRouter;
+    const { handler } = versionedRouter.getRoute('get', EVALS_LEADERBOARD_URL).versions[
+      API_VERSIONS.internal.v1
+    ];
+    const evaluationScoreService = {
+      search: jest.fn(async (request: SearchRequest) => search(request)),
+    };
+    const context = coreMock.createCustomRequestHandlerContext({
+      evals: { evaluationScoreService } as any,
+    });
+    return { handler, context, evaluationScoreService, logger };
+  };
+
+  const makeRequest = (query: Record<string, unknown> = {}) =>
+    httpServerMock.createKibanaRequest({
+      method: 'get',
+      path: EVALS_LEADERBOARD_URL,
+      query: {
+        suite_ids: ['suite-a'],
+        from: 'now-30d',
+        to: 'now',
+        ci_only: true,
+        latest_runs_per_example: 3,
+        min_coverage: 0.8,
+        ...query,
+      },
+    });
+
+  it('pages through the per-run buckets and ranks the models', async () => {
+    const { handler, context, evaluationScoreService } = setup(({ aggs }) => {
+      if (aggs.observations) {
+        const pages = [
+          { buckets: [observationBucket('a', 'ex-1', 'run-a', 0.9)], after_key: { page: 1 } },
+          { buckets: [observationBucket('b', 'ex-1', 'run-b', 0.4)], after_key: { page: 2 } },
+          { buckets: [] },
+        ];
+        const page = Number(aggs.observations.composite?.after?.page ?? 0);
+        return { aggregations: { observations: pages[page] } };
+      }
+      if (aggs.slices) {
+        return { aggregations: { slices: { buckets: [] } } };
+      }
+      return { aggregations: { suites: { buckets: [{ key: 'suite-a' }, { key: 'suite-b' }] } } };
+    });
+
+    const response = await handler(context, makeRequest({ branch: 'main' }), kibanaResponseFactory);
+
+    expect(response.status).toBe(200);
+    expect(
+      response.payload.models.map(({ modelId, rank }: { modelId: string; rank: number }) => [
+        modelId,
+        rank,
+      ])
+    ).toEqual([
+      ['a', 1],
+      ['b', 2],
+    ]);
+    expect(response.payload.availableSuites).toEqual(['suite-a', 'suite-b']);
+    expect(response.payload.truncated).toBe(false);
+
+    const observationCalls = evaluationScoreService.search.mock.calls.filter(
+      ([request]) => request.aggs.observations
+    );
+    // Two pages with buckets, then an empty page ends the loop.
+    expect(observationCalls).toHaveLength(3);
+    expect(observationCalls[0][0].query.bool.filter).toEqual(
+      expect.arrayContaining([
+        { terms: { 'metadata.suite_id': ['suite-a'] } },
+        { term: { 'metadata.git.branch': 'main' } },
+        { exists: { field: 'metadata.ci.build_id' } },
+      ])
+    );
+  });
+
+  it('returns 500 when the search fails', async () => {
+    const { handler, context, logger } = setup(() => {
+      throw new Error('boom');
+    });
+
+    const response = await handler(context, makeRequest(), kibanaResponseFactory);
+
+    expect(response.status).toBe(500);
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('boom'));
+  });
+});

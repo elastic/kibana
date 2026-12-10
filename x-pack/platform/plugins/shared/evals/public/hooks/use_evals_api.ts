@@ -17,6 +17,7 @@ import {
   EVALS_EXPERIMENT_DATASET_EXAMPLES_URL,
   EVALS_EXPERIMENT_EXAMPLE_DETAILS_URL,
   EVALS_EXPERIMENTS_COMPARE_URL,
+  EVALS_LEADERBOARD_URL,
   EVALS_EXAMPLE_SCORES_URL,
   EVALS_TRACE_URL,
   EVALS_TRACING_PROJECTS_URL,
@@ -54,6 +55,7 @@ import {
   type GetTracingProjectsResponse,
   type GetProjectTracesResponse,
   type CompareExperimentsResponse,
+  type GetModelLeaderboardResponse,
 } from '@kbn/evals-common';
 import { queryKeys } from '../query_keys';
 
@@ -591,6 +593,32 @@ export const useCompareExperiments = (
       }
       return true;
     },
+    refetchOnWindowFocus: false,
+  });
+};
+
+export interface LeaderboardFilters {
+  suite_ids: string[];
+  from: string;
+  to: string;
+  branch?: string;
+  ci_only: boolean;
+  judge_model_id?: string;
+  latest_runs_per_example: number;
+  min_coverage: number;
+}
+
+export const useModelLeaderboard = (filters: LeaderboardFilters) => {
+  const { services } = useKibana();
+
+  return useQuery({
+    queryKey: queryKeys.leaderboard.detail(filters),
+    queryFn: async (): Promise<GetModelLeaderboardResponse> =>
+      services.http!.get<GetModelLeaderboardResponse>(EVALS_LEADERBOARD_URL, {
+        query: { ...filters },
+        version: API_VERSIONS.internal.v1,
+      }),
+    keepPreviousData: true,
     refetchOnWindowFocus: false,
   });
 };

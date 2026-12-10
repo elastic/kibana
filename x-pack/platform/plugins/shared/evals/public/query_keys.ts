@@ -82,6 +82,10 @@ export const queryKeys = {
     compare: (type: string, baselineId: string, targetId: string, repetitionPolicy?: string) =>
       ['evals', 'experiments', 'compare', type, baselineId, targetId, repetitionPolicy] as const,
   },
+  leaderboard: {
+    all: ['evals', 'leaderboard'] as const,
+    detail: (filters: object) => ['evals', 'leaderboard', filters] as const,
+  },
   examples: {
     all: ['evals', 'examples'] as const,
     scores: (exampleId: string, datasetId?: string) =>
