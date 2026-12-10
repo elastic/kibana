@@ -24,6 +24,45 @@ const getVersionFromAlias = (alias: string, prefix: string): string | undefined 
   return Semver.valid(alias.slice(prefix.length + 1)) ?? undefined;
 };
 
+/**
+ * ES system index migrations alias `<original>-reindexed-for-<major>` back to the original index
+ * name. That alias is not someone else's pointer at the index.
+ */
+const isSystemReindexAlias = (index: string, alias: string): boolean =>
+  index.startsWith(`${alias}-reindexed-for-`);
+
+/**
+ * Why a leftover must be kept, or undefined when it is safe to delete.
+ * An index that carries the current version alias never reaches here.
+ */
+const reasonToKeep = ({
+  index,
+  aliases,
+  prefix,
+  kibanaVersion,
+}: {
+  index: string;
+  aliases: string[];
+  prefix: string;
+  kibanaVersion: string;
+}): string | undefined => {
+  const versions = aliases
+    .map((alias) => getVersionFromAlias(alias, prefix))
+    .filter((version): version is string => version !== undefined);
+  if (versions.some((version) => Semver.gt(version, kibanaVersion))) {
+    return `its version is newer than ${kibanaVersion}`;
+  }
+
+  const unexpectedAliases = aliases.filter(
+    (alias) =>
+      getVersionFromAlias(alias, prefix) === undefined && !isSystemReindexAlias(index, alias)
+  );
+  if (unexpectedAliases.length > 0) {
+    return `it has aliases [${unexpectedAliases.join(', ')}]`;
+  }
+  return undefined;
+};
+
 export interface GetOutdatedIndicesParams {
   /** Concrete indices and their aliases, as returned by `GET <prefix>_*?features=aliases` */
   indices: IndicesAliases;
@@ -49,12 +88,12 @@ export const getOutdatedIndices = ({
   indexPrefixes,
   kibanaVersion,
 }: GetOutdatedIndicesParams): OutdatedIndicesResult => {
-  const currentAliases = new Set([
-    ...indexPrefixes,
-    ...indexPrefixes.map((prefix) => `${prefix}_${kibanaVersion}`),
-  ]);
+  // Alias names that mean "this index is the one Kibana is using".
+  const liveAliases = new Set(
+    indexPrefixes.flatMap((prefix) => [prefix, `${prefix}_${kibanaVersion}`])
+  );
 
-  const entries = Object.entries(indices).map(([index, { aliases = {} }]) => ({
+  const indicesAndAliases = Object.entries(indices).map(([index, { aliases = {} }]) => ({
     index,
     aliases: Object.keys(aliases),
   }));
@@ -62,46 +101,29 @@ export const getOutdatedIndices = ({
   // Only clean up a prefix once we know where its live index is. If the current alias is
   // missing, something unexpected is going on and we must not touch anything.
   const livePrefixes = indexPrefixes.filter((prefix) =>
-    entries.some(({ aliases }) => aliases.includes(prefix))
+    indicesAndAliases.some(({ aliases }) => aliases.includes(prefix))
   );
 
   const outdated: string[] = [];
   const skipped: OutdatedIndicesResult['skipped'] = [];
 
-  for (const { index, aliases } of entries) {
-    if (aliases.some((alias) => currentAliases.has(alias))) {
-      continue; // a live index
+  for (const { index, aliases } of indicesAndAliases) {
+    if (aliases.some((alias) => liveAliases.has(alias))) {
+      continue;
     }
     const prefix = livePrefixes.find((candidate) =>
       aliases.some((alias) => getVersionFromAlias(alias, candidate) !== undefined)
     );
     if (prefix === undefined) {
-      continue; // not an index left behind by a migration of a live prefix
+      continue; // not left behind by a migration of a live prefix
     }
 
-    const versions: string[] = [];
-    const unexpectedAliases: string[] = [];
-    for (const alias of aliases) {
-      const version = getVersionFromAlias(alias, prefix);
-      if (version !== undefined) {
-        versions.push(version);
-      } else if (!index.startsWith(`${alias}-reindexed-for-`)) {
-        // ES system index migrations add the original index name as an alias of the
-        // `<original>-reindexed-for-<major>` copy. Anything else was added by someone.
-        unexpectedAliases.push(alias);
-      }
+    const reason = reasonToKeep({ index, aliases, prefix, kibanaVersion });
+    if (reason === undefined) {
+      outdated.push(index);
+    } else {
+      skipped.push({ index, reason });
     }
-
-    // An index with the current version alias is live, so only newer versions can get here.
-    if (versions.some((version) => Semver.gt(version, kibanaVersion))) {
-      skipped.push({ index, reason: `its version is newer than ${kibanaVersion}` });
-      continue;
-    }
-    if (unexpectedAliases.length > 0) {
-      skipped.push({ index, reason: `it has aliases [${unexpectedAliases.join(', ')}]` });
-      continue;
-    }
-    outdated.push(index);
   }
 
   return { outdated: outdated.sort(), skipped };
