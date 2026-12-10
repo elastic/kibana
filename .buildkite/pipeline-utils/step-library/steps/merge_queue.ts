@@ -7,19 +7,20 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { commandStep, gateStep, genericStep, waitStep } from '../helpers.ts';
+import { commandStep, genericStep, waitStep } from '../helpers.ts';
 import {
   agentZones,
-  gcpImageAgent,
+  minimalImage,
   onDemandAgent,
   retry,
   spotAgent,
   spotZones,
   usZones,
-  withHyperdisk,
 } from '../presets.ts';
-import type { Step } from '../types.ts';
+import type { CommandStep, Step } from '../types.ts';
+import { checkOasSnapshot } from './check_oas_snapshot.ts';
 import { postBuildSteps } from './post_build.ts';
+import { prBaseSteps } from './pull_request_base.ts';
 
 export const mergeQueueEnv = {
   GITHUB_COMMIT_STATUS_ENABLED: 'true',
@@ -46,13 +47,27 @@ export const spoofStatusChecks = (): readonly Step[] => [
       ].join('\n'),
     },
     agents: {
-      ...gcpImageAgent('kibana-minimal-ubuntu-2604'),
+      image: minimalImage,
       ...spotAgent('n2-standard-2', spotZones.n2),
     },
     timeout_in_minutes: 10,
     retry: retry.anyOnce,
   }),
 ];
+
+// A step the pull request pipeline defines, so a change to it reaches the merge queue too.
+// `overrides` holds what the merge queue does differently.
+const sharedStep = (key: string, overrides: Partial<CommandStep> = {}): CommandStep => {
+  const shared = [...prBaseSteps(), ...checkOasSnapshot()].find(
+    (step): step is CommandStep => typeof step === 'object' && 'key' in step && step.key === key
+  );
+
+  if (!shared) {
+    throw new Error(`merge queue: no shared pull request step with key "${key}"`);
+  }
+
+  return { ...shared, ...overrides };
+};
 
 export const mergeQueueSteps = (): readonly Step[] => [
   // Registers every long-running step for cancel-on-gate-failure, so a failing
@@ -68,7 +83,7 @@ export const mergeQueueSteps = (): readonly Step[] => [
     label: 'Pre-Build',
     key: 'pre_build',
     timeout_in_minutes: 10,
-    agents: { ...gcpImageAgent('kibana-minimal-ubuntu-2604'), ...onDemandAgent('n2-standard-2') },
+    agents: { image: minimalImage, ...onDemandAgent('n2-standard-2') },
     retry: retry.anyOnce,
   }),
 
@@ -78,11 +93,7 @@ export const mergeQueueSteps = (): readonly Step[] => [
     command: '.buildkite/scripts/steps/test/pick_test_group_run_order.sh',
     label: 'Pick Test Group Run Order and Store Cache',
     key: 'pick_test_group_run_order',
-    agents: {
-      ...gcpImageAgent('kibana-ubuntu-2404'),
-      ...onDemandAgent('n2d-highcpu-8'),
-      ...agentZones(usZones),
-    },
+    agents: { ...onDemandAgent('n2d-highcpu-8'), ...agentZones(usZones) },
     timeout_in_minutes: 15,
     env: {
       JEST_UNIT_SCRIPT: '.buildkite/scripts/steps/test/jest.sh',
@@ -95,21 +106,7 @@ export const mergeQueueSteps = (): readonly Step[] => [
 
   // Check Types does not need Pre-Build outputs (ES snapshot manifest / CI Stats)
   // and sits on the merge-queue critical path, so start it immediately.
-  gateStep({
-    command: '.buildkite/scripts/steps/typecheck/check_types.sh',
-    label: 'Check Types',
-    agents: {
-      ...gcpImageAgent('kibana-ubuntu-2404'),
-      ...withHyperdisk(spotAgent('n4-highcpu-32', spotZones.allUS)),
-    },
-    key: 'check_types',
-    timeout_in_minutes: 60,
-    env: {
-      RESTORE_ARCHIVE: 'true',
-      UPLOAD_ARCHIVE: 'true',
-    },
-    retry: retry.agentLoss,
-  }),
+  sharedStep('check_types'),
 
   waitStep({ depends_on: 'pre_build' }),
 
@@ -119,7 +116,7 @@ export const mergeQueueSteps = (): readonly Step[] => [
     command: '.buildkite/scripts/steps/on_merge_build_and_metrics.sh',
     label: 'Build Kibana Distribution',
     agents: {
-      ...gcpImageAgent('kibana-minimal-ubuntu-2604'),
+      image: minimalImage,
       ...onDemandAgent('n2d-custom-16-32768'),
       diskSizeGb: 50,
       buildDirectory: '/dev/shm/bk',
@@ -130,70 +127,23 @@ export const mergeQueueSteps = (): readonly Step[] => [
     retry: retry.anyOnce,
   }),
 
-  gateStep({
-    command: '.buildkite/scripts/steps/checks/capture_oas_snapshot.sh',
-    label: 'Check OAS Snapshot',
-    agents: {
-      ...gcpImageAgent('kibana-ubuntu-2404'),
-      ...spotAgent('n2-highmem-4', spotZones.n2),
-      diskSizeGb: 130,
-    },
-    key: 'check_oas_snapshot',
-    timeout_in_minutes: 60,
-    retry: retry.agentLoss,
+  sharedStep('check_oas_snapshot', {
+    agents: { ...spotAgent('n2-highmem-4', spotZones.n2), diskSizeGb: 130 },
   }),
 
-  gateStep({
-    command: '.buildkite/scripts/steps/quick_checks.sh',
-    label: 'Quick Checks',
-    agents: {
-      ...gcpImageAgent('kibana-ubuntu-2404'),
-      ...onDemandAgent('n2d-standard-8'),
-      ...agentZones(usZones),
-    },
-    key: 'quick_checks',
-    timeout_in_minutes: 60,
-    retry: retry.agentLoss,
+  sharedStep('quick_checks', {
+    agents: { ...onDemandAgent('n2d-standard-8'), ...agentZones(usZones) },
   }),
 
-  gateStep({
-    command: '.buildkite/scripts/steps/checks.sh',
-    label: 'Checks',
-    agents: { ...gcpImageAgent('kibana-ubuntu-2404'), ...spotAgent('n2-standard-2', spotZones.n2) },
-    key: 'checks',
-    timeout_in_minutes: 60,
-    retry: retry.agentLoss,
-  }),
-
-  gateStep({
-    command: '.buildkite/scripts/steps/lint.sh',
-    label: 'Linting',
-    agents: {
-      ...gcpImageAgent('kibana-ubuntu-2404'),
-      ...withHyperdisk(spotAgent('n4-standard-16', spotZones.n4)),
-    },
-    key: 'linting',
-    timeout_in_minutes: 60,
-    retry: retry.agentLoss,
-  }),
-
-  gateStep({
-    command: '.buildkite/scripts/steps/lint_with_types.sh',
-    label: 'Linting (with types)',
-    agents: {
-      ...gcpImageAgent('kibana-ubuntu-2404'),
-      ...withHyperdisk(spotAgent('n4-standard-32', spotZones.n4)),
-    },
-    key: 'linting_with_types',
-    timeout_in_minutes: 60,
-    retry: retry.agentLoss,
-  }),
+  sharedStep('checks'),
+  sharedStep('linting'),
+  sharedStep('linting_with_types'),
 
   // The step has no key, so it cannot use commandStep.
   genericStep({
     command: '.buildkite/scripts/steps/ci_stats_ready.sh',
     label: 'Mark CI Stats as ready',
-    agents: { ...gcpImageAgent('kibana-minimal-ubuntu-2604'), ...onDemandAgent('n2-standard-2') },
+    agents: { image: minimalImage, ...onDemandAgent('n2-standard-2') },
     timeout_in_minutes: 10,
     depends_on: ['build'],
     retry: retry.anyOnce,

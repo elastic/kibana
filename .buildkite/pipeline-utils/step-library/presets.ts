@@ -119,6 +119,9 @@ export const gcpImageAgent = (family: ImageFamily): AgentConfig => ({
   imageProject: 'elastic-images-prod',
 });
 
+// The minimal image, for steps whose pipeline-level agent (provider, image project) is the default.
+export const minimalImage = 'family/kibana-minimal-ubuntu-2604';
+
 export const onDemandAgent = (machineType: MachineType): AgentConfig => ({ machineType });
 
 export const preemptibleAgent = (machineType: MachineType): AgentConfig => ({
