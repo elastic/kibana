@@ -791,10 +791,6 @@ export class EndpointAppContextService {
   }
 
   public getActiveSpaceId(httpRequest: KibanaRequest): string {
-    if (!this.startDependencies?.spacesService) {
-      throw new EndpointAppContentServicesNotStartedError();
-    }
-
     return httpRequest.spaceId;
   }
 
