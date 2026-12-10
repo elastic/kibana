@@ -2207,7 +2207,18 @@ class ConversationClientImpl implements ConversationClient {
       throw createConversationNotFoundError({ conversationId });
     }
 
-    return { document, authorizingConversation };
+    if (!isThread(conversation) || !document._source) {
+      return { document, authorizingConversation };
+    }
+
+    // A thread stores no access control: it reads its parent's, which `toEs` never writes back.
+    return {
+      document: {
+        ...document,
+        _source: { ...document._source, access_control: authorizingConversation.access_control },
+      },
+      authorizingConversation,
+    };
   }
 
   /** The conversation whose owner and access control decide: the parent of a thread, undefined when it is gone. */

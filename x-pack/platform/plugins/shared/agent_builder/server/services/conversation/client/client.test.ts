@@ -936,6 +936,7 @@ describe('ConversationClient', () => {
             document: expect.objectContaining({ title: 'Renamed' }),
           })
         );
+        expect(mockEsClient.index.mock.calls[0][0].document).not.toHaveProperty('access_control');
       });
 
       it("refuses a user in the parent's entries, even the thread's creator", async () => {
@@ -1152,6 +1153,19 @@ describe('ConversationClient', () => {
 
         await expect(client.get(THREAD_ID)).resolves.toMatchObject({
           access_control: { access_mode: ConversationAccessControlMode.Private, entries },
+        });
+      });
+
+      it("gives the server's own reads of a thread the parent's access control", async () => {
+        const entries = sharedWith('user-1');
+
+        serveDocuments(threadDocument(), parentDocument({ entries }));
+
+        const { conversation } = await client.getWithVersion(THREAD_ID);
+
+        expect(conversation.access_control).toEqual({
+          access_mode: ConversationAccessControlMode.Private,
+          entries,
         });
       });
     });
@@ -7962,6 +7976,27 @@ describe('ConversationClient', () => {
       it('refuses a public conversation before looking at the run', async () => {
         mockGetDocumentResponse(
           documentWithHolder('e1', { accessMode: ConversationAccessControlMode.Public })
+        );
+        liveHolder();
+
+        const error = await appendSteer().catch((caught: unknown) => caught);
+
+        expect(isConversationNotSteerableError(error)).toBe(true);
+        expect(mockEsClient.index).not.toHaveBeenCalled();
+      });
+
+      it('refuses a thread of a public conversation', async () => {
+        serveDocuments(
+          documentWithHolder('e1', {
+            hasAccessControl: false,
+            parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+          }),
+          createConversationDocument({
+            id: 'parent-1',
+            userId: 'other-user-id',
+            username: 'other-user',
+            accessMode: ConversationAccessControlMode.Public,
+          })
         );
         liveHolder();
 
