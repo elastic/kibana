@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { REPO_ROOT } from '@kbn/repo-info';
+import { parse } from 'yaml';
 import { getAffectedMoonJestTargets } from './query_projects';
 
 const moon = path.join(REPO_ROOT, 'node_modules/.bin/moon');
@@ -27,7 +28,7 @@ describe('Moon Jest task inputs', () => {
     writeFileSync(filePath, contents);
   };
 
-  const affectedProjects = (tag: string, changedFile: string, downstream = 'none'): string[] => {
+  const affectedTasks = (tag: string, changedFile: string, downstream = 'none') => {
     const args = ['query', 'tasks', '--tags', `^${tag}$`, '--affected'];
     if (downstream !== 'none') args.push('--downstream', downstream);
     const result = execFileSync(moon, args, {
@@ -36,8 +37,11 @@ describe('Moon Jest task inputs', () => {
       input: JSON.stringify({ files: [changedFile] }),
       env: { ...process.env, CI: 'true' },
     });
-    return Object.keys((JSON.parse(result) as { tasks: Record<string, object> }).tasks).sort();
+    return (JSON.parse(result) as { tasks: Record<string, Record<string, object>> }).tasks;
   };
+
+  const affectedProjects = (tag: string, changedFile: string, downstream = 'none'): string[] =>
+    Object.keys(affectedTasks(tag, changedFile, downstream)).sort();
 
   beforeAll(() => {
     fixtureRoot = mkdtempSync(path.join(tmpdir(), 'kbn-moon-jest-inputs-'));
@@ -49,6 +53,9 @@ describe('Moon Jest task inputs', () => {
     leaf: leaf
     middle: middle
     app: app
+    optimizer: optimizer
+    browser: browser
+    registry: registry
     jest-tooling: jest-tooling
     '@kbn/scout': scout
 vcs:
@@ -68,16 +75,17 @@ pipeline:
       'jest-unit-tests.yml',
       'jest-integration-tests.yml',
       'scout-tests.yml',
+      'shared-browser.yml',
     ]) {
       copyFileSync(
         path.join(REPO_ROOT, '.moon/tasks', task),
         path.join(fixtureRoot, '.moon/tasks', task)
       );
     }
-    for (const [id, dependency] of [
-      ['leaf', null],
-      ['middle', 'leaf'],
-      ['app', 'middle'],
+    for (const [id, dependencies] of [
+      ['leaf', []],
+      ['middle', ['leaf', 'optimizer']],
+      ['app', ['middle', 'browser']],
     ] as const) {
       write(
         `${id}/moon.yml`,
@@ -85,8 +93,8 @@ pipeline:
 language: typescript
 toolchains:
   default: node
-dependsOn: ${dependency ? `[${dependency}]` : '[]'}
-tags: [jest-unit-tests, jest-integration-tests, scout-tests]
+dependsOn: [${dependencies.join(', ')}]
+tags: [jest-unit-tests, jest-integration-tests, scout-tests${id === 'app' ? ', registry-publisher' : ''}]
 `
       );
       write(`${id}/jest.config.js`, 'module.exports = {};\n');
@@ -108,6 +116,32 @@ tags: [jest-unit-tests, jest-integration-tests, scout-tests]
     write('leaf/integration_tests/nested/jest.integration.config.js', 'module.exports = {};\n');
     write('leaf/test/scout/ui/fixtures/shared.ts', 'export const helper = 1;\n');
     write('leaf/test/scout/ui/tests/local.spec.ts', "test('local', () => {});\n");
+    write('leaf/test/scout_custom/scope/.meta/ui/parallel.json', '{}\n');
+    write(
+      'optimizer/moon.yml',
+      `id: optimizer
+language: typescript
+toolchains:
+  default: node
+tags: [jest-unit-tests, jest-integration-tests]
+${readFileSync(path.join(REPO_ROOT, 'packages/kbn-rspack-optimizer/moon.extend.yml'), 'utf8')}`
+    );
+    write('optimizer/jest.config.js', 'module.exports = {};\n');
+    write('optimizer/jest.integration.config.js', 'module.exports = {};\n');
+    write('optimizer/limits.yml', '{}\n');
+    write('optimizer/index.ts', 'export const optimizer = 1;\n');
+    write(
+      'browser/moon.yml',
+      `id: browser
+language: typescript
+toolchains:
+  default: node
+tags: [shared-browser]
+`
+    );
+    write('browser/index.tsx', 'export const browser = 1;\n');
+    write('browser/kibana.jsonc', '{}\n');
+    write('app/test/scout/api/playwright.config.ts', 'export default {};\n');
     write(
       'scout/moon.yml',
       `id: '@kbn/scout'
@@ -117,6 +151,27 @@ toolchains:
 `
     );
     write('scout/index.ts', 'export const scout = 1;\n');
+    // A registry suite owned by leaf whose publisher, app, sits downstream of leaf.
+    write(
+      'registry/moon.yml',
+      `id: registry
+language: javascript
+toolchains:
+  default: node
+workspace:
+  inheritedTasks:
+    include: []
+tasks:
+  leafRegistry:
+    command: noop
+    args: [leaf/test/scout/ui/playwright.config.ts]
+    tags: [scout-tests]
+    deps:
+      - target: '#registry-publisher:test-source-upstream'
+        cacheStrategy: hash
+    inputs: ['/leaf/test/scout/ui/**/*', '/**/kibana.jsonc']
+`
+    );
     write(
       'jest-tooling/moon.yml',
       `id: jest-tooling
@@ -246,10 +301,57 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
   it('selects downstream Scout projects for shared fixtures but not local specs', () => {
     expect(
       affectedProjects('scout-tests', 'leaf/test/scout/ui/fixtures/shared.ts', 'deep')
-    ).toEqual(['app', 'leaf', 'middle']);
+    ).toEqual(['app', 'leaf', 'middle', 'registry']);
+    // The registry suite hashes the leaf UI suite it runs.
     expect(
       affectedProjects('scout-tests', 'leaf/test/scout/ui/tests/local.spec.ts', 'deep')
-    ).toEqual(['leaf']);
+    ).toEqual(['leaf', 'registry']);
+  });
+
+  it('ignores generated Scout manifests for test execution', () => {
+    const manifest = 'leaf/test/scout_custom/scope/.meta/ui/parallel.json';
+    expect(affectedProjects('scout-tests', manifest, 'deep')).toEqual([]);
+    expect(affectedProjects('jest-unit-tests', manifest, 'deep')).toEqual([]);
+    expect(affectedProjects('jest-integration-tests', manifest, 'deep')).toEqual([]);
+  });
+
+  it('selects only the UI task for a browser-only dependency change', () => {
+    const browser = affectedTasks('scout-tests', 'browser/index.tsx', 'deep');
+    expect(Object.keys(browser.app)).toEqual(['scoutUiConfigs']);
+
+    const server = affectedTasks('scout-tests', 'leaf/index.ts', 'deep');
+    expect(Object.keys(server.app).sort()).toEqual(['scoutApiConfigs', 'scoutUiConfigs']);
+  });
+
+  it('selects a registry suite when a downstream publisher changes, without a cycle', () => {
+    expect(Object.keys(affectedTasks('scout-tests', 'app/index.ts', 'deep').registry)).toEqual([
+      'leafRegistry',
+    ]);
+    expect(affectedProjects('scout-tests', 'middle/index.ts', 'deep')).toContain('registry');
+    expect(affectedProjects('scout-tests', 'browser/index.tsx', 'deep')).toContain('registry');
+  });
+
+  it('selects a registry suite when a plugin manifest drops its publisher dependency', () => {
+    // An untagged project's manifest change stands in for a publisher that lost its tag.
+    expect(Object.keys(affectedTasks('scout-tests', 'browser/kibana.jsonc').registry)).toEqual([
+      'leafRegistry',
+    ]);
+
+    const { tasks } = parse(
+      readFileSync(path.join(REPO_ROOT, '.moon/projects/registry-checks/moon.yml'), 'utf8')
+    ) as { tasks: Record<string, { inputs: string[] }> };
+    for (const { inputs } of Object.values(tasks)) {
+      expect(inputs).toContain('/{examples,packages,src,x-pack}/**/kibana.jsonc');
+    }
+  });
+
+  it('ignores the optimizer limits for tests but keeps downstream coverage for source', () => {
+    for (const tag of ['scout-tests', 'jest-unit-tests', 'jest-integration-tests']) {
+      expect(affectedProjects(tag, 'optimizer/limits.yml', 'deep')).toEqual([]);
+      const projects =
+        tag === 'scout-tests' ? ['app', 'middle', 'registry'] : ['app', 'middle', 'optimizer'];
+      expect(affectedProjects(tag, 'optimizer/index.ts', 'deep')).toEqual(projects);
+    }
   });
 
   it('runs transitive consumers when downstream expansion is requested', async () => {
