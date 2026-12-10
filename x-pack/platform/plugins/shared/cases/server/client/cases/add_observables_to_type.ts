@@ -44,7 +44,9 @@ const keyOf = ({ typeKey, value }: ObservableKey): string => getObservableDedupe
  * as it is. Each batch skips values the request already had or either store holds, and the ones
  * over the limit, which counts both stores. When a batch, the case update or the user action fails,
  * the observables already saved still update the case, get a user action and reach workflows: a
- * retry skips them as repeats.
+ * retry skips them as repeats. A failed batch keeps its error, which a retry can act on for the
+ * rest; a failed case update or user action fails the request with an error that says the
+ * observables are saved.
  */
 export const addObservablesToType = async ({
   theCase,
@@ -147,14 +149,22 @@ export const addObservablesToType = async ({
   // A retry skips the saved observables as repeats, so each step runs for them even after an
   // earlier one failed, and the request fails with the first error.
   const errors: Error[] = failure ? [failure] : [];
+  const savedCount = `${added.length} observable${added.length === 1 ? '' : 's'}`;
   const logFailure = (step: string) => (error: Error) =>
     log.error(`Failed to ${step} for the ${added.length} observables saved on case ${caseId}`, {
       error,
     });
   const runStep = <T>(step: string, run: () => Promise<T>): Promise<T | undefined> =>
     run().catch((error: Error) => {
-      errors.push(error);
       logFailure(step)(error);
+      // The step's own error can be a conflict that asks for a retry, which would only skip the
+      // saved observables as repeats, so the request's error says they are saved instead.
+      errors.push(
+        new Error(
+          `Saved ${savedCount} to case ${caseId}, but failed to ${step}. Do not retry the request: its new observables are saved.`,
+          { cause: error }
+        )
+      );
       return undefined;
     });
 
