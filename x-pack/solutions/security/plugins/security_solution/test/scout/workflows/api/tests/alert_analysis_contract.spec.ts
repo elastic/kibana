@@ -12,6 +12,8 @@ import { getPlaywrightTagsFor } from '@kbn/scout-security';
 import { apiTest, testData } from '../fixtures';
 import {
   ALERTZERO_FLOOR_TARGET,
+  LIBRARY_TARGET,
+  expectedForTarget,
   ORIGINAL_TARGET,
   createContractContext,
   readSettings,
@@ -27,7 +29,7 @@ import { CONTRACT_SCENARIOS } from '../fixtures/alert_analysis/scenarios';
  * The workflows that this suite checks. The original is the reference: it alone records the
  * expected results. Every other target must match them, on the paths it has.
  */
-const TARGETS: ContractTarget[] = [ORIGINAL_TARGET, ALERTZERO_FLOOR_TARGET];
+const TARGETS: ContractTarget[] = [ORIGINAL_TARGET, ALERTZERO_FLOOR_TARGET, LIBRARY_TARGET];
 
 const EXPECTED_FILE = path.join(__dirname, '../fixtures/alert_analysis/contract_expected.json');
 const UPDATE_EXPECTED = process.env.UPDATE_ALERT_ANALYSIS_CONTRACT === '1';
@@ -118,7 +120,7 @@ apiTest.describe(
                 expected,
                 `No expected result for ${key}; run with UPDATE_ALERT_ANALYSIS_CONTRACT=1`
               ).toBeDefined();
-              expect(sortKeys(result)).toStrictEqual(sortKeys(expected));
+              expect(sortKeys(result)).toStrictEqual(sortKeys(expectedForTarget(expected, target)));
             }
           );
         }

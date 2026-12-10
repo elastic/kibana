@@ -30,11 +30,25 @@ export const DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-alert-analysi
 export const ALERTZERO_FLOOR_ALERT_ANALYSIS_WORKFLOW_ID = 'system-security-floor-alert-analysis';
 
 /**
+ * Path of the workflow library template, in `ALERT_ANALYSIS_EVAL_LIBRARY_TEMPLATE_FILE`. When it
+ * is set, each run installs that template with the scenario's settings as install values, instead
+ * of writing the space's Alert Analysis settings, and runs the workflow that the install creates.
+ */
+export const ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE =
+  process.env.ALERT_ANALYSIS_EVAL_LIBRARY_TEMPLATE_FILE || undefined;
+
+/** The id that installing the library template gives its workflow (it comes from the name). */
+export const LIBRARY_ALERT_ANALYSIS_WORKFLOW_ID = 'alert-analysis';
+
+/**
  * Workflow the suite runs. Set `ALERT_ANALYSIS_EVAL_WORKFLOW_ID` to run the same suite against a
  * copy of the workflow, so that its results compare with the baseline of the original.
  */
 export const ALERT_ANALYSIS_WORKFLOW_ID =
-  process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_ID || DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID;
+  process.env.ALERT_ANALYSIS_EVAL_WORKFLOW_ID ||
+  (ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE
+    ? LIBRARY_ALERT_ANALYSIS_WORKFLOW_ID
+    : DEFAULT_ALERT_ANALYSIS_WORKFLOW_ID);
 
 /**
  * Extra workflow inputs for each run, as a JSON object in `ALERT_ANALYSIS_EVAL_WORKFLOW_INPUTS`.
@@ -83,6 +97,9 @@ export const INFERENCE_SETTINGS_API_VERSION = '1';
  * here. Keep in sync with ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
  */
 export const TEMPLATE_MODELS_INFERENCE_FEATURE_ID = 'alertzero_template_models';
+
+/** Internal route that installs a workflow library template from its YAML. */
+export const WORKFLOW_LIBRARY_INSTALL_ROUTE = '/internal/workflows/library/templates/install';
 
 /** Internal security_solution API version (`Elastic-Api-Version` header). */
 export const SECURITY_SOLUTION_INTERNAL_API_VERSION = '1';

@@ -47,6 +47,7 @@ import {
 import { ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT } from '../src/synthetic_alerts';
 import {
   ALERTS_INDEX,
+  ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE,
   ALERT_ANALYSIS_WORKFLOW_ID,
   EVAL_TAG_PREFIX,
   TEMPLATE_MODELS_INFERENCE_FEATURE_ID,
@@ -343,7 +344,10 @@ evaluate.describe(
       });
     });
 
-    SCENARIOS_FOR_WORKFLOW.forEach((scenario) => {
+    // The library copy has no worker path, so only the standalone scenarios apply to it.
+    SCENARIOS_FOR_WORKFLOW.filter(
+      ({ path }) => !ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE || path === 'standalone'
+    ).forEach((scenario) => {
       const { id: scenarioId, method, path, settings } = scenario;
       evaluate(
         `records the side effects of a ${path} run: ${scenarioId}`,

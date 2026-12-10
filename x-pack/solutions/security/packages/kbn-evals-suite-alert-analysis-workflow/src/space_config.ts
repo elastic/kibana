@@ -5,14 +5,19 @@
  * 2.0.
  */
 
+import { readFileSync } from 'fs';
 import type { HttpHandler } from '@kbn/core/public';
 import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
 import {
   ALERTS_INDEX,
+  ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE,
+  ALERT_ANALYSIS_WORKFLOW_ID,
   ALERT_ANALYSIS_WORKFLOW_SETTINGS_ROUTE,
   EVAL_TAG_PREFIX,
   SECURITY_SOLUTION_INTERNAL_API_VERSION,
+  WORKFLOWS_API_VERSION,
+  WORKFLOW_LIBRARY_INSTALL_ROUTE,
 } from './constants';
 
 /**
@@ -52,6 +57,35 @@ export const configureAlertAnalysisWorkflow = async ({
   log.info(
     `Configuring alert-analysis workflow settings (connectorId=${connectorId}, agentId=${agentId}, usePrompt=${usePrompt}, tagPrefix=${tagPrefix}, autoCloseEnabled=${autoCloseEnabled})`
   );
+
+  if (ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE) {
+    // The library copy reads no space setting: its settings are the values it is installed with.
+    // The install makes the same workflow id each time, so the one from the last run goes first.
+    await fetch(`/api/workflows/workflow/${ALERT_ANALYSIS_WORKFLOW_ID}?force=true`, {
+      method: 'DELETE',
+      version: WORKFLOWS_API_VERSION,
+      headers: { 'elastic-api-version': WORKFLOWS_API_VERSION },
+    }).catch(() => undefined);
+    await fetch(WORKFLOW_LIBRARY_INSTALL_ROUTE, {
+      method: 'POST',
+      version: SECURITY_SOLUTION_INTERNAL_API_VERSION,
+      headers: { 'elastic-api-version': SECURITY_SOLUTION_INTERNAL_API_VERSION },
+      body: JSON.stringify({
+        yaml: readFileSync(ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE, 'utf8'),
+        values: {
+          'use-prompt': usePrompt,
+          'connector-id': connectorId,
+          'agent-id': agentId,
+          'create-conversation': false,
+          'auto-close-enabled': autoCloseEnabled,
+          'auto-close-min-threshold': autoCloseConfidenceScoreMinThreshold,
+          'auto-close-max-threshold': autoCloseConfidenceScoreMaxThreshold,
+          'tag-prefix': tagPrefix,
+        },
+      }),
+    });
+    return;
+  }
 
   await fetch(ALERT_ANALYSIS_WORKFLOW_SETTINGS_ROUTE, {
     method: 'PUT',
