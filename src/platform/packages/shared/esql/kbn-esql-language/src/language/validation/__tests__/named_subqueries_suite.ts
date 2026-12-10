@@ -9,6 +9,8 @@
 
 import type { Setup } from './helpers';
 
+const unusedLet = (name: string) => `LET binding "${name}" is declared but never referenced`;
+
 export const runNamedSubqueriesValidationSuite = (setup: Setup) => {
   describe('LET named subqueries validation', () => {
     // Elasticsearch runs these queries, so the validator must not report any error on them.
@@ -181,27 +183,24 @@ export const runNamedSubqueriesValidationSuite = (setup: Setup) => {
       ])('reports an unknown KEEP column when $name', async ({ query, unused }) => {
         const { expectErrors } = await setup();
 
-        await expectErrors(query, [
-          `LET binding "${unused}" is declared but never referenced`,
-          'Unknown column "missingField"',
-        ]);
+        await expectErrors(query, ['Unknown column "missingField"'], [unusedLet(unused)]);
       });
     });
 
-    it('reports an unused LET but not the unknown column inside it', async () => {
+    it('warns about an unused LET and still reports the unknown column inside it', async () => {
       const { expectErrors } = await setup();
 
-      await expectErrors('LET a = (ROW x = 1 | KEEP missing); ROW y = 2', [
-        'LET binding "a" is declared but never referenced',
-      ]);
+      await expectErrors(
+        'LET a = (ROW x = 1 | KEEP missing); ROW y = 2',
+        ['Unknown column "missing"'],
+        [unusedLet('a')]
+      );
     });
 
-    it('reports only the unused LET when it reads another LET', async () => {
+    it('warns only about the unused LET when it reads another LET', async () => {
       const { expectErrors } = await setup();
 
-      await expectErrors('LET a = (ROW x = 1); LET b = (FROM a); ROW x = 1', [
-        'LET binding "b" is declared but never referenced',
-      ]);
+      await expectErrors('LET a = (ROW x = 1); LET b = (FROM a); ROW x = 1', [], [unusedLet('b')]);
     });
 
     it('reports an unknown column inside a LET read by FROM', async () => {
