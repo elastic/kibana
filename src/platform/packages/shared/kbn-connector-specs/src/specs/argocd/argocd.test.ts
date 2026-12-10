@@ -40,7 +40,7 @@ describe('ArgocdConnector', () => {
     });
 
     it('supports agentBuilder features', () => {
-      expect(ArgocdConnector.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+      expect(ArgocdConnector.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
     });
 
     it('is marked as technical preview', () => {

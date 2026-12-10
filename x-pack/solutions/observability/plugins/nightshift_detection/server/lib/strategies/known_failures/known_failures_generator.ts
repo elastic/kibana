@@ -6,7 +6,9 @@
  */
 
 import { uniq } from 'lodash';
+import type { Feature } from '@kbn/significant-events-schema';
 import { getErrorMessage } from '../../errors/get_error_message';
+import { toSingleLine } from '../../errors/to_single_line';
 import type {
   DetectionSignalGenerator,
   DetectionSignalReading,
@@ -24,6 +26,8 @@ import { toRiseReading, toUnusualMinuteReading } from './to_reading';
 import { findUnusualMinutes, type UnusualMinute } from './unusual_minutes';
 
 const MINUTE_MS = 60_000;
+/** An Elasticsearch error can carry a whole response body; the log keeps the start of it. */
+const MAX_LOGGED_ERROR_LENGTH = 500;
 
 /** What the judgement found for one knowledge indicator. */
 interface JudgedKnownFailure extends MeasuredKnownFailure {
@@ -50,11 +54,7 @@ export class KnownFailuresGenerator implements DetectionSignalGenerator {
       return { readings: [], notes, truncated };
     }
 
-    // One read for every source with a breach, instead of one per breach.
-    const features = await context.knowledge.listFeatures({
-      sourceIds: uniq(breached.map(({ knowledgeIndicator }) => knowledgeIndicator.source_id)),
-      types: ['entity'],
-    });
+    const features = await readEntityFeatures({ context, breached, notes });
     const sourceTitleById = new Map(context.sources.map(({ id, title }) => [id, title]));
     const readings = breached.flatMap((failure) =>
       toReadings({
@@ -66,6 +66,44 @@ export class KnownFailuresGenerator implements DetectionSignalGenerator {
     );
 
     return { readings, notes, truncated };
+  }
+}
+
+/**
+ * Reads the entity features of every source with a breach, in one read instead of one per breach.
+ * A failed read gives no features, so each signal falls back to its source as entity, and is noted
+ * and logged instead of failing the window. A cancelled tick still fails.
+ */
+async function readEntityFeatures({
+  context,
+  breached,
+  notes,
+}: {
+  context: GeneratorContext;
+  breached: JudgedKnownFailure[];
+  /** Filled with what the read could not do. */
+  notes: string[];
+}): Promise<Feature[]> {
+  const { knowledge, abortSignal, logger } = context;
+  try {
+    return await knowledge.listFeatures({
+      sourceIds: uniq(breached.map(({ knowledgeIndicator }) => knowledgeIndicator.source_id)),
+      types: ['entity'],
+    });
+  } catch (error) {
+    if (abortSignal.aborted) {
+      throw error;
+    }
+    // The raw error stays in the log: notes reach readers without Elasticsearch privileges.
+    logger.warn(
+      `Could not read the entity features, so Known failures signals use their source as entity: ${toSingleLine(
+        getErrorMessage(error)
+      ).slice(0, MAX_LOGGED_ERROR_LENGTH)}`
+    );
+    notes.push(
+      'could not read the entity features, so signals use their source as entity, see the Kibana server log'
+    );
+    return [];
   }
 }
 
@@ -138,10 +176,9 @@ async function judgeMeasuredFailures({
         return { ...failure, ...guarded };
       } catch (error) {
         // Fail open: a check that found something reports it, though it may be a source warming up.
+        // The raw error is logged once per query by the memoized lookup.
         notes.push(
-          `could not tell when the data of knowledge indicator [${
-            knowledgeIndicator.query.id
-          }] begins: ${getErrorMessage(error)}`
+          `could not tell when the data of knowledge indicator [${knowledgeIndicator.query.id}] begins, see the Kibana server log`
         );
         return { ...failure, ...unguarded };
       }

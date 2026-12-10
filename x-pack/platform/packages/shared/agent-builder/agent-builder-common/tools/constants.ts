@@ -134,6 +134,9 @@ export const internalTools = {
   describeApiType: 'describe_api_type',
   executeApi: 'execute_api',
   executeDynamicTool: 'execute_dynamic_tool',
+  recall: 'recall',
+  remember: 'remember',
+  forget: 'forget',
 };
 
 export const isAttachmentTool = (toolName: string) =>
@@ -163,6 +166,7 @@ const filestoreAllowedInternalToolIds = new Set<string>([
   internalTools.describeApi,
   internalTools.describeApiType,
   internalTools.executeApi,
+  internalTools.recall,
 ]);
 
 export const isExcludedFromFilestore = (toolName: string) =>

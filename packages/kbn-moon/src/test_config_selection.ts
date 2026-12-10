@@ -29,7 +29,8 @@ const normalized = (filePath: string): string => filePath.split(path.sep).join('
 const inDirectory = (filePath: string, directory: string): boolean =>
   directory === '.' || filePath === directory || filePath.startsWith(`${directory}/`);
 const isDocumentation = (filePath: string): boolean =>
-  /(?:^|\/)(?:README[^/]*|CHANGELOG[^/]*)$/.test(filePath) || filePath.endsWith('.md');
+  /(?:^|\/)(?:README\.(?:md|mdx|asciidoc|txt)|CHANGELOG[^/]*)$/.test(filePath) ||
+  filePath.endsWith('.md');
 const isTestFile = (filePath: string): boolean =>
   /\.(?:spec|test)\.(?:js|mjs|ts|tsx)$/.test(filePath);
 

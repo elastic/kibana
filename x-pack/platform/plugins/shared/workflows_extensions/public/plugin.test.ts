@@ -131,6 +131,20 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
       expect(ready).toBe(true);
       expect(start.hasStepDefinition('async.step')).toBe(true);
     });
+
+    it('isReady waits for the steps registered with registerStepDefinitions', async () => {
+      const plugin = createPlugin();
+      const setup = plugin.setup(coreMock.createSetup(), {});
+      setup.registerStepDefinitions(() =>
+        Promise.resolve([{ id: 'first.step' }, { id: 'second.step' }] as PublicStepDefinition[])
+      );
+
+      const start = plugin.start(coreMock.createStart(), {});
+      await start.isReady();
+
+      expect(start.hasStepDefinition('first.step')).toBe(true);
+      expect(start.hasStepDefinition('second.step')).toBe(true);
+    });
   });
 
   describe('test bridge', () => {

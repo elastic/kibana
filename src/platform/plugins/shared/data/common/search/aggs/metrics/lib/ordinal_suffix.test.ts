@@ -46,7 +46,7 @@ describe('ordinal suffix util', () => {
 
   forOwn(checks, (expected, num: any) => {
     const int = parseInt(num, 10);
-    const float = int + Math.random();
+    const float = int + 0.5;
 
     it('knowns ' + int, () => {
       expect(ordinalSuffix(num)).toBe(num + '' + expected);

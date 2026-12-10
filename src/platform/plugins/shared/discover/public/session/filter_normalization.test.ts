@@ -62,6 +62,7 @@ describe('filter normalization when loading a Discover session', () => {
       get: jest.fn().mockResolvedValue(apiResponse),
       create: jest.fn(),
       upsert: jest.fn(),
+      delete: jest.fn(),
     };
     services.discoverSessionService = createDiscoverSessionService({ apiClient });
     const toolkit = getDiscoverInternalStateMock({

@@ -9,6 +9,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { parse } from 'yaml';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { SignificantEventsWorkflowStatus } from '@kbn/significant-events-schema';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
   getManagedWorkflowDefinition,
@@ -839,6 +840,62 @@ describe('SignificantEventsKIsOnboardingClient', () => {
         'features-exec',
         'queries-exec',
       ]);
+    });
+
+    it('rethrows a single cancel failure as it is', async () => {
+      const failure = new TaskAlreadyRunningError('workflow-wake-1');
+      const getWorkflowExecutions = jest.fn(async ({ workflowId }: { workflowId: string }) =>
+        runningExecutionOf(workflowId, 'key')
+      );
+      const cancelWorkflowExecution = jest
+        .fn()
+        .mockRejectedValueOnce(failure)
+        .mockResolvedValue(undefined);
+      const { client } = createClient({ getWorkflowExecutions, cancelWorkflowExecution });
+      const request = httpServerMock.createKibanaRequest();
+
+      await expect(
+        client.cancelBySource({ sourceId: 'nginx-id', sourceSlug: 'nginx', request })
+      ).rejects.toBe(failure);
+    });
+
+    it('keeps every cancel failure together when several runs fail to cancel', async () => {
+      const alreadyRunning = new TaskAlreadyRunningError('workflow-wake-1');
+      const rejected = new Error('cancel rejected');
+      const getWorkflowExecutions = jest.fn(async ({ workflowId }: { workflowId: string }) =>
+        workflowId === SIGNIFICANT_EVENTS_KI_ONBOARDING_WORKFLOW_ID
+          ? {
+              results: [
+                {
+                  id: 'run-1',
+                  status: ExecutionStatus.RUNNING,
+                  concurrencyGroupKey: 'key',
+                },
+                {
+                  id: 'run-2',
+                  status: ExecutionStatus.RUNNING,
+                  concurrencyGroupKey: 'key',
+                },
+              ],
+            }
+          : { results: [] }
+      );
+      const cancelWorkflowExecution = jest
+        .fn()
+        .mockRejectedValueOnce(alreadyRunning)
+        .mockRejectedValueOnce(rejected);
+      const { client } = createClient({ getWorkflowExecutions, cancelWorkflowExecution });
+      const request = httpServerMock.createKibanaRequest();
+
+      const error = await client
+        .cancelBySource({ sourceId: 'nginx-id', sourceSlug: 'nginx', request })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toBeInstanceOf(AggregateError);
+      expect((error as AggregateError).errors).toEqual([alreadyRunning, rejected]);
+      expect((error as AggregateError).message).toBe(
+        `Failed to cancel several executions: ${alreadyRunning.message}; cancel rejected`
+      );
     });
   });
 

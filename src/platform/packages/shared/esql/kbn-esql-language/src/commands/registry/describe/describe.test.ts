@@ -8,7 +8,8 @@
  */
 
 import { Parser } from '@elastic/esql';
-import { suggest, validateQuery } from '../../../..';
+import { suggest } from '../../../language/autocomplete/autocomplete';
+import { validateQuery } from '../../../language/validation/validation';
 import { QueryColumns } from '../../../query_columns_service';
 
 describe('DESCRIBE editor support', () => {
