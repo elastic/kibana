@@ -298,12 +298,19 @@ export const runSessionsTask = async ({
       maxRows,
     });
 
-    // A rebuild, or a first run, writes the weeks it found missing, which readers may use now.
+    // A rebuild, or a first run, writes the weeks it found missing, which readers may use now. Only
+    // a refresh: failing to list them keeps the weeks found before, not the run's work.
     if (rebuild || oldestWeek === null) {
-      oldestWeek = oldestSessionsWeek(
-        await getSessionsIndices(esClient, platform, signal),
-        platform.indexBase
-      );
+      try {
+        oldestWeek = oldestSessionsWeek(
+          await getSessionsIndices(esClient, platform, signal),
+          platform.indexBase
+        );
+      } catch (error) {
+        logger.debug(
+          `Could not list the ${platform.label} weeks after the run: ${describeError(error)}`
+        );
+      }
     }
 
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;

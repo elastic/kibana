@@ -408,6 +408,23 @@ describe('runSessionsTask', () => {
       expect(state.summariesFrom).toBe(WEEK_START);
     });
 
+    // Refreshing it is optional, so it never throws away a rebuild's progress.
+    it('keeps the rebuild’s progress when listing the weeks it wrote fails', async () => {
+      jest
+        .mocked(getSessionsIndices)
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('timed out'));
+      jest.mocked(oldestSessionsWeek).mockReturnValue(null);
+
+      const { state } = await run({ ...caughtUpState, version: 0, summariesFrom: null });
+
+      expect(state).toMatchObject({
+        checkpoint: summarized.checkpoint,
+        lastError: null,
+        summariesFrom: null,
+      });
+    });
+
     it('keeps the last one when the run failed, which may not have listed the weeks', async () => {
       jest.mocked(summarizeSessions).mockRejectedValue(new Error('cluster_block_exception'));
 
