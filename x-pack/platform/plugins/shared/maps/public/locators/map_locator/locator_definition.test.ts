@@ -56,11 +56,11 @@ describe('visualize url generator', () => {
         sourceDescriptor: {
           id: LAYER_ID,
           type: SOURCE_TYPES.ES_SEARCH,
-          tooltipProperties: [],
+          tooltip_properties: [],
           label: 'Sample Data',
-          indexPatternId: INDEX_PATTERN_ID,
-          geoField: 'test',
-          scalingType: SCALING_TYPES.LIMIT,
+          index_pattern_id: INDEX_PATTERN_ID,
+          geo_field: 'test',
+          scaling_type: SCALING_TYPES.LIMIT,
         },
       },
     ];
