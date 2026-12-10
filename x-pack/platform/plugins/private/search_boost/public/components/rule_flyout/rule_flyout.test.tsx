@@ -551,6 +551,25 @@ describe('RuleFlyout', () => {
       );
     });
 
+    it('validates a created profile once it is in the list', async () => {
+      const createdProfile = dataStreamsProfile('clickstream-new');
+      const onCreateProfile = jest.fn().mockResolvedValue(createdProfile.name);
+      const { rerender } = renderFlyout({ onCreateProfile });
+
+      // Leaving the field empty touches it, which shows its error.
+      await userEvent.click(getProfileInput());
+      await userEvent.tab();
+      expect(await screen.findByText('Select a boost profile.')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutCreateProfile'));
+      // The list loads again after the profile is selected, so it's briefly missing from it.
+      rerender({ onCreateProfile, profiles: [...profiles, createdProfile] });
+
+      await waitFor(() =>
+        expect(screen.queryByText('Select a boost profile.')).not.toBeInTheDocument()
+      );
+    });
+
     it('selects the profile the user creates from the link', async () => {
       const onCreateProfile = jest.fn().mockResolvedValue('clickstream-recent');
       renderFlyout({ onCreateProfile });

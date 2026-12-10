@@ -148,7 +148,7 @@ export const RuleFlyoutContent = ({
       rules.find(({ name }) => name === rule.name)?.type)
     : undefined;
 
-  const { control, handleSubmit, setError } = useForm<RuleFormValues>({
+  const { control, handleSubmit, setError, trigger } = useForm<RuleFormValues>({
     mode: 'onTouched',
     defaultValues: {
       name: rule?.name ?? '',
@@ -184,6 +184,15 @@ export const RuleFlyoutContent = ({
       deps: ['priority'],
     },
   });
+
+  // A profile the user just created is selected before the list has it, so it fails the check
+  // until the list loads again.
+  const isProfileTouched = profileState.isTouched;
+  useEffect(() => {
+    if (isProfileTouched) {
+      trigger('profileName');
+    }
+  }, [profiles, isProfileTouched, trigger]);
 
   const { field: indexPatternField, fieldState: indexPatternState } = useController({
     control,
