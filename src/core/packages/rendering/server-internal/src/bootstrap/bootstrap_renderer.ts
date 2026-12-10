@@ -22,6 +22,7 @@ import {
 import type { IUiSettingsClient } from '@kbn/core-ui-settings-server';
 import type { UiPlugins } from '@kbn/core-plugins-base-server-internal';
 import type { InternalUserSettingsServiceSetup } from '@kbn/core-user-settings-server-internal';
+import type { InjectedMetadataCdn } from '@kbn/core-injected-metadata-common-internal';
 import { getPluginsBundlePaths } from './get_plugin_bundle_paths';
 import { getRspackDependencyPaths } from './get_js_dependency_paths';
 import { renderTemplate } from './render_template';
@@ -33,6 +34,8 @@ export type BootstrapRenderer = (options: RenderedOptions) => Promise<RendererRe
 interface FactoryOptions {
   /** Can be a URL, in the case of a CDN, or a base path if serving from Kibana */
   baseHref: string;
+  /** Returns the CDN state of the request, `undefined` when no CDN is configured. */
+  getCdnState?: (request: KibanaRequest) => InjectedMetadataCdn | undefined;
   packageInfo: PackageInfo;
   uiPlugins: UiPlugins;
   auth: HttpAuth;
@@ -94,6 +97,7 @@ export const getChunkFilenamesForPlugins = (
 export const bootstrapRendererFactory: BootstrapRendererFactory = ({
   packageInfo,
   baseHref,
+  getCdnState,
   uiPlugins,
   auth,
   userSettingsService,
@@ -168,7 +172,8 @@ export const bootstrapRendererFactory: BootstrapRendererFactory = ({
 
     const colorMode = darkMode === false ? 'light' : darkMode === true ? 'dark' : 'system';
     const themeTagName = themeName;
-    const bundlesHref = getBundlesHref(baseHref);
+    const cdn = getCdnState?.(request);
+    const bundlesHref = getBundlesHref(cdn?.fallbackActive ? cdn.fallbackHrefBase : baseHref);
 
     const bundlePaths = getPluginsBundlePaths({
       uiPlugins,
@@ -222,6 +227,7 @@ export const bootstrapRendererFactory: BootstrapRendererFactory = ({
       jsDependencyPaths,
       publicPathMap,
       pluginIdsToLoad: ['core', ...bundlePaths.keys()],
+      cdn,
       useHMR,
     });
 

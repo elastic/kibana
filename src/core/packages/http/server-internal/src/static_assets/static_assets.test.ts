@@ -36,6 +36,22 @@ describe('StaticAssets', () => {
     });
   });
 
+  describe('#getKibanaHrefBase()', () => {
+    it('returns the server base path suffixed with the SHA when the CDN is not configured', () => {
+      args.shaDigest = 'sha';
+      staticAssets = new StaticAssets(args);
+      expect(staticAssets.getKibanaHrefBase()).toEqual('/base-path/sha');
+    });
+
+    it('returns the server base path suffixed with the SHA when the CDN is configured', () => {
+      args.shaDigest = 'sha';
+      args.cdnConfig = CdnConfig.from({ url: 'https://cdn.example.com/test' });
+      staticAssets = new StaticAssets(args);
+      expect(staticAssets.getHrefBase()).toEqual('https://cdn.example.com/test/sha');
+      expect(staticAssets.getKibanaHrefBase()).toEqual('/base-path/sha');
+    });
+  });
+
   describe('#isUsingCdn()', () => {
     it('returns false when the CDN is not configured', () => {
       staticAssets = new StaticAssets(args);

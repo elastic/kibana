@@ -662,4 +662,44 @@ describe('bootstrapRenderer', () => {
       useHMR: expect.any(Boolean),
     });
   });
+
+  describe('CDN fallback', () => {
+    const cdnHrefBase = 'https://cdn.example.com/buildShaShort';
+    const createCdnState = (fallbackActive: boolean) => ({
+      hrefBase: cdnHrefBase,
+      fallbackHrefBase: '/base-path/buildShaShort',
+      fallbackCookie: { name: 'kbnCdnFallback', path: '/base-path' },
+      fallbackActive,
+    });
+
+    it.each([
+      ['the CDN', false, `${cdnHrefBase}/bundles`],
+      ['Kibana after a CDN failure', true, '/base-path/buildShaShort/bundles'],
+    ])('loads the bundles from %s', async (_, fallbackActive, expectedBundlesHref) => {
+      const cdn = createCdnState(fallbackActive);
+      const getCdnState = jest.fn().mockReturnValue(cdn);
+      renderer = bootstrapRendererFactory({
+        auth,
+        packageInfo,
+        uiPlugins,
+        baseHref: cdnHrefBase,
+        getCdnState,
+        themeName$,
+      });
+      const request = httpServerMock.createKibanaRequest();
+
+      await renderer({ request, uiSettingsClient });
+
+      expect(getCdnState).toHaveBeenCalledWith(request);
+      expect(getRspackDependencyPathsMock).toHaveBeenCalledWith(
+        expectedBundlesHref,
+        expect.any(Array),
+        expect.any(Array)
+      );
+      expect(JSON.parse(renderTemplateMock.mock.calls[0][0].publicPathMap)).toEqual(
+        expect.objectContaining({ core: `${expectedBundlesHref}/` })
+      );
+      expect(renderTemplateMock).toHaveBeenCalledWith(expect.objectContaining({ cdn }));
+    });
+  });
 });

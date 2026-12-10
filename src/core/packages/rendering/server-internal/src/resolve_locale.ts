@@ -121,7 +121,7 @@ export const resolveLocale = (args: ResolveLocaleArgs): ResolveLocaleResult => {
   return resolved(configLocale, 'default');
 };
 
-const getHeader = (request: KibanaRequest, name: string): string => {
+export const getHeader = (request: KibanaRequest, name: string): string => {
   const value = request.headers[name];
   if (Array.isArray(value)) return value.join(',');
   return typeof value === 'string' ? value : '';
