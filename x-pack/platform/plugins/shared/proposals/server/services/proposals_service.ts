@@ -2701,6 +2701,7 @@ export interface InProcessProposalFilters {
 const toFilterClauses = (
   filters: ProposalFilters & {
     category?: string;
+    actionWorkflowIds?: string[];
     decidedWithinHours?: number;
   } & InProcessProposalFilters,
   spaceId: string
@@ -2724,6 +2725,9 @@ const toFilterClauses = (
   }
   if (filters.categories) {
     filter.push({ terms: { category: filters.categories } });
+  }
+  if (filters.actionWorkflowIds) {
+    filter.push({ terms: { actionWorkflowId: filters.actionWorkflowIds } });
   }
   if (filters.statuses) {
     filter.push({ terms: { status: filters.statuses } });

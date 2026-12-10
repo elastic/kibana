@@ -10,6 +10,7 @@
 import type { ManagedWorkflowDefinition } from '../../../types';
 import { readManagedWorkflowYaml } from '../../read_managed_workflow_yaml';
 import {
+  ALERTZERO_INTERNAL_WORKFLOW_MANAGEMENT,
   ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
   ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
 } from '../constants';
@@ -20,6 +21,8 @@ export const ALERTZERO_RULE_PREVIEW_WORKFLOW_ID = 'system-security-rule-preview'
 export const ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID = 'system-security-rule-tuning-worker';
 export const ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID = 'system-security-rule-tuning-review';
 export const ALERTZERO_RULE_CREATION_WORKFLOW_ID = 'system-security-rule-creation';
+export const ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID =
+  'system-security-expire-stale-proposals';
 
 export const ALERTZERO_COVERAGE_REVIEW_WORKFLOW = {
   billable: true,
@@ -37,7 +40,7 @@ export const ALERTZERO_COVERAGE_WORKER_WORKFLOW = {
   id: ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 7,
+  version: 9,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'coverage_sweep.yaml');
   },
@@ -59,7 +62,7 @@ export const ALERTZERO_RULE_TUNING_WORKER_WORKFLOW = {
   id: ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID,
   management: ALERTZERO_RULE_WORKFLOW_MANAGEMENT,
   pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
-  version: 34,
+  version: 35,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'tuning_sweep.yaml');
   },
@@ -84,5 +87,17 @@ export const ALERTZERO_RULE_CREATION_WORKFLOW = {
   version: 7,
   get yaml() {
     return readManagedWorkflowYaml(__dirname, 'coverage_rule_creation.yaml');
+  },
+} as const satisfies ManagedWorkflowDefinition;
+
+// Only the Coverage and Tuning sweeps start it, so a disabled copy would silently break both.
+export const ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW = {
+  billable: true,
+  id: ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,
+  management: ALERTZERO_INTERNAL_WORKFLOW_MANAGEMENT,
+  pluginId: ALERTZERO_MANAGED_WORKFLOW_PLUGIN_ID,
+  version: 1,
+  get yaml() {
+    return readManagedWorkflowYaml(__dirname, 'expire_stale_proposals.yaml');
   },
 } as const satisfies ManagedWorkflowDefinition;

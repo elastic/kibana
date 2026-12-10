@@ -1,0 +1,260 @@
+version: "1"
+name: Expire stale Detection Watch proposals
+description: >
+  Expires pending Detection Watch proposals whose rule changed after they were created,
+  so nobody is asked to approve a change that can't be applied as proposed. Each Worker
+  sweep calls it with the actions it owns. Checks one page of 100 per run and posts a
+  note to the investigation of every proposal it expires.
+enabled: true
+tags:
+  - security
+  - detection-watch
+settings:
+  # One run per set of actions per space. The sweeps don't wait for it, so a slow run
+  # could otherwise overlap the next sweep's and post the same note twice.
+  concurrency:
+    key: "expire-stale-proposals-{{ inputs.action_workflow_ids | join: ',' }}"
+    strategy: drop
+    max: 1
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        action_workflow_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 256
+          description: Action workflows whose pending proposals to check.
+        author_name:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Display name on the notes, e.g. "Rule Coverage worker".
+      required:
+        - action_workflow_ids
+        - author_name
+      additionalProperties: false
+consts:
+  # The template language has no empty-list literal. `| default: []` returns nothing.
+  no_rows: []
+  # Which check each action gets. An action missing here is never expired.
+  check_by_action:
+    system-alertzero-action-enable-rule: enable
+    system-alertzero-action-install-prebuilt-rule: install
+    system-alertzero-action-edit-rule: tuning
+    system-alertzero-action-add-rule-exception: tuning
+  # Actions that point at an existing rule by its saved-object id.
+  rule_actions:
+    - system-alertzero-action-enable-rule
+    - system-alertzero-action-edit-rule
+    - system-alertzero-action-add-rule-exception
+  install_action: system-alertzero-action-install-prebuilt-rule
+  gap_footer: The gap stays pending, so a later review checks it again.
+steps:
+  # One page is enough: the action checks the rule again at approval, so a proposal
+  # past the first 100 is only shown a little longer, never applied wrongly.
+  - name: list_pending_proposals
+    type: kibana.request
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/internal/proposals"
+      headers:
+        elastic-api-version: "1"
+      query:
+        status: pending
+        origin: alertzero
+        actionWorkflowIds: "{{ inputs.action_workflow_ids | join: ',' }}"
+        includeActionMetadata: "false"
+        size: 100
+    on-failure:
+      continue: true
+
+  # Filtered again here: a Kibana without the list's action filter returns every
+  # proposal, and another Worker's proposal must never be checked by this caller.
+  - name: resolve_proposals
+    type: data.set
+    with:
+      proposals: "${{ steps.list_pending_proposals.output.proposals | default: consts.no_rows | where_exp: 'proposal', 'inputs.action_workflow_ids contains proposal.actionWorkflowId' }}"
+
+  # One lookup per kind for the whole page. Ids are joined with `or` term by term: the
+  # saved-objects filter matches `alert.id` only on a single value, not a value list.
+  # Rule edits carry the rule's id as `id`, exceptions as `rule_id`.
+  - name: resolve_lookups
+    type: data.set
+    with:
+      rule_filter: >-
+        {%- assign proposals = steps.resolve_proposals.output.proposals | where_exp: 'proposal', 'consts.rule_actions contains proposal.actionWorkflowId' -%}
+        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}alert.id: "alert:{{ proposal.actionInput.id | default: proposal.actionInput.rule_id | remove: '"' }}"{%- endfor -%}
+      install_filter: >-
+        {%- assign proposals = steps.resolve_proposals.output.proposals | where: 'actionWorkflowId', consts.install_action -%}
+        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}alert.attributes.params.ruleId: "{{ proposal.actionInput.rule_id | remove: '"' }}"{%- endfor -%}
+      package_filter: >-
+        {%- assign proposals = steps.resolve_proposals.output.proposals | where: 'actionWorkflowId', consts.install_action -%}
+        {%- for proposal in proposals -%}{% unless forloop.first %} or {% endunless %}security-rule.rule_id: "{{ proposal.actionInput.rule_id | remove: '"' }}"{%- endfor -%}
+
+  # `per_page` matches the proposal page size, so every target fits on one page.
+  - name: find_rules_by_id
+    type: kibana.request
+    if: "${{ steps.resolve_lookups.output.rule_filter != blank }}"
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules/_find?per_page=100&filter={{ steps.resolve_lookups.output.rule_filter | url_encode }}"
+      headers:
+        elastic-api-version: "2023-10-31"
+    on-failure:
+      continue: true
+
+  - name: find_installed_rules
+    type: kibana.request
+    if: "${{ steps.resolve_lookups.output.install_filter != blank }}"
+    with:
+      method: GET
+      path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules/_find?per_page=100&filter={{ steps.resolve_lookups.output.install_filter | url_encode }}"
+      headers:
+        elastic-api-version: "2023-10-31"
+    on-failure:
+      continue: true
+
+  # The installation review lists only the latest version of each rule not yet
+  # installed.
+  - name: review_prebuilt_rules
+    type: kibana.request
+    if: "${{ steps.resolve_lookups.output.package_filter != blank }}"
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/detection_engine/prebuilt_rules/installation/_review"
+      headers:
+        kbn-xsrf: "true"
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        page: 1
+        per_page: 100
+        filter:
+          term: "{{ steps.resolve_lookups.output.package_filter }}"
+        fields: [rule_id, version, name]
+    on-failure:
+      continue: true
+
+  - name: expire_stale_proposals
+    type: foreach
+    foreach: "${{ steps.resolve_proposals.output.proposals }}"
+    steps:
+      # Rule edits carry the rule's id as `id`, exceptions as `rule_id`.
+      - name: resolve_target
+        type: data.set
+        with:
+          id: "{{ foreach.item.actionInput.id | default: foreach.item.actionInput.rule_id }}"
+
+      - name: match_rule
+        type: data.set
+        with:
+          rule: "${{ steps.find_rules_by_id.output.data | default: consts.no_rows | where: 'id', steps.resolve_target.output.id | first }}"
+
+      # A rule missing from the batch is read once more, so only a real 404 expires it.
+      - name: fetch_missing_rule
+        type: kibana.request
+        if: >-
+          ${{ consts.rule_actions contains foreach.item.actionWorkflowId
+            and steps.find_rules_by_id.error == nil
+            and steps.match_rule.output.rule == nil }}
+        with:
+          method: GET
+          path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ steps.resolve_target.output.id | url_encode }}"
+          headers:
+            elastic-api-version: "2023-10-31"
+        on-failure:
+          continue: true
+
+      # Each case sets why its proposal no longer applies, blank when it still does.
+      - name: check_by_action
+        type: switch
+        expression: "{{ consts.check_by_action[foreach.item.actionWorkflowId] }}"
+        cases:
+          # A rule enabled by hand stays proposed even if it was also edited: approving
+          # it changes nothing and the action says so in the investigation.
+          - match: enable
+            steps:
+              - name: resolve_enable_reason
+                type: data.set
+                with:
+                  reason: >-
+                    {%- assign rule = steps.match_rule.output.rule -%}
+                    {%- if steps.find_rules_by_id.error == nil and rule == nil and steps.fetch_missing_rule.error.message contains 'HTTP 404' -%}
+                    The rule was deleted after this proposal was created, so it can't be enabled.
+                    {%- elsif rule != nil and rule.enabled != true and foreach.item.actionInput.expected_revision != nil and rule.revision != foreach.item.actionInput.expected_revision -%}
+                    The rule "{{ rule.name }}" was changed by "{{ rule.updated_by }}" after this proposal was created, so it can't be enabled.
+                    {%- endif -%}
+
+          # A rule missing from the review is left alone: it may only be hidden from this
+          # Worker, as machine learning rules are without machine learning privileges.
+          - match: install
+            steps:
+              - name: resolve_install_reason
+                type: data.set
+                with:
+                  reason: >-
+                    {%- assign installed = steps.find_installed_rules.output.data | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first -%}
+                    {%- assign packaged = steps.review_prebuilt_rules.output.rules | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first -%}
+                    {%- if installed != nil -%}
+                    The rule "{{ installed.name }}" was installed after this proposal was created.
+                    {%- elsif packaged != nil and packaged.version != foreach.item.actionInput.version -%}
+                    The rule "{{ packaged.name }}" is now at version {{ packaged.version }}, but this proposal was for version {{ foreach.item.actionInput.version }}.
+                    {%- endif -%}
+
+          - match: tuning
+            steps:
+              - name: resolve_tuning_reason
+                type: data.set
+                with:
+                  reason: >-
+                    {%- assign rule = steps.match_rule.output.rule -%}
+                    {%- if steps.find_rules_by_id.error == nil and rule == nil and steps.fetch_missing_rule.error.message contains 'HTTP 404' -%}
+                    The rule was deleted after this proposal was created, so this tuning can't be applied.
+                    {%- elsif rule != nil and foreach.item.actionInput.expected_revision != nil and rule.revision != foreach.item.actionInput.expected_revision -%}
+                    The rule was changed by "{{ rule.updated_by }}" after this proposal was created, so this tuning can't be applied.
+                    {%- endif -%}
+
+      # Reads only the case that ran for this proposal.
+      - name: resolve_expiry
+        type: data.set
+        with:
+          reason: >-
+            {%- case consts.check_by_action[foreach.item.actionWorkflowId] -%}
+            {%- when 'enable' -%}{{ steps.resolve_enable_reason.output.reason }}
+            {%- when 'install' -%}{{ steps.resolve_install_reason.output.reason }}
+            {%- when 'tuning' -%}{{ steps.resolve_tuning_reason.output.reason }}
+            {%- endcase -%}
+          footer: >-
+            {%- case consts.check_by_action[foreach.item.actionWorkflowId] -%}
+            {%- when 'enable', 'install' -%}{{ consts.gap_footer }}
+            {%- endcase -%}
+
+      - name: expire_proposal
+        type: proposals.updateProposal
+        if: "${{ steps.resolve_expiry.output.reason != blank }}"
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: "{{ steps.resolve_expiry.output.reason }}"
+        on-failure:
+          continue: true
+
+      - name: note_expiry
+        type: ai.conversation.add_user_message
+        if: >-
+          ${{ steps.resolve_expiry.output.reason != blank
+            and steps.expire_proposal.error == nil
+            and foreach.item.conversationId != blank }}
+        with:
+          author_name: "{{ inputs.author_name }}"
+          conversation_id: "{{ foreach.item.conversationId }}"
+          message: |-
+            **Proposal expired.** {{ steps.resolve_expiry.output.reason }}{% if steps.resolve_expiry.output.footer != blank %}
+
+            {{ steps.resolve_expiry.output.footer }}{% endif %}
+        on-failure:
+          continue: true

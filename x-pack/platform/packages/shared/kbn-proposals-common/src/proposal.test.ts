@@ -176,4 +176,22 @@ describe('listProposalsQuerySchema', () => {
       expect.objectContaining({ includeActionMetadata: expected })
     );
   });
+
+  it.each([
+    ['a comma-separated string', 'action-a,action-b'],
+    ['a repeated query param', ['action-a', 'action-b']],
+  ])('reads actionWorkflowIds from %s', (_label, value) => {
+    expect(listProposalsQuerySchema.parse({ actionWorkflowIds: value }).actionWorkflowIds).toEqual([
+      'action-a',
+      'action-b',
+    ]);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['a blank id', 'action-a,'],
+    ['too many ids', Array.from({ length: 21 }, (_, i) => `action-${i}`).join(',')],
+  ])('rejects actionWorkflowIds that is %s', (_label, value) => {
+    expect(listProposalsQuerySchema.safeParse({ actionWorkflowIds: value }).success).toBe(false);
+  });
 });

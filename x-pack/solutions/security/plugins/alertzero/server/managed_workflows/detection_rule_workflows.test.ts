@@ -20,7 +20,7 @@ import {
   AI_INDEX_BY_ID_PATH,
 } from '@kbn/context-engine-plugin/common/constants';
 import type { WorkflowYaml } from '@kbn/workflows';
-import { createWorkflowLiquidEngine } from '@kbn/workflows';
+import { createWorkflowLiquidEngine, requiresDelegatedIdentity } from '@kbn/workflows';
 import { convertJsonSchemaToZod } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   getManagedWorkflowDefinition,
@@ -29,6 +29,7 @@ import {
   ALERTZERO_ACTION_ADD_RULE_EXCEPTION_WORKFLOW_ID,
   ALERTZERO_ACTION_EDIT_RULE_WORKFLOW_ID,
   ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+  ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,
   ALERTZERO_RULE_CREATION_WORKFLOW_ID,
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID,
@@ -48,6 +49,7 @@ const DETECTION_WORKFLOW_IDS = [
   ALERTZERO_RULE_PREVIEW_WORKFLOW_ID,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID,
+  ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,
 ];
 
 const getManagedYaml = (workflowId: string): string => {
@@ -934,89 +936,6 @@ describe('detection rule workflows', () => {
         expect(launchInputs.total_fp_count).toBe(
           '${{ steps.resolve_totals.output.row.2 | default: 0 }}'
         );
-      });
-
-      describe('expiring stale tuning proposals', () => {
-        const expireStaleProposalsStep = tuningSteps.find(
-          ({ name }) => name === 'expire_stale_tuning_proposals'
-        ) as NestedStep & {
-          foreach?: string;
-        };
-        const fetchProposalRuleStep = tuningSteps.find(
-          ({ name }) => name === 'fetch_proposal_rule'
-        )!;
-        const expireSteps = ['expire_deleted_rule_proposal', 'expire_changed_rule_proposal'].map(
-          (stepName) => tuningSteps.find(({ name }) => name === stepName)!
-        );
-
-        it('checks only exception proposals for staleness, not Rule Coverage proposals', () => {
-          const exception = { actionWorkflowId: 'system-alertzero-action-add-rule-exception' };
-          const install = { actionWorkflowId: 'system-alertzero-action-install-prebuilt-rule' };
-          const context = {
-            consts: tuning.consts,
-            steps: {
-              list_pending_tuning_proposals: { output: { proposals: [exception, install] } },
-            },
-          };
-
-          expect(resolveExpression(expireStaleProposalsStep.foreach, context)).toEqual([exception]);
-        });
-
-        it("looks up an exception proposal's rule by rule_id, not id", async () => {
-          const path = await createWorkflowLiquidEngine().parseAndRender(
-            String(fetchProposalRuleStep.with?.path),
-            {
-              workflow: { spaceId: 'default' },
-              foreach: { item: { actionInput: { rule_id: 'rule-1' } } },
-            }
-          );
-
-          expect(path).toBe('/s/default/api/detection_engine/rules?id=rule-1');
-        });
-
-        const proposal = (expectedRevision?: number) => ({
-          id: 'proposal-1',
-          actionInput: { id: 'rule-1', expected_revision: expectedRevision },
-        });
-
-        it.each([
-          [
-            'a deleted rule',
-            { error: { message: 'HTTP 404: Not Found' } },
-            0,
-            ['expire_deleted_rule_proposal'],
-          ],
-          ['a failed rule read', { error: { message: 'HTTP 500: Internal Server Error' } }, 0, []],
-          ['an edited rule', { output: { revision: 1 } }, 0, ['expire_changed_rule_proposal']],
-          ['an unchanged rule', { output: { revision: 0 } }, 0, []],
-          ['a proposal without a revision', { output: { revision: 3 } }, undefined, []],
-        ])('handles %s', (_, fetchRule, expectedRevision, expected) => {
-          const context = {
-            foreach: { item: proposal(expectedRevision) },
-            steps: { fetch_proposal_rule: fetchRule },
-          };
-          const fired = expireSteps.filter((step) => resolveExpression(step.if, context) === true);
-
-          expect(fired.map(({ name }) => name)).toEqual(expected);
-        });
-
-        it('explains why in plain text', async () => {
-          const context = {
-            foreach: { item: proposal(0) },
-            steps: { fetch_proposal_rule: { output: { revision: 1, updated_by: 'jane' } } },
-          };
-          const engine = createWorkflowLiquidEngine();
-          const [deleted, changed] = await Promise.all(
-            expireSteps.map((step) => engine.parseAndRender(String(step.with?.rationale), context))
-          );
-
-          expect(deleted).toBe(
-            "The rule was deleted after this proposal was created, so this tuning can't be applied."
-          );
-          expect(changed).toBe(
-            'The rule was changed by "jane" after this proposal was created, so this tuning can\'t be applied.'
-          );
-        });
       });
 
       // The pool is cut in ES|QL before the enabled check runs, so it must exceed
@@ -2404,10 +2323,10 @@ describe('detection rule workflows', () => {
         expect(fanOut).not.toHaveProperty('timeout');
         expect(fanOut).not.toHaveProperty('branch-timeout');
 
-        expect(launches.map(({ name }) => name)).toEqual(['run_review']);
-        expect(launches[0].with?.['workflow-id']).toBe(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID);
+        expect(launches.map(({ name }) => name)).toEqual(['expire_stale_proposals', 'run_review']);
+        expect(launches[1].with?.['workflow-id']).toBe(ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW_ID);
         // A start the engine rejects must not stop the remaining rules' reviews.
-        expect(launches[0]['on-failure']).toEqual({ continue: true });
+        expect(launches[1]['on-failure']).toEqual({ continue: true });
         expect(tuningSteps.map(({ type }) => type)).not.toContain('waitForApproval');
         expect(tuningSteps.map(({ type }) => type)).not.toContain('workflow.execute');
 
@@ -2454,6 +2373,60 @@ describe('detection rule workflows', () => {
         expect(outputs.rules_truncated).toBe(
           '${{ steps.resolve_enabled_rules.output.truncated | default: false }}'
         );
+      });
+    });
+
+    // The workflow itself is tested next to its YAML, in expire_stale_proposals.test.ts.
+    describe('expire stale proposals', () => {
+      const render = async (template: unknown, context: Record<string, unknown>) =>
+        (await createWorkflowLiquidEngine().parseAndRender(String(template), context)).trim();
+      const enableAction = 'system-alertzero-action-enable-rule';
+      const installAction = 'system-alertzero-action-install-prebuilt-rule';
+      const editAction = 'system-alertzero-action-edit-rule';
+      const exceptionAction = 'system-alertzero-action-add-rule-exception';
+
+      describe.each([
+        [
+          ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
+          [enableAction, installAction],
+          'Rule Coverage worker',
+        ],
+        [
+          ALERTZERO_RULE_TUNING_WORKER_WORKFLOW_ID,
+          [editAction, exceptionAction],
+          'Rule Tuning worker',
+        ],
+      ])('called by %s', (sweepId, actions, author) => {
+        const sweep = parse(getManagedYaml(sweepId)) as WorkflowYaml;
+        const sweepSteps = flattenSteps(sweep.steps as unknown as NestedStep[]);
+        const call = sweepSteps.find(({ name }) => name === 'expire_stale_proposals')!;
+
+        it('starts it with its own actions and name, without waiting', async () => {
+          const context = { consts: sweep.consts };
+          const inputs = call.with?.inputs as Record<string, unknown>;
+
+          expect(call.type).toBe('workflow.executeAsync');
+          expect(call.with?.['workflow-id']).toBe(ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID);
+          expect(call.with?.['run-as-mode']).toBe('inherit');
+          expect(call['on-failure']).toEqual({ continue: true });
+          expect(resolveExpression(inputs.action_workflow_ids, context)).toEqual(actions);
+          expect(await render(inputs.author_name, context)).toBe(author);
+        });
+
+        // An unconditional `inherit` call would make the engine refuse every run by hand.
+        it('stays runnable on its own', () => {
+          expect(resolveExpression(call.if, { consts: sweep.consts })).toBe(true);
+          expect(requiresDelegatedIdentity({ definition: sweep })).toBe(false);
+        });
+
+        it('starts it before any review', () => {
+          const names = sweepSteps.map(({ name }) => name);
+
+          expect(names.indexOf('expire_stale_proposals')).toBeGreaterThanOrEqual(0);
+          expect(names.indexOf('expire_stale_proposals')).toBeLessThan(
+            names.indexOf('list_active_reviews')
+          );
+        });
       });
     });
 
@@ -2653,7 +2626,7 @@ describe('detection rule workflows', () => {
           'report_worker_blocked',
           'fail_context_engine_unavailable',
           'fail_alertzero_unavailable',
-          'list_active_reviews',
+          'expire_stale_proposals',
         ]);
       });
 
@@ -2801,12 +2774,15 @@ describe('detection rule workflows', () => {
 
         expect(loop.type).toBe('foreach');
         expect(String(loop.foreach)).toContain('steps.resolve_dispatch_batch.output.indicators');
-        expect(launches.map(({ name }) => name)).toEqual(['start_review']);
-        expect(launches[0].with?.['workflow-id']).toBe(ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID);
-        expect((launches[0].with?.inputs as Record<string, string>).ki_id).toBe(
+        expect(launches.map(({ name }) => name)).toEqual([
+          'expire_stale_proposals',
+          'start_review',
+        ]);
+        expect(launches[1].with?.['workflow-id']).toBe(ALERTZERO_COVERAGE_REVIEW_WORKFLOW_ID);
+        expect((launches[1].with?.inputs as Record<string, string>).ki_id).toBe(
           '{{ foreach.item._id }}'
         );
-        expect((launches[0].with?.inputs as Record<string, string>).autonomy_level).toBe(
+        expect((launches[1].with?.inputs as Record<string, string>).autonomy_level).toBe(
           "{{ inputs.autonomy_level | default: 'manual' }}"
         );
         expect(sweepTypes).not.toContain('workflow.execute');

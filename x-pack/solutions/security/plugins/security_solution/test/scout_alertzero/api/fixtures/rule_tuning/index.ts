@@ -41,7 +41,12 @@ export {
   TP_EVENT_COUNT,
   type SeededRule,
 } from './seed';
-export { driveReview } from './review';
+export {
+  driveReview,
+  waitForGateProposal,
+  waitForInvestigation,
+  waitForReviewExecution,
+} from './review';
 export {
   hasBacktestRun,
   readBacktest,
