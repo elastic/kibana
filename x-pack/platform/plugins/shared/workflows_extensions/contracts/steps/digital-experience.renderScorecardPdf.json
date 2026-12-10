@@ -228,12 +228,55 @@
         "minLength": 1,
         "type": "string"
       },
+      "__schema17": {
+        "properties": {
+          "pages": {
+            "additionalProperties": {
+              "$ref": "#/definitions/__schema20"
+            },
+            "description": "The scorecard filtered to a page, by the page of the worst pages.",
+            "type": "object"
+          },
+          "report": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/__schema18"
+              }
+            ],
+            "description": "The live scorecard, with the report scope."
+          }
+        },
+        "required": [
+          "pages"
+        ],
+        "type": "object"
+      },
+      "__schema18": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema19"
+          }
+        ],
+        "pattern": "^https?:\\/\\/[\\x21-\\x7e]+$"
+      },
+      "__schema19": {
+        "maxLength": 4096,
+        "type": "string"
+      },
       "__schema2": {
         "items": {
           "$ref": "#/definitions/__schema3"
         },
         "maxItems": 200,
         "type": "array"
+      },
+      "__schema20": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema19"
+          }
+        ],
+        "pattern": "^https?:\\/\\/[\\x21-\\x7e]+$"
       },
       "__schema3": {
         "maxLength": 1024,
@@ -316,6 +359,14 @@
       }
     },
     "properties": {
+      "links": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema17"
+          }
+        ],
+        "description": "The `links` output of the scorecard step: the PDF links to the live scorecard and to the scorecard of each worst page. Left out, the PDF has no links."
+      },
       "report": {
         "description": "The scorecard to render, the `report` output of the scorecard step.",
         "properties": {
@@ -380,33 +431,69 @@
   },
   "output": {
     "additionalProperties": false,
+    "definitions": {
+      "__schema0": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "The PDF, base64 encoded.",
+            "type": "string"
+          },
+          "contentType": {
+            "enum": [
+              "application/pdf"
+            ],
+            "type": "string"
+          },
+          "encoding": {
+            "enum": [
+              "base64"
+            ],
+            "type": "string"
+          },
+          "filename": {
+            "description": "The file name of the PDF.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content",
+          "contentType",
+          "encoding",
+          "filename"
+        ],
+        "type": "object"
+      }
+    },
     "properties": {
-      "content": {
-        "description": "The PDF, base64 encoded.",
-        "type": "string"
+      "attachments": {
+        "description": "The PDF as an email attachment, to use as the `attachments` of an email step. Empty when the PDF is left out for its size.",
+        "items": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "maxItems": 1,
+        "type": "array"
       },
-      "contentType": {
+      "detail": {
+        "description": "`full`; `compact` when the full PDF is over the size limit (no worst pages, baselines, samples or rating bars); `omitted` when even that is, and the delivery goes without a PDF.",
         "enum": [
-          "application/pdf"
+          "full",
+          "compact",
+          "omitted"
         ],
         "type": "string"
       },
-      "encoding": {
-        "enum": [
-          "base64"
-        ],
-        "type": "string"
-      },
-      "filename": {
-        "description": "The file name of the PDF.",
-        "type": "string"
+      "size_bytes": {
+        "description": "The size of the PDF; 0 when omitted.",
+        "maximum": 9007199254740991,
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [
-      "content",
-      "contentType",
-      "encoding",
-      "filename"
+      "attachments",
+      "detail",
+      "size_bytes"
     ],
     "type": "object"
   },

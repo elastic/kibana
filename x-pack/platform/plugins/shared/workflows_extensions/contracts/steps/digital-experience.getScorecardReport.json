@@ -118,6 +118,41 @@
         ],
         "type": "object"
       },
+      "__schema10": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema11"
+          }
+        ],
+        "description": "The live scorecard, with the report scope."
+      },
+      "__schema11": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema12"
+          }
+        ],
+        "pattern": "^https?:\\/\\/[\\x21-\\x7e]+$"
+      },
+      "__schema12": {
+        "maxLength": 4096,
+        "type": "string"
+      },
+      "__schema13": {
+        "additionalProperties": {
+          "$ref": "#/definitions/__schema14"
+        },
+        "description": "The scorecard filtered to a page, by the page of the worst pages.",
+        "type": "object"
+      },
+      "__schema14": {
+        "allOf": [
+          {
+            "$ref": "#/definitions/__schema12"
+          }
+        ],
+        "pattern": "^https?:\\/\\/[\\x21-\\x7e]+$"
+      },
       "__schema2": {
         "maximum": 4102444800000,
         "minimum": 0,
@@ -369,6 +404,22 @@
         "description": "Whether a measure got worse than in the previous period, or the Core Web Vitals assessment starts to fail.",
         "type": "boolean"
       },
+      "links": {
+        "additionalProperties": false,
+        "description": "Links back to Kibana: the live scorecard and the scorecard of each worst page. Pass it to the PDF step.",
+        "properties": {
+          "pages": {
+            "$ref": "#/definitions/__schema13"
+          },
+          "report": {
+            "$ref": "#/definitions/__schema10"
+          }
+        },
+        "required": [
+          "pages"
+        ],
+        "type": "object"
+      },
       "report": {
         "additionalProperties": false,
         "properties": {
@@ -464,6 +515,7 @@
     },
     "required": [
       "has_regression",
+      "links",
       "report",
       "should_send",
       "slack_summary",

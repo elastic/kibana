@@ -2056,7 +2056,8 @@
               "time",
               "email",
               "uuid",
-              "uri"
+              "uri",
+              "password"
             ],
             "type": "string"
           },
