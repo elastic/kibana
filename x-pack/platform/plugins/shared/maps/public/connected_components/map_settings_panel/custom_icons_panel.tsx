@@ -36,7 +36,7 @@ interface State {
 }
 
 export class CustomIconsPanel extends Component<Props, State> {
-  public state = {
+  public state: State = {
     isModalVisible: false,
     selectedIcon: undefined,
   };
@@ -54,7 +54,7 @@ export class CustomIconsPanel extends Component<Props, State> {
       return null;
     }
     if (this.state.selectedIcon) {
-      const { symbolId, label, svg, cutoff, radius } = this.state.selectedIcon;
+      const { symbol_id: symbolId, label, svg, cutoff, radius } = this.state.selectedIcon;
       return (
         <CustomIconModal
           title={i18n.translate('xpack.maps.mapSettingsPanel.editCustomIcon', {
