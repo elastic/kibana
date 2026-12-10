@@ -11,7 +11,7 @@ import type { SignificantEventsWorkflowCancellation } from '@kbn/significant-eve
 import React from 'react';
 import { formatTimestamp } from '../../common/format_timestamp';
 import { useKibana } from '../../hooks/use_kibana';
-import { ONBOARDING_CANCELLATION_LABELS } from './translations';
+import { getOnboardingCancellationLabel } from './translations';
 
 interface OnboardingCancellationBadgeProps {
   cancellation: SignificantEventsWorkflowCancellation;
@@ -23,7 +23,7 @@ export const OnboardingCancellationBadge = ({
   finishedAt,
 }: OnboardingCancellationBadgeProps) => {
   const dateFormat = useKibana().services.uiSettings.get<string>('dateFormat');
-  const label = ONBOARDING_CANCELLATION_LABELS[code] ?? code;
+  const label = getOnboardingCancellationLabel(code);
   if (!reason && !finishedAt) {
     return <EuiBadge color="warning">{label}</EuiBadge>;
   }

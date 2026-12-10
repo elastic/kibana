@@ -17,7 +17,9 @@ import {
 } from '@kbn/workflows/managed';
 import type { ChatCompletionTokenCount } from '@kbn/inference-common';
 import {
+  ONBOARDING_BLOCKER_CODES,
   SignificantEventsWorkflowStatus,
+  type OnboardingBlockerCode,
   type SignificantEventsWorkflowCancellation,
   type SignificantEventsWorkflowStatusResult,
   type KIsOnboardingResult,
@@ -115,14 +117,17 @@ interface OnboardingWorkflowOutputContext {
   persistedQueries: GeneratedSignificantEventQuery[];
   queriesTokensUsed: ChatCompletionTokenCount;
   keepAliveRefreshed: number;
-  reason: string;
-  detail: string;
+  reason: unknown;
+  detail: unknown;
 }
 
+const isOnboardingBlockerCode = (value: unknown): value is OnboardingBlockerCode =>
+  ONBOARDING_BLOCKER_CODES.some((code) => code === value);
+
 const readOnboardingOutput = (
-  execution: Pick<WorkflowExecutionListItemDto, 'context'> | null
+  execution: Pick<WorkflowExecutionListItemDto, 'context'>
 ): Partial<OnboardingWorkflowOutputContext> =>
-  (execution?.context?.output as Partial<OnboardingWorkflowOutputContext> | undefined) ?? {};
+  (execution.context?.output as Partial<OnboardingWorkflowOutputContext> | undefined) ?? {};
 
 /**
  * Nested domain representation of a completed onboarding run, grouped by step.
@@ -473,7 +478,7 @@ export class SignificantEventsKIsOnboardingClient {
     }
 
     const output = await this.getOutput({ executionId: result.executionId, request });
-    const { features, queries, keepAlive } = parseWorkflowOutput(output);
+    const { features, queries, keepAlive } = parseWorkflowOutput(output ?? {});
     return { ...result, features, queries, keepAlive };
   }
 
@@ -483,22 +488,38 @@ export class SignificantEventsKIsOnboardingClient {
   }: {
     executionId: string;
     request: KibanaRequest;
-  }): Promise<Partial<OnboardingWorkflowOutputContext>> {
+  }): Promise<Partial<OnboardingWorkflowOutputContext> | null> {
     const fullExecution = await this.workflowExecutionService.getExecution({
       request,
       id: executionId,
       spaceId: request.spaceId,
       options: { omitStepExecutions: true },
     });
-    return readOnboardingOutput(fullExecution);
+    return fullExecution && readOnboardingOutput(fullExecution);
   }
 
   private async getCancellation(args: {
     executionId: string;
     request: KibanaRequest;
   }): Promise<SignificantEventsWorkflowCancellation | undefined> {
-    const { reason: code, detail: reason } = await this.getOutput(args);
-    return code ? { code, reason } : undefined;
+    try {
+      const output = await this.getOutput(args);
+      if (!output) {
+        this.logger.debug(
+          `Onboarding execution ${args.executionId} not found or not readable; omitting cancellation details`
+        );
+        return undefined;
+      }
+      const { reason: code, detail } = output;
+      return isOnboardingBlockerCode(code)
+        ? { code, ...(typeof detail === 'string' && { reason: detail }) }
+        : undefined;
+    } catch (error) {
+      this.logger.debug(
+        `Could not read cancellation details for onboarding execution ${args.executionId}: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return undefined;
+    }
   }
 
   /**
@@ -556,7 +577,7 @@ export class SignificantEventsKIsOnboardingClient {
       });
       if (
         execution.status === ExecutionStatus.CANCELLED &&
-        readOnboardingOutput(execution).reason
+        isOnboardingBlockerCode(readOnboardingOutput(execution).reason)
       ) {
         blockerExecutionIds.add(execution.id);
       }
@@ -574,7 +595,7 @@ export class SignificantEventsKIsOnboardingClient {
           const cancellation = await this.getCancellation({
             executionId: status.executionId,
             request,
-          }).catch(() => undefined);
+          });
           if (cancellation) {
             statuses[sourceId] = { ...status, cancellation };
           }

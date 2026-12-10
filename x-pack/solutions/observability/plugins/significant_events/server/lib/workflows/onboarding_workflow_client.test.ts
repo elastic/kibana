@@ -69,14 +69,15 @@ const createClient = (
     },
   }));
   const getSourcesClient = jest.fn().mockResolvedValue({ get: sourcesClientGet });
+  const logger = loggerMock.create();
   const client = new SignificantEventsKIsOnboardingClient({
     managementApi: managementApi as never,
     telemetry: telemetry as never,
-    logger: loggerMock.create(),
+    logger,
     getSourcesClient,
     releaseExtractionQuota,
   });
-  return { client, managementApi, telemetry };
+  return { client, managementApi, telemetry, logger };
 };
 
 describe('SignificantEventsKIsOnboardingClient', () => {
@@ -460,11 +461,16 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       });
     });
 
-    it('returns Canceled for a cancelled execution', async () => {
-      const { client } = createClient({
+    it.each([
+      { state: 'missing', read: jest.fn().mockResolvedValue(null) },
+      { state: 'unavailable', read: jest.fn().mockRejectedValue(new Error('unavailable')) },
+    ])('keeps the canceled status when details are $state', async ({ read }) => {
+      const finishedAt = '2026-12-01T10:00:00Z';
+      const { client, logger } = createClient({
         getWorkflowExecutions: jest.fn().mockResolvedValue({
-          results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED }],
+          results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED, finishedAt }],
         }),
+        getWorkflowExecution: read,
       });
 
       const result = await client.getStatus({ request: statusRequest, sourceId: 'logs.nginx' });
@@ -472,7 +478,9 @@ describe('SignificantEventsKIsOnboardingClient', () => {
       expect(result).toEqual({
         status: SignificantEventsWorkflowStatus.Canceled,
         executionId: 'exec-1',
+        finishedAt,
       });
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('exec-1'));
     });
 
     it('returns the code and reason of a run that cancelled itself', async () => {
@@ -493,6 +501,27 @@ describe('SignificantEventsKIsOnboardingClient', () => {
         status: SignificantEventsWorkflowStatus.Canceled,
         executionId: 'exec-1',
         cancellation: { code: 'invalid_timestamp', reason: 'no @timestamp' },
+      });
+    });
+
+    it.each([
+      { output: { reason: 'unrecognized', detail: 'some detail' }, cancellation: undefined },
+      {
+        output: { reason: 'invalid_query', detail: 42 },
+        cancellation: { code: 'invalid_query' },
+      },
+    ])('omits invalid cancellation fields from $output', async ({ output, cancellation }) => {
+      const { client } = createClient({
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [{ id: 'exec-1', status: ExecutionStatus.CANCELLED }],
+        }),
+        getWorkflowExecution: jest.fn().mockResolvedValue({ context: { output } }),
+      });
+
+      expect(await client.getStatus({ request: statusRequest, sourceId: 'logs.nginx' })).toEqual({
+        status: SignificantEventsWorkflowStatus.Canceled,
+        executionId: 'exec-1',
+        cancellation,
       });
     });
 
@@ -722,13 +751,14 @@ describe('SignificantEventsKIsOnboardingClient', () => {
         concurrencyGroupKey: onboardingKeyOf(sourceId),
         context: reason ? { output: { reason } } : undefined,
       });
-      const { client, managementApi } = createClient({
+      const { client, managementApi, logger } = createClient({
         getWorkflowExecutions: jest.fn().mockResolvedValue({
           results: [
             cancelled('exec-1', 'logs.nginx', 'invalid_query'),
             cancelled('exec-2', 'logs.apache', 'invalid_timestamp'),
             cancelled('exec-3', 'logs.envoy'),
             cancelled('exec-4', 'unrequested', 'invalid_query'),
+            cancelled('exec-5', 'logs.other', 'unrecognized'),
           ],
         }),
         getWorkflowExecution: jest.fn(async (id: string) => {
@@ -745,7 +775,12 @@ describe('SignificantEventsKIsOnboardingClient', () => {
 
       const result = await client.getStatuses({
         request: statusRequest,
-        sources: [source('logs.nginx'), source('logs.apache'), source('logs.envoy')],
+        sources: [
+          source('logs.nginx'),
+          source('logs.apache'),
+          source('logs.envoy'),
+          source('logs.other'),
+        ],
       });
 
       expect(result).toEqual({
@@ -756,7 +791,9 @@ describe('SignificantEventsKIsOnboardingClient', () => {
         },
         'logs.apache': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-2' },
         'logs.envoy': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-3' },
+        'logs.other': { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-5' },
       });
+      expect(logger.debug).toHaveBeenCalledWith(expect.stringMatching(/exec-2.*unavailable/));
       expect(managementApi.getWorkflowExecutions).toHaveBeenCalledWith(
         expect.objectContaining({ outputFields: ['reason'] }),
         'default'
