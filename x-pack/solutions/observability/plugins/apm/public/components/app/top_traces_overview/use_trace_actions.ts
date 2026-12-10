@@ -16,7 +16,7 @@ import type { TableActions } from '../../shared/managed_table';
 import type { APIReturnType } from '../../../services/rest/create_call_apm_api';
 import { APM_EBT_ACTIONS } from '../ebt_constants';
 import { TOP_TRACES_TABLE_EBT_ELEMENTS } from './ebt_constants';
-import { getSelectionDrilldown } from './latency_map/latency_map_query';
+import { getDrilldownKuery, getSelectionDrilldown } from './latency_map/latency_map_query';
 
 export type TraceGroup = APIReturnType<'GET /internal/apm/traces'>['items'][number];
 
@@ -28,6 +28,8 @@ interface UseTraceActionsParams {
   indexSettings: ApmIndexSettingsResponse['apmIndexSettings'];
   /** The region of the latency map the trace groups are narrowed to: Discover opens on it. */
   selection?: LatencyMapSelection;
+  /** The trace groups are narrowed to the failed traces: Discover opens on them. */
+  failedOnly?: boolean;
 }
 
 export function useTraceActions({
@@ -37,6 +39,7 @@ export function useTraceActions({
   rangeTo,
   indexSettings,
   selection,
+  failedOnly = false,
 }: UseTraceActionsParams): TableActions<TraceGroup> {
   const { share } = useApmPluginContext();
 
@@ -67,7 +70,7 @@ export function useTraceActions({
               const esqlQuery = getESQLQuery({
                 indexType: 'traces',
                 params: {
-                  kuery,
+                  kuery: getDrilldownKuery(kuery, failedOnly),
                   environment,
                   serviceName,
                   transactionName,
@@ -93,5 +96,5 @@ export function useTraceActions({
         ],
       },
     ];
-  }, [share, indexSettings, kuery, environment, rangeFrom, rangeTo, selection]);
+  }, [share, indexSettings, kuery, environment, rangeFrom, rangeTo, selection, failedOnly]);
 }

@@ -7,8 +7,10 @@
 
 import type { LatencyMapSelection } from '@kbn/trace-latency-map';
 import {
+  getDrilldownKuery,
   getSelectionDrilldown,
   getTraceSelectionParams,
+  isFailedOnly,
   isSelectionInRange,
   omitLatencyMapQuery,
   parseLatencyMapQuery,
@@ -193,5 +195,28 @@ describe('getSelectionDrilldown', () => {
 
   it('starts at one microsecond for a selection from the fastest trace up', () => {
     expect(getSelectionDrilldown({ ...selection, minDuration: 0 }).sampleRangeFrom).toBe(1);
+  });
+});
+
+describe('isFailedOnly', () => {
+  it('is the errors filter, or a region of failed traces', () => {
+    expect(isFailedOnly({ failedOnly: false })).toBe(false);
+    expect(isFailedOnly({ failedOnly: true })).toBe(true);
+    expect(isFailedOnly({ selection, failedOnly: false })).toBe(false);
+    expect(isFailedOnly({ selection: { ...selection, failedOnly: true }, failedOnly: false })).toBe(
+      true
+    );
+  });
+});
+
+describe('getDrilldownKuery', () => {
+  it('is the kuery as it is while the failed traces are not alone', () => {
+    expect(getDrilldownKuery('service.name: cart', false)).toBe('service.name: cart');
+    expect(getDrilldownKuery('', false)).toBe('');
+  });
+
+  it('adds the failed outcome, and keeps an or of the page inside its own parentheses', () => {
+    expect(getDrilldownKuery('a: 1 or b: 2', true)).toBe('(a: 1 or b: 2) AND event.outcome : "failure"');
+    expect(getDrilldownKuery('', true)).toBe('event.outcome : "failure"');
   });
 });

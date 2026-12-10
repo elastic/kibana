@@ -33,7 +33,11 @@ import { ServiceLink } from '../../shared/links/apm/service_link';
 import { NOT_AVAILABLE_LABEL } from '../../../../common/i18n';
 import { useApmIndexSettingsContext } from '../../../context/apm_index_settings/use_apm_index_settings_context';
 import { useTraceActions } from './use_trace_actions';
-import { getSelectionDrilldown, omitLatencyMapQuery } from './latency_map/latency_map_query';
+import {
+  getDrilldownKuery,
+  getSelectionDrilldown,
+  omitLatencyMapQuery,
+} from './latency_map/latency_map_query';
 
 const StyledTransactionLink = styled(TransactionDetailLink)`
   font-size: ${() => useEuiFontSize('s').fontSize};
@@ -44,6 +48,8 @@ interface Props {
   response: FetcherResult<APIReturnType<'GET /internal/apm/traces'>>;
   /** The region of the latency map the trace groups are narrowed to, which their links keep. */
   selection?: LatencyMapSelection;
+  /** The trace groups are narrowed to the failed traces, which their links keep. */
+  failedOnly?: boolean;
 }
 
 type TraceGroup = Required<Props['response']>['data']['items'][number];
@@ -73,10 +79,12 @@ export function getTraceListColumns({
   query: pageQuery,
   link,
   selection,
+  failedOnly = false,
   isLatencyEstimated = false,
 }: {
   query: TypeOf<ApmRoutes, '/traces'>['query'];
   selection?: LatencyMapSelection;
+  failedOnly?: boolean;
   /** The latency and the impact are estimates: both columns say so. */
   isLatencyEstimated?: boolean;
   link: (
@@ -90,6 +98,7 @@ export function getTraceListColumns({
   // The map's selection is the Traces page's: a link carries what the page it opens reads.
   const query = omitLatencyMapQuery(pageQuery);
   const drilldown = selection ? getSelectionDrilldown(selection) : undefined;
+  const kuery = getDrilldownKuery(query.kuery, failedOnly);
 
   return [
     {
@@ -108,6 +117,7 @@ export function getTraceListColumns({
               query: {
                 ...query,
                 ...drilldown,
+                kuery,
                 transactionName,
                 transactionType,
                 serviceGroup: '',
@@ -205,7 +215,7 @@ const noItemsMessage = (
   />
 );
 
-export function TraceList({ response, selection }: Props) {
+export function TraceList({ response, selection, failedOnly }: Props) {
   const { data: { items, isLatencyEstimated } = { items: [] }, status } = response;
   const { onPageReady } = usePerformanceContext();
 
@@ -215,8 +225,8 @@ export function TraceList({ response, selection }: Props) {
   const { indexSettings = [], indexSettingsStatus } = useApmIndexSettingsContext();
 
   const traceListColumns = useMemo(
-    () => getTraceListColumns({ query, link, selection, isLatencyEstimated }),
-    [query, link, selection, isLatencyEstimated]
+    () => getTraceListColumns({ query, link, selection, failedOnly, isLatencyEstimated }),
+    [query, link, selection, failedOnly, isLatencyEstimated]
   );
 
   const traceRowActions = useTraceActions({
@@ -226,6 +236,7 @@ export function TraceList({ response, selection }: Props) {
     rangeTo,
     indexSettings,
     selection,
+    failedOnly,
   });
 
   // Prevent an empty row action menu while index settings load or when a row is

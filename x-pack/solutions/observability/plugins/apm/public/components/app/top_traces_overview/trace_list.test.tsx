@@ -129,6 +129,33 @@ describe('getTraceListColumns', () => {
     });
   });
 
+  describe('with the trace groups narrowed to the failed traces', () => {
+    it('links a trace group to its transaction over the failed traces alone', () => {
+      expect(getTransactionLinkQuery({ failedOnly: true }).kuery).toBe(
+        '(service.name: "frontend") AND event.outcome : "failure"'
+      );
+    });
+
+    it('keeps the failed restriction with a selection, and with none', () => {
+      expect(getTransactionLinkQuery({ selection, failedOnly: true })).toEqual(
+        expect.objectContaining({
+          rangeFrom: selection.from,
+          kuery: '(service.name: "frontend") AND event.outcome : "failure"',
+        })
+      );
+    });
+
+    it('restricts the failed traces alone when the page has no kuery', () => {
+      expect(
+        getTransactionLinkQuery({ query: { ...pageQuery, kuery: '' }, failedOnly: true }).kuery
+      ).toBe('event.outcome : "failure"');
+    });
+
+    it('leaves the kuery as it is while the trace groups are not narrowed to failures', () => {
+      expect(getTransactionLinkQuery({ selection }).kuery).toBe(pageQuery.kuery);
+    });
+  });
+
   describe('with an estimated latency', () => {
     it('says so on the latency and on the impact, which is calculated from it', () => {
       const { column } = getColumns({ selection, isLatencyEstimated: true });

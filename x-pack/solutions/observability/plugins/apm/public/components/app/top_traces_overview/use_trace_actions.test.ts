@@ -146,6 +146,32 @@ describe('useTraceActions', () => {
     expect(args.query.esql).toContain('`transaction.name` == "GET /api/orders"');
   });
 
+  it('opens Discover on the failed traces alone when the trace groups are narrowed to them', () => {
+    const { result } = renderUseTraceActions({
+      kuery: 'service.name: "opbeans-go" or service.name: "opbeans-java"',
+      failedOnly: true,
+    });
+    const href = getHrefFn(result.current);
+
+    href(traceItem);
+
+    const [args] = mockGetRedirectUrl.mock.calls[0] as [{ query: { esql: string } }];
+    // The `or` of the page stays inside its own parentheses, so that the outcome narrows all of it.
+    expect(args.query.esql).toContain(
+      '(service.name: \\"opbeans-go\\" or service.name: \\"opbeans-java\\") AND event.outcome : \\"failure\\"'
+    );
+  });
+
+  it('opens Discover on the failed traces alone without a kuery', () => {
+    const { result } = renderUseTraceActions({ failedOnly: true });
+    const href = getHrefFn(result.current);
+
+    href(traceItem);
+
+    const [args] = mockGetRedirectUrl.mock.calls[0] as [{ query: { esql: string } }];
+    expect(args.query.esql).toContain('KQL("event.outcome : \\"failure\\"")');
+  });
+
   it('filters Discover by no duration without a selection', () => {
     const { result } = renderUseTraceActions();
     const href = getHrefFn(result.current);

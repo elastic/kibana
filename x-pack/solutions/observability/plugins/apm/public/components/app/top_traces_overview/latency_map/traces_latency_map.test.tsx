@@ -8,6 +8,7 @@
 import React from 'react';
 import { render } from '@testing-library/react';
 import type { HostLoadedLatencyMapProps, LatencyMapSelection } from '@kbn/trace-latency-map';
+import { TimeRangeIdContext } from '../../../../context/time_range_id/time_range_id_context';
 import { TracesLatencyMap } from './traces_latency_map';
 import type { TracesLatencyMapProps } from './traces_latency_map';
 
@@ -101,6 +102,32 @@ describe('TracesLatencyMap', () => {
     expect(getMapProps().source.contextKey).not.toBe(before.contextKey);
 
     rerender(<TracesLatencyMap {...defaultProps} environment="staging" />);
+    expect(getMapProps().source.contextKey).not.toBe(before.contextKey);
+  });
+
+  it('names a new source on refresh, which an absolute time range does not show', () => {
+    const withTimeRangeId = (timeRangeId: number) => (
+      <TimeRangeIdContext.Provider
+        value={{
+          timeRangeId,
+          incrementTimeRangeId: jest.fn(),
+          isAutoRefreshPaused: false,
+          pauseAutoRefresh: jest.fn(),
+          resumeAutoRefresh: jest.fn(),
+        }}
+      >
+        <TracesLatencyMap {...defaultProps} />
+      </TimeRangeIdContext.Provider>
+    );
+    const { rerender } = render(withTimeRangeId(0));
+    const getMapProps = () => mockMap.mock.calls[mockMap.mock.calls.length - 1][0];
+    const before = getMapProps().source;
+
+    rerender(withTimeRangeId(0));
+    expect(getMapProps().source).toBe(before);
+
+    rerender(withTimeRangeId(1));
+    expect(getMapProps().source.timeRange).toEqual(before.timeRange);
     expect(getMapProps().source.contextKey).not.toBe(before.contextKey);
   });
 

@@ -10,6 +10,7 @@ import { EuiPanel } from '@elastic/eui';
 import { HostLoadedLatencyMap } from '@kbn/trace-latency-map';
 import type { LatencyMapSelection, TraceSource } from '@kbn/trace-latency-map';
 import { useApmPluginContext } from '../../../../context/apm_plugin/use_apm_plugin_context';
+import { useTimeRangeId } from '../../../../context/time_range_id/use_time_range_id';
 import { callApmApi } from '../../../../services/rest/create_call_apm_api';
 import { getTimeZone } from '../../../shared/charts/helper/timezone';
 import { createTracesLatencyMapLoader } from './traces_latency_map_loader';
@@ -48,14 +49,16 @@ export function TracesLatencyMap({
 }: TracesLatencyMapProps) {
   const { core } = useApmPluginContext();
   const timeZone = getTimeZone(core.uiSettings);
+  // Refresh and auto-refresh bump this without moving an absolute time range.
+  const { timeRangeId } = useTimeRangeId();
 
   const source = useMemo<TraceSource>(
     () => ({
       timeRange: { from: start, to: end },
-      // What the loader filters by besides the time range: a change loads the map again.
-      contextKey: JSON.stringify({ environment, kuery }),
+      // What the loader reads besides the time range: a change loads the map again.
+      contextKey: JSON.stringify({ environment, kuery, timeRangeId }),
     }),
-    [start, end, environment, kuery]
+    [start, end, environment, kuery, timeRangeId]
   );
   const loader = useMemo(
     () => createTracesLatencyMapLoader({ callApmApi, environment, kuery }),

@@ -16,7 +16,7 @@ import { useTimeRange } from '../../../hooks/use_time_range';
 import { useProgressiveFetcher } from '../../../hooks/use_progressive_fetcher';
 import { FETCH_STATUS } from '../../../hooks/use_fetcher';
 import { useTracesLatencyMapEnabled } from '../../../hooks/use_traces_latency_map_enabled';
-import { getTraceSelectionParams } from './latency_map/latency_map_query';
+import { getTraceSelectionParams, isFailedOnly } from './latency_map/latency_map_query';
 import { useLatencyMapState } from './latency_map/use_latency_map_state';
 
 // Loaded with the map only: the page does not carry the chart while the map is off.
@@ -90,7 +90,11 @@ export function TopTracesOverview() {
       )}
 
       <EuiFlexItem grow style={{ minWidth: 0 }}>
-        <TraceList response={response} selection={selection} />
+        <TraceList
+          response={response}
+          selection={selection}
+          failedOnly={isFailedOnly({ selection, failedOnly })}
+        />
       </EuiFlexItem>
     </EuiFlexGroup>
   );

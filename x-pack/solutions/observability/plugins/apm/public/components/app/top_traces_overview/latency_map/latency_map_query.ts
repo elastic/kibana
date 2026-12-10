@@ -6,6 +6,9 @@
  */
 
 import type { LatencyMapSelection } from '@kbn/trace-latency-map';
+import { EVENT_OUTCOME } from '../../../../../common/es_fields/apm';
+import { EventOutcome } from '../../../../../common/event_outcome';
+import { mergeKueries } from '../../../../../common/utils/kuery_utils';
 
 /** The query params of the Traces page that are the latency map's. */
 export const LATENCY_MAP_QUERY_KEYS = [
@@ -113,6 +116,19 @@ export const isSelectionInRange = (
   Date.parse(to) > Date.parse(start) - RANGE_GRACE_MS &&
   Date.parse(from) < Date.parse(end) + RANGE_GRACE_MS;
 
+/** Whether the map narrows the trace groups to the failed traces: its filter or its region. */
+export const isFailedOnly = ({ selection, failedOnly }: LatencyMapState): boolean =>
+  failedOnly || Boolean(selection?.failedOnly);
+
+/**
+ * The kuery of a link out of the table: the page's own, and the failed traces alone where the
+ * map narrows the table to them, so that the page the link opens lists the same traces.
+ */
+export const getDrilldownKuery = (kuery: string, failedOnly: boolean): string =>
+  failedOnly
+    ? mergeKueries([kuery ? `(${kuery})` : '', `${EVENT_OUTCOME} : "${EventOutcome.failure}"`])
+    : kuery;
+
 /** The selection params of `GET /internal/apm/traces`: durations in microseconds. */
 export interface TraceSelectionParams {
   selectionStart?: string;
@@ -135,7 +151,7 @@ export const getTraceSelectionParams = ({
         selectionMaxDuration: selection.maxDuration / NS_PER_US,
       }
     : {}),
-  ...(failedOnly || selection?.failedOnly ? { selectionFailedOnly: true } : {}),
+  ...(isFailedOnly({ selection, failedOnly }) ? { selectionFailedOnly: true } : {}),
 });
 
 /** A selection as the time range and the duration range of a drill-down, in microseconds. */
