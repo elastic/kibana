@@ -16,13 +16,11 @@ export class EndpointManagementPagesPage {
   readonly noPrivilegesPage: Locator;
   readonly fleetAgentListTable: Locator;
   readonly fleetMissingPrivilegesPrompt: Locator;
-  private readonly artifactListPage: ArtifactListPage;
 
   constructor(private readonly page: ScoutPage) {
     this.noPrivilegesPage = this.page.testSubj.locator('noPrivilegesPage');
     this.fleetAgentListTable = this.page.testSubj.locator('fleetAgentListTable');
     this.fleetMissingPrivilegesPrompt = this.page.testSubj.locator('missingPrivilegesPrompt');
-    this.artifactListPage = new ArtifactListPage(this.page);
   }
 
   readyContent({ readyTestSubj }: EndpointManagementArea): Locator {
@@ -39,9 +37,9 @@ export class EndpointManagementPagesPage {
     }
     const prefix = readyTestSubj.slice(0, -ARTIFACT_LIST_CONTAINER_SUFFIX.length);
 
-    return this.artifactListPage
-      .pageAddButton(prefix)
-      .or(this.artifactListPage.emptyStateAddButton(prefix));
+    const artifactList = new ArtifactListPage(this.page);
+
+    return artifactList.pageAddButton(prefix).or(artifactList.emptyStateAddButton(prefix));
   }
 
   /**
