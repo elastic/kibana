@@ -77,13 +77,13 @@ describe('RowControlCell', () => {
   });
 
   it('should render nothing when the row has no record', () => {
-    const render$ = jest.fn();
+    const renderControl = jest.fn(() => <span>control</span>);
     const { container } = renderCell(
-      { id: 'test_row_control', render: render$ },
+      { id: 'test_row_control', render: renderControl },
       { ...contextMock, getRowByIndex: jest.fn(() => undefined) }
     );
 
     expect(container).toBeEmptyDOMElement();
-    expect(render$).not.toHaveBeenCalled();
+    expect(renderControl).not.toHaveBeenCalled();
   });
 });
