@@ -299,6 +299,9 @@ describe('setAlertAssigneesRoute', () => {
       server = serverMock.create();
       mockEventBus = { emitAlertAssigneesChanged: jest.fn() };
       setAlertAssigneesRoute(server.router, mockEventBus as unknown as SecuritySolutionEventBus);
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse(
+        getSuccessfulSignalUpdateResponse()
+      );
       // alert-1 has no current assignees, so adding 'user-1' would change it.
       context.core.elasticsearch.client.asCurrentUser.search.mockResolvedValue({
         hits: {
@@ -506,6 +509,25 @@ describe('setAlertAssigneesRoute', () => {
         );
       });
 
+      test('does not emit when every matched alert hit a version conflict', async () => {
+        // `conflicts: proceed` answers with a success even when it wrote nothing, so the prefetch
+        // list would name alerts that keep their assignees.
+        context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+          ...getSuccessfulSignalUpdateResponse(),
+          updated: 0,
+          version_conflicts: 1,
+        });
+
+        const response = await server.inject(
+          postQuery(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(response.status).toEqual(200);
+        expect(mockEventBus.emitAlertAssigneesChanged).not.toHaveBeenCalled();
+      });
+
       test('still updates but does not emit when the prefetch fails', async () => {
         context.core.elasticsearch.client.asCurrentUser.search.mockRejectedValueOnce(
           new Error('ES unavailable')
@@ -520,6 +542,26 @@ describe('setAlertAssigneesRoute', () => {
         expect(response.status).toEqual(200);
         expect(mockEventBus.emitAlertAssigneesChanged).not.toHaveBeenCalled();
       });
+    });
+
+    test('does not emit when the update wrote nothing on the ids path', async () => {
+      // The `ids` path takes the Elasticsearch default, `conflicts: abort`, so a conflict stops
+      // the update. The prefetch list must not become an event.
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse({
+        ...getSuccessfulSignalUpdateResponse(),
+        updated: 0,
+        version_conflicts: 1,
+      });
+      request = requestMock.create({
+        method: 'post',
+        path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
+        body: getSetAlertAssigneesRequestMock(['user-1'], [], ['alert-1']),
+      });
+
+      await server.inject(request, requestContextMock.convertContext(context));
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(mockEventBus.emitAlertAssigneesChanged).not.toHaveBeenCalled();
     });
 
     test('does not emit when the prefetch fails', async () => {

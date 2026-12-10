@@ -167,7 +167,9 @@ export const setAlertAssigneesRoute = (
                   assignees,
                 }
           );
-          if (eventBus && changedAlertIds.length > 0) {
+          // Elasticsearch can skip every matched alert on a version conflict and still answer
+          // with a success. The prefetch list then names alerts that did not change.
+          if (eventBus && changedAlertIds.length > 0 && result.updated) {
             void eventBus.emitAlertAssigneesChanged(request, {
               alertIds: changedAlertIds.slice(0, MAX_ALERTS_PER_TRIGGER),
               assigneesAdded: assigneesActuallyAdded,
