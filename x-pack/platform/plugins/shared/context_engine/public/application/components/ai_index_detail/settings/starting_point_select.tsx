@@ -8,8 +8,10 @@
 import { EuiSuperSelect, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import type { LoadedDreamingTemplate } from '../../../../../common/dreaming_templates';
-import { CUSTOM_TEMPLATE_ID } from '../../dreaming_setup/use_dreaming_setup_draft';
+import {
+  CUSTOM_TEMPLATE_ID,
+  type LoadedDreamingTemplate,
+} from '../../../../../common/dreaming_templates';
 
 const startFromScratchLabel = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.dreaming.startFromScratch',

@@ -7,6 +7,9 @@
 
 import type { AiIndexDreamingConfig } from './dreaming';
 
+/** The id of the starting point that starts empty instead of from an example config. */
+export const CUSTOM_TEMPLATE_ID = 'custom';
+
 /** What a template sets: everything but whether and how often dreaming runs. */
 export type DreamingTemplateConfig = Pick<
   AiIndexDreamingConfig,

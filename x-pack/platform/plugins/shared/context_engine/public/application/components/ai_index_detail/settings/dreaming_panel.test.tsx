@@ -9,7 +9,7 @@ import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../common/dreaming';
@@ -337,7 +337,7 @@ describe('DreamingPanel', () => {
       renderPanel(undefined, notSetUp);
 
       await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
-      await userEvent.click(await screen.findByTestId('contextDreamingStartingPoint-template_2'));
+      fireEvent.click(await screen.findByTestId('contextDreamingStartingPoint-template_2'));
 
       expect(screen.getByTestId('contextAiIndexDreamingInstructions')).toHaveValue('Summary 2.');
       await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
@@ -360,7 +360,7 @@ describe('DreamingPanel', () => {
       renderPanel(undefined, notSetUp);
 
       await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
-      await userEvent.click(await screen.findByTestId('contextDreamingStartingPoint-custom'));
+      fireEvent.click(await screen.findByTestId('contextDreamingStartingPoint-custom'));
 
       expect(screen.getByTestId('contextAiIndexSettingsSaveBarSave')).toBeDisabled();
     });

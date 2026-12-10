@@ -8,6 +8,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { AiIndexDreamingConfig, DreamingEntities } from '../../../../../common/dreaming';
 import {
+  CUSTOM_TEMPLATE_ID,
   buildDreamingTemplateConfig,
   matchingTemplateId,
   type LoadedDreamingTemplate,
@@ -20,7 +21,6 @@ import {
   typesOfDraft,
   type DreamingConfigDraft,
 } from '../../dreaming_config/dreaming_config_editor';
-import { CUSTOM_TEMPLATE_ID } from '../../dreaming_setup/use_dreaming_setup_draft';
 
 const sameTypes = (a: DreamingConfigDraft, b: DreamingConfigDraft): boolean =>
   JSON.stringify(typesOfDraft(a)) === JSON.stringify(typesOfDraft(b));

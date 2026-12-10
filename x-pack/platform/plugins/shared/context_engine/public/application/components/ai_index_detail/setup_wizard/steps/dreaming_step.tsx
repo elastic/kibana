@@ -6,13 +6,19 @@
  */
 
 import {
+  EuiAccordion,
+  EuiBadge,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiFormRow,
   EuiHorizontalRule,
   EuiLink,
+  EuiRange,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
   EuiTextArea,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -21,34 +27,21 @@ import { getRouterLinkProps } from '@kbn/router-utils';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import React, { useState } from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../../common/dreaming';
+import { BUDGET_TIERS, type BudgetTier } from '../../../../../../common/run_settings_model';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
 import { useAiIndexDreaming } from '../../../../hooks/use_ai_index_dreaming';
-import { useApplyDreamingTemplate } from '../../../../hooks/use_apply_dreaming_template';
 import { useNavigation } from '../../../../hooks/use_navigation';
+import { useRunSettings } from '../../../../hooks/use_run_settings';
+import { useRunSettingsActions } from '../../../../hooks/use_run_settings_actions';
 import { getAiIndexSettingsPath } from '../../../../paths';
-import {
-  DreamingConfigEditor,
-  isDreamingSetUp,
-} from '../../../dreaming_config/dreaming_config_editor';
-import { DreamingTemplatePicker } from '../../../dreaming_setup/dreaming_template_picker';
-import {
-  applyDisabledTitle,
-  customHelpText,
-  loadErrorTitle,
-  startFromLabel,
-  summaryHelpText,
-  summaryLabel,
-} from '../../../dreaming_setup/translations';
-import { useDreamingSetupDraft } from '../../../dreaming_setup/use_dreaming_setup_draft';
-import { DreamingInstructionsRow } from '../../settings/dreaming_instructions_row';
+import { isDreamingSetUp, typesOfDraft } from '../../../dreaming_config/dreaming_config_editor';
+import { applyDisabledTitle, loadErrorTitle } from '../../../dreaming_setup/translations';
 import { DreamingLearnsRows } from '../../settings/dreaming_learns_rows';
-import { useDreamingEditor } from '../../settings/use_dreaming_editor';
+import { tierLabels } from '../../settings/run_settings_labels';
+import { StartingPointSelect } from '../../settings/starting_point_select';
+import { useDreamingContentEditor } from '../../settings/use_dreaming_content_editor';
 import { SetupWizardStepLayout } from '../setup_wizard_step_layout';
-import type {
-  SetupWizardStep,
-  SetupWizardStepContentProps,
-  SetupWizardStepLayoutControls,
-} from '../types';
+import type { SetupWizardStep, SetupWizardStepContentProps } from '../types';
 
 const dreamingStepId = 'dreaming';
 
@@ -62,20 +55,11 @@ const saveAndFinishLabel = i18n.translate(
   { defaultMessage: 'Save and finish setup' }
 );
 
-const LearnsNothingHint = () => (
-  <>
-    <EuiSpacer size="m" />
-    <EuiText size="s" color="subdued" data-test-subj="contextSetupWizardDreamingLearnsNothing">
-      <p>{applyDisabledTitle}</p>
-    </EuiText>
-  </>
-);
-
 const settingsLinkLabel = i18n.translate('xpack.contextEngine.setupWizard.dreaming.settingsLink', {
   defaultMessage: 'Settings',
 });
 
-const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
+const SettingsDescription = ({ aiIndexId }: { aiIndexId: string }) => {
   const { createContextEngineUrl, navigateToContextEngine } = useNavigation();
   const settingsPath = getAiIndexSettingsPath(aiIndexId);
   const { href, onClick } = getRouterLinkProps({
@@ -85,8 +69,8 @@ const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
 
   return (
     <FormattedMessage
-      id="xpack.contextEngine.setupWizard.dreaming.setUpDescription"
-      defaultMessage="Dreaming is set up. You can change what it learns here. Its schedule and other options are in {settingsLink}."
+      id="xpack.contextEngine.setupWizard.dreaming.pickDescription"
+      defaultMessage="Pick what this AI index learns and how much effort to spend. You can change all of this later in {settingsLink}."
       values={{
         settingsLink: (
           <EuiLink
@@ -107,29 +91,73 @@ const DreamingSetUpDescription = ({ aiIndexId }: { aiIndexId: string }) => {
   );
 };
 
-interface DreamingEditFormProps {
-  aiIndexId: string;
+const LearnsNothingHint = () => (
+  <>
+    <EuiSpacer size="m" />
+    <EuiText size="s" color="subdued" data-test-subj="contextSetupWizardDreamingLearnsNothing">
+      <p>{applyDisabledTitle}</p>
+    </EuiText>
+  </>
+);
+
+interface DreamingFormProps extends SetupWizardStepContentProps {
   dreaming: AiIndexDreamingConfig;
-  layout: SetupWizardStepLayoutControls;
+  isSetUp: boolean;
 }
 
-const DreamingEditForm = ({ aiIndexId, dreaming, layout }: DreamingEditFormProps) => {
-  const {
-    draft,
-    setDraft,
-    suggestedEntities,
-    instructions,
-    setInstructions,
-    isDirty,
-    canSave,
-    save,
-  } = useDreamingEditor(aiIndexId, dreaming);
+const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps) => {
+  const editor = useDreamingContentEditor(aiIndex.id, dreaming, { isSetUp });
+  const { runSettings } = useRunSettings(aiIndex.id);
+  const { save: saveRunSettings } = useRunSettingsActions(aiIndex.id);
+  const [pickedTier, setPickedTier] = useState<BudgetTier>();
+  const customizeId = useGeneratedHtmlId({ prefix: 'contextSetupWizardDreamingTypes' });
   const [isSaveStarted, setIsSaveStarted] = useState(false);
-  const saveLabel = layout.isLastStep ? saveAndFinishLabel : saveAndContinueLabel;
 
-  const saveEdits = async (): Promise<boolean> => {
+  const savedBudget = runSettings?.budget;
+  const savedTier: BudgetTier | undefined =
+    savedBudget === 'custom' ? runSettings?.based_on : savedBudget;
+  const tier: BudgetTier = pickedTier ?? savedTier ?? 'normal';
+  const isTierChanged = pickedTier !== undefined && pickedTier !== savedBudget;
+  const hasContent = editor.dirtyCount > 0;
+  const hasChanges = hasContent || isTierChanged;
+  const types = typesOfDraft(editor.draft);
+  const counts = [
+    {
+      key: 'facts',
+      count: types.facts.length,
+      label: i18n.translate('xpack.contextEngine.setupWizard.dreaming.factTypes', {
+        defaultMessage: '{count, plural, one {# fact type} other {# fact types}}',
+        values: { count: types.facts.length },
+      }),
+    },
+    {
+      key: 'entities',
+      count: types.entities?.nodes.length ?? 0,
+      label: i18n.translate('xpack.contextEngine.setupWizard.dreaming.entityTypes', {
+        defaultMessage: '{count, plural, one {# entity type} other {# entity types}}',
+        values: { count: types.entities?.nodes.length ?? 0 },
+      }),
+    },
+    {
+      key: 'relationships',
+      count: types.relationships.length,
+      label: i18n.translate('xpack.contextEngine.setupWizard.dreaming.relationshipTypes', {
+        defaultMessage: '{count, plural, one {# relationship type} other {# relationship types}}',
+        values: { count: types.relationships.length },
+      }),
+    },
+  ].filter(({ count }) => count > 0);
+
+  const save = async (): Promise<boolean> => {
     setIsSaveStarted(true);
-    const isSaved = await save();
+    // Before dreaming is set up the budget is stored first, so the first save lands on it.
+    const needsBudget = isTierChanged || (!isSetUp && hasContent);
+    const storeBudget = async () =>
+      !needsBudget || (await saveRunSettings({ budget: tier })) !== undefined;
+    const storeContent = async () => !hasContent || (await editor.save());
+    const isSaved = isSetUp
+      ? (await storeContent()) && (await storeBudget())
+      : (await storeBudget()) && (await storeContent());
     if (!isSaved) {
       setIsSaveStarted(false);
     }
@@ -139,122 +167,151 @@ const DreamingEditForm = ({ aiIndexId, dreaming, layout }: DreamingEditFormProps
   return (
     <SetupWizardStepLayout
       {...layout}
-      hasChanges={isDirty}
-      canContinue={!isDirty || canSave}
-      onSave={saveEdits}
-      description={<DreamingSetUpDescription aiIndexId={aiIndexId} />}
-      {...((isDirty || isSaveStarted) && { continueLabel: saveLabel })}
+      hasChanges={hasChanges}
+      canContinue={!hasContent || editor.canSave}
+      onSave={save}
+      description={<SettingsDescription aiIndexId={aiIndex.id} />}
+      {...((hasChanges || isSaveStarted) && {
+        continueLabel: layout.isLastStep ? saveAndFinishLabel : saveAndContinueLabel,
+      })}
     >
-      <DreamingInstructionsRow
-        value={instructions}
-        onChange={setInstructions}
-        isDisabled={layout.isBusy}
-      />
-      <EuiHorizontalRule margin="m" />
-      <DreamingLearnsRows
-        draft={draft}
-        onChange={setDraft}
-        isDisabled={layout.isBusy}
-        {...(suggestedEntities && { suggestedEntities })}
-      />
-      {!canSave && <LearnsNothingHint />}
-    </SetupWizardStepLayout>
-  );
-};
-
-const DreamingTemplateForm = ({ aiIndex, layout }: SetupWizardStepContentProps) => {
-  const { applyTemplate } = useApplyDreamingTemplate();
-  const {
-    templates,
-    isLoading,
-    error,
-    selectedId,
-    isCustom,
-    selected,
-    select,
-    summary,
-    setSummary,
-    draft,
-    setDraft,
-    canApply,
-    buildConfig,
-  } = useDreamingSetupDraft();
-
-  const save = async (): Promise<boolean> => {
-    const config = buildConfig();
-    return config !== undefined && applyTemplate({ aiIndexId: aiIndex.id, config });
-  };
-
-  const layoutProps = {
-    ...layout,
-    hasChanges: canApply && !layout.isDone,
-    canContinue: canApply || layout.isDone,
-    onSave: save,
-  };
-
-  const aboutTemplate = isCustom ? customHelpText : selected?.description;
-
-  return (
-    <SetupWizardStepLayout {...layoutProps}>
-      {error && (
-        <>
+      <EuiFormRow
+        fullWidth
+        label={i18n.translate('xpack.contextEngine.setupWizard.dreaming.startingPoint', {
+          defaultMessage: 'Starting point',
+        })}
+        helpText={i18n.translate('xpack.contextEngine.setupWizard.dreaming.startingPointHelp', {
+          defaultMessage: 'Sets instructions and types. You can change both after.',
+        })}
+      >
+        {editor.templatesError ? (
           <KbnDangerCallout title={loadErrorTitle} data-test-subj="contextDreamingTemplatesError">
-            {error.message}
+            {editor.templatesError.message}
           </KbnDangerCallout>
-          <EuiSpacer size="m" />
-        </>
-      )}
-      <DreamingTemplatePicker
-        ariaLabel={startFromLabel}
-        templates={templates}
-        selectedId={selectedId}
-        isLoading={isLoading}
-        isDisabled={layout.isBusy}
-        onSelect={select}
-      />
-      {draft && (
-        <>
-          <EuiSpacer size="m" />
-          <EuiText size="s" color="subdued" data-test-subj="contextSetupWizardDreamingAbout">
-            <p>{aboutTemplate}</p>
-          </EuiText>
-          <EuiSpacer size="l" />
-          <EuiFormRow label={summaryLabel} helpText={summaryHelpText} fullWidth>
-            <EuiTextArea
-              fullWidth
-              rows={3}
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-              disabled={layout.isBusy}
-              data-test-subj="contextSetupWizardDreamingSummary"
-            />
-          </EuiFormRow>
-          <EuiSpacer size="l" />
-          <DreamingConfigEditor draft={draft} onChange={setDraft} isDisabled={layout.isBusy} />
-          {!canApply && <LearnsNothingHint />}
-        </>
-      )}
+        ) : (
+          <StartingPointSelect
+            templates={editor.templates}
+            value={editor.startingPoint}
+            isLoading={editor.isLoadingTemplates}
+            isDisabled={layout.isBusy}
+            onChange={editor.pickStartingPoint}
+          />
+        )}
+      </EuiFormRow>
+      <EuiFormRow
+        fullWidth
+        label={i18n.translate('xpack.contextEngine.setupWizard.dreaming.instructions', {
+          defaultMessage: 'Instructions',
+        })}
+      >
+        <EuiTextArea
+          fullWidth
+          rows={3}
+          value={editor.instructions}
+          disabled={layout.isBusy}
+          placeholder={i18n.translate(
+            'xpack.contextEngine.setupWizard.dreaming.instructionsPlaceholder',
+            { defaultMessage: 'Tell dreaming what is worth remembering for this index' }
+          )}
+          onChange={(event) => editor.setInstructions(event.target.value)}
+          data-test-subj="contextSetupWizardDreamingInstructions"
+        />
+      </EuiFormRow>
+      <EuiFormRow
+        fullWidth
+        label={i18n.translate('xpack.contextEngine.setupWizard.dreaming.learns', {
+          defaultMessage: 'Learns',
+        })}
+      >
+        <div>
+          <EuiFlexGroup
+            gutterSize="xs"
+            responsive={false}
+            wrap
+            data-test-subj="contextSetupWizardDreamingTypesSummary"
+          >
+            {counts.map(({ key, label }) => (
+              <EuiFlexItem grow={false} key={key}>
+                <EuiBadge color="hollow">{label}</EuiBadge>
+              </EuiFlexItem>
+            ))}
+          </EuiFlexGroup>
+          <EuiSpacer size="s" />
+          <EuiAccordion
+            id={customizeId}
+            buttonContent={i18n.translate('xpack.contextEngine.setupWizard.dreaming.customize', {
+              defaultMessage: 'Customize types',
+            })}
+            paddingSize="s"
+            buttonProps={{ 'data-test-subj': 'contextSetupWizardDreamingCustomizeTypes' }}
+          >
+            {editor.isLoadingTemplates ? (
+              <EuiSkeletonText lines={4} />
+            ) : (
+              <DreamingLearnsRows
+                draft={editor.draft}
+                onChange={editor.setDraft}
+                isDisabled={layout.isBusy}
+                {...(editor.suggestedEntities && { suggestedEntities: editor.suggestedEntities })}
+              />
+            )}
+          </EuiAccordion>
+        </div>
+      </EuiFormRow>
+      <EuiHorizontalRule margin="m" />
+      <EuiFormRow
+        fullWidth
+        label={i18n.translate('xpack.contextEngine.setupWizard.dreaming.budget', {
+          defaultMessage: 'Budget',
+        })}
+        helpText={i18n.translate('xpack.contextEngine.setupWizard.dreaming.budgetHelp', {
+          defaultMessage:
+            'Applies to every managed automation of this AI index. More options in Settings > Effort and cost.',
+        })}
+      >
+        <EuiRange
+          fullWidth
+          min={0}
+          max={BUDGET_TIERS.length - 1}
+          step={1}
+          showTicks
+          aria-label={i18n.translate('xpack.contextEngine.setupWizard.dreaming.budgetAria', {
+            defaultMessage: 'Budget',
+          })}
+          ticks={BUDGET_TIERS.map((value, index) => ({ label: tierLabels[value], value: index }))}
+          value={BUDGET_TIERS.indexOf(tier)}
+          disabled={layout.isBusy}
+          onChange={(event) =>
+            setPickedTier(BUDGET_TIERS[Number(event.currentTarget.value)] ?? 'normal')
+          }
+          data-test-subj="contextSetupWizardDreamingBudget"
+        />
+      </EuiFormRow>
+      {hasContent && !editor.canSave && <LearnsNothingHint />}
     </SetupWizardStepLayout>
   );
 };
 
 const DreamingStepContent = (props: SetupWizardStepContentProps) => {
   const { aiIndex, layout } = props;
-  const [wasDoneOnOpen] = useState(layout.isDone);
+  const { dreaming, isLoading } = useAiIndexDreaming(aiIndex.id, { enabled: true });
 
-  const { dreaming } = useAiIndexDreaming(aiIndex.id, { enabled: wasDoneOnOpen });
-
-  if (!wasDoneOnOpen) {
-    return <DreamingTemplateForm {...props} />;
-  }
-  if (!dreaming) {
+  if (isLoading || !dreaming) {
     return (
       <SetupWizardStepLayout {...layout}>
         <EuiSkeletonText lines={6} data-test-subj="contextSetupWizardDreamingLoading" />
       </SetupWizardStepLayout>
     );
   }
-  return <DreamingEditForm aiIndexId={aiIndex.id} dreaming={dreaming} layout={layout} />;
+  const isSetUp = isDreamingSetUp(dreaming);
+  return (
+    <DreamingForm
+      key={`${aiIndex.id}:${isSetUp}:${JSON.stringify(dreaming)}`}
+      {...props}
+      dreaming={dreaming}
+      isSetUp={isSetUp}
+    />
+  );
 };
 
 export const dreamingStep: SetupWizardStep = {
@@ -264,11 +321,11 @@ export const dreamingStep: SetupWizardStep = {
       defaultMessage: 'Shape dreaming',
     }),
     title: i18n.translate('xpack.contextEngine.setupWizard.dreaming.title', {
-      defaultMessage: 'What should dreaming learn?',
+      defaultMessage: 'Shape dreaming',
     }),
     description: i18n.translate('xpack.contextEngine.setupWizard.dreaming.description', {
       defaultMessage:
-        'Start from your agent’s use case or from scratch. Dreaming turns agent memories and conversations into facts, entities, and relationships.',
+        'Pick what this AI index learns and how much effort to spend. You can change all of this later in Settings.',
     }),
     docsLinkLabel: i18n.translate('xpack.contextEngine.setupWizard.dreaming.docsLink', {
       defaultMessage: 'How dreaming works',

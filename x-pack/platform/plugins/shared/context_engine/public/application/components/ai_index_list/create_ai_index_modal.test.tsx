@@ -188,7 +188,7 @@ describe('CreateAiIndexModal', () => {
     });
   });
 
-  it('continues to the dreaming setup while memory is on and the setup wizard is off', async () => {
+  it('continues to Settings, where dreaming starts as not set up, while memory is on and the setup wizard is off', async () => {
     mockUseMemoryEnabled.mockReturnValue(true);
     mockUseSetupWizardEnabled.mockReturnValue(false);
     const services = coreMock.createStart();
@@ -200,7 +200,7 @@ describe('CreateAiIndexModal', () => {
 
     await waitFor(() => {
       expect(services.application.navigateToApp).toHaveBeenCalledWith(CONTEXT_ENGINE_APP_ID, {
-        path: '/ai_index/support-ticket-triage/dreaming_template',
+        path: '/ai_index/support-ticket-triage/settings',
       });
     });
   });

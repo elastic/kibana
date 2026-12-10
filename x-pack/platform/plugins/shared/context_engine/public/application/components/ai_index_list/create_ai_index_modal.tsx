@@ -28,7 +28,7 @@ import { useKibana } from '../../hooks/use_kibana';
 import { useMemoryEnabled } from '../../hooks/use_memory_enabled';
 import { useNavigation } from '../../hooks/use_navigation';
 import { useSetupWizardEnabled } from '../../hooks/use_setup_wizard_enabled';
-import { getAiIndexDetailPath, getAiIndexDreamingTemplatePath } from '../../paths';
+import { getAiIndexDetailPath, getAiIndexSettingsPath } from '../../paths';
 import { validateAiIndexId } from '../../utils/ai_index_dest';
 import { removeSetupWizardStoredValue } from '../../utils/setup_wizard_storage';
 
@@ -51,7 +51,8 @@ export const CreateAiIndexModal = ({ onClose }: CreateAiIndexModalProps) => {
   const createAndContinue = async () => {
     const created = await createAiIndex({ id, description: '', sources: [] });
     if (created && isMemoryEnabled && !isSetupWizardEnabled) {
-      navigateToContextEngine(getAiIndexDreamingTemplatePath(created.id));
+      // Dreaming starts as not set up in Settings, with its starting points.
+      navigateToContextEngine(getAiIndexSettingsPath(created.id));
     } else if (created) {
       // The Overview opens the setup wizard for a new AI index, also when an old one had this id.
       removeSetupWizardStoredValue({ basePath: http.basePath.get(), aiIndexId: created.id });
