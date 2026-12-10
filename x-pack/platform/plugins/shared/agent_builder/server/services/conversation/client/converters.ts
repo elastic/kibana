@@ -435,7 +435,15 @@ export const toResponseConversation = ({
 }): ConversationWithPermissions => {
   const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
 
-  return filterFeedback(withPermissions({ conversation, user, authorizingConversation }));
+  const { access_control } = authorizingConversation ?? conversation;
+
+  return filterFeedback(
+    withPermissions({
+      conversation: { ...conversation, access_control },
+      user,
+      authorizingConversation,
+    })
+  );
 };
 
 export const toResponseConversationWithoutRounds = ({

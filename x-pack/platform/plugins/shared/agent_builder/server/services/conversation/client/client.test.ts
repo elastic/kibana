@@ -1144,6 +1144,18 @@ describe('ConversationClient', () => {
       );
     });
 
+    describe('access control', () => {
+      it("returns the parent's access control on a thread", async () => {
+        const entries = sharedWith('user-1');
+
+        serveDocuments(threadDocument(), parentDocument({ entries }));
+
+        await expect(client.get(THREAD_ID)).resolves.toMatchObject({
+          access_control: { access_mode: ConversationAccessControlMode.Private, entries },
+        });
+      });
+    });
+
     describe('permissions', () => {
       it('gives the owner of the parent rename only, on a thread someone else started', async () => {
         serveDocuments(
