@@ -41,7 +41,8 @@ image and window.
 5. Creates each Worker's service account and enables the Worker. Continuous Threat Hunt is left
    out because serverless refuses to enable it.
 6. Creates an Elasticsearch API key, stores it as a new version of the Geneve Secret Manager secret,
-   and starts Geneve through obvious-controller with `obc execute`.
+   and starts Geneve through obvious-controller with `obc execute`. The execution id goes into the
+   manifest so `down` can cancel Geneve before deleting the project.
 
 ## Configuration
 
@@ -50,21 +51,30 @@ image and window.
 | `ALERTZERO_PERF_CLOUD_API_KEY` | every command; a Cloud API key for the AlertZeroQA organization |
 | `ALERTZERO_PERF_CLOUD_API_URL` | defaults to `https://console.qa.cld.elstc.co` |
 | `ALERTZERO_PERF_MOCK_LLM_URL`, `ALERTZERO_PERF_MOCK_LLM_API_KEY` | mock runs; a mock LLM the project can reach |
-| `ALERTZERO_PERF_GENEVE_SECRET` | runs with load; a secret Geneve can already read |
+| `ALERTZERO_PERF_GENEVE_SECRET` | runs with load; a Secret Manager secret your obc principal can read |
+| `ALERTZERO_PERF_OBC_LABELS` | runs with load; `division=…,org=…,team=…,project=…`, which obc requires on every execution |
+| `ALERTZERO_PERF_OBC_REMOTE` | defaults to `obc`, the built-in `https://obc.estc.dev` remote |
 | `ALERTZERO_PERF_GCP_PROJECT` | defaults to `sec-eng-prod` |
 | `ALERTZERO_PERF_RESULTS_ES_URL`, `ALERTZERO_PERF_RESULTS_API_KEY` | optional; the long-lived results project |
 | `ALERTZERO_PERF_RESULTS_INDEX` | defaults to `alertzero-perf-results` |
 
 Starting Geneve also needs `gcloud` and `obc` installed and logged in
-(`go install github.com/elastic/obvious-controller/cmd/obc@latest`). Granting the Geneve principal
-access to the secret is a one-time step, so one secret supports one run with load at a time.
+(`go install github.com/elastic/obvious-controller/cmd/obc@latest`). Each obc user has its own
+principal (`obc -r obc auth status -o json` reports it as `actor_gcp_identity.principal`), and that
+principal needs `roles/secretmanager.secretAccessor` on the secret once. The run references the
+secret without a version, so obc reads whichever version `up` added last; one secret therefore
+supports one run with load at a time.
+
+`--finish-within` takes a Go duration (`45m`, `24h`, `2d`) or `never`. A run with `never` keeps
+generating until `down` cancels it.
 
 ## CI
 
 The plan is an on-demand Buildkite pipeline with two builds per run, so no agent sits idle while
 Geneve runs: one build runs `up` and uploads the manifest as an artifact, and a second build,
 triggered when the run should end, downloads it and runs `collect` and `down`. Secrets come from
-Vault in both builds.
+Vault in both builds. CI has its own obc principal, which needs its own one-time grant on the
+secret.
 
 ## Open questions
 
@@ -73,6 +83,8 @@ Vault in both builds.
 - Whether ES|QL over `.kibana-event-log-*`, `.workflows-executions` and
   `.kibana-inference-token-usage` is allowed with those credentials on serverless. A rejected query
   is stored as an error row and does not end the collection.
-- Where the mock LLM runs: as an obvious-controller chart next to Geneve, or another reachable host.
-- How to stop a Geneve execution early, and which duration formats `finish_within` accepts.
-- CPU and memory: serverless does not expose them to the project, so they need a source outside it.
+- The mock LLM is to be hosted permanently on Cloud Run, so any test can point a connector at it;
+  until then `ALERTZERO_PERF_MOCK_LLM_URL` can point at any host the project can reach.
+- CPU and memory: serverless does not expose them to the project. Security Engineering
+  Productivity is building a metrics source that will cover them; until it lands, runs record
+  only the in-project metrics above.

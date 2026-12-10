@@ -38,6 +38,8 @@ export const runManifestSchema = lazySchema(() =>
         triggersPerSecond: z.number().positive(),
         finishWithin: z.string(),
         apiKeySecret: z.string().min(1),
+        obcRemote: z.string().min(1),
+        executionId: z.string().min(1),
       })
       .optional(),
     workers: z.array(z.string()),
