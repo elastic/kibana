@@ -28,6 +28,7 @@ import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadabl
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
 import { useQueryParam } from '../../../hooks/use_query_param';
+import { useDateRange } from '../../../hooks/use_date_range';
 import {
   COMPARE_LABEL,
   MOBILE_CRASH_FREE_SESSIONS_DESCRIPTION,
@@ -51,6 +52,8 @@ import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
 import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
+import { MobileSummariesCallout } from './mobile_summaries_callout';
+import { useMobileSummariesReady } from './use_mobile_summaries_ready';
 import type { MobileKpisState } from './use_mobile_kpis';
 
 const APP_START_KPIS = { cold: 'coldStart', warm: 'warmStart' } as const;
@@ -218,6 +221,11 @@ const NO_MATCHES_TITLE = i18n.translate('xpack.digitalExperience.mobile.noMatche
   defaultMessage: 'No mobile data matches the filters',
 });
 
+const SUMMARIES_NOT_READY_BODY = i18n.translate(
+  'xpack.digitalExperience.mobile.summariesNotReady.body',
+  { defaultMessage: 'This application’s data shows up here as its mobile sessions are built.' }
+);
+
 const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.noMatches.body', {
   defaultMessage:
     'No mobile data for this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
@@ -242,8 +250,10 @@ export function MobileOverview({
   const freezesState = useMobileFreezes(serviceName);
   const freezeRatesState = useMobileFreezeRates(serviceName);
   const appStartsState = useMobileAppStarts(serviceName);
+  const { status: summariesStatus, refresh: refreshSummariesStatus } = useMobileSummariesReady();
   const refresh = () => {
     refreshKpis();
+    refreshSummariesStatus();
     releasesState.refresh();
     crashRateState.refresh();
     freezesState.refresh();
@@ -256,6 +266,7 @@ export function MobileOverview({
   const { value: release, setValue: setRelease } = useQueryParam('release');
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
+  const { start: rangeStart } = useDateRange();
   const healthSummaryTitleId = useGeneratedHtmlId({ prefix: 'healthSummaryTitle' });
   // Every release of the OS whatever the release filter, so colours don't change when filtering
   const rankedReleases = useMemo(
@@ -264,6 +275,8 @@ export function MobileOverview({
   );
 
   const hasNoData = currentKpis !== undefined && !currentKpis.hasData;
+  const areSummariesReady =
+    summariesStatus === undefined || (summariesStatus.installed && !summariesStatus.rebuilding);
   const { isFiltered, clearFiltersButton } = useMobileFilters();
   const errorPrompt = error ? (
     <LoadErrorPrompt
@@ -280,6 +293,11 @@ export function MobileOverview({
     <>
       <MobileToolbar kpis={kpis} isLoading={isLoading} onRefresh={refresh} />
       <EuiSpacer size="m" />
+      <MobileSummariesCallout
+        status={summariesStatus}
+        rangeStart={rangeStart}
+        hasNoComparison={isComparing && currentKpis?.sessions.previous === null}
+      />
       {!errorPrompt && !hasNoData && currentKpis?.isPartial && (
         <>
           <KbnWarningCallout
@@ -309,6 +327,14 @@ export function MobileOverview({
               title={<h2>{NO_MATCHES_TITLE}</h2>}
               body={<p>{NO_MATCHES_BODY}</p>}
               actions={clearFiltersButton}
+            />
+          ) : // Not built yet: the callout above says so, rather than to instrument the app.
+          !areSummariesReady ? (
+            <EuiEmptyPrompt
+              data-test-subj="digitalExperienceMobileSummariesNotReady"
+              iconType="clock"
+              titleSize="s"
+              body={<p>{SUMMARIES_NOT_READY_BODY}</p>}
             />
           ) : (
             <MobileOnboardingPrompt
