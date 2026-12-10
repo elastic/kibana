@@ -7,6 +7,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { TimeRange } from '@kbn/es-query';
+import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import { useDebouncedValue } from '@kbn/react-hooks';
 import { ENTITY_INVENTORY_EBT_ELEMENTS } from '../../../ebt_constants';
 import { FilterSelect } from './filter_select';
@@ -91,6 +92,7 @@ export function AttributeFilter({
       isLoading={isBusy}
       badge={badge}
       hint={hint}
+      maxSelected={MAX_FILTER_VALUES}
       errorMessage={error ? VALUES_ERROR_MESSAGE : undefined}
       ebt={{ element: ENTITY_INVENTORY_EBT_ELEMENTS.FILTER_BAR, detail: attribute }}
       data-test-subj={`entityInventoryAttributeFilter-${attribute}`}

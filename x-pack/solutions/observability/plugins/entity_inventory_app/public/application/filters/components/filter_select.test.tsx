@@ -34,6 +34,64 @@ const renderFilterSelect = (props: Partial<React.ComponentProps<typeof FilterSel
 
 const openList = () => userEvent.click(screen.getByTestId(TEST_SUBJ));
 
+describe('FilterSelect with a limit of selected values', () => {
+  const limitProps = {
+    options: toOptions(['aws', 'azure', 'gcp']),
+    maxSelected: 2,
+  };
+
+  it('disables the options that are not selected once the limit is reached', async () => {
+    renderFilterSelect({ ...limitProps, selected: ['aws', 'azure'] });
+
+    await openList();
+
+    expect(screen.getByRole('option', { name: 'gcp' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('option', { name: 'aws' })).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('does not select another value at the limit', async () => {
+    const { onChange } = renderFilterSelect({ ...limitProps, selected: ['aws', 'azure'] });
+
+    await openList();
+    await userEvent.click(screen.getByRole('option', { name: 'gcp' }));
+
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('lets the user unselect a value at the limit', async () => {
+    const { onChange } = renderFilterSelect({ ...limitProps, selected: ['aws', 'azure'] });
+
+    await openList();
+    await userEvent.click(screen.getByRole('option', { name: 'aws' }));
+
+    expect(onChange).toHaveBeenCalledWith(['azure']);
+  });
+
+  it('leaves the options enabled below the limit', async () => {
+    const { onChange } = renderFilterSelect({ ...limitProps, selected: ['aws'] });
+
+    await openList();
+    await userEvent.click(screen.getByRole('option', { name: 'gcp' }));
+
+    expect(screen.getByRole('option', { name: 'gcp' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(onChange).toHaveBeenCalledWith(['aws', 'gcp']);
+  });
+
+  it('does not limit a single selection', async () => {
+    const { onChange } = renderFilterSelect({
+      ...limitProps,
+      maxSelected: 1,
+      singleSelection: true,
+      selected: ['aws'],
+    });
+
+    await openList();
+    await userEvent.click(screen.getByRole('option', { name: 'azure' }));
+
+    expect(onChange).toHaveBeenCalledWith(['azure']);
+  });
+});
+
 describe('FilterSelect', () => {
   describe('single selection with an all option', () => {
     const singleSelectProps = { label: 'Type', allLabel: 'All types', singleSelection: true };

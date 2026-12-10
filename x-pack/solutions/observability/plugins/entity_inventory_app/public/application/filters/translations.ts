@@ -67,6 +67,12 @@ export const NO_MATCHES_MESSAGE = i18n.translate(
   { defaultMessage: 'No values match the search.' }
 );
 
+export const getSelectionLimitTooltip = (max: number) =>
+  i18n.translate('xpack.entityInventoryApp.filters.selectionLimitTooltip', {
+    defaultMessage: 'You can select up to {max, number} values.',
+    values: { max },
+  });
+
 export const getValuesTruncatedHint = (count: number) =>
   i18n.translate('xpack.entityInventoryApp.filters.valuesTruncatedHint', {
     defaultMessage: 'Showing the first {count, number} values. Type to search for more.',

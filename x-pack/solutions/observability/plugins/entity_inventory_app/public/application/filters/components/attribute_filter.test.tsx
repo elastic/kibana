@@ -8,6 +8,7 @@
 import React from 'react';
 import { configure, render, screen, waitFor } from '@testing-library/react';
 import baseUserEvent from '@testing-library/user-event';
+import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import { AttributeFilter } from './attribute_filter';
 import { useAttributeValues } from '../hooks/use_attribute_values';
 
@@ -129,6 +130,32 @@ describe('AttributeFilter', () => {
     await openList();
 
     expect(screen.getByText('The values could not be loaded.')).toBeInTheDocument();
+  });
+
+  describe('the limit of selected values', () => {
+    const selectedValues = (count: number) =>
+      Array.from({ length: count }, (_, index) => `selected-${index}`);
+
+    it('disables the other options once as many values are selected as the route accepts', async () => {
+      mockUseAttributeValues.mockReturnValue(hookResult({ values: ['aws', 'azure'] }));
+
+      renderAttributeFilter(selectedValues(MAX_FILTER_VALUES));
+      await openList();
+
+      expect(screen.getByRole('option', { name: 'aws' })).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    it('leaves the options enabled below that', async () => {
+      mockUseAttributeValues.mockReturnValue(hookResult({ values: ['aws', 'azure'] }));
+
+      renderAttributeFilter(selectedValues(MAX_FILTER_VALUES - 1));
+      await openList();
+
+      expect(screen.getByRole('option', { name: 'aws' })).not.toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
   });
 
   describe('when the list is cut', () => {

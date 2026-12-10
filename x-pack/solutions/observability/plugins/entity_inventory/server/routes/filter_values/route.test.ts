@@ -6,6 +6,7 @@
  */
 
 import { AuthzDisabled } from '@kbn/core-security-server';
+import { MAX_FILTER_VALUES } from '../../../common';
 import { filterValuesRoute } from './route';
 
 const ENDPOINT = 'POST /internal/entity_inventory/filters/_values';
@@ -83,14 +84,20 @@ describe(ENDPOINT, () => {
       expect(parseRequest(withKey('a'.repeat(513)))?.success).toBe(false);
     });
 
-    it('accepts 100 values per filter and rejects 101', () => {
-      expect(parseRequest({ ...VALID, filters: { f: values(100) } })?.success).toBe(true);
-      expect(parseRequest({ ...VALID, filters: { f: values(101) } })?.success).toBe(false);
+    it('accepts as many values per filter as the dropdowns allow, and no more', () => {
+      expect(parseRequest({ ...VALID, filters: { f: values(MAX_FILTER_VALUES) } })?.success).toBe(
+        true
+      );
+      expect(
+        parseRequest({ ...VALID, filters: { f: values(MAX_FILTER_VALUES + 1) } })?.success
+      ).toBe(false);
     });
 
-    it('accepts 100 selected values and rejects 101', () => {
-      expect(parseRequest({ ...VALID, selected: values(100) })?.success).toBe(true);
-      expect(parseRequest({ ...VALID, selected: values(101) })?.success).toBe(false);
+    it('accepts as many selected values as the dropdowns allow, and no more', () => {
+      expect(parseRequest({ ...VALID, selected: values(MAX_FILTER_VALUES) })?.success).toBe(true);
+      expect(parseRequest({ ...VALID, selected: values(MAX_FILTER_VALUES + 1) })?.success).toBe(
+        false
+      );
     });
 
     it('rejects an empty or over-long value', () => {

@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MAX_FILTER_VALUES } from '@kbn/entity-inventory-plugin/common';
 import { typesFixture as types } from '../../__fixtures__/types';
 import { EntityInventoryFilterControls } from './entity_inventory_filter_controls';
 
@@ -120,6 +121,20 @@ describe('EntityInventoryFilterControls', () => {
       category: 'hosts',
       type: undefined,
       attributes: {},
+    });
+  });
+
+  it('reports a selection cut to the values a filter can hold, as a long link may carry more', () => {
+    const values = Array.from({ length: MAX_FILTER_VALUES + 20 }, (_, index) => `v${index}`);
+
+    const { onSelectionChange } = renderControls({
+      selection: { category: 'hosts', attributes: { 'os.type': values } },
+    });
+
+    expect(onSelectionChange).toHaveBeenCalledWith({
+      category: 'hosts',
+      type: undefined,
+      attributes: { 'os.type': values.slice(0, MAX_FILTER_VALUES) },
     });
   });
 
