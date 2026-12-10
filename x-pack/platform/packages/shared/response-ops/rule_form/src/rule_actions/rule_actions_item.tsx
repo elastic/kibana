@@ -24,6 +24,7 @@ import {
   EuiSpacer,
   EuiTitle,
   EuiHorizontalRule,
+  EuiSplitPanel,
 } from '@elastic/eui';
 import type {
   ActionVariable,
@@ -107,7 +108,6 @@ export const RuleActionsItem = (props: RuleActionsItemProps) => {
 
   const { euiTheme } = useEuiTheme();
   const subdued = euiTheme.colors.lightestShade;
-  const plain = euiTheme.colors.backgroundBasePlain;
 
   const [availableActionVariables, setAvailableActionVariables] = useState<ActionVariable[]>(() => {
     if (!selectedRuleType.actionVariables) {
@@ -442,67 +442,47 @@ export const RuleActionsItem = (props: RuleActionsItemProps) => {
 
     if (!checkEnabledResult.isEnabled) {
       return (
-        <EuiFlexGroup
-          direction="column"
-          style={{
-            padding: euiTheme.size.l,
-            backgroundColor: plain,
-            borderRadius: euiTheme.border.radius.medium,
-          }}
-        >
-          <EuiFlexItem>{checkEnabledResult.messageCard}</EuiFlexItem>
-        </EuiFlexGroup>
+        <EuiSplitPanel.Inner color="plain" paddingSize="l">
+          {checkEnabledResult.messageCard}
+        </EuiSplitPanel.Inner>
       );
     }
 
     return (
-      <EuiFlexGroup
-        direction="column"
-        style={{
-          padding: euiTheme.size.l,
-          backgroundColor: plain,
-          borderRadius: euiTheme.border.radius.medium,
-        }}
-      >
-        <EuiFlexItem>
-          <EuiTitle size="xxs">
-            <h4>{ADD_ACTION_SETTINGS_LABEL}</h4>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          <RuleActionsSettings
-            action={action}
-            onUseDefaultMessageChange={() => setUseDefaultMessage(true)}
-            onNotifyWhenChange={onNotifyWhenChange}
-            onActionGroupChange={onActionGroupChange}
-            onAlertsFilterChange={onAlertsFilterChange}
-            onTimeframeChange={onTimeframeChange}
-          />
-        </EuiFlexItem>
+      <EuiSplitPanel.Inner color="plain" paddingSize="l">
+        <EuiTitle size="xxs">
+          <h4>{ADD_ACTION_SETTINGS_LABEL}</h4>
+        </EuiTitle>
+        <EuiSpacer size="s" />
+        <RuleActionsSettings
+          action={action}
+          onUseDefaultMessageChange={() => setUseDefaultMessage(true)}
+          onNotifyWhenChange={onNotifyWhenChange}
+          onActionGroupChange={onActionGroupChange}
+          onAlertsFilterChange={onAlertsFilterChange}
+          onTimeframeChange={onTimeframeChange}
+        />
         <EuiHorizontalRule margin="s" />
-        <EuiFlexItem>
-          <EuiTitle size="xxs">
-            <h4>{ADD_ACTION_MESSAGE_LABEL}</h4>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          <RuleActionsMessage
-            action={action}
-            index={index}
-            useDefaultMessage={useDefaultMessage}
-            connector={connector}
-            producerId={producerId}
-            warning={warning}
-            templateFields={templateFields}
-            onParamsChange={onParamsChange}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
+        <EuiTitle size="xxs">
+          <h4>{ADD_ACTION_MESSAGE_LABEL}</h4>
+        </EuiTitle>
+        <EuiSpacer size="s" />
+        <RuleActionsMessage
+          action={action}
+          index={index}
+          useDefaultMessage={useDefaultMessage}
+          connector={connector}
+          producerId={producerId}
+          warning={warning}
+          templateFields={templateFields}
+          onParamsChange={onParamsChange}
+        />
+      </EuiSplitPanel.Inner>
     );
   }, [
     action,
     connector,
     producerId,
-    euiTheme,
-    plain,
     index,
     templateFields,
     useDefaultMessage,
@@ -619,15 +599,12 @@ export const RuleActionsItem = (props: RuleActionsItemProps) => {
     }
   }, [connector, isOpen, warning]);
 
-  return (
+  const accordion = (
     <EuiAccordion
       initialIsOpen
       data-test-subj="ruleActionsItem"
-      borders="all"
-      style={{
-        backgroundColor: subdued,
-        borderRadius: euiTheme.border.radius.medium,
-      }}
+      borders="none"
+      style={{ backgroundColor: subdued }}
       id={action.id}
       onToggle={setIsOpen}
       buttonProps={{
@@ -667,7 +644,7 @@ export const RuleActionsItem = (props: RuleActionsItemProps) => {
       }
       buttonContentClassName="eui-fullWidth"
       buttonContent={
-        <EuiPanel color="transparent" paddingSize="m">
+        <EuiPanel color="transparent" hasBorder={false} paddingSize="m">
           <EuiFlexGroup alignItems="center" responsive={false}>
             {accordionIcon}
             <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
@@ -692,7 +669,17 @@ export const RuleActionsItem = (props: RuleActionsItemProps) => {
       }
     >
       {connector && accordionContent}
-      {!connector && noConnectorContent}
+      {!connector && (
+        <EuiSplitPanel.Inner color="plain" paddingSize="l">
+          {noConnectorContent}
+        </EuiSplitPanel.Inner>
+      )}
     </EuiAccordion>
+  );
+
+  return (
+    <EuiSplitPanel.Outer hasBorder hasShadow={false}>
+      {accordion}
+    </EuiSplitPanel.Outer>
   );
 };
