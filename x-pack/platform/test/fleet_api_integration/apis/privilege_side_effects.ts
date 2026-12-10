@@ -350,7 +350,11 @@ export default function (providerContext: FtrProviderContext) {
 
       after(async () => {
         const del = (path: string, body: object) =>
-          supertest.post(path).set('kbn-xsrf', 'xxxx').send(body).catch(() => {});
+          supertest
+            .post(path)
+            .set('kbn-xsrf', 'xxxx')
+            .send(body)
+            .catch(() => {});
         await del('/api/fleet/package_policies/delete', {
           packagePolicyIds: [packagePolicyId],
           force: true,
