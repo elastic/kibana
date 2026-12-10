@@ -403,8 +403,16 @@ export class AgentBuilderPlugin implements Plugin<
       security: securityPlugin,
       isomer,
     } = startDeps;
-    const { elasticsearch, http, security, uiSettings, savedObjects, dataStreams, featureFlags } =
-      coreStart;
+    const {
+      elasticsearch,
+      http,
+      security,
+      userProfile,
+      uiSettings,
+      savedObjects,
+      dataStreams,
+      featureFlags,
+    } = coreStart;
 
     this.cleanupLegacySmlTasks(taskManager).catch((error) => {
       this.logger.warn(`Failed to clean up legacy SML tasks: ${(error as Error).message}`);
@@ -417,6 +425,7 @@ export class AgentBuilderPlugin implements Plugin<
     const startServices = this.serviceManager.startServices({
       logger: this.logger.get('services'),
       security,
+      userProfile,
       securityPlugin,
       elasticsearch,
       http,

@@ -2552,6 +2552,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/BulkDeleteRules'
+                  disable: '#/components/schemas/BulkDisableRules'
+                  duplicate: '#/components/schemas/BulkDuplicateRules'
+                  edit: '#/components/schemas/BulkEditRules'
+                  enable: '#/components/schemas/BulkEnableRules'
+                  export: '#/components/schemas/BulkExportRules'
+                  fill_gaps: '#/components/schemas/BulkManualRuleFillGaps'
+                  run: '#/components/schemas/BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/BulkDeleteRules'
                 - $ref: '#/components/schemas/BulkDisableRules'
@@ -5219,12 +5230,28 @@ components:
         - $ref: '#/components/schemas/BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/BulkActionEditPayloadAlertSuppression'
-    BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/BulkActionEditPayloadTimeline'
+        propertyName: type
     BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:

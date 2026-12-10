@@ -69,6 +69,7 @@ export type LensProps = Pick<
 /** Builds Lens props for an XY series or heatmap config. Other chart types are not supported. */
 export const useLensProps = ({
   chartId,
+  embeddableId = chartId,
   lensConfig,
   services,
   fetchParams,
@@ -79,6 +80,7 @@ export const useLensProps = ({
   profileId,
 }: {
   chartId: string;
+  embeddableId?: string;
   lensConfig: ChartLensConfig;
   discoverFetch$: UnifiedMetricsGridProps['fetch$'];
   chartRef?: React.RefObject<HTMLDivElement>;
@@ -134,6 +136,7 @@ export const useLensProps = ({
         userMessages,
         profileId,
         chartId,
+        embeddableId,
       });
     },
     [
@@ -146,6 +149,7 @@ export const useLensProps = ({
       userMessages,
       profileId,
       chartId,
+      embeddableId,
     ]
   );
 
@@ -256,6 +260,7 @@ const getLensProps = ({
   userMessages,
   profileId,
   chartId,
+  embeddableId,
 }: {
   searchSessionId?: string;
   attributes: LensAttributes;
@@ -267,8 +272,9 @@ const getLensProps = ({
   userMessages?: EmbeddableComponentProps['userMessages'];
   profileId: string;
   chartId: string;
+  embeddableId: string;
 }): LensProps => ({
-  id: 'metricsExperienceLensComponent',
+  id: `metricsExperienceLensComponent-${embeddableId}`,
   viewMode: 'view',
   timeRange,
   attributes,
