@@ -10,9 +10,14 @@ import type {
   CompactionSummary,
   Conversation,
   ConversationWithPermissions,
+  CurrentUser,
   TimelineEvent,
 } from '@kbn/agent-builder-common';
-import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
+import {
+  ConversationRoundStatus,
+  EventActorType,
+  TimelineEventType,
+} from '@kbn/agent-builder-common';
 import {
   activityEventFixture,
   completedRoundTimeline,
@@ -28,7 +33,8 @@ import {
   copyForThread,
   cutIndexForThread,
   threadStartedEvent,
-  threadSummary,
+  toThread,
+  toThreadSummary,
   threadWithoutParentHistory,
 } from './threads';
 
@@ -271,7 +277,9 @@ describe('threadWithoutParentHistory', () => {
   });
 });
 
-describe('threadSummary', () => {
+const reader: CurrentUser = { id: 'user-1', username: 'user-1', isAdmin: false };
+
+describe('toThreadSummary', () => {
   const started = threadStartedEvent('thread-1', {
     created_at: '2026-01-01T00:02:00.000Z',
     actor: { type: EventActorType.user, id: 'user-1' },
@@ -279,6 +287,9 @@ describe('threadSummary', () => {
 
   const sourceOf = (events: TimelineEvent[]): ConversationProperties =>
     ({
+      user_id: 'user-1',
+      user_name: 'user-1',
+      user_type: 'user',
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
@@ -286,7 +297,7 @@ describe('threadSummary', () => {
     }) as ConversationProperties;
 
   const summaryOfEvents = (events: TimelineEvent[]) =>
-    threadSummary({ id: 'thread-1', source: sourceOf(events) });
+    toThreadSummary({ id: 'thread-1', source: sourceOf(events), user: reader });
 
   it('reads only the events after thread_started', () => {
     const summary = summaryOfEvents([...twoRounds, started, ...completedRoundTimeline('r3')]);
@@ -333,11 +344,44 @@ describe('threadSummary', () => {
   it('returns the thread fields a bubble shows', () => {
     expect(summaryOfEvents([started])).toEqual({
       id: 'thread-1',
+      user: { id: 'user-1', username: 'user-1', type: 'user' },
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
+      read: false,
       message_count: 0,
       participant_count: 0,
     });
+  });
+});
+
+describe('toThread', () => {
+  const source = {
+    user_id: 'user-2',
+    user_name: 'ana',
+    user_type: 'user',
+    title: 'Side question',
+    created_at: '2026-01-01T00:02:00.000Z',
+    updated_at: '2026-01-01T00:03:00.000Z',
+    read_by: [{ userId: 'user-1' }],
+    status: ConversationRoundStatus.awaitingPrompt,
+  } as ConversationProperties;
+
+  it('returns only what the sidebar shows of a thread', () => {
+    expect(toThread({ id: 'thread-1', source, user: reader })).toEqual({
+      id: 'thread-1',
+      user: { id: 'user-2', username: 'ana', type: 'user' },
+      title: 'Side question',
+      created_at: '2026-01-01T00:02:00.000Z',
+      updated_at: '2026-01-01T00:03:00.000Z',
+      read: true,
+      status: ConversationRoundStatus.awaitingPrompt,
+    });
+  });
+
+  it('is unread for a user who has not read it', () => {
+    expect(toThread({ id: 'thread-1', source, user: { ...reader, id: 'user-2' } }).read).toBe(
+      false
+    );
   });
 });

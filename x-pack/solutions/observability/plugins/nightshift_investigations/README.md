@@ -15,6 +15,7 @@ node x-pack/solutions/observability/plugins/nightshift_investigations/scripts/se
 It needs only dev Vault access. It writes a managed block to `config/kibana.dev.yml`, binds the
 default space to the Nightshift service accounts, saves the ORCA connector on the investigator, and
 gives the space the ORCA evals' source code context with the `github.com` egress it needs.
+It also runs the Relay dev container (needs Docker; `--skip-relay` opts out) and points Kibana at it, then connects the stub's Slack workspace and binds `#general`.
 `--remove` undoes it. See the
 [`nightshift-local-dev` skill](.agents/skills/nightshift-local-dev/SKILL.md) for
 what it changes, running ORCA questions, troubleshooting and rotating the shared credential.
@@ -376,6 +377,8 @@ The investigation agent reaches external systems from its sandbox through Kibana
 Investigation starts can include up to 5 `notificationDestinations`. Each uses the generic envelope `{ type, connector_id, params }`, with optional `automation_id` and `automation_name` provenance. `params` is a JSON object limited to 4096 serialized characters, three container levels including the root, and 20 entries per object or array; keys are limited to 128 characters. Workflow YAML validates the envelope; notification handlers validate connector-specific params before execution starts, when recovering workflow inputs, and when preparing delivery. Unsupported types are rejected at runtime. Delivery fields are server-owned and rejected in destination input.
 
 Slack is the currently supported notification type. It accepts `params: { channel, thread_ts? }`: `channel` must contain 1–500 characters and `thread_ts` at most 100. `thread_ts` is the parent message ID used for thread replies. Channel-mode Slack automations require a destination.
+
+Automation run details show the recorded Slack delivery outcome for each destination, including the phase and time. A destination that needs reconnecting includes instructions to connect it in Slack settings. The investigation overview shows a dismissible callout if the latest findings delivery to any destination failed. When Nightshift can identify the originating automation run, **View details** opens that run. For replies handled separately by the Slack thread workflow, a failed final post appears in that workflow's execution history.
 
 The automation UI's Channel action uses the Elastic Slack app by default. A saved connector can be supplied through `completion.connectorId`; editing or cloning the automation preserves that selection. Removing the Slack action clears its action and destination and removes notification destinations from the regenerated workflow. Direct-message actions and Slack-source thread actions remain separate follow-up work.
 
