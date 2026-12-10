@@ -1,0 +1,236 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type {
+  AggregationsAggregationContainer,
+  QueryDslQueryContainer,
+} from '@elastic/elasticsearch/lib/api/types';
+import type { Direction } from './schemas/common_attributes.gen';
+import type { LeaderboardObservation, LeaderboardSliceMetadata } from './statistics/leaderboard';
+import { buildLeaderboardSliceId } from './statistics/leaderboard';
+import { buildSpaceFilter } from './query_builders';
+
+export const LEADERBOARD_PAGE_SIZE = 10_000;
+export const MAX_LEADERBOARD_SUITES = 50;
+/** Upper bound on per-run buckets read for one leaderboard. */
+export const MAX_LEADERBOARD_BUCKETS = 500_000;
+const MAX_AVAILABLE_SUITES = 500;
+const MAX_JUDGE_MODELS_PER_SLICE = 10;
+
+export interface LeaderboardFilterOptions {
+  suiteIds?: string[];
+  from: string;
+  to: string;
+  branch?: string;
+  ciOnly: boolean;
+  judgeModelId?: string;
+  spaceId: string;
+}
+
+export type CompositeAfterKey = Record<string, string | number | null>;
+
+type CompositeBucket<TAggs> = { key: CompositeAfterKey } & TAggs;
+
+interface CompositeResponse<TAggs> {
+  buckets: Array<CompositeBucket<TAggs>>;
+  afterKey?: CompositeAfterKey;
+}
+
+interface ObservationBucketAggs {
+  avg_score?: { value: number | null };
+  score_count?: { value: number };
+  latest?: { value: number | null };
+}
+
+interface TermsBuckets {
+  buckets?: Array<{ key: string }>;
+}
+
+interface SliceBucketAggs {
+  dataset_name?: TermsBuckets;
+  direction?: TermsBuckets;
+  judge_models?: TermsBuckets;
+}
+
+/**
+ * Builds the filter shared by every leaderboard query. Without `suiteIds` it matches
+ * every suite, which feeds the suite picker.
+ */
+export const buildLeaderboardFilterQuery = ({
+  suiteIds,
+  from,
+  to,
+  branch,
+  ciOnly,
+  judgeModelId,
+  spaceId,
+}: LeaderboardFilterOptions): QueryDslQueryContainer => {
+  const filter: QueryDslQueryContainer[] = [
+    { range: { '@timestamp': { gte: from, lte: to } } },
+    { exists: { field: 'metadata.execution_id' } },
+    buildSpaceFilter(spaceId),
+  ];
+  if (suiteIds && suiteIds.length > 0) {
+    filter.push({ terms: { 'metadata.suite_id': suiteIds } });
+  }
+  if (branch) {
+    filter.push({ term: { 'metadata.git.branch': branch } });
+  }
+  if (ciOnly) {
+    filter.push({ exists: { field: 'metadata.ci.build_id' } });
+  }
+  if (judgeModelId) {
+    filter.push({
+      bool: {
+        should: [
+          { term: { 'evaluator.model.id': judgeModelId } },
+          { bool: { must_not: { exists: { field: 'evaluator.model.id' } } } },
+        ],
+        minimum_should_match: 1,
+      },
+    });
+  }
+  return { bool: { filter } };
+};
+
+/** One bucket per (suite, model, dataset, evaluator, example, run), averaging its repetitions. */
+export const buildLeaderboardObservationsAggregation = (
+  afterKey?: CompositeAfterKey
+): Record<string, AggregationsAggregationContainer> => ({
+  observations: {
+    composite: {
+      size: LEADERBOARD_PAGE_SIZE,
+      sources: [
+        { suite_id: { terms: { field: 'metadata.suite_id' } } },
+        { model_id: { terms: { field: 'task.model.id' } } },
+        { dataset_id: { terms: { field: 'example.dataset.id' } } },
+        { evaluator_name: { terms: { field: 'evaluator.name' } } },
+        { example_id: { terms: { field: 'example.id' } } },
+        { execution_id: { terms: { field: 'metadata.execution_id' } } },
+      ],
+      ...(afterKey && { after: afterKey }),
+    },
+    aggs: {
+      avg_score: { avg: { field: 'evaluator.score' } },
+      score_count: { value_count: { field: 'evaluator.score' } },
+      latest: { max: { field: '@timestamp' } },
+    },
+  },
+});
+
+/** One bucket per (suite, dataset, evaluator) with its name, direction and judges. */
+export const buildLeaderboardSlicesAggregation = (
+  afterKey?: CompositeAfterKey
+): Record<string, AggregationsAggregationContainer> => ({
+  slices: {
+    composite: {
+      size: LEADERBOARD_PAGE_SIZE,
+      sources: [
+        { suite_id: { terms: { field: 'metadata.suite_id' } } },
+        { dataset_id: { terms: { field: 'example.dataset.id' } } },
+        { evaluator_name: { terms: { field: 'evaluator.name' } } },
+      ],
+      ...(afterKey && { after: afterKey }),
+    },
+    aggs: {
+      dataset_name: { terms: { field: 'example.dataset.name', size: 1 } },
+      direction: { terms: { field: 'evaluator.direction', size: 1 } },
+      judge_models: {
+        terms: { field: 'evaluator.model.id', size: MAX_JUDGE_MODELS_PER_SLICE },
+      },
+    },
+  },
+});
+
+export const buildAvailableSuitesAggregation = (): Record<
+  string,
+  AggregationsAggregationContainer
+> => ({
+  suites: {
+    terms: { field: 'metadata.suite_id', size: MAX_AVAILABLE_SUITES, order: { _key: 'asc' } },
+  },
+});
+
+const readComposite = <TAggs>(
+  aggregations: Record<string, unknown> | undefined,
+  name: string
+): CompositeResponse<TAggs> => {
+  const composite = aggregations?.[name] as
+    | { buckets?: Array<CompositeBucket<TAggs>>; after_key?: CompositeAfterKey }
+    | undefined;
+  return { buckets: composite?.buckets ?? [], afterKey: composite?.after_key };
+};
+
+const keyString = (key: CompositeAfterKey, field: string): string => String(key[field] ?? '');
+
+export const parseLeaderboardObservations = (
+  aggregations: Record<string, unknown> | undefined
+): {
+  observations: LeaderboardObservation[];
+  afterKey?: CompositeAfterKey;
+  bucketCount: number;
+} => {
+  const { buckets, afterKey } = readComposite<ObservationBucketAggs>(aggregations, 'observations');
+  const observations = buckets.flatMap((bucket): LeaderboardObservation[] => {
+    const { key } = bucket;
+    const meanScore = bucket.avg_score?.value;
+    const scoreCount = bucket.score_count?.value ?? 0;
+    if (meanScore === null || meanScore === undefined || scoreCount === 0) {
+      return [];
+    }
+    return [
+      {
+        suiteId: keyString(key, 'suite_id'),
+        modelId: keyString(key, 'model_id'),
+        datasetId: keyString(key, 'dataset_id'),
+        evaluatorName: keyString(key, 'evaluator_name'),
+        exampleId: keyString(key, 'example_id'),
+        executionId: keyString(key, 'execution_id'),
+        timestamp: bucket.latest?.value ?? 0,
+        meanScore,
+        scoreCount,
+      },
+    ];
+  });
+  return { observations, afterKey, bucketCount: buckets.length };
+};
+
+const DIRECTIONS: readonly Direction[] = ['maximize', 'minimize', 'neutral'];
+
+const toDirection = (value: string | undefined): Direction | undefined =>
+  DIRECTIONS.find((direction) => direction === value);
+
+export const parseLeaderboardSlices = (
+  aggregations: Record<string, unknown> | undefined
+): { slices: Map<string, LeaderboardSliceMetadata>; afterKey?: CompositeAfterKey } => {
+  const { buckets, afterKey } = readComposite<SliceBucketAggs>(aggregations, 'slices');
+  const slices = new Map(
+    buckets.map(
+      ({
+        key,
+        dataset_name: datasetName,
+        direction,
+        judge_models: judgeModels,
+      }): [string, LeaderboardSliceMetadata] => [
+        buildLeaderboardSliceId(
+          keyString(key, 'suite_id'),
+          keyString(key, 'dataset_id'),
+          keyString(key, 'evaluator_name')
+        ),
+        {
+          datasetName: datasetName?.buckets?.[0]?.key,
+          direction: toDirection(direction?.buckets?.[0]?.key),
+          judgeModels: (judgeModels?.buckets ?? []).map((bucket) => bucket.key),
+        },
+      ]
+    )
+  );
+  return { slices, afterKey };
+};
+
+export const parseAvailableSuites = (aggregations: Record<string, unknown> | undefined): string[] =>
+  ((aggregations?.suites as TermsBuckets | undefined)?.buckets ?? []).map(({ key }) => key);
