@@ -134,6 +134,14 @@ const windowParams = ({ changedFrom, changedTo }: ChangedWindow): estypes.EsqlNa
   { changed_to: changedTo },
 ];
 
+/** The newest event's time in the window, `null` without one. */
+export const newestEventQuery = (window: ChangedWindow, events: SessionEvents): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| STATS newest = MAX(@timestamp)`,
+  params: windowParams(window),
+});
+
 /** How many sessions have an event in the window, to size the hash ranges. */
 export const changedSessionsCountQuery = (
   window: ChangedWindow,

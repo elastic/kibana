@@ -33,6 +33,7 @@ import {
   lookbackStart,
   maxSessionsPerWindow,
   summarizeSessions,
+  syncWatermark,
   windowTooLargeMessage,
 } from './summarize_sessions';
 import { crashGroupDocumentId } from './mobile_crash_group_documents';
@@ -913,20 +914,6 @@ describe('summarizeSessions', () => {
     expect(progress.windowMs).toBeLessThanOrEqual(MAX_WINDOW_MS);
   });
 
-  it('waits the sync delay it is given for events still arriving', async () => {
-    const esClient = setUp({ changed: () => 0 });
-
-    const progress = await run(esClient, {
-      checkpoint: new Date(NOW - 60 * MINUTE).toISOString(),
-      syncDelaySeconds: 15 * 60,
-    });
-
-    expect(progress).toMatchObject({
-      checkpoint: new Date(NOW - 15 * MINUTE).toISOString(),
-      caughtUp: true,
-    });
-  });
-
   it('stops at `until` when it is before the sync delay, and is caught up there', async () => {
     const esClient = setUp({ changed: () => 0 });
     const until = UNTIL - 10 * MINUTE;
@@ -1149,5 +1136,44 @@ describe('summarizeSessions', () => {
     );
     expect(bucketQueries).toHaveLength(0);
     expect(progress.observedBucketCounts).toEqual({});
+  });
+});
+
+describe('syncWatermark', () => {
+  const signal = new AbortController().signal;
+  const watermark = (newest: string | null) => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.esql.query.mockResolvedValue(
+      result(['newest'], [[newest]]) as unknown as Awaited<ReturnType<typeof esClient.esql.query>>
+    );
+    return {
+      esClient,
+      until: syncWatermark(esClient, BROWSER_SESSIONS_PLATFORM.events, NOW, 3 * MINUTE, signal),
+    };
+  };
+
+  it('looks for the newest event of the last 3 minutes, up to now', async () => {
+    const { esClient, until } = watermark(null);
+    await until;
+
+    const [[request]] = esClient.esql.query.mock.calls;
+    expect(request.query).toContain('STATS newest = MAX(@timestamp)');
+    expect(request.params).toEqual([
+      { changed_from: new Date(NOW - 3 * MINUTE).toISOString() },
+      { changed_to: new Date(NOW).toISOString() },
+    ]);
+  });
+
+  it('keeps the sync delay while events land on time', async () => {
+    expect(await watermark(new Date(NOW - 2_000).toISOString()).until).toBe(UNTIL);
+  });
+
+  it('stops just past the newest event while the pipeline lags', async () => {
+    const newest = NOW - 2 * MINUTE;
+    expect(await watermark(new Date(newest).toISOString()).until).toBe(newest + 1);
+  });
+
+  it('waits no more than 3 minutes when no event that recent has landed', async () => {
+    expect(await watermark(null).until).toBe(NOW - 3 * MINUTE);
   });
 });

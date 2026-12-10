@@ -62,9 +62,7 @@ export const getSummariesReach = async (
     }
     return {
       until,
-      // A wait raised for late events leaves the summaries that much further behind.
-      lagThresholdMs:
-        sessionsLagThresholdSeconds(task?.schedule?.interval, state.syncDelaySeconds) * 1000,
+      lagThresholdMs: sessionsLagThresholdSeconds(task?.schedule?.interval) * 1000,
       // The task never summarizes further back than the lookback, whatever weeks it still has.
       from: sessionsSummariesFrom(oldestWeek),
     };

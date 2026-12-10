@@ -408,8 +408,7 @@ list did before:
   higher for CLS. The sample counts and the good, needs improvement and poor shares are sums over the
   sessions, so they only differ by the events below. The Overview, whose figures need samples, still
   reads the raw events.
-- **Freshness:** the sessions are about `frequency` and the sync delay (a minute, longer while
-  events keep arriving late) behind the events.
+- **Freshness:** the sessions are about `frequency` and the sync delay (a minute) behind the events.
   While they are first built, or rebuilt for a new `SESSIONS_VERSION`, older sessions are missing.
 - **Lookback:** sessions are kept for 30 days, so a range that starts earlier has no EDOT Browser
   data before then.
@@ -841,40 +840,36 @@ retries from the same checkpoint, and status shows the error. A summary Elastics
 outright, such as one with a value longer than its mapping takes, is left out with a warning
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync
 delay after their `@timestamp` are summarized when another event of their session arrives. Browser
-sessions also catch the ones that don't: the task counts the events of each 5-minute bucket of the
-last 3 hours as it summarizes them, and once an hour, when caught up, counts those buckets again. A
-bucket with more events than before had some arrive late, so the task rebuilds its sessions whose
-summary is missing or has fewer events than their raw events, or that gained a replay, and logs how
-many buckets and sessions it found. Events more than about two hours late are not caught.
+sessions also catch the ones that don't. The task counts the events of each 5-minute bucket of the
+last 3 hours as it summarizes them; a bucket that later holds more events had some arrive late, so
+the task rebuilds its sessions whose summary is missing or has fewer events than their raw events,
+or that gained a replay. Two probes count the buckets again, one per run, once caught up:
 
-When events keep arriving late, catching them afterwards summarizes each session twice and leaves
-it short in between, so the browser task waits for them instead. Each probe judges the buckets
-sealed since the last one: the share of their events that came after the regular pass counted
-them. Two probes in a row in which at least 1% came late raise the sync delay a step, from 1 minute
-to 5, 15 and at most 30, and log it; a day of probes with less lowers it a step. Fewer late events
-are what the probe fixes itself, and nearly every application has a few, so they count as none; a
-share, unlike a count of late buckets, doesn't grow with traffic. Judging each bucket once, against
-its own events, means a one-off burst counts once and a quiet hour doesn't magnify a busy hour's
-stragglers; events more than an hour late, which no wait helps, are rebuilt but don't count. Events
-late by more than a wait, from clients that were offline or whose clocks are wrong, keep coming
-however long the task waits, so a raise is checked 3 hours after it: unless the late share has at
-least halved or dropped under 1%, the wait goes back, and won't try that step again for a day. A wait that doesn't help is undone after about 3 hours. A probe the
-run's budget cuts short resumes in the next run, which counts the late events the first part found
-with its own, and only a finished probe moves the wait. The wait is kept in the task's state
-(`syncDelaySeconds`), and status and readers allow the summaries that much more lag.
+- **Hourly**, over the 3 hours, oldest bucket first: any bucket that gained events. It logs how many
+  buckets and sessions it found. Events more than about two hours late are not caught.
+- **Every 10 minutes**, over the newest half hour, newest bucket first: only buckets that gained at
+  least 1% over their count, or any events when they had none, so a whole session that arrived late
+  is there in minutes while stragglers wait for the hourly probe. Every bucket it takes rebuilds from
+  the oldest one's start, so a session is diffed once. It has 20 seconds of its own, runs only when
+  the run has that much left, skips a bucket with more sessions than it could diff in that time, and
+  waits its 10 minutes even when cut short or failed: what it leaves stays for the hourly probe.
 
-Real browser traffic sends some events minutes late (a tab put to sleep, a page flushing its
-events as it unloads), so on many applications the wait settles at 5 or 15 minutes. Until the
-summaries catch up, a session can look short or missing:
+The bucket counts span every application, so a small late application can stay under the 1% of a
+busy one's buckets, and an application 0.5 to 0.9% late gets no faster fixes.
+
+A lagging ingest pipeline delivers events minutes late all at once. The regular pass then summarizes
+no further than just past the newest event Elasticsearch has, up to 3 minutes back, so it doesn't
+pass those minutes by as empty and leave every session to the probes. Every event that has arrived
+is still summarized right away; only the checkpoint waits, which status allows. A lag of more than 3
+minutes leaves its events to the 10-minute probe.
+
+Until a probe reflects late events, a session can look short or missing:
 
 - A session with no summary yet returns 404 on its detail, visits and visit matches, so the player
-  can't open it. This lasts the wait plus the task's interval, and for a session that arrived
-  late, up to the next probe.
+  can't open it.
 - A session whose late events aren't summarized yet shows its old event count, start and replay
   flag, while its pages and timeline already read the raw events. Late events from before its start
   fall outside its timeline until the rebuild moves the start back.
-- Ranges up to now shorter than about 100 times the lag threshold read raw events instead of the
-  summaries: at the 30-minute step, ranges under about 55 hours.
 
 ### Where summaries are stored, and how they are deleted
 
@@ -1519,7 +1514,7 @@ audit events name them. The tasks and the status, which every reader of sessions
 as the internal user; when it can't be read, they warn and use kibana.yml's settings.
 
 Status reports the summaries as lagging when their checkpoint is more than three runs plus the sync
-delay the task waits behind, and at least 5 minutes, once they have caught up; the task logs when a run starts
+delay behind, and at least 5 minutes, once they have caught up; the task logs when a run starts
 failing, with its error, and when runs work again. If the task falls behind under peak traffic, it
 lags and then catches up; no data is lost.
 

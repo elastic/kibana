@@ -20,7 +20,6 @@ import {
   MOBILE_SESSIONS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
   SESSIONS_INDEX_BASE,
-  SESSIONS_SYNC_DELAY_SECONDS,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
@@ -53,14 +52,15 @@ import {
   type RunSessionsTaskParams,
   type SessionsTaskState,
 } from './sessions_task';
-import { reconcileDirtyBuckets } from './reconcile_buckets';
-import { INITIAL_WINDOW_MS, summarizeSessions } from './summarize_sessions';
+import { reconcileDirtyBuckets, reconcileRecentBuckets } from './reconcile_buckets';
+import { INITIAL_WINDOW_MS, summarizeSessions, syncWatermark } from './summarize_sessions';
 
 jest.mock('./sessions_index');
 jest.mock('./summarize_sessions');
 jest.mock('./reconcile_buckets', () => ({
   ...jest.requireActual('./reconcile_buckets'),
   reconcileDirtyBuckets: jest.fn(),
+  reconcileRecentBuckets: jest.fn(),
 }));
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
@@ -127,12 +127,21 @@ describe('runSessionsTask', () => {
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
     jest.mocked(oldestSessionsWeek).mockReturnValue(Date.parse(WEEK_START));
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
+    jest.mocked(syncWatermark).mockResolvedValue(NOW - MINUTE_MS);
     jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
       state,
-      probedEvents: 0,
-      lateEvents: 0,
+      probed: true,
       dirtyBuckets: 0,
       rebuiltSessions: 0,
+      skippedBuckets: 0,
+      finished: true,
+    }));
+    jest.mocked(reconcileRecentBuckets).mockImplementation(async ({ state }) => ({
+      state: { ...state, lastRecentProbeAt: AT },
+      probed: true,
+      dirtyBuckets: 0,
+      rebuiltSessions: 0,
+      skippedBuckets: 0,
       finished: true,
     }));
   });
@@ -218,7 +227,7 @@ describe('runSessionsTask', () => {
           concurrency: 2,
           logger,
           maxRows: ESQL_DEFAULT_MAX_ROWS,
-          syncDelaySeconds: SESSIONS_SYNC_DELAY_SECONDS,
+          until: NOW - MINUTE_MS,
         });
         expect(result.state).toEqual(expect.objectContaining({ version: SESSIONS_VERSION }));
       }
@@ -258,12 +267,7 @@ describe('runSessionsTask', () => {
           bucketCounts: {},
           bucketTrackedFrom: null,
           lastReconcileProbeAt: null,
-          syncDelaySeconds: SESSIONS_SYNC_DELAY_SECONDS,
-          lateProbeStreak: 0,
-          syncDelaySince: null,
-          lateShareBeforeStep: null,
-          syncDelayCeilingSeconds: null,
-          syncDelayCeilingUntil: null,
+          lastRecentProbeAt: null,
           summariesFrom: WEEK_START,
         },
       });
@@ -730,163 +734,20 @@ describe('runSessionsTask', () => {
       );
     });
 
-    describe('waiting longer for events that keep arriving late', () => {
-      const lateState = { ...caughtUpState, bucketTrackedFrom: trackedFrom };
-      const probeFinds = (probedEvents: number, lateEvents: number) =>
-        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
-          state,
-          probedEvents,
-          lateEvents,
-          dirtyBuckets: lateEvents > 0 ? 1 : 0,
-          rebuiltSessions: 0,
-          finished: true,
-        }));
-
-      it('summarizes up to the wait it recorded, and measures from when it began', async () => {
-        const since = minutesAgo(50);
-        await run({ ...lateState, syncDelaySeconds: 300, syncDelaySince: since });
-
-        expect(summarizeSessions).toHaveBeenCalledWith(
-          expect.objectContaining({ syncDelaySeconds: 300 })
-        );
-        expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
-          expect.objectContaining({ measureFromMs: Date.parse(since) })
-        );
-      });
-
-      it('waits longer after two probes in a row with events late, and says so', async () => {
-        probeFinds(10_000, 400);
-
-        const { state: first } = await run(lateState);
-        expect(first).toEqual(
-          expect.objectContaining({
-            syncDelaySeconds: SESSIONS_SYNC_DELAY_SECONDS,
-            lateProbeStreak: 1,
-          })
-        );
-
-        const { state: second } = await run({ ...lateState, ...first });
-        expect(second).toEqual(
-          expect.objectContaining({
-            syncDelaySeconds: 300,
-            syncDelaySince: summarized.checkpoint,
-            lateShareBeforeStep: 0.04,
-          })
-        );
-        expect(logger.info).toHaveBeenCalledWith(
-          'Digital Experience sessions: 4% of events keep arriving late, so the summaries now wait 5 minutes for them, up from 1 minute.'
-        );
-      });
-
-      it('goes back when waiting longer did not help, and says so', async () => {
-        probeFinds(10_000, 400);
-
-        // Raised a horizon (3 hours) before the checkpoint, so the check is due.
-        const raisedAt = new Date(Date.parse(summarized.checkpoint) - 3 * 60 * MINUTE_MS);
-        const { state } = await run({
-          ...lateState,
-          syncDelaySeconds: 300,
-          lateShareBeforeStep: 0.04,
-          syncDelaySince: raisedAt.toISOString(),
-        });
-
-        expect(state).toEqual(
-          expect.objectContaining({ syncDelaySeconds: 60, syncDelayCeilingSeconds: 300 })
-        );
-        expect(logger.info).toHaveBeenCalledWith(
-          "Digital Experience sessions: waiting 5 minutes still left 4% of events late, so the summaries wait 1 minute again and won't try 5 minutes for a day."
-        );
-      });
-
-      it('waits less after a day of probes that find nothing late', async () => {
-        probeFinds(10_000, 0);
-
-        const { state } = await run({ ...lateState, syncDelaySeconds: 900, lateProbeStreak: -23 });
-
-        expect(state).toEqual(
-          expect.objectContaining({ syncDelaySeconds: 300, lateProbeStreak: 0 })
-        );
-        expect(logger.info).toHaveBeenCalledWith(
-          'Digital Experience sessions: under 1% of events arrive late now, so the summaries wait 5 minutes for them, down from 15 minutes.'
-        );
-      });
-
-      it("hands a cut-short probe's late events to the next run, which counts them with its own", async () => {
-        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
-          state: { ...state, lateEventsCarried: (state.lateEventsCarried ?? 0) + 30 },
-          probedEvents: 10_000,
-          lateEvents: 400,
-          dirtyBuckets: 2,
-          rebuiltSessions: 0,
-          finished: false,
-        }));
-
-        const { state } = await run({
-          ...lateState,
-          lateEventsCarried: 40,
-          bucketsProbedTo: trackedFrom,
-        });
-
-        // The resumed probe measures from where the last finished one ended.
-        expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
-          expect.objectContaining({
-            state: expect.objectContaining({ lateEventsCarried: 40, bucketsProbedTo: trackedFrom }),
-          })
-        );
-        expect(state).toEqual(expect.objectContaining({ lateEventsCarried: 70 }));
-      });
-
-      it('counts only a finished probe, as a cut-short one resumes next run', async () => {
-        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
-          state,
-          probedEvents: 10_000,
-          lateEvents: 400,
-          dirtyBuckets: 1,
-          rebuiltSessions: 0,
-          finished: false,
-        }));
-
-        const { state } = await run({ ...lateState, lateProbeStreak: 1 });
-
-        expect(state).toEqual(
-          expect.objectContaining({
-            syncDelaySeconds: SESSIONS_SYNC_DELAY_SECONDS,
-            lateProbeStreak: 1,
-          })
-        );
-      });
-
-      it('changes nothing in a run that does not probe', async () => {
-        const { state } = await run({ ...lateState, syncDelaySeconds: 900, lateProbeStreak: 1 });
-
-        expect(state).toEqual(
-          expect.objectContaining({ syncDelaySeconds: 900, lateProbeStreak: 1 })
-        );
-      });
-
-      it('keeps the mobile sessions at the usual wait', async () => {
-        await run(caughtUpState, { platform: MOBILE_SESSIONS_PLATFORM });
-
-        expect(summarizeSessions).toHaveBeenCalledWith(
-          expect.not.objectContaining({ syncDelaySeconds: expect.anything() })
-        );
-      });
-    });
-
     it('logs what a probe found late, and nothing when it found nothing', async () => {
       const lateState = { ...caughtUpState, bucketTrackedFrom: trackedFrom };
       jest.mocked(reconcileDirtyBuckets).mockImplementationOnce(async ({ state }) => ({
         state,
-        probedEvents: 10_000,
-        lateEvents: 20,
+        probed: true,
         dirtyBuckets: 2,
         rebuiltSessions: 3,
+        skippedBuckets: 0,
         finished: true,
       }));
 
       await run(lateState);
       expect(logger.info).toHaveBeenCalledWith(
-        'Digital Experience sessions: events arrived late in 2 buckets; rebuilt 3 sessions.'
+        'Digital Experience sessions: the hourly probe found events arrived late in 2 buckets; rebuilt 3 sessions.'
       );
 
       jest.mocked(logger.info).mockClear();
@@ -927,8 +788,7 @@ describe('runSessionsTask', () => {
         summariesFrom: WEEK_START,
         bucketTrackedFrom: trackedFrom,
         bucketCounts: { [bucketKey]: 99 },
-        bucketsProbedTo: trackedFrom,
-        lateEventsCarried: 5,
+        lastRecentProbeAt: minutesAgo(5),
       });
 
       expect(summarizeSessions).toHaveBeenCalledWith(
@@ -940,9 +800,134 @@ describe('runSessionsTask', () => {
             bucketCounts: {},
             bucketTrackedFrom: null,
             lastReconcileProbeAt: null,
+            lastRecentProbeAt: null,
           },
         })
       );
+    });
+
+    it('waits for the newest event the pipeline has delivered, at most 3 minutes', async () => {
+      jest.mocked(syncWatermark).mockResolvedValue(NOW - 2 * MINUTE_MS);
+
+      await run(caughtUpState);
+
+      expect(syncWatermark).toHaveBeenCalledWith(
+        esClient,
+        BROWSER_SESSIONS_PLATFORM.events,
+        NOW,
+        3 * MINUTE_MS,
+        signal
+      );
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ until: NOW - 2 * MINUTE_MS })
+      );
+    });
+
+    it('leaves the mobile sessions at the sync delay', async () => {
+      await run(caughtUpState, { platform: MOBILE_SESSIONS_PLATFORM });
+
+      expect(syncWatermark).not.toHaveBeenCalled();
+      expect(summarizeSessions).toHaveBeenNthCalledWith(
+        1,
+        expect.not.objectContaining({ until: expect.anything() })
+      );
+    });
+
+    describe('the recent probe', () => {
+      const tracked = {
+        ...caughtUpState,
+        bucketTrackedFrom: trackedFrom,
+        bucketCounts: { [bucketKey]: 40 },
+        lastReconcileProbeAt: minutesAgo(20),
+      };
+      const hourlyNotDue = () =>
+        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
+          state,
+          probed: false,
+          dirtyBuckets: 0,
+          rebuiltSessions: 0,
+          skippedBuckets: 0,
+          finished: true,
+        }));
+
+      it('runs when the hourly probe is not due, on the merged counts, with its own budget', async () => {
+        hourlyNotDue();
+        jest.mocked(summarizeSessions).mockResolvedValue({
+          ...summarized,
+          observedBucketCounts: { [bucketKey]: 15 },
+        });
+
+        const { state } = await run({ ...tracked, lastRecentProbeAt: minutesAgo(10) });
+
+        expect(reconcileRecentBuckets).toHaveBeenCalledWith(
+          expect.objectContaining({
+            budgetMs: 20_000,
+            state: expect.objectContaining({ bucketCounts: { [bucketKey]: 55 } }),
+            // Where this run's regular pass started: it wrote the buckets after it just now.
+            probeUntilMs: Date.parse(tracked.checkpoint ?? ''),
+          })
+        );
+        expect(state.lastRecentProbeAt).toBe(AT);
+      });
+
+      it('does not run in a run the hourly probe ran in, which covered its buckets', async () => {
+        await run(tracked);
+
+        expect(reconcileRecentBuckets).not.toHaveBeenCalled();
+      });
+
+      it('does not run in a run the hourly probe failed in', async () => {
+        jest.mocked(reconcileDirtyBuckets).mockRejectedValue(new Error('probe failed'));
+
+        await run(tracked);
+
+        expect(reconcileRecentBuckets).not.toHaveBeenCalled();
+      });
+
+      it('waits its 10 minutes', async () => {
+        hourlyNotDue();
+
+        await run({ ...tracked, lastRecentProbeAt: minutesAgo(9) });
+
+        expect(reconcileRecentBuckets).not.toHaveBeenCalled();
+      });
+
+      it('waits for a run with its budget left', async () => {
+        hourlyNotDue();
+        let clock = NOW;
+        const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+        // The regular pass took 30 s of the run's 45, leaving less than the probe's 20.
+        jest.mocked(summarizeSessions).mockImplementation(async () => {
+          clock += 30_000;
+          return summarized;
+        });
+
+        try {
+          const { state } = await run(tracked);
+
+          expect(reconcileRecentBuckets).not.toHaveBeenCalled();
+          expect(state).toEqual(expect.objectContaining({ lastRecentProbeAt: null }));
+        } finally {
+          dateNow.mockRestore();
+        }
+      });
+
+      it('only warns when it fails, keeping the checkpoint and waiting its turn', async () => {
+        hourlyNotDue();
+        jest.mocked(reconcileRecentBuckets).mockRejectedValue(new Error('recent failed'));
+
+        const { state } = await run(tracked);
+
+        expect(state).toEqual(
+          expect.objectContaining({
+            checkpoint: summarized.checkpoint,
+            lastError: null,
+            lastRecentProbeAt: AT,
+            bucketCounts: { [bucketKey]: 40 },
+          })
+        );
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('recent failed'));
+      });
     });
   });
 });
@@ -995,12 +980,21 @@ describe('registerSessionsTask', () => {
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
     jest.mocked(oldestSessionsWeek).mockReturnValue(Date.parse(WEEK_START));
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
+    jest.mocked(syncWatermark).mockResolvedValue(NOW - MINUTE_MS);
     jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
       state,
-      probedEvents: 0,
-      lateEvents: 0,
+      probed: true,
       dirtyBuckets: 0,
       rebuiltSessions: 0,
+      skippedBuckets: 0,
+      finished: true,
+    }));
+    jest.mocked(reconcileRecentBuckets).mockImplementation(async ({ state }) => ({
+      state: { ...state, lastRecentProbeAt: AT },
+      probed: true,
+      dirtyBuckets: 0,
+      rebuiltSessions: 0,
+      skippedBuckets: 0,
       finished: true,
     }));
   });

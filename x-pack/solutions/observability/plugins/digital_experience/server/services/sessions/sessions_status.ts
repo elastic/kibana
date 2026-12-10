@@ -154,7 +154,7 @@ export const getSessionsStatus = async ({
   const lagging =
     !rebuilding &&
     lagSeconds !== null &&
-    lagSeconds > sessionsLagThresholdSeconds(settings.frequency, state.syncDelaySeconds);
+    lagSeconds > sessionsLagThresholdSeconds(settings.frequency);
 
   return {
     ...shared,

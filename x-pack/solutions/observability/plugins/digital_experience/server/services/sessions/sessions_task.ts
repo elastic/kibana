@@ -17,7 +17,6 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
-  SESSIONS_SYNC_DELAY_SECONDS,
   sessionsSummariesEarliest,
   type SessionsRetention,
   type SessionsSettings,
@@ -33,18 +32,17 @@ import {
 import type { SessionsPlatform } from './sessions_platforms';
 import {
   floorToBucket,
+  isRecentProbeDue,
   mergeBucketCounts,
-  nextSyncDelay,
   pruneBucketCounts,
   reconcileDirtyBuckets,
+  reconcileRecentBuckets,
   type BucketReconcileState,
-  carriedLateEventsOf,
-  type SyncDelayChange,
-  type SyncDelayState,
 } from './reconcile_buckets';
 import {
   INITIAL_WINDOW_MS,
   summarizeSessions,
+  syncWatermark,
   type SummarizeSessionsResult,
 } from './summarize_sessions';
 
@@ -111,21 +109,8 @@ const bucketReconcileFields = {
   /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
   bucketTrackedFrom: schema.maybe(schema.nullable(schema.string())),
   lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
-  /** Where the buckets the last finished probe counted end: the ones after it are new to the next. */
-  bucketsProbedTo: schema.maybe(schema.nullable(schema.string())),
-  /** Late events a probe the budget cut short found in the buckets it finished, for the next probe. */
-  lateEventsCarried: schema.maybe(schema.number()),
-  /** How recent an event may be and still wait for the next run; longer while events arrive late. */
-  syncDelaySeconds: schema.maybe(schema.number()),
-  /** Late probes in a row (positive), or probes in a row with under 1% late (negative). */
-  lateProbeStreak: schema.maybe(schema.number()),
-  /** The checkpoint when the wait last changed: the buckets after it show how well it works. */
-  syncDelaySince: schema.maybe(schema.nullable(schema.string())),
-  /** The late share that last raised the wait, until a probe shows whether waiting helped. */
-  lateShareBeforeStep: schema.maybe(schema.nullable(schema.number())),
-  /** A wait that did not help, which the wait stays below until `syncDelayCeilingUntil`. */
-  syncDelayCeilingSeconds: schema.maybe(schema.nullable(schema.number())),
-  syncDelayCeilingUntil: schema.maybe(schema.nullable(schema.string())),
+  /** When the recent probe, over the newest buckets, last ran. */
+  lastRecentProbeAt: schema.maybe(schema.nullable(schema.string())),
 };
 
 /** The state of a platform's task that probes bucket event counts for late arrivals. */
@@ -170,45 +155,6 @@ export const apiKeyIdOf = (request: KibanaRequest): string | null => {
   }
   const { id, secret } = decodeStoredApiKey(header.credentials);
   return secret && API_KEY_ID.test(id) ? id : null;
-};
-
-const minutesOf = (seconds: number): string => {
-  const minutes = Math.round(seconds / 60);
-  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
-};
-
-const percentOf = (part: number, whole: number): string =>
-  `${whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0}%`;
-
-/** Says when the summaries start waiting longer, or less, for events that arrive late. */
-const logSyncDelayChange = (
-  logger: Logger,
-  platform: SessionsPlatform,
-  change: SyncDelayChange,
-  { syncDelaySeconds: before }: SyncDelayState,
-  { syncDelaySeconds: after }: SyncDelayState,
-  { lateEvents, probedEvents }: { lateEvents: number; probedEvents: number }
-): void => {
-  const late = percentOf(lateEvents, probedEvents);
-  if (change === 'longer') {
-    logger.info(
-      `${platform.label}: ${late} of events keep arriving late, so the summaries now wait ${minutesOf(
-        after
-      )} for them, up from ${minutesOf(before)}.`
-    );
-  } else if (change === 'reverted') {
-    logger.info(
-      `${platform.label}: waiting ${minutesOf(before)} still left ${late} of events late, so the summaries wait ${minutesOf(
-        after
-      )} again and won't try ${minutesOf(before)} for a day.`
-    );
-  } else if (change === 'shorter') {
-    logger.info(
-      `${platform.label}: under 1% of events arrive late now, so the summaries wait ${minutesOf(
-        after
-      )} for them, down from ${minutesOf(before)}.`
-    );
-  }
 };
 
 const logErrorChange = (
@@ -364,18 +310,11 @@ export const runSessionsTask = async ({
     const maxRows = await esqlMaxRows(internalClient, signal);
     const bucketConfig = platform.bucketReconcile;
     const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
-    // Only a platform that probes for late events can tell whether waiting longer for them helps.
-    const syncDelay: SyncDelayState | null = bucketConfig
-      ? {
-          syncDelaySeconds: state.syncDelaySeconds ?? SESSIONS_SYNC_DELAY_SECONDS,
-          lateProbeStreak: state.lateProbeStreak ?? 0,
-          syncDelaySince: state.syncDelaySince ?? null,
-          lateShareBeforeStep: state.lateShareBeforeStep ?? null,
-          syncDelayCeilingSeconds: state.syncDelayCeilingSeconds ?? null,
-          syncDelayCeilingUntil: state.syncDelayCeilingUntil ?? null,
-        }
-      : null;
-    let nextDelay = syncDelay;
+    // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
+    // point, so the regular pass doesn't pass events by before they land.
+    const until = bucketConfig
+      ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
+      : undefined;
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -392,7 +331,7 @@ export const runSessionsTask = async ({
       ...(trackBuckets && bucketConfig
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
         : {}),
-      ...(syncDelay ? { syncDelaySeconds: syncDelay.syncDelaySeconds } : {}),
+      ...(until !== undefined ? { until } : {}),
     });
 
     // A rebuild, or a first run, writes the weeks it found missing, which readers may use now. Only
@@ -475,6 +414,7 @@ export const runSessionsTask = async ({
               bucketCounts: {},
               bucketTrackedFrom: null,
               lastReconcileProbeAt: null,
+              lastRecentProbeAt: null,
             }
           : {
               bucketCounts: pruneBucketCounts(
@@ -483,15 +423,21 @@ export const runSessionsTask = async ({
               ),
               bucketTrackedFrom: state.bucketTrackedFrom,
               lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
-              ...(state.bucketsProbedTo ? { bucketsProbedTo: state.bucketsProbedTo } : {}),
-              ...carriedLateEventsOf(state),
+              lastRecentProbeAt: state.lastRecentProbeAt ?? null,
             };
       const elapsed = Date.now() - started;
+      // The regular pass has just written summaries after where it started, which Elasticsearch
+      // shows once it refreshes: the probes leave those buckets to their next turn.
+      const probeUntilMs = !rebuild && state.checkpoint ? Date.parse(state.checkpoint) : undefined;
       if (result.caughtUp && elapsed < RUN_BUDGET_MS) {
+        // One probe a run: the hourly one when due, as it covers the newest buckets too, or else the
+        // recent one when due and the run has its budget left.
+        let probed = false;
         try {
           const reconciled = await reconcileDirtyBuckets({
             platform,
             config: bucketConfig,
+            ...(probeUntilMs !== undefined ? { probeUntilMs } : {}),
             state: bucketState,
             esClient,
             checkpointMs,
@@ -501,34 +447,67 @@ export const runSessionsTask = async ({
             concurrency,
             logger,
             maxRows,
-            ...(syncDelay?.syncDelaySince
-              ? { measureFromMs: Date.parse(syncDelay.syncDelaySince) }
-              : {}),
             signal,
           });
           bucketState = reconciled.state;
+          probed = reconciled.probed;
           // How often events arrive late enough to need this is not known yet; this says so.
           if (reconciled.dirtyBuckets > 0) {
             logger.info(
-              `${platform.label}: events arrived late in ${reconciled.dirtyBuckets} buckets; rebuilt ${
-                reconciled.rebuiltSessions
-              } sessions${reconciled.finished ? '' : ', the rest are left for the next run'}.`
+              `${platform.label}: the hourly probe found events arrived late in ${
+                reconciled.dirtyBuckets
+              } buckets; rebuilt ${reconciled.rebuiltSessions} sessions${
+                reconciled.finished ? '' : ', the rest are left for the next run'
+              }.`
             );
           }
-          // A probe the budget cut short resumes next run, which counts its late events with its
-          // own, so only a finished one counts towards the wait.
-          if (syncDelay && reconciled.finished) {
-            const { state: delayed, change } = nextSyncDelay(syncDelay, reconciled, {
-              now,
-              checkpoint: result.checkpoint,
-              horizonMs: bucketConfig.horizonMs,
-            });
-            nextDelay = delayed;
-            logSyncDelayChange(logger, platform, change, syncDelay, delayed, reconciled);
-          }
         } catch (error) {
+          probed = true;
           reconcileError = describeError(error);
           logErrorChange(logger, platform, state, reconcileError);
+        }
+        if (
+          !probed &&
+          isRecentProbeDue(bucketState, bucketConfig, now) &&
+          RUN_BUDGET_MS - (Date.now() - started) >= bucketConfig.recentBudgetMs
+        ) {
+          // The hourly probe covers whatever this one misses, so its failure is only a warning
+          // and waits for its next turn instead of retrying every run.
+          try {
+            const recent = await reconcileRecentBuckets({
+              platform,
+              config: bucketConfig,
+              ...(probeUntilMs !== undefined ? { probeUntilMs } : {}),
+              state: bucketState,
+              esClient,
+              checkpointMs,
+              now,
+              budgetMs: bucketConfig.recentBudgetMs,
+              concurrency,
+              logger,
+              maxRows,
+              signal,
+            });
+            bucketState = recent.state;
+            if (recent.dirtyBuckets > 0) {
+              logger.debug(
+                `${platform.label}: the recent probe found events arrived late in ${
+                  recent.dirtyBuckets
+                } buckets; rebuilt ${recent.rebuiltSessions} sessions${
+                  recent.skippedBuckets > 0
+                    ? `, left ${recent.skippedBuckets} too busy to diff to the hourly probe`
+                    : ''
+                }${recent.finished ? '' : ', stopped at its budget'}.`
+              );
+            }
+          } catch (error) {
+            bucketState = { ...bucketState, lastRecentProbeAt: at };
+            logger.warn(
+              `${platform.label}: the recent probe for late events failed, the hourly probe still covers its buckets: ${describeError(
+                error
+              )}`
+            );
+          }
         }
       }
     }
@@ -549,7 +528,6 @@ export const runSessionsTask = async ({
         failedApiKeyId: null,
         ...reconcileState,
         ...bucketState,
-        ...(nextDelay ?? {}),
       },
       // Behind: run again right away instead of waiting for the interval.
       ...(result.caughtUp ? {} : { runAt: new Date() }),
@@ -569,7 +547,12 @@ export const runSessionsTask = async ({
               caughtUp: false,
               windowMs: INITIAL_WINDOW_MS,
               ...(platform.bucketReconcile
-                ? { bucketCounts: {}, bucketTrackedFrom: null, lastReconcileProbeAt: null }
+                ? {
+                    bucketCounts: {},
+                    bucketTrackedFrom: null,
+                    lastReconcileProbeAt: null,
+                    lastRecentProbeAt: null,
+                  }
                 : {}),
             }
           : {}),

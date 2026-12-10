@@ -31,6 +31,7 @@ import {
   bucketEventCountsQuery,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
+  newestEventQuery,
   type ChangedWindow,
   type RebuildWindow,
   type SessionEvents,
@@ -110,8 +111,6 @@ export interface SummarizeSessionsParams {
    * `event.ingested`.
    */
   bucketTracking?: { bucketMs: number; horizonMs: number };
-  /** How recent an event may be and still wait for the next run; the sync delay by default. */
-  syncDelaySeconds?: number;
 }
 
 export interface SummarizeSessionsResult {
@@ -145,6 +144,30 @@ export const runEsql = async (
   query: SummaryQuery,
   signal: AbortSignal
 ): Promise<EsqlRow[]> => toEsqlRows(await queryEsql(esClient, query, signal));
+
+/**
+ * Where the regular pass may summarize up to: the sync delay, but no further than just past the
+ * newest event Elasticsearch has, so events a lagging ingest pipeline still holds are summarized as
+ * they land instead of being passed by and left to the probes. Never further back than `maxLagMs`:
+ * with no event that recent, the application may just be quiet.
+ */
+export const syncWatermark = async (
+  esClient: ElasticsearchClient,
+  events: SessionEvents,
+  now: number,
+  maxLagMs: number,
+  signal: AbortSignal
+): Promise<number> => {
+  const ceiling = now - SESSIONS_SYNC_DELAY_SECONDS * 1000;
+  const floor = Math.min(ceiling, now - maxLagMs);
+  const [row] = await runEsql(
+    esClient,
+    newestEventQuery({ changedFrom: iso(floor), changedTo: iso(now) }, events),
+    signal
+  );
+  const newest = Date.parse(stringOrNull(row?.newest) ?? '');
+  return Number.isFinite(newest) ? Math.min(ceiling, Math.max(floor, newest + 1)) : floor;
+};
 
 /** Queries per-bucket raw event counts for `window`, keyed by epoch-ms bucket start string. */
 export const queryBucketEventCounts = async (
@@ -580,9 +603,8 @@ export const summarizeSessions = async ({
   logger,
   maxRows = ESQL_MAX_ROWS,
   bucketTracking,
-  syncDelaySeconds = SESSIONS_SYNC_DELAY_SECONDS,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
-  const until = Math.min(untilParam, now - syncDelaySeconds * 1000);
+  const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
   const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
   const started = Date.now();
   const deadline = started + budgetMs;

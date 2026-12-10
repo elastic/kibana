@@ -11,7 +11,6 @@ import { OTEL_EVENT_NAME } from '@kbn/apm-types';
 import { escapeStringValue } from '@kbn/esql-utils';
 import { chunk } from 'lodash';
 import { EVENT_REPLAY_START } from '../../../common/otel_data';
-import { SESSIONS_SYNC_DELAY_STEPS_SECONDS } from '../../../common/sessions';
 import {
   NULLIFY_UNMAPPED_FIELDS,
   SOURCE_SERVICE_NAME_FIELD,
@@ -46,22 +45,9 @@ export interface BucketReconcileState {
   bucketCounts?: BucketCounts;
   bucketTrackedFrom?: string | null;
   lastReconcileProbeAt?: string | null;
-  /** Where the buckets the last finished probe counted end: the ones after it are new to the next. */
-  bucketsProbedTo?: string | null;
-  /**
-   * Late events a probe the budget cut short found in the buckets it finished. Their baselines
-   * moved, so the resumed probe no longer sees them; it counts them with its own.
-   */
-  lateEventsCarried?: number;
+  /** When the recent probe last ran, finished or not. */
+  lastRecentProbeAt?: string | null;
 }
-
-/** The carried late events of a state, left out when there are none. */
-export const carriedLateEventsOf = ({
-  lateEventsCarried,
-}: Pick<BucketReconcileState, 'lateEventsCarried'>): Pick<
-  BucketReconcileState,
-  'lateEventsCarried'
-> => (lateEventsCarried ? { lateEventsCarried } : {});
 
 export interface DirtyBucket {
   startMs: number;
@@ -268,6 +254,7 @@ export const seedBucketCounts = async ({
     bucketCounts: pruneBucketCounts(counts, trackedFromMs),
     bucketTrackedFrom: iso(trackedFromMs),
     lastReconcileProbeAt: iso(now),
+    lastRecentProbeAt: iso(now),
   };
 };
 
@@ -368,22 +355,152 @@ export const filterStaleSessionIds = async ({
 
 export interface ReconcileDirtyBucketsResult {
   state: BucketReconcileState;
-  /**
-   * Events in the buckets sealed since the last finished probe, from `measureFromMs`; 0 without a
-   * probe.
-   */
-  probedEvents: number;
-  /** How many of those arrived after their bucket was counted. */
-  lateEvents: number;
+  /** Whether the probe ran: false when it wasn't due, or no bucket is sealed yet. */
+  probed: boolean;
   dirtyBuckets: number;
   rebuiltSessions: number;
+  /** Dirty buckets the recent probe left to the hourly one, as too busy to diff in its budget. */
+  skippedBuckets: number;
   finished: boolean;
 }
 
 /**
+ * Diffs the sessions of dirty buckets in the order given and rebuilds the stale ones, moving a
+ * bucket's baseline to its count once it is done. Stops between buckets at `deadline` and inside
+ * one at `stopAt`; a bucket left unfinished keeps its baseline, so it stays dirty.
+ */
+const processDirtyBuckets = async ({
+  platform,
+  esClient,
+  buckets,
+  counts,
+  bucketMs,
+  rebuildFromOf,
+  checkpointMs,
+  deadline,
+  stopAt,
+  concurrency,
+  logger,
+  maxRows,
+  signal,
+  maxSessionsOf,
+  skipChecked,
+}: {
+  platform: SessionsPlatform;
+  esClient: ElasticsearchClient;
+  buckets: readonly DirtyBucket[];
+  /** The baselines, moved here as buckets are done. */
+  counts: BucketCounts;
+  bucketMs: number;
+  /** Where a bucket's sessions are rebuilt from. */
+  rebuildFromOf: (bucket: DirtyBucket) => number;
+  checkpointMs: number;
+  deadline: number;
+  stopAt: number;
+  concurrency: number;
+  logger: Logger;
+  maxRows: number;
+  signal: AbortSignal;
+  /** How many sessions a bucket may have and still be diffed now; a busier one is skipped. */
+  maxSessionsOf?: () => number;
+  /**
+   * Skips the ids an earlier bucket found up to date, not just the ones it rebuilt. Only sound
+   * when every bucket rebuilds from the same time, so a diff there covered all a session's events.
+   */
+  skipChecked: boolean;
+}): Promise<{ rebuiltSessions: number; skipped: number; finished: boolean }> => {
+  let rebuiltSessions = 0;
+  let skipped = 0;
+  // A session rebuilt in an earlier bucket of this pass already has every event the probe counted,
+  // rebuilt from an equal or earlier time.
+  const doneIds = new Set<string>();
+  for (const bucket of buckets) {
+    if (Date.now() >= deadline) {
+      return { rebuiltSessions, skipped, finished: false };
+    }
+    const bucketWindow: ChangedWindow = {
+      changedFrom: iso(bucket.startMs),
+      changedTo: iso(bucket.startMs + bucketMs),
+    };
+    const changed = await countChangedSessions(esClient, bucketWindow, platform.events, signal);
+    if (changed > 0 && maxSessionsOf && changed > maxSessionsOf()) {
+      skipped += 1;
+      continue;
+    }
+    const rebuildWindow: RebuildWindow = {
+      rebuildFrom: iso(rebuildFromOf(bucket)),
+      changedTo: iso(checkpointMs),
+    };
+    // One id range at a time, as the regular pass does: a busy bucket's ids never sit in memory
+    // all at once.
+    let bucketFinished = true;
+    if (changed > 0) {
+      for await (const range of changedSessionIds(
+        esClient,
+        bucketWindow,
+        platform.events,
+        changed,
+        signal,
+        maxRows
+      )) {
+        if (Date.now() >= stopAt) {
+          bucketFinished = false;
+          break;
+        }
+        const ids = doneIds.size > 0 ? range.filter((id) => !doneIds.has(id)) : range;
+        if (ids.length === 0) {
+          continue;
+        }
+        const diff = await filterStaleSessionIds({
+          platform,
+          esClient,
+          window: rebuildWindow,
+          ids,
+          signal,
+          concurrency,
+          maxRows,
+          stopAt,
+        });
+        if (!diff.finished) {
+          bucketFinished = false;
+          break;
+        }
+        if (diff.staleIds.length > 0) {
+          const { written, finished } = await summarizeSessionIds(
+            platform,
+            esClient,
+            rebuildWindow,
+            singleRange(diff.staleIds),
+            signal,
+            concurrency,
+            logger,
+            maxRows,
+            stopAt
+          );
+          rebuiltSessions += written;
+          if (!finished) {
+            bucketFinished = false;
+            break;
+          }
+        }
+        for (const id of skipChecked ? ids : diff.staleIds) {
+          doneIds.add(id);
+        }
+      }
+    }
+    if (!bucketFinished) {
+      return { rebuiltSessions, skipped, finished: false };
+    }
+    counts[String(bucket.startMs)] = bucket.actualCount;
+  }
+  return { rebuiltSessions, skipped, finished: true };
+};
+
+/**
  * Probes sealed buckets within the configured horizon and rebuilds only the sessions inside dirty
  * buckets that are missing or stale in the summary index. Runs only after the regular pass has
- * caught up, sharing the remaining run budget without delaying regular freshness.
+ * caught up, sharing the remaining run budget without delaying regular freshness. Oldest bucket
+ * first, so a probe the budget cuts short resumes before its oldest buckets leave the horizon.
  */
 export const reconcileDirtyBuckets = async ({
   platform,
@@ -397,7 +514,7 @@ export const reconcileDirtyBuckets = async ({
   concurrency,
   logger,
   maxRows = ESQL_MAX_ROWS,
-  measureFromMs,
+  probeUntilMs,
   signal,
 }: {
   platform: SessionsPlatform;
@@ -411,10 +528,15 @@ export const reconcileDirtyBuckets = async ({
   concurrency: number;
   logger: Logger;
   maxRows?: number;
-  /** The buckets from here on are the ones `probedEvents` and `lateEvents` measure. */
-  measureFromMs?: number;
+  /**
+   * Where the run's regular pass started. Buckets after it may hold summaries the pass has just
+   * written, which a diff can't see until Elasticsearch refreshes them, so they wait for the next
+   * probe instead of being rewritten.
+   */
+  probeUntilMs?: number;
   signal: AbortSignal;
 }): Promise<ReconcileDirtyBucketsResult> => {
+  const nothing = { dirtyBuckets: 0, rebuiltSessions: 0, skippedBuckets: 0, finished: true };
   if (!state.bucketTrackedFrom) {
     const seeded = await seedBucketCounts({
       platform,
@@ -425,14 +547,7 @@ export const reconcileDirtyBuckets = async ({
       signal,
       maxRows,
     });
-    return {
-      state: seeded,
-      probedEvents: 0,
-      lateEvents: 0,
-      dirtyBuckets: 0,
-      rebuiltSessions: 0,
-      finished: true,
-    };
+    return { state: seeded, probed: true, ...nothing };
   }
 
   const earliestMs = lookbackStart(now);
@@ -441,7 +556,10 @@ export const reconcileDirtyBuckets = async ({
     floorToBucket(checkpointMs - config.horizonMs, config.bucketMs)
   );
   const trackedFromMs = Math.max(Date.parse(state.bucketTrackedFrom), horizonFromMs);
-  const sealedToMs = floorToBucket(checkpointMs, config.bucketMs);
+  const sealedToMs = floorToBucket(
+    Math.min(checkpointMs, probeUntilMs ?? checkpointMs),
+    config.bucketMs
+  );
   const counts = pruneBucketCounts(state.bucketCounts, horizonFromMs);
 
   const lastProbeMs = state.lastReconcileProbeAt ? Date.parse(state.lastReconcileProbeAt) : null;
@@ -454,22 +572,16 @@ export const reconcileDirtyBuckets = async ({
         bucketCounts: counts,
         bucketTrackedFrom: iso(trackedFromMs),
         lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
-        ...(state.bucketsProbedTo ? { bucketsProbedTo: state.bucketsProbedTo } : {}),
-        ...carriedLateEventsOf(state),
+        lastRecentProbeAt: state.lastRecentProbeAt ?? null,
       },
-      probedEvents: 0,
-      lateEvents: 0,
-      dirtyBuckets: 0,
-      rebuiltSessions: 0,
-      finished: true,
+      probed: false,
+      ...nothing,
     };
   }
 
   // The run's budgets already count this probe's query, so the clock starts before it: a slow probe
   // must not carry the pass past the run's time limit, where Task Manager drops the run's state.
   const started = Date.now();
-  const deadline = started + budgetMs;
-  const stopAt = started + timeLimitMs;
   const actual = await queryBucketEventCounts(
     esClient,
     { changedFrom: iso(trackedFromMs), changedTo: iso(sealedToMs) },
@@ -486,29 +598,6 @@ export const reconcileDirtyBuckets = async ({
     actual,
   });
 
-  // How much of what the buckets sealed since the last finished probe hold came late, from
-  // `measureFromMs`: those show how well the wait they were counted with works. Each bucket is
-  // judged once, by the first probe after it, and the late events and the total come from the same
-  // buckets, so a burst counts once and quiet hours don't magnify a busy hour's stragglers. Events
-  // that arrive after their bucket was judged are rebuilt all the same but don't count: those of the
-  // last minutes before a probe, a small part of its hour, and any over an hour late, which no wait
-  // helps.
-  const measuredFromMs = Math.max(
-    measureFromMs ?? trackedFromMs,
-    state.bucketsProbedTo ? Date.parse(state.bucketsProbedTo) : trackedFromMs
-  );
-  const measures = (startMs: number): boolean => startMs >= measuredFromMs;
-  let probedEvents = 0;
-  let lateEvents = 0;
-  for (let startMs = trackedFromMs; startMs < sealedToMs; startMs += config.bucketMs) {
-    if (measures(startMs)) {
-      const key = String(startMs);
-      const actualCount = actual[key] ?? 0;
-      probedEvents += actualCount;
-      lateEvents += Math.max(0, actualCount - (counts[key] ?? 0));
-    }
-  }
-
   // Lower baselines for buckets whose docs aged out / were deleted so future late arrivals still trigger.
   for (const [key, count] of Object.entries(decayed)) {
     if (count > 0) {
@@ -518,221 +607,175 @@ export const reconcileDirtyBuckets = async ({
     }
   }
 
-  let rebuiltSessions = 0;
-  let completedBuckets = 0;
-  // The late events in the buckets this probe finishes, which a resumed probe would no longer see.
-  let settledLateEvents = 0;
-  const settle = ({ startMs, actualCount }: DirtyBucket): void => {
-    const key = String(startMs);
-    if (measures(startMs)) {
-      settledLateEvents += Math.max(0, actualCount - (counts[key] ?? 0));
-    }
-    counts[key] = actualCount;
-    completedBuckets += 1;
-  };
-  // Sessions already rebuilt in an earlier dirty bucket of this pass have already incorporated
-  // every event visible to the upfront probe (and used an equal-or-earlier rebuildFrom).
-  const rebuiltIds = new Set<string>();
+  const { rebuiltSessions, finished } = await processDirtyBuckets({
+    platform,
+    esClient,
+    buckets: dirty,
+    counts,
+    bucketMs: config.bucketMs,
+    rebuildFromOf: ({ startMs }) => Math.max(earliestMs, startMs - platform.rebuildHours * HOUR_MS),
+    checkpointMs,
+    deadline: started + budgetMs,
+    stopAt: started + timeLimitMs,
+    concurrency,
+    logger,
+    maxRows,
+    signal,
+    skipChecked: false,
+  });
 
-  for (const bucket of dirty) {
-    if (Date.now() >= deadline) {
-      break;
-    }
-    const bucketWindow: ChangedWindow = {
-      changedFrom: iso(bucket.startMs),
-      changedTo: iso(bucket.startMs + config.bucketMs),
-    };
-    const changed = await countChangedSessions(esClient, bucketWindow, platform.events, signal);
-    if (changed === 0) {
-      settle(bucket);
-      continue;
-    }
-    const rebuildWindow: RebuildWindow = {
-      rebuildFrom: iso(Math.max(earliestMs, bucket.startMs - platform.rebuildHours * HOUR_MS)),
-      changedTo: iso(checkpointMs),
-    };
-    // One id range at a time, as the regular pass does: a busy bucket's ids never sit in memory
-    // all at once, only the ones found stale are kept, to skip them in later buckets.
-    let bucketFinished = true;
-    for await (const range of changedSessionIds(
-      esClient,
-      bucketWindow,
-      platform.events,
-      changed,
-      signal,
-      maxRows
-    )) {
-      const ids = rebuiltIds.size > 0 ? range.filter((id) => !rebuiltIds.has(id)) : range;
-      if (ids.length === 0) {
-        continue;
-      }
-      const diff = await filterStaleSessionIds({
-        platform,
-        esClient,
-        window: rebuildWindow,
-        ids,
-        signal,
-        concurrency,
-        maxRows,
-        stopAt,
-      });
-      if (!diff.finished) {
-        bucketFinished = false;
-        break;
-      }
-      if (diff.staleIds.length > 0) {
-        const { written, finished } = await summarizeSessionIds(
-          platform,
-          esClient,
-          rebuildWindow,
-          singleRange(diff.staleIds),
-          signal,
-          concurrency,
-          logger,
-          maxRows,
-          stopAt
-        );
-        rebuiltSessions += written;
-        if (!finished) {
-          bucketFinished = false;
-          break;
-        }
-        for (const id of diff.staleIds) {
-          rebuiltIds.add(id);
-        }
-      }
-    }
-    if (!bucketFinished) {
-      break;
-    }
-    settle(bucket);
-  }
-
-  const allFinished = completedBuckets === dirty.length;
-  const carried = state.lateEventsCarried ?? 0;
   return {
     state: {
       bucketCounts: pruneBucketCounts(counts, horizonFromMs),
       bucketTrackedFrom: iso(trackedFromMs),
-      // Leave probe time unchanged when budget cut us off so the next run resumes immediately.
-      lastReconcileProbeAt: allFinished ? iso(now) : (state.lastReconcileProbeAt ?? null),
-      ...(allFinished
-        ? { bucketsProbedTo: iso(sealedToMs) }
-        : state.bucketsProbedTo
-          ? { bucketsProbedTo: state.bucketsProbedTo }
-          : {}),
-      ...(allFinished
-        ? {}
-        : carriedLateEventsOf({ lateEventsCarried: carried + settledLateEvents })),
+      // Leave probe time unchanged when budget cut us off so the next run resumes immediately. A
+      // finished probe covered the recent buckets too.
+      lastReconcileProbeAt: finished ? iso(now) : (state.lastReconcileProbeAt ?? null),
+      lastRecentProbeAt: finished ? iso(now) : (state.lastRecentProbeAt ?? null),
     },
-    probedEvents,
-    lateEvents: allFinished ? lateEvents + carried : lateEvents,
+    probed: true,
     dirtyBuckets: dirty.length,
     rebuiltSessions,
-    finished: allFinished,
+    skippedBuckets: 0,
+    finished,
   };
 };
 
-/** The share of events arriving late that makes a probe count as late. */
-export const LATE_SHARE = 0.01;
-/** Late probes in a row before the summaries wait longer. */
-export const LATE_PROBES_TO_WAIT_LONGER = 2;
 /**
- * Probes in a row with under `LATE_SHARE` of events late before the summaries wait less. A wait long
- * enough hides the lateness it waits for, so only a long run without it says a shorter one would
- * do; with hourly probes, a day. Should it not, the wait goes back up two probes later. Fewer late
- * events count as none, as nearly every application has a few stragglers.
+ * Sessions the recent probe expects to diff a second for each query it runs at once, to tell a
+ * bucket it can finish in its budget from one it would only start: a 5,000 session diff batch
+ * takes well under a second, so this leaves room for rebuilding the stale ones.
  */
-export const CLEAN_PROBES_TO_WAIT_LESS = 24;
-/** How long a wait that did not help stays out of reach. */
-export const SYNC_DELAY_CEILING_MS = 24 * HOUR_MS;
+export const RECENT_DIFF_SESSIONS_PER_SECOND = 1000;
 
-export interface SyncDelayState {
-  /** How recent an event may be and still wait for the next run. */
-  syncDelaySeconds: number;
-  /** Late probes in a row (positive), or probes in a row with under `LATE_SHARE` late (negative). */
-  lateProbeStreak: number;
-  /** The checkpoint when the wait last changed: the buckets after it show how well it works. */
-  syncDelaySince: string | null;
-  /** The late share that last raised the wait, until a probe shows whether waiting helped. */
-  lateShareBeforeStep: number | null;
-  /** A wait that did not help, which the wait stays below until `syncDelayCeilingUntil`. */
-  syncDelayCeilingSeconds: number | null;
-  syncDelayCeilingUntil: string | null;
-}
-
-/** How a probe changed the wait: `reverted` when the last raise did not help. */
-export type SyncDelayChange = 'longer' | 'shorter' | 'reverted' | null;
+/** Whether the recent probe is due: tracking has started and its interval has passed. */
+export const isRecentProbeDue = (
+  state: BucketReconcileState,
+  config: BucketReconcileConfig,
+  now: number
+): boolean =>
+  Boolean(state.bucketTrackedFrom) &&
+  (!state.lastRecentProbeAt ||
+    now - Date.parse(state.lastRecentProbeAt) >= config.recentProbeIntervalMs);
 
 /**
- * The wait after a probe. It goes one step of `SESSIONS_SYNC_DELAY_STEPS_SECONDS` longer once at
- * least `LATE_SHARE` of events arrives late in two probes in a row, and one step shorter after a long
- * run of probes with less. Fewer late events are what the probe itself fixes, and a share, unlike a
- * count of late buckets, doesn't grow with traffic.
- *
- * Events late by more than any wait, from clients that were offline or whose clocks are wrong, keep
- * arriving late however long the summaries wait. So a raise is checked: unless the late share has at
- * least halved or dropped under `LATE_SHARE`, the wait goes back, and stays below that step for a
- * day. The check waits a horizon after the raise, until then the wait stays as it is.
+ * The recent probe: recounts the sealed buckets of the newest `recentWindowMs` and rebuilds the
+ * sessions of those that gained at least `recentMinGain` over their baseline, or any events when
+ * they had none, newest first. A smaller gain keeps its baseline, so gains add up until they cross
+ * it or the hourly probe takes them. Every bucket rebuilds from the oldest dirty one's start, so a
+ * session checked in one bucket is skipped in the others. Its time is advanced even when its own
+ * budget cuts it short: what it leaves stays dirty for the next one or the hourly probe.
  */
-export const nextSyncDelay = (
-  state: SyncDelayState,
-  { probedEvents, lateEvents }: Pick<ReconcileDirtyBucketsResult, 'probedEvents' | 'lateEvents'>,
-  { now, checkpoint, horizonMs }: { now: number; checkpoint: string; horizonMs: number }
-): { state: SyncDelayState; change: SyncDelayChange } => {
-  const steps: readonly number[] = SESSIONS_SYNC_DELAY_STEPS_SECONDS;
-  const step = Math.max(0, steps.indexOf(state.syncDelaySeconds));
-  const ceilingHolds =
-    state.syncDelayCeilingSeconds !== null &&
-    state.syncDelayCeilingUntil !== null &&
-    Date.parse(state.syncDelayCeilingUntil) > now;
-  let current: SyncDelayState = {
-    ...state,
-    syncDelaySeconds: steps[step],
-    ...(ceilingHolds ? {} : { syncDelayCeilingSeconds: null, syncDelayCeilingUntil: null }),
+export const reconcileRecentBuckets = async ({
+  platform,
+  config,
+  state,
+  esClient,
+  checkpointMs,
+  now,
+  budgetMs,
+  concurrency,
+  logger,
+  maxRows = ESQL_MAX_ROWS,
+  probeUntilMs,
+  signal,
+}: {
+  platform: SessionsPlatform;
+  config: BucketReconcileConfig;
+  state: BucketReconcileState;
+  esClient: ElasticsearchClient;
+  checkpointMs: number;
+  now: number;
+  budgetMs: number;
+  concurrency: number;
+  logger: Logger;
+  maxRows?: number;
+  /**
+   * Where the run's regular pass started. Buckets after it may hold summaries the pass has just
+   * written, which a diff can't see until Elasticsearch refreshes them, so they wait for the next
+   * probe instead of being rewritten.
+   */
+  probeUntilMs?: number;
+  signal: AbortSignal;
+}): Promise<ReconcileDirtyBucketsResult> => {
+  const advanced: BucketReconcileState = { ...state, lastRecentProbeAt: iso(now) };
+  const nothing = {
+    state: advanced,
+    probed: false,
+    dirtyBuckets: 0,
+    rebuiltSessions: 0,
+    skippedBuckets: 0,
+    finished: true,
   };
-  if (probedEvents === 0) {
-    return { state: current, change: null };
+  if (!state.bucketTrackedFrom) {
+    return nothing;
   }
-  const moveTo = (to: number, changes: Partial<SyncDelayState> = {}): SyncDelayState => ({
-    ...current,
-    syncDelaySeconds: steps[to],
-    lateProbeStreak: 0,
-    syncDelaySince: checkpoint,
-    lateShareBeforeStep: null,
-    ...changes,
+  const earliestMs = lookbackStart(now);
+  const sealedToMs = floorToBucket(
+    Math.min(checkpointMs, probeUntilMs ?? checkpointMs),
+    config.bucketMs
+  );
+  const fromMs = Math.max(
+    Date.parse(state.bucketTrackedFrom),
+    earliestMs,
+    sealedToMs - config.recentWindowMs
+  );
+  if (fromMs >= sealedToMs) {
+    return nothing;
+  }
+
+  const started = Date.now();
+  const stopAt = started + budgetMs;
+  const actual = await queryBucketEventCounts(
+    esClient,
+    { changedFrom: iso(fromMs), changedTo: iso(sealedToMs) },
+    platform.events,
+    config.bucketMs,
+    signal,
+    maxRows
+  );
+  const counts: BucketCounts = { ...state.bucketCounts };
+  const dirty: DirtyBucket[] = [];
+  for (let startMs = sealedToMs - config.bucketMs; startMs >= fromMs; startMs -= config.bucketMs) {
+    const key = String(startMs);
+    const actualCount = actual[key] ?? 0;
+    const baseCount = counts[key] ?? 0;
+    if (actualCount > baseCount && actualCount - baseCount >= config.recentMinGain * baseCount) {
+      dirty.push({ startMs, actualCount });
+    }
+  }
+  if (dirty.length === 0) {
+    return { ...nothing, probed: true };
+  }
+
+  const rebuildFromMs = Math.max(
+    earliestMs,
+    dirty[dirty.length - 1].startMs - platform.rebuildHours * HOUR_MS
+  );
+  const sessionsPerMs = (RECENT_DIFF_SESSIONS_PER_SECOND * Math.max(1, concurrency)) / 1000;
+  const { rebuiltSessions, skipped, finished } = await processDirtyBuckets({
+    platform,
+    esClient,
+    buckets: dirty,
+    counts,
+    bucketMs: config.bucketMs,
+    rebuildFromOf: () => rebuildFromMs,
+    checkpointMs,
+    deadline: stopAt,
+    stopAt,
+    concurrency,
+    logger,
+    maxRows,
+    signal,
+    maxSessionsOf: () => Math.floor((stopAt - Date.now()) * sessionsPerMs),
+    skipChecked: true,
   });
-  const share = lateEvents / probedEvents;
-
-  if (current.lateShareBeforeStep !== null) {
-    const raisedAt = current.syncDelaySince === null ? null : Date.parse(current.syncDelaySince);
-    if (raisedAt !== null && Date.parse(checkpoint) - raisedAt < horizonMs) {
-      return { state: current, change: null };
-    }
-    if (share >= LATE_SHARE && share > current.lateShareBeforeStep / 2 && step > 0) {
-      return {
-        state: moveTo(step - 1, {
-          syncDelayCeilingSeconds: steps[step],
-          syncDelayCeilingUntil: new Date(now + SYNC_DELAY_CEILING_MS).toISOString(),
-        }),
-        change: 'reverted',
-      };
-    }
-    current = { ...current, lateShareBeforeStep: null };
-  }
-
-  if (share >= LATE_SHARE) {
-    const streak = Math.max(0, current.lateProbeStreak) + 1;
-    const longer = step + 1;
-    const allowed =
-      longer < steps.length &&
-      (current.syncDelayCeilingSeconds === null || steps[longer] < current.syncDelayCeilingSeconds);
-    return streak >= LATE_PROBES_TO_WAIT_LONGER && allowed
-      ? { state: moveTo(longer, { lateShareBeforeStep: share }), change: 'longer' }
-      : { state: { ...current, lateProbeStreak: streak }, change: null };
-  }
-  const streak = Math.min(0, current.lateProbeStreak) - 1;
-  return -streak >= CLEAN_PROBES_TO_WAIT_LESS && step > 0
-    ? { state: moveTo(step - 1), change: 'shorter' }
-    : { state: { ...current, lateProbeStreak: streak }, change: null };
+  return {
+    state: { ...advanced, bucketCounts: counts },
+    probed: true,
+    dirtyBuckets: dirty.length,
+    rebuiltSessions,
+    skippedBuckets: skipped,
+    finished,
+  };
 };

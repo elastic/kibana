@@ -57,21 +57,41 @@ export interface BucketReconcileConfig {
   horizonMs: number;
   /** Minimum interval between probes when caught up and no dirty buckets remain. */
   probeIntervalMs: number;
+  /** How often the recent probe recounts the newest buckets. */
+  recentProbeIntervalMs: number;
+  /** How far back from the newest sealed bucket the recent probe looks. */
+  recentWindowMs: number;
+  /** The share of its baseline a bucket must gain for the recent probe to take it. */
+  recentMinGain: number;
+  /** How long the recent probe may run, checked between query rounds. */
+  recentBudgetMs: number;
+  /**
+   * How far behind now the regular pass may stop to wait for events a lagging ingest pipeline
+   * still holds: it summarizes no further than the newest event Elasticsearch has.
+   */
+  maxIngestLagMs: number;
 }
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 
 /**
- * A probe recounts every bucket of the horizon, so how often it runs sets how many times each event
- * is counted: hourly over three hours counts it three times, where every 5 minutes over two hours
- * counted it 24 times. Late events are fixed within the hour instead. The horizon exceeds the
- * interval by two hours, so an event up to about two hours late is still caught.
+ * The hourly probe recounts every bucket of the horizon, so how often it runs sets how many times
+ * each event is counted: hourly over three hours counts it three times. The horizon exceeds the
+ * interval by two hours, so an event up to about two hours late is still caught. Between hourly
+ * probes, the recent one recounts the newest half hour every 10 minutes, which reflects late events
+ * there in minutes for one more count of each event; it only takes a bucket that gained 1%, so
+ * stragglers wait for the hourly probe.
  */
 export const BROWSER_RECONCILE_CONFIG: BucketReconcileConfig = {
   bucketMs: 5 * MINUTE_MS,
   horizonMs: 3 * HOUR_MS,
   probeIntervalMs: HOUR_MS,
+  recentProbeIntervalMs: 10 * MINUTE_MS,
+  recentWindowMs: 30 * MINUTE_MS,
+  recentMinGain: 0.01,
+  recentBudgetMs: 20 * 1000,
+  maxIngestLagMs: 3 * MINUTE_MS,
 };
 
 /**

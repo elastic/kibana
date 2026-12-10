@@ -277,13 +277,6 @@ describe('getSessionsStatus', () => {
       );
     });
 
-    it('allows the lag of a wait raised for late events', async () => {
-      // A 15-minute wait lags past 3 * 60 + 900 = 1080s.
-      const waiting = { ...healthyState, syncDelaySeconds: 900 };
-      expect((await statusOf({ ...waiting, checkpoint: secondsAgo(1080) })).health).toBe('healthy');
-      expect((await statusOf({ ...waiting, checkpoint: secondsAgo(1081) })).health).toBe('lagging');
-    });
-
     it('allows more lag for a longer frequency', async () => {
       // A 5m frequency lags past 3 * 300 + 60 = 960s.
       expect(
