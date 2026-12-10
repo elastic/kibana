@@ -4,12 +4,21 @@ requestBody:
       examples:
         recallRequestExample:
           summary: "Recall from an AI index"
-          description: "Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile"
+          description: "Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format"
           value:
             query: What caused the checkout-service latency alert?
             user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
             include:
               - ai_index:ops-memory
+        recallJsonRequestExample:
+          summary: "Recall from an AI index in JSON format"
+          description: "Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format"
+          value:
+            query: What caused the checkout-service latency alert?
+            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            include:
+              - ai_index:ops-memory
+            format: json
         recallAllAiIndicesRequestExample:
           summary: "Recall from every AI index"
           description: "Example request that searches all AI indices the caller can read"
@@ -34,8 +43,21 @@ responses:
       application/json:
         examples:
           recallResponseExample:
-            summary: "Recalled results"
-            description: "Knowledge Indicators from the AI index, most relevant first. Each result names the AI index it came from"
+            summary: "Recalled results (YAML)"
+            description: "Default `yaml` response containing Knowledge Indicators from the AI index, most relevant first"
+            value:
+              context: |
+                results:
+                  - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                    source: ai_index:ops-memory
+                    date: "2026-12-01T09:42:17.000Z"
+                    content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                    attributes:
+                      memory.number_of_occurrences: 2
+              took_ms: 48
+          recallJsonResponseExample:
+            summary: "Recalled results (JSON)"
+            description: "Structured `json` response when `format` is `json`. Knowledge Indicators from the AI index, most relevant first"
             value:
               results:
                 - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
@@ -47,20 +69,22 @@ responses:
               took_ms: 48
           sessionMemoryResponseExample:
             summary: "Recalled session memories"
-            description: "Session memories of the user, most relevant first. Each result names its session"
+            description: "Session memories of the user in the default `yaml` format, most relevant first. Each result names its session"
             value:
-              results:
-                - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
-                  session_id: checkout-incident-2026-12-01
-                  source: session_memory
-                  date: "2026-12-01T10:05:41.000Z"
-                  content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
+              context: |
+                results:
+                  - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                    session_id: checkout-incident-2026-12-01
+                    source: session_memory
+                    date: "2026-12-01T10:05:41.000Z"
+                    content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
               took_ms: 31
           noResultsExample:
             summary: "No results"
-            description: "Nothing in the searched AI indices matched the question, or the caller cannot read their backing indices"
+            description: "Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices"
             value:
-              results: []
+              context: |
+                results: []
               took_ms: 12
   403:
     content:

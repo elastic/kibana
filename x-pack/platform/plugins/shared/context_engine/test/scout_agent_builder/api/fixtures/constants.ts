@@ -43,6 +43,10 @@ export const AI_INDEX_INTERNAL_PATH = 'internal/context_engine/ai_index';
 export const aiIndexDreamingPath = (aiIndexId: string) =>
   `${AI_INDEX_INTERNAL_PATH}/${aiIndexId}/dreaming`;
 
+/** The internal API that returns one AI Index, whole, as a gzip file. */
+export const aiIndexExportPath = (aiIndexId: string) =>
+  `${AI_INDEX_INTERNAL_PATH}/${aiIndexId}/_export`;
+
 /** Kibana grant for the Context Engine `read` privilege in every space. */
 export const CONTEXT_ENGINE_READ: KibanaRole['kibana'][number] = {
   base: [],
