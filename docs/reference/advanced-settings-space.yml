@@ -671,11 +671,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless:
-            elasticsearch: ga
-            observability: ga
-            security: ga
-            vectordb: ga
+          serverless: ga
 
       - setting: "agentBuilder:bashSupport"
         id: agent-builder-bash-support
@@ -689,11 +685,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless:
-            elasticsearch: ga
-            observability: ga
-            security: ga
-            vectordb: ga
+          serverless: ga
 
       - setting: "agentBuilder:experimentalFeatures"
         id: agent-builder-experimental-features
@@ -707,11 +699,7 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          serverless:
-            elasticsearch: ga
-            observability: ga
-            security: ga
-            vectordb: ga
+          serverless: ga
 
       - setting: "agentBuilder:includeFrozenByDefault"
         id: agent-builder-include-frozen-by-default
