@@ -115,6 +115,25 @@ export const recordAwaitingActivity = (
   };
 };
 
+/**
+ * Ends the wait of every destination that `saved` leaves with no source, because no data is coming
+ * to it. Returns the same record when no waiting destination is unfed.
+ */
+export const endUnfedDestinationWaits = (
+  current: AwaitingActivity,
+  saved: Unit
+): AwaitingActivity => {
+  const fed = getFedDestinationIds(saved);
+  const waiting = Object.entries(current.destination);
+  const stillFed = waiting.filter(([id]) => fed.has(id));
+
+  if (stillFed.length === waiting.length) {
+    return current;
+  }
+
+  return { ...current, destination: Object.fromEntries(stillFed) };
+};
+
 /** Ends the wait of a component that showed activity. Returns the same record if it was not waiting. */
 export const clearAwaitingActivity = (
   current: AwaitingActivity | undefined,

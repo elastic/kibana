@@ -10,6 +10,7 @@ import {
   AWAITING_ACTIVITY_PERIOD_MS,
   NO_AWAITING_ACTIVITY,
   clearAwaitingActivity,
+  endUnfedDestinationWaits,
   getAddedComponents,
   getAwaitingActivityRemainingMs,
   getComponentsAwaitingActivity,
@@ -275,6 +276,38 @@ describe('recordAwaitingActivity', () => {
     recordAwaitingActivity(current, { ...NOTHING_STARTED, source: ['b'] }, NOW);
 
     expect(current).toEqual({ ...NO_AWAITING_ACTIVITY, source: { a: NOW - 1000 } });
+  });
+});
+
+describe('endUnfedDestinationWaits', () => {
+  const WAITING: AwaitingActivity = {
+    source: { in: 1 },
+    destination: { a: 2, b: 3 },
+    processing: { 'processing-pipeline-main': 4 },
+  };
+
+  it.each<[string, Unit, AwaitingActivity['destination']]>([
+    ['the one that lost its source', feeding(['a'], ['b']), { a: 2 }],
+    ['every destination that has no source', feeding([], ['a', 'b']), {}],
+    ['a destination that the unit no longer has', feeding(['a']), { a: 2 }],
+  ])('drops the wait of %s', (_description, saved, expected) => {
+    expect(endUnfedDestinationWaits(WAITING, saved)).toEqual({ ...WAITING, destination: expected });
+  });
+
+  it('keeps the waits of destinations that are still fed', () => {
+    expect(endUnfedDestinationWaits(WAITING, feeding(['a', 'b']))).toBe(WAITING);
+  });
+
+  it('returns the same record when no destination is waiting', () => {
+    expect(endUnfedDestinationWaits(NO_AWAITING_ACTIVITY, feeding([], ['a']))).toBe(
+      NO_AWAITING_ACTIVITY
+    );
+  });
+
+  it('does not change the record it was given', () => {
+    endUnfedDestinationWaits(WAITING, feeding([], ['a', 'b']));
+
+    expect(WAITING.destination).toEqual({ a: 2, b: 3 });
   });
 });
 

@@ -51,6 +51,7 @@ import { applySourceCreate } from '../../../../../services/unit_component_save';
 import {
   clearAwaitingActivity,
   getComponentsAwaitingActivity,
+  endUnfedDestinationWaits,
   recordAwaitingActivity,
 } from '../activity/awaiting_activity';
 import {
@@ -338,10 +339,13 @@ export const canvasStateMachine = setup({
         return {};
       }
       return {
-        awaitingActivity: recordAwaitingActivity(
-          context.awaitingActivity,
-          getComponentsAwaitingActivity(context.unit, saved),
-          Date.now()
+        awaitingActivity: endUnfedDestinationWaits(
+          recordAwaitingActivity(
+            context.awaitingActivity,
+            getComponentsAwaitingActivity(context.unit, saved),
+            Date.now()
+          ),
+          saved
         ),
       };
     }),

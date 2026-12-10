@@ -1881,6 +1881,51 @@ describe('canvas awaiting activity', () => {
     canvas.stop();
   });
 
+  describe('when a save feeds a destination and a later save leaves it with no source', () => {
+    const disconnectArchive = (unit: Unit): Unit =>
+      disconnectLine(unit, { kind: 'source', id: 'src' }, { kind: 'destination', id: 'archive' });
+
+    const feedThenUnfeed = async () => {
+      const saved = unitWithArchive();
+      const started = startCanvas(async (unit) => unit, saved);
+      await waitForUnitReady(started.canvas);
+
+      started.canvas.send({ type: 'unit.stage', unitDefinition: connectToArchive(saved) });
+      started.canvas.send({ type: 'unit.save' });
+      await waitForUnitReady(started.canvas);
+
+      now.mockReturnValue(SAVED_AT + 60_000);
+      const { nextUnit } = started.canvas.getSnapshot().context;
+      started.canvas.send({ type: 'unit.stage', unitDefinition: disconnectArchive(nextUnit) });
+      started.canvas.send({ type: 'unit.save' });
+      await waitForUnitReady(started.canvas);
+
+      return started.canvas;
+    };
+
+    it('ends the wait of the destination', async () => {
+      const canvas = await feedThenUnfeed();
+
+      expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({});
+      canvas.stop();
+    });
+
+    it('starts a new wait when a later save feeds it again', async () => {
+      const canvas = await feedThenUnfeed();
+
+      now.mockReturnValue(SAVED_AT + 120_000);
+      const { nextUnit } = canvas.getSnapshot().context;
+      canvas.send({ type: 'unit.stage', unitDefinition: connectToArchive(nextUnit) });
+      canvas.send({ type: 'unit.save' });
+      await waitForUnitReady(canvas);
+
+      expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({
+        archive: SAVED_AT + 120_000,
+      });
+      canvas.stop();
+    });
+  });
+
   it('records the processing slot that a save gives its first processors', async () => {
     const { canvas } = startCanvas(async (unit) => unit);
     await waitForUnitReady(canvas);
