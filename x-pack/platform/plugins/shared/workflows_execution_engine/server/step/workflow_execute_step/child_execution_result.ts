@@ -25,7 +25,7 @@ import type { IWorkflowEventLogger } from '../../workflow_event_logger';
 export const readChildExecutionOutput = async (
   execution: EsWorkflowExecution,
   stepExecutionRepository: StepExecutionRepository,
-  executionsIoDataClient?: ExecutionsIoClient
+  executionsIoDataClient?: Pick<ExecutionsIoClient, 'getByIds'>
 ): Promise<JsonValue | undefined> => {
   if (execution.context?.output) {
     return execution.context.output as JsonValue;
@@ -48,7 +48,7 @@ export const readChildExecutionOutput = async (
 /** Copies stored outputs onto step documents that only carry an output id. */
 async function fillStepOutputs(
   steps: EsWorkflowStepExecution[],
-  executionsIoDataClient: ExecutionsIoClient
+  executionsIoDataClient: Pick<ExecutionsIoClient, 'getByIds'>
 ): Promise<void> {
   const ids = steps.flatMap((step) => (step.outputId ? [step.outputId] : []));
   if (ids.length === 0) {

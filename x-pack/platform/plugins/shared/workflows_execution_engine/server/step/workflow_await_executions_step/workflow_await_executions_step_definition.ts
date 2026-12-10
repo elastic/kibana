@@ -83,7 +83,7 @@ export interface AwaitExecutionsStepDependencies {
     'getWorkflowExecutionStatusesByIds' | 'getWorkflowExecutionsByIds'
   >;
   stepExecutionRepository: StepExecutionRepository;
-  executionsIoDataClient: ExecutionsIoClient;
+  executionsIoDataClient: Pick<ExecutionsIoClient, 'getByIds'>;
   workflowGraph: Pick<WorkflowRuntimeGraph, 'hasStep' | 'getInnerStepIds'>;
   workflowExecutionState: Pick<WorkflowExecutionState, 'getAllStepExecutions' | 'getStepExecution'>;
   stepIoService: Pick<StepIoService, 'readBatch'>;
