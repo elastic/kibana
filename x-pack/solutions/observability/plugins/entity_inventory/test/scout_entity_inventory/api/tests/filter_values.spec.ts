@@ -212,6 +212,7 @@ apiTest.describe(
 
       expect(response).toHaveStatusCode(200);
       expect(response.body.values).toStrictEqual(['checkout']);
+      expect(response.body.errors).toStrictEqual([]);
     });
 
     apiTest('searches the text literally, so a wildcard matches nothing', async ({ apiClient }) => {
@@ -220,6 +221,7 @@ apiTest.describe(
 
         expect(response).toHaveStatusCode(200);
         expect(response.body.values).toStrictEqual([]);
+        expect(response.body.errors).toStrictEqual([]);
       }
     });
 
@@ -237,8 +239,12 @@ apiTest.describe(
         filters: { [CLUSTER]: ['other-cluster'] },
       });
 
+      expect(inCluster).toHaveStatusCode(200);
       expect(inCluster.body.values).toStrictEqual(['checkout']);
+      expect(inCluster.body.errors).toStrictEqual([]);
+      expect(inOtherCluster).toHaveStatusCode(200);
       expect(inOtherCluster.body.values).toStrictEqual([]);
+      expect(inOtherCluster.body.errors).toStrictEqual([]);
     });
 
     apiTest(
@@ -254,6 +260,7 @@ apiTest.describe(
         expect(response).toHaveStatusCode(200);
         expect(response.body.values).toStrictEqual(['platform']);
         expect(response.body.invalidSelections).toStrictEqual([]);
+        expect(response.body.errors).toStrictEqual([]);
       }
     );
 
@@ -283,6 +290,7 @@ apiTest.describe(
       expect(response).toHaveStatusCode(200);
       expect(response.body.values).toStrictEqual(['checkout']);
       expect(response.body.truncated).toBe(true);
+      expect(response.body.errors).toStrictEqual([]);
     });
 
     apiTest('rejects a search text over 256 characters with 400', async ({ apiClient }) => {
