@@ -20,7 +20,7 @@ const styles = {
   moreNames: css({ textDecoration: 'underline dotted' }),
 };
 
-/** Lists the first names and hides the rest behind an "N more" tooltip. */
+/** Lists the first names and hides the rest behind an "N more" tooltip */
 const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
   if (names.length <= MAX_VISIBLE_NAMES) return <>{names.join(', ')}</>;
 
@@ -48,7 +48,10 @@ const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
   );
 };
 
-/** The "Data not found" message shown when the data sources a panel expects do not exist. */
+/**
+ * The "Data not found" message shown when the data sources a panel expects do not exist;
+ * shared between MissingDataSource and UnknownIndex errors because they share exact copy
+ */
 export const getDataSourceNotFoundMessage = (names: readonly string[]): PanelMessageProps => ({
   severity: 'warning',
   title: i18n.translate('presentationPanelMessage.dataSourceNotFound.title', {

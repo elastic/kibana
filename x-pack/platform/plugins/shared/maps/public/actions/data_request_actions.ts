@@ -346,8 +346,10 @@ const getMissingDataSourceNames = (error: Error): readonly string[] => {
   return [];
 };
 
-// Shared panel messages talk about the panel, so missing data gets its own message that names the layer.
-// Converting here covers every source type, joins included, since all load errors are stored from this action.
+/**
+ * Throwing custom error here so that we refer to "layer" rather than "panel" for maps errors,
+ * so the pre-defined mappings do not work for us
+ */
 function toLayerError(error: Error): Error {
   const panelMessage = resolvePanelMessage(error);
   if (!panelMessage) return error;

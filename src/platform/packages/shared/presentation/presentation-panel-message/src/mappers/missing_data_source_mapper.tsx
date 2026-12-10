@@ -16,10 +16,10 @@ import type { PanelMessageMapper } from './types';
 
 const DATA_VIEW_SAVED_OBJECT_TYPE = 'index-pattern';
 
-/** Several ids are joined with this separator into the `id` of a single `SavedObjectNotFound`. */
+/** A `SavedObjectNotFound` reports several missing data views as one ID; the IDs are joined by ',' */
 const ID_SEPARATOR = ', ';
 
-/** A "View details" link that reveals the full error, including its stack, in a popover anchored to it. */
+/** A "View details" link that reveals the full error in a popover */
 const ViewDetailsPopover = ({ details }: { readonly details: string }) => {
   const [isOpen, setOpen] = useState(false);
   return (
@@ -52,7 +52,7 @@ const ViewDetailsPopover = ({ details }: { readonly details: string }) => {
   );
 };
 
-/** Shows a missing data view as the "Data not found" message. */
+/** Shows a missing data view as the "Data not found" message */
 export const mapMissingDataSource: PanelMessageMapper = (error) => {
   if (!(error instanceof SavedObjectNotFound)) return undefined;
   if (error.savedObjectType !== DATA_VIEW_SAVED_OBJECT_TYPE) return undefined;

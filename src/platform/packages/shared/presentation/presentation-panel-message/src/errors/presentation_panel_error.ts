@@ -18,7 +18,7 @@ import type { PanelMessageProps } from '../panel_message';
 export class PresentationPanelError extends Error {
   public readonly panelMessage: PanelMessageProps;
 
-  /** Pass the original error as `cause` so the panel can still offer "View details". */
+  /** Pass the original error as `cause` so the panel can still offer "View details" */
   constructor(panelMessage: PanelMessageProps, options?: { readonly cause?: unknown }) {
     super(panelMessage.title, options);
     this.name = 'PresentationPanelError';

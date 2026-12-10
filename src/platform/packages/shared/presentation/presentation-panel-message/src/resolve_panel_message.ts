@@ -20,9 +20,10 @@ const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
 ];
 
 /**
- * Picks the message a panel shows for an error:
- * 1. a message the embeddable built itself (`PresentationPanelError`)
- * 2. the standard message from the first mapper that recognizes the error
+ * Returns the message a panel shows for an error, from most to least preferred:
+ * 1. A standard message, from the first mapper that recognizes the error
+ * 2. A `PresentationPanelError`, where the embeddable supplies its own message. Use it as a last
+ *    resort, when the wording depends on something a shared mapper cannot know
  * 3. `undefined`, so the caller keeps its existing error rendering
  */
 export const resolvePanelMessage = (error: Error): PanelMessageProps | undefined => {
