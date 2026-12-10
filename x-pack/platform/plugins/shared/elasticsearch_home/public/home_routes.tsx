@@ -18,7 +18,7 @@ import {
   GUIDED_API_WIZARD_TITLE,
   SAMPLE_APP_WIZARD_TITLE,
   UPLOAD_FILE_WIZARD_TITLE,
-} from './wizards/wizard_titles';
+} from './wizards/translations';
 import { IntegratedHomePage } from './integrated_home_page';
 import type { ElasticsearchHomeAppProps } from './types';
 

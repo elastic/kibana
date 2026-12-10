@@ -23,7 +23,6 @@ export type {
   OptionsListSearchTechnique,
   OptionsListSelection,
   OptionsListSortingType,
-  PinnedControlInput,
   PinnedControlLayoutState,
   PinnedControlState,
   RangeSliderControlState,

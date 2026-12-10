@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { fromKueryExpression } from '@kbn/es-query';
 import { loggerMock } from '@kbn/logging-mocks';
 import { savedObjectsClientMock, savedObjectsServiceMock } from '@kbn/core/server/mocks';
 import { ProjectMonitorFormatter } from './project_monitor_formatter';
@@ -610,6 +611,80 @@ describe('ProjectMonitorFormatter', () => {
 
       expect(result).not.toBeNull();
       expect(failedMonitors).toEqual([]);
+    });
+  });
+
+  describe('getProjectMonitorsForProject', () => {
+    it.each([
+      [
+        'quotes and KQL operators',
+        'a" or synthetics-monitor-multi-space.attributes.project_id: * or synthetics-monitor-multi-space.attributes.project_id: "b',
+      ],
+      ['backslash before quote', 'a\\" OR * OR "b'],
+      ['literal All project name', 'All'],
+    ])('escapes %s in the project_id KQL filter', async (_label, projectId) => {
+      const findMock = jest.fn().mockResolvedValue({ saved_objects: [] });
+      const formatter = new ProjectMonitorFormatter({
+        projectId,
+        spaceId: 'default-space',
+        monitors: [{ ...testMonitors[0], id: 'All' }] as any,
+        routeContext: {
+          ...routeContext,
+          monitorConfigRepository: { find: findMock },
+        } as any,
+      });
+
+      await formatter.getProjectMonitorsForProject();
+
+      expect(findMock).toHaveBeenCalledTimes(1);
+      const { filter } = findMock.mock.calls[0][0];
+
+      expect(fromKueryExpression(filter)).toEqual({
+        type: 'function',
+        function: 'and',
+        arguments: [
+          {
+            type: 'function',
+            function: 'is',
+            arguments: [
+              {
+                type: 'literal',
+                value: 'synthetics-monitor-multi-space.attributes.project_id',
+                isQuoted: false,
+              },
+              { type: 'literal', value: projectId, isQuoted: true },
+            ],
+          },
+          {
+            type: 'function',
+            function: 'is',
+            arguments: [
+              {
+                type: 'literal',
+                value: 'synthetics-monitor-multi-space.attributes.journey_id',
+                isQuoted: false,
+              },
+              { type: 'literal', value: 'All', isQuoted: true },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('returns empty array without querying when monitors list is empty', async () => {
+      const findMock = jest.fn().mockResolvedValue({ saved_objects: [] });
+      const formatter = new ProjectMonitorFormatter({
+        projectId: 'my-project',
+        spaceId: 'default-space',
+        monitors: [],
+        routeContext: {
+          ...routeContext,
+          monitorConfigRepository: { find: findMock },
+        } as any,
+      });
+
+      await expect(formatter.getProjectMonitorsForProject()).resolves.toEqual([]);
+      expect(findMock).not.toHaveBeenCalled();
     });
   });
 });

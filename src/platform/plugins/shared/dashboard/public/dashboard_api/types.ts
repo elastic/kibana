@@ -90,8 +90,6 @@ export interface DashboardSetStateOptions {
   changedBy?: DashboardChangeSource[];
 }
 
-export const ReservedLayoutItemTypes: readonly string[] = ['section'] as const;
-
 export type DashboardInitializationState = Partial<
   DashboardState & { references?: Reference[]; viewMode?: ViewMode }
 >;

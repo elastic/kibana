@@ -66,7 +66,7 @@ export const API_ENDPOINTS: readonly ApiEndpointDefinition[] = [
       // Serverless or ECH with mOTLP PRW endpoint enabled
       if (managedOtlpServiceUrl && (isServerless || managedOtlpPrwEndpointEnabled)) {
         const managedUrl = trimTrailingSlashes(managedOtlpServiceUrl);
-        return `${managedUrl}/inputs/prometheus-remote-write/_default_/api/v1/write`;
+        return `${managedUrl}/sources/prometheus-remote-write/_default_/api/v1/write`;
       }
       // ECH with mOTLP PRW endpoint disabled or on-prem
       if (elasticsearchUrl) {
@@ -158,7 +158,7 @@ export const VENDOR_ENDPOINTS: readonly VendorEndpointDefinition[] = [
     ),
     logo: 'supabase',
     placements: ['opentelemetryTab', 'morePopover'],
-    getUrl: (context) => getManagedVendorUrl(context, '/inputs/supabase/_default_/v1/logs'),
+    getUrl: (context) => getManagedVendorUrl(context, '/sources/supabase/_default_/v1/logs'),
   },
   {
     id: ApiEndpointId.Vercel,
@@ -171,7 +171,7 @@ export const VENDOR_ENDPOINTS: readonly VendorEndpointDefinition[] = [
     logo: 'vercel_black',
     darkLogo: 'vercel_white',
     placements: ['morePopover'],
-    getUrl: (context) => getManagedVendorUrl(context, '/inputs/vercel/_default_'),
+    getUrl: (context) => getManagedVendorUrl(context, '/sources/vercel/_default_'),
   },
 ];
 
