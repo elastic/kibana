@@ -216,7 +216,9 @@ describe('getDrilldownKuery', () => {
   });
 
   it('adds the failed outcome, and keeps an or of the page inside its own parentheses', () => {
-    expect(getDrilldownKuery('a: 1 or b: 2', true)).toBe('(a: 1 or b: 2) AND event.outcome : "failure"');
+    expect(getDrilldownKuery('a: 1 or b: 2', true)).toBe(
+      '(a: 1 or b: 2) AND event.outcome : "failure"'
+    );
     expect(getDrilldownKuery('', true)).toBe('event.outcome : "failure"');
   });
 });
