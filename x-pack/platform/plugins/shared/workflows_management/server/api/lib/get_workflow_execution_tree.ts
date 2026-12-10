@@ -31,6 +31,7 @@ const RUN_SOURCE_INCLUDES: NonNullable<GetWorkflowExecutionsByIdsOptions['source
   'startedAt',
   'finishedAt',
   'duration',
+  'createdAt',
   'executionChain',
   'context.parentWorkflowExecutionId',
   'context.parentWorkflowInvocation',
@@ -228,7 +229,10 @@ export const getWorkflowExecutionTree = async ({
   for (const candidate of [root, ...ancestors, run, ...descendants.runs]) {
     runsById.set(candidate.id, candidate);
   }
-  const runs = [...runsById.values()];
+  // Creation order, so the layout is the same whichever run the tree is opened from.
+  const runs = [...runsById.values()].sort(
+    (a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id)
+  );
   const visibleRunIds = await getVisibleRunIds(runs);
   const nodes = runs.map((candidate) =>
     toNode(candidate, candidate.id === root.id, visibleRunIds.has(candidate.id))

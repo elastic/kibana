@@ -77,10 +77,17 @@ describe('get_workflow_execution_tree', () => {
     } as never);
   };
 
-  const root = createRun('root');
-  const child = childOf('child', 'root', [hop('root')]);
-  const sibling = childOf('sibling', 'root', [hop('root', 'async')], 'async');
-  const grandchild = childOf('grandchild', 'child', [hop('root'), hop('child')]);
+  const createdAt = (second: number) => `2024-01-01T00:00:0${second}Z`;
+  const root = createRun('root', { createdAt: createdAt(0) });
+  const child = { ...childOf('child', 'root', [hop('root')]), createdAt: createdAt(1) };
+  const sibling = {
+    ...childOf('sibling', 'root', [hop('root', 'async')], 'async'),
+    createdAt: createdAt(2),
+  };
+  const grandchild = {
+    ...childOf('grandchild', 'child', [hop('root'), hop('child')]),
+    createdAt: createdAt(3),
+  };
 
   beforeEach(() => {
     workflowDataClient = createMockWorkflowDataClient();
@@ -141,21 +148,36 @@ describe('get_workflow_execution_tree', () => {
           parentStepId: 'run_child',
           invocation: 'sync',
         }),
-        expect.objectContaining({ executionId: 'grandchild', parentExecutionId: 'child' }),
         expect.objectContaining({
           executionId: 'sibling',
           parentExecutionId: 'root',
           invocation: 'async',
         }),
+        expect.objectContaining({ executionId: 'grandchild', parentExecutionId: 'child' }),
       ]);
       expect(tree.nodes[0]).not.toHaveProperty('parentExecutionId');
     });
 
+    it('should return the runs in creation order whichever run the tree is opened from', async () => {
+      givenRuns([root, child, sibling, grandchild]);
+      givenIndexedDescendants([child, sibling, grandchild]);
+
+      const orders = await Promise.all(
+        ['root', 'child', 'sibling', 'grandchild'].map(async (executionId) =>
+          (await getTree(executionId)).nodes.map((node) => node.executionId)
+        )
+      );
+
+      orders.forEach((order) => expect(order).toEqual(['root', 'child', 'sibling', 'grandchild']));
+    });
+
     it('should walk up the parent ids when the execution has no indexed chain', async () => {
       const parent = createRun('parent', {
+        createdAt: createdAt(1),
         context: { parentWorkflowExecutionId: 'root', parentWorkflowInvocation: 'sync' },
       });
       const run = createRun('run', {
+        createdAt: createdAt(2),
         context: { parentWorkflowExecutionId: 'parent', parentWorkflowInvocation: 'async' },
       });
       givenRuns([root, parent, run]);
