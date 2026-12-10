@@ -6,6 +6,7 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
+import { ArtifactListPage } from '../../../../edr_artifacts/ui/fixtures/page_objects/artifact_list';
 import type { EndpointManagementArea } from '../endpoint_management_areas';
 
 const ARTIFACT_LIST_CONTAINER_SUFFIX = '-container';
@@ -15,11 +16,13 @@ export class EndpointManagementPagesPage {
   readonly noPrivilegesPage: Locator;
   readonly fleetAgentListTable: Locator;
   readonly fleetMissingPrivilegesPrompt: Locator;
+  private readonly artifactListPage: ArtifactListPage;
 
   constructor(private readonly page: ScoutPage) {
     this.noPrivilegesPage = this.page.testSubj.locator('noPrivilegesPage');
     this.fleetAgentListTable = this.page.testSubj.locator('fleetAgentListTable');
     this.fleetMissingPrivilegesPrompt = this.page.testSubj.locator('missingPrivilegesPrompt');
+    this.artifactListPage = new ArtifactListPage(this.page);
   }
 
   readyContent({ readyTestSubj }: EndpointManagementArea): Locator {
@@ -30,17 +33,15 @@ export class EndpointManagementPagesPage {
    * The add control of an artifact list page: the header button when the list has items, the empty
    * state's button when it has none. Neither renders for a role without write access.
    */
-  artifactAddControl(area: EndpointManagementArea): Locator {
-    const { pagePath, readyTestSubj } = area;
+  artifactAddControl({ pagePath, readyTestSubj }: EndpointManagementArea): Locator {
     if (!readyTestSubj.endsWith(ARTIFACT_LIST_CONTAINER_SUFFIX)) {
       throw new Error(`${pagePath} is not an artifact list page`);
     }
     const prefix = readyTestSubj.slice(0, -ARTIFACT_LIST_CONTAINER_SUFFIX.length);
-    const container = this.readyContent(area);
 
-    return container
-      .getByTestId(`${prefix}-pageAddButton`)
-      .or(container.getByTestId(`${prefix}-emptyState-addButton`));
+    return this.artifactListPage
+      .pageAddButton(prefix)
+      .or(this.artifactListPage.emptyStateAddButton(prefix));
   }
 
   /**
