@@ -29,6 +29,12 @@ export const servers: ScoutServerConfig = {
       pluginPath,
       '--xpack.task_manager.grant_uiam_api_keys=true',
       '--feature_flags.overrides.taskManager.provisionUiamApiKeys=true',
+      // Lets a test follow the API keys of a removed task from the removal to the invalidation:
+      // they can be invalidated a second later, instead of the default hour.
+      '--xpack.task_manager.invalidate_api_key_task.removalDelay=1s',
+      // Keeps the invalidation task from running on its own, so that it only takes keys off the
+      // queue when a test asks it to run.
+      '--xpack.task_manager.invalidate_api_key_task.interval=1h',
     ],
   },
 };

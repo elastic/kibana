@@ -10,14 +10,14 @@ import type { CookieHeader } from '@kbn/scout';
 import { apiTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import type { ApiClientFixture } from '@kbn/scout/src/playwright/fixtures/scope/worker/api_client';
-import { COMMON_HEADERS, TEST_TASK_TYPE } from '../../../scout_uiam_local/api/fixtures/constants';
+import { COMMON_HEADERS, TEST_TASK_TYPE } from '../fixtures/constants';
 import {
   deleteTaskManagerTaskSilently,
   queryTaskManagerEsApiKeysByType,
   readInvalidationMarkerKeyIds,
   readTaskAttributes,
   taskDocId,
-} from '../../../scout_uiam_local/api/lib/helpers';
+} from '../lib/helpers';
 import { isUiamApiKeyRevoked } from '../lib/uiam_api_keys';
 
 const PENDING_INVALIDATION_TYPE = 'api_key_to_invalidate';
@@ -42,7 +42,7 @@ const isEsApiKeyInvalidated = async (esClient: Client, apiKeyId: string): Promis
 };
 
 const readPendingInvalidations = async (esClient: Client, apiKeyIds: string[]) => {
-  const pending = await readInvalidationMarkerKeyIds(esClient);
+  const pending = await readInvalidationMarkerKeyIds(esClient, apiKeyIds);
   return apiKeyIds.filter((apiKeyId) => pending.includes(apiKeyId));
 };
 
