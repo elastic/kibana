@@ -10,6 +10,10 @@ import type { QueryClient } from '@kbn/react-query';
 import { isThread, type Conversation } from '@kbn/agent-builder-common';
 import type { ConversationsService } from '../../../services/conversations';
 import { queryKeys } from '../../query_keys';
+import {
+  collectCachedThreadIds,
+  patchConversationList,
+} from '../../utils/conversation_sidebar_list_cache';
 
 export interface ConversationActions {
   invalidateConversation: () => void;
@@ -85,9 +89,14 @@ export const createConversationActions = ({
     deleteConversation: async (id: string) => {
       await conversationsService.delete({ conversationId: id });
 
-      const isCurrentConversation = conversationId === id;
+      const threadIds = collectCachedThreadIds(queryClient, id);
+      const isCurrentConversation =
+        conversationId === id || (conversationId !== undefined && threadIds.has(conversationId));
 
       queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(id) });
+      for (const threadId of threadIds) {
+        queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(threadId) });
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
 
       if (onDeleteConversation) {
@@ -106,6 +115,7 @@ export const createConversationActions = ({
         });
       }
 
+      patchConversationList({ queryClient, conversationId: id, values: { title } });
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
     },
   };

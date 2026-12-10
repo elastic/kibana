@@ -46,6 +46,7 @@ import { useAgentBuilderAgents } from '../../../../../hooks/agents/use_agents';
 import { useLastAgentId } from '../../../../../hooks/use_last_agent_id';
 import { useConversationList } from '../../../../../hooks/use_conversation_list';
 import { useConversationListMutations } from '../../../../../hooks/use_conversation_list_mutations';
+import { useIsThreadsEnabled } from '../../../../../hooks/threads/use_is_threads_enabled';
 import { SidebarNavList } from '../../shared/sidebar_nav_list';
 
 import { ConversationFooter } from './conversation_footer';
@@ -116,6 +117,8 @@ export const ConversationSidebarView: React.FC = () => {
   const { agentId: lastAgentId, isReady: isLastAgentIdReady } = useLastAgentId();
   const routeAccessConfig = useRouteAccessConfig();
 
+  const isThreadsEnabled = useIsThreadsEnabled();
+
   // Pinned and unpinned conversations are fetched via separate server-side filtered queries.
   const {
     conversations: pinnedConversations,
@@ -123,8 +126,12 @@ export const ConversationSidebarView: React.FC = () => {
     hasNextPage: pinnedHasNextPage,
     fetchNextPage: fetchNextPinnedPage,
     isFetchingNextPage: isFetchingNextPinnedPage,
-  } = useConversationList({ agentId, pinned: true });
-  const { total: unpinnedTotal } = useConversationList({ agentId, pinned: false });
+  } = useConversationList({ agentId, pinned: true, includeThreads: isThreadsEnabled });
+  const { total: unpinnedTotal } = useConversationList({
+    agentId,
+    pinned: false,
+    includeThreads: isThreadsEnabled,
+  });
   // Enable the Search button when any conversations exist across either list.
   const hasConversations = unpinnedTotal > 0 || pinnedTotal > 0;
 

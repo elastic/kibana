@@ -17,6 +17,7 @@ import { useNavigation } from './use_navigation';
 import { useToasts } from './use_toasts';
 import { appPaths } from '../utils/app_paths';
 import {
+  collectCachedThreadIds,
   movePinnedConversationBetweenLists,
   patchConversationList,
 } from '../utils/conversation_sidebar_list_cache';
@@ -44,9 +45,15 @@ export const useConversationListMutations = ({
     async (conversationId: string) => {
       await conversationsService.delete({ conversationId });
 
-      const isCurrentConversation = routeConversationId === conversationId;
+      const threadIds = collectCachedThreadIds(queryClient, conversationId);
+      const isCurrentConversation =
+        routeConversationId === conversationId ||
+        (routeConversationId !== undefined && threadIds.has(routeConversationId));
 
       queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(conversationId) });
+      for (const threadId of threadIds) {
+        queryClient.removeQueries({ queryKey: queryKeys.conversations.byId(threadId) });
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
 
       if (isCurrentConversation) {
@@ -71,9 +78,10 @@ export const useConversationListMutations = ({
         );
       }
 
+      patchConversationList({ queryClient, agentId, conversationId, values: { title } });
       queryClient.invalidateQueries({ queryKey: queryKeys.conversations.all });
     },
-    [conversationsService, queryClient]
+    [conversationsService, queryClient, agentId]
   );
 
   const rollbackConversationCaches = useCallback(

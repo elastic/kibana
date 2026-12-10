@@ -22,6 +22,7 @@ import {
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { useConversationList } from '../../hooks/use_conversation_list';
+import { useIsThreadsEnabled } from '../../hooks/threads/use_is_threads_enabled';
 import { useInfiniteScroll } from '../../hooks/use_infinite_scroll';
 import { ConversationSearchResult } from './conversation_search_result';
 import { NoConversationsPrompt } from './embeddable_conversation_header/no_conversations_prompt';
@@ -67,15 +68,17 @@ export const ConversationSearchModal: React.FC<ConversationSearchModalProps> = (
   const modalTitleId = useGeneratedHtmlId();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
+  const isThreadsEnabled = useIsThreadsEnabled();
+
   // Consume both the pinned and unpinned caches — opening the modal costs no
   // extra network request since ConversationList and PinnedConversationList
   // have already populated these keys in the sidebar. This is the default
   // (empty-query) view only; a non-empty query switches to server-side search
   // below the caches would otherwise be scoped to whatever pages are cached.
   const { conversations: unpinnedConversations = [], isLoading: isLoadingUnpinned } =
-    useConversationList({ agentId, pinned: false });
+    useConversationList({ agentId, pinned: false, includeThreads: isThreadsEnabled });
   const { conversations: pinnedConversations = [], isLoading: isLoadingPinned } =
-    useConversationList({ agentId, pinned: true });
+    useConversationList({ agentId, pinned: true, includeThreads: isThreadsEnabled });
   const isLoadingCached = isLoadingUnpinned || isLoadingPinned;
 
   // Debounces internally and only issues a search request once `searchValue` is non-empty,

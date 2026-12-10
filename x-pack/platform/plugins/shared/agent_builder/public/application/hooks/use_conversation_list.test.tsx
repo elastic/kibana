@@ -9,6 +9,7 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { MAX_CONVERSATION_SEARCH_PER_PAGE } from '../../../common/constants';
+import { queryKeys } from '../query_keys';
 import { useConversationList } from './use_conversation_list';
 
 const mockAddError = jest.fn();
@@ -100,6 +101,102 @@ describe('useConversationList', () => {
       await waitFor(() => expect(result.current.conversations).toHaveLength(1));
 
       expect(result.current.conversations[0].id).toBe('conv-1');
+    });
+
+    it('forwards includeThreads to the list service and separates cache keys', async () => {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const Wrapper = ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+
+      mockList
+        .mockResolvedValueOnce({
+          pagination: { total: 1, page: 1, per_page: 50 },
+          results: [{ id: 'conv-without-threads', title: 'Without threads' }],
+        })
+        .mockResolvedValueOnce({
+          pagination: { total: 1, page: 1, per_page: 50 },
+          results: [{ id: 'conv-with-threads', title: 'With threads' }],
+        });
+
+      const withoutThreads = renderHook(
+        () => useConversationList({ agentId: 'agent-1', pinned: false, includeThreads: false }),
+        { wrapper: Wrapper }
+      );
+      await waitFor(() => expect(withoutThreads.result.current.conversations).toHaveLength(1));
+
+      const withThreads = renderHook(
+        () => useConversationList({ agentId: 'agent-1', pinned: false, includeThreads: true }),
+        { wrapper: Wrapper }
+      );
+      await waitFor(() => expect(withThreads.result.current.conversations).toHaveLength(1));
+
+      expect(mockList).toHaveBeenNthCalledWith(1, {
+        agentId: 'agent-1',
+        pinned: false,
+        includeThreads: false,
+        page: 1,
+        perPage: 50,
+      });
+      expect(mockList).toHaveBeenNthCalledWith(2, {
+        agentId: 'agent-1',
+        pinned: false,
+        includeThreads: true,
+        page: 1,
+        perPage: 50,
+      });
+      expect(withoutThreads.result.current.conversations[0].id).toBe('conv-without-threads');
+      expect(withThreads.result.current.conversations[0].id).toBe('conv-with-threads');
+    });
+
+    it('uses listWithThreads and all cache keys separately when agentId is omitted', async () => {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const Wrapper = ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      );
+
+      mockList
+        .mockResolvedValueOnce({
+          pagination: { total: 1, page: 1, per_page: 50 },
+          results: [{ id: 'all-without-threads', title: 'Without threads' }],
+        })
+        .mockResolvedValueOnce({
+          pagination: { total: 1, page: 1, per_page: 50 },
+          results: [{ id: 'all-with-threads', title: 'With threads' }],
+        });
+
+      const withoutThreads = renderHook(() => useConversationList({ includeThreads: false }), {
+        wrapper: Wrapper,
+      });
+      await waitFor(() => expect(withoutThreads.result.current.conversations).toHaveLength(1));
+
+      const withThreads = renderHook(() => useConversationList({ includeThreads: true }), {
+        wrapper: Wrapper,
+      });
+      await waitFor(() => expect(withThreads.result.current.conversations).toHaveLength(1));
+
+      expect(mockList).toHaveBeenNthCalledWith(1, {
+        agentId: undefined,
+        pinned: undefined,
+        includeThreads: false,
+        page: 1,
+        perPage: 50,
+      });
+      expect(mockList).toHaveBeenNthCalledWith(2, {
+        agentId: undefined,
+        pinned: undefined,
+        includeThreads: true,
+        page: 1,
+        perPage: 50,
+      });
+      expect(withoutThreads.result.current.conversations[0].id).toBe('all-without-threads');
+      expect(withThreads.result.current.conversations[0].id).toBe('all-with-threads');
+      expect(queryClient.getQueryData(queryKeys.conversations.all)).toBeDefined();
+      expect(queryClient.getQueryData(queryKeys.conversations.listWithThreads)).toBeDefined();
     });
   });
 

@@ -22,6 +22,7 @@ import { ConversationRoundStatus } from '@kbn/agent-builder-common';
 import { appPaths } from '../../../../../utils/app_paths';
 import { useStreamingContext } from '../../../../../context/streaming/streaming_context';
 import { useConversationList } from '../../../../../hooks/use_conversation_list';
+import { useIsThreadsEnabled } from '../../../../../hooks/threads/use_is_threads_enabled';
 import { useInfiniteScroll } from '../../../../../hooks/use_infinite_scroll';
 import {
   createConversationListItemStyles,
@@ -53,13 +54,14 @@ export const ConversationList: React.FC<ConversationListProps> = ({
   backgroundColor = 'transparent',
 }) => {
   const { euiTheme } = useEuiTheme();
+  const isThreadsEnabled = useIsThreadsEnabled();
   const {
     conversations = [],
     isLoading,
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useConversationList({ agentId, pinned: false });
+  } = useConversationList({ agentId, pinned: false, includeThreads: isThreadsEnabled });
   const sentinelRef = useInfiniteScroll({ hasNextPage, isFetchingNextPage, fetchNextPage });
   const { activeStreams } = useStreamingContext();
 
@@ -140,7 +142,7 @@ export const ConversationList: React.FC<ConversationListProps> = ({
             index={index}
             isActive={currentConversationId === conversation.id}
             routeConversationId={currentConversationId}
-            onItemClick={onItemClick ? () => onItemClick(conversation.id) : undefined}
+            onItemClick={onItemClick}
           />
         ))}
       </EuiDroppable>
