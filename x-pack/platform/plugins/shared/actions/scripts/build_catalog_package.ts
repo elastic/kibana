@@ -8,7 +8,6 @@
 import { existsSync } from 'fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { dirname, join, resolve } from 'path';
-import { parseDeclarativeConnectorSpec } from '@kbn/actions-plugin/server';
 import type { SigningKey } from '@kbn/package-registry-plugin/server/test_helpers';
 import {
   buildPackageZip,
@@ -16,8 +15,9 @@ import {
   signZip,
 } from '@kbn/package-registry-plugin/server/test_helpers';
 import type { ToolingLog } from '@kbn/tooling-log';
-import type { CatalogDefinitionFile } from '../server/test_helpers/catalog_package';
-import { buildCatalogFiles } from '../server/test_helpers/catalog_package';
+import { parseDeclarativeConnectorSpec } from '../server/lib/declarative_connectors';
+import type { CatalogDefinitionFile } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
+import { buildCatalogFiles } from '../server/lib/connector_catalog/epr/test_helpers/catalog_package';
 
 export interface BuildCatalogPackageOptions {
   /** Searched recursively for declarative connector spec YAML files. */

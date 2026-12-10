@@ -44,6 +44,7 @@ import type {
 import type { MonitoringCollectionSetup } from '@kbn/monitoring-collection-plugin/server';
 
 import type { ServerlessPluginSetup, ServerlessPluginStart } from '@kbn/serverless/server';
+import type { PackageRegistryPluginStart } from '@kbn/package-registry-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { AxiosInstance } from 'axios';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
@@ -153,8 +154,8 @@ import {
   startConnectorCatalog,
   syncConnectorCatalog,
   type ConnectorCatalogHandle,
-  type ConnectorCatalogSourceRegistration,
 } from './lib/connector_catalog';
+import { checkEprManifestUpdate, createEprCatalogSource } from './lib/connector_catalog/epr';
 
 export interface PluginSetupContract {
   registerType<
@@ -212,12 +213,6 @@ export interface PluginSetupContract {
    * Throws if an emitter is already registered (exactly one emitter is supported).
    */
   registerConnectorEventEmitter(emitter: ConnectorEventEmitter): void;
-
-  /**
-   * Registers the source that the connector catalog syncs from at start, when the catalog is enabled.
-   * Throws if a source is already registered (one source per process).
-   */
-  registerConnectorCatalogSource(registration: ConnectorCatalogSourceRegistration): void;
 }
 
 export interface PluginStartContract {
@@ -317,6 +312,7 @@ export interface ActionsPluginsStart {
   spaces?: SpacesPluginStart;
   security?: SecurityPluginStart;
   serverless?: ServerlessPluginStart;
+  packageRegistry?: PackageRegistryPluginStart;
 }
 
 const includedHiddenTypes = [
@@ -336,7 +332,6 @@ export class ActionsPlugin implements Plugin<
 > {
   private readonly logger: Logger;
   private readonly actionsConfig: ActionsConfig;
-  private readonly isDevMode: boolean;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
   private authTypeRegistry?: AuthTypeRegistry;
@@ -355,7 +350,6 @@ export class ActionsPlugin implements Plugin<
   private connectorUsageReportingTask: ConnectorUsageReportingTask | undefined;
   private connectorLifecycleListeners: ConnectorLifecycleListener[] = [];
   private connectorEventEmitter?: ConnectorEventEmitter;
-  private connectorCatalogSource?: ConnectorCatalogSourceRegistration;
   /** Topics registered in setup when inbound events are enabled. `start` installs the publisher only when this is set. */
   private connectorEventTopicsByEventId?: ReturnType<typeof registerConnectorEventTopics>;
   private skippedPreconfiguredConnectorIds: Set<string> = new Set();
@@ -380,7 +374,6 @@ export class ActionsPlugin implements Plugin<
       this.logger,
       resolveCustomHosts(this.logger, initContext.config.get<ActionsConfig>())
     );
-    this.isDevMode = initContext.env.mode.dev;
     this.telemetryLogger = initContext.logger.get('usage');
     this.inMemoryConnectors = [];
     this.inMemoryMetrics = new InMemoryMetrics(initContext.logger.get('in_memory_metrics'));
@@ -670,14 +663,6 @@ export class ActionsPlugin implements Plugin<
         }
         this.connectorEventEmitter = emitter;
       },
-      registerConnectorCatalogSource: (registration: ConnectorCatalogSourceRegistration) => {
-        if (this.connectorCatalogSource !== undefined) {
-          throw new Error(
-            `A connector catalog source is already registered ("${this.connectorCatalogSource.name}"); only one source is supported.`
-          );
-        }
-        this.connectorCatalogSource = registration;
-      },
     };
     // Kept for start(): catalog types are built with the same setup helpers that stack_connectors uses.
     this.setupContract = setupContract;
@@ -700,7 +685,7 @@ export class ActionsPlugin implements Plugin<
       );
     }
 
-    const connectorCatalog = this.startConnectorCatalog(core);
+    const connectorCatalog = this.startConnectorCatalog(core, plugins.packageRegistry);
     this.connectorCatalogFeatureFlagSubscription = core.featureFlags
       .getBooleanValue$(ACTIONS_CONNECTOR_CATALOG_ENABLED_FLAG, false)
       .subscribe((isCatalogEnabled: boolean) => {
@@ -1274,9 +1259,12 @@ export class ActionsPlugin implements Plugin<
     };
   };
 
-  private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
-    const { setupContract, actionTypeRegistry, logger, connectorCatalogSource, isDevMode } = this;
-    const isEnabled = this.actionsConfig.catalog.enabled;
+  private startConnectorCatalog(
+    core: CoreStart,
+    packageRegistry: PackageRegistryPluginStart | undefined
+  ): ConnectorCatalogHandle {
+    const { setupContract, actionTypeRegistry, logger } = this;
+    const { enabled: isEnabled, epr } = this.actionsConfig.catalog;
     // The source vouches for the manifest; every definition and icon is checked against its hash.
     const verifier = createContentHashVerifier();
     const storage = createConnectorCatalogStorage({
@@ -1287,33 +1275,40 @@ export class ActionsPlugin implements Plugin<
       isEnabled,
       storage,
       sync:
-        isEnabled && connectorCatalogSource
+        isEnabled && packageRegistry
           ? async (signal) => {
               // A stored manifest is the last known working state: start sends no request, and
-              // later updates come from the refresh task. In dev mode every start syncs, so a
-              // rebuilt dev catalog package is picked up on restart.
-              const stored = isDevMode ? undefined : await storage.getManifest({ signal });
+              // later updates come from the refresh task.
+              const stored = await storage.getManifest({ signal });
               if (stored?.raw !== undefined) {
                 logger.debug(
                   'A connector catalog manifest is stored. Skipping the catalog sync at start.'
                 );
                 return;
               }
-              const { name, createSource, checkManifestUpdate } = connectorCatalogSource;
-              const source = createSource({
-                read: createCatalogFileReader({
-                  configurationUtilities: getActionsConfigurationUtilities(this.actionsConfig),
-                  logger,
-                  timeoutMs: CATALOG_REQUEST_TIMEOUT_MS,
-                  maxResponseBytes: CATALOG_MAX_RESPONSE_BYTES,
+              const name = `package ${epr.packageName} from ${packageRegistry.location}`;
+              const source = createEprCatalogSource({
+                // The registry is read through the actions network settings: proxy, TLS and
+                // allowedHosts.
+                client: packageRegistry.createClient({
+                  read: createCatalogFileReader({
+                    configurationUtilities: getActionsConfigurationUtilities(this.actionsConfig),
+                    logger,
+                    timeoutMs: CATALOG_REQUEST_TIMEOUT_MS,
+                    maxResponseBytes: CATALOG_MAX_RESPONSE_BYTES,
+                  }),
                 }),
+                packageName: epr.packageName,
+                includePrerelease: epr.includePrerelease,
+                maxUnpackedBytes: epr.maxPackageSize.getValueInBytes(),
+                logger,
               });
               const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
                 await syncConnectorCatalog({
                   source,
                   storage,
                   verifier,
-                  checkManifestUpdate,
+                  checkManifestUpdate: checkEprManifestUpdate,
                   maxManifestEntries: CATALOG_MAX_MANIFEST_ENTRIES,
                   logger,
                   signal,

@@ -5,10 +5,7 @@
  * 2.0.
  */
 
-import type {
-  CatalogManifestDefinitionEntry,
-  CatalogManifestUpdate,
-} from '@kbn/actions-plugin/server';
+import type { CatalogManifestDefinitionEntry, CatalogManifestUpdate } from '../types';
 import { checkEprManifestUpdate } from './check_manifest_update';
 
 type Version = CatalogManifestUpdate['incoming'];

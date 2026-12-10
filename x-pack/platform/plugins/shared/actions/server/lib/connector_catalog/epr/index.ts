@@ -5,8 +5,5 @@
  * 2.0.
  */
 
-module.exports = {
-  preset: '@kbn/jest/jest_node',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/x-pack/platform/plugins/shared/connector_catalog_epr'],
-};
+export { createEprCatalogSource } from './epr_catalog_source';
+export { checkEprManifestUpdate } from './check_manifest_update';

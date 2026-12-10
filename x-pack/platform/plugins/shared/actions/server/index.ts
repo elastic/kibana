@@ -42,19 +42,6 @@ export type {
 } from './application/connector/types';
 
 export type { PluginSetupContract, PluginStartContract } from './plugin';
-export type {
-  CatalogManifestAssetEntry,
-  CatalogManifestDefinitionEntry,
-  CatalogManifestUpdate,
-  CatalogRequestOptions,
-  CatalogSource,
-  CatalogVerifier,
-  CheckCatalogManifestUpdate,
-  CatalogFileReader,
-  ConnectorCatalogSourceRegistration,
-} from './lib/connector_catalog';
-// For tooling that builds a connector catalog, such as connectorCatalogEpr's dev script.
-export { parseDeclarativeConnectorSpec } from './lib/declarative_connectors';
 export { RelayRequestError } from './lib/relay';
 export type {
   RelayBinding,

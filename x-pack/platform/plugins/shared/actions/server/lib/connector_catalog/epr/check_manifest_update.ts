@@ -6,10 +6,7 @@
  */
 
 import semver from 'semver';
-import type {
-  CatalogManifestDefinitionEntry,
-  CheckCatalogManifestUpdate,
-} from '@kbn/actions-plugin/server';
+import type { CatalogManifestDefinitionEntry, CheckCatalogManifestUpdate } from '../types';
 
 const getKey = ({ id, version }: CatalogManifestDefinitionEntry) => `${id}@${version}`;
 

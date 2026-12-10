@@ -27,7 +27,7 @@ import {
   listen,
   signZip,
 } from '@kbn/package-registry-plugin/server/test_helpers';
-import { buildCatalogPackageZip } from '../test_helpers/catalog_package';
+import { buildCatalogPackageZip } from '../../lib/connector_catalog/epr/test_helpers/catalog_package';
 
 const PACKAGE_NAME = 'kibana_connector_specs';
 const CATALOG_INDEX = '.kibana_connector_type_catalog';
@@ -113,7 +113,6 @@ describe('Connector catalog synced from an EPR package', () => {
             registryUrl,
             gpgKeyPath: join(keyDir, 'GPG-KEY-elasticsearch'),
           },
-          connectorCatalogEpr: { enabled: true },
         },
         // Logs go to a file, as in Fleet's multi-instance tests. Plugins of the earlier,
         // stopped instances keep retrying for a while; on the console, Jest reports those logs
@@ -146,9 +145,12 @@ describe('Connector catalog synced from an EPR package', () => {
     }, `${CATALOG_TYPE_ID} to be registered`);
 
   const getStoredCatalogVersion = async (): Promise<string | undefined> => {
-    const { _source: source } = await esServer.es
+    const { found, _source: source } = await esServer.es
       .getClient()
-      .get({ index: CATALOG_INDEX, id: 'manifest' });
+      .get({ index: CATALOG_INDEX, id: 'manifest' }, { ignore: [404] });
+    if (!found) {
+      return undefined;
+    }
     const { raw } = source as { raw: string };
     return JSON.parse(raw).catalogVersion;
   };
@@ -215,7 +217,7 @@ describe('Connector catalog synced from an EPR package', () => {
     }
   });
 
-  it('registers a type from a signed package, runs it, and refuses an older or untrusted catalog', async () => {
+  it('registers a type from a signed package, runs it, skips the sync when a catalog is stored, and refuses an untrusted package', async () => {
     const registryUrl = await listen(registry);
     const apiUrl = await listen(mockApi);
 
@@ -252,25 +254,34 @@ describe('Connector catalog synced from an EPR package', () => {
     await first.shutdown();
     root = undefined;
 
-    // Second start: the registry only serves an older signed package. The stored catalog stays.
-    await servePackage('1.0.0');
+    // Second start: a catalog is stored, so start sends no request, even with a newer package.
+    // Updates are left to the refresh task.
+    await servePackage('1.2.0');
     registryRequests.length = 0;
     const second = await startKibana(registryUrl, apiUrl);
     await waitForType(second);
 
-    expect(registryRequests).toContain(`/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.0.0.zip`);
+    expect(registryRequests).toEqual([]);
     expect(await getStoredCatalogVersion()).toBe('1.1.0');
 
     await second.shutdown();
     root = undefined;
 
-    // Third start: a newer package signed by a key Kibana does not trust.
-    await servePackage('1.2.0', { signer: await generateSigningKey() });
+    // Third start, with no catalog stored: a package signed by a key Kibana does not trust is
+    // refused, and nothing is stored.
+    await esServer.es.getClient().delete({ index: CATALOG_INDEX, id: 'manifest', refresh: true });
+    await servePackage('1.3.0', { signer: await generateSigningKey() });
     registryRequests.length = 0;
     const third = await startKibana(registryUrl, apiUrl);
-    await waitForType(third);
+    const signaturePath = `/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.3.0.zip.sig`;
+    await waitFor(
+      async () => (registryRequests.includes(signaturePath) ? true : undefined),
+      'the signature request'
+    );
+    // Requests wait for the catalog load, which runs after the sync.
+    const typeIds = await waitFor(() => getTypeIds(third), 'the connector types');
 
-    expect(registryRequests).toContain(`/epr/${PACKAGE_NAME}/${PACKAGE_NAME}-1.2.0.zip`);
-    expect(await getStoredCatalogVersion()).toBe('1.1.0');
+    expect(typeIds).not.toContain(CATALOG_TYPE_ID);
+    expect(await getStoredCatalogVersion()).toBeUndefined();
   });
 });

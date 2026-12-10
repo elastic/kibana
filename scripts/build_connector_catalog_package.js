@@ -8,4 +8,4 @@
  */
 
 require('@kbn/setup-node-env');
-require('@kbn/connector-catalog-epr-plugin/scripts/build_connector_catalog_package');
+require('@kbn/actions-plugin/scripts/build_connector_catalog_package');

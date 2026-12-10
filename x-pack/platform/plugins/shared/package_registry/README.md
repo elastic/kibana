@@ -1,6 +1,6 @@
 # Package registry
 
-Reads signed packages from the Elastic Package Registry (EPR), or from a folder for air-gapped installs, for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog (`connector_catalog_epr`) is the first consumer.
+Reads signed packages from the Elastic Package Registry (EPR), or from a folder for air-gapped installs, for any Kibana consumer, without the Fleet plugin. It owns how Kibana talks to EPR; each consumer decides what a package's files mean. The connector catalog of the actions plugin is the first consumer.
 
 ## Architecture
 

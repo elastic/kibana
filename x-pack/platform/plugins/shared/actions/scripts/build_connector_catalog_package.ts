@@ -54,16 +54,18 @@ run(
     log.success(`Built ${zipPath} with ${connectors.join(', ')}`);
     log.info(
       [
-        'Start Kibana with these settings, in config/kibana.dev.yml, and restart it after each build:',
+        'Start Kibana with these settings, in config/kibana.dev.yml:',
         '',
         '  xpack.actions.catalog.enabled: true',
-        '  xpack.connectorCatalogEpr.enabled: true',
-        `  xpack.connectorCatalogEpr.packageName: ${packageName}`,
+        `  xpack.actions.catalog.epr.packageName: ${packageName}`,
         // Dev builds are 1.0.0-dev.<timestamp>, a prerelease version.
-        '  xpack.connectorCatalogEpr.includePrerelease: true',
+        '  xpack.actions.catalog.epr.includePrerelease: true',
         '  xpack.packageRegistry.backend: folder',
         `  xpack.packageRegistry.packagesPath: ${outDir}`,
         `  xpack.packageRegistry.gpgKeyPath: ${publicKeyPath}`,
+        '',
+        'Kibana syncs the catalog at start only when none is stored. To load a new build, restart',
+        'Kibana on a clean Elasticsearch (node scripts/es snapshot starts with empty data by default).',
       ].join('\n')
     );
   },

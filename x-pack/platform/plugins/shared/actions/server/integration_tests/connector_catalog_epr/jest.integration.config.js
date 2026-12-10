@@ -10,8 +10,10 @@ const { pathToFileURL } = require('url');
 
 module.exports = {
   preset: '@kbn/jest/jest_integration',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/x-pack/platform/plugins/shared/connector_catalog_epr'],
+  rootDir: '../../../../../../../..',
+  roots: [
+    '<rootDir>/x-pack/platform/plugins/shared/actions/server/integration_tests/connector_catalog_epr',
+  ],
   // Under jsdom, openpgp resolves its own location from document.baseURI (http://localhost/ by
   // default) and fails to load. Pointing the page at its folder lets the Node build load, and
   // keeps the jsdom environment, whose timers are torn down so the run exits (a Node environment
@@ -21,6 +23,6 @@ module.exports = {
   },
   // Jest runs these after the preset's setup files.
   setupFiles: [
-    '<rootDir>/x-pack/platform/plugins/shared/connector_catalog_epr/server/integration_tests/jest_setup.js',
+    '<rootDir>/x-pack/platform/plugins/shared/actions/server/integration_tests/connector_catalog_epr/jest_setup.js',
   ],
 };

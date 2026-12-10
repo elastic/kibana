@@ -12,6 +12,7 @@ import {
   createFakeRegistryReader,
   createTestRegistryClient,
   generateSigningKey,
+  preloadOpenpgp,
   sha256,
   signZip,
 } from '@kbn/package-registry-plugin/server/test_helpers';
@@ -25,6 +26,9 @@ const definitionYaml = 'id: .abuseipdb\nversion: "1.1"\n';
 const icon = Buffer.from('<svg/>');
 
 describe('createEprCatalogSource', () => {
+  // The actions unit tests run under jsdom, where openpgp fails to load without this.
+  beforeAll(preloadOpenpgp);
+
   let keys: SigningKey;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
   let served: ServedPackage[];

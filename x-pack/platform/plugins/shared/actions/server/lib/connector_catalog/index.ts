@@ -39,7 +39,6 @@ export type {
   CatalogVerifier,
   CheckCatalogManifestUpdate,
   CatalogFileReader,
-  ConnectorCatalogSourceRegistration,
   ConnectorCatalogStorage,
   ParsedCatalogManifest,
   StoredCatalogAsset,

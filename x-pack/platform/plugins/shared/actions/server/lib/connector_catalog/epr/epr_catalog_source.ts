@@ -6,7 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { CatalogSource } from '@kbn/actions-plugin/server';
+import type { CatalogSource } from '../types';
 import type { OpenedPackage, PackageRegistryClient } from '@kbn/package-registry-plugin/server';
 
 // The catalog sits in this folder of the package, in the same layout as the remote catalog.

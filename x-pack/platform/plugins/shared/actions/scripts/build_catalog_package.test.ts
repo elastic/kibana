@@ -12,10 +12,11 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import {
   createFakeRegistryReader,
   createTestRegistryClient,
+  preloadOpenpgp,
 } from '@kbn/package-registry-plugin/server/test_helpers';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { ToolingLog } from '@kbn/tooling-log';
-import { createEprCatalogSource } from '../server/epr_catalog_source';
+import { createEprCatalogSource } from '../server/lib/connector_catalog/epr/epr_catalog_source';
 import { buildCatalogPackage } from './build_catalog_package';
 
 const SPEC_FIXTURE = join(
@@ -26,6 +27,9 @@ const PACKAGE_NAME = 'kibana_connector_specs';
 const ICON = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 
 describe('buildCatalogPackage', () => {
+  // The actions unit tests run under jsdom, where openpgp fails to load without this.
+  beforeAll(preloadOpenpgp);
+
   let root: string;
   let specsDir: string;
   let outDir: string;

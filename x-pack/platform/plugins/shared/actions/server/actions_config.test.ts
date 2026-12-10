@@ -59,7 +59,14 @@ const defaultActionsConfig: ActionsConfig = {
     ...defaultInboundEventsLimitConfigs,
   },
   connectorSigningKeys: { enabled: false },
-  catalog: { enabled: false },
+  catalog: {
+    enabled: false,
+    epr: {
+      packageName: 'kibana_connector_specs',
+      maxPackageSize: ByteSizeValue.parse('10mb'),
+      includePrerelease: false,
+    },
+  },
 };
 
 describe('ensureUriAllowed', () => {
@@ -1260,7 +1267,14 @@ describe('isCatalogEnabled()', () => {
   test('returns true when catalog.enabled is true', () => {
     const acu = getActionsConfigurationUtilities({
       ...defaultActionsConfig,
-      catalog: { enabled: true },
+      catalog: {
+        enabled: true,
+        epr: {
+          packageName: 'kibana_connector_specs',
+          maxPackageSize: ByteSizeValue.parse('10mb'),
+          includePrerelease: false,
+        },
+      },
     });
     expect(acu.isCatalogEnabled()).toBe(true);
   });
