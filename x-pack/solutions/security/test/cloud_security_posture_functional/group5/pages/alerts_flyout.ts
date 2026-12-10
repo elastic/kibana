@@ -14,9 +14,23 @@ import {
   waitForEntityStoreV2Running,
 } from '../../../cloud_security_posture_api/utils';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
 
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Alerts Page - Graph visualization', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  { indexMode, archives }: EsArchiveVariant
+) => {
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -35,9 +49,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const expandedFlyoutGraph = pageObjects.expandedFlyoutGraph;
   const timelinePage = pageObjects.timeline;
 
-  describe('Security Alerts Page - Graph visualization', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       // Clean up any leftover alerts indices from previous failed runs
       for (const suffix of ['000001', '000002']) {
@@ -52,12 +64,8 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
 
       // security_alerts_modified_mappings - contains mappings for actor and target
       // security_alerts - does not contain mappings for actor and target
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/security_alerts_modified_mappings'
-      );
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
+      await esArchiver.load(archives.securityAlertsModifiedMappings);
+      await esArchiver.load(archives.logsGcpAudit);
 
       await waitForPluginInitialized({ retry, supertest, logger });
       await ebtUIHelper.setOptIn(true); // starts the recording of events from this moment
@@ -84,9 +92,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         query: { match_all: {} },
         conflicts: 'proceed',
       });
-      await esArchiver.unload(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
+      await esArchiver.unload(archives.logsGcpAudit);
     });
 
     it('expanded flyout - filter by node', async () => {
@@ -232,6 +238,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         'admin@example.com',
         'projects/your-project-id/roles/customRole'
       );
+      // The event and its alert show the action, the source IP and the country from their documents
+      await expandedFlyoutGraph.assertGroupedItemsMetadata([
+        { title: 'google.iam.admin.v1.CreateRole', ip: '10.0.0.1', country: 'United States' },
+        { title: 'google.iam.admin.v1.CreateRole', ip: '10.0.0.1', country: 'United States' },
+      ]);
     });
 
     it('show related alerts', async () => {
@@ -275,9 +286,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         });
 
         // Load alerts data
-        await esArchiver.load(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/security_alerts_ecs_only_mappings'
-        );
+        await esArchiver.load(archives.securityAlertsEcsOnlyMappings);
       });
 
       // Shared test suite that registers all test cases - called from both v1 and v2 describe blocks
@@ -408,9 +417,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       describe('via LOOKUP JOIN (v2)', () => {
         before(async () => {
           // Load v2 entity data into the entity store index created by v2 install
-          await esArchiver.load(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-          );
+          await esArchiver.load(archives.entityStoreV2);
 
           // Wait for entity data to be fully indexed
           await waitForEntityDataIndexed({
@@ -423,13 +430,11 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         });
 
         after(async () => {
-          await esArchiver.unload(
-            'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-          );
+          await esArchiver.unload(archives.entityStoreV2);
         });
 
         runEnrichmentTests();
       });
     });
   });
-}
+};

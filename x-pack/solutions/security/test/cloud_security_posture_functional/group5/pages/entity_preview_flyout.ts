@@ -15,9 +15,23 @@ import {
   waitForEntityStoreV2Running,
 } from '../../../cloud_security_posture_api/utils';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
+import type { EsArchiveVariant } from '../../constants/es_archive_variants';
+import { ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
 
 // eslint-disable-next-line import/no-default-export
-export default function ({ getPageObjects, getService }: SecurityTelemetryFtrProviderContext) {
+export default function (context: SecurityTelemetryFtrProviderContext) {
+  // FTR allows a single top-level suite per file: one nested suite runs per fixture variant
+  describe('Security Network Page - Entity Preview flyout', function () {
+    this.tags(['cloud_security_posture_graph_viz']);
+
+    ES_ARCHIVE_VARIANTS.forEach((variant) => defineSuite(context, variant));
+  });
+}
+
+const defineSuite = (
+  { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
+  { indexMode, archives }: EsArchiveVariant
+) => {
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -36,9 +50,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
   const expandedFlyoutGraph = pageObjects.expandedFlyoutGraph;
   const entityFlyout = pageObjects.entityFlyout;
 
-  describe('Security Network Page - Entity Preview flyout', function () {
-    this.tags(['cloud_security_posture_graph_viz']);
-
+  describe(indexMode, function () {
     before(async () => {
       await uninstallEntityStoreV2({ supertest, logger });
 
@@ -67,13 +79,9 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       await waitForEntityStoreV2Running({ supertest, retry, logger });
 
       // Load security alerts with modified mappings (includes actor and target)
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/security_alerts_modified_mappings'
-      );
+      await esArchiver.load(archives.securityAlertsModifiedMappings);
       // Load GCP audit logs
-      await esArchiver.load(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
+      await esArchiver.load(archives.logsGcpAudit);
 
       await waitForPluginInitialized({ retry, supertest, logger });
       await ebtUIHelper.setOptIn(true);
@@ -97,9 +105,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
 
       // Unload GCP audit logs
-      await esArchiver.unload(
-        'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/logs_gcp_audit'
-      );
+      await esArchiver.unload(archives.logsGcpAudit);
     });
 
     describe('via LOOKUP JOIN (v2)', () => {
@@ -115,9 +121,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
         }
 
         // Load v2 entity data
-        await esArchiver.load(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.load(archives.entityStoreV2);
 
         // Wait for entity data to be fully indexed
         await waitForEntityDataIndexed({
@@ -130,9 +134,7 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
 
       after(async () => {
-        await esArchiver.unload(
-          'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives/entity_store_v2'
-        );
+        await esArchiver.unload(archives.entityStoreV2);
       });
 
       it('expanded flyout - show generic entity details', async () => {
@@ -245,4 +247,4 @@ export default function ({ getPageObjects, getService }: SecurityTelemetryFtrPro
       });
     });
   });
-}
+};

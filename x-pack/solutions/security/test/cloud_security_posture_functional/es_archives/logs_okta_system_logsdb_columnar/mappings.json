@@ -1,0 +1,928 @@
+{
+  "type": "data_stream",
+  "value": {
+    "data_stream": "logs-okta.system-default",
+    "template": {
+      "_meta": {
+        "managed": true,
+        "managed_by": "fleet",
+        "package": {
+          "name": "okta"
+        }
+      },
+      "data_stream": {
+        "allow_custom_routing": false,
+        "hidden": false
+      },
+      "index_patterns": [
+        "logs-okta.system-*"
+      ],
+      "name": "logs-okta.system",
+      "priority": 200,
+      "template": {
+        "mappings": {
+          "_meta": {
+            "managed_by": "fleet",
+            "managed": true,
+            "package": {
+              "name": "okta"
+            }
+          },
+          "dynamic_templates": [
+            {
+              "okta.target.changeDetails.from.*": {
+                "path_match": "okta.target.changeDetails.from.*",
+                "match_mapping_type": "*",
+                "mapping": {
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "okta.target.changeDetails.to.*": {
+                "path_match": "okta.target.changeDetails.to.*",
+                "match_mapping_type": "*",
+                "mapping": {
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "okta.target.detailEntry.*": {
+                "path_match": "okta.target.detailEntry.*",
+                "match_mapping_type": "*",
+                "mapping": {
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "okta.debug_context.debug_data.tunnels": {
+                "path_match": "okta.debug_context.debug_data.tunnels.*",
+                "match_mapping_type": "*",
+                "mapping": {
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "okta.debug_context.debug_data": {
+                "path_match": "okta.debug_context.debug_data.*",
+                "match_mapping_type": "*",
+                "mapping": {
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "okta.security_context.user_behaviors.*": {
+                "path_match": "okta.security_context.user_behaviors.*",
+                "match_mapping_type": "*",
+                "mapping": {
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "ecs_timestamp": {
+                "match": "@timestamp",
+                "mapping": {
+                  "ignore_malformed": false,
+                  "type": "date"
+                }
+              }
+            },
+            {
+              "ecs_message_match_only_text": {
+                "path_match": [
+                  "message",
+                  "*.message"
+                ],
+                "unmatch_mapping_type": "object",
+                "mapping": {
+                  "type": "match_only_text"
+                }
+              }
+            },
+            {
+              "ecs_non_indexed_keyword": {
+                "path_match": [
+                  "*event.original",
+                  "*gen_ai.agent.description"
+                ],
+                "mapping": {
+                  "index": false,
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "ecs_non_indexed_long": {
+                "path_match": "*.x509.public_key_exponent",
+                "mapping": {
+                  "index": false,
+                  "type": "long"
+                }
+              }
+            },
+            {
+              "ecs_ip": {
+                "path_match": [
+                  "ip",
+                  "*.ip",
+                  "*_ip"
+                ],
+                "match_mapping_type": "string",
+                "mapping": {
+                  "type": "ip"
+                }
+              }
+            },
+            {
+              "ecs_wildcard": {
+                "path_match": [
+                  "*.io.text",
+                  "*.message_id",
+                  "*registry.data.strings",
+                  "*url.path"
+                ],
+                "unmatch_mapping_type": "object",
+                "mapping": {
+                  "type": "wildcard"
+                }
+              }
+            },
+            {
+              "ecs_path_match_wildcard_and_match_only_text": {
+                "path_match": [
+                  "*.body.content",
+                  "*url.full",
+                  "*url.original"
+                ],
+                "unmatch_mapping_type": "object",
+                "mapping": {
+                  "fields": {
+                    "text": {
+                      "type": "match_only_text"
+                    }
+                  },
+                  "type": "wildcard"
+                }
+              }
+            },
+            {
+              "ecs_match_wildcard_and_match_only_text": {
+                "match": [
+                  "*command_line",
+                  "*stack_trace"
+                ],
+                "unmatch_mapping_type": "object",
+                "mapping": {
+                  "fields": {
+                    "text": {
+                      "type": "match_only_text"
+                    }
+                  },
+                  "type": "wildcard"
+                }
+              }
+            },
+            {
+              "ecs_path_match_keyword_and_match_only_text": {
+                "path_match": [
+                  "*.title",
+                  "*.executable",
+                  "*.name",
+                  "*.working_directory",
+                  "*.full_name",
+                  "*.display_name",
+                  "*file.path",
+                  "*file.target_path",
+                  "*os.full",
+                  "*email.subject",
+                  "*vulnerability.description",
+                  "*user_agent.original"
+                ],
+                "unmatch_mapping_type": "object",
+                "mapping": {
+                  "fields": {
+                    "text": {
+                      "type": "match_only_text"
+                    }
+                  },
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "ecs_date": {
+                "path_match": [
+                  "*.timestamp",
+                  "*_timestamp",
+                  "*.not_after",
+                  "*.not_before",
+                  "*.accessed",
+                  "created",
+                  "*.created",
+                  "*.installed",
+                  "*.creation_date",
+                  "*.ctime",
+                  "*.mtime",
+                  "ingested",
+                  "*.ingested",
+                  "*.start",
+                  "*.end",
+                  "*.indicator.first_seen",
+                  "*.indicator.last_seen",
+                  "*.indicator.modified_at",
+                  "*threat.enrichments.matched.occurred",
+                  "*.lifecycle.last_activity"
+                ],
+                "unmatch_mapping_type": "object",
+                "mapping": {
+                  "type": "date"
+                }
+              }
+            },
+            {
+              "ecs_path_match_float": {
+                "path_match": [
+                  "*.score.*",
+                  "*_score*"
+                ],
+                "path_unmatch": "*.version",
+                "unmatch_mapping_type": "object",
+                "mapping": {
+                  "type": "float"
+                }
+              }
+            },
+            {
+              "ecs_usage_double_scaled_float": {
+                "path_match": "*.usage",
+                "match_mapping_type": [
+                  "double",
+                  "long",
+                  "string"
+                ],
+                "mapping": {
+                  "scaling_factor": 1000,
+                  "type": "scaled_float"
+                }
+              }
+            },
+            {
+              "ecs_geo_point": {
+                "path_match": "*.geo.location",
+                "mapping": {
+                  "type": "geo_point"
+                }
+              }
+            },
+            {
+              "ecs_flattened": {
+                "path_match": [
+                  "*structured_data",
+                  "*exports",
+                  "*imports",
+                  "*gen_ai.system_instructions",
+                  "*gen_ai.input.messages",
+                  "*gen_ai.output.messages",
+                  "*gen_ai.tool.definitions",
+                  "*gen_ai.tool.call.arguments",
+                  "*gen_ai.tool.call.result"
+                ],
+                "match_mapping_type": "object",
+                "mapping": {
+                  "type": "flattened"
+                }
+              }
+            },
+            {
+              "ecs_gen_ai_doubles": {
+                "path_match": [
+                  "*gen_ai.request.temperature",
+                  "*gen_ai.request.top_k",
+                  "*gen_ai.request.frequency_penalty",
+                  "*gen_ai.request.presence_penalty",
+                  "*gen_ai.request.top_p"
+                ],
+                "mapping": {
+                  "type": "double"
+                }
+              }
+            },
+            {
+              "all_strings_to_keywords": {
+                "match_mapping_type": "string",
+                "mapping": {
+                  "ignore_above": 1024,
+                  "type": "keyword"
+                }
+              }
+            },
+            {
+              "strings_as_keyword": {
+                "match_mapping_type": "string",
+                "mapping": {
+                  "ignore_above": 1024,
+                  "type": "keyword"
+                }
+              }
+            }
+          ],
+          "date_detection": false,
+          "properties": {
+            "@timestamp": {
+              "type": "date",
+              "ignore_malformed": false
+            },
+            "cloud": {
+              "properties": {
+                "image": {
+                  "properties": {
+                    "id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                }
+              }
+            },
+            "data_stream": {
+              "properties": {
+                "dataset": {
+                  "type": "constant_keyword",
+                  "value": "okta.system"
+                },
+                "namespace": {
+                  "type": "constant_keyword",
+                  "value": "default"
+                },
+                "type": {
+                  "type": "constant_keyword",
+                  "value": "logs"
+                }
+              }
+            },
+            "event": {
+              "properties": {
+                "action": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "agent_id_status": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "category": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "dataset": {
+                  "type": "constant_keyword",
+                  "value": "okta.system"
+                },
+                "id": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "ingested": {
+                  "type": "date",
+                  "format": "strict_date_time_no_millis||strict_date_optional_time||epoch_millis",
+                  "ignore_malformed": false
+                },
+                "kind": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "module": {
+                  "type": "constant_keyword",
+                  "value": "okta"
+                },
+                "outcome": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "type": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "host": {
+              "properties": {
+                "containerized": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "os": {
+                  "properties": {
+                    "build": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "codename": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "target": {
+                  "properties": {
+                    "id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "name": {
+                      "type": "keyword",
+                      "fields": {
+                        "text": {
+                          "type": "match_only_text"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "input": {
+              "properties": {
+                "type": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "log": {
+              "properties": {
+                "flags": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "offset": {
+                  "type": "long"
+                }
+              }
+            },
+            "okta": {
+              "properties": {
+                "actor": {
+                  "properties": {
+                    "alternate_id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "display_name": {
+                      "type": "keyword",
+                      "ignore_above": 1024,
+                      "fields": {
+                        "text": {
+                          "type": "match_only_text"
+                        }
+                      }
+                    },
+                    "id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "type": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "authentication_context": {
+                  "properties": {
+                    "authentication_provider": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "authentication_step": {
+                      "type": "long"
+                    },
+                    "credential_provider": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "credential_type": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "external_session_id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "interface": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "issuer": {
+                      "properties": {
+                        "id": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "type": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        }
+                      }
+                    },
+                    "root_session_id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "client": {
+                  "properties": {
+                    "device": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "ip": {
+                      "type": "ip"
+                    },
+                    "user_agent": {
+                      "properties": {
+                        "browser": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "os": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "raw_user_agent": {
+                          "type": "keyword",
+                          "ignore_above": 1024,
+                          "fields": {
+                            "text": {
+                              "type": "match_only_text"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "zone": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "debug_context": {
+                  "dynamic": "true",
+                  "properties": {
+                    "debug_data": {
+                      "dynamic": "true",
+                      "subobjects": false,
+                      "properties": {
+                        "authnRequestId": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "behaviors": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "client_secret": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "device_fingerprint": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "dt_hash": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "factor": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "flattened": {
+                          "type": "flattened"
+                        },
+                        "grant_type": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "granted_scopes": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "logOnlySecurityData": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "originalPrincipal": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "privilege_granted": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "privilege_revoked": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "promptingPolicyTypes": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "request_id": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "request_uri": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "requested_scopes": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "risk": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "risk_behaviors": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "risk_level": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "risk_object": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "risk_reasons": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "threat_suspected": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "url": {
+                          "type": "keyword",
+                          "ignore_above": 1024,
+                          "fields": {
+                            "text": {
+                              "type": "match_only_text"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "device": {
+                  "properties": {
+                    "device_integrator": {
+                      "type": "flattened"
+                    },
+                    "disk_encryption_type": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "managed": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "os_platform": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "os_version": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "registered": {
+                      "type": "boolean"
+                    },
+                    "screen_lock_type": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "secure_hardware_present": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "display_message": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "event_type": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "outcome": {
+                  "properties": {
+                    "reason": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "result": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "request": {
+                  "properties": {
+                    "ip_chain": {
+                      "type": "flattened"
+                    }
+                  }
+                },
+                "security_context": {
+                  "dynamic": "true",
+                  "properties": {
+                    "as": {
+                      "properties": {
+                        "number": {
+                          "type": "long"
+                        },
+                        "organization": {
+                          "properties": {
+                            "name": {
+                              "type": "keyword",
+                              "ignore_above": 1024
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "domain": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "is_proxy": {
+                      "type": "boolean"
+                    },
+                    "isp": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "risk": {
+                      "properties": {
+                        "level": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        }
+                      }
+                    },
+                    "tls_fingerprint": {
+                      "properties": {
+                        "ja4": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        }
+                      }
+                    },
+                    "user_behaviors": {
+                      "type": "object",
+                      "dynamic": "true"
+                    }
+                  }
+                },
+                "severity": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "target": {
+                  "dynamic": "true",
+                  "properties": {
+                    "alternate_id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "changeDetails": {
+                      "dynamic": "true",
+                      "properties": {
+                        "from": {
+                          "type": "object",
+                          "dynamic": "true"
+                        },
+                        "to": {
+                          "type": "object",
+                          "dynamic": "true"
+                        }
+                      }
+                    },
+                    "detailEntry": {
+                      "type": "object",
+                      "dynamic": "true"
+                    },
+                    "display_name": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "type": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "transaction": {
+                  "properties": {
+                    "detail": {
+                      "properties": {
+                        "request_api_token_id": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        },
+                        "root_api_token_id": {
+                          "type": "keyword",
+                          "ignore_above": 1024
+                        }
+                      }
+                    },
+                    "id": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    },
+                    "type": {
+                      "type": "keyword",
+                      "ignore_above": 1024
+                    }
+                  }
+                },
+                "uuid": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "version": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                }
+              }
+            },
+            "source": {
+              "properties": {
+                "ip": {
+                  "type": "ip"
+                }
+              }
+            },
+            "user": {
+              "properties": {
+                "email": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "id": {
+                  "type": "keyword",
+                  "ignore_above": 1024
+                },
+                "name": {
+                  "type": "keyword",
+                  "fields": {
+                    "text": {
+                      "type": "match_only_text"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "settings": {
+          "index": {
+            "mode": "logsdb_columnar",
+            "mapping": {
+              "total_fields": {
+                "limit": "10000"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
