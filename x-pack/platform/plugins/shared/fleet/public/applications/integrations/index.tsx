@@ -16,7 +16,12 @@ import type { CoreStart, AppMountParameters } from '@kbn/core/public';
 import type { FleetConfigType, FleetStartServices } from '../../plugin';
 import type { UIExtensionsStorage } from '../../types';
 
+import type { AddIntegrationModalStart } from './add_integration_modal/types';
+
 import { AppRoutes, IntegrationsAppContext } from './app';
+
+// Loaded by Fleet's start contract from this chunk, so the modal shares the Integrations app chunk.
+export { AddIntegrationModalBody } from './add_integration_modal';
 
 export interface ProtectedRouteProps extends RouteProps {
   isAllowed?: boolean;
@@ -39,6 +44,7 @@ interface IntegrationsAppProps {
   kibanaVersion: string;
   extensions: UIExtensionsStorage;
   setHeaderActionMenu: AppMountParameters['setHeaderActionMenu'];
+  addIntegrationModal: AddIntegrationModalStart;
 }
 const IntegrationsApp = ({
   basepath,
@@ -48,6 +54,7 @@ const IntegrationsApp = ({
   kibanaVersion,
   extensions,
   setHeaderActionMenu,
+  addIntegrationModal,
 }: IntegrationsAppProps) => {
   return (
     <IntegrationsAppContext
@@ -58,6 +65,7 @@ const IntegrationsApp = ({
       kibanaVersion={kibanaVersion}
       extensions={extensions}
       setHeaderActionMenu={setHeaderActionMenu}
+      addIntegrationModal={addIntegrationModal}
     >
       <AppRoutes />
     </IntegrationsAppContext>
@@ -70,7 +78,8 @@ export function renderApp(
   config: FleetConfigType,
   kibanaVersion: string,
   extensions: UIExtensionsStorage,
-  UsageTracker: React.FC<{ children: React.ReactNode }>
+  UsageTracker: React.FC<{ children: React.ReactNode }>,
+  addIntegrationModal: AddIntegrationModalStart
 ) {
   ReactDOM.render(
     <UsageTracker>
@@ -82,6 +91,7 @@ export function renderApp(
         kibanaVersion={kibanaVersion}
         extensions={extensions}
         setHeaderActionMenu={setHeaderActionMenu}
+        addIntegrationModal={addIntegrationModal}
       />
     </UsageTracker>,
     element

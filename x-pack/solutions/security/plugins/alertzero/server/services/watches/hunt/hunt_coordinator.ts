@@ -39,6 +39,7 @@ import type { ResolvedHuntScope } from './common/resolve_index_scope';
 import type { HuntScopeReportContext } from './common/match_hunt_datasets';
 import { SUMMARIZE_HIT_SOURCE_FIELDS, summarizeHit } from './common/summarize_hit';
 import { huntForThreat, emptyHuntForThreatResult } from './tier1/hunt_for_threat';
+import { tier1SearchedEnvironment } from './common/searched_environment';
 import type { HuntBehaviorModels, HuntModels, HuntModelTier } from './types';
 import {
   TIER2_MODEL_TIERS,
@@ -386,7 +387,8 @@ const buildArticleContext = (
  * Whether Tier 2 sits this run out before any target is chosen, and why. Checked in order:
  *
  * 1. `never` always wins: `configured_never`.
- * 2. Tier 1 mapped nothing to search (`no_searchable_terms`): `always` runs Tier 2;
+ * 2. Tier 1 searched no indicator and matched nothing (a technique-id lookup on alert fields
+ *    does not count, see `tier1SearchedEnvironment`): `always` runs Tier 2;
  *    `on_hits` runs it too when the run has Tier 2 input (report text, or a vendor or
  *    product from the report), because `on_hits` means "skip Tier 2 when Tier 1 ran
  *    clean" and Tier 1 never ran, so there is nothing to gate on. A real KEV report
@@ -409,7 +411,7 @@ const decideTier2Skip = ({
   hasTier2Input: boolean;
 }): HuntCoordinatorTier2SkipReason | null => {
   if (tier2When === 'never') return 'configured_never';
-  if (tier1.status === 'no_searchable_terms') {
+  if (!tier1SearchedEnvironment(tier1)) {
     if (tier2When === 'always' || hasTier2Input) return null;
     return 'no_searchable_input';
   }
@@ -453,12 +455,12 @@ const TIER2_REQUESTED_BUT_UNAVAILABLE: ReadonlySet<HuntCoordinatorTier2SkipReaso
  * evidence retires the report either way.
  */
 const coordinatorGaps = ({
-  tier1Status,
+  tier1,
   tier2Executed,
   skipReason,
   skipDetail,
 }: {
-  tier1Status: HuntForThreatResult['status'];
+  tier1: HuntForThreatResult;
   tier2Executed: boolean;
   skipReason?: HuntCoordinatorTier2SkipReason;
   skipDetail?: string;
@@ -476,13 +478,13 @@ const coordinatorGaps = ({
     });
   }
 
-  if (tier1Status === 'no_searchable_terms' && !tier2Executed) {
+  if (!tier1SearchedEnvironment(tier1) && !tier2Executed) {
     gaps.push({
       reason: 'nothing_searched',
       detail:
-        `IOC Hunt mapped no searchable term from this report and Behavior Hunt executed no query, so ` +
-        `nothing reached the environment. The absence of hits says nothing about whether the ` +
-        `environment is clean.`,
+        `IOC Hunt searched no indicator from this report and Behavior Hunt executed no query. A ` +
+        `lookup of the report's technique ids on alert fields is not counted as a search. The ` +
+        `absence of hits says nothing about whether the environment is clean.`,
     });
   }
 
@@ -889,7 +891,7 @@ const huntCoordinatorCore = async (
     // Tier 2 never ran on any of these paths, so nothing it could have executed
     // counts towards coverage.
     const skipGaps = coordinatorGaps({
-      tier1Status: tier1Raw.status,
+      tier1: tier1Raw,
       tier2Executed: false,
       skipReason: reason,
       skipDetail,
@@ -929,9 +931,13 @@ const huntCoordinatorCore = async (
       reason: gatedSkipReason,
       message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (${gatedSkipReason}).`,
       nextStep:
-        tier1Raw.status === 'environment_hits_found'
-          ? 'IOC Hunt matched. Re-run with tier2_when: "always" for behavioral rule proposals.'
-          : 'No environment matches. Consider widening time_range.',
+        gatedSkipReason === 'no_searchable_input'
+          ? 'IOC Hunt searched no indicator, and this run has no report text, vendor, or product for Behavior Hunt. Provide report text (or vendor/product) and re-run.'
+          : tier1Raw.status === 'environment_hits_found'
+            ? 'IOC Hunt matched. Re-run with tier2_when: "always" for behavioral rule proposals.'
+            : tier1SearchedEnvironment(tier1Raw)
+              ? 'No environment matches. Consider widening time_range.'
+              : 'IOC Hunt searched no indicator, so widening time_range will not change the result. Re-run with tier2_when: "always" to hunt the report\'s behaviors.',
     });
   }
 
@@ -947,7 +953,7 @@ const huntCoordinatorCore = async (
   if (!text) {
     // There is no text on this path, so there is no dropped text either.
     const skipGaps = coordinatorGaps({
-      tier1Status: tier1Raw.status,
+      tier1: tier1Raw,
       tier2Executed: false,
       skipReason: 'no_report_text',
     });
@@ -1104,7 +1110,7 @@ const huntCoordinatorCore = async (
   // An absent `execution` is a behavior that never reached execute, which queried
   // exactly as much as one that executed and returned nothing: nothing.
   const tier2Executed = tier2Raw.behaviors.some(({ execution }) => execution?.executed === true);
-  const ownGaps = coordinatorGaps({ tier1Status: tier1Raw.status, tier2Executed });
+  const ownGaps = coordinatorGaps({ tier1: tier1Raw, tier2Executed });
   const gaps = [...runGaps(true), ...tier2Gaps, ...ownGaps];
   // The coordinator's own gaps, not a copy of `tier1.incomplete` / `tier2.incomplete`
   // (the caller already has both of those).
@@ -1116,14 +1122,17 @@ const huntCoordinatorCore = async (
   // writing hunt evidence can tell a searched-and-clean environment from one this run
   // never reached.
   //
-  // When Tier 1 had nothing to search and no Tier 2 query grounded either, the report
-  // has shown it carries nothing a query can be anchored to: no IOC, no technique, and
-  // prose the grounding gate refused on every behavior. That gap is deterministic for
-  // this report, since the same text yields the same refusal every sweep, and leaving it
-  // retryable turned every IOC-less KEV entry into a Tier 2 call per sweep that never
-  // retired (seen live). If even one behavior grounded and executed, the text does hold
-  // usable literals and the remaining ungrounded ones keep their retry.
-  const nothingGroundable = tier1Raw.status === 'no_searchable_terms' && !tier2Executed;
+  // When Tier 1 mapped nothing (`no_searchable_terms`), the report handed Tier 2 no
+  // indicators, and no Tier 2 query grounded either, short-prose KEV bodies fail the
+  // grounding gate the same way every sweep. Leaving that retryable turned every
+  // IOC-less KEV entry into a Tier 2 call per sweep that never retired (seen live).
+  // Unsearchable indicators still count: `assertEsqlGroundedInReport` accepts them as
+  // literals even when Tier 1 could not search them, so require `iocs.length === 0`.
+  // Techniques-only stays outside this cut (`no_environment_hits`, not
+  // `no_searchable_terms`), and if even one behavior grounded and executed the remaining
+  // ungrounded ones keep their retry.
+  const nothingGroundable =
+    tier1Raw.status === 'no_searchable_terms' && iocs.length === 0 && !tier2Executed;
   // Extraction did not run only when the managed ATT&CK catalog was missing or disabled, which leaves
   // one report-level gap (no technique_id); per-technique catalog gaps mean it ran. Then the recorded
   // pending list is neither consumed nor replaced.

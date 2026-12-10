@@ -8,19 +8,22 @@
 import { type CoreSetup, type Logger, type LoggerFactory } from '@kbn/core/server';
 import type { BulkDeleteParams, BulkDeleteStatusResponse } from '@kbn/slo-schema';
 import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
-import type { IndicatorTypes } from '../../../domain/models';
 import type { EventOrigin, SloTelemetryService } from '../../../lib/telemetry';
 import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { DeleteSLO } from '../../delete_slo';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
-import { DefaultSummaryTransformGenerator } from '../../summary_transform_generator/summary_transform_generator';
-import { DefaultSummaryTransformManager } from '../../summay_transform_manager';
-import type { TransformGenerator } from '../../transform_generators';
-import { DefaultTransformManager } from '../../transform_manager';
+import type { ITransformParamsGenerator } from '../../transform_manager';
+import { TransformManager } from '../../transform_manager';
 import { runBulkDelete } from './run_bulk_delete';
 
 export const TYPE = 'slo:bulk-delete-task';
+
+const uninstallOnlyGenerator: ITransformParamsGenerator = {
+  generate: () => {
+    throw new Error('Transform generation is not supported by the bulk delete task');
+  },
+};
 
 export interface BulkDeleteTaskParams extends BulkDeleteParams {
   origin?: EventOrigin;
@@ -73,15 +76,17 @@ export class BulkDeleteTask {
               const rulesClient = await pluginStart.alerting.getRulesClientWithRequest(fakeRequest);
 
               const repository = new DefaultSLODefinitionRepository(scopedSoClient, this.logger);
-              const transformManager = new DefaultTransformManager(
-                {} as Record<IndicatorTypes, TransformGenerator>,
+              const transformManager = new TransformManager(
+                uninstallOnlyGenerator,
                 scopedClusterClient,
-                this.logger
+                this.logger,
+                { transformType: 'rollup' }
               );
-              const summaryTransformManager = new DefaultSummaryTransformManager(
-                new DefaultSummaryTransformGenerator(false),
+              const summaryTransformManager = new TransformManager(
+                uninstallOnlyGenerator,
                 scopedClusterClient,
-                this.logger
+                this.logger,
+                { transformType: 'summary' }
               );
 
               const params = taskInstance.params as BulkDeleteTaskParams;
