@@ -51,6 +51,9 @@ export const OFFSCREEN_POSITION = -10000;
 /** Duration of the center animation in milliseconds */
 export const CENTER_ANIMATION_DURATION_MS = 200;
 
+/** Duration of the slide of the nodes a dropped node pushes out of the way, in milliseconds */
+export const NODE_SLIDE_DURATION_MS = 200;
+
 /** Minimum distance threshold for directional keyboard navigation (in pixels) */
 export const DIRECTION_THRESHOLD = 50;
 
