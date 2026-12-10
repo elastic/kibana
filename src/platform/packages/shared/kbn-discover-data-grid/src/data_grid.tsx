@@ -484,6 +484,7 @@ export const DataGrid = <TRow extends object>({
                         activateFocusedCell={focus.activateFocusedCell}
                         setDetailsCell={setDetailsCell}
                         getDetailsBoundary={getDetailsBoundary}
+                        detailsContainerRef={scrollContainerRef}
                         announceCopySuccess={announceCopySuccess}
                         announceCopyFailure={announceCopyFailure}
                         announceCellContentEntered={announceCellContentEntered}

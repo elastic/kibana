@@ -17,17 +17,12 @@ import type { DataGridCellAction, DataGridCellContext, DataGridColumn } from './
 import { createDataGridColumnHelper } from './data_grid_column';
 import { mockDataGridLayout } from './data_grid_layout_mock';
 
-// Like the layout mock suite, this suite uses the real virtualizer and focus libraries.
-jest.mock('@elastic/eui', () => {
-  const actual = jest.requireActual<typeof import('@elastic/eui')>('@elastic/eui');
-  const { dirname, join } = jest.requireActual<typeof import('path')>('path');
-  // EUI's Jest build renders EuiFocusTrap as a plain element, so test against its browser
-  // implementation, which locks focus inside the details.
-  const focusTrap = jest.requireActual<typeof import('@elastic/eui')>(
-    join(dirname(require.resolve('@elastic/eui/package.json')), 'lib/components/focus_trap')
-  );
-  return { ...actual, EuiFocusTrap: focusTrap.EuiFocusTrap };
-});
+// Like the layout mock suite, this suite uses the real virtualizer and focus libraries. EUI's Jest
+// build renders the focus trap that EuiPopover imports as a plain element, so test against its
+// browser implementation, which locks focus inside the details.
+jest.mock('@elastic/eui/test-env/components/focus_trap', () =>
+  jest.requireActual('@elastic/eui/lib/components/focus_trap')
+);
 
 interface FieldRow {
   readonly id: string;
@@ -602,29 +597,29 @@ describe('DataGrid cell actions and details', () => {
       expect(getValueCell(3)).toHaveFocus();
     });
 
-    it('keeps its row mounted, as the only row outside the virtual window, while the grid scrolls away', async () => {
+    it('closes once its cell scrolls out of view, keeping focus on the cell where it is', async () => {
       const { user } = renderGrid();
       const cell = getValueCell(0);
       await openDetailsWithKeyboard(user, cell);
       const grid = screen.getByRole('grid');
 
-      // user-event cannot scroll.
+      // user-event cannot scroll. JSDOM has no layout, so after any scroll the cell measures as an
+      // empty box outside the grid's body.
       act(() => {
         grid.scrollTop = 500 * ROW_HEIGHT;
         fireEvent.scroll(grid);
       });
 
-      await waitFor(() => expect(screen.queryByRole('gridcell', { name: 'value_1' })).toBeNull());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(cell).toHaveFocus();
+      expect(grid.scrollTop).toBe(500 * ROW_HEIGHT);
+      // Apart from the header row, the rows above the new window are only the focused cell's row.
+      expect(screen.queryByRole('gridcell', { name: 'value_1' })).toBeNull();
       expect(getValueCell(0)).toBe(cell);
-      expect(getDetails()).toBeVisible();
-      // Apart from the header row, the rows above the new window are only the details' row.
       const rowIndexes = screen
         .getAllByRole('row')
         .map((row) => Number(row.getAttribute('aria-rowindex')));
       expect(rowIndexes.filter((rowIndex) => rowIndex < 400)).toEqual([1, 2]);
-
-      await user.keyboard('{Escape}');
-      expect(cell).toHaveFocus();
     });
 
     it('closes and focuses the nearest cell when its row is removed', async () => {

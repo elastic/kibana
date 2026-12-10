@@ -7,21 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useCallback, useLayoutEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent, MutableRefObject, ReactNode, RefObject } from 'react';
 import { css } from '@emotion/react';
-import type { UseEuiTheme } from '@elastic/eui';
-import {
-  EuiButtonEmpty,
-  EuiFocusTrap,
-  EuiPortal,
-  euiFontSize,
-  euiShadowMedium,
-  keys,
-  useEuiMemoizedStyles,
-  useEuiTheme,
-  useResizeObserver,
-} from '@elastic/eui';
+import type { PopoverAnchorPosition, UseEuiTheme } from '@elastic/eui';
+import { EuiButtonEmpty, EuiPopover, euiFontSize, keys, useEuiMemoizedStyles } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 import type { DataGridCellAction } from './data_grid_column';
@@ -29,15 +19,33 @@ import type { DataGridCellAction } from './data_grid_column';
 /** The part of the viewport, in viewport coordinates, that the details stay inside. */
 export type DataGridDetailsBoundary = Pick<DOMRect, 'top' | 'right' | 'bottom' | 'left'>;
 
+/**
+ * Where focus goes when the details close: to the cell, scrolled into view or left where it is, or
+ * nowhere, when a pointer down outside them has already put it elsewhere.
+ */
+export type DataGridDetailsCloseFocus = 'cell' | 'cellInPlace' | 'none';
+
 interface DataGridCellDetailsProps {
   readonly cellRef: RefObject<HTMLDivElement>;
-  /** The cell's actions toolbar, which the details open below. */
-  readonly anchorRef: RefObject<HTMLDivElement>;
-  readonly panelRef: MutableRefObject<HTMLDivElement | null>;
+  /** The grid's scroll container, which holds the boundary. */
+  readonly containerRef: RefObject<HTMLDivElement>;
+  readonly panelRef: MutableRefObject<HTMLElement | null>;
   readonly actions: readonly DataGridCellAction[];
   readonly getBoundary: () => DataGridDetailsBoundary | undefined;
-  readonly onClose: (restoreFocus: boolean) => void;
+  readonly onClose: (focus: DataGridDetailsCloseFocus) => void;
   readonly children: ReactNode;
+}
+
+/** Distances from the top, right, bottom and left edges of an area in to the boundary. */
+type DataGridDetailsInsets = [number, number, number, number];
+
+interface DataGridCellDetailsPlacement {
+  readonly container: HTMLElement;
+  /** Keeps the details inside the boundary, by their distance from its edges. */
+  readonly buffer: DataGridDetailsInsets;
+  readonly anchorPosition: PopoverAnchorPosition;
+  readonly inlineSize: number;
+  readonly maxBlockSize: number;
 }
 
 // Keys that would move the grid.
@@ -53,78 +61,61 @@ const NAVIGATION_KEYS = new Set<string>([
 ]);
 
 const EDGE_INSET = 4;
-const ANCHOR_GAP = 4;
+const ANCHOR_OFFSET = 4;
 const MIN_INLINE_SIZE = 400;
 const MAX_BLOCK_SIZE = 400;
 
-// Opens below the anchor, or above it when there is no room below, aligned to the cell's inline end
-// and kept inside the boundary. It is as wide as its cell, and wide enough to read in a narrow one,
-// so next to the boundary's inline start it extends past the cell's inline end instead.
-const placePanel = (
-  panel: HTMLElement,
+const getInsets = (
+  area: DataGridDetailsBoundary,
+  boundary: DataGridDetailsBoundary,
+  extra = 0
+): DataGridDetailsInsets => [
+  boundary.top - area.top + extra,
+  area.right - boundary.right + extra,
+  area.bottom - boundary.bottom + extra,
+  boundary.left - area.left + extra,
+];
+
+// The details open below their cell, or above it when there is no room below, from its inline
+// start. They are as wide as the cell, and wide enough to read in a narrow one, and keep inside the
+// boundary sideways. They are no taller than the room on the roomier side of the cell, so that they
+// fit on one side of it.
+const getPlacement = (
   cell: HTMLElement,
-  anchor: HTMLElement,
+  container: HTMLElement,
   boundary: DataGridDetailsBoundary
-): void => {
+): DataGridCellDetailsPlacement => {
+  const containerRect = container.getBoundingClientRect();
   const cellRect = cell.getBoundingClientRect();
-  const anchorRect = anchor.getBoundingClientRect();
   const isRtl = getComputedStyle(cell).direction === 'rtl';
-  const viewportWidth = document.documentElement.clientWidth;
+  // EuiPopover also keeps the details inside the viewport.
+  const roomAbove = cellRect.top - Math.max(boundary.top, 0);
+  const roomBelow =
+    Math.min(boundary.bottom, document.documentElement.clientHeight) - cellRect.bottom;
 
-  const panelWidth = Math.min(
-    Math.max(cellRect.width - 2 * EDGE_INSET, MIN_INLINE_SIZE),
-    Math.max(boundary.right - boundary.left - 2 * EDGE_INSET, 0)
-  );
-  const availableBlockSize = Math.max(boundary.bottom - boundary.top - 2 * EDGE_INSET, 0);
-  Object.assign(panel.style, {
-    inlineSize: `${panelWidth}px`,
-    maxBlockSize: `${Math.min(MAX_BLOCK_SIZE, availableBlockSize)}px`,
-  });
-  const { offsetHeight: panelHeight } = panel;
-
-  const below = anchorRect.bottom + ANCHOR_GAP;
-  const above = anchorRect.top - ANCHOR_GAP - panelHeight;
-  const fitsBelow = below + panelHeight <= boundary.bottom - EDGE_INSET;
-  const preferredTop = fitsBelow || above < boundary.top + EDGE_INSET ? below : above;
-  const top = Math.max(
-    boundary.top + EDGE_INSET,
-    Math.min(preferredTop, boundary.bottom - EDGE_INSET - panelHeight)
-  );
-
-  if (isRtl) {
-    const inlineEnd = Math.max(cellRect.left, boundary.left) + EDGE_INSET;
-    const left = Math.min(inlineEnd, boundary.right - EDGE_INSET - panelWidth);
-    Object.assign(panel.style, { top: `${top}px`, left: `${left}px` });
-  } else {
-    const inlineEnd = Math.min(cellRect.right, boundary.right) - EDGE_INSET;
-    const right = Math.max(inlineEnd, boundary.left + EDGE_INSET + panelWidth);
-    Object.assign(panel.style, { top: `${top}px`, right: `${viewportWidth - right}px` });
-  }
-};
-
-// The z-index of the cell's outermost positioned ancestor that sets one, such as a flyout or a modal:
-// the stacking context that the details, portalled to the body, must rise above. EuiPopover measures
-// its anchor the same way.
-const getHostZIndex = (cell: HTMLElement): number => {
-  const ancestors: HTMLElement[] = [];
-  for (let ancestor = cell.offsetParent; ancestor instanceof HTMLElement;) {
-    ancestors.unshift(ancestor);
-    ancestor = ancestor.offsetParent;
-  }
-  const zIndex = ancestors
-    .map((ancestor) => parseInt(getComputedStyle(ancestor).zIndex, 10))
-    .find((value) => !Number.isNaN(value));
-  return zIndex ?? 0;
+  return {
+    container,
+    buffer: getInsets(containerRect, boundary, EDGE_INSET),
+    anchorPosition: isRtl ? 'downRight' : 'downLeft',
+    inlineSize: Math.min(
+      Math.max(cellRect.width, MIN_INLINE_SIZE),
+      Math.max(boundary.right - boundary.left - 2 * EDGE_INSET, 0)
+    ),
+    maxBlockSize: Math.min(
+      MAX_BLOCK_SIZE,
+      Math.max(Math.max(roomAbove, roomBelow) - ANCHOR_OFFSET - EDGE_INSET, 0)
+    ),
+  };
 };
 
 /**
- * A cell's details: a modal dialog with the consumer's content and every action of the cell with its
- * label. Like EuiDataGrid's cell popover, it has no Close button: Escape or a pointer down outside
- * closes it. It follows its cell while the grid scrolls, and contains focus and keys.
+ * A cell's details: a popover with the consumer's content and every action of the cell with its
+ * label. It follows its cell while the grid scrolls, closes once the cell is out of view, and
+ * contains focus and keys.
  */
 export const DataGridCellDetails = ({
   cellRef,
-  anchorRef,
+  containerRef,
   panelRef,
   actions,
   getBoundary,
@@ -132,58 +123,51 @@ export const DataGridCellDetails = ({
   children,
 }: DataGridCellDetailsProps): React.ReactElement => {
   const styles = useEuiMemoizedStyles(getDataGridCellDetailsStyles);
-  const { euiTheme } = useEuiTheme();
-  // EuiPortal mounts its children after its own mount, so the panel is tracked with a callback ref.
-  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  // Measured before the details are first painted.
+  const [placement, setPlacement] = useState<DataGridCellDetailsPlacement>();
+  useLayoutEffect(() => {
+    const { current: cell } = cellRef;
+    const { current: container } = containerRef;
+    const boundary = getBoundary();
+    if (cell && container && boundary) {
+      setPlacement(getPlacement(cell, container, boundary));
+    }
+  }, [cellRef, containerRef, getBoundary]);
+
+  // Once the grid scrolls the cell out of the boundary, the details close, and focus stays on the
+  // cell without scrolling it back.
+  useEffect(() => {
+    const { current: container } = containerRef;
+    if (!container) {
+      return;
+    }
+    const closeOnceOutOfView = () => {
+      const { current: cell } = cellRef;
+      const boundary = getBoundary();
+      if (!cell || !boundary) {
+        return;
+      }
+      const { top, right, bottom, left } = cell.getBoundingClientRect();
+      if (
+        bottom <= boundary.top ||
+        top >= boundary.bottom ||
+        right <= boundary.left ||
+        left >= boundary.right
+      ) {
+        onClose('cellInPlace');
+      }
+    };
+    container.addEventListener('scroll', closeOnceOutOfView);
+    return () => container.removeEventListener('scroll', closeOnceOutOfView);
+  }, [cellRef, containerRef, getBoundary, onClose]);
+
   const setPanelRef = useCallback(
-    (element: HTMLDivElement | null) => {
+    (element: HTMLElement | null) => {
       panelRef.current = element;
-      setPanel(element);
     },
     [panelRef]
   );
-  const { height: panelHeight } = useResizeObserver(panel, 'height');
-
-  // Above the cell's host, such as a flyout or a modal, and the grid's sticky header, by the level of
-  // EUI's popovers.
-  useLayoutEffect(() => {
-    const { current: cell } = cellRef;
-    if (panel && cell) {
-      panel.style.zIndex = String(getHostZIndex(cell) + Number(euiTheme.levels.menu));
-    }
-  }, [cellRef, euiTheme.levels.menu, panel]);
-
-  useLayoutEffect(() => {
-    if (!panel) {
-      return;
-    }
-    let frame: number | undefined;
-    const place = () => {
-      frame = undefined;
-      const cell = cellRef.current;
-      const boundary = getBoundary();
-      if (cell && boundary) {
-        placePanel(panel, cell, anchorRef.current ?? cell, boundary);
-      }
-    };
-    const schedulePlacement = () => {
-      if (frame === undefined) {
-        frame = requestAnimationFrame(place);
-      }
-    };
-
-    place();
-    window.addEventListener('scroll', schedulePlacement, true);
-    window.addEventListener('resize', schedulePlacement);
-    return () => {
-      if (frame !== undefined) {
-        cancelAnimationFrame(frame);
-      }
-      window.removeEventListener('scroll', schedulePlacement, true);
-      window.removeEventListener('resize', schedulePlacement);
-    };
-  }, [anchorRef, cellRef, getBoundary, panel, panelHeight]);
-
+  const closeAndFocusCell = useCallback(() => onClose('cell'), [onClose]);
   // Keys never leave the details: Escape closes them, and navigation keys keep their default
   // behavior, such as scrolling the details, without moving the grid or reaching its host.
   const onKeyDown = useCallback(
@@ -191,7 +175,7 @@ export const DataGridCellDetails = ({
       if (event.key === keys.ESCAPE) {
         event.preventDefault();
         event.stopPropagation();
-        onClose(true);
+        onClose('cell');
         return;
       }
       if (NAVIGATION_KEYS.has(event.key)) {
@@ -200,35 +184,49 @@ export const DataGridCellDetails = ({
     },
     [onClose]
   );
-  // The cell's own controls, such as its Expand button, handle their clicks themselves.
-  const onClickOutside = useCallback(
-    ({ target }: Event) => {
-      if (target instanceof Node && cellRef.current?.contains(target)) {
-        return;
-      }
-      onClose(false);
-    },
+  // The cell's own controls, such as its Expand button, handle their clicks themselves. Closing the
+  // details returns focus to the cell, so the popover's own focus return is off.
+  const focusTrapProps = useMemo(
+    () => ({
+      returnFocus: false,
+      clickOutsideDisables: false,
+      onClickOutside: ({ target }: Event) => {
+        if (target instanceof Node && cellRef.current?.contains(target)) {
+          return;
+        }
+        onClose('none');
+      },
+    }),
     [cellRef, onClose]
   );
-  const initialFocus = useCallback(() => panelRef.current ?? document.body, [panelRef]);
 
   return (
-    <EuiPortal>
-      {/* The details are portalled, so they need a focus lock of their own: a host's lock, such
-          as a flyout's, would pull focus back out of them. */}
-      <EuiFocusTrap returnFocus={false} initialFocus={initialFocus} onClickOutside={onClickOutside}>
-        {/* Wraps the dialog, so that keys pressed while the dialog itself has focus are caught. */}
-        <div role="presentation" onKeyDown={onKeyDown}>
-          <div
-            ref={setPanelRef}
-            role="dialog"
-            aria-modal={true}
-            aria-label={i18n.translate('discoverDataGrid.cellDetails.dialogAriaLabel', {
-              defaultMessage: 'Cell details',
-            })}
-            tabIndex={-1}
-            css={styles.panel}
-          >
+    // Covers the cell, so that the popover opens next to it.
+    <div css={styles.anchor}>
+      {placement && (
+        <EuiPopover
+          isOpen
+          button={<span />}
+          closePopover={closeAndFocusCell}
+          display="block"
+          anchorPosition={placement.anchorPosition}
+          attachToAnchor
+          offset={ANCHOR_OFFSET}
+          repositionToCrossAxis={false}
+          repositionOnScroll
+          container={placement.container}
+          buffer={placement.buffer}
+          panelPaddingSize="none"
+          panelStyle={{ inlineSize: placement.inlineSize }}
+          panelProps={{ tabIndex: -1 }}
+          panelRef={setPanelRef}
+          focusTrapProps={focusTrapProps}
+          aria-label={i18n.translate('discoverDataGrid.cellDetails.dialogAriaLabel', {
+            defaultMessage: 'Cell details',
+          })}
+          onKeyDown={onKeyDown}
+        >
+          <div css={styles.body} style={{ maxBlockSize: placement.maxBlockSize }}>
             <div css={styles.content}>{children}</div>
             {actions.length > 0 && (
               <div css={styles.footer}>
@@ -240,9 +238,9 @@ export const DataGridCellDetails = ({
               </div>
             )}
           </div>
-        </div>
-      </EuiFocusTrap>
-    </EuiPortal>
+        </EuiPopover>
+      )}
+    </div>
   );
 };
 
@@ -250,26 +248,22 @@ const getDataGridCellDetailsStyles = (themeContext: UseEuiTheme) => {
   const { euiTheme } = themeContext;
 
   return {
-    panel: css(
-      {
-        position: 'fixed',
-        display: 'flex',
-        flexDirection: 'column',
-        boxSizing: 'border-box',
-        padding: euiTheme.size.s,
-        border: `${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain}`,
-        borderRadius: euiTheme.border.radius.panel,
-        backgroundColor: euiTheme.colors.backgroundBasePlain,
-        color: euiTheme.colors.textParagraph,
-        fontFamily: euiTheme.font.family,
-        ...euiFontSize(themeContext, 's'),
-        outline: 'none',
-        '&:focus-visible': {
-          outline: `${euiTheme.focus.width} solid ${euiTheme.colors.primary}`,
-        },
-      },
-      euiShadowMedium(themeContext)
-    ),
+    anchor: css({
+      position: 'absolute',
+      inset: 0,
+      display: 'grid',
+      pointerEvents: 'none',
+    }),
+    // Pads the details itself, so that their maximum size includes the padding.
+    body: css({
+      display: 'flex',
+      flexDirection: 'column',
+      boxSizing: 'border-box',
+      padding: euiTheme.size.s,
+      color: euiTheme.colors.textParagraph,
+      fontFamily: euiTheme.font.family,
+      ...euiFontSize(themeContext, 's'),
+    }),
     content: css({
       minBlockSize: 0,
       overflowY: 'auto',

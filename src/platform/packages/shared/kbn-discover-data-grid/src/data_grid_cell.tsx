@@ -8,7 +8,7 @@
  */
 
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ClipboardEvent, FocusEvent, KeyboardEvent } from 'react';
+import type { ClipboardEvent, FocusEvent, KeyboardEvent, RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { SerializedStyles } from '@emotion/react';
 import { keys, tabularCopyMarkers } from '@elastic/eui';
@@ -16,7 +16,7 @@ import { tabbable } from 'tabbable';
 
 import type { DataGridCellAddress, DataGridCommandResult } from './data_grid_api';
 import { DataGridCellActions } from './data_grid_cell_actions';
-import type { DataGridDetailsBoundary } from './data_grid_cell_details';
+import type { DataGridDetailsBoundary, DataGridDetailsCloseFocus } from './data_grid_cell_details';
 import { DataGridCellDetails } from './data_grid_cell_details';
 import type { DataGridCellAction, DataGridColumn } from './data_grid_column';
 import {
@@ -50,6 +50,8 @@ interface DataGridCellProps<TRow extends object> {
   readonly activateFocusedCell: (address: DataGridCellAddress) => void;
   readonly setDetailsCell: (address: DataGridCellAddress | null) => void;
   readonly getDetailsBoundary: () => DataGridDetailsBoundary | undefined;
+  /** The grid's scroll container, which holds the details' boundary. */
+  readonly detailsContainerRef: RefObject<HTMLDivElement>;
   readonly announceCopySuccess: () => void;
   readonly announceCopyFailure: () => void;
   readonly announceCellContentEntered: () => void;
@@ -98,6 +100,7 @@ export const DataGridCell = <TRow extends object>({
   activateFocusedCell,
   setDetailsCell,
   getDetailsBoundary,
+  detailsContainerRef,
   announceCopySuccess,
   announceCopyFailure,
   announceCellContentEntered,
@@ -108,8 +111,7 @@ export const DataGridCell = <TRow extends object>({
   const stableAddress = useMemo(() => ({ rowId, columnId }), [columnId, rowId]);
   const isActive = areDataGridCellAddressesEqual(activeCell, stableAddress);
   const cellRef = useRef<HTMLDivElement | null>(null);
-  const actionsRef = useRef<HTMLDivElement>(null);
-  const detailsPanelRef = useRef<HTMLDivElement | null>(null);
+  const detailsPanelRef = useRef<HTMLElement | null>(null);
   // Removing the cell with focus in its details loses that focus, so the details count as the cell's.
   const ref = useCallback(
     (element: HTMLDivElement | null) => {
@@ -166,7 +168,7 @@ export const DataGridCell = <TRow extends object>({
   const returnFocusToCell = useCallback(() => {
     void focusCell(stableAddress);
   }, [focusCell, stableAddress]);
-  const restoreFocusToCellRef = useRef(false);
+  const focusOnCloseRef = useRef<DataGridDetailsCloseFocus>('none');
   const openDetails = useCallback(
     () => setDetailsCell(stableAddress),
     [setDetailsCell, stableAddress]
@@ -174,20 +176,26 @@ export const DataGridCell = <TRow extends object>({
   // Removing the details with focus in them fires no blur event, so closing them sets where focus
   // goes: back to the cell, or, after a pointer down outside the cell, wherever that put it.
   const closeDetails = useCallback(
-    (restoreFocus: boolean) => {
-      restoreFocusToCellRef.current = restoreFocus;
-      setCellFocus(restoreFocus ? 'cell' : 'outside');
+    (focus: DataGridDetailsCloseFocus) => {
+      focusOnCloseRef.current = focus;
+      setCellFocus(focus === 'none' ? 'outside' : 'cell');
       setDetailsCell(null);
     },
     [setDetailsCell]
   );
-  const closeDetailsAndRestoreFocus = useCallback(() => closeDetails(true), [closeDetails]);
+  const closeDetailsAndRestoreFocus = useCallback(() => closeDetails('cell'), [closeDetails]);
   // Focus returns to the cell once the details' focus lock is gone. The cell's row stays rendered
-  // while it is active, so focusing it scrolls it into view.
+  // while it is active, so focusing it scrolls it into view, unless it is to stay where it is.
   useLayoutEffect(() => {
-    if (!isDetailsOpen && restoreFocusToCellRef.current) {
-      restoreFocusToCellRef.current = false;
+    if (isDetailsOpen) {
+      return;
+    }
+    const { current: focus } = focusOnCloseRef;
+    focusOnCloseRef.current = 'none';
+    if (focus === 'cell') {
       returnFocusToCell();
+    } else if (focus === 'cellInPlace') {
+      cellRef.current?.focus({ preventScroll: true });
     }
   }, [isDetailsOpen, returnFocusToCell]);
 
@@ -323,7 +331,6 @@ export const DataGridCell = <TRow extends object>({
           isInteracting={cellFocus === 'content'}
           isDetailsOpen={isDetailsOpen}
           cellRef={cellRef}
-          containerRef={actionsRef}
           onOpenDetails={openDetails}
           onCloseDetails={closeDetailsAndRestoreFocus}
           onReturnFocusToCell={returnFocusToCell}
@@ -336,7 +343,7 @@ export const DataGridCell = <TRow extends object>({
       {isDetailsOpen && (
         <DataGridCellDetails
           cellRef={cellRef}
-          anchorRef={actionsRef}
+          containerRef={detailsContainerRef}
           panelRef={detailsPanelRef}
           actions={actions}
           getBoundary={getDetailsBoundary}

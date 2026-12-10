@@ -37,7 +37,6 @@ interface DataGridCellActionsProps {
   readonly isInteracting: boolean;
   readonly isDetailsOpen: boolean;
   readonly cellRef: RefObject<HTMLDivElement>;
-  readonly containerRef: RefObject<HTMLDivElement>;
   readonly onOpenDetails: () => void;
   readonly onCloseDetails: () => void;
   /** Returns focus to the cell when the focused action disappears, or after a click runs one. */
@@ -74,13 +73,13 @@ export const DataGridCellActions = ({
   isInteracting,
   isDetailsOpen,
   cellRef,
-  containerRef,
   onOpenDetails,
   onCloseDetails,
   onReturnFocusToCell,
   getBoundary,
 }: DataGridCellActionsProps): React.ReactElement => {
   const styles = useEuiMemoizedStyles(getDataGridCellActionsStyles);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [isPointerExpanded, setIsPointerExpanded] = useState(false);
   const hoverTimerRef = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(hoverTimerRef.current), []);
