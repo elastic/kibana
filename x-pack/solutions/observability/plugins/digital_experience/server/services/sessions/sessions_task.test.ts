@@ -455,6 +455,18 @@ describe('runSessionsTask', () => {
       expect(state.summarizedFrom).toBe(earlier);
     });
 
+    it('resets it when the run skipped ahead of a checkpoint older than the lookback', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue(rebuilt);
+
+      const { state } = await run({
+        ...caughtUpState,
+        checkpoint: '2026-10-05T00:00:00.000Z',
+        summarizedFrom: earlier,
+      });
+
+      expect(state.summarizedFrom).toBe(lookback);
+    });
+
     it('resets it on a version rebuild', async () => {
       jest.mocked(summarizeSessions).mockResolvedValue(rebuilt);
 

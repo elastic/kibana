@@ -82,8 +82,9 @@ const stateSchemaV1 = schema.object({
    */
   summariesFrom: schema.maybe(schema.nullable(schema.string())),
   /**
-   * The first event the first run, or the last rebuild, summarized. Readers use it to tell where
-   * the summaries really start, because those runs begin mid-week, at the lookback.
+   * The first event the first run, the last rebuild, or the last run that skipped ahead of a stale
+   * checkpoint summarized. Readers use it to tell where the summaries really start, because those
+   * runs begin mid-week, at the lookback.
    */
   summarizedFrom: schema.maybe(schema.nullable(schema.string())),
 });
@@ -375,6 +376,10 @@ export const runSessionsTask = async ({
     if (state.lastError && !reconcileError) {
       logger.info(`Summarizing ${platform.label} works again.`);
     }
+    // A checkpoint older than the earliest event to summarize is skipped ahead of, which leaves a
+    // gap after the summaries before it, so they only hold every session from where this run began.
+    const skippedAhead =
+      state.checkpoint != null && Date.parse(result.from) > Date.parse(state.checkpoint);
     outcome = {
       state: {
         version: platform.version,
@@ -386,7 +391,10 @@ export const runSessionsTask = async ({
         lastError: reconcileError ? { message: reconcileError, at } : null,
         apiKeyInvalid: false,
         failedApiKeyId: null,
-        summarizedFrom: rebuild || !state.checkpoint ? result.from : (state.summarizedFrom ?? null),
+        summarizedFrom:
+          rebuild || !state.checkpoint || skippedAhead
+            ? result.from
+            : (state.summarizedFrom ?? null),
         ...reconcileState,
       },
       // Behind: run again right away instead of waiting for the interval.
