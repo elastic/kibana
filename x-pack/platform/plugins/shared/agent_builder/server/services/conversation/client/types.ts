@@ -40,7 +40,6 @@ import type {
   UserMessageEvent,
 } from '@kbn/agent-builder-common';
 import type { ExecutionPeek } from '../../execution/persistence';
-import type { ConversationWithoutRoundsWithPermissions } from '../../../../common/http_api/conversations';
 
 export type ConversationCreateRequest = Omit<
   Conversation,
@@ -185,19 +184,6 @@ export interface ReplaceRoundEventsRequest {
   skipIfTerminalExistsFor?: string;
   /** Changes the active execution in the same write. */
   activeExecution?: ActiveExecutionUpdate;
-}
-
-export interface ConversationListOptions {
-  agentId?: string;
-  page?: number;
-  perPage?: number;
-  sortOrder?: 'asc' | 'desc';
-  pinned?: boolean;
-}
-
-export interface ConversationListResult {
-  results: ConversationWithoutRoundsWithPermissions[];
-  total: number;
 }
 
 /**

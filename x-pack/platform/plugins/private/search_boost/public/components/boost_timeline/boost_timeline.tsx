@@ -14,7 +14,8 @@ import {
   LifecycleTimelineTicks,
   LifecycleTimelineTrack,
 } from '@kbn/data-lifecycle-phases';
-import type { DataStreamsBoostProfile } from '../../../common/types';
+import type { BoostPeriodSizes, DataStreamsBoostProfile } from '../../../common/types';
+import { formatStorageSize } from '../format';
 import { formatPeriodBoost } from '../../translations';
 import { formatBoostRange, getBoostPeriods } from './boost_periods';
 import { useBoostPeriodColors } from './use_boost_period_colors';
@@ -25,12 +26,14 @@ const ARIA_LABEL = i18n.translate('xpack.searchBoost.boostTimeline.ariaLabel', {
 
 export interface BoostTimelineProps {
   profile: DataStreamsBoostProfile;
+  sizes?: Partial<BoostPeriodSizes>;
   'data-test-subj'?: string;
 }
 
 /** The periods of a data streams boost profile by age of data. Skipped periods are left out. */
 export const BoostTimeline = ({
   profile,
+  sizes,
   'data-test-subj': dataTestSubj = 'searchBoostTimeline',
 }: BoostTimelineProps) => {
   const colors = useBoostPeriodColors();
@@ -42,6 +45,7 @@ export const BoostTimeline = ({
       label,
       color: colors[id],
       maxAge,
+      size: sizes && formatStorageSize(sizes[id]),
       tooltipContent: formatPeriodBoost(formatBoostRange(boost)),
     }));
   const layout = getLifecycleTimelineLayout(periods);

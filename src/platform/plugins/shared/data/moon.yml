@@ -73,6 +73,7 @@ dependsOn:
   - '@kbn/zod'
   - '@kbn/licensing-plugin'
   - '@kbn/ui-callout'
+  - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/kibana-utils-common'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-server'

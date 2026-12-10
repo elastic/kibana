@@ -33,3 +33,12 @@ responses:
               statusCode: 400
               error: 'Bad Request'
               message: 'An error message describing what went wrong'
+  404:
+    description: 'The cloud connector was not found.'
+    content:
+      application/json:
+        examples:
+          notFoundExample:
+            description: 'No cloud connector has the given ID'
+            value:
+              message: 'Error getting cloud connectors in Fleet, cloud connector cloud-connector-id-1 not found'
