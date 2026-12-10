@@ -11,7 +11,7 @@ import {
   FULL_KIBANA_SECURITY_ROLE,
   spaceTest,
   tags,
-  type SecurityParallelApiServicesFixture,
+  type SecurityApiServicesFixture,
   type EsClient,
   type KbnClient,
   type KibanaRole,
@@ -68,17 +68,27 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
       esClient,
       kbnClient,
     }: {
-      apiServices: SecurityParallelApiServicesFixture;
+      apiServices: SecurityApiServicesFixture;
       esClient: EsClient;
       kbnClient: KbnClient;
     },
     spaceId: string,
     count: number
   ) => {
-    await kbnClient.request({
-      method: 'POST',
-      path: `/s/${spaceId}/internal/alerting/rule/${ruleId}/_run_soon`,
-    });
+    // `_run_soon` answers 204 when it schedules a run, and 200 with a reason (for example the rule is
+    // still running) when it does not.
+    await expect
+      .poll(
+        async () => {
+          const { data } = await kbnClient.request<string | undefined>({
+            method: 'POST',
+            path: `/s/${spaceId}/internal/alerting/rule/${ruleId}/_run_soon`,
+          });
+          return typeof data === 'string' && data.length > 0;
+        },
+        { timeout: ALERT_GENERATION_TIMEOUT_MS }
+      )
+      .toBe(false);
     await apiServices.detectionAlerts.waitForAlerts(ruleName, count, ALERT_GENERATION_TIMEOUT_MS);
 
     const { hits } = await esClient.search({
@@ -189,11 +199,8 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
       await expect(ruleRows).not.toHaveCount(0, { timeout: DATA_LOAD_TIMEOUT_MS });
       expect(await ruleRows.count()).toBeLessThan(SELECT_ALL_ALERT_COUNT);
 
-      await alertsTablePage.bulkActionsHeaderCheckbox.check();
-      await alertsTablePage.selectAllAlertsButton.click();
-      await alertsTablePage.selectedShowBulkActionsButton.click();
-      await page.testSubj.click('bulk-add-alert-note-action');
-      await submitNote(page, 'Select all note');
+      await alertsTablePage.openBulkAddNotePanel({ selectAll: true });
+      await alertsTablePage.submitBulkNote('Select all note');
       await expect(
         page.getByText(`Added the note to ${SELECT_ALL_ALERT_COUNT} alerts.`)
       ).toBeVisible();
