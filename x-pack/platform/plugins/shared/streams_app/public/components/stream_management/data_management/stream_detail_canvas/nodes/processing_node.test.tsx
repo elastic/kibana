@@ -54,7 +54,7 @@ const ROUTE_NODE_DATA: ProcessingNodeData = {
   title: 'Tag nginx',
   processorCount: 1,
   editable: true,
-  output: 'reconnect',
+  output: 'connect',
 };
 
 const renderNode = (data: ProcessingNodeData) =>

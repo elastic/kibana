@@ -67,7 +67,6 @@ export interface RoutingNodeRule {
   handleId: string;
   label: string;
   isCatchAll: boolean;
-  connected: boolean;
   action?: 'copy' | 'move';
   signals?: DestinationSignal[];
   /** Why the last save rejected the rule. */
@@ -87,13 +86,13 @@ export interface ProcessingNodeData extends Record<string, unknown> {
   processorCount: number;
   editable: boolean;
   /**
-   * What the output handle allows: `connect` starts new lines, `reconnect`
-   * only moves the node's existing lines, and `fixed` allows neither.
+   * What the output handle allows: `connect` starts new lines and `fixed`
+   * allows none.
    */
   output: ProcessingNodeOutput;
 }
 
-export type ProcessingNodeOutput = 'connect' | 'reconnect' | 'fixed';
+export type ProcessingNodeOutput = 'connect' | 'fixed';
 
 /** Edge data for lines derived from the unit's pipelines. */
 export interface UnitEdgeData extends Record<string, unknown> {
