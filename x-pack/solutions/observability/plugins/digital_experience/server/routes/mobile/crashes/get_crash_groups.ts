@@ -116,6 +116,27 @@ export const getCrashGroups = async ({
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
   const fingerprints = rows.map((row) => row[RESULT_COLUMNS.fingerprint]);
   const lastTimes = rows.map((row) => Date.parse(row[RESULT_COLUMNS.lastSeen]));
+  // Each group's latest crash, a crash sent at most `CRASH_DELAY_MS` after it happened.
+  const latestCrashes = rows.flatMap((row, index) => {
+    const sessionId = row[RESULT_COLUMNS.sessionId];
+    return sessionId
+      ? [{ fingerprint: row[RESULT_COLUMNS.fingerprint], sessionId, lastTime: lastTimes[index] }]
+      : [];
+  });
+  const latestTimes = latestCrashes.map(({ lastTime }) => lastTime);
+  const sendDelay = kind === 'freezes' ? 0 : CRASH_DELAY_MS;
+  // The labels don't depend on the history, so they load while it does.
+  const labelRows =
+    latestCrashes.length > 0
+      ? runEsql<CrashGroupLabelsRow>(
+          esClient,
+          'get_mobile_crash_group_labels',
+          crashGroupLabelsQuery({ serviceName, groups: latestCrashes, kind }),
+          timeFilter(Math.min(...latestTimes), Math.max(...latestTimes) + sendDelay + 1, undefined)
+        )
+      : Promise.resolve([]);
+  // A failure is raised when the labels are awaited below, and none must go unhandled before.
+  labelRows.catch(() => undefined);
   // A group the newest release brought can't be told apart on that release alone.
   const historyRows = await runEsql<CrashGroupHistoryRow>(
     esClient,
@@ -166,24 +187,6 @@ export const getCrashGroups = async ({
         })
       )
     : Promise.resolve([]);
-  // Each group's latest crash, a crash sent at most `CRASH_DELAY_MS` after it happened.
-  const latestCrashes = rows.flatMap((row, index) => {
-    const sessionId = row[RESULT_COLUMNS.sessionId];
-    return sessionId
-      ? [{ fingerprint: row[RESULT_COLUMNS.fingerprint], sessionId, lastTime: lastTimes[index] }]
-      : [];
-  });
-  const latestTimes = latestCrashes.map(({ lastTime }) => lastTime);
-  const sendDelay = kind === 'freezes' ? 0 : CRASH_DELAY_MS;
-  const labelRows =
-    latestCrashes.length > 0
-      ? runEsql<CrashGroupLabelsRow>(
-          esClient,
-          'get_mobile_crash_group_labels',
-          crashGroupLabelsQuery({ serviceName, groups: latestCrashes, kind }),
-          timeFilter(Math.min(...latestTimes), Math.max(...latestTimes) + sendDelay + 1, undefined)
-        )
-      : Promise.resolve([]);
   const [[latest], labels] = await Promise.all([latestRows, labelRows]);
   const labelsByFingerprint = new Map(labels.map((row) => [row[RESULT_COLUMNS.fingerprint], row]));
   const latestRelease = latest?.[RESULT_COLUMNS.latestRelease] ?? null;

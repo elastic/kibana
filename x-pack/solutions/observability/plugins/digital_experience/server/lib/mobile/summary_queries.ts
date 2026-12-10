@@ -366,12 +366,8 @@ export const mobileCrashGroupBreakdownQuery = (
   range: CrashRange
 ): ComposerQuery =>
   withFingerprint(fingerprint, range)
-    .pipe(`INLINE STATS ${col('total')} = SUM(count)`)
-    .pipe(
-      `STATS ${col('count')} = SUM(count), ${col('total')} = MAX(${col('total')}) BY ${col(
-        'value'
-      )} = ${BREAKDOWN_FIELDS[name]}`
-    )
+    .pipe(`STATS ${col('count')} = SUM(count) BY ${col('value')} = ${BREAKDOWN_FIELDS[name]}`)
+    .pipe(`INLINE STATS ${col('total')} = SUM(${col('count')})`)
     .pipe(`SORT ${col('count')} DESC, ${col('value')}`)
     .pipe(`LIMIT ${CRASH_BREAKDOWN_TOP + 1}`);
 
@@ -583,11 +579,9 @@ export const mobileReleaseSeriesQuery = (
 /** The start of each release's first session, and of the application's first, across its summaries. */
 export const mobileReleaseFirstSeenQuery = (): ComposerQuery =>
   mobileSessionSummaries()
-    .pipe(`INLINE STATS ${col('appFirstSeen')} = MIN(start_time)`)
-    .pipe(NON_EMPTY_RELEASE)
-    .pipe(
-      `STATS ${col('firstSeen')} = MIN(start_time), ${col('appFirstSeen')} = MIN(${col('appFirstSeen')}) BY ${col('release')} = app.version`
-    )
+    .pipe(`STATS ${col('firstSeen')} = MIN(start_time) BY ${col('release')} = app.version`)
+    .pipe(`INLINE STATS ${col('appFirstSeen')} = MIN(${col('firstSeen')})`)
+    .pipe(`WHERE ${col('release')} IS NOT NULL AND ${col('release')} != ""`)
     .pipe(`SORT ${col('firstSeen')} ASC`)
     .pipe(`LIMIT ${MAX_RELEASE_FIRST_SEEN_ROWS}`);
 

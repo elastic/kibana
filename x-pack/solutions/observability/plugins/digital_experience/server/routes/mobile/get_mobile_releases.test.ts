@@ -561,7 +561,7 @@ describe('getMobileReleases', () => {
       await run('1.0', 'iOS');
 
       const [{ query, filter }] = requests('firstSeen');
-      expect(query).toContain('INLINE STATS app_first_seen = MIN(start_time)');
+      expect(query).toContain('INLINE STATS app_first_seen = MIN(first_seen)');
       expect(query).toContain('first_seen = MIN(start_time)');
       const filters = JSON.stringify(filter);
       expect(filters).toContain('"service.name":"shop-mobile"');

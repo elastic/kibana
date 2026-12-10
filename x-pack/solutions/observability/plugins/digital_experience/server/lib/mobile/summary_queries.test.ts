@@ -16,12 +16,14 @@ import {
 import {
   MAX_RELEASE_ROWS,
   getMobileFreezeReports,
+  mobileCrashGroupBreakdownQuery,
   mobileCrashGroupsQuery,
   mobileCrashGroupsScopeQuery,
   mobileCrashRateSeriesQuery,
   mobileEnvironmentsQuery,
   mobileKpiQuery,
   mobileOsNamesQuery,
+  mobileReleaseFirstSeenQuery,
   mobileReleasesQuery,
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
@@ -212,6 +214,35 @@ describe('mobile summaries queries', () => {
       'crashed_sessions = COUNT(*) WHERE native_crash_count > 0 BY bucket = TBUCKET(300 seconds)'
     );
     expect(query).toContain('SORT bucket ASC');
+  });
+});
+
+describe('mobileCrashGroupBreakdownQuery', () => {
+  it('totals the grouped values before sorting and limiting them', () => {
+    const { query } = mobileCrashGroupBreakdownQuery('abc', 'releases', { start, end }).toRequest();
+    const stats = query.indexOf('| STATS');
+    const inlineStats = query.indexOf('| INLINE STATS');
+    const sort = query.indexOf('| SORT');
+    const limit = query.indexOf('| LIMIT');
+
+    expect(stats).toBeGreaterThan(-1);
+    expect(inlineStats).toBeGreaterThan(stats);
+    expect(sort).toBeGreaterThan(inlineStats);
+    expect(limit).toBeGreaterThan(sort);
+  });
+});
+
+describe('mobileReleaseFirstSeenQuery', () => {
+  it('groups by release before taking the application first session, then drops empty releases', () => {
+    const { query } = mobileReleaseFirstSeenQuery().toRequest();
+    const stats = query.indexOf('| STATS first_seen = MIN(start_time) BY release = app.version');
+    const inlineStats = query.indexOf('| INLINE STATS app_first_seen = MIN(first_seen)');
+    const filter = query.indexOf('| WHERE release IS NOT NULL AND release != ""');
+
+    expect(stats).toBeGreaterThan(-1);
+    expect(inlineStats).toBeGreaterThan(stats);
+    expect(filter).toBeGreaterThan(inlineStats);
+    expect(query.indexOf('| SORT first_seen ASC')).toBeGreaterThan(filter);
   });
 });
 

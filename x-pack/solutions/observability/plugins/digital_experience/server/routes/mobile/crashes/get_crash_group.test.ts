@@ -168,7 +168,7 @@ describe('getCrashGroup', () => {
     breakdownRequests.forEach(({ query }) => {
       expect(query).not.toContain('FROM logs');
       expect(query).toContain('INLINE STATS total = SUM(count)');
-      expect(query).toContain('STATS count = SUM(count), total = MAX(total)');
+      expect(query).toContain('STATS count = SUM(count) BY value =');
     });
     expect(breakdownRequests.map(({ query }) => /BY value = (\S+)/.exec(query)?.[1])).toEqual([
       'release',
