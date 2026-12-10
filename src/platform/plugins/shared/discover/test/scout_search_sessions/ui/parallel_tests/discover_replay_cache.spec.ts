@@ -20,7 +20,6 @@ import {
   RELATIVE_TIME_DEFAULTS,
   goToDashboards,
   refetchDiscover,
-  selectInspectorRequest,
   waitForDiscoverResults,
 } from '../fixtures';
 
@@ -52,7 +51,8 @@ spaceTest.describe('Discover replay cache', { tag: '@local-stateful-classic' }, 
       const openDocumentsRequest = async () => {
         await unifiedTabs.openInspectorForActiveTab();
         await inspector.openInspectorRequestsView();
-        await selectInspectorRequest(page, 'Documents');
+        await inspector.requests.requestChooser.click();
+        await inspector.requests.documentsRequest.click();
       };
 
       const firstTabHits = await spaceTest.step('loads a second tab', async () => {

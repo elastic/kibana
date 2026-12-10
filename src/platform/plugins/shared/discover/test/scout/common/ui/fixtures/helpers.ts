@@ -285,7 +285,7 @@ export const expectSearchSourceAlertInitialResults = async (
 ): Promise<void> => {
   expect(await pageObjects.filterBar.getFilterCount()).toBe(0);
   expect(await pageObjects.queryBar.getQuery()).toBe('');
-  await expect(pageObjects.discover.getSelectedDataView()).toHaveAccessibleName(dataViewName);
+  await pageObjects.discover.expectSelectedDataView(dataViewName);
   await pageObjects.discover.getCurrentDataViewId();
   await expect.poll(() => pageObjects.discover.getHitCountInt()).toBe(5);
 };
@@ -317,11 +317,6 @@ export const expectSampleSizeFooter = async ({
 
   await dataGrid.goToLastSamplePage(sampleSize, testData.DEFAULT_ROWS_PER_PAGE);
   await expect.poll(() => dataGrid.getDataGridFooterText()).toContain(String(sampleSize));
-};
-
-/** Selects the request named `name` in the open inspector's request chooser. */
-export const selectInspectorRequest = async (page: ScoutPage, name: string): Promise<void> => {
-  await page.components.comboBox('inspectorRequestChooser').setSelectedOptions([name]);
 };
 
 export const clearStoredQueryMode = async (page: ScoutPage): Promise<void> => {

@@ -5,54 +5,76 @@
  * 2.0.
  */
 
-import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { ReportWorkerOutcomeStepId } from '../../common/step_types';
 import {
+  TRIAGE_GROUP_FP_CANDIDATES_STEP_ID,
+  TRIAGE_HEADROOM_STEP_ID,
+  TRIAGE_JOIN_PROPOSAL_STEP_ID,
+  TRIAGE_LOAD_ALERTS_STEP_ID,
   TRIAGE_MATCH_FP_DECISIONS_STEP_ID,
+  TRIAGE_PLAN_SWEEP_STEP_ID,
+  TRIAGE_RETAG_PROPOSAL_ALERTS_STEP_ID,
   TRIAGE_REVOKE_FP_DECISION_STEP_ID,
   TRIAGE_STORE_FP_DECISIONS_STEP_ID,
+  TRIAGE_TAG_PATTERN_KEYS_STEP_ID,
 } from '../../common/step_types/alert_triage';
+import { PACKAGE_REPORT_STEP_ID } from '../../common/step_types/package_report';
+import { RESOLVE_PROPOSALS_STEP_ID } from '../../common/step_types/resolve_proposals';
+import { SUMMARIZE_INVESTIGATION_STEP_ID } from '../../common/step_types/summarize_investigation';
+import { AlertZeroStepIcon } from './alertzero_step_icon';
 import { registerAlertZeroPublicStepDefinitions } from '.';
 
-type Loader = () => Promise<{ icon?: unknown; id: string } | undefined>;
-
 const register = () => {
-  const registerStepDefinition = jest.fn();
-  registerAlertZeroPublicStepDefinitions({
-    registerStepDefinition,
-  } as unknown as WorkflowsExtensionsPublicPluginSetup);
+  const workflowsExtensions = workflowsExtensionsMock.createSetup();
+  registerAlertZeroPublicStepDefinitions(workflowsExtensions);
+  return workflowsExtensions;
+};
 
-  return registerStepDefinition.mock.calls.map(([definition]) => definition as Loader);
+const loadDefinitions = () => {
+  const [[load]] = register().registerStepDefinitions.mock.calls;
+  return load();
 };
 
 describe('AlertZero public step definitions', () => {
-  it('registers every step as a loader, so none reaches the page-load bundle', () => {
-    const registered = register();
+  it('registers every step with one loader, so none reaches the page-load bundle', () => {
+    const workflowsExtensions = register();
 
-    expect(registered.map((definition) => typeof definition)).toEqual([
-      'function',
-      'function',
-      'function',
-      'function',
-    ]);
+    expect(workflowsExtensions.registerStepDefinition).not.toHaveBeenCalled();
+    expect(workflowsExtensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
   });
 
   // The workflow editor rejects a step type that the server registers but the client does not.
   it('resolves to every AlertZero step that a managed workflow uses in the editor', async () => {
-    const resolved = await Promise.all(register().map((load) => load()));
+    const resolved = await loadDefinitions();
 
-    expect(resolved.map((definition) => definition?.id)).toEqual([
+    expect(resolved.map(({ id }) => id)).toEqual([
       ReportWorkerOutcomeStepId,
       TRIAGE_STORE_FP_DECISIONS_STEP_ID,
       TRIAGE_MATCH_FP_DECISIONS_STEP_ID,
       TRIAGE_REVOKE_FP_DECISION_STEP_ID,
+      TRIAGE_HEADROOM_STEP_ID,
+      TRIAGE_PLAN_SWEEP_STEP_ID,
+      TRIAGE_LOAD_ALERTS_STEP_ID,
+      TRIAGE_TAG_PATTERN_KEYS_STEP_ID,
+      TRIAGE_GROUP_FP_CANDIDATES_STEP_ID,
+      TRIAGE_JOIN_PROPOSAL_STEP_ID,
+      TRIAGE_RETAG_PROPOSAL_ALERTS_STEP_ID,
+      RESOLVE_PROPOSALS_STEP_ID,
+      SUMMARIZE_INVESTIGATION_STEP_ID,
+      PACKAGE_REPORT_STEP_ID,
     ]);
   });
 
-  it('gives every step an icon', async () => {
-    const resolved = await Promise.all(register().map((load) => load()));
+  it('gives every step the AlertZero icon', async () => {
+    const resolved = await loadDefinitions();
 
-    expect(resolved).toHaveLength(4);
-    resolved.forEach((definition) => expect(definition).toHaveProperty('icon'));
+    resolved.forEach((definition) => expect(definition).toHaveProperty('icon', AlertZeroStepIcon));
+  });
+
+  it('marks every step internal, since they only exist for the AlertZero managed workflows', async () => {
+    const resolved = await loadDefinitions();
+
+    resolved.forEach((definition) => expect(definition).toHaveProperty('exposure', 'internal'));
   });
 });

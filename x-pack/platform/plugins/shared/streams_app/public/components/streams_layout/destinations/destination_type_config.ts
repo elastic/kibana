@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { IconType } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { REMOTE_ELASTICSEARCH_TYPE, type DestinationSignal, type DestinationType } from './types';
 
@@ -30,6 +31,19 @@ const DESTINATION_TYPE_LABELS: Record<DestinationType, string> = {
 
 export const getDestinationTypeLabel = (type: DestinationType): string =>
   DESTINATION_TYPE_LABELS[type];
+
+/**
+ * The icon of each destination type, wherever the type is shown: the provider list of the create
+ * form and the nodes of the Map. A new type, such as another storage provider, must add its own.
+ */
+const DESTINATION_TYPE_ICONS: Record<DestinationType, IconType> = {
+  elasticsearch: 'database',
+  [REMOTE_ELASTICSEARCH_TYPE]: 'database',
+  s3: 'logoAWS',
+};
+
+export const getDestinationTypeIcon = (type: DestinationType): IconType =>
+  DESTINATION_TYPE_ICONS[type];
 
 export const DESTINATION_AUTO_MODE_LABEL = i18n.translate(
   'xpack.streams.destinations.autoModeLabel',

@@ -1,5 +1,5 @@
 {
-  "sha1": "785d22fd3ce9c09d2f0a936dab309dbeff56b03d",
+  "sha1": "8930506ae3cda4a4cfc3332551dfb66f8a98f786",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,6 +16,34 @@
       }
     },
     {
+      "id": "18b2697d6b7277c-462ddc256064282",
+      "title": "Stream map component saves stages the destination and its wiring until Save changes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_component_saves.spec.ts",
+        "line": 140,
+        "column": 21
+      }
+    },
+    {
+      "id": "18b2697d6b7277c-92e44b61784e426",
+      "title": "Stream map component saves a connected destination flyout delete can be undone before saving",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_component_saves.spec.ts",
+        "line": 171,
+        "column": 20
+      }
+    },
+    {
       "id": "64dc8ff7252e2ed-e06a7848fd31c3d",
       "title": "Stream canvas - processing adds a processing node between a source and a destination",
       "expectedStatus": "passed",
@@ -25,7 +53,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 141,
+        "line": 147,
         "column": 12
       }
     },
@@ -39,8 +67,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 190,
-        "column": 36
+        "line": 200,
+        "column": 9
       }
     },
     {
@@ -53,8 +81,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 243,
-        "column": 19
+        "line": 262,
+        "column": 5
       }
     },
     {
@@ -67,7 +95,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams_app/test/scout_streams_v2/ui/tests/canvas_processing.spec.ts",
-        "line": 303,
+        "line": 319,
         "column": 24
       }
     },

@@ -11,7 +11,7 @@ import React from 'react';
 import type { EuiToolTipProps } from '@elastic/eui';
 import { EuiToolTip } from '@elastic/eui';
 
-export type TooltipWrapperProps = Partial<Omit<EuiToolTipProps, 'content'>> & {
+type TooltipWrapperProps = Partial<Omit<EuiToolTipProps, 'content'>> & {
   tooltipContent: string;
   /** When the condition is truthy, the tooltip will be shown */
   condition: boolean;

@@ -78,7 +78,7 @@ import { defer, EMPTY, from, lastValueFrom, Observable } from 'rxjs';
 import type { estypes } from '@elastic/elasticsearch';
 import type { Filter } from '@kbn/es-query';
 import { buildEsQuery, isOfQueryType, isPhraseFilter, isPhrasesFilter } from '@kbn/es-query';
-import { fieldWildcardFilter } from '@kbn/kibana-utils-plugin/common';
+import { fieldWildcardFilter } from '@kbn/kibana-utils-common';
 import { getHighlightRequest } from '@kbn/field-formats-plugin/common';
 import type { DataView, DataViewLazy, DataViewsContract } from '@kbn/data-views-plugin/common';
 import type { ExpressionAstExpression } from '@kbn/expressions-plugin/common';
@@ -262,15 +262,15 @@ export class SearchSource {
     const queryString = Array.isArray(query)
       ? query.map((q) => q.query)
       : isOfQueryType(query)
-      ? query?.query
-      : undefined;
+        ? query?.query
+        : undefined;
 
     const indexPatternFromQuery =
       typeof queryString === 'string'
         ? this.parseActiveIndexPatternFromQueryString(queryString)
-        : queryString?.reduce((acc: string[], currStr: string) => {
+        : (queryString?.reduce((acc: string[], currStr: string) => {
             return acc.concat(this.parseActiveIndexPatternFromQueryString(currStr));
-          }, []) ?? [];
+          }, []) ?? []);
 
     const activeIndexPattern = filters?.reduce((acc, f) => {
       const isPhraseFilterType = isPhraseFilter(f);
@@ -478,11 +478,11 @@ export class SearchSource {
         }),
         last(undefined, null),
         tap((finalResponse) => {
-          if (finalResponse && requestResponder) {
+          if (finalResponse) {
             const { isCached, ...json } = finalResponse;
             const resp = json.rawResponse as estypes.SearchResponse<unknown>;
-            requestResponder.stats(getResponseInspectorStats(resp, this));
-            requestResponder.ok({ json, isCached });
+            requestResponder?.stats(getResponseInspectorStats(resp, this));
+            requestResponder?.ok({ json, isCached });
           }
         }),
         finalize(() => {
@@ -658,7 +658,7 @@ export class SearchSource {
       case 'filter':
         return addToRoot(
           'filters',
-          (typeof data.filters === 'function' ? data.filters() : data.filters ?? []).concat(val)
+          (typeof data.filters === 'function' ? data.filters() : (data.filters ?? [])).concat(val)
         );
       case 'nonHighlightingFilters':
         return addToRoot('nonHighlightingFilters', (data.nonHighlightingFilters ?? []).concat(val));

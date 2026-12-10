@@ -8,7 +8,7 @@
  */
 
 import { expect } from '@kbn/scout/ui';
-import { selectInspectorRequest, spaceTest } from '../fixtures';
+import { spaceTest } from '../fixtures';
 
 spaceTest.describe('Discover tabs - inspector', { tag: '@local-stateful-classic' }, () => {
   spaceTest.beforeAll(async ({ discoverScoutSpace }) => {
@@ -32,12 +32,13 @@ spaceTest.describe('Discover tabs - inspector', { tag: '@local-stateful-classic'
     await expect(inspector.panel).toBeVisible();
   });
 
-  spaceTest('displays request stats in the inspector', async ({ page, pageObjects }) => {
+  spaceTest('displays request stats in the inspector', async ({ pageObjects }) => {
     const { inspector, unifiedTabs } = pageObjects;
 
     await unifiedTabs.openInspectorForActiveTab();
     await inspector.openInspectorRequestsView();
-    await selectInspectorRequest(page, 'Documents');
+    await inspector.requests.requestChooser.click();
+    await inspector.requests.documentsRequest.click();
     await inspector.requests.statisticsTab.click();
 
     const requestStats = await inspector.getTableData();

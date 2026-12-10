@@ -19,6 +19,51 @@ import { hasPriorityExtractionGate } from '../../../common/domain/definitions/re
 import { ENGINE_STATUS } from '../../domain/constants';
 import { EngineDescriptorTypeName, EngineDescriptorClient } from '../../domain/saved_objects';
 import type { EngineDescriptor } from '../../domain/saved_objects';
+import {
+  LIFECYCLE_ACTION,
+  SYSTEM_EVENT_REASON,
+  SystemEventsWriter,
+} from '../../domain/system_events';
+
+const recordNonPriorityToggle = (
+  coreStart: CoreStart,
+  logger: Logger,
+  namespace: string,
+  entityType: EntityType,
+  reason: (typeof SYSTEM_EVENT_REASON)['enabled' | 'disabled'],
+  error?: unknown
+) =>
+  new SystemEventsWriter({
+    esClient: coreStart.elasticsearch.client.asInternalUser,
+    logger,
+    namespace,
+  }).writeLifecycle({
+    action: LIFECYCLE_ACTION.nonPriorityToggled,
+    outcome: error === undefined ? 'success' : 'failure',
+    trigger: 'system',
+    reason,
+    entityType,
+    mode: 'nonPriority',
+    ...(error === undefined ? {} : { error }),
+  });
+
+/** Applies a non-priority toggle to the engine descriptor and records its outcome. */
+const toggleNonPriority = async (
+  coreStart: CoreStart,
+  logger: Logger,
+  namespace: string,
+  entityType: EntityType,
+  reason: (typeof SYSTEM_EVENT_REASON)['enabled' | 'disabled'],
+  update: () => Promise<unknown>
+): Promise<void> => {
+  try {
+    await update();
+  } catch (error) {
+    await recordNonPriorityToggle(coreStart, logger, namespace, entityType, reason, error);
+    throw error;
+  }
+  await recordNonPriorityToggle(coreStart, logger, namespace, entityType, reason);
+};
 
 /**
  * Whether the dual-process log extraction architecture is active for this deployment.
@@ -90,11 +135,19 @@ async function teardownNonPriorityTasks({
         logger,
         true
       );
-      await engineDescriptorClient.update(type, {
-        nonPriorityStatus: ENGINE_STATUS.STOPPED,
-        nonPriorityLogExtractionState: null,
-        nonPriorityError: null,
-      });
+      await toggleNonPriority(
+        coreStart,
+        logger,
+        namespace,
+        type,
+        SYSTEM_EVENT_REASON.disabled,
+        () =>
+          engineDescriptorClient.update(type, {
+            nonPriorityStatus: ENGINE_STATUS.STOPPED,
+            nonPriorityLogExtractionState: null,
+            nonPriorityError: null,
+          })
+      );
     })
   );
 }
@@ -149,7 +202,9 @@ async function enableNonPriorityTasks({
         logger,
         true
       );
-      await engineDescriptorClient.update(type, { nonPriorityStatus: ENGINE_STATUS.STARTED });
+      await toggleNonPriority(coreStart, logger, namespace, type, SYSTEM_EVENT_REASON.enabled, () =>
+        engineDescriptorClient.update(type, { nonPriorityStatus: ENGINE_STATUS.STARTED })
+      );
     })
   );
 }

@@ -29,6 +29,9 @@ import { createReadFileTool } from './read_file';
 import { createListFilesTool } from './list_files';
 import { createBashTool } from './bash';
 import { createExecuteDynamicTool } from './execute_dynamic_tool';
+import { createRecallTool } from './recall';
+import { createRememberTool } from './remember';
+import { createForgetTool } from './forget';
 import {
   createDiscoverApisTool,
   createDescribeApiTool,
@@ -37,9 +40,10 @@ import {
 } from './api';
 import { createSetConversationMetadataTool } from '../../../tools/builtin/set_conversation_metadata';
 import { builtinToolToExecutable } from '../utils/select_tools';
+import { getResolvedAiIndices } from '../utils/resolve_ai_index_catalog';
 import type { BackgroundExecutionService } from '../background_execution_service';
 import type { SubagentTracker } from '../subagent_tracker';
-import type { ResolvedCapabilities } from '../types';
+import type { AiIndexCatalogEntry, ResolvedCapabilities } from '../types';
 
 export interface RegisterInternalToolsParams {
   context: AgentHandlerContext;
@@ -59,8 +63,13 @@ export interface RegisterInternalToolsParams {
    * flag, since the tool also relies on the fast model.
    */
   relevantSkillsEnabled: boolean;
-  /** Parent conversation id — passed to `run_subagent` for persistent-mode creations. */
+  /**
+   * Id of the conversation this run belongs to. `run_subagent` passes it for persistent-mode
+   * creations, and `remember` saves memories against it.
+   */
   parentConversationId?: string;
+  /** Whether the run is on a thread, which cannot spawn sub-agents. */
+  isThread?: boolean;
   /** Round-local persistent sub-agent tracker. */
   subagentTracker: SubagentTracker;
   /** Existence probe for stale-entry recovery in persistent `run_subagent`. */
@@ -73,13 +82,20 @@ export interface RegisterInternalToolsParams {
   agentConfiguration: AgentConfiguration;
   /** Built-in capabilities this agent has on. `apiTools` gates the API tools. */
   capabilities: ResolvedCapabilities;
+  /** Whether this run offers memory tools, as decided by `areMemoryToolsEnabled`. */
+  memoryToolsEnabled: boolean;
+  /**
+   * The agent's AI index catalog. `recall` is limited to the resolved entries, `remember` to the
+   * resolved entries that take memories.
+   */
+  aiIndexCatalog?: AiIndexCatalogEntry[];
 }
 
 /**
- * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools) into the
+ * Registers internal builtin tools (sub-agent, sleep, load_skill, API tools, memory tools) into the
  * active ToolManager, gated by their respective experimental-features flags, the agent's
- * capabilities, execution-mode constraints and, for the skill tools, the run having at least
- * one skill.
+ * capabilities, execution-mode constraints, for the skill tools, the run having at least
+ * one skill and, for the memory tools, the run offering them and a resolved AI index.
  */
 export const registerInternalTools = async ({
   context,
@@ -92,10 +108,13 @@ export const registerInternalTools = async ({
   filteredSkills,
   relevantSkillsEnabled,
   parentConversationId,
+  isThread = false,
   subagentTracker,
   conversationExists,
   agentConfiguration,
   capabilities,
+  memoryToolsEnabled,
+  aiIndexCatalog,
 }: RegisterInternalToolsParams): Promise<void> => {
   const {
     toolManager,
@@ -115,10 +134,12 @@ export const registerInternalTools = async ({
     selfClient,
     parentExecutionId,
     conversationAccess,
+    contextEngine,
   } = context;
 
-  // Sub-agent spawning is reserved for top-level, non-standalone runs
-  const canSpawnSubagents = executionMode !== AgentExecutionMode.standalone && !parentExecutionId;
+  // Sub-agent spawning is reserved for top-level, non-standalone runs outside threads
+  const canSpawnSubagents =
+    executionMode !== AgentExecutionMode.standalone && !parentExecutionId && !isThread;
   const interactive = interactivity.enabled;
 
   const tools: Array<InternalBuiltinToolDefinition<any>> = [];
@@ -232,6 +253,32 @@ export const registerInternalTools = async ({
     tools.push(
       createSearchRelevantSkillsTool({ modelProvider, filteredSkills, logger, abortSignal })
     );
+  }
+
+  // recall — searches the AI indices the prompt lists (the agent's own that resolved for the
+  // caller) and the user's saved memories.
+  const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
+  if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
+    tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));
+  }
+
+  // The conversation of this run, not of a parent run. A transient sub-agent has none.
+  const conversationId = parentConversationId;
+
+  // remember and forget — always offered together, for the resolved AI indices that take memories.
+  // Context Engine refuses a managed AI index, and a memory belongs to a conversation.
+  const rememberAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? [])
+    .filter(({ memoryEnabled }) => memoryEnabled)
+    .map(({ id }) => id);
+  if (memoryToolsEnabled && rememberAiIndexIds.length > 0 && conversationId) {
+    tools.push(
+      createRememberTool({
+        contextEngine,
+        sessionId: conversationId,
+        aiIndexIds: rememberAiIndexIds,
+      })
+    );
+    tools.push(createForgetTool({ contextEngine }));
   }
 
   await toolManager.addTools({

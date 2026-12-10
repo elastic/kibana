@@ -56,6 +56,8 @@ export const EDITED_AT_ATTRIBUTE = 'memory.edited_at';
 
 /** Maximum items in each list of a change set. */
 export const MAX_DREAMING_CHANGE_SET_ITEMS = 200;
+/** Maximum items in each list of a change set the dreaming model returns; those past the first MAX_DREAMING_CHANGE_SET_ITEMS are rejected. */
+export const MAX_DREAMING_CHANGE_SET_INPUT_ITEMS = 1000;
 /** Maximum memories one dreaming step takes. */
 export const MAX_DREAMING_STEP_MEMORIES = 200;
 
@@ -145,6 +147,11 @@ export interface AiIndexDreamingConfig {
   instructions?: string;
   /** The AI connector dreaming prompts. Missing: Context Engine's default model. */
   connector_id?: string;
+  /**
+   * How long, in minutes, transcript dreaming leaves events it has just saved for the next run,
+   * so a turn still running is not read half way. 1 to 60. Missing: 5.
+   */
+  settle_minutes?: number;
   /** Fact types to build. Missing or empty: no facts. */
   facts?: DreamingFactType[] | null;
   /** Entity types. Missing: no entities. */
@@ -202,7 +209,7 @@ export const dreamingTypesOf = ({
   return {
     facts: facts ?? [],
     entities: nodes,
-    relationships: nodes.length > 0 ? relationships ?? [] : [],
+    relationships: nodes.length > 0 ? (relationships ?? []) : [],
   };
 };
 
@@ -219,10 +226,13 @@ const DREAMING_AUTOMATION_WORKFLOW_ID_PREFIXES: readonly string[] = [
   'system-context-engine-relationships-',
 ];
 
+/** Whether a workflow id is one of the workflows dreaming attaches to an AI index. */
+export const isDreamingWorkflowId = (workflowId: string): boolean =>
+  DREAMING_AUTOMATION_WORKFLOW_ID_PREFIXES.some((prefix) => workflowId.startsWith(prefix));
+
 /** Whether an automation is one of the workflows dreaming attaches to an AI index. */
 export const isDreamingAutomation = ({ type, value }: { type: string; value: string }): boolean =>
-  type === 'workflow' &&
-  DREAMING_AUTOMATION_WORKFLOW_ID_PREFIXES.some((prefix) => value.startsWith(prefix));
+  type === 'workflow' && isDreamingWorkflowId(value);
 
 /** Whether a config builds anything at all: at least one fact or entity type. */
 export const dreamingBuildsAnything = (config: DreamingTypesConfig): boolean => {

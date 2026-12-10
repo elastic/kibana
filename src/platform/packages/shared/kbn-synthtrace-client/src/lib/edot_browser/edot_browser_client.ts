@@ -15,11 +15,14 @@ import {
   REPLAY_INDEX,
   SEVERITY_ERROR,
   SEVERITY_INFO,
+  TRACES_INDEX,
 } from '../edot_shared/constants';
 import { EdotLog } from '../edot_shared/edot_log';
 import { EdotSpan } from '../edot_shared/edot_span';
 import { asFloat } from '../edot_shared/as_float';
+import type { EdotBackendSpan, EdotBackendSpanDocument } from './edot_backend_span';
 import type { EdotBrowserSpan, EdotBrowserSpanDocument } from './edot_browser_span';
+import type { EdotBrowserGeo } from './geo_profiles';
 import { getWebVitalRating, type WebVitalName } from './health_profiles';
 
 const SCOPE_PREFIX = '@opentelemetry/browser-instrumentation';
@@ -57,6 +60,11 @@ export interface EdotBrowserClientOptions {
    * isn't tied to the session, so a tab whose session expired keeps it.
    */
   user?: EdotBrowserUser;
+  /**
+   * Written as `attributes.client.geo.*` on every log and span, like the GeoIP ingest processor does
+   * from the client address. Leave it out for a visitor whose address has no location.
+   */
+  geo?: EdotBrowserGeo;
   /**
    * Writes the web-vitals attribution as a JSON string body on `browser.web_vital` events, like the
    * experimental `includeRawAttribution` option of the web-vitals instrumentation. Off by default.
@@ -170,9 +178,12 @@ export class EdotBrowserClient {
     return new EdotBrowserClient(this.resourceAttributes, { ...this.options, user });
   }
 
-  /** What EDOT Browser's span and log processors add to every record: the session and the user. */
-  private get processorAttributes(): Record<string, string> {
-    const { sessionId, previousSessionId, tabId, user } = this.options;
+  /**
+   * What EDOT Browser's span and log processors add to every record, the session and the user, and
+   * the location that the GeoIP processor adds on ingest.
+   */
+  private get processorAttributes(): Record<string, unknown> {
+    const { sessionId, previousSessionId, tabId, user, geo } = this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
       ...(sessionId && previousSessionId ? { 'session.previous_id': previousSessionId } : {}),
@@ -183,6 +194,19 @@ export class EdotBrowserClient {
             ...(user.email ? { 'user.email': user.email } : {}),
             ...(user.fullName ? { 'user.full_name': user.fullName } : {}),
             ...(user.account ? { 'elastic.user.account': user.account } : {}),
+          }
+        : {}),
+      ...(geo
+        ? {
+            'client.geo.country_iso_code': geo.countryIsoCode,
+            'client.geo.country_name': geo.countryName,
+            'client.geo.continent_code': geo.continentCode,
+            'client.geo.continent_name': geo.continentName,
+            'client.geo.region_iso_code': geo.regionIsoCode,
+            'client.geo.region_name': geo.regionName,
+            'client.geo.city_name': geo.cityName,
+            'client.geo.timezone': geo.timezone,
+            'client.geo.location': geo.location,
           }
         : {}),
     };
@@ -550,6 +574,56 @@ export class EdotBrowserClient {
         ...(statusCode !== undefined ? { 'http.response.status_code': statusCode } : {}),
         ...(isError && resolvedErrorType ? { 'error.type': resolvedErrorType } : {}),
         ...this.processorAttributes,
+      },
+    });
+  }
+
+  /**
+   * The span of a backend service that serves a request of this client, in the trace the browser
+   * started: a server span whose parent is the request's client span, which only exists when the
+   * browser sent the trace context to the service. The service is the app's API, named after the
+   * app (`<app>-api`), in its environment, and written to the shared OTel traces index.
+   */
+  backendSpan({
+    method,
+    route,
+    statusCode,
+    traceId,
+    parentSpanId,
+    spanId = generateShortId(),
+  }: {
+    method: string;
+    /** The route the service matched, e.g. `/api/orders/{id}`. */
+    route: string;
+    statusCode: number;
+    traceId: string;
+    /** The span of the browser's request. */
+    parentSpanId: string;
+    spanId?: string;
+  }): EdotBackendSpan {
+    const environment = this.resourceAttributes['deployment.environment.name'];
+    const serviceName = `${String(this.resourceAttributes['service.name'])}-api`;
+    return new EdotSpan<EdotBackendSpanDocument>({
+      _index: TRACES_INDEX,
+      trace_id: traceId,
+      span_id: spanId,
+      parent_span_id: parentSpanId,
+      name: `${method} ${route}`,
+      kind: 'Server',
+      status: { code: statusCode >= 500 ? 'Error' : 'Unset' },
+      scope: { name: '@opentelemetry/instrumentation-http', version: '0.57.0' },
+      resource: {
+        attributes: {
+          'service.name': serviceName,
+          'telemetry.sdk.language': 'nodejs',
+          'telemetry.sdk.name': 'opentelemetry',
+          ...(environment !== undefined ? { 'deployment.environment.name': environment } : {}),
+        },
+      },
+      attributes: {
+        'http.request.method': method,
+        'http.route': route,
+        'http.response.status_code': statusCode,
       },
     });
   }

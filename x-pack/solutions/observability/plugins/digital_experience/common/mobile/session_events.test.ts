@@ -39,14 +39,23 @@ describe('sessionEventsBefore', () => {
     expect(query).toContain('FROM traces-*.otel-*, logs-*.otel-* METADATA _index, _id |');
     // A span id is only unique within a trace, and a document id within an index.
     expect(query).toContain(
-      '| EVAL document_key = CONCAT(_index, "/", _id) | INLINE STATS kept_key = MIN(document_key) BY trace_id, span_id, event_kind | WHERE NOT (event_kind IN ("request", "screen")) OR trace_id IS NULL OR span_id IS NULL OR document_key == kept_key | SORT @timestamp DESC | LIMIT 20'
+      '(WHERE event_kind IN ("request", "screen") | EVAL document_key = CONCAT(_index, "/", _id) | INLINE STATS kept_key = MIN(document_key) BY trace_id, span_id, event_kind | WHERE trace_id IS NULL OR span_id IS NULL OR document_key == kept_key | SORT @timestamp DESC | LIMIT 20)'
     );
   });
 
-  it("computes each kind's timeline fields", () => {
+  it('sorts and cuts the events that are no spans without grouping them', () => {
     expect(query).toContain(
-      'name = COALESCE(CASE(event_kind == "request", `attributes.http.request.method`'
+      '| FORK (WHERE NOT (event_kind IN ("request", "screen")) | SORT @timestamp DESC | LIMIT 20)'
     );
+    // Both branches' latest events, cut again to the limit.
+    expect(query).toContain('LIMIT 20) | SORT @timestamp DESC | LIMIT 20 | EVAL');
+  });
+
+  it("computes each kind's timeline fields", () => {
+    expect(query).toContain('http_method = TO_STRING(`attributes.http.request.method`)');
+    expect(query).toContain('http_status_code = TO_LONG(`attributes.http.response.status_code`)');
+    expect(query).toContain('name = COALESCE(CASE(event_kind == "request", http_method');
+    expect(query).toContain('status_code = CASE(event_kind == "request", http_status_code, NULL)');
     expect(query).toContain('detail = CASE(event_kind == "request", `attributes.url.full`');
     expect(query).toContain(
       'duration_ms = CASE(event_kind == "request", duration / 1000000.0, NULL)'
@@ -55,13 +64,15 @@ describe('sessionEventsBefore', () => {
 
   it('lists requests, screens, taps, handled errors and logs', () => {
     expect(query).toContain(
-      'kind == "Client" AND `attributes.http.request.method` IS NOT NULL, "request"'
+      'kind == "Client" AND TO_STRING(`attributes.http.request.method`) IS NOT NULL, "request"'
     );
     expect(query).toContain(
       '`scope.name` == "UIViewController" OR name == "elastic.app.screen.load", "screen"'
     );
     expect(query).toContain('event_name IN ("app.widget.click", "app.screen.click"), "tap"');
     expect(query).toContain('event_name == "exception", "error"');
-    expect(query).toContain('event_name IS NULL AND severity_number >= 13, "log"');
+    expect(query).toContain(
+      'event_name IS NULL AND CASE(severity_number > 0, severity_number >= 13, TO_UPPER(severity_text) IN ("WARN", "WARN2", "WARN3", "WARN4", "WARNING", "ERR", "ERROR", "ERROR2", "ERROR3", "ERROR4", "SEVERE", "FAULT", "FATAL", "FATAL2", "FATAL3", "FATAL4", "CRITICAL")), "log"'
+    );
   });
 });

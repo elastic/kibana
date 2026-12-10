@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { COMPUTED_FEATURE_TYPES } from '@kbn/significant-events-schema';
 import type { QueryLink } from '@kbn/significant-events-schema';
 import type { DetectionSignalReading } from '../types';
 import { compileCountEvidenceQuery, compileEvidenceQuery } from './compile_known_failure_query';
@@ -13,6 +14,11 @@ import type { KnownFailureRise } from './rises';
 import type { UnusualMinute } from './unusual_minutes';
 
 const MINUTE_MS = 60_000;
+/**
+ * The ids of computed features, which a query lists beside the features it is about. A query's
+ * feature link has an `id` and no type, and a computed feature's id is its type.
+ */
+const COMPUTED_FEATURE_IDS: ReadonlySet<string> = new Set(COMPUTED_FEATURE_TYPES);
 /** How much of the level before a lasting rise its evidence shows. */
 const EVIDENCE_BEFORE_RISE_MINUTES = 60;
 /** The bucket of a slow rise's evidence: six hours read per minute would be 360 rows. */
@@ -68,7 +74,6 @@ export function toUnusualMinuteReading({
     details: {
       check: 'unusual_minute',
       value_is: 'matches in the minute',
-      minute: toIso(minute),
       // `check` and `threshold` are read back from history: an open event is judged against the
       // threshold saved when it opened.
       threshold,
@@ -172,7 +177,9 @@ function toReading({
       ...details,
       ki_id: query.id,
       ...(sourceTitle ? { source_title: sourceTitle } : {}),
-      linked_feature_ids: (query.features ?? []).map(({ id }) => id),
+      linked_feature_ids: (query.features ?? [])
+        .map(({ id }) => id)
+        .filter((id) => !COMPUTED_FEATURE_IDS.has(id)),
     },
   };
 }

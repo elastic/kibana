@@ -10,7 +10,7 @@ import { getOr } from 'lodash/fp';
 import React, { Fragment, useMemo } from 'react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { HostEcs } from '@kbn/securitysolution-ecs';
-import { ecsSliceToFlattenedDocument } from '../../../../flyout/document_details/shared/utils';
+import { ecsSliceToFlattenedDocument } from '../../../../flyout_v2/shared/utils/document_utils';
 import type { PageScope } from '../../../../data_view_manager/constants';
 import { DefaultFieldRenderer } from '../../../../timelines/components/field_renderers/default_renderer';
 import type {
@@ -23,7 +23,7 @@ import { CellActionsRenderer } from '../../../../common/components/cell_actions/
 import { getEmptyTagValue } from '../../../../common/components/empty_value';
 import { ReputationLink, WhoIsLink } from '../../../../common/components/links';
 import * as i18n from '../details/translations';
-import { FLYOUT_LINK_TEST_ID } from '../../../../flyout/shared/components/test_ids';
+import { FLYOUT_LINK_TEST_ID } from '../../../../flyout_v2/shared/components/test_ids';
 import { OpenFlyoutLink } from '../../../../flyout_v2/shared/components/open_flyout_link';
 
 /**

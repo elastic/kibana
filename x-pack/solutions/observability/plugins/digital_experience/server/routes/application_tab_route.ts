@@ -7,9 +7,9 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import { lazySchema, z } from '@kbn/zod/v4';
-import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import type { estypes } from '@elastic/elasticsearch';
+import { getRequestAbortedSignal } from './get_request_aborted_signal';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../common/feature';
 import type { OverviewSearchParams, OverviewFilters } from '../../common/overview_filters';
 import { readOverviewFilters } from '../../common/overview_filters_param';
