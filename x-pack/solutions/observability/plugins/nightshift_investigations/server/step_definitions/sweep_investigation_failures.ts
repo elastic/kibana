@@ -77,7 +77,14 @@ const pollWithinBudget = async (
     logger: Pick<Logger, 'warn'>;
   }
 ): Promise<PollAlertOutcomesResult | undefined> => {
-  if (!alertOutcomes?.isEnabled()) return undefined;
+  if (!alertOutcomes?.isEnabled() || abortSignal.aborted) return undefined;
+  // The poll clients take their space from the request, while records are selected by `spaceId`.
+  if (request.spaceId !== spaceId) {
+    logger.warn(
+      `Skipped checking alert outcomes in space ${spaceId}: the sweep request is scoped to space ${request.spaceId}`
+    );
+    return { checked: 0, recovered: 0, stopped: 0, errors: 1, timed_out: false };
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   abortSignal.addEventListener('abort', abort, { once: true });

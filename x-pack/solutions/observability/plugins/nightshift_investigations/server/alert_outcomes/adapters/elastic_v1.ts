@@ -442,6 +442,18 @@ export const elasticV1AlertsAdapter: ProviderAdapter = {
       ]);
     });
     for (const [connectorId, entries] of byConnector) {
+      const connector = await readableConnector(context, connectorId);
+      if (!connector.ok) {
+        // A deleted connector, or one whose search was turned off, counts toward `access_lost`
+        // instead of being retried as transient until the hard cap.
+        const result: CheckResult = {
+          status: 'error',
+          kind: connector.kind === 'transient' ? 'transient' : 'access_denied',
+          message: connector.detail.slice(0, 500),
+        };
+        for (const { index } of entries) results[index] = result;
+        continue;
+      }
       for (let i = 0; i < entries.length; i += CHECK_CHUNK_SIZE) {
         const chunk = entries.slice(i, i + CHECK_CHUNK_SIZE);
         const uuids = [...new Set(chunk.map(({ uuid }) => uuid))];
