@@ -40,7 +40,7 @@ const isSummaryQuery = (query: string) => query.includes(MOBILE_CRASH_GROUPS_REA
 const isLatestSummary = (query: string) =>
   isSummaryQuery(query) && query.includes('last_time DESC');
 const isBreakdown = (query: string) => isSummaryQuery(query) && query.includes('BY value =');
-const isEvents = (query: string) => query.includes('FORK');
+const isEvents = (query: string) => query.includes('FORK') && !isSummaryQuery(query);
 const isLatestCrash = (query: string) =>
   !isSummaryQuery(query) && !isEvents(query) && query.includes('LIMIT 1');
 
@@ -234,7 +234,7 @@ describe('getCrashGroup', () => {
     breakdownRequests.forEach(({ query }) => {
       expect(query).not.toContain('FROM logs');
       expect(query).toContain('INLINE STATS total = SUM(count)');
-      expect(query).toContain('STATS count = SUM(count), total = MAX(total)');
+      expect(query).toContain('STATS count = SUM(count) BY value =');
     });
     expect(breakdownRequests.map(({ query }) => /BY value = (\S+)/.exec(query)?.[1])).toEqual([
       'release',

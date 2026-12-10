@@ -344,6 +344,7 @@ describe('getOtelOverview', () => {
       until: NOW - 2 * MINUTE,
       lagThresholdMs: 5 * MINUTE,
       from: NOW - SESSIONS_LOOKBACK_DAYS * DAY,
+      summarizedFrom: null,
     };
 
     // A summed vital whose `good` samples are good and the rest poor, `crossing` of its samples

@@ -6,6 +6,8 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import { BasicPrettyPrinter, Parser, type ComposerQuery } from '@elastic/esql';
+import type { ESQLAstCommand, ESQLAstExpression, ESQLAstForkCommand } from '@elastic/esql/types';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { FREEZE_REPORTS_LOOKBACK_MS } from '../../../common/mobile/freezes';
@@ -16,13 +18,18 @@ import {
 import {
   MAX_RELEASE_ROWS,
   getMobileFreezeReports,
+  mobileCrashGroupBreakdownQuery,
+  mobileCrashGroupHistoryQuery,
   mobileCrashGroupsQuery,
   mobileCrashGroupsScopeQuery,
+  mobileCrashOsNamesQuery,
   mobileCrashRateSeriesQuery,
+  mobileCrashReleasesQuery,
   mobileEnvironmentsQuery,
   mobileKpiQuery,
   mobileLatestCrashGroupSummaryQuery,
   mobileOsNamesQuery,
+  mobileReleaseFirstSeenQuery,
   mobileReleasesQuery,
   mobileSessionSummaries,
   mobileSummariesScopeQuery,
@@ -216,10 +223,10 @@ describe('mobile summaries queries', () => {
       end,
     }).toRequest();
 
-    // The grouping drops any column it does not carry, and the KEEP after it needs `_index`
+    // Both branches of the grouping drop any column they do not carry, and the final KEEP needs it
     expect(query).toMatch(/FROM [^|]+ METADATA _index/);
     expect(query).toContain('_index = LAST(_index, times)');
-    expect(query.indexOf('_index = LAST(_index, times)')).toBeLessThan(query.indexOf('KEEP'));
+    expect(query.match(/KEEP [^)|]*, _index\)/g)).toHaveLength(2);
   });
 
   it('counts the sessions per release, most first, up to MAX_RELEASE_ROWS', () => {
@@ -241,6 +248,148 @@ describe('mobile summaries queries', () => {
       'crashed_sessions = COUNT(*) WHERE native_crash_count > 0 BY bucket = TBUCKET(300 seconds)'
     );
     expect(query).toContain('SORT bucket ASC');
+  });
+});
+
+describe('withCrashesIn', () => {
+  const range = { start, end };
+
+  /** The query's commands around its FORK and those of each branch, as the parser reads them. */
+  const forkOf = (query: ComposerQuery) => {
+    const { root, errors } = Parser.parse(query.toRequest().query);
+    const { commands } = root;
+    const index = commands.findIndex(({ name }) => name === 'fork');
+    const fork = commands[index] as ESQLAstForkCommand;
+    const [whole, cutThrough] = fork.args.map(({ child }) => child.commands);
+    return {
+      errors,
+      before: commands[index - 1],
+      after: commands[index + 1],
+      names: commands.map(({ name }) => name),
+      whole,
+      cutThrough,
+    };
+  };
+  const printed = (commands: readonly ESQLAstCommand[]) =>
+    commands.map((command) => BasicPrettyPrinter.command(command));
+  const keptOf = (commands: readonly ESQLAstCommand[]) => {
+    const keep = commands.find(({ name }) => name === 'keep');
+    return keep?.args.map((column) => BasicPrettyPrinter.expression(column as ESQLAstExpression));
+  };
+
+  it.each([
+    ['crash groups', mobileCrashGroupsQuery(LOCAL_INDICES, range)],
+    ['crash group history', mobileCrashGroupHistoryQuery(LOCAL_INDICES, ['abc'], range)],
+    [
+      'crash group breakdown',
+      mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'releases', range),
+    ],
+    ["crash group's latest crash", mobileLatestCrashGroupSummaryQuery(LOCAL_INDICES, 'abc', range)],
+    ['crash releases', mobileCrashReleasesQuery(LOCAL_INDICES, range)],
+    ['crash OS names', mobileCrashOsNamesQuery(LOCAL_INDICES, range)],
+  ])(
+    'splits the summaries of the %s query in one FORK, then drops its branch column',
+    (_name, query) => {
+      const { errors, before, after, names } = forkOf(query);
+
+      expect(errors).toEqual([]);
+      expect(names.filter((name) => name === 'fork')).toHaveLength(1);
+      expect(names).not.toContain('mv_expand');
+      expect(BasicPrettyPrinter.command(before)).toBe(
+        'EVAL whole = (first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to))'
+      );
+      expect(BasicPrettyPrinter.command(after)).toBe('DROP _fork');
+    }
+  );
+
+  it('keeps the summaries inside the range as stored, one row each', () => {
+    const { whole } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
+
+    expect(printed(whole)).toEqual([
+      'WHERE whole',
+      'EVAL count = TO_LONG(count)',
+      expect.stringMatching(/^KEEP /),
+    ]);
+  });
+
+  it('counts and dates the summaries the range cuts through from their crashes in it', () => {
+    const { cutThrough } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
+
+    expect(cutThrough.map(({ name }) => name)).toEqual([
+      'where',
+      'mv_expand',
+      'where',
+      'stats',
+      'eval',
+      'keep',
+    ]);
+    expect(printed(cutThrough.slice(0, 3))).toEqual([
+      'WHERE NOT whole',
+      'MV_EXPAND times',
+      'WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to)',
+    ]);
+    expect(BasicPrettyPrinter.command(cutThrough[3])).toMatch(
+      /^STATS expanded = COUNT\(\*\), first_time = MIN\(times\), range_last = MAX\(times\), .* BY `session\.id`, `service\.name`, fingerprint, kind$/
+    );
+    expect(BasicPrettyPrinter.command(cutThrough[4])).toBe(
+      'EVAL count = expanded, last_time = range_last'
+    );
+  });
+
+  // FORK fails on branches whose columns differ, and the queries after it read all of these.
+  it('keeps the same columns in both branches, in the same order', () => {
+    const { whole, cutThrough } = forkOf(mobileCrashGroupsQuery(LOCAL_INDICES, range));
+
+    expect(keptOf(whole)).toEqual([
+      '`session.id`',
+      '`service.name`',
+      'fingerprint',
+      'kind',
+      'count',
+      'first_time',
+      'last_time',
+      '`app.installation_id`',
+      'type',
+      'release',
+      'ios_report',
+      '`os.version`',
+      '`device.model`',
+      '`os.name`',
+      'environment',
+    ]);
+    expect(keptOf(cutThrough)).toEqual(keptOf(whole));
+  });
+});
+
+describe('mobileCrashGroupBreakdownQuery', () => {
+  it('totals the grouped values before sorting and limiting them', () => {
+    const { query } = mobileCrashGroupBreakdownQuery(LOCAL_INDICES, 'abc', 'releases', {
+      start,
+      end,
+    }).toRequest();
+    const stats = query.indexOf('| STATS');
+    const inlineStats = query.indexOf('| INLINE STATS');
+    const sort = query.indexOf('| SORT');
+    const limit = query.indexOf('| LIMIT');
+
+    expect(stats).toBeGreaterThan(-1);
+    expect(inlineStats).toBeGreaterThan(stats);
+    expect(sort).toBeGreaterThan(inlineStats);
+    expect(limit).toBeGreaterThan(sort);
+  });
+});
+
+describe('mobileReleaseFirstSeenQuery', () => {
+  it('groups by release before taking the application first session, then drops empty releases', () => {
+    const { query } = mobileReleaseFirstSeenQuery(LOCAL_INDICES).toRequest();
+    const stats = query.indexOf('| STATS first_seen = MIN(start_time) BY release = app.version');
+    const inlineStats = query.indexOf('| INLINE STATS app_first_seen = MIN(first_seen)');
+    const filter = query.indexOf('| WHERE release IS NOT NULL AND release != ""');
+
+    expect(stats).toBeGreaterThan(-1);
+    expect(inlineStats).toBeGreaterThan(stats);
+    expect(filter).toBeGreaterThan(inlineStats);
+    expect(query.indexOf('| SORT first_seen ASC')).toBeGreaterThan(filter);
   });
 });
 

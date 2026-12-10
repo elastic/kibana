@@ -106,6 +106,7 @@ describe('getOtelUsage', () => {
         until: NOW - 2 * MINUTE,
         lagThresholdMs: 5 * MINUTE,
         from: NOW - SESSIONS_LOOKBACK_DAYS * DAY,
+        summarizedFrom: null,
       },
     };
 

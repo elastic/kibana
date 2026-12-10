@@ -7,7 +7,7 @@
 
 import queryString from 'query-string';
 import rison from '@kbn/rison';
-import { url as urlUtils } from '@kbn/kibana-utils-plugin/common';
+import { url as urlUtils } from '@kbn/kibana-utils-common';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { LocatorDefinition, LocatorPublic } from '@kbn/share-plugin/public';

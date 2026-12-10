@@ -13,7 +13,7 @@ import { getSummariesReachFor } from './get_summaries_reach_for';
 
 jest.mock('../../services/sessions/summaries_reach');
 
-const REACH = { until: 2_000, lagThresholdMs: 300_000, from: 1_000 };
+const REACH = { until: 2_000, lagThresholdMs: 300_000, from: 1_000, summarizedFrom: null };
 const taskManager = {} as TaskManagerStartContract;
 const logger = loggingSystemMock.createLogger();
 

@@ -35,7 +35,12 @@ const RESPONSE = {
 
 const esClient = { search: jest.fn() };
 
-const REACH = { until: Date.parse(END), lagThresholdMs: 300_000, from: Date.parse(START) };
+const REACH = {
+  until: Date.parse(END),
+  lagThresholdMs: 300_000,
+  from: Date.parse(START),
+  summarizedFrom: null,
+};
 
 /** A request context of a space whose settings select every remote cluster. */
 const remoteClustersCore = () => ({
