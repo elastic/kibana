@@ -58,6 +58,7 @@ import { initializeViewModeManager } from './view_mode_manager';
 
 export function getDashboardApi({
   creationOptions,
+  skipReplay = false,
   panelFlyoutType,
   incomingEmbeddables,
   initialState,
@@ -67,8 +68,11 @@ export function getDashboardApi({
   isAccessControlEnabled,
   changedBy,
   viewMode,
+  initiallyAwaitingFilters = false,
 }: {
   creationOptions?: DashboardCreationOptions;
+  /** Skip replay when navigation changes the restored dashboard search. */
+  skipReplay?: boolean;
   panelFlyoutType?: EuiFlyoutProps['type'];
   incomingEmbeddables: EmbeddablePackageState[] | undefined;
   initialState: DashboardState;
@@ -78,6 +82,8 @@ export function getDashboardApi({
   isAccessControlEnabled?: boolean;
   changedBy?: readonly DashboardChangeSource[];
   viewMode?: ViewMode;
+  /** Whether required controls are expected to await filters, resolved before any control is mounted */
+  initiallyAwaitingFilters?: boolean;
 }) {
   const fullScreenMode$ = new BehaviorSubject(creationOptions?.fullScreenMode ?? false);
   const isManaged = readResult?.meta.managed ?? false;
@@ -113,15 +119,22 @@ export function getDashboardApi({
     viewModeManager.api.viewMode$
   );
 
+  // written by the filters manager, read by the layout manager to know which children are going to be rendered
+  const awaitingRequiredFilters$ = new BehaviorSubject<boolean>(initiallyAwaitingFilters);
+
   const layoutManager = initializeLayoutManager(
     viewModeManager,
     initialState.panels,
     initialState.pinned_panels,
-    trackPanel.api
+    trackPanel.api,
+    awaitingRequiredFilters$
   );
   childrenSubject$.next(layoutManager.api.children$);
 
-  const dataLoadingManager = initializeDataLoadingManager(layoutManager.api.children$);
+  const dataLoadingManager = initializeDataLoadingManager(
+    layoutManager.api.children$,
+    layoutManager.internalApi.renderedChildren$
+  );
   const dataViewsManager = initializeDataViewsManager(layoutManager.api.children$);
   const settingsManager = initializeSettingsManager(initialState);
 
@@ -150,7 +163,8 @@ export function getDashboardApi({
     unifiedSearchManager,
     layoutManager,
     settingsManager,
-    forcePublishOnReset$
+    forcePublishOnReset$,
+    awaitingRequiredFilters$
   );
   const projectRoutingManager = initializeProjectRoutingManager(
     initialState,
@@ -245,12 +259,12 @@ export function getDashboardApi({
     },
     getState: getHistoryState,
     dataLoading$: combineLatest([
-      layoutManager.internalApi.childrenStateLoading$,
-      layoutManager.internalApi.childrenLoading$,
+      layoutManager.internalApi.applyingChildState$,
+      layoutManager.internalApi.childApisPending$,
       dataLoadingManager.api.dataLoading$,
     ]).pipe(
-      map(([childStateLoading, childrenLoading, dataLoading]) =>
-        Boolean(childStateLoading || childrenLoading || dataLoading)
+      map(([isApplyingChildState, hasPendingChildApis, isDataLoading]) =>
+        Boolean(isApplyingChildState || hasPendingChildApis || isDataLoading)
       )
     ),
     initialState$,
@@ -262,17 +276,19 @@ export function getDashboardApi({
     layoutManager.api.addIncomingEmbeddables(incomingEmbeddables);
   }
 
-  const pauseFetchManager = initializePauseFetchManager(filtersManager);
+  const pauseFetchManager = initializePauseFetchManager(
+    filtersManager.internalApi.initialPublishPending$
+  );
 
   const canCancel$ = new BehaviorSubject<boolean>(false);
   const canCancelSubscription = combineLatest([
     dataLoadingManager.api.dataLoading$,
-    filtersManager.api.childFiltersLoading$,
+    filtersManager.api.childFiltersSettled$,
   ])
     .pipe(
-      map(([dataLoading, childFiltersLoading]) => {
-        // Only allow cancel when data is loading AND filters are not loading
-        return Boolean(dataLoading && !childFiltersLoading);
+      map(([dataLoading, childFiltersSettled]) => {
+        // Only allow cancel when data is loading AND the child filters have settled
+        return Boolean(dataLoading && childFiltersSettled);
       })
     )
     .subscribe((value) => canCancel$.next(value));
@@ -432,7 +448,7 @@ export function getDashboardApi({
     accessControl$: accessControlManager.api.accessControl$,
     changeAccessMode: accessControlManager.api.changeAccessMode,
     isAccessControlEnabled: Boolean(isAccessControlEnabled),
-  } as Omit<DashboardApi, 'searchSessionId$'>;
+  } as Omit<DashboardApi, 'searchSessionId$' | 'resolvedTimeRange$' | 'resolveTimeRange'>;
 
   const internalApi: DashboardInternalApi = {
     ...historyManager.internalApi,
@@ -440,6 +456,8 @@ export function getDashboardApi({
     ...unifiedSearchManager.internalApi,
     ...unsavedChangesManager.internalApi,
     ...esqlVariablesManager.api,
+    replayCacheLastFetched$: new BehaviorSubject<string | undefined>(undefined),
+    requiredChildIds$: filtersManager.internalApi.requiredChildIds$,
     dashboardContainerRef$,
     setDashboardContainerRef: (ref: HTMLElement | null) => dashboardContainerRef$.next(ref),
   };
@@ -448,13 +466,18 @@ export function getDashboardApi({
     creationOptions?.searchSessionSettings,
     incomingEmbeddables,
     dashboardApi,
-    internalApi
+    internalApi,
+    skipReplay
   );
 
   return {
     api: {
       ...dashboardApi,
       ...searchSessionManager.api,
+      cancelAllRequests: () => {
+        searchSessionManager.internalApi.clearReplayCache(); // don't save any partial results
+        dataLoadingManager.api.cancelAllRequests();
+      },
     } as DashboardApi,
     internalApi,
     cleanup: () => {

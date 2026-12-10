@@ -8,7 +8,7 @@
  */
 
 import type { I18nStart, IUiSettingsClient, CoreStart } from '@kbn/core/public';
-import { createGetterSetter } from '@kbn/kibana-utils-plugin/public';
+import { createGetterSetter } from '@kbn/kibana-utils-browser';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';

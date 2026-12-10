@@ -68,8 +68,22 @@ describe('ProfileDetailsPage', () => {
       profile: { ...dataStreamsProfile, recent: { ...dataStreamsProfile.recent, max_age: '0d' } },
     });
 
+    expect(getSetting('recent')).toHaveTextContent('1.5–5,000 boost');
     expect(getSetting('recent')).toHaveTextContent('Skipped');
     expect(getSetting('standard')).toHaveTextContent('Data up to 7 days old');
+  });
+
+  it('says why a period is skipped in its info tooltip', async () => {
+    renderPage({
+      profile: { ...dataStreamsProfile, recent: { ...dataStreamsProfile.recent, max_age: '0d' } },
+    });
+
+    const label = getSetting('recent').previousElementSibling as HTMLElement;
+    await userEvent.hover(within(label).getByText('Info'));
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('The newest data, up to the recent max age.');
+    expect(tooltip).toHaveTextContent('The recent max age is 0, so no data is ever recent.');
   });
 
   it('shows the usage of the rules using the profile', () => {
@@ -234,5 +248,34 @@ describe('ProfileDetailsPage', () => {
     );
 
     expect(screen.getByTestId('searchBoostNotFound')).toHaveTextContent('Boost profile not found');
+  });
+
+  describe('data volume per period', () => {
+    const SIZES = { recent: 2_147_483_648, standard: 524_288_000, background: 0 };
+
+    it('shows the data in each period of the timeline', () => {
+      renderPage({
+        profile: dataStreamsProfile,
+        rules: getMockRulesUsing(dataStreamsProfile.name),
+        periodSizes: SIZES,
+      });
+
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent(
+        '2 GB'
+      );
+      expect(screen.getByTestId('searchBoostTimeline-period-standard-size')).toHaveTextContent(
+        '500 MB'
+      );
+      expect(screen.queryByTestId('searchBoostPeriodSizesCaption')).not.toBeInTheDocument();
+    });
+
+    it('shows dashes and a caption before a rule applies the profile to any data stream', () => {
+      renderPage({ profile: dataStreamsProfile, rules: [], periodSizes: SIZES });
+
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('—');
+      expect(screen.getByTestId('searchBoostPeriodSizesCaption')).toHaveTextContent(
+        'How much data is in each phase appears once a boost rule applies this profile to a data stream.'
+      );
+    });
   });
 });

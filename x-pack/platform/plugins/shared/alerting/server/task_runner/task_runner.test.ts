@@ -944,7 +944,7 @@ describe('Task Runner', () => {
   type SnoozeTestParams = [
     muteAll: boolean,
     snoozeEndTime: string | undefined | null,
-    shouldBeSnoozed: boolean
+    shouldBeSnoozed: boolean,
   ];
 
   const snoozeTestParams: SnoozeTestParams[] = [
@@ -3628,7 +3628,7 @@ describe('Task Runner', () => {
       status: 'error',
       softErrorFromLastRun: true,
       errorMessage: 'an error occurred,second error occurred',
-      errorReason: 'unknown',
+      errorReason: 'execute',
     });
 
     expect(getErrorSource(runnerResult.taskRunError as Error)).toBe(TaskErrorSource.FRAMEWORK);

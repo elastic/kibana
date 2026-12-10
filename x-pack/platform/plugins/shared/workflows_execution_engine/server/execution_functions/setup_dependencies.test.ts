@@ -12,13 +12,25 @@ import { mockContextDependencies } from './__mock__/context_dependencies';
 import { setupDependencies } from './setup_dependencies';
 import { WorkflowGraphSetupError } from './workflow_graph_setup_error';
 import type { WorkflowsExecutionEngineConfig } from '../config';
+import { ConnectorExecutor } from '../connector_executor';
 import { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import type { WorkflowsExecutionEnginePluginStart } from '../types';
 
 import '../workflow_event_logger/mocks';
 jest.mock('../repositories/workflow_execution_repository');
+jest.mock('../connector_executor');
 jest.mock('@kbn/workflows/graph');
+
+const mockWorkflowsExecutionEngine = {
+  __internalStorage: {
+    executionsIoDataClient: {
+      getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+      bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+    },
+  },
+} as unknown as WorkflowsExecutionEnginePluginStart;
 
 describe('setupDependencies', () => {
   const workflowRunId = 'test-workflow-run-id';
@@ -46,6 +58,7 @@ describe('setupDependencies', () => {
     info: jest.fn(),
     warn: jest.fn(),
     error: jest.fn(),
+    get: jest.fn().mockReturnThis(),
   } as unknown as Logger;
 
   const mockConfig: WorkflowsExecutionEngineConfig = {
@@ -58,6 +71,7 @@ describe('setupDependencies', () => {
     },
     maxResponseSize: new ByteSizeValue(10 * 1024 * 1024),
     eviction: {
+      maxCacheSize: new ByteSizeValue(10 * 1024 * 1024),
       minPayloadSize: new ByteSizeValue(10 * 1024),
     },
     collectQueueMetrics: false,
@@ -128,7 +142,8 @@ describe('setupDependencies', () => {
       mockDependencies,
       mockWorkflowExecutionRepository,
       mockStepExecutionRepository,
-      mockFakeRequest
+      mockFakeRequest,
+      mockWorkflowsExecutionEngine
     );
 
     expect(mockAsScoped).toHaveBeenCalledWith(mockFakeRequest);
@@ -158,12 +173,44 @@ describe('setupDependencies', () => {
       mockDependencies,
       mockWorkflowExecutionRepository,
       mockStepExecutionRepository,
-      mockFakeRequest
+      mockFakeRequest,
+      mockWorkflowsExecutionEngine
     );
 
     expect(mockDependencies.actions.getActionsClientWithRequest).toHaveBeenCalledWith(
       mockFakeRequest
     );
+  });
+
+  it('should give the connector executor the identity stored on the execution', async () => {
+    const storedExecution = {
+      ...mockWorkflowExecution,
+      executedBy: 'u_alice',
+      executedByUser: { name: 'Alice', username: 'alice', profileUid: 'u_alice' },
+      effectiveIdentity: { type: 'service_account', id: 'kibana/workflow_bot' },
+    };
+    mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
+      .fn()
+      .mockResolvedValue(storedExecution);
+
+    await setupDependencies(
+      workflowRunId,
+      spaceId,
+      mockLogger,
+      mockConfig,
+      mockDependencies,
+      mockWorkflowExecutionRepository,
+      mockStepExecutionRepository,
+      { headers: {} } as KibanaRequest,
+      mockWorkflowsExecutionEngine
+    );
+
+    expect(ConnectorExecutor).toHaveBeenCalledWith(mockScopedActionsClient, {
+      id: workflowRunId,
+      workflowId: 'test-workflow',
+      executedByUser: storedExecution.executedByUser,
+      effectiveIdentity: storedExecution.effectiveIdentity,
+    });
   });
 
   describe('WorkflowGraph', () => {
@@ -191,7 +238,8 @@ describe('setupDependencies', () => {
         mockDependencies,
         mockWorkflowExecutionRepository,
         mockStepExecutionRepository,
-        mockFakeRequest
+        mockFakeRequest,
+        mockWorkflowsExecutionEngine
       );
 
       expect(WorkflowGraph.fromWorkflowDefinition).toHaveBeenCalledWith(
@@ -213,7 +261,8 @@ describe('setupDependencies', () => {
         mockDependencies,
         mockWorkflowExecutionRepository,
         mockStepExecutionRepository,
-        mockFakeRequest
+        mockFakeRequest,
+        mockWorkflowsExecutionEngine
       );
 
       expect(WorkflowGraph.fromWorkflowDefinition).toHaveBeenCalledWith(expect.anything(), {
@@ -252,7 +301,8 @@ describe('setupDependencies', () => {
           mockDependencies,
           mockWorkflowExecutionRepository,
           mockStepExecutionRepository,
-          mockFakeRequest
+          mockFakeRequest,
+          mockWorkflowsExecutionEngine
         )
       ).rejects.toBeInstanceOf(WorkflowGraphSetupError);
 
@@ -282,7 +332,8 @@ describe('setupDependencies', () => {
           mockDependencies,
           mockWorkflowExecutionRepository,
           mockStepExecutionRepository,
-          mockFakeRequest
+          mockFakeRequest,
+          mockWorkflowsExecutionEngine
         )
       ).rejects.toBe(otherError);
 
@@ -311,7 +362,8 @@ describe('setupDependencies', () => {
         mockDependencies,
         mockWorkflowExecutionRepository,
         mockStepExecutionRepository,
-        mockFakeRequest
+        mockFakeRequest,
+        mockWorkflowsExecutionEngine
       )
     ).rejects.toThrow(`Workflow execution with ID ${workflowRunId} not found`);
 
@@ -354,7 +406,8 @@ describe('setupDependencies', () => {
         mockDependencies,
         mockWorkflowExecutionRepository,
         mockStepExecutionRepository,
-        mockFakeRequest
+        mockFakeRequest,
+        mockWorkflowsExecutionEngine
       );
 
       // Let any microtasks before the isReady await run

@@ -35,6 +35,7 @@ import type {
   WorkflowStatsDto,
 } from '@kbn/workflows';
 import { computeRetryDelayMs } from '@kbn/workflows';
+import { WORKFLOWS_PAGES_ENABLED_SETTING_ID } from '@kbn/workflows/common/constants';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import type { ManagedWorkflowId } from '@kbn/workflows/managed';
 import type { ManagedFilter } from '@kbn/workflows/server';
@@ -86,8 +87,10 @@ import type {
   WorkflowChangesHistoryResponse,
 } from '../../common/lib/workflow_change_history/types';
 import type { WorkflowLookupItem } from '../../common/lib/workflow_dependents/types';
+import type { WorkflowPageStatus } from '../../common/pages';
 import { getAuthenticatedUser } from '../lib/get_user';
 import { getHistoryForWorkflow } from '../lib/get_workflow_change_history';
+import { getWorkflowPageStatus } from '../lib/get_workflow_page_status';
 import {
   MANAGED_INSTALL_MAX_RETRIES,
   MANAGED_INSTALL_RETRY_DELAY,
@@ -102,6 +105,7 @@ import {
 } from '../lib/wait_for_managed_workflow_install_readiness';
 import { WorkflowsElasticsearchUnavailableError } from '../lib/workflows_elasticsearch_unavailable_error';
 import type { WorkflowPageRef } from '../pages/page_secret';
+import type { WorkflowPageDto } from '../pages/types';
 import type { WorkflowPagesClient } from '../pages/workflow_pages_client';
 import type {
   WorkflowPagesService,
@@ -117,6 +121,7 @@ import {
   WorkflowCrudService,
 } from '../services/workflow_crud_service';
 import type {
+  DescendantExecutionStatusCountsParams,
   ProcessedWaitForInputFacets,
   ProcessedWaitForInputFilters,
   WaitForInputListResult,
@@ -147,7 +152,8 @@ export interface SearchExecutionsViewParams {
   startedBefore?: string;
   finishedAfter?: string;
   finishedBefore?: string;
-  collapse?: WorkflowExecutionCollapseField;
+  /** Use `workflowId` for single-page latest-per-workflow lookups. `total` counts executions before collapse. */
+  collapse?: WorkflowExecutionCollapseField | 'workflowId';
   sortField?: string;
   sortOrder?: WorkflowExecutionSortOrder;
   page?: number;
@@ -181,6 +187,8 @@ export interface SearchWorkflowExecutionsParams {
   startedBefore?: string;
   /** Opaque `search_after` sort values from a prior page. */
   searchAfter?: estypes.FieldValue[];
+  /** Leaves out managed executions, for callers without the managed execution read privilege. */
+  excludeManagedExecutions?: boolean;
 }
 
 export class WorkflowsService {
@@ -304,7 +312,7 @@ export class WorkflowsService {
       pagesEnabled: this.pagesService !== undefined,
     });
 
-    const { workflowExecutionsDataClient, stepExecutionsDataClient } =
+    const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
       this.workflowsExecutionEngine.__internalStorage;
     this.workflowExecutionsDataClient = workflowExecutionsDataClient;
 
@@ -313,6 +321,7 @@ export class WorkflowsService {
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
+      executionsIoDataClient,
       workflowEventLoggerService: this.workflowsExecutionEngine.workflowEventLoggerService,
     });
 
@@ -321,6 +330,7 @@ export class WorkflowsService {
       workflowStorage: this.workflowStorage,
       esClient: this.esClient,
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
+      userProfile: coreStart.userProfile,
     });
 
     await this.initializeChangeHistoryService(coreStart);
@@ -411,6 +421,37 @@ export class WorkflowsService {
     );
   }
 
+  /** Lists every reason a page does not serve. The caller must have read the page already. */
+  public async getWorkflowPageStatus(
+    page: WorkflowPageDto,
+    spaceId: string
+  ): Promise<WorkflowPageStatus> {
+    await this.ensureInitialized();
+    if (!this.pages) throw new Error('Workflow pages are not set up');
+    const { canEncrypt } = this.pages;
+    const workflow = await this.crudService.getWorkflowDocumentSource(page.workflowId, spaceId, {
+      includeGlobal: false,
+    });
+    if (!workflow) throw new WorkflowNotFoundError(page.workflowId);
+    return getWorkflowPageStatus(
+      {
+        arePagesEnabled: () => this.arePagesEnabled(),
+        canEncrypt,
+        serviceAccountBindings: this.workflowsExecutionEngine.serviceAccountBindings,
+      },
+      { page, workflow, spaceId }
+    );
+  }
+
+  /** Reads the global page kill switch. Read on every page request, so it needs no restart. */
+  public async arePagesEnabled(): Promise<boolean> {
+    await this.ensureInitialized();
+    const client = this.coreStart.savedObjects.getUnsafeInternalClient();
+    return this.coreStart.uiSettings
+      .globalAsScopedToClient(client)
+      .get<boolean>(WORKFLOWS_PAGES_ENABLED_SETTING_ID);
+  }
+
   public async getAccessControl(): Promise<WorkflowAccessControlService> {
     await this.ensureInitialized();
     return (this.accessControlService ??= new WorkflowAccessControlService(
@@ -431,7 +472,7 @@ export class WorkflowsService {
 
   public async getDefinitionToStore(
     yaml: string,
-    workflow: { id: string; enabled: boolean },
+    workflow: { id: string; enabled: boolean; managed: boolean },
     spaceId: string,
     request: KibanaRequest
   ): Promise<EsWorkflow['definition'] | null> {
@@ -545,10 +586,11 @@ export class WorkflowsService {
     id: string,
     workflow: Partial<EsWorkflow>,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options: { isManaged: boolean }
   ): Promise<UpdatedWorkflowResponseDto> {
     await this.ensureInitialized();
-    return this.crudService.updateWorkflow(id, workflow, spaceId, request);
+    return this.crudService.updateWorkflow(id, workflow, spaceId, request, options);
   }
 
   public async restoreWorkflowVersion(
@@ -674,6 +716,14 @@ export class WorkflowsService {
     return this.executionQueryService.getWorkflowExecutionStatuses(executionIds, spaceId);
   }
 
+  public async getDescendantExecutionStatusCounts(
+    params: DescendantExecutionStatusCountsParams,
+    spaceId: string
+  ): Promise<WorkflowExecutionStatusCounts> {
+    await this.ensureInitialized();
+    return this.executionQueryService.getDescendantExecutionStatusCounts(params, spaceId);
+  }
+
   public async getChildWorkflowExecutions(
     parentExecutionId: string,
     spaceId: string
@@ -760,7 +810,8 @@ export class WorkflowsService {
     executionId: string,
     request: KibanaRequest,
     channel: string | undefined,
-    spaceId: string
+    spaceId: string,
+    options?: { refreshImmediately?: boolean }
   ): Promise<HitlStepClaim | null> {
     await this.ensureInitialized();
     // Resolve responder identity server-side so callers cannot spoof audit metadata.
@@ -769,7 +820,8 @@ export class WorkflowsService {
       stepExecutionId,
       executionId,
       { respondedBy, respondedAt: new Date().toISOString(), channel },
-      spaceId
+      spaceId,
+      options
     );
   }
 
@@ -858,7 +910,7 @@ export class WorkflowsService {
     yaml: string,
     spaceId: string,
     request: KibanaRequest,
-    options: { includeVariableRules: boolean; includeEsqlRules: boolean }
+    options: { includeVariableRules: boolean; includeEsqlRules: boolean; isManaged: boolean }
   ): Promise<ValidateWorkflowResponseDto> {
     await this.ensureInitialized();
     return this.validationService.validateWorkflow(yaml, spaceId, request, options);

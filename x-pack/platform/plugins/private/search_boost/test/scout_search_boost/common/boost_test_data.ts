@@ -7,6 +7,25 @@
 
 import type { EsClient } from '@kbn/scout';
 
+/** Deletes the rules, then the profiles, since Elasticsearch keeps a profile that rules use. */
+export const deleteBoostItems = async (
+  esClient: EsClient,
+  { rules = [], profiles = [] }: { rules?: string[]; profiles?: string[] }
+) => {
+  for (const name of rules) {
+    await esClient.transport.request(
+      { method: 'DELETE', path: `/_boost/rule/${encodeURIComponent(name)}` },
+      { ignore: [404] }
+    );
+  }
+  for (const name of profiles) {
+    await esClient.transport.request(
+      { method: 'DELETE', path: `/_boost/profile/${encodeURIComponent(name)}` },
+      { ignore: [404] }
+    );
+  }
+};
+
 /**
  * The profiles, rules, indices, and data stream a suite tests with. Every name starts with the
  * suite's namespace, so suites sharing a server don't delete each other's data.
@@ -26,15 +45,17 @@ export const getBoostTestData = (namespace: string) => {
   const hiddenIndex = `${namespace}-boost-hidden`;
   const priorityIndex = `${namespace}-priority-orders`;
   const dataStream = `${namespace}-stream-default`;
+  const deletableDataStream = `${namespace}-stream-deletable`;
   // The project's `logs-*-*` template can't be used here, so the data stream has its own.
   const dataStreamTemplate = `${namespace}-stream`;
+  // In hours, since Elasticsearch returns a retention in the unit it was set in.
+  const dataStreamRetention = '36h';
 
   const profiles = {
     [indicesProfile]: {
       type: 'indices',
       min_boost: 1,
       max_boost: 2,
-      availability: 'base',
       prewarm: true,
       pinned: false,
     },
@@ -74,20 +95,13 @@ export const getBoostTestData = (namespace: string) => {
   const indices = [productsIndex, reviewsIndex, hiddenIndex, priorityIndex];
 
   const remove = async (esClient: EsClient) => {
-    // Elasticsearch rejects deleting a profile that rules still use.
-    for (const name of Object.keys(rules)) {
-      await esClient.transport.request(
-        { method: 'DELETE', path: `/_boost/rule/${name}` },
-        { ignore: [404] }
-      );
+    await deleteBoostItems(esClient, {
+      rules: Object.keys(rules),
+      profiles: Object.keys(profiles),
+    });
+    for (const name of [dataStream, deletableDataStream]) {
+      await esClient.indices.deleteDataStream({ name }, { ignore: [404] });
     }
-    for (const name of Object.keys(profiles)) {
-      await esClient.transport.request(
-        { method: 'DELETE', path: `/_boost/profile/${name}` },
-        { ignore: [404] }
-      );
-    }
-    await esClient.indices.deleteDataStream({ name: dataStream }, { ignore: [404] });
     await esClient.indices.deleteIndexTemplate({ name: dataStreamTemplate }, { ignore: [404] });
     // Without `ignore_unavailable`, one missing index leaves the others in place.
     await esClient.indices.delete(
@@ -112,8 +126,17 @@ export const getBoostTestData = (namespace: string) => {
       index_patterns: [`${namespace}-stream-*`],
       data_stream: {},
       priority: 500,
+      template: { lifecycle: { data_retention: dataStreamRetention } },
     });
     await esClient.indices.createDataStream({ name: dataStream });
+    // Gives metering a size to report.
+    await esClient.index({ index: productsIndex, document: { name: 'product' }, refresh: true });
+    await esClient.index({
+      index: dataStream,
+      op_type: 'create',
+      document: { '@timestamp': new Date().toISOString() },
+      refresh: true,
+    });
   };
 
   return {
@@ -130,6 +153,8 @@ export const getBoostTestData = (namespace: string) => {
     hiddenIndex,
     priorityIndex,
     dataStream,
+    deletableDataStream,
+    dataStreamRetention,
     /** Removes anything a previous run left, then creates the data. */
     setUp: async (esClient: EsClient) => {
       await remove(esClient);

@@ -23,7 +23,7 @@ import type { EventAnnotationServiceType } from '@kbn/event-annotation-plugin/pu
 import { getAnnotationAccessor } from '@kbn/event-annotation-components';
 import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-plugin/public';
@@ -414,12 +414,10 @@ export const getXyVisualization = ({
     }
   },
 
-  hasLayerSettings({ state, layerId: currentLayerId, frame }) {
+  hasLayerSettings({ state, layerId: currentLayerId }) {
     const layer = state.layers?.find(({ layerId }) => layerId === currentLayerId);
     return {
-      // the only annotation layer setting (ignore global filters) only affects query-based
-      // annotations, which are not supported on ES|QL charts
-      data: Boolean(layer && isAnnotationsLayer(layer) && !isEsqlChart(frame.datasourceLayers)),
+      data: Boolean(layer && isAnnotationsLayer(layer)),
       appearance: false,
     };
   },
@@ -480,8 +478,8 @@ export const getXyVisualization = ({
     // Check locally if it has one accessor OR one accessor per axis
     const layerHasOnlyOneAccessor = Boolean(
       dataLayer.accessors.length < 2 ||
-        (left.length && left.length < 2) ||
-        (right.length && right.length < 2)
+      (left.length && left.length < 2) ||
+      (right.length && right.length < 2)
     );
     // Check also for multiple layers that can stack for percentage charts
     // Make sure that if multiple dimensions are defined for a single dataLayer, they should belong to the same axis
@@ -558,8 +556,8 @@ export const getXyVisualization = ({
                 triggerIconType: dataLayer.collapseFn
                   ? 'aggregate'
                   : i === 0
-                  ? 'colorBy'
-                  : undefined,
+                    ? 'colorBy'
+                    : undefined,
                 palette: dataLayer.collapseFn ? undefined : i === 0 ? colors : undefined,
               }))
             : [],
@@ -585,8 +583,8 @@ export const getXyVisualization = ({
     return firstDataLayer?.colorMapping
       ? { type: 'colorMapping', value: firstDataLayer.colorMapping }
       : firstDataLayer?.palette
-      ? { type: 'legacyPalette', value: firstDataLayer.palette }
-      : undefined;
+        ? { type: 'legacyPalette', value: firstDataLayer.palette }
+        : undefined;
   },
 
   getDropProps(dropProps) {
@@ -1407,7 +1405,7 @@ function applySeriesDefaultsIfNeeded(
 /**
  * Applies chart-type-specific defaults after a type switch.
  */
-export const applyChartDefaultsIfNeeded = (
+const applyChartDefaultsIfNeeded = (
   state: XYVisualizationState,
   toSeriesType: SeriesType
 ): XYVisualizationState => {
@@ -1633,7 +1631,7 @@ function getNotifiableFeatures(
 
 const defaultSeriesTypesByIndex = ['bar', 'area', 'bar_horizontal'];
 
-export const stackingTypes = [
+const stackingTypes = [
   {
     type: 'stacked',
     label: i18n.translate('xpack.lens.shared.barLayerStacking.stacked', {

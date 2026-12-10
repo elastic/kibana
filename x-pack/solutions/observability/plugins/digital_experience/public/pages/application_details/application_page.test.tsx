@@ -7,15 +7,19 @@
 
 import React from 'react';
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { EuiProvider } from '@elastic/eui';
 import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
+import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { ApplicationPage } from './application_page';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
 import { useRouteBreadcrumb } from '../../breadcrumbs/use_route_breadcrumb';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useApplicationLinks } from '../../hooks/use_application_links';
+import { useQueryParam } from '../../hooks/use_query_param';
 import { useShareAction } from '../../hooks/use_share_action';
+import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 
 const historyReplace = jest.fn();
 jest.mock('react-router-dom', () => {
@@ -41,6 +45,7 @@ jest.mock('./otel_overview/otel_overview', () => ({
 jest.mock('../../hooks/use_application_links');
 // Its own test covers what it shares; here the page only has to give it to the header.
 jest.mock('../../hooks/use_share_action');
+jest.mock('../../hooks/use_query_param');
 jest.mock('../errors/errors_tab', () => {
   return {
     ErrorsTab: ({ serviceName }: { serviceName: string }) => {
@@ -79,13 +84,35 @@ jest.mock('./mobile_overview/mobile_application_page', () => {
     },
   };
 });
-jest.mock('../sessions/sessions_tab', () => {
+jest.mock('../reports/scorecard/scorecard_report', () => {
   return {
-    SessionsTab: ({ serviceName }: { serviceName: string }) => {
-      return <div data-test-subj="sessionsTab">{serviceName}</div>;
+    ScorecardReport: ({ serviceName }: { serviceName: string }) => {
+      return <div data-test-subj="scorecardReport">{serviceName}</div>;
     },
   };
 });
+jest.mock('../sessions/sessions_tab', () => {
+  return {
+    SessionsTab: ({
+      serviceName,
+      onOpenSettings,
+    }: {
+      serviceName: string;
+      onOpenSettings?: () => void;
+    }) => {
+      return (
+        <div data-test-subj="sessionsTab">
+          {serviceName}
+          {onOpenSettings && (
+            <button type="button" data-test-subj="sessionsTabSettings" onClick={onOpenSettings} />
+          )}
+        </div>
+      );
+    },
+  };
+});
+// Its own test covers the settings; here the page only has to place them.
+jest.mock('../sessions/hooks/use_sessions_settings_menu');
 jest.mock('../../hooks/use_time_range', () => {
   return {
     ...jest.requireActual('../../hooks/use_time_range'),
@@ -97,7 +124,14 @@ const useKibanaServicesMock = jest.mocked(useKibanaServices);
 const timeRange = { rangeFrom: 'now-7d', rangeTo: 'now' };
 const setTimeRange = jest.fn();
 
-const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: MockAppHeaderProvider });
+const render = (ui: React.ReactElement) =>
+  rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <EuiProvider>
+        <MockAppHeaderProvider>{children}</MockAppHeaderProvider>
+      </EuiProvider>
+    ),
+  });
 
 const LINKS: ReturnType<typeof useApplicationLinks> = {
   overviewHref: '/overview-href',
@@ -105,12 +139,25 @@ const LINKS: ReturnType<typeof useApplicationLinks> = {
   errorsHref: '/errors-href',
   networkHref: '/network-href',
   reportsHref: '/reports-href',
+  frustrationHref: '/frustration-href',
+  crashesHref: '/crashes-href',
+  scorecardReportHref: '/scorecard-href',
   sessionsHref: () => '/sessions-href',
   sessionHref: () => '/session-href',
 };
 
+const setCompare = jest.fn();
+
+const mockCompare = (compare?: 'true') =>
+  jest.mocked(useQueryParam).mockReturnValue({ value: compare, setValue: setCompare });
+
 beforeEach(() => {
   historyReplace.mockClear();
+  setCompare.mockClear();
+  mockCompare();
+  jest
+    .mocked(useSessionsSettingsMenu)
+    .mockReturnValue({ menuItem: undefined, openSettings: undefined, flyout: null });
   jest.mocked(useApplicationLinks).mockReturnValue(LINKS);
   jest
     .mocked(useEnvironment)
@@ -175,8 +222,42 @@ describe('ApplicationPage', () => {
       serviceName: 'my-app',
       source: 'otel',
       tab: 'errors',
+      report: undefined,
     });
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns Compare on from the header of the EDOT Browser Overview, in the URL', async () => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="overview" />);
+    await openAppMenuOverflow();
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewCompareToggle'));
+
+    expect(useQueryParam).toHaveBeenCalledWith('compare');
+    expect(setCompare).toHaveBeenCalledWith('true');
+  });
+
+  it('turns Compare off from the header when the URL has it on', async () => {
+    mockCompare('true');
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="overview" />);
+    await openAppMenuOverflow();
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewCompareToggle'));
+
+    expect(setCompare).toHaveBeenCalledWith(undefined);
+  });
+
+  it.each([
+    ['another tab', 'otel', 'errors'],
+    ['the Classic RUM Overview', 'classic', 'overview'],
+  ] as const)('has no Compare on %s, whose panels have no previous period', (_, source, tab) => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source={source} selectedTab={tab} />);
+
+    expect(screen.queryByTestId('digitalExperienceOverviewCompareToggle')).not.toBeInTheDocument();
   });
 
   it('has no Share button without a Share action', () => {
@@ -324,6 +405,27 @@ describe('ApplicationPage', () => {
     ]);
   });
 
+  it('renders the scorecard under the Reports breadcrumb', () => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(
+      <ApplicationPage
+        serviceName="my-app"
+        source="otel"
+        selectedTab="reports"
+        report="scorecard"
+      />
+    );
+
+    expect(screen.getByTestId('scorecardReport')).toHaveTextContent('my-app');
+    expect(screen.queryByTestId('reportsTab')).not.toBeInTheDocument();
+    expect(useRouteBreadcrumb).toHaveBeenCalledWith([
+      { text: 'my-app', href: '/overview-href' },
+      { text: 'Reports', href: '/reports-href' },
+      { text: 'Weekly scorecard' },
+    ]);
+  });
+
   it.each(['errors', 'network', 'reports'] as const)(
     'replaces the %s route of a Classic RUM application with its Overview',
     (tab) => {
@@ -415,6 +517,15 @@ describe('ApplicationPage', () => {
     expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('my-app');
   });
 
+  it('replaces the Crashes route of an EDOT Browser application, a mobile tab, with its Overview', () => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="crashes" />);
+
+    expect(historyReplace).toHaveBeenCalled();
+    expect(screen.queryByTestId('digitalExperienceTab-crashes')).not.toBeInTheDocument();
+  });
+
   it('never redirects an EDOT Browser application', () => {
     useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
 
@@ -438,6 +549,45 @@ describe('ApplicationPage', () => {
       { text: 'Sessions' },
     ]);
     expect(getClassicRumDashboard).not.toHaveBeenCalled();
+  });
+
+  it('offers the session summaries settings from the header menu of the Sessions tab', async () => {
+    const run = jest.fn();
+    const openSettings = jest.fn();
+    jest.mocked(useSessionsSettingsMenu).mockReturnValue({
+      menuItem: {
+        id: 'sessionsSettings',
+        label: 'Session summaries settings',
+        iconType: 'gear',
+        overflow: true,
+        testId: 'digitalExperienceSessionsSettings',
+        run,
+      },
+      openSettings,
+      flyout: <div data-test-subj="sessionsSettingsFlyout" />,
+    });
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="sessions" />);
+    await openAppMenuOverflow();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettings'));
+    fireEvent.click(screen.getByTestId('sessionsTabSettings'));
+
+    expect(useSessionsSettingsMenu).toHaveBeenCalledWith({ enabled: true });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('sessionsSettingsFlyout')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['another tab', 'otel', 'overview'],
+    ['a Classic RUM application', 'classic', 'sessions'],
+  ] as const)('leaves the session summaries settings out on %s', (_, source, tab) => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source={source} selectedTab={tab} />);
+
+    expect(useSessionsSettingsMenu).toHaveBeenCalledWith({ enabled: false });
   });
 
   it('explains that a Classic RUM application has no sessions', () => {

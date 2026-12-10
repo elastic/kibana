@@ -84,7 +84,7 @@ export interface ActionsPlugin {
 export interface ActionTypeExecutorOptions<
   Config extends Record<string, unknown>,
   Secrets extends Record<string, unknown>,
-  Params
+  Params,
 > {
   actionId: string;
   services: Services | UnsecuredServices;
@@ -103,13 +103,15 @@ export interface ActionTypeExecutorOptions<
   authMode?: AuthMode;
   profileUid?: string;
   connectorVersion?: string;
+  /** Exact spec version this execution runs. Only set for types with `specVersions`. */
+  specVersion?: string;
 }
 
 export type ActionResult = Connector;
 
 export interface InMemoryConnector<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > extends ActionResult {
   secrets: Secrets;
   config: Config;
@@ -128,7 +130,7 @@ export type ExecutorType<
   Config extends Record<string, unknown>,
   Secrets extends Record<string, unknown>,
   Params,
-  ResultData
+  ResultData,
 > = (
   options: ActionTypeExecutorOptions<Config, Secrets, Params>
 ) => Promise<ActionTypeExecutorResult<ResultData>>;
@@ -136,11 +138,22 @@ export type ExecutorType<
 type Validator<T> = Pick<z4.ZodType, 'parse'>;
 export interface ValidatorType<T> {
   schema: Validator<T>;
+  /** Returns the schema for this call. Used instead of `schema` when present. */
+  resolveSchema?: (validatorServices: ValidatorServices) => Validator<T>;
   customValidator?: (value: T, validatorServices: ValidatorServices) => void;
 }
 
 export interface ValidatorServices {
   configurationUtilities: ActionsConfigurationUtilities;
+  /** Exact spec version to validate against. Only set for types with `specVersions`. */
+  specVersion?: string;
+}
+
+export interface SpecVersionsContract {
+  /** Latest accepted exact version per major, for example { '1': '1.3', '2': '2.0' }. */
+  getLatestVersions(): Record<string, string>;
+  /** Exact version a connector executes: the pin, or the newest accepted 1.y without a pin. Throws when it cannot be served. */
+  resolveExecutionVersion(pin?: string): string;
 }
 
 export interface ActionValidationService {
@@ -158,7 +171,7 @@ export type RenderParameterTemplates<Params extends ActionTypeParams> = (
 
 export interface PreSaveConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -171,7 +184,7 @@ export interface PreSaveConnectorHookParams<
 
 export interface PostSaveConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -185,7 +198,7 @@ export interface PostSaveConnectorHookParams<
 
 export interface PostDeleteConnectorHookParams<
   Config extends ActionTypeConfig = ActionTypeConfig,
-  Secrets extends ActionTypeSecrets = ActionTypeSecrets
+  Secrets extends ActionTypeSecrets = ActionTypeSecrets,
 > {
   connectorId: string;
   config: Config;
@@ -223,7 +236,7 @@ export type ActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > =
   | ClassicActionType<Config, Secrets, Params, ExecutorResultData>
   | WorkflowActionType<Config, Secrets, Params, ExecutorResultData>;
@@ -231,7 +244,7 @@ export type ActionType<
 export interface ActionTypeCoreFields<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
-  Params extends ActionTypeParams = ActionTypeParams
+  Params extends ActionTypeParams = ActionTypeParams,
 > {
   id: string;
   name: string;
@@ -245,6 +258,11 @@ export interface ActionTypeCoreFields<
    */
   spec?: ConnectorSpec;
   specs?: Map<string, ConnectorSpec>; // <specVersion, full spec>
+  /**
+   * Set by types that serve several spec versions of one id. The executor asks it which
+   * version a connector runs and passes that version to the validators and the executor.
+   */
+  specVersions?: SpecVersionsContract;
   subFeature?: SubFeature;
   isDeprecated?: boolean;
   /**
@@ -325,7 +343,7 @@ export type WorkflowActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > = ActionTypeCoreFields<Config, Secrets, Params> & {
   executor?: ExecutorType<Config, Secrets, Params, ExecutorResultData>;
   validate: {
@@ -340,7 +358,7 @@ export type ClassicActionType<
   Config extends ActionTypeConfig = ActionTypeConfig,
   Secrets extends ActionTypeSecrets = ActionTypeSecrets,
   Params extends ActionTypeParams = ActionTypeParams,
-  ExecutorResultData = void
+  ExecutorResultData = void,
 > = ActionTypeCoreFields<Config, Secrets, Params> & {
   executor: ExecutorType<Config, Secrets, Params, ExecutorResultData>;
   validate: {

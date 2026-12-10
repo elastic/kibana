@@ -198,8 +198,8 @@
   },
   "sources": {
     "v3": {
-      "apiVersion": "1001.0.0-SNAPSHOT-075425bbde28f069e4778bc256e773dd780217cf",
-      "fetchedAt": "2026-10-07T20:48:51.637Z",
+      "apiVersion": "1001.0.0-SNAPSHOT-63fefbc9da6c9245a85fdfca56684b1509b2449a",
+      "fetchedAt": "2026-12-07T11:13:51.295Z",
       "format": "openapi",
       "url": "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json"
     }
