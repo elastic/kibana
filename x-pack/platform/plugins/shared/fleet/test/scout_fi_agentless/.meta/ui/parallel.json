@@ -1,5 +1,5 @@
 {
-  "sha1": "1dc195268913cdba733fca5aab238656e9d33eec",
+  "sha1": "93973a54485fb92fa46efebd9efa99978263703f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -30,8 +30,8 @@
       }
     },
     {
-      "id": "d3cc7f7862ac702-c8fe4e6b395d318",
-      "title": "AWS Federated Identity — create, save, and edit round-trip GuardDuty agentless: an FI policy saves with role_arn only (regression guard for #284522 — no external_id anywhere in the payload)",
+      "id": "d3cc7f7862ac702-70ae5f5c9e13b07",
+      "title": "AWS Federated Identity — create and saved-policy edit GuardDuty agentless: the shared form keeps Save disabled until an identity is chosen",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -39,13 +39,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/create_fi_policy.spec.ts",
-        "line": 74,
-        "column": 1
+        "line": 52,
+        "column": 21
       }
     },
     {
-      "id": "d3cc7f7862ac702-d313f1106b238ef",
-      "title": "AWS Federated Identity — create, save, and edit round-trip Edit page: a saved FI policy round-trips — identity_federation selected and its cloud connector rendered",
+      "id": "d3cc7f7862ac702-fef708b3104b20b",
+      "title": "AWS Federated Identity — create and saved-policy edit Edit page: a saved FI policy round-trips — identity_federation selected and its cloud connector rendered",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -53,8 +53,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/create_fi_policy.spec.ts",
-        "line": 136,
-        "column": 48
+        "line": 73,
+        "column": 13
       }
     },
     {
@@ -67,7 +67,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 118,
+        "line": 115,
         "column": 64
       }
     },
@@ -81,7 +81,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 133,
+        "line": 130,
         "column": 1
       }
     },
@@ -95,7 +95,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 150,
+        "line": 147,
         "column": 27
       }
     },
@@ -109,7 +109,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 184,
+        "line": 181,
         "column": 25
       }
     },
@@ -123,7 +123,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 184,
+        "line": 181,
         "column": 25
       }
     },
@@ -137,7 +137,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 210,
+        "line": 207,
         "column": 15
       }
     },
@@ -151,7 +151,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 210,
+        "line": 207,
         "column": 21
       }
     },
@@ -165,7 +165,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 222,
+        "line": 219,
         "column": 21
       }
     },
@@ -179,7 +179,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/fleet/test/scout_fi_agentless/ui/parallel_tests/var_groups/fi_visibility.spec.ts",
-        "line": 251,
+        "line": 248,
         "column": 17
       }
     }

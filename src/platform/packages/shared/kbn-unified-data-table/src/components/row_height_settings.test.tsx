@@ -108,4 +108,62 @@ describe('RowHeightSettings', () => {
 
     expect(fieldNumber).toHaveValue(10);
   });
+
+  describe('validation', () => {
+    const getLineCountInput = () => screen.getByTestId('rowHeightSettings_lineCountNumber');
+
+    it('should name the line count field after the setting label', () => {
+      renderRowHeightSettings();
+
+      expect(getLineCountInput()).toHaveAccessibleName('Row height');
+    });
+
+    it('should not show an error for a valid line count', () => {
+      renderRowHeightSettings();
+
+      expect(getLineCountInput()).not.toBeInvalid();
+      expect(screen.queryByText(/Enter a whole number/)).not.toBeInTheDocument();
+    });
+
+    it('should explain the allowed range when the line count is above the maximum', () => {
+      renderRowHeightSettings({ maxRowHeight: 20 });
+
+      fireEvent.change(getLineCountInput(), { target: { value: 25 } });
+
+      expect(screen.getByText('Enter a whole number between 1 and 20.')).toBeVisible();
+      expect(getLineCountInput()).toBeInvalid();
+      expect(getLineCountInput()).toHaveAccessibleDescription(
+        'Enter a whole number between 1 and 20.'
+      );
+    });
+
+    it('should show the error when the line count is cleared', () => {
+      renderRowHeightSettings({ maxRowHeight: 5 });
+
+      fireEvent.change(getLineCountInput(), { target: { value: '' } });
+
+      expect(screen.getByText('Enter a whole number between 1 and 5.')).toBeVisible();
+    });
+
+    it('should clear the error once the line count is valid again', () => {
+      renderRowHeightSettings();
+
+      fireEvent.change(getLineCountInput(), { target: { value: 25 } });
+      expect(screen.getByText(/Enter a whole number/)).toBeVisible();
+
+      fireEvent.change(getLineCountInput(), { target: { value: 4 } });
+
+      expect(screen.queryByText(/Enter a whole number/)).not.toBeInTheDocument();
+      expect(getLineCountInput()).not.toBeInvalid();
+    });
+
+    it('should not show an error when the input is disabled in auto mode', async () => {
+      renderRowHeightSettings();
+
+      fireEvent.change(getLineCountInput(), { target: { value: 25 } });
+      await userEvent.click(screen.getByTestId('rowHeightSettings_rowHeight_auto'));
+
+      expect(screen.queryByText(/Enter a whole number/)).not.toBeInTheDocument();
+    });
+  });
 });

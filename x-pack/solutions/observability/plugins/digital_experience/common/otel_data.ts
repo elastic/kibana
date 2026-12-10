@@ -23,6 +23,19 @@ export const ENVIRONMENT_FIELDS: readonly string[] = [
 export const OTEL_LOGS_INDEX = 'logs-*.otel-*';
 export const OTEL_TRACES_INDEX = 'traces-*.otel-*';
 
+/**
+ * The session replay records, which `OTEL_LOGS_INDEX` matches too (see `EVENT_REPLAY_EVENT`).
+ */
+export const OTEL_REPLAY_LOGS_INDEX = 'logs-rum.replay.otel-*';
+
+/**
+ * The logs without the replay records, for a query that counts what users did: a replay record
+ * carries the session's id and application but not its sampling rate, so it would count the
+ * session once more as one recorded in full, and outnumbers the telemetry by orders of magnitude.
+ * The `-` leaves an index out of an ES|QL `FROM`.
+ */
+export const OTEL_TELEMETRY_LOGS_INDEX = `${OTEL_LOGS_INDEX},-${OTEL_REPLAY_LOGS_INDEX}`;
+
 /** `telemetry.sdk.language` of the browser SDKs; the OTel indices also hold backend services. */
 export const BROWSER_SDK_LANGUAGE = 'webjs';
 
@@ -133,6 +146,22 @@ export const FRUSTRATION_EVENTS = [EVENT_RAGE_CLICK, EVENT_DEAD_CLICK, EVENT_ERR
  */
 export const EVENT_REPLAY_EVENT = 'elastic.replay.event';
 export const EVENT_REPLAY_START = 'elastic.replay.start';
+
+/** Where the replay records are written. */
+export const REPLAY_INDEX = 'logs-rum.replay.otel-*';
+
+/**
+ * Attributes of a replay record. A segment is the recording of one page load of one browser tab;
+ * its events are numbered from 0 by `REPLAY_SEQUENCE`. An event too large for one record is split
+ * into `REPLAY_CHUNK_COUNT` records, numbered by `REPLAY_CHUNK_INDEX`, that share its sequence. A
+ * `REPLAY_PACKED` body is the event deflated by `@rrweb/packer` instead of plain JSON.
+ */
+export const REPLAY_SEGMENT_ID = 'elastic.replay.segment.id';
+export const REPLAY_SEQUENCE = 'elastic.replay.sequence';
+export const REPLAY_CHUNK_INDEX = 'elastic.replay.chunk.index';
+export const REPLAY_CHUNK_COUNT = 'elastic.replay.chunk.count';
+export const REPLAY_PACKED = 'elastic.replay.packed';
+export const BROWSER_TAB_ID = 'browser.tab.id';
 
 /**
  * Page loads and in-app navigations, which sessions count as page views: EDOT Browser logs

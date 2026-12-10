@@ -148,7 +148,12 @@ export async function setupDependencies(
   );
 
   const scopedActionsClient = await actions.getActionsClientWithRequest(fakeRequest);
-  const connectorExecutor = new ConnectorExecutor(scopedActionsClient);
+  const connectorExecutor = new ConnectorExecutor(scopedActionsClient, {
+    id: workflowExecution.id,
+    workflowId: workflowExecution.workflowId,
+    executedByUser: workflowExecution.executedByUser,
+    effectiveIdentity: workflowExecution.effectiveIdentity,
+  });
 
   const logsRepository = new LogsRepository(dependencies.coreStart.dataStreams, logger);
   const eventQueue = new WorkflowEventQueue(logsRepository, logger);
@@ -165,6 +170,11 @@ export async function setupDependencies(
     spaceId: workflowExecution.spaceId,
   });
 
+  const executionsIoDataClient = workflowsExecutionEngine?.__internalStorage.executionsIoDataClient;
+  if (!executionsIoDataClient) {
+    throw new Error('Executions IO data client is not available');
+  }
+
   const workflowExecutionState = new WorkflowExecutionState(
     workflowExecution as EsWorkflowExecution,
     workflowExecutionRepository,
@@ -173,8 +183,7 @@ export async function setupDependencies(
   );
 
   const stepIoService = new StepIoService({
-    stepRepository: stepExecutionRepository,
-    state: workflowExecutionState,
+    ioClient: executionsIoDataClient,
     maxBytes: config.eviction.maxCacheSize.getValueInBytes(),
     maxEntryBytes: config.eviction.minPayloadSize.getValueInBytes(),
     logger,

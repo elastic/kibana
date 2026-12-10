@@ -61,7 +61,7 @@ describe('Nightshift investigation agent type', () => {
 
     expect(base).toMatchObject({
       enable_elastic_capabilities: false,
-      capabilities: { api_tools: { enabled: false } },
+      capabilities: { api_tools: { enabled: false }, bash_tool: { enabled: false } },
       skill_ids: [],
       workflow_ids: ['system-nightshift-sandbox-materialize-workspace-bound-default'],
       post_execution_workflow_ids: ['system-nightshift-agent-optimize-bound-default'],
@@ -80,6 +80,9 @@ describe('Nightshift investigation agent type', () => {
     expect(base.instructions).not.toContain('/workspace/decision-trees/monitors.md');
     expect(base.instructions).toContain('KNOWLEDGE WIKI');
     expect(base.instructions).toContain('/workspace/wiki/README.md');
+    expect(base.instructions).toContain(
+      'Read its pages with `nightshift_sandbox_view_file`, and search or list it with `grep` or `ls` through `nightshift_sandbox_bash`.'
+    );
     expect(base.instructions).not.toContain('{{knowledge_wiki_section}}');
   });
 
@@ -92,6 +95,16 @@ describe('Nightshift investigation agent type', () => {
     expect(base.instructions).toContain('for each service or component it hit');
     expect(base.instructions).toContain('never estimate or fill in points');
     expect(base.instructions).toContain('at least 8 buckets across the window');
+  });
+
+  it('tells the investigator what the investigation context attachment holds and when to read it', async () => {
+    const base = await baseFor(
+      getInvestigationAgentType({ sandboxEnabled: true, wikiEnabled: false })
+    );
+
+    expect(base.instructions).toContain('`investigation_context`');
+    expect(base.instructions).toContain('do not read the attachment by default');
+    expect(base.instructions).toContain('Read it with `attachments.read` when');
   });
 
   it('adds Semantic Memory context and workflows when memory is enabled', async () => {
@@ -110,6 +123,9 @@ describe('Nightshift investigation agent type', () => {
       'system-nightshift-agent-optimize-bound-default',
     ]);
     expect(base.instructions).toContain('/workspace/memories/.index.json');
+    expect(base.instructions).toContain(
+      'Read them with `nightshift_sandbox_view_file`, and search or list `/workspace/memories/` with `grep` or `ls` through `nightshift_sandbox_bash`.'
+    );
   });
 
   it('hydrates and reinforces decision trees through the combined workflows', async () => {

@@ -7,8 +7,12 @@
 
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { Query } from '@kbn/es-query';
-import { useAdditionalEpisodesDataSource } from '@kbn/alerting-v2-episodes-ui/context/episode_data_source_context';
+import {
+  useAdditionalEpisodesDataSource,
+  useQueryV2Source,
+} from '@kbn/alerting-v2-episodes-ui/context/episode_data_source_context';
 import { EpisodesKqlInput } from './episodes_kql_input';
 
 const mockQueryStringInput = jest.fn((props: Record<string, unknown>) => (
@@ -48,11 +52,26 @@ jest.mock('@kbn/core-di', () => ({
 
 jest.mock('@kbn/alerting-v2-episodes-ui/context/episode_data_source_context', () => ({
   useAdditionalEpisodesDataSource: jest.fn(),
+  useQueryV2Source: jest.fn(() => true),
 }));
 
 const mockUseAdditionalEpisodesDataSource = jest.mocked(useAdditionalEpisodesDataSource);
+const mockUseQueryV2Source = jest.mocked(useQueryV2Source);
 const mockHttp = {
   get: jest.fn().mockResolvedValue(['data.host.name']),
+};
+
+const renderWithQueryClient = (ui: React.ReactElement) => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+    logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+  });
+  const result = render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  return {
+    ...result,
+    rerender: (nextUi: React.ReactElement) =>
+      result.rerender(<QueryClientProvider client={queryClient}>{nextUi}</QueryClientProvider>),
+  };
 };
 
 describe('EpisodesKqlInput', () => {
@@ -60,12 +79,13 @@ describe('EpisodesKqlInput', () => {
     jest.clearAllMocks();
     mockHttp.get.mockResolvedValue(['data.host.name']);
     mockUseAdditionalEpisodesDataSource.mockReturnValue(undefined);
+    mockUseQueryV2Source.mockReturnValue(true);
   });
 
   it('reports changes, validates supported KQL, and submits on Enter', async () => {
     const onChange = jest.fn();
     const onSubmit = jest.fn();
-    const { rerender } = render(
+    const { rerender } = renderWithQueryClient(
       <EpisodesKqlInput
         value=""
         onChange={onChange}
@@ -105,6 +125,7 @@ describe('EpisodesKqlInput', () => {
 
   it('merges v2, data, and additional source fields into autocomplete', async () => {
     mockUseAdditionalEpisodesDataSource.mockReturnValue({
+      id: 'classic',
       fetchSearchFields: jest.fn().mockResolvedValue([
         {
           name: 'kibana.alert.rule.name',
@@ -116,7 +137,7 @@ describe('EpisodesKqlInput', () => {
       ]),
     } as never);
 
-    render(
+    renderWithQueryClient(
       <EpisodesKqlInput
         value=""
         onChange={jest.fn()}
@@ -159,7 +180,7 @@ describe('EpisodesKqlInput', () => {
     const mockConsoleWarn = jest.spyOn(console, 'warn').mockImplementation();
     mockHttp.get.mockRejectedValue({ response: { status: 403 } });
 
-    render(
+    renderWithQueryClient(
       <EpisodesKqlInput
         value=""
         onChange={jest.fn()}
@@ -181,7 +202,7 @@ describe('EpisodesKqlInput', () => {
     const mockConsoleWarn = jest.spyOn(console, 'warn').mockImplementation();
     mockHttp.get.mockRejectedValue(error);
 
-    render(
+    renderWithQueryClient(
       <EpisodesKqlInput
         value=""
         onChange={jest.fn()}

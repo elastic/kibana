@@ -7,8 +7,8 @@
 
 import { useContext, useEffect } from 'react';
 import { useCurrentRoute } from '@kbn/typed-react-router-config';
-import type { RouteBreadcrumb } from './route_breadcrumbs_context';
-import { RouteBreadcrumbsContext } from './route_breadcrumbs_context';
+import type { RouteBreadcrumb } from './route_breadcrumbs_context_value';
+import { RouteBreadcrumbsContext } from './route_breadcrumbs_context_value';
 
 /** Registers the breadcrumbs of the route this component is rendered in. */
 export const useRouteBreadcrumb = (breadcrumbs: RouteBreadcrumb[]): void => {
