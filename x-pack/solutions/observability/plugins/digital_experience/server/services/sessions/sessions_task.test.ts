@@ -647,6 +647,7 @@ describe('runSessionsTask', () => {
         .mocked(summarizeSessions)
         .mockResolvedValueOnce(summarized)
         .mockResolvedValueOnce({
+          from: minutesAgo(600),
           checkpoint: minutesAgo(300),
           windowMs: 6 * INITIAL_WINDOW_MS,
           caughtUp: false,
