@@ -21,6 +21,7 @@ import {
   type FitViewOptions,
   type NodeMouseHandler,
   type EdgeMouseHandler,
+  type OnNodeDrag,
 } from '@xyflow/react';
 import {
   useEuiTheme,
@@ -41,6 +42,7 @@ import { css } from '@emotion/react';
 import type { ApmPluginStartDeps, ApmServices } from '../../../plugin';
 import { getDagreLayoutFailureDiagnostics } from './dagre_layout_failure_diagnostics';
 import { applyServiceMapLayout } from '../../shared/service_map/layout';
+import { resolveNodeCollisions } from '../../shared/service_map/resolve_node_collisions';
 import {
   FIT_VIEW_PADDING,
   FIT_VIEW_DURATION,
@@ -709,6 +711,16 @@ function GraphInner({
     }
   }, [selectedNodeForPopover, handlePopoverClose]);
 
+  // Dropped nodes stay where they were put and push the nodes they overlap out of the way. The
+  // updater gets the final drag positions, which React Flow applies before it calls this.
+  const handleNodeDragStop: OnNodeDrag<ServiceMapNode> = useCallback(
+    (_event, _node, draggedNodes) => {
+      const droppedNodeIds = new Set(draggedNodes.map(({ id }) => id));
+      setNodes((currentNodes) => resolveNodeCollisions(currentNodes, droppedNodeIds));
+    },
+    [setNodes]
+  );
+
   // Handle node selection from keyboard navigation
   const handleKeyboardNodeSelect = useCallback(
     (node: ServiceMapNode | null) => {
@@ -965,6 +977,7 @@ function GraphInner({
                 onPaneClick: handlePaneClick,
                 onMoveStart: handleDragStart,
                 onNodeDragStart: handleDragStart,
+                onNodeDragStop: handleNodeDragStop,
               })}
               minZoom={MIN_ZOOM}
               maxZoom={MAX_ZOOM}
