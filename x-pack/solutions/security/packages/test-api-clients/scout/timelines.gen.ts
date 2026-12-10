@@ -125,6 +125,7 @@ export interface ScoutApiRequestOptions<
 const securitySolutionScoutApiServiceFactory = (apiClient: ApiClientFixture) => ({
   /**
       * Creates one independent note on each listed alert. A failure on one alert does not fail the request.
+Alerts that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
 
 Requires the **Timeline and Notes** write privilege (`notes_write`).
 
