@@ -9,29 +9,21 @@ import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import React, { createContext, useContext, useMemo } from 'react';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useUnitId } from '../../../hooks/use_unit_id';
-import type { SampleFailure } from '../../../services/unit_preview_client/sample_failure';
 import type { UnitPreviewClient } from '../../../services/unit_preview_client/types';
 import { createUnitPreviewClient } from '../../../services/unit_preview_client/unit_preview_client';
-import type { UnitPreviewSession } from './state_management/unit_sample_machine';
+import {
+  createUnitPreviewSession,
+  type UnitPreviewSession,
+} from './state_management/unit_preview_session';
 
 interface UnitPreview {
   client: UnitPreviewClient;
   session: UnitPreviewSession;
 }
 
-const createSession = (): UnitPreviewSession => {
-  let stopped: SampleFailure | undefined;
-  return {
-    getStopped: () => stopped,
-    stop: (failure) => {
-      stopped = failure;
-    },
-  };
-};
-
 // One session per unit of a repository client, which lives as long as the page. So a flyout that
-// opens after a 501 or 503 does not ask again, and Kibana does not log one error per flyout. A
-// reload of the page starts over.
+// opens after a 501 or 503 does not make that call again, and Kibana does not log one error per
+// flyout. A reload of the page starts over.
 const sessions = new WeakMap<StreamsRepositoryClient, Map<string, UnitPreviewSession>>();
 
 const getSession = (
@@ -40,7 +32,7 @@ const getSession = (
 ): UnitPreviewSession => {
   const ofClient = sessions.get(streamsRepositoryClient) ?? new Map<string, UnitPreviewSession>();
   sessions.set(streamsRepositoryClient, ofClient);
-  const session = ofClient.get(unitId) ?? createSession();
+  const session = ofClient.get(unitId) ?? createUnitPreviewSession();
   ofClient.set(unitId, session);
   return session;
 };
@@ -55,7 +47,7 @@ export function UnitPreviewClientProvider({
   client,
   children,
 }: React.PropsWithChildren<{ client: UnitPreviewClient }>) {
-  const value = useMemo(() => ({ client, session: createSession() }), [client]);
+  const value = useMemo(() => ({ client, session: createUnitPreviewSession() }), [client]);
   return <UnitPreviewContext.Provider value={value}>{children}</UnitPreviewContext.Provider>;
 }
 

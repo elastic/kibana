@@ -9,12 +9,19 @@ import type {
   UnitPreviewRecord,
   UnitPreviewSampleResponse,
   UnitPreviewSignal,
+  UnitPreviewSimulateRequest,
 } from '@kbn/streams-plugin/common';
 import { DOC_RECORDS, LOG_RECORDS, SPAN_RECORDS } from './fixture_otlp_records';
+import {
+  SIMULATE_FAILED_PREFIX,
+  createSimulateFixtureResponse,
+  rejectedDraftPath,
+  type SimulateFixtureScenario,
+} from './fixture_simulate';
 import type { UnitPreviewClient } from './types';
 
 /**
- * What the fixture client answers.
+ * What the fixture client answers to `sample`.
  * - `records`: a full page, with records that went elsewhere and a problem on the way.
  * - `budget`: a partial read that stopped with older data left.
  * - `exhaustedElsewhere`: no records, because the draft sends them all elsewhere.
@@ -128,7 +135,7 @@ const ERROR_NAMES: Record<number, string> = {
  * An error as the repository client raises it for a failed call of the route: an HTTP error with
  * the body Kibana answered. What the service said is in `attributes.data`, not in the message.
  */
-export const createSampleRouteError = (
+export const createPreviewRouteError = (
   statusCode: number,
   message: string,
   data?: Record<string, unknown>
@@ -152,7 +159,7 @@ const ERRORS: Record<
 > = {
   // The first processor of the unit as sent, with a JSON pointer, as the compiler reports it.
   rejectedDraftInNode: () =>
-    createSampleRouteError(400, `${SAMPLE_FAILED_PREFIX}: the draft does not compile.`, {
+    createPreviewRouteError(400, `${SAMPLE_FAILED_PREFIX}: the draft does not compile.`, {
       valid: false,
       diagnostics: [
         {
@@ -165,7 +172,7 @@ const ERRORS: Record<
     }),
   // A destination, which no processing node owns.
   rejectedDraftElsewhere: () =>
-    createSampleRouteError(400, `${SAMPLE_FAILED_PREFIX}: the draft does not compile.`, {
+    createPreviewRouteError(400, `${SAMPLE_FAILED_PREFIX}: the draft does not compile.`, {
       valid: false,
       diagnostics: [
         {
@@ -176,30 +183,30 @@ const ERRORS: Record<
       ],
     }),
   refused: () =>
-    createSampleRouteError(400, `${SAMPLE_FAILED_PREFIX}: the service answered 400.`, {
+    createPreviewRouteError(400, `${SAMPLE_FAILED_PREFIX}: the service answered 400.`, {
       detail: 'node main does not carry the signal traces',
     }),
   forbidden: () =>
-    createSampleRouteError(
+    createPreviewRouteError(
       403,
       'API [POST /internal/streams/unit/default/_sample] is unauthorized'
     ),
   notFound: () =>
-    createSampleRouteError(404, `${SAMPLE_FAILED_PREFIX}: the service answered 404.`, {
+    createPreviewRouteError(404, `${SAMPLE_FAILED_PREFIX}: the service answered 404.`, {
       detail: 'unit default is not known',
     }),
   tooLarge: () =>
-    createSampleRouteError(413, `${SAMPLE_FAILED_PREFIX}: the service answered 413.`, {
+    createPreviewRouteError(413, `${SAMPLE_FAILED_PREFIX}: the service answered 413.`, {
       detail: 'request body is larger than 4194304 bytes',
     }),
-  notAvailable: () => createSampleRouteError(501, 'The pipeline preview is not available yet.'),
+  notAvailable: () => createPreviewRouteError(501, 'The pipeline preview is not available yet.'),
   notConfigured: () =>
-    createSampleRouteError(
+    createPreviewRouteError(
       503,
       'The pipeline preview is not configured: xpack.streams.preview.url is not set.'
     ),
   failed: () =>
-    createSampleRouteError(502, `${SAMPLE_FAILED_PREFIX}: the service answered 500.`, {
+    createPreviewRouteError(502, `${SAMPLE_FAILED_PREFIX}: the service answered 500.`, {
       detail: 'reading the unit topic: context deadline exceeded',
     }),
 };
@@ -224,22 +231,87 @@ const waitOrAbort = (ms: number, signal: AbortSignal) =>
     );
   });
 
+const SIMULATE_ERRORS: Record<
+  Extract<
+    SimulateFixtureScenario,
+    'rejectedDraft' | 'refused' | 'tooLarge' | 'alwaysBusy' | 'notAvailable' | 'failed'
+  >,
+  (request: UnitPreviewSimulateRequest) => Error
+> = {
+  rejectedDraft: (request) =>
+    createPreviewRouteError(400, `${SIMULATE_FAILED_PREFIX}: the draft does not compile.`, {
+      valid: false,
+      diagnostics: [
+        {
+          severity: 'error',
+          code: 'E101_OTTL_PARSE',
+          message: 'statement 1: unexpected token "=="; expected "="',
+          path: rejectedDraftPath(request),
+        },
+      ],
+    }),
+  refused: () =>
+    createPreviewRouteError(400, `${SIMULATE_FAILED_PREFIX}: the service answered 400.`, {
+      detail: 'records[3] is not a log record',
+    }),
+  tooLarge: () =>
+    createPreviewRouteError(413, `${SIMULATE_FAILED_PREFIX}: the service answered 413.`, {
+      detail: 'request body is larger than 8388608 bytes',
+    }),
+  alwaysBusy: () =>
+    createPreviewRouteError(429, `${SIMULATE_FAILED_PREFIX}: the service answered 429.`),
+  notAvailable: () => createPreviewRouteError(501, 'The pipeline preview is not available yet.'),
+  failed: () =>
+    createPreviewRouteError(502, `${SIMULATE_FAILED_PREFIX}: the service answered 500.`, {
+      detail: 'running the node: context deadline exceeded',
+    }),
+};
+
+const isSimulateErrorScenario = (
+  scenario: SimulateFixtureScenario
+): scenario is keyof typeof SIMULATE_ERRORS => scenario in SIMULATE_ERRORS;
+
 /**
  * Same interface as the real client, for stories, tests and local work while the preview service
- * cannot sample. `scenario` is one scenario for every signal, or one per signal (`records` for a
- * signal that is left out), so a story can show logs with records next to traces without data.
- * Errors are raised as the repository client raises them, so they go through `toSampleFailure`.
+ * can neither sample nor simulate. `scenario` is what `sample` answers: one scenario for every
+ * signal, or one per signal (`records` for a signal that is left out), so a story can show logs
+ * with records next to traces without data. `simulate` is what `simulate` answers, built from the
+ * request. Errors are raised as the repository client raises them, so they go through
+ * `toPreviewFailure`.
  */
 export const createFixtureUnitPreviewClient = ({
   scenario,
   delayMs = 0,
+  simulate = 'changed',
+  simulateDelayMs = 0,
 }: {
   scenario: SampleFixtureScenario | Partial<Record<UnitPreviewSignal, SampleFixtureScenario>>;
   delayMs?: number;
+  simulate?: SimulateFixtureScenario;
+  simulateDelayMs?: number;
 }): UnitPreviewClient => {
   const calls = new Map<UnitPreviewSignal, number>();
+  let simulateCalls = 0;
 
   return {
+    simulate: async (request, { signal }) => {
+      simulateCalls++;
+      const wait =
+        simulate === 'slow' && simulateDelayMs === 0 ? SLOW_SAMPLE_DELAY_MS : simulateDelayMs;
+      if (wait > 0) {
+        await waitOrAbort(wait, signal);
+      } else if (signal.aborted) {
+        throw createAbortError();
+      }
+
+      if (simulate === 'busy' && simulateCalls === 1) {
+        throw SIMULATE_ERRORS.alwaysBusy(request);
+      }
+      if (isSimulateErrorScenario(simulate)) {
+        throw SIMULATE_ERRORS[simulate](request);
+      }
+      return createSimulateFixtureResponse(simulate, request);
+    },
     sample: async ({ signal: telemetry }, { signal }) => {
       const selected = typeof scenario === 'string' ? scenario : (scenario[telemetry] ?? 'records');
       const call = (calls.get(telemetry) ?? 0) + 1;
@@ -254,7 +326,7 @@ export const createFixtureUnitPreviewClient = ({
 
       if (selected === 'busy') {
         if (call === 1) {
-          throw createSampleRouteError(429, `${SAMPLE_FAILED_PREFIX}: the service answered 429.`);
+          throw createPreviewRouteError(429, `${SAMPLE_FAILED_PREFIX}: the service answered 429.`);
         }
         return recordsResponse(telemetry);
       }

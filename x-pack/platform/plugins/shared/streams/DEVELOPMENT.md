@@ -543,7 +543,7 @@ Scout specs for V2 live in `test/scout_streams_v2/` (`streams` for API, `streams
 
 ## Preview APIs
 
-The preview shows the records that reach a processing node and what the node's processors do to them. Both calls go to the pipeline preview service (`streams-pipeline-preview`), which runs next to the distributor. The contract is the streams-spec decision [Pipeline preview API and execution](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-11-17-pipeline-preview-api-and-execution.md). The processing flyout of the Map calls `_sample` for its preview pane (`streams_app/public/components/stream_processing_flyout/preview`); while the service cannot sample, the pane is built and tested on a fixture client (`streams_app/public/services/unit_preview_client/fixture_unit_preview_client.ts`, Storybook `streams/processing/SamplePreviewPane`). No UI calls `_simulate` yet.
+The preview shows the records that reach a processing node and what the node's processors do to them. Both calls go to the pipeline preview service (`streams-pipeline-preview`), which runs next to the distributor. The contract is the streams-spec decision [Pipeline preview API and execution](https://github.com/elastic/streams-spec/blob/main/docs/decisions/2026-11-17-pipeline-preview-api-and-execution.md). The processing flyout of the Map calls both (`streams_app/public/components/stream_processing_flyout/preview`, see "The preview in the processing flyout" below); while the service can do neither, the flyout is built and tested on a fixture client (`streams_app/public/services/unit_preview_client/fixture_unit_preview_client.ts`, Storybook `streams/processing/SamplePreviewPane`, `streams/processing/ProcessorCard`, `streams/processing/RecordDiffPanel`, and `streams/processing/ProcessingPreview` for the list and the pane together).
 
 ```
 POST kbn:/internal/streams/unit/{id}/_sample
@@ -578,6 +578,41 @@ A `413` of the service keeps its status. Any other `4xx` of the service (for exa
 What the service says in an error can quote the draft or a record, and every error message of a Streams route is reported to analytics. So the message of these errors only names the call and the service's status, and the service's own text is in `attributes.data.detail`, which is not reported.
 
 The service has no API spec yet, so the mapping assumes the distributor's conventions (plain text errors, `{ valid, diagnostics }` on the `400` of an invalid draft). The mapping of the service's answers is in `server/lib/unit_preview/preview_service_errors.ts`. A status only reaches the browser if `createServerRoute` (`server/routes/create_server_route.ts`) also has a case for it; without one Kibana answers `500`. So a new status needs a change in both files.
+
+A call the browser gave up on is not an error of the service: Kibana answers `499` to nobody and reports nothing. The flyout stops a call whenever a newer one replaces it.
+
+### The preview in the processing flyout
+
+The flyout owns one preview (`useFlyoutPreview` in `preview/use_flyout_preview.ts`, over `useUnitPreview`) and shares it between the list of processors and the pane. It runs two state machines, both in `preview/state_management`:
+
+- `unit_sample_machine.ts` samples each signal of the node once. It samples again when the unit as sent changes, compared by content, and on "Refresh sample".
+- `unit_simulate_machine.ts` sends the sampled records of the signal on screen with the processors of the flyout, which do not have to be applied to the Map. It keeps one call in flight and stops the older one, tries a `429` again three times, and keeps the last answer per signal.
+
+Sampled records that the list of processors is being simulated on for the first time are not shown until the answer arrives (`isAwaitingFirstSimulate` of `useUnitPreview`): the pane keeps its loading state, so that the table does not get a status column and other first columns a moment after it appeared. They are shown as sampled when there is nothing to simulate, when the call fails or cannot be made, and while a processor is typed into a node that has no answer yet.
+
+What the flyout shows of an answer:
+
+- **Rows.** A record as it leaves the processors, with a status in the first column by the rule of the Classic processing tab (`getRecordStatus` in `streams_app/public/services/unit_preview/simulate_results.ts`). A record that was dropped, or whose output the answer has no room for (`truncated`), stays in the table with the values it was sampled with.
+- **Columns.** The status, the `detected_fields` of the answer, then the leading columns of the signal. The shared table keeps the columns a user hid or moved, so after that a field a processor adds is offered in the column picker and not shown by itself.
+- **Filter.** Above the table, one button per status with how many records have it (`preview/record_status_filter.tsx`), as the outcome filter of the Classic processing tab, with counts where that has percentages. It filters the rows that are given to the table, which has no filter of its own; the columns stay those of all records. The selected status is kept over the answers and given up when no record has it any more.
+- **Processor cards.** How many records each processor changed, left as they were, failed on, skipped, dropped or did not see, and the errors of the step. Changed and unchanged records are counted apart, so a processor that does nothing does not look like one that works. The steps of the answer are matched to the processors by position; when the answer names another processor at a position, no counts are shown.
+- **Notes above the table.** Why there is no answer, with a retry where one can help; the diagnostics of a draft that does not compile, split into this node and the rest of the Map; and how many rows are not the output of the processors.
+
+What is simulated, and when (`toSimulatedList` in `preview/simulated_list.ts`):
+
+| The flyout | What is sent | When |
+| --- | --- | --- |
+| No editor open, or an editor without changes | The list of processors | At once, on every change of the list |
+| An editor whose form is valid | The list with the processor of the form in the place it would get | 300 ms after the last change |
+| An editor with changes that are not a valid processor | Nothing. The last answer stays, with a note | |
+
+The form gives its processor without showing its errors (`draft` of `useProcessorForm`), and "Apply" commits the same processor, so applying what was just simulated makes no new call.
+
+**The output of one processor.** The eye button of a card selects it (`selectedKey` in the flyout machine). The rows and the first columns are then the records as they leave that processor (`output_at: { step }`), and a note above the table says so. The status of a row and the counts of every card stay over all processors of the node, which is what the service returns. Selecting the last processor sends no `output_at`, since that is the output of the node. The selection is not kept when its processor is deleted or when an editor opens, since the editor previews the output of the node, and each change of it is one call. The eye is not offered once the service answered that it cannot simulate.
+
+**The diff of a record.** With an answer on screen, each row has an expand button that opens the record in place of the table (`preview/record_diff_panel.tsx`): the sampled record against its output, both as table rows written as JSON with their paths in order (`services/unit_preview/record_diff.ts`), in an inline Monaco diff, with how many fields were added, changed and removed. It follows the answer, so it changes while a processor is typed and shows the output of the selected processor. A record that was dropped, whose output was cut, or that was not simulated is shown as it was sampled, with the reason. It does not use `getDocViewerDiffStrings` of the Classic processing tab, which flattens the original side again: both sides are flat here, and an empty map would look added.
+
+A `501` of `_simulate` stops simulating until the page is loaded again and leaves sampling alone. A `503` hides the pane, as it does for `_sample`.
 
 ## Managed `_bulk` sources and the docs signal
 

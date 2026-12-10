@@ -1,0 +1,294 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { i18n } from '@kbn/i18n';
+import type {
+  UnitPreviewOtlpItem,
+  UnitPreviewProblemEffect,
+  UnitPreviewRecord,
+  UnitPreviewRecordStepResult,
+  UnitPreviewSimulateResponse,
+  UnitPreviewSimulatedRecord,
+  UnitPreviewStepResult,
+} from '@kbn/streams-plugin/common';
+import type { DocSimulationStatus } from '@kbn/streams-schema';
+import {
+  defaultColumnOrder,
+  flattenOtlpItem,
+  flattenSampledRecord,
+  type FlatRecord,
+  type FlattenableSignal,
+} from './flatten_otlp';
+
+// What the answer of `simulate` means for the table and for the list of processors. The answer
+// is not checked on the way, so every list is read as possibly missing.
+
+const isSuccessful = (result: UnitPreviewStepResult): boolean =>
+  result === 'changed' || result === 'unchanged';
+
+const isSkipped = (result: UnitPreviewStepResult): boolean => result === 'skipped';
+
+/**
+ * The status of a record, from what each step of the node did with it. It is the rule of the
+ * processing tab (`getDocumentStatus`), where a step that changed the record or left it as it
+ * was is a successful one. A step the record never reached does not count.
+ */
+export const getRecordStatus = (
+  steps: readonly UnitPreviewRecordStepResult[]
+): DocSimulationStatus => {
+  const results = steps.map(({ result }) => result).filter((result) => result !== 'not_run');
+
+  // `every` is true for an empty list, so a record that no step ran on would read as skipped.
+  if (results.length === 0) {
+    return 'parsed';
+  }
+  if (results.every(isSkipped)) {
+    return 'skipped';
+  }
+  if (results.includes('dropped')) {
+    return 'dropped';
+  }
+  if (results.every((result) => isSuccessful(result) || isSkipped(result))) {
+    return 'parsed';
+  }
+  if (results.some(isSuccessful)) {
+    return 'partially_parsed';
+  }
+  return 'failed';
+};
+
+/** Identical errors of one step, with how many records hit them. */
+export interface StepProblem {
+  message: string;
+  count: number;
+  effect: UnitPreviewProblemEffect;
+  /** The statement of the step that failed, when the service reports it. */
+  operation?: number;
+}
+
+/** What one step did with the records of an answer. */
+export interface StepSummary {
+  /** How many records had each result at the step. */
+  counts: Record<UnitPreviewStepResult, number>;
+  /** The records of the answer. */
+  total: number;
+  /** The errors of the step, the one most records hit first. */
+  problems: StepProblem[];
+  /** The paths of the fields the step added or changed. */
+  fields: string[];
+}
+
+const emptyCounts = (): Record<UnitPreviewStepResult, number> => ({
+  changed: 0,
+  unchanged: 0,
+  skipped: 0,
+  dropped: 0,
+  failed: 0,
+  not_run: 0,
+});
+
+const STEP_RESULTS: readonly string[] = Object.keys(emptyCounts());
+
+/**
+ * What each step of the answer did, one entry per step. The steps are matched by position to
+ * `stepIds`, the ids of the processors that were sent. When the answer has another number of
+ * steps, or names another processor at a position, nothing can be told apart, and `undefined`
+ * says so: no counts are better than the counts of another processor.
+ */
+export const summarizeSteps = (
+  response: UnitPreviewSimulateResponse,
+  stepIds: readonly string[]
+): StepSummary[] | undefined => {
+  const steps = response.steps ?? [];
+  const isMatch =
+    steps.length === stepIds.length &&
+    steps.every(
+      ({ processor }, index) => typeof processor !== 'string' || processor === stepIds[index]
+    );
+  if (!isMatch) {
+    return undefined;
+  }
+
+  const records = response.records ?? [];
+  const summaries = steps.map(({ fields }): StepSummary => ({
+    counts: emptyCounts(),
+    total: records.length,
+    problems: [],
+    fields: fields ?? [],
+  }));
+  for (const record of records) {
+    (record.steps ?? []).forEach(({ result }, index) => {
+      const counts = summaries[index]?.counts;
+      // A result this Kibana does not know is not counted, and a step past the last is not one.
+      if (counts && STEP_RESULTS.includes(result)) {
+        counts[result]++;
+      }
+    });
+  }
+  for (const { step, message, count, effect, operation } of response.problems ?? []) {
+    summaries[step]?.problems.push({
+      message,
+      count,
+      effect,
+      ...(operation === undefined ? {} : { operation }),
+    });
+  }
+  summaries.forEach(({ problems }) => problems.sort((left, right) => right.count - left.count));
+  return summaries;
+};
+
+export const RECORD_AFTER = {
+  /** The record leaves the step. */
+  output: 'output',
+  /** A step dropped the record, or aborted its batch. */
+  dropped: 'dropped',
+  /** The answer reached its size limit before the output of the record. */
+  cut: 'cut',
+  /** The answer has nothing for the record: it was not sent, or the run stopped before it. */
+  notProcessed: 'notProcessed',
+} as const;
+
+export type RecordAfter =
+  | {
+      kind: typeof RECORD_AFTER.output;
+      item: UnitPreviewOtlpItem;
+      /** More than one when a step split the record. `item` is the first. */
+      itemCount: number;
+    }
+  | {
+      kind:
+        | typeof RECORD_AFTER.dropped
+        | typeof RECORD_AFTER.cut
+        | typeof RECORD_AFTER.notProcessed;
+    };
+
+/** A sampled record with what the answer says about it. */
+export interface RecordPair {
+  /** The record as it reached the node. */
+  record: UnitPreviewRecord;
+  /** `undefined` for a record the answer has nothing for. */
+  status?: DocSimulationStatus;
+  after: RecordAfter;
+}
+
+const toAfter = (result: UnitPreviewSimulatedRecord | undefined): RecordAfter => {
+  if (!result) {
+    return { kind: RECORD_AFTER.notProcessed };
+  }
+  // A missing output and an empty one are not the same: the first was cut, the second dropped.
+  const { output } = result;
+  if (!Array.isArray(output)) {
+    return { kind: RECORD_AFTER.cut };
+  }
+  const [item] = output;
+  return item === undefined
+    ? { kind: RECORD_AFTER.dropped }
+    : { kind: RECORD_AFTER.output, item, itemCount: output.length };
+};
+
+/**
+ * Each sampled record with its result, in the order of the sample. The answer does not have to
+ * hold every record, or in that order, so they are matched by id.
+ */
+export const pairRecords = (
+  sampled: readonly UnitPreviewRecord[],
+  response: UnitPreviewSimulateResponse
+): RecordPair[] => {
+  const results = new Map<string, UnitPreviewSimulatedRecord>();
+  for (const result of response.records ?? []) {
+    if (!results.has(result.id)) {
+      results.set(result.id, result);
+    }
+  }
+  return sampled.map((record): RecordPair => {
+    const result = results.get(record?.id);
+    return {
+      record,
+      ...(result ? { status: getRecordStatus(result.steps ?? []) } : {}),
+      after: toAfter(result),
+    };
+  });
+};
+
+/** The statuses in the order they are listed in: from all went well to the record is gone. */
+export const RECORD_STATUSES: readonly DocSimulationStatus[] = [
+  'parsed',
+  'partially_parsed',
+  'skipped',
+  'failed',
+  'dropped',
+];
+
+/** How many records have each status. A record the answer has nothing for is in none. */
+export const countRecordStatuses = (
+  pairs: readonly RecordPair[]
+): Record<DocSimulationStatus, number> => {
+  const counts: Record<DocSimulationStatus, number> = {
+    parsed: 0,
+    partially_parsed: 0,
+    skipped: 0,
+    failed: 0,
+    dropped: 0,
+  };
+  for (const { status } of pairs) {
+    if (status) {
+      counts[status]++;
+    }
+  }
+  return counts;
+};
+
+/** The places in `pairs` of the records with a status, or of all of them without one. */
+export const indexesOfStatus = (
+  pairs: readonly RecordPair[],
+  status: DocSimulationStatus | undefined
+): number[] =>
+  pairs.flatMap((pair, index) => (status === undefined || pair.status === status ? [index] : []));
+
+/**
+ * The column that holds the status of a record. It is not a field: no path of a record is a
+ * single word, so it cannot be mistaken for one.
+ */
+export const RECORD_STATUS_COLUMN = i18n.translate(
+  'xpack.streams.processingFlyout.preview.statusColumn',
+  { defaultMessage: 'Status' }
+);
+
+/**
+ * The table rows of simulated records: each record as it leaves the step, with its status. A
+ * record that does not leave it, or whose output is not in the answer, keeps the values it was
+ * sampled with, so the row stays in the table and its status says what happened.
+ */
+export const toSimulatedRows = (
+  pairs: readonly RecordPair[],
+  signal: FlattenableSignal
+): FlatRecord[] =>
+  pairs.map(({ record, status, after }) => ({
+    ...(status ? { [RECORD_STATUS_COLUMN]: status } : {}),
+    ...(after.kind === RECORD_AFTER.output
+      ? flattenOtlpItem(after.item, signal)
+      : flattenSampledRecord(record, signal)),
+  }));
+
+/**
+ * The columns the table of simulated records shows first: the status, the fields the steps
+ * added or changed, then the leading columns of the signal.
+ */
+export const simulatedColumnOrder = (
+  signal: FlattenableSignal,
+  rows: readonly FlatRecord[],
+  detectedFields: readonly string[] = []
+): string[] => {
+  const columns = new Set(rows.flatMap((row) => Object.keys(row)));
+  return [
+    ...new Set([
+      ...(columns.has(RECORD_STATUS_COLUMN) ? [RECORD_STATUS_COLUMN] : []),
+      ...detectedFields.filter((field) => columns.has(field)),
+      ...defaultColumnOrder(signal, rows),
+    ]),
+  ];
+};

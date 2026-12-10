@@ -353,8 +353,8 @@ describe('createConfigDistributorClient', () => {
     await expect(
       publish({ unitId: 'default', unit, credentials: [], signal: callerController.signal })
     ).rejects.toMatchObject({
-      message: expect.stringContaining('This operation was aborted'),
-      statusCode: 502,
+      message: 'The request to streams-config-distributor was cancelled by its caller.',
+      statusCode: 499,
     });
   });
 

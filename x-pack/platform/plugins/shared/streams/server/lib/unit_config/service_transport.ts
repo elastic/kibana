@@ -9,7 +9,7 @@ import { request as httpRequest } from 'node:http';
 import { Agent as HttpsAgent, request as httpsRequest } from 'node:https';
 import type { Logger } from '@kbn/logging';
 import { SslConfig, sslSchema } from '@kbn/server-http-tools';
-import { StatusError } from '../streams/errors/status_error';
+import { CLIENT_CLOSED_REQUEST_STATUS, StatusError } from '../streams/errors/status_error';
 import { combineAbortSignals } from './combine_abort_signals';
 
 /** The file paths under `xpack.streams.distributor.ssl`, shared by every Streams backend client. */
@@ -159,12 +159,23 @@ const statusErrorFromFetchFailure = ({
   baseUrl,
   error,
   ssl,
+  timedOut,
 }: {
   serviceName: string;
   baseUrl: string;
   error: unknown;
   ssl: ServiceSslConfig;
+  timedOut: boolean;
 }): StatusError => {
+  if (timedOut) {
+    return new StatusError(
+      `Failed to reach ${serviceName} at ${baseUrl}: no response within ${
+        REQUEST_TIMEOUT_MS / 1000
+      } seconds.`,
+      502
+    );
+  }
+
   const detail = formatNetworkError(error);
   const missingCaHint =
     !ssl.certificateAuthorities &&
@@ -180,7 +191,8 @@ const statusErrorFromFetchFailure = ({
 
 /**
  * The mTLS transport a Streams backend client calls its service with: one request function with
- * a timeout, and the client certificate it presents. A failed or timed out request is a 502.
+ * a timeout, and the client certificate it presents. A failed or timed out request is a 502. A
+ * request its caller cancelled is a 499, so that nothing reports it as a failure of the service.
  */
 export const createServiceTransport = ({
   serviceName,
@@ -226,7 +238,19 @@ export const createServiceTransport = ({
         header: (name) => response.headers?.get(name) ?? undefined,
       };
     } catch (error) {
-      throw statusErrorFromFetchFailure({ serviceName, baseUrl, error, ssl });
+      if (signal?.aborted) {
+        throw new StatusError(
+          `The request to ${serviceName} was cancelled by its caller.`,
+          CLIENT_CLOSED_REQUEST_STATUS
+        );
+      }
+      throw statusErrorFromFetchFailure({
+        serviceName,
+        baseUrl,
+        error,
+        ssl,
+        timedOut: timeoutController.signal.aborted,
+      });
     } finally {
       clearTimeout(timeout);
       requestSignal.dispose();

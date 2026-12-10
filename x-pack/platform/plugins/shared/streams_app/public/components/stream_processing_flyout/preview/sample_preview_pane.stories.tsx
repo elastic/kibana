@@ -10,6 +10,7 @@ import React, { useMemo } from 'react';
 import type { UnitPreviewSignal } from '@kbn/streams-plugin/common';
 import type { ProcessingNodeRef } from '../../../services/unit_graph';
 import type { Unit } from '../../../services/unit_repository';
+import type { SimulateFixtureScenario } from '../../../services/unit_preview_client/fixture_simulate';
 import {
   createFixtureUnitPreviewClient,
   type SampleFixtureScenario,
@@ -21,11 +22,13 @@ import {
   SAMPLE_PREVIEW_UNCONNECTED_SLOT,
   SAMPLE_PREVIEW_UNIT,
 } from './sample_preview_fixtures';
-import { SamplePreviewPane } from './sample_preview_pane';
+import { SamplePreviewHarness } from './sample_preview_harness';
 import { UnitPreviewClientProvider } from './unit_preview_client_provider';
 
 interface SamplePreviewPaneStoryProps {
   scenario: SampleFixtureScenario | Partial<Record<UnitPreviewSignal, SampleFixtureScenario>>;
+  /** What `simulate` answers for the processors of the node. Every record changed when not given. */
+  simulate?: SimulateFixtureScenario;
   unit?: Unit;
   slot?: ProcessingNodeRef;
   readOnly?: boolean;
@@ -38,16 +41,20 @@ interface SamplePreviewPaneStoryProps {
  */
 function SamplePreviewPaneStory({
   scenario,
+  simulate,
   unit = SAMPLE_PREVIEW_UNIT,
   slot = SAMPLE_PREVIEW_PIPELINE_SLOT,
   readOnly = false,
 }: SamplePreviewPaneStoryProps) {
-  const client = useMemo(() => createFixtureUnitPreviewClient({ scenario }), [scenario]);
+  const client = useMemo(
+    () => createFixtureUnitPreviewClient({ scenario, simulate }),
+    [scenario, simulate]
+  );
 
   return (
     <UnitPreviewClientProvider client={client}>
       <div style={{ inlineSize: 700, blockSize: 640 }}>
-        <SamplePreviewPane unit={unit} slot={slot} readOnly={readOnly} />
+        <SamplePreviewHarness unit={unit} slot={slot} readOnly={readOnly} />
       </div>
     </UnitPreviewClientProvider>
   );
@@ -156,4 +163,82 @@ export const Failed: Story = {
 
 export const Slow: Story = {
   args: { scenario: 'slow' },
+};
+
+// What the processors of the node do with the sampled records. The samples are the same in each.
+
+/** Every record goes through every processor: the status column and the added fields first. */
+export const Simulated: Story = {
+  args: { scenario: 'records', simulate: 'changed' },
+};
+
+/** The condition of the processor does not match some records. */
+export const SimulateSkipped: Story = {
+  args: { scenario: 'records', simulate: 'skipped' },
+};
+
+/** The processor fails on some records, which carry on. */
+export const SimulateStepFailed: Story = {
+  args: { scenario: 'records', simulate: 'stepFailed' },
+};
+
+/** The processor fails on some records and their batch is dropped. */
+export const SimulateBatchDropped: Story = {
+  args: { scenario: 'records', simulate: 'batchDropped' },
+};
+
+/** Dropped records stay in the table with the values they were sampled with. */
+export const SimulateDropped: Story = {
+  args: { scenario: 'records', simulate: 'dropped' },
+};
+
+export const SimulateRemovedField: Story = {
+  args: { scenario: 'records', simulate: 'removedField' },
+};
+
+/** The first version of the service, which does not say which processor an error belongs to. */
+export const SimulateFirstVersion: Story = {
+  args: { scenario: 'records', simulate: 'firstVersion' },
+};
+
+/** The answer reached its size limit: the later records are shown as sampled, with a note. */
+export const SimulateTruncated: Story = {
+  args: { scenario: 'records', simulate: 'truncated' },
+};
+
+/** The samples arrived, and then the draft did not compile for `simulate`. */
+export const SimulateRejectedDraft: Story = {
+  args: { scenario: 'records', simulate: 'rejectedDraft' },
+};
+
+export const SimulateRefused: Story = {
+  args: { scenario: 'records', simulate: 'refused' },
+};
+
+export const SimulateTooLarge: Story = {
+  args: { scenario: 'records', simulate: 'tooLarge' },
+};
+
+/** A 429 is tried again, and here the second call answers. */
+export const SimulateBusy: Story = {
+  args: { scenario: 'records', simulate: 'busy' },
+};
+
+/** A 429 on every call: the samples stay, with a way to try again. */
+export const SimulateAlwaysBusy: Story = {
+  args: { scenario: 'records', simulate: 'alwaysBusy' },
+};
+
+/** A 501 of `simulate` alone: the samples stay and nothing is simulated until a reload. */
+export const SimulateNotAvailable: Story = {
+  args: { scenario: 'records', simulate: 'notAvailable' },
+};
+
+export const SimulateFailed: Story = {
+  args: { scenario: 'records', simulate: 'failed' },
+};
+
+/** The samples are in the table while the processors are simulated. */
+export const SimulateSlow: Story = {
+  args: { scenario: 'records', simulate: 'slow' },
 };

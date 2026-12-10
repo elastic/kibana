@@ -79,6 +79,7 @@ export type {
   UnitPreviewSimulateStep,
   UnitPreviewStepResult,
 } from './unit_preview';
+export { isUnitPreviewRecordWithinDepth } from './unit_preview_depth';
 
 export type { StreamSummary } from './stream_summary';
 export type { PaginatedResponse } from './pagination';
