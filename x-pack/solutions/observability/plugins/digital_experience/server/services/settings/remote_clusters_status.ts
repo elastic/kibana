@@ -29,6 +29,7 @@ const delay = (ms: number, signal?: AbortSignal): Promise<void> =>
     signal?.addEventListener('abort', done, { once: true });
   });
 
+/** A cluster the settings name, and whether this cluster has it. */
 export interface SettingsCluster {
   name: string;
   known: boolean;
@@ -46,12 +47,7 @@ export const clustersOfSettings = (
   }));
 };
 
-/**
- * The status of the remote clusters the settings select. The clusters this cluster has are probed
- * with one search over their session summaries, as the user, which also connects an idle one, and
- * says whether the summaries are there and whether the user can search the cluster at all. A
- * cluster the search skips or fails on, or that was removed, is reported as not connected.
- */
+/** Why a cluster is not connected: removed, skipped by the search, or failed by it. */
 const toProblem = (isKnown: boolean, failed: boolean): RemoteClusterProblem => {
   if (!isKnown) {
     return 'removed';
@@ -59,6 +55,13 @@ const toProblem = (isKnown: boolean, failed: boolean): RemoteClusterProblem => {
   return failed ? 'failed' : 'unreachable';
 };
 
+/**
+ * The status of the remote clusters the settings select. The clusters this cluster has are probed
+ * with one search over their session summaries, as the user, which also connects an idle one, and
+ * says whether the summaries are there and whether the user can search the cluster at all. A
+ * cluster the search skips or fails on, or that was removed, is reported as not connected, with
+ * the `problem` that tells which.
+ */
 export const getRemoteClustersStatus = async ({
   esClient,
   clusters,

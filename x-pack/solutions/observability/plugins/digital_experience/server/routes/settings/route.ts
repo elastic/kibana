@@ -66,7 +66,9 @@ const getRoute = createDigitalExperienceServerRoute({
     ]);
     // The remote clusters are read as the internal user, which can see them without the monitor
     // privilege: users who only read are told the ones the views search, not the rest to pick from.
-    const canManage = request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] === true;
+    // Without security there is no privilege check, `authzResult` is not set, and everyone can
+    // change the settings, so only an explicit denial limits the list.
+    const canManage = request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] !== false;
     const selected = new Set(settings.selectedRemoteClusters);
     return {
       settings,

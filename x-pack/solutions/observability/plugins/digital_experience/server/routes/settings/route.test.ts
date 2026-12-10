@@ -22,12 +22,15 @@ const runHandler = (
     params = {},
     saved,
     canManage = true,
+    hasSecurity = true,
     isCrossProjectSearch = false,
   }: {
     params?: Record<string, unknown>;
     /** The settings saved before the request. */
     saved: { useAllRemoteClusters: boolean; selectedRemoteClusters: string[] };
     canManage?: boolean;
+    /** Whether requests are privilege-checked: without security `authzResult` is not set. */
+    hasSecurity?: boolean;
     isCrossProjectSearch?: boolean;
   }
 ) => {
@@ -48,7 +51,7 @@ const runHandler = (
     result: handler({
       params,
       context: { core: Promise.resolve(coreContext) },
-      request: { authzResult: { manage_digital_experience: canManage } },
+      request: hasSecurity ? { authzResult: { manage_digital_experience: canManage } } : {},
       logger: loggingSystemMock.createLogger(),
       isCrossProjectSearch: () => isCrossProjectSearch,
       getCpsScopedClient: async () => coreContext.elasticsearch.client,
@@ -70,6 +73,15 @@ describe('GET /internal/digital_experience/settings', () => {
   it('lists every remote cluster to pick from for who can change the settings', async () => {
     const { result } = runHandler(SETTINGS_GET_ENDPOINT, {
       saved: { useAllRemoteClusters: false, selectedRemoteClusters: ['eu-west'] },
+    });
+
+    expect(names(await result)).toEqual(['eu-west', 'us-east', 'ap-south']);
+  });
+
+  it('lists every remote cluster to pick from without security, where there is no privilege check and anyone can save', async () => {
+    const { result } = runHandler(SETTINGS_GET_ENDPOINT, {
+      saved: { useAllRemoteClusters: false, selectedRemoteClusters: [] },
+      hasSecurity: false,
     });
 
     expect(names(await result)).toEqual(['eu-west', 'us-east', 'ap-south']);

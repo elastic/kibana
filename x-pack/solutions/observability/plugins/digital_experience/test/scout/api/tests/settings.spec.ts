@@ -69,6 +69,19 @@ apiTest.describe(
       }
     );
 
+    apiTest('rejects a cluster name that is a wildcard', async ({ apiClient, requestAuth }) => {
+      const admin = await requestAuth.getApiKeyForAdmin();
+      const headers = { ...COMMON_HEADERS, ...admin.apiKeyHeader };
+
+      const saved = await apiClient.put(SETTINGS_PATH, {
+        headers,
+        body: { useAllRemoteClusters: false, selectedRemoteClusters: ['us-*'] },
+        responseType: 'json',
+      });
+
+      expect(saved).toHaveStatusCode(400);
+    });
+
     apiTest(
       'saves the selection, each cluster once, and reads it back',
       async ({ apiClient, requestAuth }) => {
@@ -79,20 +92,20 @@ apiTest.describe(
           headers,
           body: {
             useAllRemoteClusters: false,
-            selectedRemoteClusters: ['eu-west', 'eu-west', 'us-*'],
+            selectedRemoteClusters: ['eu-west', 'eu-west', 'us-east'],
           },
           responseType: 'json',
         });
         expect(saved).toHaveStatusCode(200);
         expect((saved.body as RemoteClustersSettingsResponse).settings).toStrictEqual({
           useAllRemoteClusters: false,
-          selectedRemoteClusters: ['eu-west', 'us-*'],
+          selectedRemoteClusters: ['eu-west', 'us-east'],
         });
 
         const read = await apiClient.get(SETTINGS_PATH, { headers, responseType: 'json' });
         expect((read.body as RemoteClustersSettingsResponse).settings).toStrictEqual({
           useAllRemoteClusters: false,
-          selectedRemoteClusters: ['eu-west', 'us-*'],
+          selectedRemoteClusters: ['eu-west', 'us-east'],
         });
       }
     );
@@ -173,7 +186,12 @@ apiTest.describe(
         expect(gone).toHaveStatusCode(200);
         // The views leave it out of what they search, so a removed cluster can't fail them.
         expect((gone.body as RemoteClustersStatusResponse).clusters).toStrictEqual([
-          { name: 'no-such-cluster', isConnected: false, hasSessionSummaries: false },
+          {
+            name: 'no-such-cluster',
+            isConnected: false,
+            problem: 'removed',
+            hasSessionSummaries: false,
+          },
         ]);
       }
     );
