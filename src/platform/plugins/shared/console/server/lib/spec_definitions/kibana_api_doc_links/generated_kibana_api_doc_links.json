@@ -783,12 +783,6 @@
   "/api/entity_analytics/monitoring/users/list": {
     "get": "ListPrivMonUsers"
   },
-  "/api/entity_analytics/privileged_user_monitoring/pad/install": {
-    "post": "InstallPrivilegedAccessDetectionPackage"
-  },
-  "/api/entity_analytics/privileged_user_monitoring/pad/status": {
-    "get": "GetPrivilegedAccessDetectionPackageStatus"
-  },
   "/api/entity_analytics/watchlists": {
     "post": "CreateWatchlist"
   },
