@@ -10,6 +10,7 @@
 import axios from 'axios';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { AuthContext } from '../connector_spec';
+import { getSchemaForAuthType } from '../lib/get_schema_for_auth_type';
 import { ApiKeyHeaderWithTlsAuth } from './api_key_header_with_tls_server';
 
 const mockAuthContext: AuthContext = {
@@ -54,12 +55,27 @@ describe('ApiKeyHeaderWithTlsAuth', () => {
     expect(axiosInstance.defaults.headers.common.Authorization).toBeUndefined();
   });
 
-  it('accepts a header name of letters, digits and hyphens only', () => {
-    const { schema } = ApiKeyHeaderWithTlsAuth;
-    expect(schema.safeParse({ apiKey: 'k', headerField: 'X-PAN-KEY' }).success).toBe(true);
-    expect(schema.safeParse({ apiKey: 'k' }).success).toBe(true);
-    for (const headerField of ['X PAN KEY', 'X-PAN-KEY\r\nHost: evil', '', 'X:Key']) {
-      expect(schema.safeParse({ apiKey: 'k', headerField }).success).toBe(false);
+  it("accepts only the spec's header when the spec sets one", () => {
+    const { schema } = getSchemaForAuthType({
+      type: 'api_key_header_with_tls',
+      defaults: { headerField: 'X-PAN-KEY' },
+    });
+    const secrets = { authType: 'api_key_header_with_tls', apiKey: 'k' };
+    expect(schema.parse(secrets).headerField).toBe('X-PAN-KEY');
+    expect(schema.safeParse({ ...secrets, headerField: 'X-PAN-KEY' }).success).toBe(true);
+    for (const headerField of ['Host', 'Cookie', 'Content-Length', 'Authorization', '']) {
+      expect(schema.safeParse({ ...secrets, headerField }).success).toBe(false);
     }
+  });
+
+  it('has no header field when the spec sets none, so the key goes in Authorization', () => {
+    const { schema } = getSchemaForAuthType('api_key_header_with_tls');
+    const parsed = schema.parse({
+      authType: 'api_key_header_with_tls',
+      apiKey: 'k',
+      headerField: 'Host',
+    });
+    expect(parsed).not.toHaveProperty('headerField');
+    expect(parsed).toMatchObject({ apiKey: 'k' });
   });
 });

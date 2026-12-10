@@ -23,10 +23,6 @@ const authSchema = lazySchema(() =>
         .meta({ label: i18n.API_KEY_AUTH_LABEL, sensitive: true }),
       headerField: z
         .string()
-        .max(128)
-        .regex(/^[A-Za-z0-9-]+$/, {
-          message: i18n.API_KEY_HEADER_WITH_TLS_AUTH_HEADER_FIELD_MESSAGE,
-        })
         .optional()
         .meta({ label: i18n.API_KEY_HEADER_WITH_TLS_AUTH_HEADER_FIELD_LABEL, hidden: true }),
       ...pemCaTlsSchemaFields(),
@@ -43,9 +39,27 @@ export type ApiKeyHeaderWithTlsAuthSchema = z.infer<typeof authSchema>;
  * prefix and may present a private or self-signed certificate. The key goes in
  * `Authorization` (for example MISP automation keys) unless the spec sets another
  * header name in `headerField` through its auth `defaults` (for example `X-PAN-KEY`
- * for PAN-OS); the field is hidden.
+ * for PAN-OS). The header is fixed per spec: the secrets schema accepts only the spec's
+ * header, and has no `headerField` when the spec sets none, so the API can't change it.
  */
 export const ApiKeyHeaderWithTlsAuth: AuthTypeDefinition = {
   id: API_KEY_HEADER_WITH_TLS_AUTH_ID,
   schema: authSchema,
+  normalizeSchema: (defaults?: Record<string, unknown>) => {
+    const { headerField, ...fields } = authSchema.shape;
+    const header = defaults?.headerField;
+    return z
+      .object(
+        typeof header === 'string'
+          ? {
+              ...fields,
+              headerField: z
+                .enum([header])
+                .default(header)
+                .meta(headerField.meta() ?? {}),
+            }
+          : fields
+      )
+      .meta(authSchema.meta() ?? {});
+  },
 };

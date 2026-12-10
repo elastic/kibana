@@ -143,16 +143,20 @@ describe('pushToDeviceGroup', () => {
       ...PANORAMA_CONFIG,
       template: 'tpl',
     });
-    await runAction('pushToDeviceGroup', ctx, {
-      includeTemplate: false,
-      deviceGroup: 'other',
-    });
+    await runAction('pushToDeviceGroup', ctx, { includeTemplate: false });
     const plain = mockCtx([enqueued('53')]);
     await runAction('pushToDeviceGroup', plain, {});
     expect(sent(ctx)[0].form.cmd).toContain(
-      '<entry name="other"></entry></device-group><include-template>no</include-template>'
+      '<entry name="dg-lab"></entry></device-group><include-template>no</include-template>'
     );
     expect(sent(plain)[0].form.cmd).toContain('<include-template>no</include-template>');
+  });
+
+  it('always pushes the device group of the connection', () => {
+    expectInputs('pushToDeviceGroup', [
+      [{}, true],
+      [{ deviceGroup: 'other' }, false],
+    ]);
   });
 
   it('treats a template the connector form saved empty as no template', async () => {

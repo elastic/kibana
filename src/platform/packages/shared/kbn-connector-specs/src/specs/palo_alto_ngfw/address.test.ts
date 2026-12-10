@@ -20,6 +20,7 @@ import {
   VSYS_XPATH,
   xml,
 } from './test_helpers';
+import { blockObjectName } from './address_actions';
 
 describe('createAddress', () => {
   it('sets the entry with every optional field in the device group', async () => {
@@ -134,13 +135,13 @@ describe('blockIp', () => {
         form: {
           xpath: DG_XPATH,
           element:
-            '<address><entry name="blk-2001_db8___64"><ip-netmask>2001:db8::/64</ip-netmask></entry></address>' +
-            '<address-group><entry name="blk-group"><static><member>blk-2001_db8___64</member></static></entry></address-group>',
+            '<address><entry name="blk-2001_db8__-64"><ip-netmask>2001:db8::/64</ip-netmask></entry></address>' +
+            '<address-group><entry name="blk-group"><static><member>blk-2001_db8__-64</member></static></entry></address-group>',
         },
       },
     ]);
     expect(result).toMatchObject({
-      objectName: 'blk-2001_db8___64',
+      objectName: 'blk-2001_db8__-64',
       groupName: 'blk-group',
     });
   });
@@ -181,6 +182,15 @@ describe('blockIp', () => {
       [{ ip: 'host.example.com', groupName: 'g' }, false],
       [{ ip: '192.0.2.10' }, false],
     ]);
+  });
+
+  it('gives different addresses different default object names', () => {
+    expect(blockObjectName('2001:db8::1/128')).toBe('blk-2001_db8__1-128');
+    expect(blockObjectName('2001:db8::1:128')).toBe('blk-2001_db8__1_128');
+    expect(blockObjectName('192.0.2.0/24')).toBe('blk-192.0.2.0-24');
+    expect(
+      blockObjectName('0000:0000:0000:0000:0000:ffff:255.255.255.255/128').length
+    ).toBeLessThanOrEqual(63);
   });
 });
 

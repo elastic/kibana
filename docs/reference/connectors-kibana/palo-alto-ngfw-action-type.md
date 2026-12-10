@@ -21,13 +21,13 @@ This connector changes the configuration of firewalls that filter traffic for ev
 
 PAN-OS is an on-premises product, so the management interface of the Panorama or the firewall must be reachable over the network from {{kib}}.
 
-The connector doesn't create the groups, categories, and rules that blocking relies on. Before you block anything:
+The connector doesn't create the deny rules and dynamic groups that enforce a block. Before you block anything:
 
 * For tag-based blocking, create a dynamic address group (or dynamic user group) whose filter matches the tag, and a deny rule that uses it.
 * For `blockIp`, create a deny rule that uses the static block group. `blockIp` creates the group when it does not exist.
 * For `blockUrl`, create a rule that denies the custom URL category. `blockUrl` creates the category when it does not exist.
 * For `registerUserTag`, the user needs an existing User-ID mapping on the firewall.
-* For `createAddress` with `tags`, the tag objects must exist in the same location (device group, virtual system, or shared).
+* For `createAddress` with `tags`, the tag objects must exist in the location of the address object (device group or virtual system) or in shared.
 * `refreshEdl`, `getEdlEntries`, and `securityPolicyMatch` work on the running configuration, so commit a new list or rule first.
 
 ## Create connectors in {{kib}} [define-palo-alto-ngfw-ui]
@@ -53,10 +53,10 @@ Management URL
 :   The address of your Panorama or firewall management interface, for example `https://panorama.example.com`. The address must use `https`. Leave out the `/api/` path, because the connector adds it.
 
 Connection mode
-:   **Panorama**: objects and rules are read and changed in the device group, and a change takes effect after `commit` and `pushToDeviceGroup`. **Firewall**: objects and rules are read and changed in the virtual system, and `commit` alone enforces a change. The default is **Panorama**.
+:   **Panorama (device group)**: objects and rules are read and changed in the device group, and a change takes effect after `commit` and `pushToDeviceGroup`. **Firewall (virtual system)**: objects and rules are read and changed in the virtual system, and `commit` alone enforces a change. The default is **Panorama (device group)**.
 
 Device group
-:   Panorama mode only, and required there: the device group whose objects and rules the actions use.
+:   Panorama mode only, and required there: the device group whose objects and rules the actions use, and that `pushToDeviceGroup` pushes.
 
 Template
 :   Panorama mode, optional: the template or template stack of the device group. When set, `pushToDeviceGroup` includes it unless `includeTemplate` is `false`.
@@ -96,10 +96,12 @@ This limit applies to agents only. A {{kib}} user with the **Actions and Connect
 
 Changes to objects, groups, URL categories, external dynamic lists, and rules go to the candidate configuration. They take effect after `commit` on a firewall, and after `commit` and `pushToDeviceGroup` on Panorama. Tag registrations take effect at once.
 
+The address, address group, URL category, and external dynamic list actions use the device group (Panorama) or the virtual system (firewall) of the connection. Set `shared` to `true` to use the shared location instead. `refreshEdl` and `getEdlEntries` have no `shared` input.
+
 ### Tags
 
 `registerIpTag`
-:   Register one IP address to one or more tags, with an optional timeout in seconds, 0 to 2592000. A timeout of 0 or no timeout means that the registration never expires. If the address already has the tag, the device refuses the registration with the message `already exists, ignore` and the existing registration stays as it is.
+:   Register one IP address to one or more tags, with an optional timeout in seconds, 0 to 2592000. A timeout of 0 or no timeout means that the registration never expires. Registering a tag the address already has is accepted when the existing or the new registration has a timeout. When neither expires, the device refuses it with the message `already exists, ignore` and the existing registration stays as it is.
 
 `unregisterIpTag`
 :   Unregister one IP address from one or more tags. Returns `outcome` `unregistered`. The device also answers success for a tag the address does not have, so `unregistered` does not prove that the tag was registered.
@@ -131,7 +133,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Create a static address group with members, or a dynamic address group with a tag filter.
 
 `editAddressGroup`
-:   Add members to a static address group, or remove one member, in one call. Send `add` or `remove`, not both. Adding returns `added`; removing returns `outcome` `removed` or `notFound`.
+:   Add members to a static address group, or remove one member, in one call. Send `add` or `remove`, not both. Adding to a group that does not exist creates it as a static group, and adding to a dynamic group makes it a static group without its filter. Adding returns `added`; removing returns `outcome` `removed` or `notFound`.
 
 `getAddressGroup`
 :   Read one address group. Returns `entry`, or no `entry` when the group does not exist.
@@ -143,9 +145,9 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Delete an address group. Returns `outcome` `deleted` or `notFound`.
 
 `blockIp`
-:   Create an `ip-netmask` address object for an IP address or CIDR and add it to a static block group, in one request. Both changes are made together or not at all. A group that does not exist is created as a static group with this member.
+:   Create an `ip-netmask` address object for an IP address or CIDR and add it to a static block group, in one request. Both changes are made together or not at all. A group that does not exist is created as a static group with this member. A dynamic group with that name becomes a static group with this member and loses its filter.
 
-    The object is named `blk-<address>` unless you give `objectName`, with `/` and `:` replaced by `_`, for example `blk-192.0.2.0_24`. An existing address object with that name gets the new `ip-netmask` value; its description and tags stay.
+    Unless you give `objectName`, the object is named `blk-` followed by the address, with `/` replaced by `-` and `:` by `_`, for example `blk-192.0.2.0-24`. An existing address object with that name gets the new `ip-netmask` value; its description and tags stay.
 
 `unblockIp`
 :   Remove the address object from the block group. Returns `outcome` `removed` or `notFound`. The address object stays: delete it with `deleteAddress`.
@@ -189,12 +191,14 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 
 ### Security rules
 
+On Panorama, the rule actions take `rulebase`: `pre` (the default) or `post` rulebase of the device group. A firewall connection ignores it and uses the rulebase of its virtual system.
+
 `createRule`
 :   Create a security rule. Match fields you don't set are `any`, and the service is `application-default`. Zones must exist on the device.
 
     A rule with the same name is replaced, so any field you don't set goes back to its default.
 
-    A new rule is added at the bottom of the rulebase, and a rule with the same name is replaced where it is. To place a deny rule above the allow rules, run `moveRule` next. On Panorama, `rulebase` selects the `pre` (default) or `post` rulebase.
+    A new rule is added at the bottom of the rulebase, and a rule with the same name is replaced where it is. To place a deny rule above the allow rules, run `moveRule` next.
 
 `editRule`
 :   Change one field of an existing rule. When the rule does not exist, the action fails and sends no change. A list field (`source`, `destination`, `application`, `service`, `category`, `from`, or `to`) is replaced by the values you send. `disabled` takes `yes` or `no`, `action` one rule action, and `description` one text.
@@ -243,7 +247,8 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 
 * **Long lists.** `listRules`, `listAddressGroups`, `listEdls`, `getEdlEntries`, `listRegisteredIps`, and `listRegisteredUsers` return at most `limit` entries (1 to 1000, default 25) starting at `offset`, with `truncated` when more follow. `listRules`, `listAddressGroups`, and `listEdls` read only that part of the list from the device. The other three read the whole list and also return `total`. To read the next entries, send `offset` plus `limit` as the new `offset`.
 * **Asynchronous jobs.** `commit`, `pushToDeviceGroup`, and `queryTrafficLogs` return a job ID at once. Read `commitStatus`, `pushStatus`, or `queryTrafficLogs` with the `jobId` until the job is `FIN`. Commits wait in a queue on the device, so a commit can stay `PEND` for minutes.
+* **Errors.** When PAN-OS refuses a request, the action fails with the action name, the PAN-OS error code when there is one, and the device message, for example `createAddress failed: PAN-OS code 12: ...`. When the device answers with an HTTP error, the message also has the HTTP status, for example `403` and `Invalid Credential` for a wrong API key. A successful HTTP answer that does not come from the PAN-OS XML API, such as a portal or proxy page, fails with a message that says so. The connector doesn't retry a failed request.
 * **Repeating a change.** Some actions change nothing when you repeat them, and others replace what is there:
   * Blocking an address or URL that is already blocked changes nothing and returns the device status. Deleting or removing something that is not there changes nothing and returns `outcome` `notFound`. Unregistering a tag that is not registered also changes nothing, and `unregisterIpTag` still returns `unregistered`, because the device does not report it.
-  * Registering a tag again fails with the device message and changes nothing.
+  * Registering an IP address tag again fails with the device message and changes nothing when neither the existing nor the new registration expires. With a timeout on either one, the device accepts it.
   * `createRule` and `blockApplication` with an existing rule name replace that rule.

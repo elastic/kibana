@@ -439,13 +439,6 @@ export const API_KEY_HEADER_WITH_TLS_AUTH_HEADER_FIELD_LABEL = i18n.translate(
   }
 );
 
-export const API_KEY_HEADER_WITH_TLS_AUTH_HEADER_FIELD_MESSAGE = i18n.translate(
-  'connectorSpecs.apiKeyHeaderWithTlsAuth.headerField.message',
-  {
-    defaultMessage: 'The header name can contain only letters, digits and hyphens.',
-  }
-);
-
 export const BASIC_WITH_TLS_AUTH_LABEL = i18n.translate('connectorSpecs.basicWithTlsAuth.label', {
   defaultMessage: 'Basic authentication (with TLS)',
 });

@@ -75,7 +75,7 @@ export const commitActions: ConnectorSpec['actions'] = {
           'pushToDeviceGroup is available on Panorama connections only; no request was sent.'
         );
       }
-      const deviceGroup = input.deviceGroup ?? config.deviceGroup;
+      const { deviceGroup } = config;
       if (!deviceGroup) {
         throw new Error(
           'pushToDeviceGroup needs deviceGroup: the connection has no device group; no request was sent.'

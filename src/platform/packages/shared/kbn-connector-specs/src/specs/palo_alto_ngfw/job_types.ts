@@ -50,7 +50,6 @@ export type JobStatusInput = z.infer<typeof JobStatusInputSchema>;
 export const PushToDeviceGroupInputSchema = lazySchema(() =>
   z
     .object({
-      deviceGroup: optionalNameField('Device group; default the device group of the connection'),
       includeTemplate: z
         .boolean()
         .optional()

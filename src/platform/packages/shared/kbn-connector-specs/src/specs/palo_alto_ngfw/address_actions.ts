@@ -33,9 +33,12 @@ import type {
   UnblockIpInput,
 } from './address_types';
 
-/** blockIp's default object name: 192.0.2.0/24 -> blk-192.0.2.0_24. */
+/**
+ * blockIp's default object name: 192.0.2.0/24 -> blk-192.0.2.0-24, 2001:db8::/64 -> blk-2001_db8__-64.
+ * `/` and `:` map to different characters, so 2001:db8::1/128 and 2001:db8::1:128 get different names.
+ */
 export const blockObjectName = (ip: string): string =>
-  `${BLOCK_OBJECT_PREFIX}${ip.replace(/[/:]/g, '_')}`;
+  `${BLOCK_OBJECT_PREFIX}${ip.replace(/\//g, '-').replace(/:/g, '_')}`;
 
 export const addressActions: ConnectorSpec['actions'] = {
   createAddress: {

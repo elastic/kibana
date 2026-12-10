@@ -69,7 +69,7 @@ export const PanosConfigSchema = lazySchema(() =>
         }),
         helpText: i18n.translate('connectorSpecs.paloAltoNgfw.config.deviceGroup.helpText', {
           defaultMessage:
-            'Panorama mode only, and required there: the device group whose objects and rules the actions read and change, and that push to device group pushes by default.',
+            'Panorama mode only, and required there: the device group whose objects and rules the actions read and change, and that push to device group pushes.',
         }),
       }),
     template: z

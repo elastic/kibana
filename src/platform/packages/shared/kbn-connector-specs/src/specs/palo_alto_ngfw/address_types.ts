@@ -70,7 +70,7 @@ export const BlockIpInputSchema = lazySchema(() =>
         'Static address group used by a deny rule; created as a static group when it does not exist'
       ),
       objectName: optionalNameField(
-        'Address object name. Default: blk- plus the address, with / and : replaced by _ (192.0.2.10 -> blk-192.0.2.10)'
+        'Address object name. Default: blk- plus the address, with / replaced by - and : by _ (192.0.2.0/24 -> blk-192.0.2.0-24)'
       ),
       shared: sharedField(),
     })
