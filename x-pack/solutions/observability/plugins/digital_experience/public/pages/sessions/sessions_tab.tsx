@@ -244,7 +244,11 @@ function SessionsList({
     CHART_COLLAPSED_STORAGE_KEY,
     false
   );
-  const { value: histogram, loading: histogramLoading } = useSessionsHistogram({
+  const {
+    value: histogram,
+    loading: histogramLoading,
+    refresh: refreshHistogram,
+  } = useSessionsHistogram({
     serviceName,
     state,
     isEnabled: !isChartCollapsed,
@@ -293,16 +297,18 @@ function SessionsList({
   // Refresh checks the status too, so a finished rebuild shows without reloading.
   const refreshAll = useCallback(() => {
     refresh();
+    refreshHistogram();
     onRefreshStatus();
-  }, [refresh, onRefreshStatus]);
+  }, [refresh, refreshHistogram, onRefreshStatus]);
   // A finished rebuild has sessions the list was fetched without.
   const wasRebuilding = useRef(rebuilding);
   useEffect(() => {
     if (wasRebuilding.current && !rebuilding) {
       refresh();
+      refreshHistogram();
     }
     wasRebuilding.current = rebuilding;
-  }, [rebuilding, refresh]);
+  }, [rebuilding, refresh, refreshHistogram]);
   const rangeStart = Date.parse(
     getDateISORange({ from: timeRange.rangeFrom, to: timeRange.rangeTo }).startDate
   );

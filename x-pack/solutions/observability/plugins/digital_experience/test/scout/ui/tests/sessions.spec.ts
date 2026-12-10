@@ -142,9 +142,9 @@ test.describe('Digital Experience sessions', { tag: DIGITAL_EXPERIENCE_TAGS }, (
       .sessionRow(DETAILED_SESSION.id)
       .getByTestId('digitalExperienceSessionJourneyStep');
     await expect(steps).toHaveCount(DETAILED_SESSION.pages.length);
-    // Marked on its second page, where the errors happened, and not on its first.
+    // Marked on its second page, where the errors happened, and not on its last, which is clean.
     await expect(steps.filter({ hasText: /^\/products$/ })).toHaveAttribute('data-marked', 'true');
-    await expect(steps.filter({ hasText: /^\/$/ })).not.toHaveAttribute('data-marked', 'true');
+    await expect(steps.filter({ hasText: /^\/cart$/ })).not.toHaveAttribute('data-marked', 'true');
   });
 
   test('opens a session when its row is clicked', async ({

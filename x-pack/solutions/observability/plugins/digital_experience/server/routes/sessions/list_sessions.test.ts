@@ -385,6 +385,8 @@ describe('buildSessionsHistogramRequest', () => {
         fixed_interval: `${30 * 60_000}ms`,
         min_doc_count: 0,
         extended_bounds: { min: Date.parse(baseParams.start), max: Date.parse(baseParams.end) },
+        // A session that started before the range has no bucket before it.
+        hard_bounds: { min: Date.parse(baseParams.start), max: Date.parse(baseParams.end) },
       },
       aggs: {
         with_issues: {
@@ -693,13 +695,15 @@ describe('listSessions', () => {
     expect(response.total).toBe(1);
   });
 
-  it('compares to the previous period on the first page only', async () => {
+  it('compares to the previous period on every page, as paging does not change the tiles', async () => {
     const client = elasticsearchServiceMock.createElasticsearchClient();
     client.search.mockResolvedValue(searchResponse({ hits: { total: 0, hits: [] } }));
 
     const response = await listSessions(client, { ...baseParams, page: 1 });
 
-    expect(client.search).toHaveBeenCalledTimes(1);
-    expect(response.kpis.previous).toBeNull();
+    expect(client.search).toHaveBeenCalledWith(
+      buildPreviousKpisRequest({ ...baseParams, page: 1 })
+    );
+    expect(response.kpis.previous).toEqual(expect.objectContaining({ totalSessions: 0 }));
   });
 });

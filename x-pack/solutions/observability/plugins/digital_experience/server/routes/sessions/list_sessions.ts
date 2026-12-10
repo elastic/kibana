@@ -391,10 +391,7 @@ export const listSessions = async (
 ): Promise<SessionListResponse> => {
   const [response, previous] = await Promise.all([
     client.search<StoredSessionDocument, ListSessionsAggs>(buildListSessionsRequest(params)),
-    // Only the first page asks for the comparison: paging doesn't change it.
-    params.page === 0
-      ? client.search<StoredSessionDocument, KpiAggs>(buildPreviousKpisRequest(params))
-      : undefined,
+    client.search<StoredSessionDocument, KpiAggs>(buildPreviousKpisRequest(params)),
   ]);
   return parseListSessionsResponse(response, params, previous);
 };
@@ -463,6 +460,8 @@ export const buildSessionsHistogramRequest = (params: SessionsHistogramParams): 
           fixed_interval: `${histogramIntervalOf(params)}ms`,
           min_doc_count: 0,
           extended_bounds: { min: Date.parse(params.start), max: Date.parse(params.end) },
+          // A session that started before the range is in it, but its bucket is not.
+          hard_bounds: { min: Date.parse(params.start), max: Date.parse(params.end) },
         },
         aggs: {
           with_issues: {

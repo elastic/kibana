@@ -498,7 +498,7 @@ export interface SessionListKpiCounts {
 }
 
 export interface SessionListKpis extends SessionListKpiCounts {
-  /** The same counts for the period before the range, as long; only the first page has them. */
+  /** The same counts for the period before the range, as long as it. */
   previous: SessionListKpiCounts | null;
 }
 

@@ -31,7 +31,13 @@ import { SessionsTab } from './sessions_tab';
 jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_digital_experience_router');
-jest.mock('../../components/time_range_picker', () => ({ TimeRangePicker: () => null }));
+jest.mock('../../components/time_range_picker', () => ({
+  TimeRangePicker: ({ onRefresh }: { onRefresh: () => void }) =>
+    jest.requireActual('react').createElement('button', {
+      'data-test-subj': 'mockRefresh',
+      onClick: onRefresh,
+    }),
+}));
 
 const mockFetch = jest.fn();
 jest.mock('@kbn/server-route-repository-client', () => ({
@@ -41,6 +47,8 @@ jest.mock('@kbn/server-route-repository-client', () => ({
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
 const LIST_ENDPOINT = 'GET /internal/digital_experience/applications/{serviceName}/sessions';
+const HISTOGRAM_ENDPOINT =
+  'GET /internal/digital_experience/applications/{serviceName}/sessions_histogram';
 
 const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   installed: true,
@@ -576,6 +584,38 @@ describe('SessionsTab', () => {
     expect(screen.getByTestId('digitalExperienceSessionsTileChange-frustration')).toHaveTextContent(
       '7.5 pts'
     );
+  });
+
+  it('reads the chart once for a relative range, and again with the list on refresh', async () => {
+    respondWith();
+    renderTab();
+
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    // A relative range resolves to new times with each render; the chart must not follow them.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(1);
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)[0][1].params.query).not.toHaveProperty('page');
+
+    fireEvent.click(screen.getByTestId('mockRefresh'));
+
+    await waitFor(() => expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(2));
+    expect(listRequests()).toHaveLength(2);
+  });
+
+  it('keeps the chart when the list pages, as paging does not change it', async () => {
+    respondWith({ list: listResponse({ total: 60 }) });
+    renderTab();
+    await screen.findByTestId('digitalExperienceSessionRow-session-1');
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(1);
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('pagination-button-1'));
+    });
+
+    await waitFor(() => expect(listRequests()).toHaveLength(2));
+    expect(fetchesOf(HISTOGRAM_ENDPOINT)).toHaveLength(1);
   });
 
   it('shows counts without problems as plain numbers', async () => {

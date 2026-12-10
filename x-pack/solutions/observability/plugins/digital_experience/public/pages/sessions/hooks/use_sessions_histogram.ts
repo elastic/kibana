@@ -14,6 +14,13 @@ import { useTimeRange } from '../../../hooks/use_time_range';
 import { sessionsListRequestQuery } from './sessions_list_request';
 import type { SessionsListState } from './use_sessions_list_query';
 
+const DEFAULT_PAGING = {
+  sortField: 'start_time',
+  sortDirection: 'desc',
+  page: 0,
+  perPage: 25,
+} as const;
+
 /** The sessions chart's request: the list's, but for its sorting and paging. */
 export const sessionsHistogramRequestQuery = (
   ...args: Parameters<typeof sessionsListRequestQuery>
@@ -36,20 +43,26 @@ export const useSessionsHistogram = ({
   const apiClient = useApiClient();
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
-  // Paging and sorting don't change the chart, so they stay out of what it is fetched for.
-  const query = useEqualValue(sessionsHistogramRequestQuery({ timeRange, environment, state }));
+  // Paging and sorting don't change the chart, so they stay out of what it is fetched for. The
+  // request is built when it is sent: a relative range resolves to new times each time it is.
+  const filterState = useEqualValue(omit(state, ['sortField', 'sortDirection', 'page', 'perPage']));
 
   return useAbortableAsync(
     async ({ signal }) => {
       if (!isEnabled) {
         return undefined;
       }
+      const query = sessionsHistogramRequestQuery({
+        timeRange,
+        environment,
+        state: { ...DEFAULT_PAGING, ...filterState },
+      });
       return apiClient.fetch(
         'GET /internal/digital_experience/applications/{serviceName}/sessions_histogram',
         { signal, params: { path: { serviceName }, query } }
       );
     },
-    [apiClient, serviceName, query, isEnabled],
+    [apiClient, serviceName, timeRange, environment, filterState, isEnabled],
     { unsetValueOnError: true }
   );
 };
