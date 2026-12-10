@@ -1,5 +1,5 @@
 {
-  "sha1": "ca428a1ecb1aa0567201bbc64cf29dce89248521",
+  "sha1": "85abf35951d18b5cc7dfe386838525cf316f917b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -104,7 +104,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 41,
+        "line": 50,
         "column": 13
       }
     },
@@ -117,7 +117,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 55,
+        "line": 64,
         "column": 12
       }
     },
@@ -143,8 +143,34 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 122,
+        "line": 131,
         "column": 23
+      }
+    },
+    {
+      "id": "f9ac18ac047ec3d-91f4ea9d0756e0e",
+      "title": "Search boost list API lists every index and data stream a rule can target",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
+        "line": 170,
+        "column": 21
+      }
+    },
+    {
+      "id": "f9ac18ac047ec3d-a631436e97486d5",
+      "title": "Search boost list API reads the boost limits of each type",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
+        "line": 188,
+        "column": 52
       }
     },
     {
@@ -156,8 +182,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 161,
-        "column": 21
+        "line": 201,
+        "column": 5
       }
     },
     {
@@ -169,8 +195,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 187,
-        "column": 53
+        "line": 222,
+        "column": 27
       }
     },
     {
@@ -182,8 +208,203 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_lists.spec.ts",
-        "line": 187,
-        "column": 53
+        "line": 222,
+        "column": 27
+      }
+    },
+    {
+      "id": "b69e8064ce26083-8c08ce5dd613d5c",
+      "title": "Search boost profile saving creates and edits an indices profile",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 63,
+        "column": 21
+      }
+    },
+    {
+      "id": "b69e8064ce26083-09ad414a094da23",
+      "title": "Search boost profile saving creates and edits a data streams profile",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 87,
+        "column": 67
+      }
+    },
+    {
+      "id": "b69e8064ce26083-ed4f9b6a07fc0a8",
+      "title": "Search boost profile saving rejects a name already in use, which Elasticsearch would overwrite",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 109,
+        "column": 18
+      }
+    },
+    {
+      "id": "b69e8064ce26083-a5bc9526aa2e779",
+      "title": "Search boost profile saving rejects invalid input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 124,
+        "column": 32
+      }
+    },
+    {
+      "id": "b69e8064ce26083-bba2dd6fa1ed3e0",
+      "title": "Search boost profile saving checks the boosts against the limits Elasticsearch sets",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 144,
+        "column": 12
+      }
+    },
+    {
+      "id": "b69e8064ce26083-7242eab91256112",
+      "title": "Search boost profile saving rejects an edit of a profile that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 160,
+        "column": 21
+      }
+    },
+    {
+      "id": "b69e8064ce26083-585b2638309b734",
+      "title": "Search boost profile saving passes on what Elasticsearch rejects",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 170,
+        "column": 8
+      }
+    },
+    {
+      "id": "b69e8064ce26083-ce9f842562c4111",
+      "title": "Search boost profile saving responds 403 to a viewer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_profiles_save.spec.ts",
+        "line": 188,
+        "column": 12
+      }
+    },
+    {
+      "id": "cacbaeabe4951f1-e3d35e1ee8eeb9f",
+      "title": "Search boost rule saving creates and edits a rule",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_rules_save.spec.ts",
+        "line": 29,
+        "column": 11
+      }
+    },
+    {
+      "id": "cacbaeabe4951f1-649857f465a5176",
+      "title": "Search boost rule saving rejects a name already in use with a conflict",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_rules_save.spec.ts",
+        "line": 65,
+        "column": 17
+      }
+    },
+    {
+      "id": "cacbaeabe4951f1-5e1d0019934b11c",
+      "title": "Search boost rule saving names the rule that a new rule ties with",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_rules_save.spec.ts",
+        "line": 75,
+        "column": 27
+      }
+    },
+    {
+      "id": "cacbaeabe4951f1-d75e8557256addf",
+      "title": "Search boost rule saving rejects invalid input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_rules_save.spec.ts",
+        "line": 91,
+        "column": 27
+      }
+    },
+    {
+      "id": "cacbaeabe4951f1-5cd6307553658bb",
+      "title": "Search boost rule saving rejects an edit of a rule that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_rules_save.spec.ts",
+        "line": 121,
+        "column": 24
+      }
+    },
+    {
+      "id": "cacbaeabe4951f1-5edfb3c0cfa36e5",
+      "title": "Search boost rule saving passes on what Elasticsearch rejects",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_rules_save.spec.ts",
+        "line": 139,
+        "column": 21
+      }
+    },
+    {
+      "id": "cacbaeabe4951f1-ce1ff4ce9bb7c39",
+      "title": "Search boost rule saving responds 403 to a viewer",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-vectordb"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/private/search_boost/test/scout_search_boost/api/tests/boost_rules_save.spec.ts",
+        "line": 176,
+        "column": 12
       }
     },
     {

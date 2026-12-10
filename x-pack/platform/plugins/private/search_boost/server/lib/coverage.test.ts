@@ -7,7 +7,7 @@
 
 import type { BoostProfile, BoostRule } from '../../common/types';
 import type { BoostExplanation } from './coverage';
-import { getFallbacks, getRuleListItems } from './coverage';
+import { getFallbacks, getRuleListItems, groupTargets } from './coverage';
 
 const PROFILES: BoostProfile[] = [
   {
@@ -131,5 +131,34 @@ describe('getFallbacks', () => {
         'catalog'
       )
     ).toEqual([{ name: 'catalog-products', nextRuleName: undefined, nextProfileName: undefined }]);
+  });
+});
+
+describe('groupTargets', () => {
+  it('lists the indices and the data streams apart, with their details', () => {
+    const details = new Map([
+      ['products', { storageSizeInBytes: 1024 }],
+      ['logs-web', { storageSizeInBytes: 2048, retention: { type: 'infinite' as const } }],
+    ]);
+
+    expect(
+      groupTargets(
+        [
+          { name: 'products', type: 'indices' },
+          { name: 'logs-web', type: 'data_streams' },
+          { name: 'reviews', type: 'indices' },
+        ],
+        details
+      )
+    ).toEqual({
+      indices: [{ name: 'products', storageSizeInBytes: 1024 }, { name: 'reviews' }],
+      data_streams: [
+        { name: 'logs-web', storageSizeInBytes: 2048, retention: { type: 'infinite' } },
+      ],
+    });
+  });
+
+  it('lists none of a type when there are none', () => {
+    expect(groupTargets([])).toEqual({ indices: [], data_streams: [] });
   });
 });

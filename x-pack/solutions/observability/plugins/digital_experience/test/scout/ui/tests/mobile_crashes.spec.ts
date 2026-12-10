@@ -7,8 +7,12 @@
 
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
-import { CRASH_APPS, NPE_LATEST_SESSION } from '../../common/fixtures/mobile_crash_data';
-import { MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import {
+  SUMMARIES_APP,
+  SUMMARIES_NPE_SESSION,
+  SUMMARIES_NPE_SESSION_EVENTS,
+  SUMMARIES_TIME_RANGE,
+} from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
@@ -31,7 +35,7 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
   }) => {
     // The API spec and the table's component tests check the ranking and the New badges.
     await test.step('lists the crash groups', async () => {
-      await digitalExperience.gotoMobileCrashes(CRASH_APPS.android);
+      await digitalExperience.gotoMobileCrashes(SUMMARIES_APP, {}, SUMMARIES_TIME_RANGE);
 
       await expect(digitalExperience.mobileCrashesTab).toBeVisible();
       await expect(
@@ -52,9 +56,9 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
         .click();
 
       await expect(page).toHaveURL(/crashGroup=/);
-      await expect(digitalExperience.mobileCrashStacktrace).toContainText('MainActivity.onResume');
+      await expect(digitalExperience.mobileCrashStacktrace).toContainText('Cart.open');
       await page.reload();
-      await expect(digitalExperience.mobileCrashStacktrace).toContainText('MainActivity.onResume');
+      await expect(digitalExperience.mobileCrashStacktrace).toContainText('Cart.open');
     });
 
     // The API spec and the flyout's component tests check each row.
@@ -85,10 +89,8 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
       await digitalExperience.mobileCrashOpenSession.click();
 
       await expect(page).toHaveURL(/\/app\/discover/);
-      await expect.poll(() => discover.getEsqlQueryValue()).toContain(NPE_LATEST_SESSION);
-      // Its raw documents: the screen, the POST as sent three times, the GET, two taps, and the
-      // crash.
-      await expect(discover.getHitCountLocator()).toHaveText('8');
+      await expect.poll(() => discover.getEsqlQueryValue()).toContain(SUMMARIES_NPE_SESSION);
+      await expect(discover.getHitCountLocator()).toHaveText(String(SUMMARIES_NPE_SESSION_EVENTS));
     });
   });
 
@@ -96,16 +98,19 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoMobileCrashes(MOBILE_APPS.freezesMobile);
+    await digitalExperience.gotoMobileCrashes(SUMMARIES_APP, {}, SUMMARIES_TIME_RANGE);
 
     await test.step('groups the freezes from the toggle', async () => {
       await digitalExperience.mobileCrashKindFreezes.click();
 
       await expect(page).toHaveURL(/crashKind=freezes/);
-      await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
-        'ApplicationNotResponding',
-        'AppHang',
-      ]);
+      // Each has one event, so their order is not fixed.
+      await expect(digitalExperience.mobileCrashGroupLinks).toHaveCount(2);
+      for (const type of ['ApplicationNotResponding', 'Hang']) {
+        await expect(
+          digitalExperience.mobileCrashGroupLinks.filter({ hasText: type })
+        ).toBeVisible();
+      }
     });
 
     await test.step("shows the latest freeze's duration and whether it killed the app, across a reload", async () => {
@@ -123,18 +128,18 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoMobileCrashes(CRASH_APPS.android, { release: '4.1.0' });
-    await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
-      'java.lang.IllegalStateException',
-    ]);
+    await digitalExperience.gotoMobileCrashes(
+      SUMMARIES_APP,
+      { release: '1.0.0' },
+      SUMMARIES_TIME_RANGE
+    );
+    await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
 
     await digitalExperience.mobileOverviewTab.click();
     await expect(digitalExperience.mobileKpis).toBeVisible();
     await digitalExperience.mobileCrashesTab.click();
 
-    await expect(page).toHaveURL(/\/crashes\?.*release=4\.1\.0/);
-    await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
-      'java.lang.IllegalStateException',
-    ]);
+    await expect(page).toHaveURL(/\/crashes\?.*release=1\.0\.0/);
+    await expect(digitalExperience.mobileCrashGroupLinks).toHaveText(['SIGSEGV']);
   });
 });

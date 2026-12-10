@@ -117,6 +117,27 @@
         "parameters": [
           {
             "in": "query",
+            "name": "upload_protocol",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "oauth_token",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "uploadType",
             "schema": {
               "type": "string"
@@ -124,7 +145,15 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "prettyPrint",
+            "schema": {
+              "default": "true",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
             "schema": {
               "type": "string"
             }
@@ -132,20 +161,6 @@
           {
             "in": "query",
             "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -163,7 +178,7 @@
           },
           {
             "in": "query",
-            "name": "quotaUser",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -183,22 +198,7 @@
           },
           {
             "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "prettyPrint",
-            "schema": {
-              "default": "true",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oauth_token",
+            "name": "fields",
             "schema": {
               "type": "string"
             }
@@ -212,17 +212,17 @@
           },
           {
             "in": "query",
-            "name": "pageSize",
+            "name": "filter",
             "schema": {
-              "format": "int32",
-              "type": "integer"
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "filter",
+            "name": "pageSize",
             "schema": {
-              "type": "string"
+              "format": "int32",
+              "type": "integer"
             }
           }
         ],
