@@ -16206,8 +16206,6 @@
     "xpack.agentBuilder.overview.editDetails.avatarSymbolLabel": "アバターのシンボル",
     "xpack.agentBuilder.overview.editDetails.avatarSymbolPlaceholder": "絵文字を貼り付けるか、2文字の略語を使用してください",
     "xpack.agentBuilder.overview.editDetails.cancelButton": "キャンセル",
-    "xpack.agentBuilder.overview.editDetails.customizationDescription": "エージェントの動作を制御します。",
-    "xpack.agentBuilder.overview.editDetails.customizationTitle": "カスタマイズ",
     "xpack.agentBuilder.overview.editDetails.descriptionLabel": "説明",
     "xpack.agentBuilder.overview.editDetails.descriptionRequired": "説明が必要です。",
     "xpack.agentBuilder.overview.editDetails.errorToast": "エージェントの詳細を更新できません",

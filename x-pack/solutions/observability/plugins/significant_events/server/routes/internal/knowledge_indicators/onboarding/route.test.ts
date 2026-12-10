@@ -187,7 +187,11 @@ describe('canOnboardRoute', () => {
       }),
     } as unknown as Parameters<typeof canOnboardRoute.handler>[0];
 
-    const refusal = { canOnboard: false, reason: 'no @timestamp' } as const;
+    const refusal = {
+      canOnboard: false,
+      code: 'invalid_timestamp',
+      reason: 'no @timestamp',
+    } as const;
     jest.mocked(canOnboard).mockResolvedValueOnce(refusal);
     await expect(canOnboardRoute.handler(handlerParams)).resolves.toEqual(refusal);
     expect(canOnboard).toHaveBeenCalledWith(expect.objectContaining({ index: 'view-logs-test' }));
@@ -239,6 +243,53 @@ describe('onboardingBulkStatusRoute', () => {
       },
     });
     expect(assertSignificantEventsAccess).toHaveBeenCalled();
+  });
+
+  it('keeps the cancellation reason from a caller who cannot read the source', async () => {
+    const cancelled = (executionId: string) => ({
+      status: SignificantEventsWorkflowStatus.Canceled,
+      executionId,
+      cancellation: { code: 'invalid_timestamp', reason: 'names a field' },
+    });
+    const handlerParams = {
+      params: { body: { sourceIds: ['readable', 'unreadable'] } },
+      request: { spaceId: 'default' },
+      getScopedClients: jest.fn().mockResolvedValue({
+        licensing: {},
+        sourcesClient: {
+          list: jest.fn().mockResolvedValue({
+            sources: [
+              { id: 'readable', slug: 'slug-a' },
+              { id: 'unreadable', slug: 'slug-b' },
+            ],
+            total: 2,
+            page: 1,
+            per_page: 10_000,
+          }),
+          assertReadable: jest.fn(async (sourceId: string) => {
+            if (sourceId === 'unreadable') {
+              throw forbidden();
+            }
+          }),
+        },
+      }),
+      server: {},
+      workflowClients: {
+        streamsKIsOnboardingClient: {
+          getStatuses: jest.fn().mockResolvedValue({
+            readable: cancelled('exec-1'),
+            unreadable: cancelled('exec-2'),
+          }),
+        },
+      },
+    } as unknown as Parameters<typeof bulkStatusRoute.handler>[0];
+
+    const result = await bulkStatusRoute.handler(handlerParams);
+
+    expect(result).toEqual({
+      readable: cancelled('exec-1'),
+      unreadable: { ...cancelled('exec-2'), cancellation: { code: 'invalid_timestamp' } },
+    });
   });
 });
 
