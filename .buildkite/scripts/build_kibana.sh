@@ -51,6 +51,12 @@ wait $cleanup_pid || true
 
 echo "--- Archive Kibana Distribution"
 version="$(jq -r '.version' package.json)"
-linuxBuild="$KIBANA_DIR/target/kibana-$version-SNAPSHOT-linux-x86_64.tar.zst"
-mkdir -p "$KIBANA_BUILD_LOCATION"
-tar -xf "$linuxBuild" -I zstd -C "$KIBANA_BUILD_LOCATION" --strip=1
+linuxBuildDir="$KIBANA_DIR/build/default/kibana-$version-SNAPSHOT-linux-x86_64"
+if [[ -d "$linuxBuildDir" ]]; then
+  rm -rf "$KIBANA_BUILD_LOCATION"
+  mv "$linuxBuildDir" "$KIBANA_BUILD_LOCATION"
+else
+  linuxBuild="$KIBANA_DIR/target/kibana-$version-SNAPSHOT-linux-x86_64.tar.zst"
+  mkdir -p "$KIBANA_BUILD_LOCATION"
+  tar -xf "$linuxBuild" -I zstd -C "$KIBANA_BUILD_LOCATION" --strip=1
+fi

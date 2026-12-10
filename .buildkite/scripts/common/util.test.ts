@@ -252,12 +252,17 @@ describe('tmp artifact helpers', () => {
 
     const first = run(uploadCommand);
     const uploads = first.calls.filter((call) => call.startsWith('gcloud storage cp'));
+    const primaryObject = `gs://${BUCKET}/tmp/builds/${BUILD_ID}/${sha256('v1')}/run_order.json`;
     expect(uploads).toHaveLength(7);
     expect(uploads).toContain(
-      `gcloud storage cp --if-generation-match=0 ${localPath} gs://${BUCKET}/tmp/builds/${BUILD_ID}/${sha256(
-        'v1'
-      )}/run_order.json`
+      `gcloud storage cp --if-generation-match=0 ${localPath} ${primaryObject}`
     );
+    // Remaining 6 regions fan out via server-side GCS copy from the primary regional bucket.
+    expect(
+      uploads.filter((call) =>
+        call.startsWith(`gcloud storage cp --if-generation-match=0 ${primaryObject} gs://`)
+      )
+    ).toHaveLength(6);
 
     const retry = run(uploadCommand);
     expect(retry.status).toBe(0);

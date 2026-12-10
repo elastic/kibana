@@ -9,7 +9,7 @@
 
 import execa from 'execa';
 import chalk from 'chalk';
-import type { ToolingLog } from '@kbn/tooling-log';
+import { ToolingLog } from '@kbn/tooling-log';
 
 import { Config, createRunner } from './lib';
 import * as Tasks from './tasks';
@@ -67,84 +67,125 @@ export async function buildDistributables(log: ToolingLog, options: BuildOptions
 
   const config = await Config.create(options);
   const globalRun = createRunner({ config, log });
+  const createConcurrentRunner = () => {
+    const isolatedLog = new ToolingLog();
+    isolatedLog.setWriters(log.getWriters());
+    return createRunner({ config, log: isolatedLog });
+  };
   const artifactTasks = [];
 
-  /**
-   * verify, reset, and initialize the build environment
-   */
-  if (options.initialize) {
-    await globalRun(Tasks.VerifyEnv);
-    await globalRun(Tasks.Clean);
-    await globalRun(
-      options.downloadFreshNode ? Tasks.DownloadNodeBuilds : Tasks.VerifyExistingNodeBuilds
-    );
-    await globalRun(Tasks.ExtractNodeBuilds);
-  }
+  let nodeBuildsPromise: Promise<void> | undefined;
+  const ensureNodeBuilds = async () => {
+    if (!nodeBuildsPromise) return;
+    const pending = nodeBuildsPromise;
+    nodeBuildsPromise = undefined;
+    await pending;
+  };
 
-  /**
-   * run platform-generic build tasks
-   */
-  if (options.createGenericFolders) {
-    await globalRun(Tasks.CopyLegacySource);
+  let platformAssertionsPromise: Promise<void> | undefined;
+  const ensurePlatformAssertions = async () => {
+    if (!platformAssertionsPromise) return;
+    const pending = platformAssertionsPromise;
+    platformAssertionsPromise = undefined;
+    await pending;
+  };
 
-    await globalRun(Tasks.CreateEmptyDirsAndFiles);
-    await globalRun(Tasks.CreateReadme);
-    await globalRun(Tasks.BuildPackages);
-    await globalRun(Tasks.AssertPackageEntryPoints);
-    await globalRun(Tasks.ReplaceFavicon);
-    await globalRun(Tasks.BuildBundles);
-    await globalRun(Tasks.CreatePackageJson);
-    await globalRun(Tasks.InstallDependencies);
-    await globalRun(Tasks.GeneratePackagesOptimizedAssets);
-
-    // Run on all source files
-    // **/packages need to be read
-    // before DeletePackagesFromBuildRoot
-    await globalRun(Tasks.CreateNoticeFile);
-    await globalRun(Tasks.CreateXPackNoticeFile);
-
-    await globalRun(Tasks.DeletePackagesFromBuildRoot);
-
-    await globalRun(Tasks.UpdateLicenseFile);
-    await globalRun(Tasks.RemovePackageJsonDeps);
-    await globalRun(Tasks.CleanPackageManagerRelatedFiles);
-    await globalRun(Tasks.CleanExtraFilesFromModules);
-
-    await globalRun(Tasks.CleanEmptyFolders);
-    await globalRun(Tasks.FetchAgentVersionsList);
-  }
-
-  /**
-   * copy generic build outputs into platform-specific build
-   * directories and perform platform/architecture-specific steps
-   */
-  if (options.createPlatformFolders) {
-    await globalRun(Tasks.CreateArchivesSources);
-    await globalRun(Tasks.BundleProductDocArtifacts);
-    await globalRun(Tasks.InstallChromium);
-    await globalRun(Tasks.CopyBinScripts);
-    await globalRun(Tasks.CleanNodeBuilds);
-    if (!options.skipFipsProvider) {
-      await globalRun(Tasks.BundleFipsProvider);
+  try {
+    /**
+     * verify, reset, and initialize the build environment
+     */
+    if (options.initialize) {
+      await globalRun(Tasks.VerifyEnv);
+      await globalRun(Tasks.Clean);
+      // Node binaries are only read starting at CreateNoticeFile / CreateArchivesSources,
+      // so overlap their download and extraction with package and bundle builds.
+      const nodeRun = createConcurrentRunner();
+      nodeBuildsPromise = (async () => {
+        await nodeRun(
+          options.downloadFreshNode ? Tasks.DownloadNodeBuilds : Tasks.VerifyExistingNodeBuilds
+        );
+        await nodeRun(Tasks.ExtractNodeBuilds);
+      })();
     }
-    await globalRun(Tasks.CreateDistributionDefaults);
 
-    await globalRun(Tasks.AssertFileTime);
-    await globalRun(Tasks.AssertPathLength);
-    await globalRun(Tasks.AssertNoUUID);
-  }
-  // control w/ --skip-cdn-assets
-  if (options.createCdnAssets) {
-    await globalRun(Tasks.CreateCdnAssets);
-  }
+    /**
+     * run platform-generic build tasks
+     */
+    if (options.createGenericFolders) {
+      await globalRun(Tasks.CopyLegacySource);
 
-  /**
-   * package platform-specific builds into archives
-   * or os-specific packages in the target directory
-   */
-  if (options.createArchives) {
-    // control w/ --skip-archives
-    await globalRun(Tasks.CreateArchives);
+      await globalRun(Tasks.CreateEmptyDirsAndFiles);
+      await globalRun(Tasks.CreateReadme);
+      await globalRun(Tasks.BuildPackages);
+      await globalRun(Tasks.AssertPackageEntryPoints);
+      await globalRun(Tasks.ReplaceFavicon);
+      await globalRun(Tasks.BuildBundles);
+      await globalRun(Tasks.CreatePackageJson);
+      await globalRun(Tasks.InstallDependencies);
+
+      await ensureNodeBuilds();
+
+      // Run on all source files — **/packages need to be read before DeletePackagesFromBuildRoot.
+      // These three tasks touch disjoint outputs (shared_built_assets, NOTICE.txt, x-pack/NOTICE.txt).
+      await Promise.all([
+        globalRun(Tasks.GeneratePackagesOptimizedAssets),
+        createConcurrentRunner()(Tasks.CreateNoticeFile),
+        createConcurrentRunner()(Tasks.CreateXPackNoticeFile),
+      ]);
+
+      await globalRun(Tasks.DeletePackagesFromBuildRoot);
+
+      await globalRun(Tasks.UpdateLicenseFile);
+      await globalRun(Tasks.RemovePackageJsonDeps);
+      await globalRun(Tasks.CleanPackageManagerRelatedFiles);
+      await globalRun(Tasks.CleanExtraFilesFromModules);
+
+      await globalRun(Tasks.CleanEmptyFolders);
+      await globalRun(Tasks.FetchAgentVersionsList);
+    }
+
+    await ensureNodeBuilds();
+
+    /**
+     * copy generic build outputs into platform-specific build
+     * directories and perform platform/architecture-specific steps
+     */
+    if (options.createPlatformFolders) {
+      await globalRun(Tasks.CreateArchivesSources);
+      await globalRun(Tasks.BundleProductDocArtifacts);
+      await globalRun(Tasks.InstallChromium);
+      await globalRun(Tasks.CopyBinScripts);
+      await globalRun(Tasks.CleanNodeBuilds);
+      if (!options.skipFipsProvider) {
+        await globalRun(Tasks.BundleFipsProvider);
+      }
+      await globalRun(Tasks.CreateDistributionDefaults);
+
+      // Read-only assertions on the build directory; run concurrently and overlap with CreateArchives.
+      platformAssertionsPromise = Promise.all([
+        createConcurrentRunner()(Tasks.AssertFileTime),
+        createConcurrentRunner()(Tasks.AssertPathLength),
+        createConcurrentRunner()(Tasks.AssertNoUUID),
+      ]).then(() => undefined);
+    }
+    // control w/ --skip-cdn-assets
+    if (options.createCdnAssets) {
+      await globalRun(Tasks.CreateCdnAssets);
+    }
+
+    /**
+     * package platform-specific builds into archives
+     * or os-specific packages in the target directory
+     */
+    if (options.createArchives) {
+      // control w/ --skip-archives
+      await globalRun(Tasks.CreateArchives);
+    }
+
+    await ensurePlatformAssertions();
+  } finally {
+    await nodeBuildsPromise?.catch(() => {});
+    await platformAssertionsPromise?.catch(() => {});
   }
 
   if (

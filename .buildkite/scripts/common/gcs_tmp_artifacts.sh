@@ -42,7 +42,8 @@ download_tmp_artifact() {
 
 upload_tmp_artifact() {
   local local_path="$1" artifact_name="$2" build_id="$3"
-  local region pids=() failures=0 sha256
+  local region primary_region="us-central1" primary_object fanout_source
+  local pids=() failures=0 sha256
 
   # Downloads only trust GCS objects matching the checksum recorded in the producing build's meta-data
   if ! sha256="$(sha256_of "$local_path")" || ! buildkite-agent meta-data set "tmp-artifact-sha256:${artifact_name}" "$sha256"; then
@@ -56,7 +57,27 @@ upload_tmp_artifact() {
   fi
 
   for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
-    upload_tmp_artifact_to_region "$local_path" "$(tmp_artifact_object "$region" "$build_id" "$sha256" "$artifact_name")" &
+    if [[ "${BUILDKITE_AGENT_GCP_REGION:-}" == "$region" ]]; then
+      primary_region="$region"
+      break
+    fi
+  done
+
+  # Upload once from the VM to the closest regional bucket, then fan out via server-side GCS copies
+  # so large artifacts do not saturate the agent's egress link across all 7 regions.
+  primary_object="$(tmp_artifact_object "$primary_region" "$build_id" "$sha256" "$artifact_name")"
+  if upload_tmp_artifact_to_region "$local_path" "$primary_object"; then
+    fanout_source="$primary_object"
+  else
+    failures=$((failures + 1))
+    fanout_source="$local_path"
+  fi
+
+  for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
+    if [[ "$region" == "$primary_region" ]]; then
+      continue
+    fi
+    upload_tmp_artifact_to_region "$fanout_source" "$(tmp_artifact_object "$region" "$build_id" "$sha256" "$artifact_name")" &
     pids+=("$!")
   done
 

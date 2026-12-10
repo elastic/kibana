@@ -9,12 +9,13 @@
 
 import { readFile } from 'fs/promises';
 import { relative } from 'path';
-import { globbyStream } from 'globby';
+import { globby } from 'globby';
 
 import type { ToolingLog } from '@kbn/tooling-log';
 
 const NOTICE_COMMENT_RE = /\/\*[\s\n\*]*@notice([\w\W]+?)\*\//g;
 const NEWLINE_RE = /\r?\n/g;
+const READ_CONCURRENCY = 64;
 
 interface Options {
   /**
@@ -51,30 +52,35 @@ export async function generateNoticeFromSource({ productName, directory, log }: 
 
   log.info(`Searching ${directory} for multi-line comments starting with @notice`);
 
-  const files = globbyStream(select, {
+  const files = await globby(select, {
     cwd: directory,
     followSymbolicLinks: false,
     absolute: true,
   });
-  const noticeComments: string[] = [];
-  for await (const file of files) {
-    const source = await readFile(file, 'utf-8');
-    const relativeFile = relative(directory, file.toString());
-    log.verbose(`Checking for @notice comments in ${relativeFile}`);
-    let match;
-    while ((match = NOTICE_COMMENT_RE.exec(source)) !== null) {
-      log.info(`Found @notice comment in ${relativeFile}`);
-      if (!noticeComments.includes(match[1])) {
-        noticeComments.push(match[1]);
+  const noticeComments = new Set<string>();
+  let nextIndex = 0;
+
+  const worker = async () => {
+    while (nextIndex < files.length) {
+      const file = files[nextIndex++];
+      const source = await readFile(file, 'utf-8');
+      const relativeFile = relative(directory, file);
+      log.verbose(`Checking for @notice comments in ${relativeFile}`);
+      if (!source.includes('@notice')) continue;
+      for (const match of source.matchAll(NOTICE_COMMENT_RE)) {
+        log.info(`Found @notice comment in ${relativeFile}`);
+        noticeComments.add(match[1]);
       }
     }
-  }
+  };
+
+  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, files.length) }, worker));
 
   let noticeText = '';
   noticeText += `${productName}\n`;
   noticeText += `Copyright 2012-${new Date().getUTCFullYear()} Elasticsearch B.V.\n`;
 
-  for (const comment of noticeComments.sort()) {
+  for (const comment of [...noticeComments].sort()) {
     noticeText += '\n---\n';
     noticeText += comment
       .split(NEWLINE_RE)
