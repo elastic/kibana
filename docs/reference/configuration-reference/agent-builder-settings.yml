@@ -16,7 +16,7 @@ groups:
 
       - setting: xpack.agentBuilderPlatform.elasticDocs.enabled
         description: |
-          Controls whether Agent Builder's built-in Elastic documentation tools call the public Elastic documentation. The tools are available to the Elastic AI Agent, and to any custom agent that has **Enable Elastic capabilities** turned on:
+          Controls whether Agent Builder's built-in Elastic documentation tools call the public Elastic documentation. By default, the tools are available to the Elastic AI Agent, and to any custom agent that has **Enable Elastic capabilities** turned on:
 
           * `platform.core.elastic_docs_search` searches the documentation.
           * `platform.core.elastic_docs_get_document` reads one documentation page.
@@ -28,7 +28,8 @@ groups:
         datatype: bool
         default: true
         applies_to:
-          self: ga 9.7
+          stack: ga 9.7
+          self: ga
 
       - setting: xpack.agentBuilderPlatform.elasticDocs.url
         description: |
@@ -38,4 +39,5 @@ groups:
         datatype: string
         default: "https://www.elastic.co/docs"
         applies_to:
-          self: ga 9.7
+          stack: ga 9.7
+          self: ga

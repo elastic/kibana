@@ -1,8 +1,8 @@
 ---
 navigation_title: "Agent Builder settings"
 applies_to:
-  deployment:
-    self: ga 9.7
+  stack: preview =9.2, ga 9.3+
+  serverless: unavailable
 ---
 
 # Agent Builder settings in {{kib}} [agent-builder-settings]
