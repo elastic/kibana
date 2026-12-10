@@ -110,6 +110,43 @@ describe('Metric', () => {
     });
   });
 
+  describe('icon decoration', () => {
+    const icons = [
+      ['article', 'article'],
+      ['branch', 'branch'],
+      ['calendar', 'calendar'],
+      ['document', 'document'],
+      ['documents', 'documents'],
+      ['money', 'money'],
+      ['payment', 'payment'],
+      ['product_agent', 'productAgent'],
+      ['server', 'server'],
+      ['user', 'user'],
+      ['users', 'users'],
+    ] as const;
+
+    it.each(icons)('should convert the "%s" icon from the API', (apiName) => {
+      validator.metric.fromApi({
+        ...simpleMetricAPIAttributes,
+        styling: {
+          ...simpleMetricAPIAttributes.styling,
+          icon: { name: apiName, alignment: 'right' },
+        },
+      });
+    });
+
+    it.each(icons)('should convert the "%s" icon from the state', (_apiName, stateName) => {
+      const { visualization } = simpleMetricAttributes.state;
+      validator.metric.fromState({
+        ...simpleMetricAttributes,
+        state: {
+          ...simpleMetricAttributes.state,
+          visualization: { ...visualization, icon: stateName, iconAlign: 'right' },
+        },
+      });
+    });
+  });
+
   describe('trendline persistence', () => {
     it('should preserve an ESQL metric trendline when serializing renderable Lens state', () => {
       const builder = new LensConfigBuilder(undefined, true);
