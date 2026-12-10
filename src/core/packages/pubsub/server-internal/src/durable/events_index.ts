@@ -8,6 +8,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
+import type { ElasticsearchCapabilities } from '@kbn/core-elasticsearch-server';
 
 /**
  * Alias every read and write goes through. Writes require it, so a deleted index is an error
@@ -51,10 +52,12 @@ export const eventsMappings: estypes.MappingTypeMapping = {
 
 /**
  * Consumers order events by `_seq_no`, which is only a total order within one shard. The index
- * must keep a single primary shard for its whole life.
+ * must keep a single primary shard for its whole life. Serverless rejects the shard and replica
+ * settings, and gives new indices a single primary shard.
  */
-export const eventsSettings: estypes.IndicesIndexSettings = {
-  number_of_shards: 1,
-  auto_expand_replicas: '0-1',
-  hidden: true,
-};
+export const getEventsSettings = ({
+  serverless,
+}: ElasticsearchCapabilities): estypes.IndicesIndexSettings =>
+  serverless
+    ? { hidden: true }
+    : { number_of_shards: 1, auto_expand_replicas: '0-1', hidden: true };

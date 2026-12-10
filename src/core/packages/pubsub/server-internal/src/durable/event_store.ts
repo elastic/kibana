@@ -9,7 +9,10 @@
 
 import { createHash } from 'crypto';
 import { errors } from '@elastic/elasticsearch';
-import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
+import type {
+  ElasticsearchCapabilities,
+  ElasticsearchClient,
+} from '@kbn/core-elasticsearch-server';
 import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 import type { Logger } from '@kbn/logging';
 import { toCanonicalJson } from './canonical_json';
@@ -19,7 +22,7 @@ import {
   EVENTS_INDEX,
   EVENTS_MAPPING_VERSION,
   eventsMappings,
-  eventsSettings,
+  getEventsSettings,
   type EventDocument,
 } from './events_index';
 
@@ -58,13 +61,17 @@ const isConflict = (error: Error): boolean => isResponseError(error) && error.st
 const isAlreadyExists = (error: Error): boolean =>
   isResponseError(error) && error.body?.error?.type === 'resource_already_exists_exception';
 
-export const createEventStore = (client: ElasticsearchClient, logger: Logger): EventStore => {
+export const createEventStore = (
+  client: ElasticsearchClient,
+  logger: Logger,
+  esCapabilities: ElasticsearchCapabilities
+): EventStore => {
   const createIndex = async (): Promise<boolean> => {
     try {
       await client.indices.create({
         index: EVENTS_CONCRETE_INDEX,
         aliases: { [EVENTS_INDEX]: {} },
-        settings: eventsSettings,
+        settings: getEventsSettings(esCapabilities),
         mappings: eventsMappings,
       });
       return true;
@@ -92,7 +99,12 @@ export const createEventStore = (client: ElasticsearchClient, logger: Logger): E
       );
     }
     const [[name, { settings }]] = indices;
-    const shards = Number(settings?.index?.number_of_shards);
+    const shardsSetting = settings?.index?.number_of_shards;
+    // Serverless may hide the setting. Only Kibana can create the index there, without it.
+    if (shardsSetting === undefined && esCapabilities.serverless) {
+      return;
+    }
+    const shards = Number(shardsSetting);
     if (shards !== 1) {
       throw new Error(
         `Index "${name}" has ${shards} primary shards. Durable pubsub topics need exactly one, to keep events in order. Delete or restore the index with a single primary shard.`

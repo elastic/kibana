@@ -672,6 +672,7 @@ export class Server {
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
     const pubsubStart = await this.pubsub.start({
       elasticsearchClient: elasticsearchStart.client.asInternalUser,
+      esCapabilities: elasticsearchStart.getCapabilities(),
     });
 
     const pricingStart = this.pricing.start();

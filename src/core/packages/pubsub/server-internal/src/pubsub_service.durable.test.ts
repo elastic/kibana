@@ -18,7 +18,10 @@ const PLUGIN = 'ordersPlugin';
 
 type OrdersTopic = Topic<{ total: number }, 'orders'>;
 
-const startDeps = { elasticsearchClient: elasticsearchClientMock.createElasticsearchClient() };
+const startDeps = {
+  elasticsearchClient: elasticsearchClientMock.createElasticsearchClient(),
+  esCapabilities: { serverless: false },
+};
 
 const flushDispatch = () => new Promise<void>((resolve) => setImmediate(resolve));
 

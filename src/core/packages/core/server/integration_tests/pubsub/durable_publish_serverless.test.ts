@@ -46,6 +46,7 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
     service.setup().registerTopic('ordersPlugin', ordersTopic, { durable: true });
     const { publish } = await service.start({
       elasticsearchClient: serverlessKibana.coreStart.elasticsearch.client.asInternalUser,
+      esCapabilities: serverlessKibana.coreStart.elasticsearch.getCapabilities(),
     });
 
     await publish('ordersPlugin', ordersTopic, { id: 'order-1', data: { amount: 3 } });

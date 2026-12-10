@@ -7,7 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
+import type {
+  ElasticsearchCapabilities,
+  ElasticsearchClient,
+} from '@kbn/core-elasticsearch-server';
 import type {
   PubSubEventInit,
   PubSubPublishResult,
@@ -50,6 +53,7 @@ export interface InternalPubSubSetup {
 export interface PubSubStartDeps {
   /** Only used when a durable topic is registered. */
   readonly elasticsearchClient: ElasticsearchClient;
+  readonly esCapabilities: ElasticsearchCapabilities;
 }
 
 /**
