@@ -385,7 +385,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       filteredSkills,
       relevantSkillsEnabled,
       parentConversationId: conversation?.id,
-      isThread: conversation ? isThread(conversation) : false,
+      isThread: isThread(conversation),
       subagentTracker,
       conversationExists: (id: string) => conversationClient.exists(id),
       agentConfiguration,
