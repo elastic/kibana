@@ -136,7 +136,7 @@ describe('Metric', () => {
     });
 
     it.each(icons)('should convert the "%s" icon from the state', (_apiName, stateName) => {
-      const { visualization } = simpleMetricAttributes.state;
+      const visualization = simpleMetricAttributes.state.visualization as MetricVisualizationState;
       validator.metric.fromState({
         ...simpleMetricAttributes,
         state: {
