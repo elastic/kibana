@@ -143,7 +143,7 @@ export const CreateItemInputSchema = lazySchema(() =>
     itemName: z
       .string()
       .min(1)
-      .max(500)
+      .max(255)
       .describe('The name (title) of the new item. Example: "Fix login bug" or "Q4 planning".'),
     groupId: z
       .string()
