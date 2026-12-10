@@ -499,33 +499,36 @@ export class ActionExecutor {
           }
         }
         const configurationUtilities = actionTypeRegistry.getUtils();
-        let actionType: ActionType | undefined;
-        let specVersionError: ActionExecutionError | undefined;
+        let resolved:
+          | { ok: true; actionType: ActionType; executor: NonNullable<ActionType['executor']> }
+          | { ok: false; error: ActionExecutionError };
         try {
-          actionType = actionTypeRegistry.get(actionTypeId, rawAction.specVersion, {
+          const matchedType = actionTypeRegistry.get(actionTypeId, rawAction.specVersion, {
             requireMajorOne: true,
           });
+          if (!matchedType.executor) {
+            throw new Error(
+              `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
+            );
+          }
+          if (!matchedType.validate.params) {
+            throw new Error(
+              `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
+            );
+          }
+          resolved = { ok: true, actionType: matchedType, executor: matchedType.executor };
         } catch (err) {
           if (!(err instanceof SpecVersionUnavailableError)) {
             throw err;
           }
-          specVersionError = createSpecVersionExecutionError({
-            actionId,
-            err,
-            kibanaVersion: this.actionExecutorContext!.kibanaVersion,
-          });
-        }
-
-        if (actionType && !actionType.executor) {
-          throw new Error(
-            `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
-          );
-        }
-
-        if (actionType && !actionType.validate.params) {
-          throw new Error(
-            `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
-          );
+          resolved = {
+            ok: false,
+            error: createSpecVersionExecutionError({
+              actionId,
+              err,
+              kibanaVersion: this.actionExecutorContext!.kibanaVersion,
+            }),
+          };
         }
 
         if (span) {
@@ -591,19 +594,22 @@ export class ActionExecutor {
 
         eventLogger.logEvent(startEvent);
 
+        let actionType: ActionType;
+        let executor: NonNullable<ActionType['executor']>;
         let validatedParams: Record<string, unknown>;
         let validatedConfig: Record<string, unknown>;
         let validatedSecrets: Record<string, unknown>;
         try {
-          if (specVersionError) {
-            throw specVersionError;
+          if (!resolved.ok) {
+            throw resolved.error;
           }
+          ({ actionType, executor } = resolved);
 
           ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
           const validationResult = validateAction(
             {
               actionId,
-              actionType: actionType!,
+              actionType,
               params,
               config,
               secrets,
@@ -657,18 +663,18 @@ export class ActionExecutor {
             await checkCanExecuteFn(actionTypeId);
           }
 
-          rawResult = await actionType!.executor!({
+          rawResult = await executor({
             actionId,
             services,
             params: validatedParams,
             config: validatedConfig,
             secrets: validatedSecrets,
             taskInfo,
-            globalAuthHeaders: actionType!.globalAuthHeaders,
+            globalAuthHeaders: actionType.globalAuthHeaders,
             configurationUtilities,
             logger,
             source,
-            ...(actionType!.isSystemActionType ? { request } : {}),
+            ...(actionType.isSystemActionType ? { request } : {}),
             connectorUsageCollector,
             connectorTokenClient,
             signal,
