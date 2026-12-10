@@ -219,6 +219,7 @@ The prototype rule workflows remain static global installs and are not advertise
 - `system-security-coverage-review` — launched per pending coverage gap by the coverage sweep, each run holding its own approval gate
 - `system-security-rule-creation` — launched by a coverage review when nothing covers the gap
 - `system-security-rule-preview` — called by both of the above
+- `system-security-expire-stale-proposals` — started by both sweeps (`workflow.executeAsync`) with the actions each owns; expires pending proposals whose rule changed since and says why in the investigation
 
 ### Managed definition `version` vs product “v1”
 

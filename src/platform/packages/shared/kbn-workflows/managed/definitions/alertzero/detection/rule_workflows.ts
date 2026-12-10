@@ -90,7 +90,7 @@ export const ALERTZERO_RULE_CREATION_WORKFLOW = {
   },
 } as const satisfies ManagedWorkflowDefinition;
 
-// Called by the Coverage and Tuning sweeps; enforced because it has no trigger of its own.
+// Only the Coverage and Tuning sweeps start it, so a disabled copy would silently break both.
 export const ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW = {
   billable: true,
   id: ALERTZERO_EXPIRE_STALE_PROPOSALS_WORKFLOW_ID,

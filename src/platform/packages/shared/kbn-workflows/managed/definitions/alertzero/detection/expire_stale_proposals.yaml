@@ -10,10 +10,10 @@ tags:
   - security
   - detection-watch
 settings:
-  # One run per caller per space. The sweeps don't wait for it, so a slow run could
-  # otherwise overlap the next sweep's and post the same note twice.
+  # One run per set of actions per space. The sweeps don't wait for it, so a slow run
+  # could otherwise overlap the next sweep's and post the same note twice.
   concurrency:
-    key: "expire-stale-proposals-{{ inputs.author_name }}"
+    key: "expire-stale-proposals-{{ inputs.action_workflow_ids | join: ',' }}"
     strategy: drop
     max: 1
 triggers:

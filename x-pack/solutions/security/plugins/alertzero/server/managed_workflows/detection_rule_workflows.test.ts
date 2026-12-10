@@ -2474,9 +2474,9 @@ describe('detection rule workflows', () => {
 
         expect(
           await render(concurrency.key, {
-            inputs: { author_name: 'Rule Tuning worker' },
+            inputs: { action_workflow_ids: [editAction, exceptionAction] },
           })
-        ).toBe('expire-stale-proposals-Rule Tuning worker');
+        ).toBe(`expire-stale-proposals-${editAction},${exceptionAction}`);
         expect(concurrency.strategy).toBe('drop');
         expect(concurrency.max).toBe(1);
       });
