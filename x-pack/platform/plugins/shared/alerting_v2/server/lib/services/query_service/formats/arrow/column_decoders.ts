@@ -10,6 +10,7 @@ import { toEpochMillis } from '../../row_coercion';
 import { decodeGeohash, decodeGeohex, decodeGeotile } from './decode_geo_grid';
 import { decodeIp } from './decode_ip';
 import { decodeJson } from './decode_json';
+import { decodeWkb } from './decode_wkb';
 
 /** Field metadata key under which Elasticsearch names the ES|QL type of an Arrow column. */
 export const ESQL_TYPE_METADATA_KEY = 'elastic:type';
@@ -32,6 +33,10 @@ const VALUE_DECODERS: ReadonlyMap<string, ValueDecoder> = new Map<string, ValueD
   ['geohash', decodeGeohash],
   ['geotile', decodeGeotile],
   ['geohex', decodeGeohex],
+  ['geo_point', decodeWkb],
+  ['geo_shape', decodeWkb],
+  ['cartesian_point', decodeWkb],
+  ['cartesian_shape', decodeWkb],
 ]);
 
 const isIterable = (value: unknown): value is Iterable<unknown> =>

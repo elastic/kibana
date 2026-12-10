@@ -38,6 +38,9 @@ const MAPPINGS = {
     message: { type: 'text' },
     labels: { type: 'flattened' },
     location: { type: 'geo_point' },
+    area: { type: 'geo_shape' },
+    spot: { type: 'point' },
+    floor: { type: 'shape' },
   },
 } as const;
 
@@ -62,6 +65,9 @@ const DOCUMENTS = [
     message: 'connection refused',
     labels: { team: 'edge', region: { name: 'eu', zones: ['b', 'a'] } },
     location: 'POINT (23.7275 37.9838)',
+    area: 'POLYGON ((0 0, 4 0, 0 4, 0 0), (1 1, 2 1, 1 2, 1 1))',
+    spot: 'POINT (0.00001 15000000)',
+    floor: 'MULTILINESTRING ((0 0, 1 1), (2 2, 3 3))',
   },
   {
     host: 'host-b',
@@ -82,11 +88,15 @@ const DOCUMENTS = [
     message: 'disk full',
     labels: { team: 'db', replicas: 3 },
     location: 'POINT (179.99999 89.99999)',
+    area: 'BBOX (-10, 10, 20, -20)',
+    spot: 'POINT (-1234.5 0.001)',
+    floor: 'MULTIPOLYGON (((0 0, 1 0, 0 1, 0 0)), ((5 5, 6 5, 5 6, 5 5)))',
   },
   {
     host: 'host-c',
     client_ip: '::ffff:10.1.2.3',
     unsigned: '9223372036854775808',
+    area: 'GEOMETRYCOLLECTION (POINT (1 2), LINESTRING (3 4, 5 6))',
   },
 ];
 
@@ -99,11 +109,7 @@ const GRID_COLUMNS = {
   geohex_fine: 'ST_GEOHEX(location, 15)',
 };
 
-const COLUMNS = [
-  ...Object.keys(MAPPINGS.properties).filter((column) => column !== 'location'),
-  ...Object.keys(GRID_COLUMNS),
-  '_source',
-];
+const COLUMNS = [...Object.keys(MAPPINGS.properties), ...Object.keys(GRID_COLUMNS), '_source'];
 
 const QUERY = [
   `FROM ${INDEX} METADATA _source`,
@@ -177,6 +183,10 @@ describe('ES|QL response format parity (integration)', () => {
         release: '1.2.3',
         message: 'connection refused',
         labels: { team: 'edge', 'region.name': 'eu', 'region.zones': ['a', 'b'] },
+        location: 'POINT (23.7275 37.9838)',
+        area: 'POLYGON ((0.0 0.0, 4.0 0.0, 0.0 4.0, 0.0 0.0), (1.0 1.0, 2.0 1.0, 1.0 2.0, 1.0 1.0))',
+        spot: 'POINT (1.0E-5 1.5E7)',
+        floor: 'MULTILINESTRING ((0.0 0.0, 1.0 1.0),(2.0 2.0, 3.0 3.0))',
         geohash_coarse: 's',
         geohash_fine: 'swbb5ftzdvd2',
         geotile_coarse: '0/0/0',
@@ -204,6 +214,11 @@ describe('ES|QL response format parity (integration)', () => {
         release: '2.0.0-beta.1',
         message: 'disk full',
         labels: { team: 'db', replicas: '3' },
+        location: 'POINT (179.99999 89.99999)',
+        area: 'BBOX (-10.0, 10.0, 20.0, -20.0)',
+        spot: 'POINT (-1234.5 0.001)',
+        floor:
+          'MULTIPOLYGON (((0.0 0.0, 1.0 0.0, 0.0 1.0, 0.0 0.0)),((5.0 5.0, 6.0 5.0, 5.0 6.0, 5.0 5.0)))',
         geohash_coarse: 'z',
         geohash_fine: 'zzzzzzzzzy0s',
         geotile_coarse: '0/0/0',
@@ -231,6 +246,10 @@ describe('ES|QL response format parity (integration)', () => {
         release: null,
         message: null,
         labels: null,
+        location: null,
+        area: 'GEOMETRYCOLLECTION (POINT (1.0 2.0),LINESTRING (3.0 4.0, 5.0 6.0))',
+        spot: null,
+        floor: null,
         geohash_coarse: null,
         geohash_fine: null,
         geotile_coarse: null,
