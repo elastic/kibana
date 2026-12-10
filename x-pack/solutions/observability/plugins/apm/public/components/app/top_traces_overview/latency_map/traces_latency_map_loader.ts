@@ -7,9 +7,7 @@
 
 import type { LatencyMapLoader } from '@kbn/trace-latency-map';
 import type { APMClient } from '../../../../services/rest/create_call_apm_api';
-
-/** The map counts durations in nanoseconds, APM in microseconds. */
-const NS_PER_US = 1000;
+import { NS_PER_US } from './latency_map_query';
 
 /**
  * Loads the latency map from the APM server, which reads what the trace groups table reads:

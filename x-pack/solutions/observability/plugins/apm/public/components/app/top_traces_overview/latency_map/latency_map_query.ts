@@ -31,7 +31,8 @@ export interface LatencyMapState {
 
 export const NO_LATENCY_MAP_STATE: LatencyMapState = { failedOnly: false };
 
-const NS_PER_US = 1000;
+/** The map counts durations in nanoseconds, APM in microseconds. */
+export const NS_PER_US = 1000;
 
 const toDuration = (value: string | undefined): number | undefined => {
   if (value === undefined || value.trim() === '') return undefined;

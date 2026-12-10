@@ -56,6 +56,19 @@ const estimatedLatencyDescription = i18n.translate(
   }
 );
 
+const impactDescription = i18n.translate('xpack.apm.tracesTable.impactColumnDescription', {
+  defaultMessage:
+    'The most used and slowest endpoints in your service. Calculated by multiplying latency by throughput.',
+});
+
+const estimatedImpactDescription = i18n.translate(
+  'xpack.apm.tracesTable.estimatedImpactColumnDescription',
+  {
+    defaultMessage:
+      'The most used and slowest endpoints in your service. Calculated by multiplying latency by throughput. Estimated for the traces in the selection, as the latency is.',
+  }
+);
+
 export function getTraceListColumns({
   query: pageQuery,
   link,
@@ -171,15 +184,7 @@ export function getTraceListColumns({
         defaultMessage: 'Impact',
       }),
       nameTooltip: {
-        content: isLatencyEstimated
-          ? i18n.translate('xpack.apm.tracesTable.estimatedImpactColumnDescription', {
-              defaultMessage:
-                'The most used and slowest endpoints in your service. Calculated by multiplying latency by throughput. Estimated for the traces in the selection, as the latency is.',
-            })
-          : i18n.translate('xpack.apm.tracesTable.impactColumnDescription', {
-              defaultMessage:
-                'The most used and slowest endpoints in your service. Calculated by multiplying latency by throughput.',
-            }),
+        content: isLatencyEstimated ? estimatedImpactDescription : impactDescription,
         icon: 'question',
         iconProps: {
           color: 'subdued',
