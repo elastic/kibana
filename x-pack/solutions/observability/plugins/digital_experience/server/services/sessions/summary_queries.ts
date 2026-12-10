@@ -134,6 +134,15 @@ const windowParams = ({ changedFrom, changedTo }: ChangedWindow): estypes.EsqlNa
   { changed_to: changedTo },
 ];
 
+/** One event of the window, if it has any: `LIMIT 1` stops at the first, so it reads next to nothing. */
+export const anyEventQuery = (window: ChangedWindow, events: SessionEvents): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('changed_from', 'changed_to')}
+| KEEP @timestamp
+| LIMIT 1`,
+  params: windowParams(window),
+});
+
 /** The newest event's time in the window, `null` without one. */
 export const newestEventQuery = (window: ChangedWindow, events: SessionEvents): SummaryQuery => ({
   query: `${NULLIFY_UNMAPPED_FIELDS}

@@ -15,6 +15,7 @@ import {
   filterStaleSessionIds,
   findDirtyBuckets,
   floorToBucket,
+  isHourlyProbeDue,
   isRecentProbeDue,
   mergeBucketCounts,
   pruneBucketCounts,
@@ -204,7 +205,7 @@ type RowsOf = Rows | ((query: string) => Rows);
 interface EsqlAnswers {
   /** `[events, bucket start]` of the bucket count query. */
   buckets?: Array<[number, number]>;
-  changed?: number;
+  changed?: number | (() => number);
   ids?: string[] | (() => string[]);
   /** `[service.name, session.id, event_count, has_replay]` of the summaries. */
   existing?: RowsOf;
@@ -242,7 +243,8 @@ const fakeEs = (answers: EsqlAnswers) => {
     }
     if (query.includes('COUNT_DISTINCT')) {
       asked.push('changed');
-      return esqlResponse(['sessions'], [[answers.changed ?? 0]]);
+      const { changed = 0 } = answers;
+      return esqlResponse(['sessions'], [[typeof changed === 'function' ? changed() : changed]]);
     }
     if (query.includes('VALUES(session_id)')) {
       asked.push('ids');
@@ -362,19 +364,21 @@ describe('reconcileDirtyBuckets', () => {
       ],
     });
 
+    const recentBefore = new Date(NOW - 3 * MINUTE).toISOString();
     const res = await reconcile(esClient, {
       bucketCounts: { [String(b1)]: 100, [String(b2)]: 80 },
       bucketTrackedFrom: new Date(b1).toISOString(),
       lastReconcileProbeAt: probedBefore,
+      lastRecentProbeAt: recentBefore,
     });
 
     expect(res).toEqual(
       expect.objectContaining({ probed: true, dirtyBuckets: 1, rebuiltSessions: 2, finished: true })
     );
     expect(res.state.bucketCounts?.[String(b1)]).toBe(150);
-    // A finished hourly probe covered the newest buckets too, so the recent one waits its turn.
     expect(res.state.lastReconcileProbeAt).toBe(new Date(NOW).toISOString());
-    expect(res.state.lastRecentProbeAt).toBe(new Date(NOW).toISOString());
+    // The recent probe keeps its own time: the hourly one may not have reached the newest buckets.
+    expect(res.state.lastRecentProbeAt).toBe(recentBefore);
     // The summary query rebuilds the late and the missing session, not the unchanged one.
     expect(summaryQueries).toHaveLength(1);
     expect(summaryQueries[0]).toContain('s-late');
@@ -522,24 +526,26 @@ describe('reconcileDirtyBuckets', () => {
     expect(res.state.bucketCounts).toEqual({ [String(b1)]: 20, [String(b2)]: 20 });
   });
 
-  it('leaves the buckets the regular pass of the run has just written to its next probe', async () => {
-    const { esClient, esqlQuery } = fakeEs({ buckets: [[150, b1]] });
+  it('diffs a session again in a later bucket even when an earlier one found it up to date', async () => {
+    // Each bucket rebuilds from its own start, so an earlier diff may not have covered all of it.
+    const { esClient, asked } = fakeEs({
+      buckets: [
+        [20, b1],
+        [20, b2],
+      ],
+      changed: 1,
+      ids: ['s-long'],
+      raw: [[40, 0, 'storefront-web', 's-long']],
+      existing: [['storefront-web', 's-long', 40, false]],
+    });
 
-    await reconcile(
-      esClient,
-      {
-        bucketCounts: { [String(b1)]: 100 },
-        bucketTrackedFrom: new Date(b1).toISOString(),
-        lastReconcileProbeAt: probedBefore,
-      },
-      { probeUntilMs: Date.parse('2026-12-02T09:52:00.000Z') }
-    );
+    await reconcile(esClient, {
+      bucketCounts: {},
+      bucketTrackedFrom: new Date(b1).toISOString(),
+      lastReconcileProbeAt: probedBefore,
+    });
 
-    const [[request]] = esqlQuery.mock.calls;
-    expect(request.params).toEqual([
-      { changed_from: new Date(b1).toISOString() },
-      { changed_to: '2026-12-02T09:50:00.000Z' },
-    ]);
+    expect(asked.filter((kind) => kind === 'raw')).toHaveLength(2);
   });
 
   it('diffs a busy bucket one id range at a time instead of holding all of its ids', async () => {
@@ -691,32 +697,94 @@ describe('reconcileRecentBuckets', () => {
     expect(res.state.lastRecentProbeAt).toBe(at);
   });
 
-  it('leaves the buckets the regular pass of the run has just written to its next turn', async () => {
-    const { esClient, esqlQuery } = fakeEs({ buckets: [[150, r1]] });
-
-    // The pass started at 09:52, inside 09:50: the probe counts up to it, not to the checkpoint.
-    await recent(
-      esClient,
-      { ...tracked, bucketCounts: { [String(r1)]: 100 } },
-      { probeUntilMs: Date.parse('2026-12-02T09:52:00.000Z') }
-    );
-
-    expect(paramsOf(esqlQuery, 'BUCKET(@timestamp')).toEqual([
-      { changed_from: '2026-12-02T09:20:00.000Z', changed_to: '2026-12-02T09:50:00.000Z' },
-    ]);
-  });
-
-  it('only advances its time when no bucket of the half hour is sealed and tracked yet', async () => {
+  it('keeps its time when no bucket of the half hour is sealed and tracked yet, to try next run', async () => {
     const { esClient, esqlQuery } = fakeEs({});
+    const before = new Date(NOW - 11 * MINUTE).toISOString();
 
     const res = await recent(esClient, {
       bucketTrackedFrom: new Date(r2 + BUCKET_MS).toISOString(),
       bucketCounts: {},
+      lastRecentProbeAt: before,
     });
 
     expect(esqlQuery).not.toHaveBeenCalled();
     expect(res).toEqual(expect.objectContaining({ probed: false, dirtyBuckets: 0 }));
-    expect(res.state.lastRecentProbeAt).toBe(at);
+    expect(res.state.lastRecentProbeAt).toBe(before);
+  });
+
+  it('goes on to the next bucket after leaving a busy one, with less time to diff it in', async () => {
+    let clock = NOW;
+    const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    // 20 s at 1,000 sessions a second for each of 2 queries at once is 40,000. Counting 09:50 takes
+    // 3 s, so its 39,000 no longer fit; 09:45 has 5.
+    const sessions = [39_000, 5];
+    const { esClient, asked } = fakeEs({
+      buckets: [
+        [150, r1],
+        [150, r2],
+      ],
+      changed: () => {
+        clock += 3_000;
+        return sessions.shift() ?? 0;
+      },
+      ids: ['s-1'],
+      raw: [[150, 0, 'storefront-web', 's-1']],
+      existing: [['storefront-web', 's-1', 150, false]],
+    });
+
+    try {
+      const res = await recent(esClient, {
+        ...tracked,
+        bucketCounts: { [String(r1)]: 100, [String(r2)]: 100 },
+      });
+
+      expect(asked.filter((kind) => kind === 'ids')).toHaveLength(1);
+      expect(res).toEqual(
+        expect.objectContaining({ dirtyBuckets: 2, skippedBuckets: 1, finished: true })
+      );
+      // The busy one keeps its baseline for the hourly probe.
+      expect(res.state.bucketCounts).toEqual({ [String(r1)]: 150, [String(r2)]: 100 });
+    } finally {
+      dateNow.mockRestore();
+    }
+  });
+
+  it('stops, rather than skipping, when its session count takes the rest of its budget', async () => {
+    let clock = NOW;
+    const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    const { esClient } = fakeEs({
+      buckets: [[150, r2]],
+      changed: () => {
+        clock += 20_000;
+        return 5;
+      },
+    });
+
+    try {
+      const res = await recent(esClient, { ...tracked, bucketCounts: { [String(r2)]: 100 } });
+
+      expect(res).toEqual(expect.objectContaining({ skippedBuckets: 0, finished: false }));
+      expect(res.state.bucketCounts).toEqual({ [String(r2)]: 100 });
+      expect(res.state.lastRecentProbeAt).toBe(at);
+    } finally {
+      dateNow.mockRestore();
+    }
+  });
+});
+
+describe('isHourlyProbeDue', () => {
+  const tracked = { bucketTrackedFrom: '2026-12-02T08:00:00.000Z' };
+  const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+  it('is due once tracking has started and its interval has passed', () => {
+    expect(isHourlyProbeDue({}, CONFIG, NOW)).toBe(false);
+    expect(isHourlyProbeDue(tracked, CONFIG, NOW)).toBe(true);
+    expect(
+      isHourlyProbeDue({ ...tracked, lastReconcileProbeAt: ago(4 * MINUTE) }, CONFIG, NOW)
+    ).toBe(false);
+    expect(
+      isHourlyProbeDue({ ...tracked, lastReconcileProbeAt: ago(5 * MINUTE) }, CONFIG, NOW)
+    ).toBe(true);
   });
 });
 

@@ -32,6 +32,7 @@ import {
 import type { SessionsPlatform } from './sessions_platforms';
 import {
   floorToBucket,
+  isHourlyProbeDue,
   isRecentProbeDue,
   mergeBucketCounts,
   pruneBucketCounts,
@@ -311,10 +312,12 @@ export const runSessionsTask = async ({
     const bucketConfig = platform.bucketReconcile;
     const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
     // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
-    // point, so the regular pass doesn't pass events by before they land.
-    const until = bucketConfig
-      ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
-      : undefined;
+    // point, so the regular pass doesn't pass events by before they land. Only near the events:
+    // a run still catching up doesn't reach the sync delay anyway.
+    const until =
+      bucketConfig && !rebuild && state.caughtUp === true
+        ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
+        : undefined;
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -332,6 +335,15 @@ export const runSessionsTask = async ({
         ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
         : {}),
       ...(until !== undefined ? { until } : {}),
+      // A probe later in the run diffs against what the pass writes inside its horizon, which
+      // Elasticsearch shows only once it refreshes. Only in a run that may probe: the wait costs
+      // about half a second a write.
+      ...(bucketConfig &&
+      !rebuild &&
+      state.caughtUp === true &&
+      (isHourlyProbeDue(state, bucketConfig, now) || isRecentProbeDue(state, bucketConfig, now))
+        ? { waitForRefreshAfter: now - bucketConfig.horizonMs }
+        : {}),
     });
 
     // A rebuild, or a first run, writes the weeks it found missing, which readers may use now. Only
@@ -426,18 +438,14 @@ export const runSessionsTask = async ({
               lastRecentProbeAt: state.lastRecentProbeAt ?? null,
             };
       const elapsed = Date.now() - started;
-      // The regular pass has just written summaries after where it started, which Elasticsearch
-      // shows once it refreshes: the probes leave those buckets to their next turn.
-      const probeUntilMs = !rebuild && state.checkpoint ? Date.parse(state.checkpoint) : undefined;
       if (result.caughtUp && elapsed < RUN_BUDGET_MS) {
-        // One probe a run: the hourly one when due, as it covers the newest buckets too, or else the
-        // recent one when due and the run has its budget left.
+        // One probe a run: the hourly one when due, or else the recent one when due and the run has
+        // its budget left, also when the hourly one failed.
         let probed = false;
         try {
           const reconciled = await reconcileDirtyBuckets({
             platform,
             config: bucketConfig,
-            ...(probeUntilMs !== undefined ? { probeUntilMs } : {}),
             state: bucketState,
             esClient,
             checkpointMs,
@@ -462,7 +470,6 @@ export const runSessionsTask = async ({
             );
           }
         } catch (error) {
-          probed = true;
           reconcileError = describeError(error);
           logErrorChange(logger, platform, state, reconcileError);
         }
@@ -477,7 +484,6 @@ export const runSessionsTask = async ({
             const recent = await reconcileRecentBuckets({
               platform,
               config: bucketConfig,
-              ...(probeUntilMs !== undefined ? { probeUntilMs } : {}),
               state: bucketState,
               esClient,
               checkpointMs,
@@ -503,7 +509,7 @@ export const runSessionsTask = async ({
           } catch (error) {
             bucketState = { ...bucketState, lastRecentProbeAt: at };
             logger.warn(
-              `${platform.label}: the recent probe for late events failed, the hourly probe still covers its buckets: ${describeError(
+              `${platform.label}: the recent probe for late events failed, its buckets wait for the next probe: ${describeError(
                 error
               )}`
             );

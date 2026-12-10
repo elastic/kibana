@@ -854,14 +854,26 @@ or that gained a replay. Two probes count the buckets again, one per run, once c
   the run has that much left, skips a bucket with more sessions than it could diff in that time, and
   waits its 10 minutes even when cut short or failed: what it leaves stays for the hourly probe.
 
+Elasticsearch shows a write to searches only once it refreshes, about a second later, so in a run
+that may probe, the regular pass writes the summaries inside the 3 hours with `refresh=wait_for`
+(about half a second each) and the probe's diff sees them rather than rewriting them.
+
 The bucket counts span every application, so a small late application can stay under the 1% of a
-busy one's buckets, and an application 0.5 to 0.9% late gets no faster fixes.
+busy one's buckets, and an application 0.5 to 0.9% late gets no faster fixes. The 10-minute probe
+diffs about 1,000 sessions a second for each query it runs at once, so a bucket of a very busy
+application can always be too much for it, and its late events wait for the hourly probe. Late
+events that arrived before the counting began (sessions just enabled, or a rebuild) are part of the
+first counts and are not caught.
 
 A lagging ingest pipeline delivers events minutes late all at once. The regular pass then summarizes
 no further than just past the newest event Elasticsearch has, up to 3 minutes back, so it doesn't
 pass those minutes by as empty and leave every session to the probes. Every event that has arrived
-is still summarized right away; only the checkpoint waits, which status allows. A lag of more than 3
-minutes leaves its events to the 10-minute probe.
+is still summarized right away; only the checkpoint waits, and the lag threshold of status and
+readers allows those 3 minutes. Most runs only check that an event arrived within the sync delay,
+one query that stops at the first; only without one do they read the newest event's time. A lag of
+more than 3 minutes leaves its events to the 10-minute probe, and so does a lag that one other
+source hides: the newest event decides, so a browser with a fast clock, or an application whose
+events don't go through the lagging pipeline, keeps the sync delay for all of them.
 
 Until a probe reflects late events, a session can look short or missing:
 

@@ -29,6 +29,7 @@ import {
   PAGE_KEY_COLUMN,
   SESSION_IDS_COLUMN,
   bucketEventCountsQuery,
+  anyEventQuery,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
   newestEventQuery,
@@ -111,6 +112,11 @@ export interface SummarizeSessionsParams {
    * `event.ingested`.
    */
   bucketTracking?: { bucketMs: number; horizonMs: number };
+  /**
+   * Windows ending after this write their summaries with `refresh=wait_for`: a probe later in the
+   * run diffs against them, and Elasticsearch shows a write to searches only once it refreshes.
+   */
+  waitForRefreshAfter?: number;
 }
 
 export interface SummarizeSessionsResult {
@@ -149,7 +155,9 @@ export const runEsql = async (
  * Where the regular pass may summarize up to: the sync delay, but no further than just past the
  * newest event Elasticsearch has, so events a lagging ingest pipeline still holds are summarized as
  * they land instead of being passed by and left to the probes. Never further back than `maxLagMs`:
- * with no event that recent, the application may just be quiet.
+ * with no event that recent, the application may just be quiet. An event within the sync delay
+ * says the pipeline keeps up, which one `LIMIT 1` query finds on most runs; only without one does
+ * it read the newest event's time.
  */
 export const syncWatermark = async (
   esClient: ElasticsearchClient,
@@ -160,9 +168,17 @@ export const syncWatermark = async (
 ): Promise<number> => {
   const ceiling = now - SESSIONS_SYNC_DELAY_SECONDS * 1000;
   const floor = Math.min(ceiling, now - maxLagMs);
+  const [recent] = await runEsql(
+    esClient,
+    anyEventQuery({ changedFrom: iso(ceiling), changedTo: iso(now) }, events),
+    signal
+  );
+  if (recent) {
+    return ceiling;
+  }
   const [row] = await runEsql(
     esClient,
-    newestEventQuery({ changedFrom: iso(floor), changedTo: iso(now) }, events),
+    newestEventQuery({ changedFrom: iso(floor), changedTo: iso(ceiling) }, events),
     signal
   );
   const newest = Date.parse(stringOrNull(row?.newest) ?? '');
@@ -329,7 +345,8 @@ const writeSummaries = async <T>(
   toDocuments: (rows: EsqlRow[]) => T[],
   toLines: (documents: T[]) => string,
   signal: AbortSignal,
-  logger: Logger
+  logger: Logger,
+  waitForRefresh: boolean
 ): Promise<number> => {
   const written = { summaries: 0 };
   const body = toBulkBody(rows, toDocuments, toLines, written);
@@ -345,7 +362,10 @@ const writeSummaries = async <T>(
     {
       method: 'POST',
       path: '/_bulk',
-      querystring: { filter_path: BULK_FILTER_PATH },
+      querystring: {
+        filter_path: BULK_FILTER_PATH,
+        ...(waitForRefresh ? { refresh: 'wait_for' } : {}),
+      },
       // `Readable.from` reads a chunk ahead at most, so a slow Elasticsearch never queues it all here.
       bulkBody: Readable.from(startingWith(first.value, body)),
       meta: { name: 'bulk' },
@@ -454,7 +474,8 @@ const summarizeBatch = async (
   batch: string[],
   signal: AbortSignal,
   logger: Logger,
-  maxRows: number
+  maxRows: number,
+  waitForRefresh: boolean
 ): Promise<BatchResult> => {
   const { companions } = platform;
   const [response, ...companionResponses] = await Promise.all([
@@ -475,7 +496,8 @@ const summarizeBatch = async (
     platform.toDocuments,
     (documents) => toBulkLines(platform.indexBase, documents),
     signal,
-    logger
+    logger,
+    waitForRefresh
   );
   for (const [index, companion] of companions.entries()) {
     for await (const page of companionPages(
@@ -493,7 +515,8 @@ const summarizeBatch = async (
         companion.toPlacedDocuments,
         (placed) => toCompanionBulkLines(companion.indexBase, placed),
         signal,
-        logger
+        logger,
+        waitForRefresh
       );
     }
   }
@@ -507,7 +530,8 @@ const summarizeBatch = async (
  * a window holds about one range of ids rather than all of them (320,000 ids took 19.5 MB), and
  * every round but the last is full. A failed batch fails the window once the others of its round
  * are done. Starts no round after `stopAt`, and then reports the window unfinished; a window whose
- * last round ended past `stopAt` is still finished.
+ * last round ended past `stopAt` is still finished. With `waitForRefresh`, each write returns once
+ * Elasticsearch shows it to searches, about a second, rather than right away.
  */
 export const summarizeSessionIds = async (
   platform: SessionsPlatform,
@@ -518,7 +542,8 @@ export const summarizeSessionIds = async (
   concurrency: number,
   logger: Logger,
   maxRows: number,
-  stopAt: number
+  stopAt: number,
+  { waitForRefresh = false }: { waitForRefresh?: boolean } = {}
 ): Promise<{ written: number; finished: boolean }> => {
   const batchSize = sessionsPerQuery(maxRows);
   const roundSize = Math.max(1, concurrency);
@@ -558,7 +583,7 @@ export const summarizeSessionIds = async (
     }
     const results = await Promise.allSettled(
       round.map((batch) =>
-        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows)
+        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows, waitForRefresh)
       )
     );
     for (const result of results) {
@@ -603,6 +628,7 @@ export const summarizeSessions = async ({
   logger,
   maxRows = ESQL_MAX_ROWS,
   bucketTracking,
+  waitForRefreshAfter = Infinity,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
   const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
   const earliest = Math.max(lookbackStart(now), earliestParam ?? 0);
@@ -656,7 +682,8 @@ export const summarizeSessions = async ({
           concurrency,
           logger,
           maxRows,
-          stopAt
+          stopAt,
+          { waitForRefresh: to > waitForRefreshAfter }
         );
         sessions += written;
         if (!finished) {

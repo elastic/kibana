@@ -227,7 +227,6 @@ describe('runSessionsTask', () => {
           concurrency: 2,
           logger,
           maxRows: ESQL_DEFAULT_MAX_ROWS,
-          until: NOW - MINUTE_MS,
         });
         expect(result.state).toEqual(expect.objectContaining({ version: SESSIONS_VERSION }));
       }
@@ -823,6 +822,33 @@ describe('runSessionsTask', () => {
       );
     });
 
+    it("does not wait for the pipeline in a run catching up, which the sync delay doesn't reach", async () => {
+      await run({ ...caughtUpState, caughtUp: false });
+
+      expect(syncWatermark).not.toHaveBeenCalled();
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ until: expect.anything() })
+      );
+    });
+
+    it('waits for Elasticsearch to show what it writes only in a run that may probe', async () => {
+      const tracked = {
+        ...caughtUpState,
+        bucketTrackedFrom: trackedFrom,
+        lastReconcileProbeAt: minutesAgo(20),
+      };
+
+      await run({ ...tracked, lastRecentProbeAt: minutesAgo(10) });
+      expect(summarizeSessions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ waitForRefreshAfter: NOW - 3 * 60 * MINUTE_MS })
+      );
+
+      await run({ ...tracked, lastRecentProbeAt: minutesAgo(3) });
+      expect(summarizeSessions).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ waitForRefreshAfter: expect.anything() })
+      );
+    });
+
     it('leaves the mobile sessions at the sync delay', async () => {
       await run(caughtUpState, { platform: MOBILE_SESSIONS_PLATFORM });
 
@@ -863,8 +889,6 @@ describe('runSessionsTask', () => {
           expect.objectContaining({
             budgetMs: 20_000,
             state: expect.objectContaining({ bucketCounts: { [bucketKey]: 55 } }),
-            // Where this run's regular pass started: it wrote the buckets after it just now.
-            probeUntilMs: Date.parse(tracked.checkpoint ?? ''),
           })
         );
         expect(state.lastRecentProbeAt).toBe(AT);
@@ -876,12 +900,39 @@ describe('runSessionsTask', () => {
         expect(reconcileRecentBuckets).not.toHaveBeenCalled();
       });
 
-      it('does not run in a run the hourly probe failed in', async () => {
+      it('still runs in a run the hourly probe failed in, which keeps the error', async () => {
         jest.mocked(reconcileDirtyBuckets).mockRejectedValue(new Error('probe failed'));
 
-        await run(tracked);
+        const { state } = await run(tracked);
+
+        expect(reconcileRecentBuckets).toHaveBeenCalled();
+        expect(state).toEqual(
+          expect.objectContaining({
+            lastError: { message: 'probe failed', at: AT },
+            lastRecentProbeAt: AT,
+          })
+        );
+      });
+
+      it('does not run while the hourly probe is cut short and resuming', async () => {
+        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
+          state,
+          probed: true,
+          dirtyBuckets: 3,
+          rebuiltSessions: 1,
+          skippedBuckets: 0,
+          finished: false,
+        }));
+
+        const { state } = await run({ ...tracked, lastRecentProbeAt: minutesAgo(30) });
 
         expect(reconcileRecentBuckets).not.toHaveBeenCalled();
+        expect(state).toEqual(
+          expect.objectContaining({
+            lastReconcileProbeAt: tracked.lastReconcileProbeAt,
+            lastRecentProbeAt: minutesAgo(30),
+          })
+        );
       });
 
       it('waits its 10 minutes', async () => {

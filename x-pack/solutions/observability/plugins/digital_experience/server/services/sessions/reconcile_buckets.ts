@@ -423,6 +423,10 @@ const processDirtyBuckets = async ({
       changedTo: iso(bucket.startMs + bucketMs),
     };
     const changed = await countChangedSessions(esClient, bucketWindow, platform.events, signal);
+    // A count that took the rest of the time leaves none to diff the bucket in.
+    if (Date.now() >= stopAt) {
+      return { rebuiltSessions, skipped, finished: false };
+    }
     if (changed > 0 && maxSessionsOf && changed > maxSessionsOf()) {
       skipped += 1;
       continue;
@@ -514,7 +518,6 @@ export const reconcileDirtyBuckets = async ({
   concurrency,
   logger,
   maxRows = ESQL_MAX_ROWS,
-  probeUntilMs,
   signal,
 }: {
   platform: SessionsPlatform;
@@ -528,12 +531,6 @@ export const reconcileDirtyBuckets = async ({
   concurrency: number;
   logger: Logger;
   maxRows?: number;
-  /**
-   * Where the run's regular pass started. Buckets after it may hold summaries the pass has just
-   * written, which a diff can't see until Elasticsearch refreshes them, so they wait for the next
-   * probe instead of being rewritten.
-   */
-  probeUntilMs?: number;
   signal: AbortSignal;
 }): Promise<ReconcileDirtyBucketsResult> => {
   const nothing = { dirtyBuckets: 0, rebuiltSessions: 0, skippedBuckets: 0, finished: true };
@@ -556,10 +553,7 @@ export const reconcileDirtyBuckets = async ({
     floorToBucket(checkpointMs - config.horizonMs, config.bucketMs)
   );
   const trackedFromMs = Math.max(Date.parse(state.bucketTrackedFrom), horizonFromMs);
-  const sealedToMs = floorToBucket(
-    Math.min(checkpointMs, probeUntilMs ?? checkpointMs),
-    config.bucketMs
-  );
+  const sealedToMs = floorToBucket(checkpointMs, config.bucketMs);
   const counts = pruneBucketCounts(state.bucketCounts, horizonFromMs);
 
   const lastProbeMs = state.lastReconcileProbeAt ? Date.parse(state.lastReconcileProbeAt) : null;
@@ -628,10 +622,9 @@ export const reconcileDirtyBuckets = async ({
     state: {
       bucketCounts: pruneBucketCounts(counts, horizonFromMs),
       bucketTrackedFrom: iso(trackedFromMs),
-      // Leave probe time unchanged when budget cut us off so the next run resumes immediately. A
-      // finished probe covered the recent buckets too.
+      // Leave probe time unchanged when budget cut us off so the next run resumes immediately.
       lastReconcileProbeAt: finished ? iso(now) : (state.lastReconcileProbeAt ?? null),
-      lastRecentProbeAt: finished ? iso(now) : (state.lastRecentProbeAt ?? null),
+      lastRecentProbeAt: state.lastRecentProbeAt ?? null,
     },
     probed: true,
     dirtyBuckets: dirty.length,
@@ -648,6 +641,16 @@ export const reconcileDirtyBuckets = async ({
  */
 export const RECENT_DIFF_SESSIONS_PER_SECOND = 1000;
 
+/** Whether the hourly probe is due: tracking has started and its interval has passed. */
+export const isHourlyProbeDue = (
+  state: BucketReconcileState,
+  config: BucketReconcileConfig,
+  now: number
+): boolean =>
+  Boolean(state.bucketTrackedFrom) &&
+  (!state.lastReconcileProbeAt ||
+    now - Date.parse(state.lastReconcileProbeAt) >= config.probeIntervalMs);
+
 /** Whether the recent probe is due: tracking has started and its interval has passed. */
 export const isRecentProbeDue = (
   state: BucketReconcileState,
@@ -663,8 +666,9 @@ export const isRecentProbeDue = (
  * sessions of those that gained at least `recentMinGain` over their baseline, or any events when
  * they had none, newest first. A smaller gain keeps its baseline, so gains add up until they cross
  * it or the hourly probe takes them. Every bucket rebuilds from the oldest dirty one's start, so a
- * session checked in one bucket is skipped in the others. Its time is advanced even when its own
- * budget cuts it short: what it leaves stays dirty for the next one or the hourly probe.
+ * session checked in one bucket is skipped in the others. Once it has counted, its time is advanced
+ * even when its own budget cuts it short: what it leaves stays dirty for the next one or the hourly
+ * probe.
  */
 export const reconcileRecentBuckets = async ({
   platform,
@@ -677,7 +681,6 @@ export const reconcileRecentBuckets = async ({
   concurrency,
   logger,
   maxRows = ESQL_MAX_ROWS,
-  probeUntilMs,
   signal,
 }: {
   platform: SessionsPlatform;
@@ -690,17 +693,12 @@ export const reconcileRecentBuckets = async ({
   concurrency: number;
   logger: Logger;
   maxRows?: number;
-  /**
-   * Where the run's regular pass started. Buckets after it may hold summaries the pass has just
-   * written, which a diff can't see until Elasticsearch refreshes them, so they wait for the next
-   * probe instead of being rewritten.
-   */
-  probeUntilMs?: number;
   signal: AbortSignal;
 }): Promise<ReconcileDirtyBucketsResult> => {
   const advanced: BucketReconcileState = { ...state, lastRecentProbeAt: iso(now) };
+  // With nothing sealed to count yet, it doesn't count as a probe, so the next run tries again.
   const nothing = {
-    state: advanced,
+    state,
     probed: false,
     dirtyBuckets: 0,
     rebuiltSessions: 0,
@@ -711,10 +709,7 @@ export const reconcileRecentBuckets = async ({
     return nothing;
   }
   const earliestMs = lookbackStart(now);
-  const sealedToMs = floorToBucket(
-    Math.min(checkpointMs, probeUntilMs ?? checkpointMs),
-    config.bucketMs
-  );
+  const sealedToMs = floorToBucket(checkpointMs, config.bucketMs);
   const fromMs = Math.max(
     Date.parse(state.bucketTrackedFrom),
     earliestMs,
@@ -745,7 +740,7 @@ export const reconcileRecentBuckets = async ({
     }
   }
   if (dirty.length === 0) {
-    return { ...nothing, probed: true };
+    return { ...nothing, state: advanced, probed: true };
   }
 
   const rebuildFromMs = Math.max(

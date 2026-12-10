@@ -13,6 +13,7 @@ import {
   MOBILE_SESSIONS_VERSION,
   SESSIONS_INDEX_BASE,
   SESSIONS_MAX_SESSION_HOURS,
+  SESSIONS_SYNC_DELAY_SECONDS,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
@@ -93,6 +94,15 @@ export const BROWSER_RECONCILE_CONFIG: BucketReconcileConfig = {
   recentBudgetMs: 20 * 1000,
   maxIngestLagMs: 3 * MINUTE_MS,
 };
+
+/**
+ * How far behind now a platform's summaries may wait for their events: the sync delay, or the
+ * ingest watermark's cap for a platform that waits for a lagging pipeline.
+ */
+export const sessionsWaitSecondsOf = ({
+  bucketReconcile,
+}: Pick<SessionsPlatform, 'bucketReconcile'>): number =>
+  Math.max(SESSIONS_SYNC_DELAY_SECONDS, (bucketReconcile?.maxIngestLagMs ?? 0) / 1000);
 
 /**
  * Where a summary goes: its document id, and the times whose weeks name its index and a stranded
