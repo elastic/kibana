@@ -155,6 +155,7 @@ dependsOn:
   - '@kbn/recently-accessed'
   - '@kbn/crypto-browser'
   - '@kbn/usage-collection-plugin'
+  - '@kbn/tooling-log'
 tags:
   - plugin
   - prod
@@ -170,6 +171,7 @@ fileGroups:
     - public/**/*
     - server/**/*
     - test/**/*
+    - scripts/**/*
     - .storybook/**/*.ts
     - .storybook/**/*.tsx
     - server/**/*.json
