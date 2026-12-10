@@ -18,6 +18,7 @@ import { superUser } from '../../../../common/lib/authentication/users';
 import { buildUnifiedAlertReq, getPostCaseRequest } from '../../../../common/lib/mock';
 import {
   bulkCreateAttachments,
+  bulkCreateObservables,
   createCase,
   createComment,
   deleteAllCaseItems,
@@ -30,9 +31,11 @@ import {
   TYPE_IP,
   fieldIp,
   hostnames,
+  ipPost,
   ipValues,
   limitMessage,
   observableWriteFixtures,
+  typeIp,
 } from './observable_write_fixtures';
 
 const TYPE_WRITE_LIMIT = 10_000;
@@ -121,6 +124,57 @@ export default ({ getService }: FtrProviderContext): void => {
       const all = await findObservables({ supertest, caseId: id, params: { perPage: 1 } });
       expect(all.total).to.be(TYPE_WRITE_LIMIT);
       expect(await getAddCounts(id)).to.eql([1]);
+    });
+
+    describe('bulk create', () => {
+      it('saves new values as objects and lists the repeats of either store and of the request', async () => {
+        const { id } = await createCase(supertest, getPostCaseRequest());
+        await seedStoredObservables(id, { field: [fieldIp], type: [typeIp(id)] });
+        const repeat = ipPost('10.0.3.1', 'same value, other description');
+
+        const result = await bulkCreateObservables({
+          supertest,
+          caseId: id,
+          params: {
+            observables: [ipPost(FIELD_IP), ipPost('10.0.3.1'), repeat, ipPost(TYPE_IP)],
+          },
+        });
+
+        expect(ipValues(result.added)).to.eql(['10.0.3.1']);
+        expect(result.skipped_duplicates).to.eql([ipPost(FIELD_IP), repeat, ipPost(TYPE_IP)]);
+        expect(result.skipped_over_limit).to.eql([]);
+        expect(result.total_observables).to.be(3);
+        const { body } = await getSOFromKibanaIndex({
+          es,
+          soType: CASE_OBSERVABLE_SAVED_OBJECT,
+          soId: result.added[0].id,
+        });
+        expect(body._source?.[CASE_OBSERVABLE_SAVED_OBJECT].value).to.be('10.0.3.1');
+        expect(await getStoredCase(id)).to.eql({ field: [fieldIp], total: 3 });
+        expect(await getAddCounts(id)).to.eql([1]);
+      });
+
+      it(`adds up to ${TYPE_WRITE_LIMIT} across both stores and lists the rest as over the limit`, async () => {
+        const { id } = await createCase(supertest, getPostCaseRequest());
+        await seedStoredObservables(id, {
+          field: [fieldIp],
+          type: hostnames(id, TYPE_WRITE_LIMIT - 2),
+        });
+        const observables = ['10.0.4.1', '10.0.4.2', '10.0.4.3'].map((value) => ipPost(value));
+
+        const result = await bulkCreateObservables({
+          supertest,
+          caseId: id,
+          params: { observables },
+        });
+
+        expect(ipValues(result.added)).to.eql(['10.0.4.1']);
+        expect(result.skipped_duplicates).to.eql([]);
+        expect(result.skipped_over_limit).to.eql(observables.slice(1));
+        expect(result.total_observables).to.be(TYPE_WRITE_LIMIT);
+        expect(await getStoredCase(id)).to.eql({ field: [fieldIp], total: TYPE_WRITE_LIMIT });
+        expect(await getAddCounts(id)).to.eql([1]);
+      });
     });
 
     describe('attachment extraction', () => {
