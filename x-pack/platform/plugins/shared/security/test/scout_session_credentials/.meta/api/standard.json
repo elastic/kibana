@@ -1,0 +1,190 @@
+{
+  "sha1": "3af43bccd68cac71b8ac6a5d48767d15956a88c1",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "a9f21f6f581d93e-d4d233c40c351ad",
+      "title": "External credentials with a session cookie (ES grant) an expired external bearer never falls back to the accompanying session cookie (grants)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_external_credentials.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "a9f21f6f581d93e-815ce3da7a9fead",
+      "title": "External credentials with a session cookie (ES grant) an expired external bearer never falls back to the accompanying session cookie (scoped)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_external_credentials.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "d0c1d55079a998b-586fc04905445a6",
+      "title": "Session credential recovery (ES grant) grants: preserves identity and shared headers across expiry",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_recovery.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "d0c1d55079a998b-1a9ef0a31fc3706",
+      "title": "Session credential recovery (ES grant) concurrent_grants: preserves identity and shared headers across expiry",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_recovery.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "d0c1d55079a998b-9b9b525da557b00",
+      "title": "Session credential recovery (ES grant) scoped: preserves identity and shared headers across expiry",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_recovery.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "d0c1d55079a998b-327932268242427",
+      "title": "Session credential recovery (ES grant) mixed: preserves identity and shared headers across expiry",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_recovery.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "d0c1d55079a998b-bcbd651d33b9474",
+      "title": "Session credential recovery (ES grant) late: preserves identity and shared headers across expiry",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_recovery.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "d0c1d55079a998b-21c70f8b549b122",
+      "title": "Session credential recovery (ES grant) concurrent incoming requests can refresh the same session independently",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_recovery.spec.ts",
+        "line": 48,
+        "column": 12
+      }
+    },
+    {
+      "id": "e3dbdfe1208159b-a492435f5b77c2d",
+      "title": "Repeated session credential expiry (ES grant) twice: renews the session twice",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_repeated_expiry.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "e3dbdfe1208159b-027fd647bb4591a",
+      "title": "Repeated session credential expiry (ES grant) stale_first_after_second_expiry: renews the session twice",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/es_repeated_expiry.spec.ts",
+        "line": 19,
+        "column": 14
+      }
+    },
+    {
+      "id": "d4f0578d894c1e3-a5dbe0fd34176bb",
+      "title": "Task scheduling with an expired session access token renews the caller session for one grant",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/task_api_key_grants.spec.ts",
+        "line": 28,
+        "column": 14
+      }
+    },
+    {
+      "id": "d4f0578d894c1e3-618ebc4ebaa18d7",
+      "title": "Task scheduling with an expired session access token renews the caller session for sequential grants",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/task_api_key_grants.spec.ts",
+        "line": 28,
+        "column": 14
+      }
+    },
+    {
+      "id": "d4f0578d894c1e3-b9a7eba43a05451",
+      "title": "Task scheduling with an expired session access token renews the caller session for concurrent grants",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/task_api_key_grants.spec.ts",
+        "line": 28,
+        "column": 14
+      }
+    },
+    {
+      "id": "d4f0578d894c1e3-d63fe5b1d0770bb",
+      "title": "Task scheduling with an expired session access token renews the caller session for a scoped refresh followed by grants",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_session_credentials/api/tests/task_api_key_grants.spec.ts",
+        "line": 28,
+        "column": 14
+      }
+    }
+  ]
+}

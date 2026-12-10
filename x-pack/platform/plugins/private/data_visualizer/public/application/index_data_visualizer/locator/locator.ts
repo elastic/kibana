@@ -5,7 +5,7 @@
  * 2.0.
  */
 import { encode } from '@kbn/rison';
-import { stringify } from 'query-string';
+import queryString from 'query-string';
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { Filter, TimeRange } from '@kbn/es-query';
 import type { RefreshInterval } from '@kbn/data-plugin/common';
@@ -80,9 +80,7 @@ export interface IndexDataVisualizerLocatorParams extends SerializableRecord {
 
 export type IndexDataVisualizerLocator = LocatorPublic<IndexDataVisualizerLocatorParams>;
 
-export class IndexDataVisualizerLocatorDefinition
-  implements LocatorDefinition<IndexDataVisualizerLocatorParams>
-{
+export class IndexDataVisualizerLocatorDefinition implements LocatorDefinition<IndexDataVisualizerLocatorParams> {
   public readonly id = DATA_VISUALIZER_APP_LOCATOR;
 
   constructor() {}
@@ -173,7 +171,7 @@ export class IndexDataVisualizerLocatorDefinition
       }
     });
 
-    const newLocationSearchString = stringify(parsedQueryString, {
+    const newLocationSearchString = queryString.stringify(parsedQueryString, {
       sort: false,
       encode: false,
     });

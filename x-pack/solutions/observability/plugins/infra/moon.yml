@@ -46,6 +46,7 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/es-query'
   - '@kbn/datemath'
+  - '@kbn/es-errors'
   - '@kbn/core-notifications-browser'
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/safer-lodash-set'
@@ -136,6 +137,7 @@ tags:
   - group-observability
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -144,6 +146,4 @@ fileGroups:
     - types/**/*
     - test/scout/api/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

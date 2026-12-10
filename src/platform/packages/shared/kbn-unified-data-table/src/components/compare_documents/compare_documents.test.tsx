@@ -92,11 +92,10 @@ describe('CompareDocuments', () => {
     renderCompareDocuments();
     expect(mockDataGridProps).toBeDefined();
     expect(mockDataGridProps?.columns).toBeDefined();
-    expect(omit(mockDataGridProps, 'columns')).toMatchInlineSnapshot(`
+    expect(omit(mockDataGridProps, ['columns', 'className'])).toMatchInlineSnapshot(`
       Object {
         "aria-describedby": "test",
         "aria-labelledby": "test",
-        "className": "css-467ews-useComparisonCss-useComparisonCss",
         "columnVisibility": Object {
           "setVisibleColumns": [Function],
           "visibleColumns": Array [

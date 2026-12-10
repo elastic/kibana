@@ -18,6 +18,7 @@ project:
   sourceRoot: packages/kbn-plugin-generator
 dependsOn:
   - '@kbn/dev-utils'
+  - '@kbn/oxfmt'
   - '@kbn/repo-info'
   - '@kbn/dev-cli-runner'
   - '@kbn/dev-cli-errors'
@@ -28,11 +29,10 @@ tags:
   - dev
   - group-undefined
   - jest-unit-tests
+  - jest-integration-tests
 fileGroups:
   src:
     - '**/*.ts'
     - '!template/*'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

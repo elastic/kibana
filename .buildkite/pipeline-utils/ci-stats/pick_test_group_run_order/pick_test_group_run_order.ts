@@ -9,27 +9,34 @@
 
 import * as Fs from 'fs';
 
-import { getAffectedPackages, listChangedFiles } from '../../affected-packages';
-import type { BuildkiteStep } from '../../buildkite';
-import { BuildkiteClient } from '../../buildkite';
-import { getTrackedBranch } from '../../utils';
-import { CiStatsClient } from '../client';
+import { getAffectedPackages, listChangedFiles } from '../../affected-packages/index.ts';
+import type { BuildkiteStep } from '../../buildkite/index.ts';
+import { BuildkiteClient } from '../../buildkite/index.ts';
+import { getTrackedBranch } from '../../utils.ts';
+import { CiStatsClient } from '../client.ts';
 
-import { buildCiStatsGroups, buildCiStatsSources } from './ci_stats_sources';
-import { AGENT_DISK_GIB, DURATION_PERCENTILE, STEP_KEYS } from './const';
-import { loadRunOrderConfig } from './env_config';
-import { getEnabledFtrConfigs } from './ftr_manifests';
-import { discoverJestIntegrationConfigs, discoverJestUnitConfigs } from './jest_configs';
-import { getRunGroup, getRunGroups, labelJestSubgroups } from './run_groups';
-import { shouldSkipFtrTests } from './selective_ftr';
-import { isScoutPathOnlyDiff } from './selective_scout';
+import { buildCiStatsGroups, buildCiStatsSources } from './ci_stats_sources.ts';
+import { AGENT_DISK_GIB, DURATION_PERCENTILE, STEP_KEYS } from './const.ts';
+import { loadRunOrderConfig } from './env_config.ts';
+import { getEnabledFtrConfigs } from './ftr_manifests.ts';
+import { discoverJestIntegrationConfigs, discoverJestUnitConfigs } from './jest_configs.ts';
+import { queryMoonTestSelections } from '../../affected-packages/moon_test_tasks.ts';
+import type { MoonTestSelection, MoonTestTag } from '../../affected-packages/moon_test_tasks.ts';
+import { getRunGroup, getRunGroups, labelJestSubgroups } from './run_groups.ts';
+import { shouldSkipFtrTests } from './selective_ftr.ts';
+import { isScoutPathOnlyDiff } from './selective_scout.ts';
 import {
   filterJestIntegrationConfigsByAffected,
   filterJestUnitConfigsByAffected,
   resolveSelectiveTestingContext,
-} from './selective_testing';
-import { buildFunctionalStepGroup, buildJestStep, registerCancelKeys } from './steps';
-import type { FtrRunOrder, FunctionalGroup } from './types';
+} from './selective_testing.ts';
+import {
+  buildFunctionalAggregateWaitStep,
+  buildFunctionalStepGroups,
+  buildJestStep,
+  registerCancelKeys,
+} from './steps.ts';
+import type { FtrRunOrder, FunctionalGroup } from './types.ts';
 
 /**
  * Orchestrates the per-build test group sizing for Buildkite:
@@ -106,11 +113,22 @@ export async function pickTestGroupRunOrder() {
 
     const selectiveCtx = await resolveSelectiveTestingContext(selectiveTestingMergeBase);
     if (selectiveCtx !== null) {
-      jestUnitConfigs = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx);
-      jestIntegrationConfigs = filterJestIntegrationConfigsByAffected(
-        jestIntegrationConfigs,
-        selectiveCtx
-      );
+      const queryMoon = createMoonJestQuery(selectiveChangedFiles, [
+        ...(unitIncluded ? (['jest-unit-tests'] as const) : []),
+        ...(integrationIncluded ? (['jest-integration-tests'] as const) : []),
+      ]);
+      if (unitIncluded) {
+        jestUnitConfigs = filterJestUnitConfigsByAffected(jestUnitConfigs, selectiveCtx, () =>
+          queryMoon('jest-unit-tests')
+        );
+      }
+      if (integrationIncluded) {
+        jestIntegrationConfigs = filterJestIntegrationConfigsByAffected(
+          jestIntegrationConfigs,
+          selectiveCtx,
+          () => queryMoon('jest-integration-tests')
+        );
+      }
     }
   }
 
@@ -188,8 +206,10 @@ export async function pickTestGroupRunOrder() {
         dependsOn: config.jestConfigsDeps,
         retryCount: config.jestConfigsRetryCount,
       }),
-    functionalGroups.length > 0 &&
-      buildFunctionalStepGroup({
+  ].filter((s): s is BuildkiteStep => Boolean(s));
+
+  const functionalStepGroups = functionalGroups.length
+    ? buildFunctionalStepGroups({
         command: requireVariable(config.ftrConfigsScript, 'FTR_CONFIGS_SCRIPT'),
         functionalGroups,
         defaultQueue,
@@ -197,8 +217,8 @@ export async function pickTestGroupRunOrder() {
         envFromLabels: config.envFromLabels,
         dependsOn: config.ftrConfigsDeps,
         retryCount: config.ftrConfigsRetryCount,
-      }),
-  ].filter((s): s is BuildkiteStep => Boolean(s));
+      })
+    : [];
 
   registerCancelKeys(bk, {
     unitCount: unit.count,
@@ -206,7 +226,37 @@ export async function pickTestGroupRunOrder() {
     functionalGroups,
   });
 
-  bk.uploadSteps(steps);
+  if (steps.length) bk.uploadSteps(steps);
+  for (const group of functionalStepGroups) bk.uploadSteps([group]);
+  const aggregateWaitStep = buildFunctionalAggregateWaitStep(functionalStepGroups);
+  if (aggregateWaitStep) bk.uploadSteps([aggregateWaitStep]);
+}
+
+/** Queries every requested Moon Jest tag once, on first use, and logs how long it took. */
+function createMoonJestQuery(
+  changedFiles: string[],
+  tags: readonly MoonTestTag[]
+): (tag: MoonTestTag) => MoonTestSelection {
+  let selections: Map<MoonTestTag, MoonTestSelection> | undefined;
+  // Remember a failed query so later tags rethrow instead of waiting on Moon again.
+  let failure: Error | undefined;
+  return (tag) => {
+    if (failure) throw failure;
+    if (!selections) {
+      const start = Date.now();
+      try {
+        selections = queryMoonTestSelections(changedFiles, tags);
+      } catch (error) {
+        failure = error instanceof Error ? error : new Error(String(error));
+        throw failure;
+      } finally {
+        console.log(`Moon Jest shadow query took ${((Date.now() - start) / 1000).toFixed(1)}s`);
+      }
+    }
+    const selection = selections.get(tag);
+    if (!selection) throw new Error(`Moon returned no selection for ${tag}`);
+    return selection;
+  };
 }
 
 /**

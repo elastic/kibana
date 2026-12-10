@@ -80,8 +80,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         expect(await testSubjects.exists('superDatePickerToggleQuickMenuButton')).to.be(true);
         expect(await testSubjects.exists('addFilter')).to.be(true);
         expect(await testSubjects.exists('dscViewModeDocumentButton')).to.be(true);
-        expect(await testSubjects.exists('unifiedHistogramChart')).to.be(true);
-        expect(await testSubjects.exists('discoverQueryHits')).to.be(true);
+        await testSubjects.existOrFail('unifiedHistogramChart');
+        await testSubjects.existOrFail('discoverQueryHits');
         expect(await testSubjects.exists('discoverAlertsButton')).to.be(true);
         expect(await testSubjects.exists('shareTopNavButton')).to.be(true);
         expect(await testSubjects.exists('docTableExpandToggleColumn')).to.be(true);
@@ -102,8 +102,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         expect(await testSubjects.exists('addFilter')).to.be(false);
         expect(await testSubjects.exists('dscViewModeDocumentButton')).to.be(false);
         // when Lens suggests a table, we render an ESQL based histogram
-        expect(await testSubjects.exists('unifiedHistogramChart')).to.be(true);
-        expect(await testSubjects.exists('discoverQueryHits')).to.be(true);
+        await testSubjects.existOrFail('unifiedHistogramChart');
+        await testSubjects.existOrFail('discoverQueryHits');
         expect(await testSubjects.exists('discoverAlertsButton')).to.be(true);
         expect(await testSubjects.exists('shareTopNavButton')).to.be(true);
         // we don't sort for the Document view
@@ -145,8 +145,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         const toTime = 'Nov 15, 2018 @ 00:00:00.000';
         await timePicker.setAbsoluteRange(fromTime, toTime);
 
-        expect(await testSubjects.exists('ESQLEditor')).to.be(true);
-        expect(await testSubjects.exists('unifiedHistogramChart')).to.be(true);
+        expect(await testSubjects.waitForExists('ESQLEditor')).to.be(true);
+        expect(await testSubjects.waitForExists('unifiedHistogramChart')).to.be(true);
       });
 
       it('should perform test query correctly', async function () {

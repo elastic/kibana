@@ -59,8 +59,9 @@ const buildFilterEvent = (rowIdx: number, columnIdx: number, table: Datatable) =
 
 const getIcon =
   (type: string) =>
-  ({ width, height, color }: { width: number; height: number; color: string }) =>
-    <EuiIcon type={type} fill={color} css={{ width, height }} />;
+  ({ width, height, color }: { width: number; height: number; color: string }) => (
+    <EuiIcon type={type} fill={color} css={{ width, height }} />
+  );
 
 export interface MetricVisComponentProps {
   data: Datatable;
@@ -150,9 +151,11 @@ export const MetricVis = ({
     const subtitle = breakdownByColumn ? primaryMetricColumn.name : config.metric.subtitle;
 
     const hasDynamicColoring = config.metric.palette?.params && value != null;
+    // Only finite numeric values can use palette bounds: the NaN fallback for empty results
+    // has no backing data row, so resolving its maximum dimension would throw.
     const tileColor =
-      config.metric.palette?.params && typeof value === 'number'
-        ? getColor(
+      config.metric.palette?.params && typeof value === 'number' && Number.isFinite(value)
+        ? (getColor(
             value,
             config.metric.palette,
             {
@@ -162,8 +165,8 @@ export const MetricVis = ({
             },
             data,
             rowIdx
-          ) ?? defaultColor
-        : config.metric.color ?? defaultColor;
+          ) ?? defaultColor)
+        : (config.metric.color ?? defaultColor);
 
     const trendConfig: TrendConfig | undefined = config.metric.secondaryTrend.palette
       ? {

@@ -8,13 +8,15 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 
 import {
+  ALERT_INSTANCE_ID,
   ALERT_STATUS,
   ALERT_UUID,
   ALERT_MAINTENANCE_WINDOW_IDS,
   ALERT_STATUS_ACTIVE,
   ALERT_STATUS_RECOVERED,
+  ALERT_TRACKED,
 } from '@kbn/rule-data-utils';
-import { flatMap, get, isEmpty, keys } from 'lodash';
+import { flatMap, get, isEmpty, keys, uniq, values } from 'lodash';
 import type {
   MsearchRequestItem,
   MsearchResponseItem,
@@ -38,7 +40,13 @@ import type {
 import { LegacyAlertsClient } from './legacy_alerts_client';
 import { getIndexTemplateAndPattern } from '../alerts_service/resource_installer_utils';
 import type { CreateAlertsClientParams } from '../alerts_service/alerts_service';
-import type { AlertRule, DetermineDelayedAlertsOpts, LogAlertsOpts, SearchResult } from './types';
+import type {
+  AlertRule,
+  DetermineDelayedAlertsOpts,
+  LogAlertsOpts,
+  SearchResult,
+  TrackedAADAlerts,
+} from './types';
 import type { IIndexPatternString } from '../alerts_service/resource_installer_utils';
 import type {
   IAlertsClient,
@@ -64,20 +72,26 @@ import {
 } from './lib';
 import { isValidAlertIndexName } from '../alerts_service';
 import { resolveAlertConflicts } from './lib/alert_conflict_resolver';
-import { getTrackedAlerts, createEmptyTrackedAlerts } from './lib/get_tracked_alerts';
+import { buildUntrackedAlert } from './lib/build_untracked_alert';
+import { createEmptyTrackedAlerts, getAlertUuidsFromState } from './lib/get_tracked_alerts';
+import { formatInstanceIds, reconcileTrackedAlertsWithState } from './lib/reconcile_tracked_alerts';
+import { untrackOrphanedAlerts } from './lib/untrack_orphaned_alerts';
 import {
   filterMaintenanceWindows,
   filterMaintenanceWindowsIds,
 } from '../task_runner/maintenance_windows';
 import { ErrorWithType } from '../lib/error_with_type';
-import { DEFAULT_MAX_ALERTS } from '../config';
 import { RUNTIME_MAINTENANCE_WINDOW_ID_FIELD } from './lib/get_summarized_alerts_query';
+import { getRecoveredAlertIdsToStopTracking } from '../lib/flapping/optimize_task_state_for_flapping';
 
 export interface AlertsClientParams extends CreateAlertsClientParams {
   elasticsearchClientPromise: Promise<ElasticsearchClient>;
   kibanaVersion: string;
   dataStreamAdapter: DataStreamAdapter;
   isServerless: boolean;
+  // Rules whose orphaned alert documents were already untracked. Shared across runs by the
+  // alerts service, so a rule is only searched once per Kibana process.
+  rulesWithoutOrphanedAlerts?: Set<string>;
 }
 
 interface AlertsAffectedByMaintenanceWindows {
@@ -90,10 +104,14 @@ export class AlertsClient<
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
-> implements
-    IAlertsClient<AlertData, LegacyState, LegacyContext, ActionGroupIds, RecoveryActionGroupId>
-{
+  RecoveryActionGroupId extends string,
+> implements IAlertsClient<
+  AlertData,
+  LegacyState,
+  LegacyContext,
+  ActionGroupIds,
+  RecoveryActionGroupId
+> {
   private legacyAlertsClient: LegacyAlertsClient<
     LegacyState,
     LegacyContext,
@@ -104,15 +122,7 @@ export class AlertsClient<
   // Query for alerts from the previous execution in order to identify the
   // correct index to use if and when we need to make updates to existing active or
   // recovered alerts
-  private trackedAlerts: {
-    indices: Record<string, string>;
-    active: Record<string, Alert & AlertData>;
-    recovered: Record<string, Alert & AlertData>;
-    seqNo: Record<string, number | undefined>;
-    primaryTerm: Record<string, number | undefined>;
-    get: (uuid: string) => Alert & AlertData;
-    getById: (id: string) => (Alert & AlertData) | undefined;
-  };
+  private trackedAlerts: TrackedAADAlerts<AlertData>;
 
   private startedAtString: string | null = null;
   private runTimestampString: string | undefined;
@@ -126,6 +136,7 @@ export class AlertsClient<
   private _isUsingDataStreams: boolean;
   private ruleInfoMessage: string;
   private logTags: { tags: string[] };
+  private readonly rulesWithoutOrphanedAlerts: Set<string>;
 
   constructor(private readonly options: AlertsClientParams) {
     this.legacyAlertsClient = new LegacyAlertsClient<
@@ -154,6 +165,7 @@ export class AlertsClient<
     this.ruleInfoMessage = `for ${this.ruleType.id}:${this.options.rule.id} '${this.options.rule.name}'`;
     this.logTags = { tags: [this.ruleType.id, this.options.rule.id, 'alerts-client'] };
     this.isServerless = options.isServerless;
+    this.rulesWithoutOrphanedAlerts = options.rulesWithoutOrphanedAlerts ?? new Set();
   }
 
   public async initializeExecution(opts: InitializeExecutionOpts) {
@@ -164,29 +176,83 @@ export class AlertsClient<
     if (runTimestamp) {
       this.runTimestampString = runTimestamp.toISOString();
     }
-    await this.legacyAlertsClient.initializeExecution(opts);
 
     // No need to fetch the tracked alerts for the non-lifecycle rules
-    if (this.ruleType.autoRecoverAlerts) {
-      try {
-        this.trackedAlerts = await getTrackedAlerts<AlertData>({
-          ruleId: this.options.rule.id,
-          lookBackWindow: opts.flappingSettings.lookBackWindow,
-          maxAlertLimit: opts.maxAlerts || DEFAULT_MAX_ALERTS,
-          activeAlertsFromState: opts.activeAlertsFromState,
-          recoveredAlertsFromState: opts.recoveredAlertsFromState,
-          search: (queryBody) => this.search(queryBody),
-          logger: this.options.logger,
-          ruleInfoMessage: this.ruleInfoMessage,
-          logTags: this.logTags,
-        });
-      } catch (err) {
-        this.options.logger.error(
-          `Error searching for tracked alerts by UUID ${this.ruleInfoMessage} - ${err.message}`,
-          this.logTags
-        );
-        throw err;
-      }
+    if (!this.ruleType.autoRecoverAlerts) {
+      await this.legacyAlertsClient.initializeExecution(opts);
+      return;
+    }
+
+    const { trackedAlerts, activeAlertsFromState, recoveredAlertsFromState } =
+      await this.reconcileTrackedAlerts(opts);
+    this.trackedAlerts = trackedAlerts;
+    if (opts.shouldUntrackOrphanedAlerts) {
+      await this.untrackOrphanedAlerts(opts);
+    }
+    await this.legacyAlertsClient.initializeExecution({
+      ...opts,
+      activeAlertsFromState,
+      recoveredAlertsFromState,
+    });
+  }
+
+  // Loads the tracked alert documents and makes them agree with the task state, so a run that
+  // persisted alerts and then failed before saving its state does not make this run create
+  // duplicate alert documents with new UUIDs.
+  private async reconcileTrackedAlerts(opts: InitializeExecutionOpts) {
+    try {
+      return await reconcileTrackedAlertsWithState<AlertData>({
+        ruleId: this.options.rule.id,
+        activeAlertsFromState: opts.activeAlertsFromState,
+        recoveredAlertsFromState: opts.recoveredAlertsFromState,
+        maxAlerts: opts.maxAlerts,
+        search: (queryBody) => this.search(queryBody),
+        logger: this.options.logger,
+        ruleInfoMessage: this.ruleInfoMessage,
+        logTags: this.logTags,
+      });
+    } catch (err) {
+      this.options.logger.error(
+        `Error searching for tracked alerts by UUID ${this.ruleInfoMessage} - ${err.message}`,
+        this.logTags
+      );
+      throw err;
+    }
+  }
+
+  // Temporary cleanup of active alert documents that no run loads anymore: the ones written
+  // before `kibana.alert.tracked` existed and the ones an earlier version left active with
+  // tracked set to false. They are written here and kept out of the tracked alerts, so the rule
+  // executor never sees them and a failure cannot fail the run.
+  // Removal is tracked in https://github.com/elastic/response-ops-team/issues/896
+  private async untrackOrphanedAlerts({
+    activeAlertsFromState,
+    recoveredAlertsFromState,
+  }: InitializeExecutionOpts) {
+    const ruleKey = `${this.options.rule.spaceId}:${this.options.rule.id}`;
+    if (!this.ruleType.alerts?.shouldWrite || this.rulesWithoutOrphanedAlerts.has(ruleKey)) {
+      return;
+    }
+
+    const { isComplete } = await untrackOrphanedAlerts<AlertData>({
+      ruleId: this.options.rule.id,
+      knownAlertUuids: uniq([
+        ...Object.keys(this.trackedAlerts.all),
+        ...getAlertUuidsFromState(activeAlertsFromState, recoveredAlertsFromState),
+      ]),
+      timestamp: this.startedAtString ?? new Date().toISOString(),
+      search: (queryBody) => this.search(queryBody),
+      bulk: async (operations) => {
+        const esClient = await this.options.elasticsearchClientPromise;
+        return esClient.bulk({ operations });
+      },
+      logger: this.options.logger,
+      ruleInfoMessage: this.ruleInfoMessage,
+      logTags: this.logTags,
+    });
+
+    if (isComplete) {
+      this.rulesWithoutOrphanedAlerts.add(ruleKey);
     }
   }
 
@@ -200,13 +266,14 @@ export class AlertsClient<
     const {
       hits: { hits, total },
       aggregations,
+      _shards,
     } = await esClient.search<Alert & AlertData, Aggregation>({
       index,
       body: queryBody,
       ignore_unavailable: true,
     });
 
-    return { hits, total, aggregations };
+    return { hits, total, aggregations, _shards };
   }
 
   public async msearch<Aggregation = unknown>(
@@ -475,40 +542,107 @@ export class AlertsClient<
       }
     }
 
+    const trackedRecoveredAlerts =
+      this.legacyAlertsClient.getProcessedAlerts('trackedRecoveredAlerts');
+    // Any recovered alert that optimizeTaskStateForFlapping will drop from task
+    // state must be written tracked: false now. Otherwise the AAD query keeps
+    // returning it and nothing will persist it again.
+    const stopTrackingIds = new Set(
+      getRecoveredAlertIdsToStopTracking(
+        trackedRecoveredAlerts,
+        this.legacyAlertsClient.getMaxAlertLimit()
+      )
+    );
+
     const recoveredAlertsToIndex: Array<Alert & AlertData> = [];
     for (const id of keys(rawRecoveredAlerts)) {
-      const trackedAlert = this.trackedAlerts.getById(id);
+      const uuid = rawRecoveredAlerts[id].meta?.uuid;
+      const trackedAlert = uuid ? this.trackedAlerts.get(uuid) : undefined;
       // See if there's an existing alert document
       // If there is not, log an error because there should be
       if (trackedAlert) {
+        const alertDoc = recoveredAlerts[id]
+          ? buildRecoveredAlert<
+              AlertData,
+              LegacyState,
+              LegacyContext,
+              ActionGroupIds,
+              RecoveryActionGroupId
+            >({
+              alert: trackedAlert,
+              legacyAlert: recoveredAlerts[id],
+              rule: this.rule,
+              runTimestamp: this.runTimestampString,
+              timestamp: currentTime,
+              payload: this.reportedAlerts[id],
+              recoveryActionGroup: this.options.ruleType.recoveryActionGroup.id,
+              kibanaVersion: this.options.kibanaVersion,
+              dangerouslyCreateAlertsInAllSpaces: createAlertsInAllSpaces,
+            })
+          : buildUpdatedRecoveredAlert<AlertData>({
+              alert: trackedAlert,
+              legacyRawAlert: rawRecoveredAlerts[id],
+              runTimestamp: this.runTimestampString,
+              timestamp: currentTime,
+              rule: this.rule,
+              recoveryActionGroup: this.options.ruleType.recoveryActionGroup.id,
+            });
         recoveredAlertsToIndex.push(
-          recoveredAlerts[id]
-            ? buildRecoveredAlert<
-                AlertData,
-                LegacyState,
-                LegacyContext,
-                ActionGroupIds,
-                RecoveryActionGroupId
-              >({
-                alert: trackedAlert,
-                legacyAlert: recoveredAlerts[id],
-                rule: this.rule,
-                runTimestamp: this.runTimestampString,
-                timestamp: currentTime,
-                payload: this.reportedAlerts[id],
-                recoveryActionGroup: this.options.ruleType.recoveryActionGroup.id,
-                kibanaVersion: this.options.kibanaVersion,
-                dangerouslyCreateAlertsInAllSpaces: createAlertsInAllSpaces,
-              })
-            : buildUpdatedRecoveredAlert<AlertData>({
-                alert: trackedAlert,
-                legacyRawAlert: rawRecoveredAlerts[id],
-                runTimestamp: this.runTimestampString,
-                timestamp: currentTime,
-                rule: this.rule,
-              })
+          stopTrackingIds.has(id) ? { ...alertDoc, [ALERT_TRACKED]: false } : alertDoc
+        );
+      } else {
+        this.options.logger.error(
+          `Error writing recovered alert(${id}) to ${this.indexTemplateAndPattern.alias} - existing alert document not found ${this.ruleInfoMessage}.`,
+          this.logTags
         );
       }
+    }
+
+    const keepUuids = new Set<string>();
+    for (const raw of values(rawActiveAlerts)) {
+      if (raw.meta?.uuid) {
+        keepUuids.add(raw.meta.uuid);
+      }
+    }
+    for (const raw of values(rawRecoveredAlerts)) {
+      if (raw.meta?.uuid) {
+        keepUuids.add(raw.meta.uuid);
+      }
+    }
+    // Tracked AAD docs that are not in this run's working set will never be
+    // rebuilt, so they must stop matching the tracked query. An active one is
+    // untracked, otherwise it would stay active forever with nothing left to
+    // recover it. Any other status only has tracked flipped to false.
+    // Backfill runs reach this loop too, with an empty task state. It finds
+    // nothing there only because backfills are limited to rule types without
+    // autoRecoverAlerts (see getRuleOrError in the backfill client), and
+    // tracked alerts are not loaded for those. Revisit this loop before
+    // allowing backfills for lifecycle rule types, or it would untrack alerts
+    // the rule still tracks.
+    const untrackedInstanceIds: string[] = [];
+    for (const [uuid, alert] of Object.entries(this.trackedAlerts.all)) {
+      if (keepUuids.has(uuid) || get(alert, ALERT_TRACKED) === false) {
+        continue;
+      }
+      if (get(alert, ALERT_STATUS) === ALERT_STATUS_ACTIVE) {
+        recoveredAlertsToIndex.push(
+          buildUntrackedAlert<AlertData>({ alert, timestamp: currentTime })
+        );
+        untrackedInstanceIds.push(get(alert, ALERT_INSTANCE_ID) ?? uuid);
+      } else {
+        recoveredAlertsToIndex.push({ ...alert, [ALERT_TRACKED]: false });
+      }
+    }
+
+    if (untrackedInstanceIds.length > 0) {
+      this.options.logger.warn(
+        `Untracking ${
+          untrackedInstanceIds.length
+        } active alert document(s) that this run does not track ${
+          this.ruleInfoMessage
+        }: ${formatInstanceIds(untrackedInstanceIds)}`,
+        this.logTags
+      );
     }
 
     const alertsToIndex = [...activeAlertsToIndex, ...recoveredAlertsToIndex].filter(

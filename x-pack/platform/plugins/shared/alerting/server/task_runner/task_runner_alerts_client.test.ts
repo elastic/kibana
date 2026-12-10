@@ -103,6 +103,7 @@ import {
   ALERT_CONSECUTIVE_MATCHES,
   ALERT_RULE_EXECUTION_TIMESTAMP,
   ALERT_SEVERITY_IMPROVING,
+  ALERT_TRACKED,
   ALERT_PENDING_RECOVERED_COUNT,
 } from '@kbn/rule-data-utils';
 import { backfillClientMock } from '../backfill_client/backfill_client.mock';
@@ -716,6 +717,7 @@ describe('Task Runner', () => {
               [ALERT_RULE_UUID]: '1',
               [ALERT_START]: DATE_1970,
               [ALERT_STATUS]: 'active',
+              [ALERT_TRACKED]: true,
               [ALERT_TIME_RANGE]: { gte: DATE_1970 },
               [ALERT_UUID]: '5f6aa57d-3e22-484e-bae8-cbed868f4d28',
               [ALERT_WORKFLOW_STATUS]: 'open',
@@ -1048,7 +1050,7 @@ describe('Task Runner', () => {
       State extends AlertInstanceState = never,
       Context extends AlertInstanceContext = never,
       ActionGroupIds extends string = 'default',
-      RecoveryActionGroupId extends string = 'recovered'
+      RecoveryActionGroupId extends string = 'recovered',
     >({
       alertsClientToUse,
       alertsClientNotToUse,
@@ -1078,6 +1080,7 @@ describe('Task Runner', () => {
         maxAlerts: 1000,
         recoveredAlertsFromState: {},
         ruleLabel: "test:1: 'rule-name'",
+        shouldUntrackOrphanedAlerts: true,
         startedAt: new Date(DATE_1970),
       });
       expect(alertsClientNotToUse.initializeExecution).not.toHaveBeenCalled();

@@ -15,26 +15,6 @@ actions:
         variables:
           kibana_url:
             default: localhost:5601
-# Add an introduction to spaces
-  - target: '$'
-    description: Add an extra page about spaces
-    update:
-      x-topics:
-        - title: Kibana spaces
-          content: |
-            Spaces enable you to organize your dashboards and other saved objects into meaningful categories.
-            You can use the default space or create your own spaces.
-
-            To run APIs in non-default spaces, you must add `s/{space_id}/` to the path.
-            For example:
-
-            ```
-            curl -X GET "http://localhost:5601/s/marketing/api/data_views"
-            ```
-
-            If you use the Kibana console to send API requests, it automatically adds the appropriate space identifier.
-
-            To learn more, check out [Spaces](https://www.elastic.co/guide/en/kibana/8.19/xpack-spaces.html).
 # Add tag descriptions that are specific to the Stack APIs
   - target: '$.tags[?(@.name=="cases")]'
     description: Change tag description and displayName
@@ -119,6 +99,7 @@ actions:
                 $ref: "../examples/copy_saved_objects_request2.yaml"
       responses:
         200:
+          description: 'OK: A successful request.'
           content:
             application/json:
               examples:
@@ -143,6 +124,7 @@ actions:
                 $ref: "../examples/resolve_copy_saved_objects_request2.yaml"
       responses:
         200:
+          description: 'OK: A successful request.'
           content:
             application/json:
               examples:
@@ -159,6 +141,27 @@ actions:
             examples:
               disableLegacyURLRequestExample1:
                 $ref: "../examples/disable_legacy_url_request1.yaml"
+      responses:
+        204:
+          description: 'Indicates a successful call.'
+  - target: "$.paths['/api/spaces/_get_shareable_references']['post']"
+    description: "Add 200 description to get shareable references API"
+    update:
+      responses:
+        200:
+          description: 'Indicates a successful call.'
+  - target: "$.paths['/api/actions']['get']"
+    description: "Add 200 description to list actions API"
+    update:
+      responses:
+        200:
+          description: 'OK: A successful request.'
+  - target: "$.paths['/api/actions/list_action_types']['get']"
+    description: "Add 200 description to list action types API"
+    update:
+      responses:
+        200:
+          description: 'OK: A successful request.'
   - target: "$.paths['/api/spaces/_update_objects_spaces']['post']"
     description: "Add example to update saved object spaces API"
     update:
@@ -170,6 +173,7 @@ actions:
                 $ref: "../examples/update_saved_objects_spaces_request1.yaml"
       responses:
         200:
+          description: 'OK: A successful request.'
           content:
             application/json:
               examples:

@@ -14,7 +14,7 @@ import type { TimePickerTimeDefaults } from '../components/shared/date_picker/ty
 import { useApmPluginContext } from '../context/apm_plugin/use_apm_plugin_context';
 import { isInactiveHistoryError } from '../components/shared/links/url_helpers';
 
-function tryParseDate(date: string | string[] | null | undefined): Moment | undefined {
+function tryParseDate(date: string | Array<string | null> | null | undefined): Moment | undefined {
   return typeof date === 'string' ? datemath.parse(date) : undefined;
 }
 
@@ -46,10 +46,10 @@ export function useDateRangeRedirect() {
       ...query,
       rangeFrom: start?.isValid()
         ? query.rangeFrom
-        : timePickerSharedState.from ?? timePickerTimeDefaults.from,
+        : (timePickerSharedState.from ?? timePickerTimeDefaults.from),
       rangeTo: end?.isValid()
         ? query.rangeTo
-        : timePickerSharedState.to ?? timePickerTimeDefaults.to,
+        : (timePickerSharedState.to ?? timePickerTimeDefaults.to),
     };
 
     try {

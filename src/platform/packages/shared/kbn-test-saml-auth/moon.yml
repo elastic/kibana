@@ -17,6 +17,7 @@ project:
   owner: '@elastic/appex-qa'
   sourceRoot: src/platform/packages/shared/kbn-test-saml-auth
 dependsOn:
+  - '@kbn/cache-cli'
   - '@kbn/es'
   - '@kbn/mock-idp-utils'
   - '@kbn/tooling-log'
@@ -33,6 +34,4 @@ fileGroups:
     - '**/*.ts'
     - '**/*.js'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

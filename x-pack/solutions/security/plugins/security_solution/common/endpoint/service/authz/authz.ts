@@ -9,6 +9,7 @@ import type { ENDPOINT_PRIVILEGES, FleetAuthz } from '@kbn/fleet-plugin/common';
 
 import { omit } from 'lodash';
 import type { Capabilities } from '@kbn/core-capabilities-common';
+import { SECURITY_FEATURE_ID } from '../../../constants';
 import type { ProductFeaturesService } from '../../../../server/lib/product_features_service';
 import { RESPONSE_CONSOLE_ACTION_COMMANDS_TO_REQUIRED_AUTHZ } from '../response_actions/constants';
 import type { LicenseService } from '../../../license';
@@ -226,7 +227,7 @@ export const getEndpointAuthzInitialState = (): EndpointAuthz => {
  * @param capabilities Capabilities from coreStart.application
  */
 export const canFetchPackageAndAgentPolicies = (capabilities: Capabilities): boolean => {
-  const canReadPolicyManagement = Boolean(capabilities.siem?.readPolicyManagement);
+  const canReadPolicyManagement = Boolean(capabilities[SECURITY_FEATURE_ID]?.readPolicyManagement);
 
   const fleetv2 = capabilities.fleetv2;
   const canReadFleetAgentPolicies = Boolean(

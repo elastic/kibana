@@ -25,6 +25,7 @@ import {
   TAGS,
   TIMESTAMP,
   VERSION,
+  ALERT_TRACKED,
 } from '@kbn/rule-data-utils';
 import type { DeepPartial } from '@kbn/utility-types';
 import { get, omit } from 'lodash';
@@ -40,7 +41,7 @@ interface BuildOngoingAlertOpts<
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 > {
   alert: Alert & AlertData;
   legacyAlert: LegacyAlert<LegacyState, LegacyContext, ActionGroupIds | RecoveryActionGroupId>;
@@ -63,7 +64,7 @@ export const buildOngoingAlert = <
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 >({
   alert,
   legacyAlert,
@@ -112,6 +113,7 @@ export const buildOngoingAlert = <
     // Set latest match count
     [ALERT_CONSECUTIVE_MATCHES]: legacyAlert.getActiveCount(),
     [ALERT_PENDING_RECOVERED_COUNT]: legacyAlert.getPendingRecoveredCount(),
+    [ALERT_TRACKED]: true,
     // Set the time range
     ...(legacyAlert.getState().start
       ? {

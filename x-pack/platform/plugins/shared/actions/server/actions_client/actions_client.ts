@@ -6,7 +6,6 @@
  */
 
 import Boom from '@hapi/boom';
-import url from 'url';
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 
 import { i18n } from '@kbn/i18n';
@@ -20,7 +19,6 @@ import type {
 import type { AuditLogger } from '@kbn/security-plugin/server';
 import type { RunNowResult } from '@kbn/task-manager-plugin/server';
 import type { IEventLogClient } from '@kbn/event-log-plugin/server';
-import type { KueryNode } from '@kbn/es-query';
 import type { Connector, ConnectorWithExtraFindData } from '../application/connector/types';
 import type { ConnectorType } from '../application/connector/types';
 import { get } from '../application/connector/methods/get';
@@ -270,9 +268,8 @@ export class ActionsClient {
     ];
 
     const bulkGetOpts = actionSavedObjectsIds.map((id) => ({ id, type: 'action' }));
-    const bulkGetResult = await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(
-      bulkGetOpts
-    );
+    const bulkGetResult =
+      await this.context.unsecuredSavedObjectsClient.bulkGet<RawAction>(bulkGetOpts);
 
     bulkGetResult.saved_objects.forEach(({ id, error }) => {
       if (!error && this.context.auditLogger) {
@@ -314,13 +311,14 @@ export class ActionsClient {
     }
 
     // Verify that token url contains a hostname and uses https
-    const parsedUrl = url.parse(
-      options.tokenUrl,
-      false /* parseQueryString */,
-      true /* slashesDenoteHost */
-    );
+    let parsedUrl: URL | undefined;
+    try {
+      parsedUrl = new URL(options.tokenUrl);
+    } catch (err) {
+      parsedUrl = undefined;
+    }
 
-    if (!parsedUrl.hostname) {
+    if (!parsedUrl?.hostname) {
       throw Boom.badRequest(`Token URL must contain hostname`);
     }
 
@@ -587,9 +585,12 @@ export class ActionsClient {
   }: GetGlobalExecutionLogParams): Promise<IExecutionLogResult> {
     this.context.logger.debug(`getGlobalExecutionLogWithAuth(): getting global execution log`);
 
-    const authorizationTuple = {} as KueryNode;
+    let authorizationTuple;
     try {
-      await this.context.authorization.ensureAuthorized({ operation: 'get' });
+      authorizationTuple = await this.context.authorization.getFindAuthorizationFilter({
+        operation: 'get',
+        namespaces,
+      });
     } catch (error) {
       this.context.auditLogger?.log(
         connectorAuditEvent({
@@ -615,7 +616,7 @@ export class ActionsClient {
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
-        authorizationTuple,
+        authorizationTuple.filter,
         {
           start: parsedDateStart.toISOString(),
           end: parsedDateEnd.toISOString(),
@@ -647,9 +648,12 @@ export class ActionsClient {
   }: GetGlobalExecutionKPIParams) {
     this.context.logger.debug(`getGlobalExecutionKpiWithAuth(): getting global execution KPI`);
 
-    const authorizationTuple = {} as KueryNode;
+    let authorizationTuple;
     try {
-      await this.context.authorization.ensureAuthorized({ operation: 'get' });
+      authorizationTuple = await this.context.authorization.getFindAuthorizationFilter({
+        operation: 'get',
+        namespaces,
+      });
     } catch (error) {
       this.context.auditLogger?.log(
         connectorAuditEvent({
@@ -675,7 +679,7 @@ export class ActionsClient {
     try {
       const aggResult = await eventLogClient.aggregateEventsWithAuthFilter(
         'action',
-        authorizationTuple,
+        authorizationTuple.filter,
         {
           start: parsedDateStart.toISOString(),
           end: parsedDateEnd.toISOString(),

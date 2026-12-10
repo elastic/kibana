@@ -313,9 +313,8 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
   const checkUpdatedRuleParamsState = async () => {
     expect(await toasts.getCount()).to.be(0);
     const queryString = await queryBar.getQueryString();
-    const hasFilter = await filterBar.hasFilter('message.keyword', 'msg-1');
+    await filterBar.expectFilter('message.keyword', 'msg-1');
     expect(queryString).to.be.equal('message:msg-1');
-    expect(hasFilter).to.be.equal(true);
     expect(await dataGrid.getDocCount()).to.be(1);
   };
 
@@ -624,7 +623,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
 
     it('should check that there are no errors detected after an alert is created', async () => {
       const newAlert = 'New Alert for checking its status';
-      await createDataView('search-source*');
+      await createDataView(SOURCE_DATA_VIEW);
 
       await PageObjects.common.navigateToApp('management');
       await PageObjects.header.waitUntilLoadingHasFinished();
@@ -654,9 +653,14 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       }
       const dataViewsElem = await testSubjects.find('euiSelectableList');
       const sourceDataViewOption = await dataViewsElem.findByCssSelector(
-        `[title="search-source*"]`
+        `[title="${SOURCE_DATA_VIEW}"]`
       );
       await sourceDataViewOption.click();
+
+      await retry.waitFor('selection to happen', async () => {
+        const dataViewSelector = await testSubjects.find('selectDataViewExpression');
+        return (await dataViewSelector.getVisibleText()) === `DATA VIEW\n${SOURCE_DATA_VIEW}`;
+      });
 
       await testSubjects.click('rulePageFooterSaveButton');
 
@@ -674,7 +678,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await browser.refresh();
         await PageObjects.header.waitUntilLoadingHasFinished();
 
-        return await testSubjects.exists('ruleStatus-ok');
+        return await testSubjects.waitForExists('ruleStatus-ok', { timeout: 5000 });
       });
     });
   });

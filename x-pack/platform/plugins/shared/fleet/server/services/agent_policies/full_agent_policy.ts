@@ -44,6 +44,8 @@ import { appContextService } from '../app_context';
 
 import { getOutputSecretReferences } from '../secrets';
 
+import { sanitizeAgentPolicyOverrides } from '../../../common/services/agent_policy_overrides';
+
 import { getMonitoringPermissions } from './monitoring_permissions';
 import { storedPackagePoliciesToAgentInputs } from '.';
 import {
@@ -142,10 +144,13 @@ export async function getFullAgentPolicy(
 
     return input;
   });
-  const features = (agentPolicy.agent_features || []).reduce((acc, { name, ...featureConfig }) => {
-    acc[name] = featureConfig;
-    return acc;
-  }, {} as NonNullable<FullAgentPolicy['agent']>['features']);
+  const features = (agentPolicy.agent_features || []).reduce(
+    (acc, { name, ...featureConfig }) => {
+      acc[name] = featureConfig;
+      return acc;
+    },
+    {} as NonNullable<FullAgentPolicy['agent']>['features']
+  );
 
   const outputSecretReferences = outputs.flatMap((output) => getOutputSecretReferences(output));
   const packagePolicySecretReferences = (agentPolicy?.package_policies || []).flatMap(
@@ -322,7 +327,18 @@ export async function getFullAgentPolicy(
   }
 
   if (agentPolicy.overrides) {
-    return deepMerge<FullAgentPolicy>(fullAgentPolicy, agentPolicy.overrides);
+    // Overrides stored before the API validation was extended may still contain denied keys
+    const { overrides, removedKeys } = sanitizeAgentPolicyOverrides(agentPolicy.overrides);
+    if (removedKeys.length > 0) {
+      appContextService
+        .getLogger()
+        .warn(
+          `Ignoring disallowed overrides [${removedKeys.join(', ')}] on agent policy [${
+            fullAgentPolicy.id
+          }]`
+        );
+    }
+    return deepMerge<FullAgentPolicy>(fullAgentPolicy, overrides);
   }
 
   return fullAgentPolicy;
@@ -556,8 +572,8 @@ export function getFullMonitoringSettings(
   const monitoring: FullAgentPolicyMonitoring = {
     enabled: Boolean(
       (agentPolicy.monitoring_enabled && agentPolicy.monitoring_enabled.length > 0) ||
-        agentPolicy.monitoring_http?.enabled ||
-        agentPolicy.keep_monitoring_alive
+      agentPolicy.monitoring_http?.enabled ||
+      agentPolicy.keep_monitoring_alive
     ),
     logs: false,
     metrics: false,

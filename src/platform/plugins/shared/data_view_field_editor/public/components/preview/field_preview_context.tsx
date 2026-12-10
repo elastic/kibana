@@ -35,6 +35,7 @@ const fieldPreviewContext = createContext<Context | undefined>(undefined);
 
 const defaultParams: Params = {
   name: null,
+  customLabel: null,
   index: null,
   script: null,
   document: null,
@@ -44,7 +45,7 @@ const defaultParams: Params = {
 };
 
 export const defaultValueFormatter = (value: unknown) => {
-  const content = typeof value === 'object' ? JSON.stringify(value) : String(value) ?? '-';
+  const content = typeof value === 'object' ? JSON.stringify(value) : (String(value) ?? '-');
   return renderToString(<>{content}</>);
 };
 
@@ -187,7 +188,8 @@ export const FieldPreviewProvider: FC<
             (value: FieldPreview[] | undefined) => fieldPreview$.current.next(value)
           );
         } else {
-          controller.updateSingleFieldPreview(name!, values, type, format);
+          // the preview also runs before a name is set, so default to the same key as the error case
+          controller.updateSingleFieldPreview(name ?? '', values, type, format);
         }
       }
     }
@@ -294,9 +296,9 @@ export const FieldPreviewProvider: FC<
           controller.getInternalFieldType() === 'concrete'
             ? get(document?.fields, name ?? '')
             : // if its a runtime field, look at source or the returned value
-            script === null && Boolean(document)
-            ? get(document?._source, name ?? '')
-            : field?.value;
+              script === null && Boolean(document)
+              ? get(document?._source, name ?? '')
+              : field?.value;
 
         const formattedValue = controller.valueFormatter({ value: nextValue, type, format });
 

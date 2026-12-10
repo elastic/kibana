@@ -199,7 +199,7 @@ export class OptimizerConfig {
 
     const maxWorkerCount = process.env.KBN_OPTIMIZER_MAX_WORKERS
       ? parseInt(process.env.KBN_OPTIMIZER_MAX_WORKERS, 10)
-      : options.maxWorkerCount ?? pickMaxWorkerCount(dist);
+      : (options.maxWorkerCount ?? pickMaxWorkerCount(dist));
     if (typeof maxWorkerCount !== 'number' || !Number.isFinite(maxWorkerCount)) {
       throw new TypeError('worker count must be a number');
     }
@@ -260,8 +260,8 @@ export class OptimizerConfig {
               type: 'entry',
               id: 'core',
               sourceRoot: options.repoRoot,
-              contextDir: Path.resolve(options.repoRoot, 'src/core'),
-              outputDir: Path.resolve(options.outputRoot, 'src/core/target/public'),
+              contextDir: Path.resolve(options.repoRoot, 'src/core/packages/core'),
+              outputDir: Path.resolve(options.outputRoot, 'src/core/packages/core/target/public'),
               pageLoadAssetSizeLimit: limits.pageLoadAssetSize?.core,
               remoteInfo: {
                 pkgId: '@kbn/core',

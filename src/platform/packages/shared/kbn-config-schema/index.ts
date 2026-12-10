@@ -10,6 +10,23 @@
 import { Duration } from 'moment';
 import { Stream } from 'stream';
 
+import {
+  savedObjectId,
+  savedObjectType,
+  savedObjectVersion,
+  spaceId,
+  displayName,
+  description,
+  searchFilter,
+  aggregation,
+  querySortField,
+  urlString,
+  pemCertificate,
+  version,
+  boundedString,
+  unboundedString,
+} from './src/helpers';
+
 import { ByteSizeValue } from './src/byte_size_value';
 import { ContextReference, Reference, SiblingReference } from './src/references';
 import {
@@ -62,7 +79,31 @@ export type { SchemaValidationOptions } from './src/types';
 export { ByteSizeValue } from './src/byte_size_value';
 export { SchemaTypeError, ValidationError } from './src/errors';
 export { isConfigSchema } from './src/typeguards';
-export { offeringBasedSchema } from './src/helpers';
+export {
+  offeringBasedSchema,
+  savedObjectId,
+  savedObjectType,
+  savedObjectVersion,
+  spaceId,
+  displayName,
+  description,
+  searchFilter,
+  aggregation,
+  querySortField,
+  urlString,
+  pemCertificate,
+  version,
+  boundedString,
+  unboundedString,
+} from './src/helpers';
+export type {
+  SchemaHelper,
+  StringWarnOptions,
+  UnboundedStringOptions,
+  BoundedStringHelper,
+  BoundedStringOptions,
+  BoundedStringWarnOptions,
+} from './src/helpers';
 
 function any(options?: TypeOptions<any>) {
   return new AnyType(options);
@@ -160,7 +201,7 @@ function oneOf<A, B, C, D, E, F, G, H, I, J, K, L>(
     Type<I>,
     Type<J>,
     Type<K>,
-    Type<L>
+    Type<L>,
   ],
   options?: UnionTypeOptions<A | B | C | D | E | F | G | H | I | J | K | L>
 ): Type<A | B | C | D | E | F | G | H | I | J | K | L>;
@@ -176,7 +217,7 @@ function oneOf<A, B, C, D, E, F, G, H, I, J, K>(
     Type<H>,
     Type<I>,
     Type<J>,
-    Type<K>
+    Type<K>,
   ],
   options?: UnionTypeOptions<A | B | C | D | E | F | G | H | I | J | K>
 ): Type<A | B | C | D | E | F | G | H | I | J | K>;
@@ -232,7 +273,7 @@ function allOf<
   H extends Props,
   I extends Props,
   J extends Props,
-  K extends Props
+  K extends Props,
 >(
   types: [
     ObjectType<A>,
@@ -245,7 +286,7 @@ function allOf<
     ObjectType<H>,
     ObjectType<I>,
     ObjectType<J>,
-    ObjectType<K>
+    ObjectType<K>,
   ],
   options?: UnionTypeOptions<A & B & C & D & E & F & G & H & I & J & K>
 ): Type<ObjectResultType<A & B & C & D & E & F & G & H & I & J & K>>;
@@ -259,7 +300,7 @@ function allOf<
   G extends Props,
   H extends Props,
   I extends Props,
-  J extends Props
+  J extends Props,
 >(
   types: [
     ObjectType<A>,
@@ -271,7 +312,7 @@ function allOf<
     ObjectType<G>,
     ObjectType<H>,
     ObjectType<I>,
-    ObjectType<J>
+    ObjectType<J>,
   ],
   options?: UnionTypeOptions<A & B & C & D & E & F & G & H & I & J>
 ): Type<ObjectResultType<A & B & C & D & E & F & G & H & I & J>>;
@@ -284,7 +325,7 @@ function allOf<
   F extends Props,
   G extends Props,
   H extends Props,
-  I extends Props
+  I extends Props,
 >(
   types: [
     ObjectType<A>,
@@ -295,7 +336,7 @@ function allOf<
     ObjectType<F>,
     ObjectType<G>,
     ObjectType<H>,
-    ObjectType<I>
+    ObjectType<I>,
   ],
   options?: UnionTypeOptions<A & B & C & D & E & F & G & H & I>
 ): Type<ObjectResultType<A & B & C & D & E & F & G & H & I>>;
@@ -307,7 +348,7 @@ function allOf<
   E extends Props,
   F extends Props,
   G extends Props,
-  H extends Props
+  H extends Props,
 >(
   types: [
     ObjectType<A>,
@@ -317,7 +358,7 @@ function allOf<
     ObjectType<E>,
     ObjectType<F>,
     ObjectType<G>,
-    ObjectType<H>
+    ObjectType<H>,
   ],
   options?: UnionTypeOptions<A & B & C & D & E & F & G & H>
 ): Type<ObjectResultType<A & B & C & D & E & F & G & H>>;
@@ -328,7 +369,7 @@ function allOf<
   D extends Props,
   E extends Props,
   F extends Props,
-  G extends Props
+  G extends Props,
 >(
   types: [
     ObjectType<A>,
@@ -337,7 +378,7 @@ function allOf<
     ObjectType<D>,
     ObjectType<E>,
     ObjectType<F>,
-    ObjectType<G>
+    ObjectType<G>,
   ],
   options?: UnionTypeOptions<A & B & C & D & E & F & G>
 ): Type<ObjectResultType<A & B & C & D & E & F & G>>;
@@ -347,7 +388,7 @@ function allOf<
   C extends Props,
   D extends Props,
   E extends Props,
-  F extends Props
+  F extends Props,
 >(
   types: [ObjectType<A>, ObjectType<B>, ObjectType<C>, ObjectType<D>, ObjectType<E>, ObjectType<F>],
   options?: UnionTypeOptions<A & B & C & D & E & F>
@@ -428,6 +469,20 @@ export const schema = {
   recordOf,
   stream,
   siblingRef,
+  savedObjectId,
+  savedObjectType,
+  savedObjectVersion,
+  spaceId,
+  displayName,
+  description,
+  searchFilter,
+  aggregation,
+  querySortField,
+  urlString,
+  pemCertificate,
+  version,
+  boundedString,
+  unboundedString,
   string,
   uri,
 };
@@ -441,7 +496,11 @@ import {
   META_FIELD_X_OAS_DEPRECATED,
   META_FIELD_X_OAS_MAX_LENGTH,
   META_FIELD_X_OAS_MIN_LENGTH,
+  META_FIELD_X_OAS_PLANNED_MAX_LENGTH,
+  META_FIELD_X_OAS_PLANNED_MIN_LENGTH,
   META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES,
+  X_KIBANA_PLANNED_MAX_LENGTH,
+  X_KIBANA_PLANNED_MIN_LENGTH,
 } from './src/oas_meta_fields';
 
 export const metaFields = Object.freeze({
@@ -451,5 +510,9 @@ export const metaFields = Object.freeze({
   META_FIELD_X_OAS_DEPRECATED,
   META_FIELD_X_OAS_MAX_LENGTH,
   META_FIELD_X_OAS_MIN_LENGTH,
+  META_FIELD_X_OAS_PLANNED_MAX_LENGTH,
+  META_FIELD_X_OAS_PLANNED_MIN_LENGTH,
   META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES,
+  X_KIBANA_PLANNED_MAX_LENGTH,
+  X_KIBANA_PLANNED_MIN_LENGTH,
 });

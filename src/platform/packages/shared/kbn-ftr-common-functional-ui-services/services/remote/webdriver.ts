@@ -12,10 +12,10 @@ import Fs from 'fs';
 
 import * as Rx from 'rxjs';
 import { mergeMap, map, catchError, ignoreElements, takeWhile } from 'rxjs';
-import { Lifecycle } from '@kbn/test';
-import { ToolingLog } from '@kbn/tooling-log';
-import chromeDriver from 'chromedriver';
-import { Builder, logging, WebDriver } from 'selenium-webdriver';
+import type { Lifecycle } from '@kbn/test';
+import type { ToolingLog } from '@kbn/tooling-log';
+import type { WebDriver } from 'selenium-webdriver';
+import { Builder, logging } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome';
 import firefox from 'selenium-webdriver/firefox';
 import edge from 'selenium-webdriver/edge';
@@ -23,8 +23,6 @@ import edge from 'selenium-webdriver/edge';
 import { Executor } from 'selenium-webdriver/lib/http';
 // @ts-ignore internal modules are not typed
 import { getLogger } from 'selenium-webdriver/lib/logging';
-import { installDriver } from 'ms-chromium-edge-driver';
-
 import { REPO_ROOT } from '@kbn/repo-info';
 import { FINAL_LOG_ENTRY_PREFIX, pollForLogEntry$ } from './poll_for_log_entry';
 import { createStdoutSocket } from './create_stdout_stream';
@@ -49,6 +47,10 @@ const MINUTE = 60 * SECOND;
 const NO_QUEUE_COMMANDS = ['getLog', 'getStatus', 'newSession', 'quit'];
 const downloadDir = resolve(REPO_ROOT, 'target/functional-tests/downloads');
 let runtimeEnvVariables: Configuration | undefined;
+
+// Selenium Manager resolves and caches the driver matching the local browser. Opt out of the
+// usage stats it posts to plausible.io on every invocation.
+process.env.SE_AVOID_STATS = process.env.SE_AVOID_STATS ?? 'true';
 
 // ENV variables may be injected dynamically by the test runner CLI script
 // so do not read on module load, rather read on demand.
@@ -127,6 +129,13 @@ function initChromiumOptions(browserType: Browsers, acceptInsecureCerts: boolean
     'enable-unsafe-swiftshader'
   );
 
+  if (process.env.USE_CITADEL_PROXY === 'true') {
+    // Chromium strips credentials embedded in HTTP(S)_PROXY, so it cannot use
+    // Citadel's per-job authenticated proxy URL. Keep only the browser direct;
+    // the FTR process and the rest of the job remain proxied.
+    options.addArguments('no-proxy-server');
+  }
+
   if (process.platform === 'linux') {
     // The /dev/shm partition is too small in certain VM environments, causing
     // Chrome to fail or crash. Use this flag to work-around this issue
@@ -190,7 +199,6 @@ function pollForChromiumLogs$(session: WebDriver, logPollingMs: number) {
 }
 
 let attemptCounter = 0;
-let edgePaths: { driverPath: string | undefined; browserPath: string | undefined };
 async function attemptToCreateCommand(
   log: ToolingLog,
   browserType: Browsers,
@@ -224,6 +232,14 @@ async function attemptToCreateCommand(
 
     switch (browserType) {
       case 'chrome': {
+        // Selenium Manager applies SE_DRIVER_MIRROR_URL to whichever driver it resolves, so it is
+        // only set here, where the driver being resolved is chromedriver.
+        if (process.env.TEST_CHROMEDRIVER_MIRROR_URL) {
+          process.env.SE_DRIVER_MIRROR_URL = process.env.TEST_CHROMEDRIVER_MIRROR_URL;
+          // Recorded so a run shows whether the driver came from the proxy cache or upstream.
+          log.info(`[webdriver] chromedriver mirror: ${process.env.SE_DRIVER_MIRROR_URL}`);
+        }
+
         const chromeOptions = initChromiumOptions(
           browserType,
           config.acceptInsecureCerts
@@ -240,7 +256,7 @@ async function attemptToCreateCommand(
             .forBrowser(browserType)
             .setChromeOptions(chromeOptions)
             .setChromeService(
-              new chrome.ServiceBuilder(process.env.TEST_CHROMEDRIVER_PATH || chromeDriver.path)
+              new chrome.ServiceBuilder(process.env.TEST_CHROMEDRIVER_PATH)
                 .enableVerboseLogging()
                 .setEnvironment(driverEnv)
             )
@@ -254,27 +270,20 @@ async function attemptToCreateCommand(
       }
 
       case 'msedge': {
-        if (edgePaths && edgePaths.browserPath && edgePaths.driverPath) {
-          const edgeOptions = initChromiumOptions(
-            browserType,
-            config.acceptInsecureCerts
-          ) as edge.Options;
-          const session = await new Builder()
-            .forBrowser('MicrosoftEdge')
-            .setEdgeOptions(edgeOptions)
-            .setEdgeService(new edge.ServiceBuilder(edgePaths.driverPath).setEnvironment(driverEnv))
-            .build();
-          return {
-            session,
-            consoleLog$: pollForChromiumLogs$(session, config.logPollingMs),
-          };
-        } else {
-          throw new Error(
-            `Chromium Edge session requires browser or driver path to be defined: ${JSON.stringify(
-              edgePaths
-            )}`
-          );
-        }
+        const edgeOptions = initChromiumOptions(
+          browserType,
+          config.acceptInsecureCerts
+        ) as edge.Options;
+        // without an explicit driver path, Selenium Manager resolves and caches msedgedriver
+        const session = await new Builder()
+          .forBrowser('MicrosoftEdge')
+          .setEdgeOptions(edgeOptions)
+          .setEdgeService(new edge.ServiceBuilder().setEnvironment(driverEnv))
+          .build();
+        return {
+          session,
+          consoleLog$: pollForChromiumLogs$(session, config.logPollingMs),
+        };
       }
 
       case 'firefox': {
@@ -406,11 +415,6 @@ export async function initWebDriver(
 
   // create browser download folder
   Fs.mkdirSync(downloadDir, { recursive: true });
-
-  // download Edge driver only in case of usage
-  if (browserType === Browsers.ChromiumEdge) {
-    edgePaths = await installDriver();
-  }
 
   let attempt = 1;
   return await Rx.firstValueFrom(

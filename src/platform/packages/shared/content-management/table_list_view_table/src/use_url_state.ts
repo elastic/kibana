@@ -22,7 +22,7 @@ export function useInRouterContext() {
 
 export function useUrlState<
   T extends Record<string, unknown> = {},
-  Q extends Record<string, unknown> = {}
+  Q extends Record<string, unknown> = {},
 >({
   queryParamsDeserializer,
   queryParamsSerializer,
@@ -46,7 +46,7 @@ export function useUrlState<
       };
 
       history.replace({
-        search: `?${queryString.stringify(queryParams, { encode: false })}`,
+        search: `?${queryString.stringify(queryParams)}`,
       });
     },
     [history, queryParamsSerializer]

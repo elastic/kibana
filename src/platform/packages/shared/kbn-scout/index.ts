@@ -25,6 +25,7 @@ export {
 export {
   browserAuthFixture,
   apiServicesFixture,
+  apiClientFixture,
   coreWorkerFixtures,
   esArchiverFixture,
   createPlaywrightConfig,
@@ -44,6 +45,7 @@ export * from './src/playwright/eui_components';
 export type {
   ScoutPlaywrightOptions,
   ScoutTestOptions,
+  GotoAppOptions,
   ScoutPage,
   PageObjects,
   ScoutTestFixtures,
@@ -55,6 +57,8 @@ export type {
 // Fixture types
 export type {
   ApiClientFixture,
+  ApiClientOptions,
+  ApiClientResponse,
   ApiServicesFixture,
   BrowserAuthFixture,
   RequestAuthFixture,

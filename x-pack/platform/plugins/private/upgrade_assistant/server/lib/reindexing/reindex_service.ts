@@ -7,6 +7,7 @@
 
 import { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { firstValueFrom } from 'rxjs';
+import { pickBy } from 'lodash';
 
 import { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 
@@ -124,6 +125,18 @@ export interface ReindexService {
   }>;
 }
 
+const DEFAULT_REINDEX_BATCH_SIZE = 1000;
+const TARGET_REINDEX_BATCH_BYTES = 10 * 1024 * 1024; // 10 MiB
+const LARGE_DOC_SYSTEM_INDEX_PREFIXES = ['.ml-state-'] as const;
+const LARGE_DOC_SYSTEM_INDEX_FALLBACK_BATCH_SIZE = 2;
+
+const getFallbackBatchSize = (indexName: string): number | undefined => {
+  const normalizedIndexName = indexName.replace(/^(\.?)(?:reindexed-v\d+-)+/, '$1');
+  return LARGE_DOC_SYSTEM_INDEX_PREFIXES.some((prefix) => normalizedIndexName.startsWith(prefix))
+    ? LARGE_DOC_SYSTEM_INDEX_FALLBACK_BATCH_SIZE
+    : undefined;
+};
+
 export const reindexServiceFactory = (
   esClient: ElasticsearchClient,
   actions: ReindexActions,
@@ -189,6 +202,42 @@ export const reindexServiceFactory = (
   };
 
   /**
+   * Returns whether the index is managed by ILM and, if so, its lifecycle date and whether its current phase rolls over.
+   */
+  const getIlmLifecycle = async (
+    indexName: string
+  ): Promise<{ managed: boolean; lifecycleDate?: number; hasRolloverAction?: boolean }> => {
+    const { indices } = await esClient.ilm.explainLifecycle({ index: indexName });
+    const ilmExplain = indices[indexName];
+    if (!ilmExplain?.managed) {
+      return { managed: false };
+    }
+    const {
+      lifecycle_date_millis: lifecycleDate,
+      policy,
+      phase_execution: phaseExecution,
+    } = ilmExplain;
+    // Not cached until ILM enters the first phase
+    const phaseDefinition = phaseExecution?.phase_definition;
+    return {
+      managed: true,
+      lifecycleDate,
+      hasRolloverAction: phaseDefinition
+        ? phaseDefinition.actions?.rollover !== undefined
+        : await hasHotPhaseRollover(policy),
+    };
+  };
+
+  const hasHotPhaseRollover = async (policyName?: string): Promise<boolean> => {
+    if (!policyName) {
+      return false;
+    }
+    // A missing policy never rolls over
+    const policies = await esClient.ilm.getLifecycle({ name: policyName }, { ignore: [404] });
+    return policies[policyName]?.policy.phases.hot?.actions?.rollover !== undefined;
+  };
+
+  /**
    * Creates a new index with the same mappings and settings as the original index.
    * @param reindexOp
    */
@@ -204,10 +253,21 @@ export const reindexServiceFactory = (
 
     // Backup the current settings to restore them after the reindex
     // https://github.com/elastic/kibana/issues/201605
-    const backupSettings = {
-      'index.number_of_replicas': settings['index.number_of_replicas'],
-      'index.refresh_interval': settings['index.refresh_interval'],
-    };
+    const backupSettings = pickBy(
+      {
+        'index.number_of_replicas': settings['index.number_of_replicas'],
+        'index.refresh_interval': settings['index.refresh_interval'],
+        'index.lifecycle.skip': settings['index.lifecycle.skip'],
+      },
+      (value) => value !== undefined
+    );
+
+    // Preserve the ILM age of the source index, otherwise it is computed from the new index creation date
+    const { managed, lifecycleDate, hasRolloverAction } = await getIlmLifecycle(indexName);
+    // Indices pending rollover get their lifecycle date at rollover time, which origination_date would override.
+    // ILM sets indexing_complete once the index has rolled over.
+    const isRolloverPending =
+      hasRolloverAction && settings['index.lifecycle.indexing_complete'] !== 'true';
 
     let createIndex;
     try {
@@ -219,6 +279,12 @@ export const reindexServiceFactory = (
             // Reindexing optimizations
             'index.number_of_replicas': 0,
             'index.refresh_interval': -1,
+            ...(lifecycleDate !== undefined &&
+              !isRolloverPending && {
+                'index.lifecycle.origination_date': lifecycleDate,
+              }),
+            // Pause ILM until the reindex completes, otherwise phases already due (e.g. readonly) would block writes
+            ...(managed && { 'index.lifecycle.skip': true }),
           },
         },
       });
@@ -251,6 +317,46 @@ export const reindexServiceFactory = (
   };
 
   /**
+   * Resolves a safe `source.size` batch size for reindexing based on average document size.
+   * Falls back to a conservative batch size for known large-document system indices if stats
+   * are unavailable or incomplete.
+   */
+  const resolveReindexBatchSize = async (indexName: string): Promise<number | undefined> => {
+    try {
+      const statsResponse = await esClient.indices.stats({
+        index: indexName,
+        metric: ['docs', 'store'],
+        level: 'indices',
+        expand_wildcards: 'all',
+      });
+
+      const primaries = statsResponse.indices?.[indexName]?.primaries;
+      const docsCount = primaries?.docs?.count ?? 0;
+      const storeSizeBytes = primaries?.store?.size_in_bytes ?? 0;
+
+      if (
+        statsResponse._shards?.failed === 0 &&
+        Number.isFinite(docsCount) &&
+        docsCount > 0 &&
+        Number.isFinite(storeSizeBytes) &&
+        storeSizeBytes > 0
+      ) {
+        const avgDocBytes = storeSizeBytes / docsCount;
+        return Math.max(
+          1,
+          Math.min(DEFAULT_REINDEX_BATCH_SIZE, Math.floor(TARGET_REINDEX_BATCH_BYTES / avgDocBytes))
+        );
+      }
+    } catch (err) {
+      log.debug(
+        `Failed to retrieve index stats for ${indexName} to calculate reindex batch size: ${err}`
+      );
+    }
+
+    return getFallbackBatchSize(indexName);
+  };
+
+  /**
    * Begins the reindex process via Elasticsearch's Reindex API.
    * @param reindexOp
    */
@@ -271,10 +377,17 @@ export const reindexServiceFactory = (
       throw error.indexNotFound(`Index ${indexName} does not exist.`);
     }
 
+    const batchSize = await resolveReindexBatchSize(indexName);
+
     const startReindexResponse = await esClient.reindex({
       refresh: true,
       wait_for_completion: false,
-      source: { index: indexName },
+      source: {
+        index: indexName,
+        ...(batchSize !== undefined && batchSize < DEFAULT_REINDEX_BATCH_SIZE
+          ? { size: batchSize }
+          : {}),
+      },
       dest: { index: reindexOp.attributes.newIndexName },
       // Speed optimization https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-reindex.html#docs-reindex-automatic-slice
       // It doesn't work on CCS, but remote clusters should be upgraded individually with their own Upgrade Assistant.
@@ -325,8 +438,28 @@ export const reindexServiceFactory = (
       // Do any other cleanup work necessary
       reindexOp = await cleanupChanges(reindexOp);
     } else {
+      if (taskResponse.error) {
+        throw error.reindexTaskFailed(`Reindexing failed: ${JSON.stringify(taskResponse)}`);
+      }
+
+      if (taskResponse.task.status?.canceled || taskResponse.task.cancelled) {
+        throw error.reindexTaskFailed(
+          `Reindexing task was canceled unexpectedly: ${JSON.stringify(taskResponse)}`
+        );
+      }
+
+      if (!taskResponse.response) {
+        throw error.reindexTaskFailed(
+          `Reindexing task completed without a response: ${JSON.stringify(taskResponse)}`
+        );
+      }
+
+      if (taskResponse.response.timed_out) {
+        throw error.reindexTaskFailed(`Reindexing timed out: ${JSON.stringify(taskResponse)}`);
+      }
+
       // Check that no failures occurred
-      if (taskResponse.response?.failures?.length) {
+      if (taskResponse.response.failures?.length) {
         // Include the entire task result in the error message. This should be guaranteed
         // to be JSON-serializable since it just came back from Elasticsearch.
         throw error.reindexTaskFailed(`Reindexing failed: ${JSON.stringify(taskResponse)}`);
@@ -399,6 +532,7 @@ export const reindexServiceFactory = (
       // Defaulting to null in case the original setting was empty to remove the setting.
       'index.number_of_replicas': null,
       'index.refresh_interval': null,
+      'index.lifecycle.skip': null,
       ...backupSettings,
     };
 

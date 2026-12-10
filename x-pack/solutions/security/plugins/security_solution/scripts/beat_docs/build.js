@@ -8,7 +8,7 @@
 require('@kbn/setup-node-env');
 
 // eslint-disable-next-line import/no-extraneous-dependencies
-const extract = require('extract-zip');
+const AdmZip = require('adm-zip');
 const fs = require('fs');
 // eslint-disable-next-line import/no-extraneous-dependencies
 const { parse } = require('yaml');
@@ -18,7 +18,6 @@ const { get, isArray, isEmpty, isNumber, isString, pick } = require('lodash');
 const { resolve } = require('path');
 // eslint-disable-next-line import/no-extraneous-dependencies
 const tar = require('tar');
-const zlib = require('zlib');
 
 const OUTPUT_DIRECTORY = resolve('scripts', 'beat_docs');
 const OUTPUT_SERVER_DIRECTORY = resolve('../timelines', 'server', 'utils', 'beat_schema');
@@ -136,7 +135,8 @@ const convertSchemaToHash = (schema, beatFields) => {
 
 const manageZipFields = async (beat, filePath, beatFields) => {
   try {
-    await extract(filePath, { dir: beat.outputDir });
+    const zip = new AdmZip(filePath);
+    await zip.extractAllToAsync(beat.outputDir);
     console.log('building fields', beat.index);
     const obj = parse(
       fs.readFileSync(`${beat.outputDir}/winlogbeat-${BEATS_VERSION}-windows-x86_64/fields.yml`, {
@@ -154,32 +154,20 @@ const manageZipFields = async (beat, filePath, beatFields) => {
   }
 };
 
-const manageTarFields = async (beat, filePath, beatFields) =>
-  new Promise((resolve, reject) => {
-    fs.createReadStream(filePath)
-      .pipe(zlib.createGunzip())
-      .pipe(
-        tar.extract({
-          sync: true,
-          cwd: OUTPUT_DIRECTORY,
-          filter: function (path) {
-            return path.includes('fields.yml');
-          },
-        })
-      )
-      .on('end', function (err) {
-        if (err) {
-          return reject(new Error(err));
-        }
-        console.log('building fields', beat.index);
-        const obj = parse(fs.readFileSync(`${beat.outputDir}/fields.yml`, { encoding: 'utf-8' }));
-        const ebeatFields = convertSchemaToHash(obj, beatFields);
-        console.log('deleting files', beat.index);
-        fs.rmSync(beat.outputDir, { recursive: true });
-        fs.rmSync(beat.filePath, { recursive: true });
-        resolve(ebeatFields);
-      });
+const manageTarFields = async (beat, filePath, beatFields) => {
+  await tar.extract({
+    input: fs.createReadStream(filePath),
+    cwd: OUTPUT_DIRECTORY,
+    filter: (path) => path.includes('fields.yml'),
   });
+  console.log('building fields', beat.index);
+  const obj = parse(fs.readFileSync(`${beat.outputDir}/fields.yml`, { encoding: 'utf-8' }));
+  const ebeatFields = convertSchemaToHash(obj, beatFields);
+  console.log('deleting files', beat.index);
+  fs.rmSync(beat.outputDir, { recursive: true });
+  fs.rmSync(beat.filePath, { recursive: true });
+  return ebeatFields;
+};
 
 async function main() {
   let beatFields = {

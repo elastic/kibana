@@ -27,7 +27,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import _ from 'lodash';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { FC } from 'react';
 
 import type { BuildFlavor } from '@kbn/config';
@@ -108,8 +108,19 @@ export const RolesGridPage: FC<Props> = ({
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const [tableState, setTableState] = useState<RolesTableState>(DEFAULT_TABLE_STATE);
+  // A pending delete can finish after the table state has changed, so it reads the latest state.
+  const tableStateRef = useRef<RolesTableState>(DEFAULT_TABLE_STATE);
+
+  const updateTableState = (newState: RolesTableState) => {
+    tableStateRef.current = newState;
+    setTableState(newState);
+  };
+
+  const latestRequest = useRef<symbol>();
 
   const loadRoles = async (tableStateArgs: RolesTableState) => {
+    const requestId = Symbol();
+    latestRequest.current = requestId;
     const queryText = tableStateArgs.query.text;
 
     const requestBody = {
@@ -121,8 +132,14 @@ export const RolesGridPage: FC<Props> = ({
     try {
       setIsLoading(true);
       const rolesFromApi = await rolesAPIClient.queryRoles(requestBody);
-      setRolesResponse(rolesFromApi);
+      if (requestId === latestRequest.current) {
+        setPermissionDenied(false);
+        setRolesResponse(rolesFromApi);
+      }
     } catch (e) {
+      if (requestId !== latestRequest.current) {
+        return;
+      }
       if (_.get(e, 'body.statusCode') === 403) {
         setPermissionDenied(true);
       } else {
@@ -134,22 +151,28 @@ export const RolesGridPage: FC<Props> = ({
         );
       }
     } finally {
-      setIsLoading(false);
+      if (requestId === latestRequest.current) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     loadRoles(DEFAULT_TABLE_STATE);
+    return () => {
+      latestRequest.current = undefined;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onIncludeReservedRolesChange = (e: EuiSwitchEvent) => {
     const newTableStateArgs = {
       ...tableState,
+      from: 0,
       filters: {
         showReservedRoles: e.target.checked,
       },
     };
-    setTableState(newTableStateArgs);
+    updateTableState(newTableStateArgs);
     loadRoles(newTableStateArgs);
   };
 
@@ -198,7 +221,7 @@ export const RolesGridPage: FC<Props> = ({
   const handleDelete = () => {
     setSelection([]);
     setShowDeleteConfirmation(false);
-    loadRoles(tableState);
+    loadRoles(tableStateRef.current);
   };
 
   const deleteOneRole = (roleToDelete: Role) => {
@@ -253,7 +276,7 @@ export const RolesGridPage: FC<Props> = ({
       size: page?.size!,
       sort: sort ?? tableState.sort,
     };
-    setTableState(newState);
+    updateTableState(newState);
     loadRoles(newState);
   };
 
@@ -262,8 +285,9 @@ export const RolesGridPage: FC<Props> = ({
       const newState = {
         ...tableState,
         query: args.query,
+        from: 0,
       };
-      setTableState(newState);
+      updateTableState(newState);
       loadRoles(newState);
     }
   };

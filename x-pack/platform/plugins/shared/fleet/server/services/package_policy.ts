@@ -156,6 +156,11 @@ import type { PackagePolicyClientFetchAllItemIdsOptions } from './package_policy
 import { validatePolicyNamespaceForSpace } from './spaces/policy_namespaces';
 import { isSpaceAwarenessEnabled, isSpaceAwarenessMigrationPending } from './spaces/helpers';
 import { updatePackagePolicySpaces } from './spaces/package_policy';
+import {
+  validateNoTraversalInCompiledIds,
+  validateNoTraversalInIdOverrides,
+} from './package_policies/validate_no_traversal_ids';
+import { getDataStreamAllowedIndexPrivileges } from './agent_policies/data_stream_index_privileges';
 
 export type InputsOverride = Partial<NewPackagePolicyInput> & {
   vars?: Array<NewPackagePolicyInput['vars'] & { name: string }>;
@@ -324,6 +329,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     }
 
     let elasticsearchPrivileges: NonNullable<PackagePolicy['elasticsearch']>['privileges'];
+    validateNoTraversalInIdOverrides(enrichedPackagePolicy);
     let inputs = getInputsWithStreamIds(enrichedPackagePolicy, packagePolicyId);
 
     // Make sure the associated package is installed
@@ -572,6 +578,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         const packagePolicyId = packagePolicy.id ?? uuidv4();
         const agentPolicyIdsOfPackagePolicy = packagePolicy.policy_ids;
 
+        validateNoTraversalInIdOverrides(packagePolicy);
         let inputs = getInputsWithStreamIds(packagePolicy, packagePolicyId);
 
         // eslint-disable-next-line prefer-const
@@ -650,9 +657,8 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       }
     });
 
-    const { saved_objects: createdObjects } = await soClient.bulkCreate<PackagePolicySOAttributes>(
-      policiesToCreate
-    );
+    const { saved_objects: createdObjects } =
+      await soClient.bulkCreate<PackagePolicySOAttributes>(policiesToCreate);
 
     // Filter out invalid SOs
     const newSos = createdObjects.filter((so) => !so.error && so.attributes);
@@ -718,6 +724,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
 
     const packageInfos = await getPackageInfoForPackagePolicies([packagePolicy], soClient);
 
+    validateNoTraversalInIdOverrides(packagePolicy);
     let inputs = getInputsWithStreamIds(packagePolicy, packagePolicy.id);
     const { id, ...pkgPolicyWithoutId } = packagePolicy;
 
@@ -1023,6 +1030,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
 
     // eslint-disable-next-line prefer-const
     let { version, id: _id, ...restOfPackagePolicy } = packagePolicy;
+    validateNoTraversalInIdOverrides(restOfPackagePolicy);
     let inputs = getInputsWithStreamIds(restOfPackagePolicy, oldPackagePolicy.id);
 
     inputs = enforceFrozenInputs(oldPackagePolicy.inputs, inputs, options?.force);
@@ -1264,6 +1272,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           throw new PackagePolicyRestrictionRelatedError(`Cannot update package policy ${id}`);
         }
 
+        validateNoTraversalInIdOverrides(restOfPackagePolicy);
         let inputs = getInputsWithStreamIds(restOfPackagePolicy, oldPackagePolicy.id);
 
         inputs = enforceFrozenInputs(oldPackagePolicy.inputs, inputs, options?.force);
@@ -1328,14 +1337,21 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           },
           version,
         });
-      } catch (error) {
-        failedPolicies.push({ packagePolicy: packagePolicyUpdate, error });
+      } catch (caughtError) {
+        const error = caughtError instanceof Error ? caughtError : new Error(String(caughtError));
+        logger.warn(
+          `Preparing update to package policy [${packagePolicyUpdate.id}] failed: [${error.name}] ${error.message}`
+        );
+
+        failedPolicies.push({
+          packagePolicy: packagePolicyUpdate,
+          error,
+        });
       }
     });
 
-    const { saved_objects: updatedPolicies } = await soClient.bulkUpdate<PackagePolicySOAttributes>(
-      policiesToUpdate
-    );
+    const { saved_objects: updatedPolicies } =
+      await soClient.bulkUpdate<PackagePolicySOAttributes>(policiesToUpdate);
 
     // Bump revision of all associated agent policies (old and new)
     const associatedPolicyIds = new Set([
@@ -1406,6 +1422,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           (failedPolicy) => failedPolicy.packagePolicy.id === policy.id
         );
         if (!hasAlreadyFailed) {
+          logger.warn(
+            `Saving update to package policy [${policy.id}] failed: ${policy.error.message}`
+          );
           failedPolicies.push({
             packagePolicy: packagePolicyUpdates.find((p) => p.id === policy.id)!,
             error: policy.error,
@@ -2552,7 +2571,13 @@ export async function _compilePackagePolicyInputs(
     };
   });
 
-  return Promise.all(inputsPromises);
+  const compiledInputs = await Promise.all(inputsPromises);
+
+  // Template output (e.g. from user-supplied yaml vars) is spread over the validated
+  // input/stream ids when the full agent policy is built, so reject traversal sequences here.
+  validateNoTraversalInCompiledIds(compiledInputs);
+
+  return compiledInputs;
 }
 
 async function _compilePackagePolicyInput(
@@ -2643,15 +2668,7 @@ export function _applyIndexPrivileges(
     return streamOut;
   }
 
-  const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = new Set([
-    'auto_configure',
-    'create_doc',
-    'maintenance',
-    'monitor',
-    'read',
-    ...(isServerless ? [] : ['read_cross_cluster']),
-  ]);
+  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = getDataStreamAllowedIndexPrivileges();
   const [valid, invalid] = partition(indexPrivileges, (permission) =>
     DATA_STREAM_ALLOWED_INDEX_PRIVILEGES.has(permission)
   );
@@ -2868,9 +2885,9 @@ export function updatePackageInputs(
       // Ignore any inputs removed from this policy template in the new package version
       const policyTemplateStillIncludesInput = isInputOnlyPolicyTemplate(policyTemplate)
         ? policyTemplate.input === input.type
-        : policyTemplate.inputs?.some(
+        : (policyTemplate.inputs?.some(
             (policyTemplateInput) => policyTemplateInput.type === input.type
-          ) ?? false;
+          ) ?? false);
 
       return policyTemplateStillIncludesInput;
     }),

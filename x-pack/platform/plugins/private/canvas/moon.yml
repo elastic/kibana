@@ -51,13 +51,8 @@ dependsOn:
   - '@kbn/analytics'
   - '@kbn/safer-lodash-set'
   - '@kbn/config-schema'
-  - '@kbn/tooling-log'
-  - '@kbn/ci-stats-reporter'
-  - '@kbn/optimizer-webpack-helpers'
-  - '@kbn/core-apps-server-internal'
   - '@kbn/flot-charts'
   - '@kbn/shared-ux-router'
-  - '@kbn/babel-register'
   - '@kbn/shared-ux-button-toolbar'
   - '@kbn/saved-objects-finder-plugin'
   - '@kbn/core-saved-objects-server'
@@ -93,11 +88,8 @@ fileGroups:
     - i18n/**/*
     - public/**/*
     - server/**/*
-    - shareable_runtime/**/*
     - storybook/**/*
     - tasks/mocks/*
     - types/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

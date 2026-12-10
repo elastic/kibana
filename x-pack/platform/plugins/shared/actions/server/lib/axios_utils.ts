@@ -13,12 +13,14 @@ import type {
   AxiosRequestConfig,
   AxiosHeaderValue,
 } from 'axios';
-import { AxiosHeaders } from 'axios';
+import { AxiosHeaders, isAxiosError } from 'axios';
 import type { Logger } from '@kbn/core/server';
 import { getCustomAgents } from './get_custom_agents';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { ConnectorUsageCollector, SSLSettings } from '../types';
 import { combineHeadersWithBasicAuthHeader } from './get_basic_auth_header';
+import { applyNetworkErrorMessage } from './network_error_message';
+import { getBeforeRedirectFn } from './before_redirect';
 
 export const request = async <T = unknown>({
   axios,
@@ -66,19 +68,6 @@ export const request = async <T = unknown>({
     headers,
   });
 
-  function beforeRedirect(options: Record<string, unknown>) {
-    const hostname = options.hostname;
-    if (hostname == null) {
-      throw new Error('redirect hostname not provided by axios');
-    }
-
-    if (typeof hostname !== 'string') {
-      throw new Error('redirect hostname provided by axios was not a string');
-    }
-
-    configurationUtilities.ensureHostnameAllowed(hostname);
-  }
-
   try {
     const result = await axios(url, {
       ...restConfig,
@@ -91,7 +80,7 @@ export const request = async <T = unknown>({
       proxy: false,
       maxContentLength,
       timeout: Math.max(settingsTimeout, timeout ?? 0),
-      beforeRedirect,
+      beforeRedirect: getBeforeRedirectFn(configurationUtilities, logger),
     });
 
     if (connectorUsageCollector) {
@@ -102,6 +91,9 @@ export const request = async <T = unknown>({
   } catch (error) {
     if (connectorUsageCollector) {
       connectorUsageCollector.addRequestBodyBytes(error, data);
+    }
+    if (isAxiosError(error)) {
+      applyNetworkErrorMessage(error);
     }
     throw error;
   }

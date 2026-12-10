@@ -1,5 +1,5 @@
 {
-  "sha1": "ec80269bca3eb59b7118655dc994b5183c9f082a",
+  "sha1": "56ac4aa5be360f157097370eda7ec120f4447c7d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -476,7 +476,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/search_esql.spec.ts",
-        "line": 41,
+        "line": 39,
         "column": 10
       }
     },
