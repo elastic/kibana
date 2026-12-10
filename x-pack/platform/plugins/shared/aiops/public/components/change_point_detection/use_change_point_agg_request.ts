@@ -128,6 +128,7 @@ export function useChangePointResults(
     notifications: { toasts },
     usageCollection,
     embeddingOrigin,
+    searchSessionId,
     cps,
   } = useAiopsAppContext();
 
@@ -212,7 +213,7 @@ export function useChangePointResults(
         const result = await runRequest<
           { params: SearchRequest },
           { rawResponse: ChangePointAggResponse }
-        >({ params: requestPayload });
+        >({ params: requestPayload }, { sessionId: searchSessionId });
 
         if (usageCollection?.reportUiCounter && embeddingOrigin) {
           usageCollection.reportUiCounter(
@@ -342,6 +343,7 @@ export function useChangePointResults(
       cps?.cpsManager,
       usageCollection,
       embeddingOrigin,
+      searchSessionId,
       runRequest,
       toasts,
     ]

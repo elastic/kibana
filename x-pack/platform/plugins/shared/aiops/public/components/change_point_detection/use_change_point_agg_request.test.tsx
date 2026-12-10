@@ -67,4 +67,31 @@ describe('useChangePointResults', () => {
     expect(addError).toHaveBeenCalledWith(searchError, expect.any(Object));
     expect(useCancellableSearch).toHaveBeenCalledWith(data, undefined);
   });
+
+  it('passes the search session to the request', async () => {
+    jest.mocked(useAiopsAppContext).mockReturnValue({
+      data,
+      notifications: { toasts: { addError } },
+      searchSessionId: 'dashboard-session',
+    } as unknown as ReturnType<typeof useAiopsAppContext>);
+    runRequest.mockResolvedValueOnce(null);
+
+    const requestParams: ChangePointDetectionRequestParams = {
+      fieldConfigs: [],
+      interval: '1h',
+      query: { query: '', language: 'kuery' },
+      filters: [],
+    };
+    const query = {};
+    const { result } = renderHook(() =>
+      useChangePointResults({ fn: 'avg', metricField: 'bytes' }, requestParams, query, 10000)
+    );
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+    expect(runRequest).toHaveBeenCalledWith(expect.any(Object), {
+      sessionId: 'dashboard-session',
+    });
+  });
 });

@@ -206,17 +206,18 @@ export const getChangePointChartEmbeddableFactory = (
             []
           );
 
-          const timeRange$ = useMemo(
+          const searchContext$ = useMemo(
             () =>
               fetch$(api).pipe(
-                map((fetchContext) => fetchContext.timeRange),
+                map(({ timeRange, searchSessionId }) => ({ timeRange, searchSessionId })),
                 distinctUntilChanged(fastIsEqual)
               ),
             []
           );
 
           const lastReloadRequestTime = useObservable(reload$, Date.now());
-          const timeRange = useObservable(timeRange$, undefined);
+          const searchContext = useObservable(searchContext$);
+          if (!searchContext) return null;
 
           const embeddingOrigin = apiHasExecutionContext(parentApi)
             ? parentApi.executionContext.type
@@ -226,7 +227,8 @@ export const getChangePointChartEmbeddableFactory = (
             <ChangePointDetectionComponent
               filtersApi={filtersApi}
               viewType={viewType}
-              timeRange={timeRange}
+              timeRange={searchContext.timeRange}
+              searchSessionId={searchContext.searchSessionId}
               fn={fn}
               metricField={metricField}
               splitField={splitField}
