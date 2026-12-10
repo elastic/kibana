@@ -10,9 +10,13 @@
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
+import type { DataGridAppearance, DataGridCellDensity } from '@kbn/discover-data-grid';
 import { createDataGridColumnHelper, DataGrid } from '@kbn/discover-data-grid';
 import React, { useMemo } from 'react';
 import type { TableGridModel } from './model';
+
+// The legacy renderer's `cellPadding: 'm'` and `fontSize: 's'`.
+const DOC_VIEWER_DENSITY: DataGridCellDensity = { cellPadding: 'm', fontSize: 's' };
 
 export interface KbnDataGridAdapterProps<TRow extends object> {
   model: TableGridModel<TRow>;
@@ -21,28 +25,44 @@ export interface KbnDataGridAdapterProps<TRow extends object> {
 /**
  * Renders the neutral fields table model with `@kbn/discover-data-grid`.
  *
- * This is the first, intentionally incomplete slice. Cell actions and details, column sizing and
- * density, the leading control column, appearance options, header visibility, and scroll
- * restoration are part of the model but are not rendered yet.
+ * This slice is intentionally incomplete. Cell actions and details, the leading control column, and
+ * scroll restoration are part of the model but are not rendered yet.
  */
 export const KbnDataGridAdapter = <TRow extends object>({
   model,
 }: KbnDataGridAdapterProps<TRow>) => {
-  const { ariaLabel, columns: modelColumns, getRowId, rows } = model;
+  const {
+    ariaLabel,
+    columns: modelColumns,
+    getRowId,
+    rows,
+    appearance: { border, stripes, rowHover, header },
+    headerVisibility,
+  } = model;
   const styles = useMemoCss(componentStyles);
   const columns = useMemo(() => {
     const columnHelper = createDataGridColumnHelper<TRow>();
 
-    return modelColumns.map(({ id, label, renderCell, getTextValue }) =>
+    return modelColumns.map(({ id, label, sizing, renderCell, getTextValue }) =>
       columnHelper.accessor({
         id,
         header: label,
+        sizing,
         getValue: (row) => row,
         getTextValue: ({ row, rowId, columnId }) => getTextValue({ row, rowId, columnId }),
         renderCell: ({ row, rowId, columnId }) => renderCell({ row, rowId, columnId }),
       })
     );
   }, [modelColumns]);
+  const gridAppearance = useMemo<DataGridAppearance>(
+    () => ({
+      border,
+      stripes,
+      rowHover,
+      header: headerVisibility === false ? 'hidden' : header,
+    }),
+    [border, header, headerVisibility, rowHover, stripes]
+  );
 
   return (
     <DataGrid
@@ -50,6 +70,8 @@ export const KbnDataGridAdapter = <TRow extends object>({
       columns={columns}
       rows={rows}
       getRowId={getRowId}
+      density={DOC_VIEWER_DENSITY}
+      appearance={gridAppearance}
       css={styles.fieldsGrid}
       data-test-subj="UnifiedDocViewerTableGrid"
     />

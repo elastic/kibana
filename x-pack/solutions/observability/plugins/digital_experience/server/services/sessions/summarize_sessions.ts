@@ -17,9 +17,16 @@ import {
 } from '../../../common/sessions';
 import { stringsOf } from '../../lib/helpers/values';
 import { hashRanges } from './hash_ranges';
-import type { SessionsPlatform, SummaryDocument } from './sessions_platforms';
+import type {
+  BulkPlacement,
+  PlacedDocument,
+  SessionsCompanion,
+  SessionsPlatform,
+  SummaryDocument,
+} from './sessions_platforms';
 import {
   ESQL_MAX_ROWS,
+  PAGE_KEY_COLUMN,
   SESSION_IDS_COLUMN,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
@@ -136,36 +143,57 @@ const runEsql = async (
 ): Promise<EsqlRow[]> => toEsqlRows(await queryEsql(esClient, query, signal));
 
 /**
- * The bulk lines writing the summaries: an action keyed by the session, then the summary. Each
- * one names the index of the week the session started, so a rewrite always lands on the same
- * document, and a session whose events straddle a week also clears the copy under the later one.
+ * The bulk lines writing the summaries: an action keyed by the document's id, then the summary.
+ * Each one names the index of the week of its `start`, so a rewrite always lands on the same
+ * document, and one whose times straddle a week also clears the copy under the later one.
  */
-const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string =>
+const toWeeklyBulkLines = <T extends object>(
+  indexBase: string,
+  documents: T[],
+  placementOf: (document: T) => BulkPlacement,
+  bodyOf: (document: T) => object = (document) => document
+): string =>
   documents
     .map((document) => {
-      const _id = sessionDocumentId(document.service.name, document.session.id);
-      const _index = sessionsIndexFor(indexBase, document.start_time);
-      // A session's start is the earliest event seen so far, so a late earlier event can move it
-      // back over a week boundary and strand the copy written under the later week. Only a session
-      // whose events straddle the boundary can have one, so only those pay for the delete.
-      const ended = sessionsIndexFor(indexBase, document.end_time);
+      const { _id, start, end } = placementOf(document);
+      const _index = sessionsIndexFor(indexBase, start);
+      // The start is the earliest event seen so far, so a late earlier event can move it back over
+      // a week boundary and strand the copy written under the later week. Only a document whose
+      // times straddle the boundary can have one, so only those pay for the delete.
+      const ended = sessionsIndexFor(indexBase, end);
       const stranded =
         ended === _index ? '' : `${JSON.stringify({ delete: { _index: ended, _id } })}\n`;
       return `${stranded}${JSON.stringify({ index: { _index, _id } })}\n${JSON.stringify(
-        document
+        bodyOf(document)
       )}\n`;
     })
     .join('');
+
+const toBulkLines = (indexBase: string, documents: SummaryDocument[]): string =>
+  toWeeklyBulkLines(indexBase, documents, (document) => ({
+    _id: sessionDocumentId(document.service.name, document.session.id),
+    start: document.start_time,
+    end: document.end_time,
+  }));
+
+/** The bulk lines writing a companion's summaries, each where its companion places it. */
+const toCompanionBulkLines = (indexBase: string, placed: PlacedDocument[]): string =>
+  toWeeklyBulkLines(
+    indexBase,
+    placed,
+    ({ placement }) => placement,
+    ({ document }) => document
+  );
 
 /**
  * The bulk body of a summary query's rows, built `ROWS_PER_TICK` rows at a time between event loop
  * turns, so a batch never holds all its summaries nor its whole body. Counts the summaries in
  * `written` as it yields them; a chunk without any yields nothing.
  */
-async function* toBulkBody(
-  indexBase: string,
+async function* toBulkBody<T>(
   { columns, values }: estypes.EsqlEsqlResult,
-  toDocuments: SessionsPlatform['toDocuments'],
+  toDocuments: (rows: EsqlRow[]) => T[],
+  toLines: (documents: T[]) => string,
   written: { summaries: number }
 ): AsyncGenerator<string> {
   for (let start = 0; start < values.length; start += ROWS_PER_TICK) {
@@ -175,7 +203,7 @@ async function* toBulkBody(
     );
     if (documents.length > 0) {
       written.summaries += documents.length;
-      yield toBulkLines(indexBase, documents);
+      yield toLines(documents);
     }
   }
 }
@@ -240,16 +268,17 @@ const isNothingToClear = ({ error }: BulkItem): boolean =>
  * With `waitForRefresh` the answer comes once the summaries are searchable, which takes up to the
  * index's refresh interval; only a window that ends a run asks for it (see `summarizeSessions`).
  */
-const writeSessions = async (
+const writeSummaries = async <T>(
   esClient: ElasticsearchClient,
-  { indexBase, toDocuments }: SessionsPlatform,
   rows: estypes.EsqlEsqlResult,
+  toDocuments: (rows: EsqlRow[]) => T[],
+  toLines: (documents: T[]) => string,
   signal: AbortSignal,
   logger: Logger,
   waitForRefresh: boolean
 ): Promise<number> => {
   const written = { summaries: 0 };
-  const body = toBulkBody(indexBase, rows, toDocuments, written);
+  const body = toBulkBody(rows, toDocuments, toLines, written);
   // Elasticsearch refuses a bulk without any action, so rows that make no summary write nothing.
   const first = await body.next();
   if (first.done) {
@@ -338,6 +367,32 @@ async function* changedSessionIds(
   }
 }
 
+/**
+ * A companion's rows for a batch of one session, which has no smaller batch to split into: page
+ * after page, while a page fills the response, each written before the next is read.
+ */
+async function* companionPages(
+  esClient: ElasticsearchClient,
+  companion: SessionsCompanion,
+  window: RebuildWindow,
+  batch: string[],
+  first: estypes.EsqlEsqlResult,
+  signal: AbortSignal,
+  maxRows: number
+): AsyncGenerator<estypes.EsqlEsqlResult> {
+  const keyIndex = first.columns.findIndex(({ name }) => name === PAGE_KEY_COLUMN);
+  let page = first;
+  yield page;
+  while (page.values.length >= maxRows) {
+    const after = page.values[page.values.length - 1][keyIndex];
+    if (typeof after !== 'string') {
+      throw new Error(`The ${companion.name} rows of session ${batch[0]} have no page key.`);
+    }
+    page = await queryEsql(esClient, companion.summaryQuery(window, batch, maxRows, after), signal);
+    yield page;
+  }
+}
+
 /** The sessions written, or the two halves of a batch whose rows filled the ES|QL response. */
 type BatchResult = { written: number } | { halves: [string[], string[]] };
 
@@ -351,14 +406,50 @@ const summarizeBatch = async (
   maxRows: number,
   waitForRefresh: boolean
 ): Promise<BatchResult> => {
-  const response = await queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal);
-  if (response.values.length >= maxRows && batch.length > 1) {
+  const { companions } = platform;
+  const [response, ...companionResponses] = await Promise.all([
+    queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal),
+    ...companions.map((companion) =>
+      queryEsql(esClient, companion.summaryQuery(window, batch, maxRows), signal)
+    ),
+  ]);
+  // Any query filling its response may have left rows out, so the batch is split for all of them.
+  const filled = [response, ...companionResponses].some(({ values }) => values.length >= maxRows);
+  if (filled && batch.length > 1) {
     const half = Math.ceil(batch.length / 2);
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
-  return {
-    written: await writeSessions(esClient, platform, response, signal, logger, waitForRefresh),
-  };
+  const written = await writeSummaries(
+    esClient,
+    response,
+    platform.toDocuments,
+    (documents) => toBulkLines(platform.indexBase, documents),
+    signal,
+    logger,
+    waitForRefresh
+  );
+  for (const [index, companion] of companions.entries()) {
+    for await (const page of companionPages(
+      esClient,
+      companion,
+      window,
+      batch,
+      companionResponses[index],
+      signal,
+      maxRows
+    )) {
+      await writeSummaries(
+        esClient,
+        page,
+        companion.toPlacedDocuments,
+        (placed) => toCompanionBulkLines(companion.indexBase, placed),
+        signal,
+        logger,
+        waitForRefresh
+      );
+    }
+  }
+  return { written };
 };
 
 /**

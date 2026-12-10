@@ -157,16 +157,19 @@ on serverless and stateful.
   bucket of the range: `TBUCKET` leaves out the empty ones, so a `size: 0` date histogram
   (`min_doc_count: 0`, `extended_bounds`, same time zone) lists them all, both of an hour repeated
   when clocks fall back included, and the route fills them with no sessions and no rates, so the
-  charts never draw across them. A release **first appears** at its first document with that
-  `service.version` in the selected environment: its first one in the range, which comes with its
-  stats, unless it has one in the 30 days before the range, which a separate query checks over those
-  days only; one seen before the range start gets no marker, and releases first seen in the same
-  bucket share one (e.g. `2.3.0, 2.2.1`, or `2.3.0 +2` for more). The section loads apart from the
+  charts never draw across them. A release **first appears** at the start of its first session
+  summary in the selected environment and OS, of any time (`mobileReleaseFirstSeenQuery`, not
+  filtered by release). A top release gets a marker when it first appears in the range, is numeric
+  (`RELEASE_VERSION_PATTERN`, so `2024.12.1-beta` gets none), first appears more than
+  `RELEASE_MARKER_MIN_GAP_MS` (24 hours) after the application's first summary (so not on its first
+  day of data), and is above every numeric release that first appeared before it (so a `1.9.1`
+  hotfix after `2.0` gets none). Releases first seen in the same bucket share one marker (e.g.
+  `2.3.0, 2.2.1`, or `2.3.0 +2` for more). The section loads apart from the
   KPIs (`GET .../mobile_applications/{serviceName}/releases`, the KPI route's params and `timeZone`)
   and has its own error state with a retry; the toolbar's refresh reloads both. The route ranks the
   releases with their stats in one query (one more than the top 5, which tells whether any are left
   for "Other", whose stats a second query counts only then), then reads the series, capped at 10,000
-  rows, and the releases seen before the range; with the release filter, all at once. Releases with
+  rows, and when each release first appeared; with the release filter, all at once. Releases with
   equal sessions keep their order (the highest first) and their colours, which follow every
   release's rank, so a release keeps its colour when the page is filtered to it; the table's sort
   survives a reload.
@@ -184,26 +187,16 @@ on serverless and stateful.
   `mobile_overview/stability/`). A crash is an `app.crash` log event (or legacy `crash` from older
   EDOT iOS) that was not sent more than 24 hours after it happened (`NOT COALESCE(SENT_LATE,
   false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries).
-  Queries read the crashes sent up to 24 hours past the range (`CRASH_DELAY_MS`, a Query DSL
-  filter in `mobileTimeFilter`, so no other late document is read), date crashes at `CRASH_TIME`,
-  and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
-  (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
-  period and release that crashed rather than the relaunch that sent them. The KPIs, crash rate
-  and release health queries and the applications list do (`withCrashEventsInRange`), the latest
-  release and the 30-day release-marker lookback included. A report without a `Version:` counts on
-  its resource's release in the rates, but on no release for the latest release and the lookback
-  (`releaseSightings`, `sightedRelease()`), as that release may not have run. With a release
-  filter, they first keep that release's documents and every crash on the indexed fields, so
-  Lucene skips the other releases' documents. ANRs, hangs, handled
-  `exception` events and fatal React Native JavaScript errors (`isJavascriptCrash()`: an
-  `exception.type` ending in `JavascriptException` or `elastic.exception.source: javascript`) are
-  not crashes, which the tooltips state explicitly; the Crashes tab still lists the JavaScript
-  ones. Total sessions and users
-  come from all mobile documents (`COUNT_DISTINCT(TO_LOWER(session.id))`, matching uppercase EDOT
-  iOS session UUIDs with lowercase spans, and `COUNT_DISTINCT(app.installation.id)`), without
-  requiring `session.start`, so mid-session entry, span-only sessions and EDOT React Native work
-  alike, and a crash loop in one session or on one device counts once; shares are clamped to
-  `[0, 1]` so HyperLogLog++ estimates above the precision threshold never exceed 100% or drop below
+  The session summaries count a session as crashed when it has a native crash
+  (`native_crash_count > 0`); the summaries task dates each crash at `CRASH_TIME` and attributes
+  EDOT iOS PLCrashReporter reports to the `Version:` in the report (`reportRelease()`), so delayed
+  reports land in the session and release that crashed rather than the relaunch that sent them.
+  ANRs, hangs, handled `exception` events and fatal React Native JavaScript errors
+  (`isJavascriptCrash()`: an `exception.type` ending in `JavascriptException` or
+  `elastic.exception.source: javascript`) are not crashes, which the tooltips state explicitly; the
+  Crashes tab still lists the JavaScript ones. A summary is one session and `app.installation_id`
+  identifies a user, so a crash loop in one session or on one device counts once; shares are
+  clamped to `[0, 1]` so they never exceed 100% or drop below
   0%. Below Release health, the **Stability** section draws the **Crash rate over time** from
   `GET .../mobile_applications/{serviceName}/crash_rate` (same params as `/releases` and
   `/app_starts`), leaving buckets below 10 sessions (`MIN_BUCKET_SESSIONS`) and empty buckets
@@ -221,12 +214,10 @@ on serverless and stateful.
   left out too: a process started in the background (by a push, a background fetch or iOS prewarm)
   draws its first frame only when the user opens the app, and a few of those would pull an average
   far up. EDOT iOS doesn't flag prewarmed starts yet, so one that finishes under 60 seconds still
-  counts; once it does, they are left out too. The duration is read with `TO_DOUBLE`, as dynamic
-  mapping makes it a `long` in a backing index whose first value was whole. `withAppStartDurations`
-  adds a `cold_start_ms` and a `warm_start_ms` column (null on any other document) and
-  `appStartStats()` their `AVG` and `COUNT`, in the same `STATS` as the KPIs and the release
-  stats, so the tiles and the release column need no query of their own; `kpiStats()` stays as it
-  is for the applications list. Every value comes with the starts it averages, shown in its
+  counts; once it does, they are left out too. The session summaries hold each session's
+  `app_start.cold` and `app_start.warm` `sum_ms` and `count`, so an average is `SUM(sum_ms) /
+  SUM(count)` and a count `SUM(count)`, in the same `STATS` as the KPIs and the release stats, and
+  per bucket in the App start trend. Every value comes with the starts it averages, shown in its
   tooltip. The **Health summary** tiles show the averages against the previous period (a rise is
   red, but a change under 2%, `NEGLIGIBLE_RELATIVE_CHANGE`, stays neutral, as on every compared
   KPI) and read "No data" when no start of the type counts in the readable data (older SDKs, EDOT
@@ -283,8 +274,9 @@ on serverless and stateful.
   `MIN_RANGE_USERS` users or `MIN_RANGE_SESSIONS` (100) sessions, with no reference line:
   Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
   configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
-  application to have reported a freeze of its kind (whatever the OS and release filters) in the
-  range or the 30 days before its end (`FREEZE_REPORTS_LOOKBACK_MS`, `getFreezeReports`): without
+  application to have reported a freeze of its kind (whatever the OS and release filters) in a
+  session running in the 30 days before the range's end (`FREEZE_REPORTS_LOOKBACK_MS`,
+  `getMobileFreezeReports`), however long the range: without
   one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
   SDK may not detect them. The route reads those reports first, so it skips the device and hang
   duration queries of a platform without them, and reads its users over the range only. A platform without users or sessions has no tiles; without either, the
@@ -313,9 +305,7 @@ on serverless and stateful.
   `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. As a freeze's message only
   says how long it lasted, a freeze group's row reads its `topFrame`, the first of those frames
   (`TOP_FRAME_RULE`), under its type, and its latest message on hover. A freeze is sent as it
-  happens, so it's dated at its `@timestamp`, never sent late, and read only up to the range's end
-  (`crashScanEnd`); the newest-release lookup behind "New in" still reads the crashes sent up to 24
-  hours later, as one can be a newer release's first sighting. The Crashes tab's **Crashes / ANRs
+  happens, so it's dated at its `@timestamp` and never sent late. The Crashes tab's **Crashes / ANRs
   and hangs** toggle picks the kind, kept in the URL as `crashKind=freezes` on the application's
   route, and in the links between its tabs, so the page's Discover link lists what the tab does
   and the tab still groups freezes on the way back; switching closes the open group. The tab, table, flyout and timeline take their
@@ -1182,11 +1172,125 @@ language, as EDOT Android's is `java`, like any Java backend. Both SDKs are movi
 `os.name` of `Android`, `iOS` or `iPadOS`, but EDOT Browser's (`webjs`). A summary has start/end time and duration, events,
 crashes (`app.crash`, or `crash` from older EDOT iOS), screen views (EDOT iOS `UIViewController`
 spans), taps (`app.widget.click`), HTTP requests (once per span id, as both SDKs may send a span
-twice) and failed requests, the platform (`android` or `ios`, from the OS name), and the
+twice) and failed requests, the platform (`android` or `ios`, from the OS name, or from
+`telemetry.sdk.name` for an older EDOT Android that sends no OS), and the
 environment, user, app version, build and installation id, device model identifier, OS,
-connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). The
+connection type and geo attributes of its latest events (`MOBILE_SESSION_ATTRIBUTE_FIELDS`). An
+EDOT iOS crash report's app and OS version come from its `Version:` and `OS Version:` lines
+(`reportRelease()`, `reportOsVersion()`), not from the launch that sent it. The
 installation id is a random id per install that both SDKs send, so it counts installs, a proxy for
 users that needs no opt-in user id.
+
+Summaries are keyed by the **lowercased** `session.id` (`TO_LOWER` in the query, as EDOT iOS reports
+uppercase ids), and the query filters each id as sent, lowercased and uppercased. Version 2 adds:
+`exception_count` (every record with an `exception.type`, crashes included), `native_crash_count`
+(crashes that are not React Native JavaScript errors, by `isJavascriptCrash()`'s rule), `anr_count`,
+`perceived_anr_count` (ANRs the user could see, or from an SDK that doesn't tell) and `hang_count`
+(by `elastic.error.kind`), `hang_duration_bins` (hangs per `HANG_DURATION_BINS` bin, from
+`elastic.error.duration`), `hang_thresholds_ms` (the distinct `elastic.error.threshold` of its hangs)
+and `app_start.cold` / `app_start.warm` (`sum_ms` and `count` of starts within `MAX_APP_START_MS`).
+
+#### Companions
+
+A platform can write more per-session summaries than its sessions', each into weekly indices of its
+own: a **companion** (`SessionsPlatform.companions`, made with `sessionsCompanion()`). A companion
+has a `name`, an `indexBase` and template, a summary query over the same window and ids as the
+sessions', and a `placementOf` that gives each document its `_id` and the start and end whose weeks
+name its index and a stranded copy's. For each batch the task runs every companion's query beside
+the sessions', splits the batch when any of them fills its response, and writes each to its weeks.
+A companion's query sorts its rows on a `page_key` column, so a batch of one session whose rows
+still fill the response is read page by page, each after the last page's key.
+Enabling puts each template and creates its current week; retention and a new version drop its
+weeks with the sessions'. A new companion starts empty on a deployment that is already summarizing:
+for its 30 days of history, bump the platform's version, which rebuilds the sessions and every
+companion.
+
+#### Crash group summaries
+
+The same task also writes `digital-experience-sessions-crashes-mobile-<MOBILE_SESSIONS_VERSION>-<week>`
+(`MOBILE_CRASH_GROUPS_INDEX_BASE`; template `digital-experience-sessions-crashes-mobile`): one
+document per crash or freeze group of each session. It is the mobile platform's one companion
+(`MOBILE_CRASH_GROUPS_COMPANION`, named `crash_groups`); the browser platform has none. For each batch it runs a second query (`mobileCrashGroupSummaryQuery`) over
+the same window, ids and `TO_LOWER` key, on the on-time crash and freeze records, fingerprinted with
+`withCrashFingerprint` and grouped `BY service, session, fingerprint, kind`, so a crash and a
+freeze that share a stored grouping key stay two groups. Either query filling the row limit splits
+the batch, and a single session's groups are read in pages. The indices match `digital-experience-sessions-*` (so the documented
+privileges cover them) but not `digital-experience-sessions-mobile-*`, so session readers never read
+them.
+
+- **`_id`:** `crashGroupDocumentId()`, a SHA-256 of service, session, kind and fingerprint, so a
+  rebuild overwrites a group and a long stored grouping key stays within the 512-byte `_id` limit.
+- **Weeks:** a group goes in the week of its `first_time`, and one whose crashes straddle a Monday
+  clears its copy under the week of its `last_time`, as a session does with its start and end.
+  Retention drops these weeks with the mobile sessions', by the same dates and margin, and a new
+  version's cleanup drops the older version's.
+- **Fields:** `session.id` (lowercased), `service.name`, `fingerprint`, `kind` (`crash`, `anr` or
+  `hang`), `ios_report` and `javascript` (some crash of the group is an EDOT iOS report or a React
+  Native JavaScript error), the latest crash's `type`, `count`,
+  `first_time` and `last_time` (when the crashes happened, as `CRASH_TIME` dates them), `times`
+  (each crash's, one per millisecond, so a range counts only its own), `release`
+  (`crash_release`), `os.name`, `os.version` (`crash_os_version`), `device.model` (`deviceModelOf()`),
+  `app.installation_id`, `environment` and `platform`.
+- **Fingerprint rules:** the fingerprint is stored in the documents, so a change to the rules in
+  `common/mobile/crash_fingerprint.ts` leaves the old groups under the old fingerprints until
+  `MOBILE_SESSIONS_VERSION` is bumped, which rebuilds both.
+- **Rebuilding:** only the sessions' weeks going missing rebuilds every session. A companion's are
+  not checked, as retention empties the crash groups of an app that stopped crashing.
+- **Enabling:** the `template` and `index` steps also put this template and create its current week.
+
+#### Reading mobile summaries
+
+Mobile views read the summaries only, through the shared queries in `server/lib/mobile/summary_queries.ts`:
+`FROM digital-experience-sessions-mobile-<version>-*` for sessions and
+`FROM digital-experience-sessions-crashes-mobile-<version>-*` for crash and freeze groups, of the
+current `MOBILE_SESSIONS_VERSION` only, so the older version's weeks, until retention drops them,
+never count a session twice. They never fall
+back to raw events; the two exceptions are a group's latest crash record and its session's events
+before the crash, each read for one session located through the summaries.
+
+- **Scope:** `mobileSummariesScopeQuery` filters `service.name`, `os.name` (the session's OS),
+  `app.version` (the session's latest non-crash release) and the environment.
+  `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
+  are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`times` in
+  `[start, end)`). The queries then keep each group's crashes in the range only (`withCrashesIn`:
+  `MV_EXPAND times`, filtered, and summed back per summary), so a range that ends between two
+  crashes of a session counts, dates and breaks down only the one in it. The latest crash record
+  is the newest at or before the group's last crash in the range, never a newer one no summary
+  has yet.
+- **Crash groups:** the Crashes tab's list groups the crash group summaries by `fingerprint`
+  (`users` count distinct `app.installation_id`, `sessions` the summaries, `events` sum `count`,
+  the latest `type` and session). A summary's release, OS and device are its latest crash's, so
+  a range with only an earlier crash of the session still shows them: they rarely change within one. The summaries keep no message or frames: application text that
+  the documented `digital-experience-sessions-*` grant would expose without the logs' field-level
+  security. `crashGroupLabelsQuery` reads them from the logs instead, as the user, for the listed
+  groups' latest sessions only (a term filter on their ids), each up to the latest crash its summary
+  counted, so a crash not summarized yet never relabels it; a user who can't read the logs
+  gets the groups without them, as partial. "New in" and the first crash come from the same
+  summaries over `CRASH_NEW_LOOKBACK_DAYS` (or the range, if longer), on every release: a group is
+  new when the newest release, by `withLatestReleases` over the session summaries, is its only one
+  in the lookback, never one of EDOT iOS reports nor one with an unversioned crash, and never when
+  the mobile summaries don't reach back over the whole lookback (`SummariesReach.from`) or a
+  summaries index is unreadable: a missing older release could be one retention or an unreadable
+  index left out. Unreadable logs only drop the messages and frames, so they keep "New in". The release,
+  OS and environment pickers read the crash group summaries too; the list is partial when either
+  summaries index is unreadable.
+- **Totals and series:** totals count the sessions that overlap the range (`sessionOverlapFilters`);
+  series bucket a session at its `start_time`, in `[start, end)`.
+- **How they count:** a session is a document, so `sessions` is `COUNT(*)` and `users` counts
+  distinct `app.installation_id`. `exceptions` sums `exception_count`, crashes included. Crashed
+  sessions and users are those with a `native_crash_count`, so React Native JavaScript errors don't
+  count. Start averages are `sum_ms / count` over the sessions' starts.
+- **Freeze reports:** `getMobileFreezeReports` tells whether any session running in the
+  `FREEZE_REPORTS_LOOKBACK_MS` before the range's end had an ANR or a hang.
+- **What's missing:** a previous period starting before the summaries hold every session
+  (`SummariesReach.from` of the mobile task: at most 30 days back, less while fewer weeks exist)
+  has no comparison (`previousPeriodInSummaries`), rather than a zero baseline; nor does one whose
+  summaries lag behind its end by more than their threshold (`getMobileComparisonFrom`), which
+  would read as a drop. The page's note
+  shows when the KPIs come back without one. A crash without `session.id` has no summary and
+  counts nowhere. A crash sent more than 24 hours late is left out, and what the task hasn't
+  summarized yet is missing until it catches up. The partial-access warning
+  (`isMobilePartialRead`) checks the summaries indices the route reads.
 
 Mobile events arrive late more often than browser ones: both SDKs buffer them on disk while the
 device is offline, and send a crash on the next launch, with that launch's resource. A crash so
@@ -1265,9 +1369,10 @@ After the checks, enabling runs these steps, and a failure answers 500 naming th
 (`attributes.data.step`) with its details in the server log:
 
 1. `credentials`: Kibana can store an API key, so `xpack.encryptedSavedObjects.encryptionKey` is set.
-2. `template`: puts the `digital-experience-sessions-browser` and `digital-experience-sessions-mobile`
-   index templates, as Kibana's internal user.
-3. `index`: creates the browser and mobile sessions indices, as the user.
+2. `template`: puts the `digital-experience-sessions-browser`, `digital-experience-sessions-mobile`
+   and `digital-experience-sessions-crashes-mobile` index templates, as Kibana's internal user.
+3. `index`: creates the browser and mobile sessions indices and the mobile crash groups index, as
+   the user.
 4. `task`: schedules the browser and mobile summaries tasks with API keys that Task Manager grants on
    the user's behalf, turns them back on if they were turned off, and runs them right away.
 
@@ -1370,7 +1475,10 @@ xpack.digital_experience.sessions:
   and a worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
   budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
   starts: `Normal` for one or the default two and `Large` for three or four, which Task Manager
-  budgets about 50 and 100 MB for. A value saved in the app leaves the cost as it is, so one higher
+  budgets about 50 and 100 MB for. A companion's query adds no cost: the mobile crash groups are a
+  few rows a batch, written page by page, and measured the mobile task's live heap stayed about
+  the same with them (8.7 MB against 11.3 MB without, at the default two; about 40 MB in the worst
+  case). A value saved in the app leaves the cost as it is, so one higher
   than kibana.yml's runs over the task's budget. Four is the maximum.
 
 #### Session summaries settings

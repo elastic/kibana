@@ -93,6 +93,7 @@ dependsOn:
   - '@kbn/zod'
   - '@kbn/core-test-helpers-deprecations-getters'
   - '@kbn/core-saved-objects-server'
+  - '@kbn/logging-mocks'
 tags:
   - plugin
   - prod

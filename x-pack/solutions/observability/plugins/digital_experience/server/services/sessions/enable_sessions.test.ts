@@ -11,6 +11,8 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
@@ -181,7 +183,26 @@ describe('enableSessions', () => {
 
     release();
     await enabling;
-    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(2);
+    // The browser's, the mobile's and the mobile crash groups' indices.
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(3);
+  });
+
+  it('puts the mobile crash groups template and creates their week’s index, and the browser has none', async () => {
+    await enable();
+
+    const templates = esClient.asInternalUser.indices.putIndexTemplate.mock.calls.map(
+      ([template]) => template.name
+    );
+    expect(templates).toEqual([
+      SESSIONS_INDEX_TEMPLATE_NAME,
+      MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+      MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+    ]);
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
+      { index: sessionsIndexFor(MOBILE_CRASH_GROUPS_INDEX_BASE, Date.now()) },
+      expect.anything()
+    );
+    expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledTimes(3);
   });
 
   it('sets up only the given platforms', async () => {
@@ -196,7 +217,8 @@ describe('enableSessions', () => {
       platforms: [MOBILE_SESSIONS_PLATFORM],
     });
 
-    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(1);
+    // The mobile sessions' template and its crash groups'.
+    expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(2);
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
       { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
