@@ -156,8 +156,8 @@ describe('ProfileFlyout', () => {
         screen.getByText(/The default minimum is 1\. Enter whole numbers from 1 to 19\.$/)
       ).toBeInTheDocument();
       expect(getField('searchBoostProfileFlyoutOneExtraCopy')).not.toBeChecked();
-      expect(getField('searchBoostProfileFlyoutPrewarm')).not.toBeChecked();
-      expect(getField('searchBoostProfileFlyoutPinned')).toBeDisabled();
+      expect(getField('searchBoostProfileFlyoutPrewarm')).toBeChecked();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeChecked();
       expect(screen.queryByTestId('searchBoostProfileFlyoutLearnMore')).not.toBeInTheDocument();
     });
 
@@ -212,8 +212,6 @@ describe('ProfileFlyout', () => {
       await fill('searchBoostProfileFlyoutMinBoost-indices', '2');
       await fill('searchBoostProfileFlyoutMaxBoost-indices', '10');
       await userEvent.click(getField('searchBoostProfileFlyoutOneExtraCopy'));
-      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
-      await userEvent.click(getField('searchBoostProfileFlyoutPinned'));
       await save('saveAndCreateRule');
 
       await waitFor(() =>
@@ -522,20 +520,23 @@ describe('ProfileFlyout', () => {
 
     it('turns pinned on only with prewarm, and clears it when prewarm turns off', async () => {
       renderFlyout();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeEnabled();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeChecked();
+
+      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
+      expect(getField('searchBoostProfileFlyoutPinned')).not.toBeChecked();
+      expect(getField('searchBoostProfileFlyoutPinned')).toBeDisabled();
 
       await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
       expect(getField('searchBoostProfileFlyoutPinned')).toBeEnabled();
 
       await userEvent.click(getField('searchBoostProfileFlyoutPinned'));
       expect(getField('searchBoostProfileFlyoutPinned')).toBeChecked();
-
-      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
-      expect(getField('searchBoostProfileFlyoutPinned')).not.toBeChecked();
-      expect(getField('searchBoostProfileFlyoutPinned')).toBeDisabled();
     });
 
     it('says why pinned is off while prewarm is off, to keyboard users too', async () => {
       renderFlyout();
+      await userEvent.click(getField('searchBoostProfileFlyoutPrewarm'));
       const trigger = getField('searchBoostProfileFlyoutPinnedTrigger');
       expect(screen.getByRole('checkbox', { name: 'Pinned' })).toBe(trigger);
       expect(trigger).toHaveAttribute('aria-disabled', 'true');

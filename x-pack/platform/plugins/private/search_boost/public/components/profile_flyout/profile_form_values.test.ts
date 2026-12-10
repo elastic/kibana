@@ -65,8 +65,8 @@ describe('getDefaultValues', () => {
       minBoost: '1',
       maxBoost: '19',
       oneExtraCopy: false,
-      prewarm: false,
-      pinned: false,
+      prewarm: true,
+      pinned: true,
     });
     expect(values.recent).toEqual({ minBoost: '1', maxBoost: '19', maxAge: '1', maxAgeUnit: 'd' });
     expect(values.standard).toEqual({

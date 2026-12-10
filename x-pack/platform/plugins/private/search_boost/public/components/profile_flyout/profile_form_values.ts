@@ -92,7 +92,7 @@ export const getDefaultValues = (
   return {
     name: '',
     type,
-    indices: { ...indicesRange, oneExtraCopy: false, prewarm: false, pinned: false },
+    indices: { ...indicesRange, oneExtraCopy: false, prewarm: true, pinned: true },
     recent: { ...dataStreamsRange, maxAge: '1', maxAgeUnit: 'd' },
     standard: { ...dataStreamsRange, maxAge: '7', maxAgeUnit: 'd' },
     background: dataStreamsRange,

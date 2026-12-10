@@ -858,8 +858,8 @@ describe('SearchBoostPage', () => {
           min_boost: 1,
           max_boost: 20,
           availability: 'base',
-          prewarm: false,
-          pinned: false,
+          prewarm: true,
+          pinned: true,
         }),
       });
       expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith({
