@@ -14,6 +14,7 @@ import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { I18nProvider } from '@kbn/i18n-react';
+import type { ReplayMarker } from '@kbn/session-replay-player';
 import { RouterProvider } from '@kbn/typed-react-router-config';
 import { emptyFrustration } from '../../../common/frustration';
 import {
@@ -47,7 +48,13 @@ jest.mock('../../hooks/use_kibana_services');
 jest.mock('../../hooks/use_time_range');
 jest.mock('../../hooks/use_digital_experience_router');
 // The player is tested in its package; it needs a browser to play.
-jest.mock('@kbn/session-replay-player', () => ({ SessionReplayPlayer: () => null }));
+const mockReplayPlayer = jest.fn<void, [{ markers: ReplayMarker[] }]>();
+jest.mock('@kbn/session-replay-player', () => ({
+  SessionReplayPlayer: (props: { markers: ReplayMarker[] }) => {
+    mockReplayPlayer(props);
+    return null;
+  },
+}));
 
 const mockFetch = jest.fn();
 const mockDetail = jest.fn();
@@ -77,6 +84,9 @@ interface Fixture {
   pageVisits: Array<Omit<SessionPageVisit, 'requestCount' | 'failedRequestCount' | 'transferSize'>>;
   requests: SessionRequest[];
   requestsTruncated: boolean;
+  /** What the session-level search for the replay's clicks returns, if the test sets it. */
+  clickMarkers?: SessionTimelineEvent[];
+  clickMarkersTruncated?: boolean;
 }
 
 /** The visit an event happened in: the last one that started at or before it. */
@@ -115,6 +125,8 @@ const toSkeleton = (fixture: Fixture): SessionDetailResponse => {
     pageVisitsTruncated: fixture.timelineTruncated,
     markers: fixture.timeline.filter(({ kind }) => kind === 'error' || kind === 'frustration'),
     markersTruncated: false,
+    clickMarkers: fixture.clickMarkers ?? [],
+    clickMarkersTruncated: fixture.clickMarkersTruncated ?? false,
     counts,
   };
 };
@@ -492,6 +504,54 @@ describe('SessionDetailPage', () => {
       expect(screen.getByRole('heading', { name: 'Replay' })).toBeInTheDocument();
       const timeline = screen.getByRole('heading', { name: 'Timeline' });
       expect(replay.compareDocumentPosition(timeline)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    describe('click markers', () => {
+      const click = (offsetMs: number, label: string): SessionTimelineEvent => ({
+        kind: 'click',
+        name: 'browser.user_action.click',
+        timestamp: new Date(
+          Date.parse(withReplay(true).session.startTime) + offsetMs
+        ).toISOString(),
+        offsetMs,
+        page: '/',
+        detail: label,
+        clickCount: null,
+        stacktrace: null,
+        traceId: null,
+        spanId: null,
+      });
+      const lastMarkers = (): ReplayMarker[] =>
+        mockReplayPlayer.mock.calls[mockReplayPlayer.mock.calls.length - 1][0].markers;
+
+      beforeEach(() => mockReplayPlayer.mockClear());
+
+      it('marks the clicks on the replay, labelled with what was clicked, next to the errors', async () => {
+        mockDetail.mockResolvedValue({
+          ...withReplay(true),
+          clickMarkers: [click(2_000, 'button.add'), click(4_000, '#pay')],
+        });
+        renderPage();
+
+        await screen.findByTestId('digitalExperienceSessionReplay');
+
+        const clicks = lastMarkers().filter(({ kind }) => kind === 'click');
+        expect(clicks.map(({ label }) => label)).toEqual(['button.add', '#pay']);
+        expect(screen.queryByTestId('digitalExperienceSessionClickMarkersTruncated')).toBeNull();
+      });
+
+      it('says the replay marks only the first clicks when there are more', async () => {
+        mockDetail.mockResolvedValue({
+          ...withReplay(true),
+          clickMarkers: [click(2_000, 'button.add')],
+          clickMarkersTruncated: true,
+        });
+        renderPage();
+
+        expect(
+          await screen.findByTestId('digitalExperienceSessionClickMarkersTruncated')
+        ).toHaveTextContent('more clicks than the replay can mark, so it marks only the first 1');
+      });
     });
 
     describe('focus on the replay', () => {
