@@ -8,52 +8,45 @@
 import { i18n } from '@kbn/i18n';
 
 export const generateApiKeyLabel = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.generateApiKey',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.generateApiKey',
   {
     defaultMessage: 'Generate API key',
   }
 );
 
 export const generateApiKeyOptionsAriaLabel = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.generateApiKeyOptionsAriaLabel',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.generateApiKeyOptionsAriaLabel',
   { defaultMessage: 'More API key options' }
 );
 
 export const manageApiKeysLabel = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.manageApiKeysButtonLabel',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.manageApiKeysButtonLabel',
   { defaultMessage: 'Manage API keys' }
 );
 
 export const apiKeyOptionsMenuAriaLabel = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.apiKeyOptionsMenuAriaLabel',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.apiKeyOptionsMenuAriaLabel',
   { defaultMessage: 'API key options' }
 );
 
 export const copyUrlAriaLabel = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.copyUrlAriaLabel',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.copyUrlAriaLabel',
   { defaultMessage: 'Copy Elasticsearch URL' }
 );
 
-export const connectionDetailsAriaLabel = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.ariaLabel',
-  {
-    defaultMessage: 'Show connection details for connecting to the Elasticsearch API',
-  }
-);
-
 export const endpointUrlAriaLabel = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.endpointUrlAriaLabel',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.endpointUrlAriaLabel',
   { defaultMessage: 'Elasticsearch URL' }
 );
 
 export const connectionDetailsTooltip = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.tooltip',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.tooltip',
   {
     defaultMessage: 'Connection details',
   }
 );
 
 export const copyUrlTooltip = i18n.translate(
-  'xpack.elasticsearchHome.home.connectionDetails.copyUrlTooltip',
+  'xpack.elasticsearchHome.integratedHome.connectionDetails.copyUrlTooltip',
   { defaultMessage: 'Copy' }
 );
