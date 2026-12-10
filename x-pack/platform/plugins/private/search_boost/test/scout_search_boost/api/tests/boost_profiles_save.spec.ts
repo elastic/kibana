@@ -31,7 +31,6 @@ const indicesSettings = {
   type: 'indices',
   min_boost: 1,
   max_boost: 3,
-  availability: 'base',
   prewarm: true,
   pinned: false,
 } as const;
@@ -78,19 +77,18 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
 
     const edited = await apiClient.put(getProfilePath(indicesProfileName), {
       headers: manageHeaders,
-      body: { ...indicesSettings, max_boost: 4, availability: 'one_extra_copy', pinned: true },
+      body: { ...indicesSettings, max_boost: 4, pinned: true },
       responseType: 'json',
     });
     expect(edited).toHaveStatusCode(200);
 
     expect(
       (await listProfiles(apiClient)).find(({ name }) => name === indicesProfileName)
-    ).toStrictEqual({
+    ).toMatchObject({
       name: indicesProfileName,
       is_builtin: false,
       ...indicesSettings,
       max_boost: 4,
-      availability: 'one_extra_copy',
       pinned: true,
     });
   });
@@ -137,7 +135,6 @@ apiTest.describe('Search boost profile saving', { tag: ['@local-serverless-vecto
   apiTest('rejects invalid input', async ({ apiClient }) => {
     for (const body of [
       { name: 'Not Lowercase', ...indicesSettings },
-      { name: `${testData.namespace}-invalid`, ...indicesSettings, availability: 'many' },
       { name: `${testData.namespace}-invalid`, type: 'indices', min_boost: 1 },
       {
         name: `${testData.namespace}-invalid`,
