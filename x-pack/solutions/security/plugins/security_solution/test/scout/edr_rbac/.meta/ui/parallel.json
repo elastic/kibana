@@ -1,5 +1,5 @@
 {
-  "sha1": "beaf997f04254945619eefe8fa1b723795cc33e8",
+  "sha1": "1ee336abeb0f44fe6297b160d23e310f7ef13f92",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
-        "line": 30,
-        "column": 11
+        "line": 39,
+        "column": 24
       }
     },
     {
@@ -26,8 +26,21 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
-        "line": 30,
-        "column": 11
+        "line": 39,
+        "column": 24
+      }
+    },
+    {
+      "id": "1be61d588e737b8-1739ebe4aec426e",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_policy_manager can add an entry on /administration/trusted_apps",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
+        "line": 43,
+        "column": 15
       }
     },
     {
@@ -39,8 +52,47 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
-        "line": 36,
-        "column": 24
+        "line": 43,
+        "column": 15
+      }
+    },
+    {
+      "id": "1be61d588e737b8-93d3c3a9dd8b32d",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_policy_manager can add an entry on /administration/event_filters",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
+        "line": 43,
+        "column": 15
+      }
+    },
+    {
+      "id": "1be61d588e737b8-39c6eaa659713c1",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_policy_manager can add an entry on /administration/blocklist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
+        "line": 43,
+        "column": 15
+      }
+    },
+    {
+      "id": "1be61d588e737b8-0cff0daac916b65",
+      "title": "Endpoint management page access on Security Complete with Endpoint Complete as endpoint_policy_manager can add an entry on /administration/host_isolation_exceptions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
+        "line": 43,
+        "column": 15
       }
     },
     {
@@ -52,8 +104,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
-        "line": 40,
-        "column": 15
+        "line": 50,
+        "column": 84
       }
     },
     {
@@ -65,8 +117,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/ui/parallel_tests/endpoint_management_page_access_endpoint_policy_manager.spec.ts",
-        "line": 47,
-        "column": 66
+        "line": 56,
+        "column": 9
       }
     },
     {
