@@ -98,6 +98,6 @@ export const getMobileComparisonFrom = async (
 ): Promise<number | null> => {
   const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
   return reach && end - reach.until <= reach.lagThresholdMs
-    ? reach.summarizedFrom ?? reach.from
+    ? (reach.summarizedFrom ?? reach.from)
     : null;
 };
