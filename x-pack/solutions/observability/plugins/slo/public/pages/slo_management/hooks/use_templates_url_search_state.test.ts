@@ -16,7 +16,7 @@ const mockUrlGet = jest.fn();
 const mockUrlSet = jest.fn();
 const mockUrlChange$ = jest.fn(() => ({ subscribe: jest.fn(() => ({ unsubscribe: jest.fn() })) }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => ({
+jest.mock('@kbn/kibana-utils-browser', () => ({
   createKbnUrlStateStorage: jest.fn(() => ({
     get: mockUrlGet,
     set: mockUrlSet,

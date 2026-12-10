@@ -29,6 +29,7 @@ import {
 import { css } from '@emotion/react';
 import React, { useCallback, useMemo, useState } from 'react';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { WorkflowPreview } from '../../../common/lib/export/workflow_preview';
 import type {
   ImportWorkflowsResult,
@@ -38,6 +39,7 @@ import { useWorkflowActions } from '../../../entities/workflows/model/use_workfl
 import { useKibana } from '../../../hooks/use_kibana';
 import { useTelemetry } from '../../../hooks/use_telemetry';
 import { WorkflowsTriggersList } from '../../../widgets/worflows_triggers_list/worflows_triggers_list';
+import { getImportPayloadTooLargeMessage } from '../lib/import_payload_limit';
 
 const ACCEPTED_FILE_TYPES = '.yml,.yaml,.zip';
 const MB_SIZE_BYTES = 1024 * 1024;
@@ -75,15 +77,33 @@ interface ImportWorkflowsFlyoutProps {
 function ImportWorkflowsCallouts({
   preflightResult,
   hasConflicts,
+  isServerless,
 }: {
   preflightResult: PreflightImportResult | null;
   hasConflicts: boolean;
+  isServerless?: boolean;
 }) {
   if (preflightResult === null) {
     return null;
   }
   return (
     <>
+      {preflightResult.payloadTooLarge ? (
+        <>
+          <EuiSpacer size="m" />
+          <KbnWarningCallout
+            announceOnMount
+            title={i18n.translate('workflows.importFlyout.payloadTooLargeTitle', {
+              defaultMessage: 'This file may be too large to import in one request',
+            })}
+            size="s"
+            data-test-subj="import-workflows-payload-too-large"
+          >
+            {getImportPayloadTooLargeMessage(preflightResult.payloadTooLarge, { isServerless })}
+          </KbnWarningCallout>
+        </>
+      ) : null}
+
       {preflightResult.conflictCheckFailed ? (
         <>
           <EuiSpacer size="m" />
@@ -140,7 +160,7 @@ function ImportWorkflowsCallouts({
 }
 
 export const ImportWorkflowsFlyout: React.FC<ImportWorkflowsFlyoutProps> = ({ onClose }) => {
-  const { notifications } = useKibana().services;
+  const { notifications, workflowsManagement } = useKibana().services;
   const telemetry = useTelemetry();
   const { preflightImportWorkflows, importWorkflows } = useWorkflowActions();
   const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
@@ -483,7 +503,11 @@ export const ImportWorkflowsFlyout: React.FC<ImportWorkflowsFlyoutProps> = ({ on
             </EuiText>
           </>
         )}
-        <ImportWorkflowsCallouts preflightResult={preflightResult} hasConflicts={hasConflicts} />
+        <ImportWorkflowsCallouts
+          preflightResult={preflightResult}
+          hasConflicts={hasConflicts}
+          isServerless={workflowsManagement.isServerless}
+        />
 
         {hasWorkflowPreviews && preflightResult && (
           <>

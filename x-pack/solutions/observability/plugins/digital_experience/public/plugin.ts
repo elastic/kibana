@@ -41,6 +41,11 @@ export class DigitalExperiencePlugin implements Plugin<
         ({ getScorecardReportStepDefinition }) => getScorecardReportStepDefinition
       )
     );
+    plugins.workflowsExtensions?.registerStepDefinition(() =>
+      import('./step_types/render_scorecard_pdf_step').then(
+        ({ renderScorecardPdfStepDefinition }) => renderScorecardPdfStepDefinition
+      )
+    );
 
     plugins.observabilityShared.navigation.registerSections(
       this.isVisible$.pipe(

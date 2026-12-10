@@ -16,6 +16,8 @@ import type {
   AiIndexTrace,
 } from '../../common/http_api/ai_indices';
 import type { AiIndexDreamingConfig, DreamingEntities } from '../../common/dreaming';
+import type { AiIndexAutomationInterval } from './automation_history';
+import type { DreamingCursorSource } from '../../common/step_types/dreaming_cursor';
 
 export const aiIndicesIndexName = '.contextengine-ai-indices';
 
@@ -41,6 +43,8 @@ const storageSettings = {
       automations: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
+      // Read back by spend attribution and never queried.
+      automation_history: types.object({ enabled: false }),
       sources: types.object({
         properties: { type: types.keyword({}), value: types.keyword({}) },
       }),
@@ -63,14 +67,25 @@ const storageSettings = {
         },
       }),
       dreaming: types.object({ enabled: false }),
+      dreaming_cursors: types.object({ enabled: false }),
     },
   },
 } satisfies IndexStorageSettings;
+
+/** Where the last dreaming page of one source stopped. */
+export interface StoredDreamingCursor {
+  /** ISO 8601 time to read from. */
+  from: string;
+  /** Tie-breaker within `from`: the id of the last item read. */
+  after?: string;
+  date_saved: string;
+}
 
 interface AiIndexDocumentFields {
   description?: string;
   feedback_analysis?: AiIndexFeedbackAnalysis;
   dreaming?: AiIndexDreamingConfig;
+  dreaming_cursors?: Partial<Record<DreamingCursorSource, StoredDreamingCursor>>;
   // Optional for backward compatibility with entries written before managed
   // indices existed; absence is treated as unmanaged (`false`) on read.
   managed?: boolean;
@@ -78,6 +93,8 @@ interface AiIndexDocumentFields {
   date_modified: string;
   dest: AiIndexDest;
   automations: AiIndexAutomation[];
+  // Optional for documents written before the history existed; derived on every write.
+  automation_history?: AiIndexAutomationInterval[];
   sources: AiIndexSource[];
   // Optional for documents written before traces existed; absence is `[]` on read.
   traces?: AiIndexTrace[];

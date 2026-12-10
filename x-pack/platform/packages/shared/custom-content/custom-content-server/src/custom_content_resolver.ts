@@ -92,7 +92,7 @@ const SAMPLE_ROW_COUNT = 3;
 // hold. A panel on a dashboard can store far more, and every query is in the prompt, even for a
 // restyle.
 const MAX_QUERY_TEXT_LENGTH = 4096;
-const SAMPLE_TIME_RANGE = { from: 'now-5y', to: 'now' };
+const DEFAULT_SAMPLE_TIME_RANGE = { from: 'now-5y', to: 'now' };
 
 const getEsErrorReason = (error: unknown): string => {
   const reason = (error as { body?: { error?: { reason?: string } } })?.body?.error?.reason;
@@ -236,6 +236,8 @@ export type CustomContentTemplateResolver = (params: {
   existingTemplate?: string;
   /** The values of the dashboard controls a query may refer to (`?name`), bound when it is sampled. */
   esqlVariables?: ESQLControlVariable[];
+  /** The range a query is sampled over (`?_tstart` / `?_tend`); five years when absent. */
+  timeRange?: { from: string; to: string };
 }) => Promise<ResolvedCustomContentTemplate>;
 
 interface SampledData {
@@ -324,13 +326,14 @@ export const createCustomContentTemplateResolver = ({
     movedQueries = [],
     existingTemplate,
     esqlVariables,
+    timeRange = DEFAULT_SAMPLE_TIME_RANGE,
   }) => {
     const [esqlQuery, ...additionalEsqlQueries] = esqlQueries;
 
     const sampleQuery = async (query: string, position: number): Promise<SampledData> => {
       try {
         const sampledQuery = appendLimitToQuery(query, SAMPLE_ROW_COUNT);
-        const params = getNamedParams(sampledQuery, SAMPLE_TIME_RANGE, esqlVariables);
+        const params = getNamedParams(sampledQuery, timeRange, esqlVariables);
         const result = await esClient.asCurrentUser.esql.query({
           query: sampledQuery,
           ...(params.length ? { params } : {}),

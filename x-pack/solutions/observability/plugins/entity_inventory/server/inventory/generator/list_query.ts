@@ -48,20 +48,20 @@ const attributeAggregations = (columns: OutputColumn[], plan: QueryPlan): string
   });
 
 /** Metrics this plan's engine can compute (rates omitted under `FROM`). */
-const metricsProducedByPlan = (plan: QueryPlan) => {
+export const metricsProducedByPlan = (plan: QueryPlan) => {
   const unsupportedMetricNames = new Set(
     listMetricsUnsupportedOnEngine(plan.metrics, plan.engine).map(({ name }) => name)
   );
   return plan.metrics.filter(({ name }) => !unsupportedMetricNames.has(name));
 };
 
-const metricStatsAggsForPlan = (plan: QueryPlan): string[] =>
+export const metricStatsAggsForPlan = (plan: QueryPlan): string[] =>
   metricsProducedByPlan(plan).flatMap(({ name, field, agg }) => {
     const aggregation = buildMetricStatsAgg(name, field, agg, plan.engine);
     return aggregation === undefined ? [] : [aggregation];
   });
 
-const metricScaleOffsetEvalsForPlan = (plan: QueryPlan): string[] =>
+export const metricScaleOffsetEvalsForPlan = (plan: QueryPlan): string[] =>
   metricsProducedByPlan(plan).flatMap(({ name, scale, offset }) => {
     const evaluation = buildMetricScaleOffsetEval(name, scale, offset);
     return evaluation === undefined ? [] : [evaluation];

@@ -32,10 +32,9 @@ export const getAiIndicesInstructions = ({
     return '';
   }
 
-  // Unresolved entries are omitted: the id is not a valid `FROM` target.
+  // Unresolved entries are omitted: the AI Index is not registered in this space, or the caller cannot read it.
   const entries = getResolvedAiIndices(catalog).map(
-    ({ id, esqlTarget, description }) =>
-      `- Registry ID: \`${id}\`; ES|QL target: ${esqlTarget}${description ? ` — ${description}` : ''}`
+    ({ id, description }) => `- Registry ID: \`${id}\`${description ? ` — ${description}` : ''}`
   );
   if (entries.length === 0) {
     return '';
@@ -50,9 +49,9 @@ Available to this agent:
 
 ${entries.join('\n')}
 
-When the user's request relates to what one of these AI Indices describes, call \`${recallTool}\` with the request as a plain-text query before broader retrieval. Judge an AI Index with no description by its ID. If no AI Index relates to the request, do not call \`${recallTool}\`. If the results do not cover the question, continue with other relevant data or tools.
+When the user's request relates to what one of these AI Indices describes, call \`${recallTool}\` with the request as a plain-text query before broader retrieval. Judge an AI Index with no description by its ID. If no AI Index relates to the request, do not call \`${recallTool}\`, unless the user refers to something saved or learned in an earlier conversation. If the results do not cover the question, continue with other relevant data or tools.
 
-\`${recallTool}\` returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the \`${kiRetrievalSkillId}\` skill.
+\`${recallTool}\` also returns the current user's saved memories, after the KIs, with the source \`session_memory\`. From AI Indices it returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the \`${kiRetrievalSkillId}\` skill.
 
 Query everything else, including a source a KI points you to, with your other data tools, such as \`generate_esql\` and \`execute_esql\`, as you would without AI Indices.
 
