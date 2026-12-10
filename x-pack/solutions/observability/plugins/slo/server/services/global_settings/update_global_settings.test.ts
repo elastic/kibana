@@ -99,26 +99,6 @@ describe('updateGlobalSettings', () => {
     });
   });
 
-  it('resets the SLI index rounding to the default when given null', async () => {
-    repository.save.mockResolvedValue({ sliIndexRounding: null });
-    repository.get.mockResolvedValue({
-      sliIndexRounding: { rounding: 'daily', updatedAt: SAVED_AT },
-    });
-
-    const response = await updateGlobalSettings({
-      repository,
-      override: undefined,
-      settings: { sliIndexRounding: null },
-    });
-
-    expect(repository.save).toHaveBeenCalledWith({ sliIndexRounding: null });
-    expect(response.sliIndexRounding).toEqual({
-      rounding: 'monthly',
-      source: 'default',
-      updatedAt: null,
-    });
-  });
-
   it('returns the saved blocks when the stored settings cannot be read back', async () => {
     repository.save.mockResolvedValue({
       sliRetention: { enabled: true, periodDays: 400, updatedAt: SAVED_AT },

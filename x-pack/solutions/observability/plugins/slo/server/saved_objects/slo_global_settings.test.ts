@@ -25,7 +25,7 @@ const getModelVersion1 = (): SavedObjectsModelVersion => getModelVersion('1');
 const sliRetention = { enabled: true, periodDays: 365, updatedAt: '2026-11-24T00:00:00.000Z' };
 const sliIndexRounding = { rounding: 'weekly', updatedAt: '2026-12-03T00:00:00.000Z' };
 const internal = {
-  automaticRounding: 'M',
+  defaultRounding: 'M',
   roundingSchedule: [
     { from: null, rounding: 'legacy' },
     { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
@@ -110,8 +110,8 @@ describe('slo-global-settings saved object type', () => {
         ).toThrow();
       });
 
-      it('accepts a null rounding that was reset to the default', () => {
-        expect(() => validate({ sliIndexRounding: null })).not.toThrow();
+      it('rejects a null rounding', () => {
+        expect(() => validate({ sliIndexRounding: null })).toThrow();
       });
 
       it('rejects the removed automatic rounding', () => {

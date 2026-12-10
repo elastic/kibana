@@ -35,7 +35,7 @@ const sliIndexRoundingSchema = lazySchema(() =>
 const sloGlobalSettingsUpdateSchema = lazySchema(() =>
   z.object({
     sliRetention: sliRetentionSchema.optional(),
-    sliIndexRounding: sliIndexRoundingSchema.nullable().optional(),
+    sliIndexRounding: sliIndexRoundingSchema.optional(),
   })
 );
 
@@ -46,8 +46,7 @@ const sloGlobalSettingsSchema = lazySchema(() =>
     sliRetention: sliRetentionSchema
       .extend({ periodDays: z.number().int().positive(), updatedAt: dateType })
       .optional(),
-    // `null` marks a rounding that was reset to the default.
-    sliIndexRounding: sliIndexRoundingSchema.extend({ updatedAt: dateType }).nullable().optional(),
+    sliIndexRounding: sliIndexRoundingSchema.extend({ updatedAt: dateType }).optional(),
   })
 );
 

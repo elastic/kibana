@@ -68,12 +68,6 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
       });
     });
 
-    it('returns a null rounding as stored', async () => {
-      soClient.get.mockResolvedValueOnce(aSavedObject({ sliIndexRounding: null }));
-
-      await expect(repository.get()).resolves.toEqual({ sliIndexRounding: null });
-    });
-
     it('returns no settings when the stored rounding is unknown', async () => {
       soClient.get.mockResolvedValueOnce(
         aSavedObject({
@@ -145,22 +139,6 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
 
       await expect(repository.save({ sliIndexRounding: { rounding: 'weekly' } })).resolves.toEqual({
         sliIndexRounding: { rounding: 'weekly', updatedAt: new Date(UPDATED_AT) },
-      });
-
-      expect(soClient.update).toHaveBeenCalledWith(
-        'slo-global-settings',
-        'slo-global-settings-singleton',
-        expected,
-        { upsert: expected }
-      );
-    });
-
-    it('writes a null rounding to reset it, leaving the other blocks untouched', async () => {
-      const expected = { sliIndexRounding: null };
-      soClient.update.mockResolvedValueOnce(aSavedObject(expected));
-
-      await expect(repository.save({ sliIndexRounding: null })).resolves.toEqual({
-        sliIndexRounding: null,
       });
 
       expect(soClient.update).toHaveBeenCalledWith(

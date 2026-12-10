@@ -43,7 +43,7 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
     return result.data;
   }
 
-  /** Writes the given setting blocks stamped with the current date, leaving the other stored blocks untouched; a `null` rounding resets it. */
+  /** Writes the given setting blocks stamped with the current date, leaving the other stored blocks untouched. */
   async save({
     sliRetention,
     sliIndexRounding,
@@ -51,9 +51,7 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
     const updatedAt = new Date();
     const settings: SLOGlobalSettings = {
       ...(sliRetention && { sliRetention: { ...sliRetention, updatedAt } }),
-      ...(sliIndexRounding !== undefined && {
-        sliIndexRounding: sliIndexRounding && { ...sliIndexRounding, updatedAt },
-      }),
+      ...(sliIndexRounding && { sliIndexRounding: { ...sliIndexRounding, updatedAt } }),
     };
     const toStore = sloGlobalSettingsSchema.encode(settings);
 

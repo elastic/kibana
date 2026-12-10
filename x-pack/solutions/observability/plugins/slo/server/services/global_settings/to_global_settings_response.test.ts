@@ -79,12 +79,6 @@ describe('toGlobalSettingsResponse', () => {
     });
   });
 
-  it('returns the default SLI index rounding when the stored rounding was reset', () => {
-    expect(
-      toGlobalSettingsResponse({ stored: { sliIndexRounding: null } }).sliIndexRounding
-    ).toEqual({ rounding: 'monthly', source: 'default', updatedAt: null });
-  });
-
   it('returns the stored SLI index rounding', () => {
     expect(
       toGlobalSettingsResponse({

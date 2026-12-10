@@ -96,18 +96,6 @@ describe('global SLO settings routes', () => {
     expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliIndexRounding });
   });
 
-  it('PUT of a null SLI index rounding resets it without the SLI index deletion privilege', async () => {
-    const { globalSettingsRepository, rbacResources } = createRbacResources();
-
-    await expect(
-      updateSLOGlobalSettingsRoute[PUT_ENDPOINT].handler({
-        ...rbacResources,
-        params: { body: { sliIndexRounding: null } },
-      } as never)
-    ).resolves.toBeDefined();
-    expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliIndexRounding: null });
-  });
-
   it('PUT saves and resolves the effective settings from the kibana.yml override', async () => {
     const { globalSettingsRepository, resources } = createResources();
     const sliRetention = { enabled: false, periodDays: 400 };

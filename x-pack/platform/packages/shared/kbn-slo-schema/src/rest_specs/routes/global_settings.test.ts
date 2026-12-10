@@ -52,16 +52,8 @@ describe('putSLOGlobalSettingsParamsSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  it('accepts a null SLI index rounding block to reset it', () => {
-    const result = putSLOGlobalSettingsParamsSchema.safeParse({
-      body: { sliIndexRounding: null },
-    });
-
-    expect(result.success).toBe(true);
-  });
-
-  it('rejects a null SLI retention block', () => {
-    const result = putSLOGlobalSettingsParamsSchema.safeParse({ body: { sliRetention: null } });
+  it.each(['sliRetention', 'sliIndexRounding'])('rejects a null %s block', (block) => {
+    const result = putSLOGlobalSettingsParamsSchema.safeParse({ body: { [block]: null } });
 
     expect(result.success).toBe(false);
   });
