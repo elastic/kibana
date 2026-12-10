@@ -80,6 +80,7 @@
     "@kbn/workflows-management-plugin",
     "@kbn/zod",
     "@kbn/core-test-helpers-deprecations-getters",
+    "@kbn/logging-mocks",
   ],
   "exclude": ["target/**/*"]
 }
