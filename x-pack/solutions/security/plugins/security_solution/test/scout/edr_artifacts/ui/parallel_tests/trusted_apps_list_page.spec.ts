@@ -13,4 +13,4 @@ import { getArtifactTabCase } from '../fixtures/artifact_tabs_test_data';
 // which may run on another worker at the same time. This suite never wipes
 // the list: it creates uniquely named, per-policy items, deletes only those,
 // and mocks the empty states.
-describeArtifactListPageItemScoped(getArtifactTabCase('trustedApps'));
+describeArtifactListPageItemScoped(getArtifactTabCase('trustedApps'), { minimalWriteRole: true });

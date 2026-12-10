@@ -1,5 +1,5 @@
 {
-  "sha1": "322dbad9969fd1ac122ec7cf1bdcfc2e3131b82f",
+  "sha1": "e470fb6dbdfac7187205984480950994e3ab24eb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -970,6 +970,22 @@
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
         "line": 155,
+        "column": 17
+      }
+    },
+    {
+      "id": "57f13a66d43f775-271f0dd2b955ba9",
+      "title": "Artifact list page — Trusted applications WRITE user with only Security read and artifact all can create, update, and delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
+        "line": 165,
         "column": 17
       }
     },
