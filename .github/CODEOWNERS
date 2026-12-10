@@ -664,6 +664,7 @@ src/platform/packages/shared/kbn-lens-common-2 @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-lens-embeddable-utils @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-lens-test-helpers @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-licensing-types @elastic/kibana-core
+src/platform/packages/shared/kbn-liquid-engine @elastic/kibana-security @elastic/workflows-eng @elastic/kibana-dashboards
 src/platform/packages/shared/kbn-lock-manager @elastic/nightshift-context-and-research-team
 src/platform/packages/shared/kbn-logging @elastic/kibana-core
 src/platform/packages/shared/kbn-logging-mocks @elastic/kibana-core
@@ -2721,6 +2722,7 @@ src/platform/packages/shared/kbn-connector-specs/src/lib/mssql_sql* @elastic/wor
 src/platform/packages/shared/kbn-connector-specs/src/lib/oracle_sql* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/lib/mcp/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/**
+src/platform/packages/shared/kbn-connector-specs/src/specs/abnormal_security/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/abuseipdb/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/active_directory/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/alienvault_otx/** @elastic/workflows-eng
@@ -2800,6 +2802,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/oracle/** @elastic/wo
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/postgresql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/redis/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/salesforce/** @elastic/workchat-eng
@@ -3622,6 +3625,7 @@ x-pack/platform/plugins/shared/actions/server/lib/token_tracking @elastic/securi
 /x-pack/solutions/security/plugins/security_solution/test/scout/detection_engine/ui/ @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/tests/rule_tuning_* @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/security_solution/test/scout_alertzero/api/fixtures/review_harness @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/test/scout_alertzero_real_llm @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_exceptions @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_gaps @elastic/security-detection-engineering
