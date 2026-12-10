@@ -28,7 +28,6 @@ import {
 } from '@kbn/chart-expressions-common';
 import { useDebouncedValue } from '@kbn/visualization-utils';
 import { ToolbarDivider } from '../toolbar_divider';
-import { ToolbarPopover, type ToolbarPopoverProps } from '../toolbar_popover';
 import { LegendLocationSettings } from './location/legend_location_settings';
 import { ColumnsNumberSetting } from './layout/columns_number_setting';
 import { LegendSizeSettings } from './size/legend_size_settings';
@@ -130,10 +129,6 @@ export interface LegendSettingsProps<LegendStats extends LegendValue = XYLegendV
   onLegendStatsChange?: (legendStats?: LegendStats[], hasConvertedToTable?: boolean) => void;
 
   /**
-   * Button group position
-   */
-  groupPosition?: ToolbarPopoverProps['groupPosition'];
-  /**
    * Legend size in pixels
    */
   legendSize?: LegendSize;
@@ -159,7 +154,7 @@ const DEFAULT_TRUNCATE_LINES = 1;
 const MAX_TRUNCATE_LINES = 5;
 const MIN_TRUNCATE_LINES = 1;
 
-export const MaxLinesInput = ({
+const MaxLinesInput = ({
   value,
   setValue,
   disabled,
@@ -196,9 +191,6 @@ export const MaxLinesInput = ({
 };
 
 const noop = () => {};
-const PANEL_STYLE = {
-  width: '500px',
-};
 
 const legendTitleStrings = {
   header: i18n.translate('xpack.lens.label.shared.legendHeader', {
@@ -234,26 +226,6 @@ const legendLayoutButtonOptions: Array<{ id: string; label: string; layout?: Leg
 
 export function shouldDisplayTable(legendValues: LegendValue[]) {
   return legendValues.some((v) => v !== LegendValue.CurrentAndLastValue);
-}
-
-export function LegendSettingsPopover<LegendStats extends LegendValue = XYLegendValue>(
-  props: LegendSettingsProps<LegendStats>
-) {
-  const { groupPosition = 'none' } = props;
-
-  return (
-    <ToolbarPopover
-      title={i18n.translate('xpack.lens.shared.legendLabel', {
-        defaultMessage: 'Legend',
-      })}
-      type="legend"
-      groupPosition={groupPosition}
-      buttonDataTestSubj="lnsLegendButton"
-      panelStyle={PANEL_STYLE}
-    >
-      <LegendSettings {...props} />
-    </ToolbarPopover>
-  );
 }
 
 export function LegendSettings<LegendStats extends LegendValue = XYLegendValue>({

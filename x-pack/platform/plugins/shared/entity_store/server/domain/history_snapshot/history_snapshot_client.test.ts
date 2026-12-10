@@ -491,6 +491,37 @@ describe('HistorySnapshotClient', () => {
         expect(deletedIndex).toMatch(/\.entities\.v2\.history\.default\./);
       });
 
+      it('keeps the run when the disabled check fails at the deadline', async () => {
+        mockGlobalStateClient.findOrThrow
+          .mockResolvedValueOnce(mockGlobalStateStarted)
+          .mockRejectedValue(new Error('read failed'));
+        mockPollTaskUntil.mockResolvedValueOnce({ status: 'pending' });
+
+        const result = await client.runHistorySnapshot({ deadline: Date.now() + 1000 });
+
+        expect(result).toEqual({
+          ok: true,
+          inProgress: true,
+          run: expect.objectContaining({ esTaskId: 'node:reindex' }),
+        });
+        expect(mockCancelTask).not.toHaveBeenCalled();
+        expect(mockDeleteIndex).not.toHaveBeenCalled();
+      });
+
+      it('fails the cycle instead of keeping the run when deleting the partial copy fails', async () => {
+        stopAfterStart();
+        mockPollTaskUntil.mockResolvedValueOnce({ status: 'pending' });
+        mockDeleteIndex.mockRejectedValueOnce(new Error('delete failed'));
+
+        const result = await client.runHistorySnapshot({ deadline: Date.now() + 1000 });
+
+        expect(result).toEqual({
+          ok: false,
+          error: expect.any(Error),
+          cause: new Error('delete failed'),
+        });
+      });
+
       it('does not start a missing task again and deletes its partial copy', async () => {
         stopAfterStart();
         mockPollTaskUntil.mockResolvedValueOnce({ status: 'missing' });
@@ -531,6 +562,66 @@ describe('HistorySnapshotClient', () => {
         }),
       });
       expect(mockDeleteExpiredHistorySnapshots).toHaveBeenCalledTimes(1);
+    });
+
+    describe('system events', () => {
+      const writeRun = jest.fn();
+      const createClientWithWriter = () =>
+        new HistorySnapshotClient({
+          logger: mockLogger,
+          esClient: mockEsClient,
+          internalEsClient: mockInternalEsClient,
+          namespace,
+          globalStateClient:
+            mockGlobalStateClient as unknown as import('../saved_objects').EntityStoreGlobalStateClient,
+          taskManager: mockTaskManager as unknown as TaskManagerStartContract,
+          systemEventsWriter: {
+            writeRun,
+          } as unknown as import('../system_events').SystemEventsWriter,
+        });
+
+      beforeEach(() => writeRun.mockReset());
+
+      it('records a successful run with the doc count and trigger', async () => {
+        mockPollTaskUntil.mockResolvedValueOnce(completed({ total: 5, created: 5 }));
+
+        await createClientWithWriter().runHistorySnapshot({ trigger: 'task', executionUuid: 'e1' });
+
+        expect(writeRun).toHaveBeenCalledWith(
+          expect.objectContaining({
+            action: 'history_snapshot',
+            outcome: 'success',
+            trigger: 'task',
+            executionUuid: 'e1',
+            historySnapshot: { doc_count: 5 },
+          })
+        );
+      });
+
+      it('records a failed run with the underlying error', async () => {
+        mockCreateIndex.mockRejectedValue(new Error('index creation failed'));
+
+        await createClientWithWriter().runHistorySnapshot();
+
+        expect(writeRun).toHaveBeenCalledWith(
+          expect.objectContaining({
+            outcome: 'failure',
+            trigger: 'user',
+            error: new Error('index creation failed'),
+          })
+        );
+      });
+
+      it('records nothing for a skipped run', async () => {
+        mockGlobalStateClient.findOrThrow.mockResolvedValue({
+          ...mockGlobalStateStarted,
+          historySnapshot: { ...mockGlobalStateStarted.historySnapshot, status: 'stopped' },
+        });
+
+        await createClientWithWriter().runHistorySnapshot();
+
+        expect(writeRun).not.toHaveBeenCalled();
+      });
     });
 
     it('returns error and deletes the partial copy when the reindex task fails', async () => {

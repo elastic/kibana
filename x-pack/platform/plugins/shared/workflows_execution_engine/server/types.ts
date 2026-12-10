@@ -24,6 +24,7 @@ import type {
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
 } from './repositories/data_access_layer';
+import type { ExecutionsIoClient } from './repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type {
   SearchTriggerEventLogParams,
   SearchTriggerEventLogResult,
@@ -79,6 +80,7 @@ export interface WorkflowsExecutionEnginePluginStart {
   __internalStorage: {
     workflowExecutionsDataClient: WorkflowExecutionsDataClient;
     stepExecutionsDataClient: StepExecutionsDataClient;
+    executionsIoDataClient: ExecutionsIoClient;
   };
   executeWorkflow: ExecuteWorkflow;
   executeWorkflowAsServiceAccount: ExecuteWorkflowAsServiceAccount;
@@ -159,6 +161,11 @@ export type ResumeWorkflowExecution = (
   request?: KibanaRequest,
   options?: {
     resumedBy?: string;
+    /**
+     * Requests immediate claims down the resumed chain of a managed execution answered from the
+     * Kibana UI. Set it only where a person waits on the outcome; each hop forces a refresh.
+     */
+    fastResume?: boolean;
   }
 ) => Promise<ResumeWorkflowExecutionResponse>;
 
@@ -167,7 +174,7 @@ export type InternalResumeWorkflowExecution = (
   spaceId: string,
   context: Record<string, unknown> | undefined,
   request?: KibanaRequest,
-  options?: { isUserInteractive?: boolean }
+  options?: { isUserInteractive?: boolean; requestImmediateClaim?: boolean }
 ) => Promise<void>;
 
 export type ScheduleWorkflow = (

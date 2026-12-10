@@ -8,8 +8,10 @@
 import type { KibanaRequest } from '@kbn/core/server';
 
 import { ALL_SPACES_ID } from '@kbn/spaces-plugin/common/constants';
+
 import { FleetUnauthorizedError } from '../../errors';
 import { appContextService } from '..';
+import { getAllSpaceIds, isSpaceAwarenessEnabled } from '../spaces/helpers';
 
 /**
  * Checks that the caller represented by `request` holds all the given Kibana
@@ -79,5 +81,111 @@ export async function assertPrivilegesInSpaces({
 
   if (!hasAllRequested) {
     throw new FleetUnauthorizedError(errorMessage);
+  }
+}
+
+type SpaceLookup = () => Promise<{ spaceIds: Set<string>; truncated: boolean }>;
+
+/**
+ * Without space awareness, policies are not split by space and a Fleet grant in one space already
+ * covers all of them, so settings writes have no space boundary to enforce.
+ */
+export async function isCrossSpaceCheckNeeded(request: KibanaRequest) {
+  const security = appContextService.getSecurity();
+  return (
+    !!security &&
+    security.authz.mode.useRbacForRequest(request) &&
+    (await isSpaceAwarenessEnabled())
+  );
+}
+
+/** A global default applies to every space, so require Fleet privileges in all of them. */
+export async function assertCanManageDefaultSettings(
+  request: KibanaRequest,
+  objectType: string
+): Promise<void> {
+  if (!(await isCrossSpaceCheckNeeded(request))) {
+    return;
+  }
+  const { spaceIds, truncated } = await getAllSpaceIds();
+  if (truncated) {
+    throw new FleetUnauthorizedError(
+      `Unable to verify authorization for ${objectType}: too many spaces to enumerate`
+    );
+  }
+  await assertPrivilegesInSpaces({
+    request,
+    spaceIds,
+    apiPrivileges: ['fleet-agent-policies-all'],
+    errorMessage: `Insufficient privileges for ${objectType}: global defaults apply to every space and require Fleet agent policy privileges in all spaces`,
+  });
+}
+
+/**
+ * Authorizes a write to a space-agnostic settings object: in every space when it is (or becomes)
+ * the default, otherwise in the spaces of the policies that reference it.
+ */
+export async function assertCanWriteSettingsObject({
+  request,
+  objectType,
+  id,
+  action,
+  isDefault,
+  references,
+}: {
+  request: KibanaRequest;
+  objectType: string;
+  id: string;
+  action: 'update' | 'delete';
+  isDefault: boolean;
+  references: Array<{ getSpaces: SpaceLookup; apiPrivileges: string[] }>;
+}): Promise<void> {
+  const security = appContextService.getSecurity();
+  if (!security || !security.authz.mode.useRbacForRequest(request)) {
+    return;
+  }
+  const spaceAware = await isSpaceAwarenessEnabled();
+  // Without space awareness only a delete still needs the lookups, to make sure its cleanup sees
+  // every reference.
+  if (!spaceAware && action !== 'delete') {
+    return;
+  }
+  // A default also needs the reference check: a policy shared to all spaces needs a global grant.
+  if (isDefault) {
+    await assertCanManageDefaultSettings(request, objectType);
+  }
+  const results = await Promise.all(references.map(({ getSpaces }) => getSpaces()));
+  const errorMessage = `Insufficient privileges to ${action} ${objectType} ${id}: it is used by agent policies in spaces you are not authorized to access`;
+  if (results.some(({ truncated }) => truncated)) {
+    const tooMany = new FleetUnauthorizedError(
+      `Unable to verify ${action} authorization for ${objectType} ${id}: too many agent policies to enumerate`
+    );
+    // Delete cleanup only handles the first page of references, so it must fail closed.
+    if (action === 'delete') {
+      throw tooMany;
+    }
+    // A global grant covers every referencing policy, so an update needs no enumeration.
+    try {
+      await assertPrivilegesInSpaces({
+        request,
+        spaceIds: [ALL_SPACES_ID],
+        apiPrivileges: [...new Set(references.flatMap(({ apiPrivileges }) => apiPrivileges))],
+        errorMessage,
+      });
+      return;
+    } catch {
+      throw tooMany;
+    }
+  }
+  if (!spaceAware) {
+    return;
+  }
+  for (const [i, { apiPrivileges }] of references.entries()) {
+    await assertPrivilegesInSpaces({
+      request,
+      spaceIds: results[i].spaceIds,
+      apiPrivileges,
+      errorMessage,
+    });
   }
 }

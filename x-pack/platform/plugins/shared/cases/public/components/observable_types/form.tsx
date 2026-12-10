@@ -11,15 +11,21 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { schema } from './schema';
 import { FormFields } from './form_fields';
-import type { ObservableTypeConfiguration } from '../../../common/types/domain';
+import type { ObservableTypeFormValue } from './observable_type_rows';
 import type { FormState } from '../configure_cases/flyout';
 
 export interface ObservableTypesFormProps {
-  onChange: (state: FormState<ObservableTypeConfiguration>) => void;
-  initialValue: ObservableTypeConfiguration | null;
+  onChange: (state: FormState<ObservableTypeFormValue>) => void;
+  initialValue: ObservableTypeFormValue | null;
+  /** Hides the value pattern input. An owner without auto-extraction has no use for it. */
+  showValuePattern?: boolean;
 }
 
-const FormComponent: React.FC<ObservableTypesFormProps> = ({ onChange, initialValue }) => {
+const FormComponent: React.FC<ObservableTypesFormProps> = ({
+  onChange,
+  initialValue,
+  showValuePattern = true,
+}) => {
   const defaultValue = useMemo(() => ({ key: uuidv4(), label: '' }), []);
 
   const { form } = useForm({
@@ -38,7 +44,7 @@ const FormComponent: React.FC<ObservableTypesFormProps> = ({ onChange, initialVa
 
   return (
     <Form form={form} data-test-subj="observable-types-form">
-      <FormFields isSubmitting={isSubmitting} />
+      <FormFields isSubmitting={isSubmitting} showValuePattern={showValuePattern} />
     </Form>
   );
 };

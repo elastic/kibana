@@ -11,7 +11,7 @@ import React, { type ForwardedRef } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EuiFlyoutProps } from '@elastic/eui';
-import { render as renderWithEuiProvider } from '@elastic/eui/lib/test/rtl';
+import { render as renderWithEuiProvider } from '@elastic/eui/es/test/rtl';
 import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { buildDataTableRecord, KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';

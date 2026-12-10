@@ -8,6 +8,8 @@ conversation and full agent trace. `NIGHTSHIFT_DATASETS` selects the other evals
 [Customer-0 stored datasets](#customer-0-stored-datasets) and the
 [ORCA benchmark](#orca-benchmark), each on its own Scout server.
 
+The [shared investigation judge registry](../kbn-nightshift-investigation-evaluators/README.md) lists the judges available to the runtime and the offline investigation suite.
+
 Investigation evals grade each run with five RCA judges and an `execution_success` score. A run
 that ends without a conclusion scores 0 there but doesn't fail the eval on its own; the eval fails
 when fewer than 80% of runs complete.
@@ -290,7 +292,8 @@ evaluations cluster changes nothing until the entry is updated. Scores are attri
 dataset name, so each cut is its own series in the dashboards.
 
 Golden cuts must carry the `customer0` tag (`requiredTags`), which applies the Customer-0 custom
-context and the retrospective guardrail. A dataset without it fails the run before any
+context, the retrospective guardrail and the [sandbox egress rules](#sandbox-egress) for cloning
+Elastic's repositories. A dataset without it fails the run before any
 investigation starts.
 
 ### Running a new golden cut in CI
@@ -380,7 +383,7 @@ NIGHTSHIFT_DATASETS=recovery \
 ```
 
 The cases carry no reference answers, so the reference-based RCA judges skip them. The recovery
-judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their prompts with
+judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their assessments with
 the online evals and run on every case, next to execution success and tool-call health.
 
 #### Production replay
@@ -499,6 +502,34 @@ Leave the Elasticsearch settings unset for the bundled synthetic examples; they 
 former `remote` selection and `NIGHTSHIFT_REMOTE_EXAMPLES_FILE` are replaced by this shared file
 workflow.
 
+### Sandbox egress
+
+The sandbox reaches only its connectors' hosts and the space's sandbox egress rules (Nightshift
+settings, `PUT /internal/nightshift/sandbox_allowlist`). Space setup adds `GET,POST` prefix rules
+for the three repositories below (#304625). They also open those repositories' issue and pull
+request pages, and connector probes and the other evals run with them. Investigation datasets
+replace them, next to their custom context, with the rules the dataset needs
+([`sandbox_allowlist.ts`](evals/investigation/sandbox_allowlist.ts)): git smart HTTP to the
+repositories that context points at, `elastic/kibana` and `elastic/elasticsearch` for Customer-0
+and recovery cases and `open-telemetry/opentelemetry-demo` for ORCA. Only `git clone` and
+`git fetch` get through, so the rest of github.com, including issues and pull requests, stays
+blocked. Other investigation datasets run with no rules. Investigation runs and live reinforcement
+runs snapshot the space's custom context and rules before setup and restore both when they end, so
+a run on an existing stack leaves them as it found them; a failed restore fails the run. The
+reinforcement replay and trace-file modes don't restore, so they leave setup's prefix rules in
+place.
+
+ORCA checks out the demo's pinned commit. The Customer-0 and recovery guardrails have the agent
+check out main's last commit before the alert or the recovery and drop every newer ref and reflog
+entry, so `git log --all` can't reach code fixed after the incident. An agent that fetches again
+can still see later commits; the guardrail rules out using them.
+
+Every investigation records `sandbox_egress_denied`, the number of sandbox commands the firewall
+refused: `CONNECT tunnel failed, response 403`, a `sandbox_egress_denied` response, or a 403 from
+github.com, whose rules are checked per request (git's `The requested URL returned error: 403` for
+a github.com URL, or curl's from a command that requests one). Above zero, the agent needed a host
+or path the rules leave out.
+
 ## Reinforcement micro-eval
 
 `NIGHTSHIFT_DATASETS=reinforcement` replays four Customer-0 rounds through the reinforcement
@@ -521,8 +552,13 @@ a captured cluster transcript.
 A code evaluator checks that the submit includes a traversal for each tree it names, that the visit
 path is non-empty and resolves on the submitted tree, that a causal path is present only when the
 investigator response confirms a cause and those edges carry ✅, and that declared `merged_nodes`
-agree with the tree before the run and the tree after it. An LLM judge scores whether those merges
-and paths match the investigation. A run passes when its reinforce step finishes with a code score
+agree with the tree before the run and the tree after it. Whether the run wrote and reinforced a tree comes
+from its stored head: the run wrote it, and reinforced an edge after it started. So a tree the run
+never wrote fails, a rejected submit does not count, and a later submit without a causal path does
+not undo an earlier one. Paths are read from the last submit that walked the tree, and a merge or
+causal path from an earlier submit is checked against the submitted tree too. An LLM judge scores
+whether those merges and paths match the investigation. It gets every submit, keyed by tree id
+when the round touched several trees. A run passes when its reinforce step finishes with a code score
 of 1, and the spec fails when fewer than 75% of runs pass: one miss in four replays passes, two
 fail. A replay that throws is a failed run rather than a failed experiment. A failed rollback
 also fails the spec outright once the scores are recorded, since it leaves trees for later
@@ -636,7 +672,9 @@ in mind until the copy excludes each case's own investigations.
 ## Connector probes
 
 `NIGHTSHIFT_DATASETS=connector-probe` asks the hidden **Nightshift Assistant** agent
-(`nightshift.assistant`) each question in one `POST /api/agent_builder/converse` call. The
+(`nightshift.assistant`) each question in one `POST /api/agent_builder/converse/async` call. The
+streaming route's keep-alives let a slow model finish instead of hitting the client's 300 s wait
+for the synchronous route's response; `within_time_budget` scores the slowness. The
 assistant has the investigator's tools, connectors, Wiki and Semantic Memory hooks, but a short
 direct-answer prompt that reads the workspace `.md` files only when needed, and no decision trees,
 so a probe takes a few model turns instead of a full investigation. Use it to iterate quickly on
@@ -1032,7 +1070,9 @@ one custom context snippet (`ORCA_CUSTOM_CONTEXT` in
 `github.com/open-telemetry/opentelemetry-demo` at commit `fc77a6cbc0bf36ff52f21e4d59fa7b8a0f5d6733`,
 the commit the paper's environment is built on. The paper's agents find that checkout at
 `/app/opentelemetry-demo`; ours clone it in the sandbox, as the customer0 space points at Elastic's
-repositories. The Golden release `nightshift/orca-ech-full-20261019` is an alert-triggered eval
+repositories. The space's [sandbox egress rules](#sandbox-egress) allow that clone. ORCA runs before
+12 November 2026 had no source code: every clone was refused until #304625 allowed the repository.
+The Golden release `nightshift/orca-ech-full-20261019` is an alert-triggered eval
 of 42 questions and is not this ORCA benchmark; CI does not run it. Quote that 42-question set
 as a benchmark result again only after its windows end at detection time.
 
@@ -1105,7 +1145,8 @@ ships as `tests/check_prediction.py`. This eval does the same in two steps.
 
 **report.md.** After an ORCA investigation finishes, the model under test (the agent's connector,
 not the judge) makes one more call that turns the investigation into ORCA's four-section report:
-Summary, Timeline, 5 Whys and Remediation. It reads the question, the recorded verdict, summary,
+Summary, Timeline, 5 Whys and Remediation. The call is streamed, so a model that takes longer than
+Kibana's 120 s idle-socket timeout still finishes it. It reads the question, the recorded verdict, summary,
 hypotheses with their evidence, impact, and the tool calls with their results. Its instructions
 are the `## Instructions` section of the tasks' `instruction.md`, identical in all 755, in
 [`orca_instructions.text`](evals/investigation/orca/report_prompt/orca_instructions.text). The
@@ -1148,16 +1189,41 @@ ORCA_PARITY_FIXTURES=/tmp/parity_harbor.json node scripts/jest \
   x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations/evals/investigation/orca/check_prediction.test.ts
 ```
 
-**Rubrics.** The 32 rubric files the public tasks use live in the Golden dataset
-`nightshift/orca-bench-rubrics-v1` (`61ed5e46-7734-53a3-8396-f01ab4c47454`, 32 examples, sha256
-`6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6`), one example per event id:
-input `{event_id}`, output `{rubric}`, the task's `tests/rubrics/<event_id>.json` unchanged. Tasks
-reference them through `metadata.orca_expected.events[].event_id`. They are a dataset of their own
-rather than task metadata because the 755 would carry about 32 MB of them, over the dataset API's
-5 MB request limit. The eval loads the release by name and fails before any judge
-runs when its id, count or content digest ([`rubrics.ts`](evals/investigation/orca/rubrics.ts))
-differs. The digest keeps each rubric's key order, which the judge prompt renders in. ORCA's data and rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution
-when sharing results or the rubrics.
+**Rubrics.** The 32 rubric files the public tasks use are stored in GCS as one JSON object keyed
+by event id, `gs://nightshift-datasets/orca-bench/rubrics/v1/rubrics.json` (content digest
+`6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6`), each the task's
+`tests/rubrics/<event_id>.json` unchanged. Tasks reference them through
+`metadata.orca_expected.events[].event_id`. They are kept apart from the tasks because the 755 would
+carry about 32 MB of them, over the dataset API's 5 MB request limit, and out of the repository
+because the sandbox can clone it. The eval reads the file with the evals service account in
+`GCS_CREDENTIALS` (exported in CI and by the `dev-vault` profile) and fails before any judge runs
+when its count or content digest ([`rubrics.ts`](evals/investigation/orca/rubrics.ts)) differs. The
+digest is `getOrcaRubricsHash` of the parsed rubrics, not `sha256sum` of the file, and keeps each
+rubric's key order, which the judge prompt renders in. A changed rubric is a new
+version (`v2/`), uploaded without overwriting and pinned in `ORCA_RUBRICS_RELEASE`. ORCA's data and
+rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution when sharing results or
+the rubrics.
+
+To cut a new version, from a Harbor download of `orca-bench/orca-bench` (see the parity commands
+above): collect each task's `tests/rubrics/<event_id>.json` into one file, print its digest, upload
+it without overwriting, then pin `uri`, `rubrics` and `sha256` in `ORCA_RUBRICS_RELEASE` and run the
+parity test against the new rubrics with `ORCA_PARITY_FIXTURES` set.
+
+```bash
+python3 -I -c '
+import json, pathlib, sys
+rubrics = {}
+for path in sorted(pathlib.Path(sys.argv[1]).glob("*/tests/rubrics/*.json")):
+    rubric = json.loads(path.read_text())
+    assert rubrics.setdefault(path.stem, rubric) == rubric, path
+pathlib.Path("rubrics.json").write_text(json.dumps(dict(sorted(rubrics.items())), indent=1) + "\n")
+print(len(rubrics), "rubrics")' <orca-bench dir>
+node -r @kbn/setup-node-env -e '
+const { readFileSync } = require("fs");
+const { getOrcaRubricsHash } = require("./x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations/evals/investigation/orca/rubrics");
+console.log(getOrcaRubricsHash(new Map(Object.entries(JSON.parse(readFileSync(process.argv[1], "utf8"))))));' rubrics.json
+gcloud storage cp --if-generation-match=0 rubrics.json gs://nightshift-datasets/orca-bench/rubrics/v2/rubrics.json
+```
 
 The judge is `eis-openai-gpt-5-4`, the paper's judge model, not the agent connector (Customer-0's
 judges bind to `eis-openai-gpt-6-sol`). An incident's

@@ -7,9 +7,9 @@
 
 import { createHash } from 'crypto';
 
-import { schema } from '@kbn/config-schema';
 import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 import type { Logger } from '@kbn/logging';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import type { AuthenticationTypeAnalyticsEvent } from '../../analytics';
@@ -40,12 +40,13 @@ export function defineRecordAnalyticsOnAuthTypeRoutes({
         },
       },
       validate: {
-        body: schema.nullable(
-          schema.object({
-            signature: schema.string({ maxLength: 128 }),
-            timestamp: schema.number(),
+        body: z
+          .object({
+            signature: z.string().max(128),
+            timestamp: z.number(),
           })
-        ),
+          .strict()
+          .nullable(),
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {
