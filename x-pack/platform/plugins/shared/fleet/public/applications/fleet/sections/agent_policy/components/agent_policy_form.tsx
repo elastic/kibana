@@ -139,6 +139,7 @@ export const AgentPolicyForm: React.FunctionComponent<Props> = ({
           <AgentPolicyFormSystemMonitoringCheckbox
             withSysMonitoring={withSysMonitoring}
             updateSysMonitoring={updateSysMonitoring}
+            dataOutputId={agentPolicy.data_output_id}
           />
         ) : null}
         {!isEditing ? (

@@ -9,6 +9,15 @@ import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
+import {
+  attachedDreamingWorkflowIdsFor,
+  dreamingBatchWorkflowIdFor,
+  dreamingWorkflowIdFor,
+  relationshipsBatchWorkflowIdFor,
+  relationshipsWorkflowIdFor,
+  transcriptDreamingBatchWorkflowIdFor,
+  transcriptDreamingWorkflowIdFor,
+} from '../dreaming/schedule';
 import { encodeAfter } from '../dreaming/session_transcripts';
 import { createSpaceDslFilter } from '../utils/space_filter';
 import { AiIndexService } from './service';
@@ -81,6 +90,8 @@ const searchResponse = (hits: SearchHitInput[] = []) => ({
     })),
   },
 });
+
+const preferenceDreaming = { enabled: true, facts: [{ type: 'preference' }] };
 
 const aiIndexDocument: AiIndexDocument = {
   id: 'customer_support',
@@ -382,6 +393,41 @@ describe('AiIndexService', () => {
       const [retryArgs] = storageClient.index.mock.calls[1];
       expect(retryArgs.if_seq_no).toBe(8);
       expect(retryArgs.document?.dreaming_cursors).toEqual({ memories: cursor });
+    });
+
+    it('retries against a history that a cursor save changed meanwhile, without losing an interval', async () => {
+      const interval = {
+        type: 'workflow' as const,
+        value: 'nightly-refresh',
+        attached_at: '2026-11-02T00:00:00.000Z',
+      };
+      mockSearchHitsOnce(
+        storedHit(aiIndexDocument, { id: 'auto-gen-1', seqNo: 7, primaryTerm: 2 })
+      );
+      mockSearchHitsOnce(
+        storedHit(
+          { ...aiIndexDocument, automation_history: [interval] },
+          { id: 'auto-gen-1', seqNo: 8, primaryTerm: 2 }
+        )
+      );
+      storageClient.index.mockRejectedValueOnce(createConflictError()).mockResolvedValueOnce({
+        _id: 'auto-gen-1',
+        _index: AI_INDICES_INDEX,
+        _seq_no: 9,
+        _primary_term: 2,
+        _shards: { total: 1, successful: 1, failed: 0 },
+        _version: 3,
+        result: 'updated',
+      } as Awaited<ReturnType<AiIndexStorageClient['index']>>);
+
+      await expect(service.put('customer_support', DEFAULT_SPACE, properties)).resolves.toBe(
+        'updated'
+      );
+
+      expect(storageClient.index).toHaveBeenCalledTimes(2);
+      const [retryArgs] = storageClient.index.mock.calls[1];
+      expect(retryArgs.if_seq_no).toBe(8);
+      expect(retryArgs.document?.automation_history).toEqual([interval]);
     });
 
     it('throws AiIndexManagedError when the entry is managed', async () => {
@@ -787,15 +833,385 @@ describe('AiIndexService', () => {
   });
 
   describe('listSpendTargets', () => {
-    it('returns the workflow automations of every AI index in the space', async () => {
+    it('returns the attachment periods of every AI index in the space', async () => {
       mockSearchHits(
         storedHit(aiIndexDocument),
         storedHit({ ...aiIndexDocument, id: 'other', automations: [] }, { id: 'other' })
       );
 
       await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
-        { id: 'customer_support', automationWorkflowIds: ['nightly-refresh'] },
-        { id: 'other', automationWorkflowIds: [] },
+        { id: 'customer_support', automations: [{ workflowId: 'nightly-refresh' }] },
+        { id: 'other', automations: [] },
+      ]);
+    });
+
+    it('counts the dreaming workflows of a managed AI index, which are not attached as automations', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          managed: true,
+          automations: [],
+          dreaming: preferenceDreaming,
+        })
+      );
+
+      const [target] = await service.listSpendTargets(DEFAULT_SPACE);
+
+      expect(target.automations).toEqual(
+        expect.arrayContaining(
+          attachedDreamingWorkflowIdsFor('customer_support', DEFAULT_SPACE).map((workflowId) => ({
+            workflowId,
+          }))
+        )
+      );
+      expect(target.automations).toEqual(
+        expect.arrayContaining([
+          { workflowId: dreamingWorkflowIdFor('customer_support', DEFAULT_SPACE) },
+        ])
+      );
+    });
+
+    it('counts each batch workflow toward its parent, for managed and attached AI indices', async () => {
+      const pairsFor = (id: string) => [
+        {
+          parentId: dreamingWorkflowIdFor(id, DEFAULT_SPACE),
+          batchId: dreamingBatchWorkflowIdFor(id, DEFAULT_SPACE),
+        },
+        {
+          parentId: relationshipsWorkflowIdFor(id, DEFAULT_SPACE),
+          batchId: relationshipsBatchWorkflowIdFor(id, DEFAULT_SPACE),
+        },
+        {
+          parentId: transcriptDreamingWorkflowIdFor(id, DEFAULT_SPACE),
+          batchId: transcriptDreamingBatchWorkflowIdFor(id, DEFAULT_SPACE),
+        },
+      ];
+      const attachedPairs = pairsFor('attached');
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          managed: true,
+          automations: [],
+          dreaming: preferenceDreaming,
+        }),
+        storedHit(
+          {
+            ...aiIndexDocument,
+            id: 'attached',
+            automations: attachedPairs.map(({ parentId }) => ({
+              type: 'workflow' as const,
+              value: parentId,
+            })),
+            automation_history: attachedPairs.map(({ parentId }) => ({
+              type: 'workflow' as const,
+              value: parentId,
+              attached_at: '2026-07-03T00:00:00.000Z',
+            })),
+          },
+          { id: 'attached' }
+        )
+      );
+
+      const [managed, attached] = await service.listSpendTargets(DEFAULT_SPACE);
+
+      expect(managed.automations).toEqual(
+        expect.arrayContaining(
+          pairsFor('customer_support').map(({ parentId, batchId }) => ({
+            workflowId: batchId,
+            countsAs: parentId,
+          }))
+        )
+      );
+      expect(attached.automations).toEqual(
+        expect.arrayContaining(
+          attachedPairs.map(({ parentId, batchId }) => ({
+            workflowId: batchId,
+            countsAs: parentId,
+            attachedAt: '2026-07-03T00:00:00.000Z',
+          }))
+        )
+      );
+    });
+
+    it('adds no dreaming workflows to a managed AI index without a dreaming config, or to an unmanaged one', async () => {
+      mockSearchHits(
+        storedHit({ ...aiIndexDocument, managed: true, automations: [] }),
+        storedHit(
+          { ...aiIndexDocument, id: 'other', automations: [], dreaming: preferenceDreaming },
+          { id: 'other' }
+        )
+      );
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
+        { id: 'customer_support', automations: [] },
+        { id: 'other', automations: [] },
+      ]);
+    });
+
+    it('treats an open interval of a detached automation as closed when the document was last written', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [],
+          date_modified: '2026-07-10T08:00:00.000Z',
+          automation_history: [
+            { type: 'workflow', value: 'stale', attached_at: '2026-07-03T00:00:00.000Z' },
+          ],
+        })
+      );
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
+        {
+          id: 'customer_support',
+          automations: [
+            {
+              workflowId: 'stale',
+              attachedAt: '2026-07-03T00:00:00.000Z',
+              removedAt: '2026-07-10T08:00:00.000Z',
+            },
+          ],
+        },
+      ]);
+    });
+
+    it('returns recorded periods, including removed ones, and an active legacy entry as open', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [
+            { type: 'workflow', value: 'recorded' },
+            { type: 'workflow', value: 'legacy' },
+          ],
+          automation_history: [
+            { type: 'workflow', value: 'recorded', attached_at: '2026-07-02T00:00:00.000Z' },
+            {
+              type: 'workflow',
+              value: 'gone',
+              attached_at: '2026-07-01T00:00:00.000Z',
+              removed_at: '2026-07-05T00:00:00.000Z',
+            },
+          ],
+        })
+      );
+
+      await expect(service.listSpendTargets(DEFAULT_SPACE)).resolves.toEqual([
+        {
+          id: 'customer_support',
+          automations: [
+            { workflowId: 'recorded', attachedAt: '2026-07-02T00:00:00.000Z' },
+            {
+              workflowId: 'gone',
+              attachedAt: '2026-07-01T00:00:00.000Z',
+              removedAt: '2026-07-05T00:00:00.000Z',
+            },
+            { workflowId: 'legacy' },
+          ],
+        },
+      ]);
+    });
+  });
+
+  describe('automation history', () => {
+    const NOW = new Date('2026-07-20T10:00:00.000Z');
+    const wf = (value: string) => ({ type: 'workflow' as const, value });
+    const writtenHistory = (call = 0) =>
+      storageClient.index.mock.calls[call][0].document?.automation_history;
+
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(NOW);
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('opens an interval for every automation of a new AI index', async () => {
+      await service.create('customer_support', DEFAULT_SPACE, properties);
+
+      expect(writtenHistory()).toEqual([
+        { ...wf('nightly-refresh'), attached_at: NOW.toISOString() },
+      ]);
+    });
+
+    it('opens intervals when a PUT creates the AI index', async () => {
+      await service.put('customer_support', DEFAULT_SPACE, {
+        ...properties,
+        automations: [wf('a'), wf('b')],
+      });
+
+      expect(writtenHistory()).toEqual([
+        { ...wf('a'), attached_at: NOW.toISOString() },
+        { ...wf('b'), attached_at: NOW.toISOString() },
+      ]);
+    });
+
+    it('treats an automation a PUT drops as removed and one it adds as attached', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [wf('kept'), wf('dropped')],
+          automation_history: [
+            { ...wf('kept'), attached_at: '2026-07-02T00:00:00.000Z' },
+            { ...wf('dropped'), attached_at: '2026-07-03T00:00:00.000Z' },
+          ],
+        })
+      );
+
+      await service.put('customer_support', DEFAULT_SPACE, {
+        ...properties,
+        automations: [wf('kept'), wf('added')],
+      });
+
+      expect(writtenHistory()).toEqual([
+        { ...wf('kept'), attached_at: '2026-07-02T00:00:00.000Z' },
+        {
+          ...wf('dropped'),
+          attached_at: '2026-07-03T00:00:00.000Z',
+          removed_at: NOW.toISOString(),
+        },
+        { ...wf('added'), attached_at: NOW.toISOString() },
+      ]);
+    });
+
+    it('records an open-start interval for a legacy automation on its first history write', async () => {
+      mockSearchHits(storedHit({ ...aiIndexDocument, automations: [wf('legacy')] }));
+
+      await service.addAutomation('customer_support', DEFAULT_SPACE, wf('new'));
+
+      expect(writtenHistory()).toEqual([
+        wf('legacy'),
+        { ...wf('new'), attached_at: NOW.toISOString() },
+      ]);
+    });
+
+    it('closes the open-start interval when a legacy automation is removed', async () => {
+      mockSearchHits(storedHit({ ...aiIndexDocument, automations: [wf('legacy')] }));
+
+      await service.removeAutomation('customer_support', DEFAULT_SPACE, wf('legacy'));
+
+      expect(writtenHistory()).toEqual([{ ...wf('legacy'), removed_at: NOW.toISOString() }]);
+    });
+
+    it('keeps removed automations out of the item and the limit, and re-attaching opens a new interval', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [],
+          automation_history: [
+            {
+              ...wf('nightly-refresh'),
+              attached_at: '2026-07-02T00:00:00.000Z',
+              removed_at: '2026-07-05T00:00:00.000Z',
+            },
+          ],
+        })
+      );
+
+      await expect(service.get('customer_support', DEFAULT_SPACE)).resolves.toMatchObject({
+        automations: [],
+      });
+      expect(Object.keys(await service.get('customer_support', DEFAULT_SPACE))).not.toContain(
+        'automation_history'
+      );
+
+      await service.addAutomation('customer_support', DEFAULT_SPACE, wf('nightly-refresh'));
+
+      expect(writtenHistory()).toEqual([
+        {
+          ...wf('nightly-refresh'),
+          attached_at: '2026-07-02T00:00:00.000Z',
+          removed_at: '2026-07-05T00:00:00.000Z',
+        },
+        { ...wf('nightly-refresh'), attached_at: NOW.toISOString() },
+      ]);
+    });
+
+    it('prunes intervals that closed before the current window', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [],
+          automation_history: [
+            {
+              ...wf('old'),
+              attached_at: '2026-05-02T00:00:00.000Z',
+              removed_at: '2026-06-30T23:59:59.000Z',
+            },
+            {
+              ...wf('recent'),
+              attached_at: '2026-06-02T00:00:00.000Z',
+              removed_at: '2026-07-01T00:00:00.000Z',
+            },
+          ],
+        })
+      );
+
+      await service.addAutomation('customer_support', DEFAULT_SPACE, wf('new'));
+
+      expect(writtenHistory()?.map(({ value }) => value)).toEqual(['recent', 'new']);
+    });
+
+    it('closes an open interval whose automation a writer dropped without closing it', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [wf('kept')],
+          date_modified: '2026-07-10T08:00:00.000Z',
+          automation_history: [
+            { ...wf('kept'), attached_at: '2026-07-02T00:00:00.000Z' },
+            { ...wf('stale'), attached_at: '2026-07-03T00:00:00.000Z' },
+          ],
+        })
+      );
+
+      await service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: false } as never);
+
+      expect(writtenHistory()).toEqual([
+        { ...wf('kept'), attached_at: '2026-07-02T00:00:00.000Z' },
+        {
+          ...wf('stale'),
+          attached_at: '2026-07-03T00:00:00.000Z',
+          removed_at: '2026-07-10T08:00:00.000Z',
+        },
+      ]);
+    });
+
+    it('closes the stale interval before opening a new one when an automation is re-attached', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automations: [],
+          date_modified: '2026-07-10T08:00:00.000Z',
+          automation_history: [{ ...wf('back'), attached_at: '2026-07-03T00:00:00.000Z' }],
+        })
+      );
+
+      await service.addAutomation('customer_support', DEFAULT_SPACE, wf('back'));
+
+      expect(writtenHistory()).toEqual([
+        {
+          ...wf('back'),
+          attached_at: '2026-07-03T00:00:00.000Z',
+          removed_at: '2026-07-10T08:00:00.000Z',
+        },
+        { ...wf('back'), attached_at: NOW.toISOString() },
+      ]);
+    });
+
+    it('keeps the history when the document is rewritten without changing automations', async () => {
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          automation_history: [
+            { ...wf('nightly-refresh'), attached_at: '2026-07-02T00:00:00.000Z' },
+          ],
+        })
+      );
+
+      await service.setDreaming('customer_support', DEFAULT_SPACE, { enabled: false } as never);
+
+      expect(writtenHistory()).toEqual([
+        { ...wf('nightly-refresh'), attached_at: '2026-07-02T00:00:00.000Z' },
       ]);
     });
   });
