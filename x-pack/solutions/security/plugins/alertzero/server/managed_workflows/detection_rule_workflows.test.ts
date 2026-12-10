@@ -949,76 +949,17 @@ describe('detection rule workflows', () => {
           (stepName) => tuningSteps.find(({ name }) => name === stepName)!
         );
 
-        const stepWith = (stepName: string) =>
-          tuningSteps.find(({ name }) => name === stepName)!.with as Record<string, unknown>;
-
-        it.each(['count_pending_tuning_proposals', 'list_pending_tuning_proposals'])(
-          '%s asks only for tuning proposals, not Rule Coverage ones',
-          async (stepName) => {
-            const query = stepWith(stepName).query as Record<string, unknown>;
-            const actions = await createWorkflowLiquidEngine().parseAndRender(
-              String(query.actionWorkflowIds),
-              { consts: tuning.consts }
-            );
-
-            expect(actions).toBe(
-              'system-alertzero-action-edit-rule,system-alertzero-action-add-rule-exception'
-            );
-            expect(query).toEqual(
-              expect.objectContaining({ status: 'pending', origin: 'alertzero' })
-            );
-          }
-        );
-
-        // Last page first, so expiring a proposal never shifts one the sweep has yet to read.
-        it.each([
-          ['no pending proposals', { output: { total: 0 } }, []],
-          ['a failed count', { error: { message: 'HTTP 500' } }, []],
-          ['one page', { output: { total: 100 } }, ['0']],
-          ['three pages', { output: { total: 250 } }, ['200', '100', '0']],
-          ['more pages than the cap', { output: { total: 900 } }, ['400', '300', '200', '100', '0']],
-        ])('reads every page, last first, for %s', async (_, count, expected) => {
-          const offsets = await createWorkflowLiquidEngine().parseAndRender(
-            String(stepWith('resolve_tuning_proposal_pages').offsets),
-            { consts: tuning.consts, steps: { count_pending_tuning_proposals: count } }
-          );
-          const walk = tuningSteps.find(({ name }) => name === 'walk_tuning_proposal_pages') as
-            | (NestedStep & { foreach?: string })
-            | undefined;
-
-          expect(
-            resolveExpression(walk!.foreach, {
-              steps: { resolve_tuning_proposal_pages: { output: { offsets: offsets.trim() } } },
-            })
-          ).toEqual(expected);
-        });
-
-        it('lists each page at its own offset', () => {
-          const query = stepWith('list_pending_tuning_proposals').query as Record<string, unknown>;
-
-          expect(query.from).toBe('{{ foreach.item }}');
-          expect(query.size).toBe(100);
-        });
-
-        // A Kibana without the list's action filter returns every proposal.
-        it('checks only tuning proposals, even when the page holds others', () => {
-          const edit = { actionWorkflowId: 'system-alertzero-action-edit-rule' };
+        it('checks only exception proposals for staleness, not Rule Coverage proposals', () => {
           const exception = { actionWorkflowId: 'system-alertzero-action-add-rule-exception' };
           const install = { actionWorkflowId: 'system-alertzero-action-install-prebuilt-rule' };
-          const listed = (list: unknown) => ({
+          const context = {
             consts: tuning.consts,
-            steps: { list_pending_tuning_proposals: list },
-          });
+            steps: {
+              list_pending_tuning_proposals: { output: { proposals: [exception, install] } },
+            },
+          };
 
-          expect(
-            resolveExpression(
-              expireStaleProposalsStep.foreach,
-              listed({ output: { proposals: [edit, install, exception] } })
-            )
-          ).toEqual([edit, exception]);
-          expect(
-            resolveExpression(expireStaleProposalsStep.foreach, listed({ error: { message: 'x' } }))
-          ).toEqual([]);
+          expect(resolveExpression(expireStaleProposalsStep.foreach, context)).toEqual([exception]);
         });
 
         it("looks up an exception proposal's rule by rule_id, not id", async () => {

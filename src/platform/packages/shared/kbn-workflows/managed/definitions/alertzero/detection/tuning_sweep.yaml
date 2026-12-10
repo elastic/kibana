@@ -99,13 +99,10 @@ consts:
   tuning_action_workflow_ids:
     - system-alertzero-action-edit-rule
     - system-alertzero-action-add-rule-exception
-  # Pages of 100 pending tuning proposals read per sweep. Reviews are not capped, so
-  # the queue can pass 100: 10 new reviews per sweep, each waiting up to 72h.
-  max_proposal_pages: 5
 steps:
   # Expire pending tuning proposals whose rule was edited or deleted after they
   # were created, so nobody is asked to approve a change that can't be applied.
-  - name: count_pending_tuning_proposals
+  - name: list_pending_tuning_proposals
     type: kibana.request
     with:
       method: GET
@@ -115,85 +112,52 @@ steps:
       query:
         status: pending
         origin: alertzero
-        actionWorkflowIds: "{{ consts.tuning_action_workflow_ids | join: ',' }}"
-        includeActionMetadata: "false"
-        size: 1
+        category: configure
+        size: 100
     on-failure:
       continue: true
 
-  # Offsets of every page, last page first: expiring a proposal shifts only the rows
-  # after it, which are already read.
-  - name: resolve_tuning_proposal_pages
-    type: data.set
-    with:
-      offsets: >-
-        {%- assign pages = steps.count_pending_tuning_proposals.output.total | default: 0 | plus: 99 | divided_by: 100 | floor | at_most: consts.max_proposal_pages -%}
-        {%- for page in (1..pages) reversed -%}{{ page | minus: 1 | times: 100 }}{% unless forloop.last %},{% endunless %}{%- endfor -%}
-
-  - name: walk_tuning_proposal_pages
+  - name: expire_stale_tuning_proposals
     type: foreach
-    foreach: "${{ steps.resolve_tuning_proposal_pages.output.offsets | split: ',' }}"
+    foreach: "${{ steps.list_pending_tuning_proposals.output.proposals | default: consts.no_rows | where_exp: 'proposal', 'consts.tuning_action_workflow_ids contains proposal.actionWorkflowId' }}"
     steps:
-      - name: list_pending_tuning_proposals
+      # Rule edits carry the rule's id as `id`, exceptions as `rule_id`.
+      - name: fetch_proposal_rule
         type: kibana.request
         with:
           method: GET
-          path: "/s/{{ workflow.spaceId }}/internal/proposals"
+          path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ foreach.item.actionInput.id | default: foreach.item.actionInput.rule_id | url_encode }}"
           headers:
-            elastic-api-version: "1"
-          query:
-            status: pending
-            origin: alertzero
-            actionWorkflowIds: "{{ consts.tuning_action_workflow_ids | join: ',' }}"
-            includeActionMetadata: "false"
-            size: 100
-            from: "{{ foreach.item }}"
+            elastic-api-version: "2023-10-31"
         on-failure:
           continue: true
 
-      # Filtered again here: a Kibana without the list's action filter returns every
-      # proposal, and a coverage one must never be checked as a tuning one.
-      - name: expire_stale_tuning_proposals
-        type: foreach
-        foreach: "${{ steps.list_pending_tuning_proposals.output.proposals | default: consts.no_rows | where_exp: 'proposal', 'consts.tuning_action_workflow_ids contains proposal.actionWorkflowId' }}"
-        steps:
-          # Rule edits carry the rule's id as `id`, exceptions as `rule_id`.
-          - name: fetch_proposal_rule
-            type: kibana.request
-            with:
-              method: GET
-              path: "/s/{{ workflow.spaceId }}/api/detection_engine/rules?id={{ foreach.item.actionInput.id | default: foreach.item.actionInput.rule_id | url_encode }}"
-              headers:
-                elastic-api-version: "2023-10-31"
-            on-failure:
-              continue: true
+      - name: expire_deleted_rule_proposal
+        type: proposals.updateProposal
+        if: "${{ steps.fetch_proposal_rule.error != nil and steps.fetch_proposal_rule.error.message contains 'HTTP 404' }}"
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: >-
+            The rule was deleted after this proposal was created, so this tuning
+            can't be applied.
+        on-failure:
+          continue: true
 
-          - name: expire_deleted_rule_proposal
-            type: proposals.updateProposal
-            if: "${{ steps.fetch_proposal_rule.error != nil and steps.fetch_proposal_rule.error.message contains 'HTTP 404' }}"
-            with:
-              proposalId: "{{ foreach.item.id }}"
-              status: expired
-              rationale: >-
-                The rule was deleted after this proposal was created, so this tuning
-                can't be applied.
-            on-failure:
-              continue: true
-
-          - name: expire_changed_rule_proposal
-            type: proposals.updateProposal
-            if: >-
-              ${{ steps.fetch_proposal_rule.error == nil
-                and foreach.item.actionInput.expected_revision != nil
-                and steps.fetch_proposal_rule.output.revision != foreach.item.actionInput.expected_revision }}
-            with:
-              proposalId: "{{ foreach.item.id }}"
-              status: expired
-              rationale: >-
-                The rule was changed by "{{ steps.fetch_proposal_rule.output.updated_by }}"
-                after this proposal was created, so this tuning can't be applied.
-            on-failure:
-              continue: true
+      - name: expire_changed_rule_proposal
+        type: proposals.updateProposal
+        if: >-
+          ${{ steps.fetch_proposal_rule.error == nil
+            and foreach.item.actionInput.expected_revision != nil
+            and steps.fetch_proposal_rule.output.revision != foreach.item.actionInput.expected_revision }}
+        with:
+          proposalId: "{{ foreach.item.id }}"
+          status: expired
+          rationale: >-
+            The rule was changed by "{{ steps.fetch_proposal_rule.output.updated_by }}"
+            after this proposal was created, so this tuning can't be applied.
+        on-failure:
+          continue: true
 
   # A review parks at its gate for up to 72h and outlives the sweep that started it.
   # Its rule would be re-harvested until the gate resolves, wasting one of the
