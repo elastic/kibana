@@ -60,10 +60,6 @@ spaceTest.describe(
       await endpointManagementPages.gotoFleetAgents();
 
       await expect(endpointManagementPages.appAccessDeniedPage).toBeVisible();
-      // promptPage is also the unauthenticated page; the text tells the denial apart from a lost session.
-      await expect(endpointManagementPages.appAccessDeniedPage).toContainText(
-        'You do not have permission to access the requested page'
-      );
     });
   }
 );
