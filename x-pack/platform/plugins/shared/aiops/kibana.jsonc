@@ -36,7 +36,6 @@
     "requiredBundles": [
       "fieldFormats",
       "kibanaReact",
-      "kibanaUtils",
       "cases",
       "savedSearch",
       "savedObjectsFinder",

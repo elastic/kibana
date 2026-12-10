@@ -21,19 +21,25 @@ const END = Date.parse('2021-01-18T13:00:00.000Z');
 // A new query each time: `pipe` adds to the query it's called on.
 const query = () => mobilePanelQuery({ serviceName: 'shop-mobile', release: '2.0.0' });
 
+const ANRS_ONLY = { anr: true, hang: false };
+const BOTH_KINDS = { anr: true, hang: true };
+
 describe('release queries', () => {
   it('has an "Other" key no release can have: releases without a name are dropped', () => {
     expect(OTHER_RELEASE_KEY).toBe('');
-    expect(withReleaseStats(query(), 6).print('basic')).toContain('!= ""');
+    expect(withReleaseStats(query(), 6, ANRS_ONLY).print('basic')).toContain('!= ""');
   });
 
-  it('ranks the releases of the filtered documents with their KPIs and first sighting', () => {
-    const { query: esql, params } = withReleaseStats(query(), 6).toRequest();
+  it('ranks the releases of the filtered documents with their KPIs, freeze sessions and first sighting', () => {
+    const { query: esql, params } = withReleaseStats(query(), 6, ANRS_ONLY).toRequest();
 
     expect(esql).toContain('WHERE `service.name` == ?service_name');
     expect(esql).toContain('WHERE `service.version` == ?release');
     expect(esql).toContain('`service.version` IS NOT NULL');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
+    expect(esql).toContain('android_sessions = COUNT_DISTINCT(');
+    expect(esql).toContain('anr_sessions = COUNT_DISTINCT(');
+    expect(esql).not.toContain('hang_sessions');
     expect(esql).toContain(
       'first_seen = MIN(@timestamp) WHERE release_sighting BY release = `service.version`'
     );
@@ -46,22 +52,28 @@ describe('release queries', () => {
   it('reads the release in an EDOT iOS crash report once, for both the attribution and the sighting', () => {
     const esql = withReleaseStats(
       mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END),
-      6
+      6,
+      ANRS_ONLY
     ).toRequest().query;
 
     expect(esql.split('LIKE "Incident Identifier:*"')).toHaveLength(2);
   });
 
   it('counts every release but the top ones together for "Other"', () => {
-    const esql = withOtherReleaseStats(query(), ['2.0.0', '1.9.0']).toRequest().query;
+    const esql = withOtherReleaseStats(query(), ['2.0.0', '1.9.0'], BOTH_KINDS).toRequest().query;
 
     expect(esql).toContain('WHERE NOT (`service.version` IN ("2.0.0", "1.9.0"))');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
+    expect(esql).toContain('anr_sessions = COUNT_DISTINCT(');
+    expect(esql).toContain('hang_sessions = COUNT_DISTINCT(');
+    expect(esql).not.toContain('android_sessions');
     expect(esql).not.toContain(' BY ');
   });
 
   it('escapes the releases', () => {
-    expect(withOtherReleaseStats(query(), ['1.0"x']).toRequest().query).toContain('"1.0\\"x"');
+    expect(withOtherReleaseStats(query(), ['1.0"x'], BOTH_KINDS).toRequest().query).toContain(
+      '"1.0\\"x"'
+    );
   });
 
   it('buckets the series by the interval of the histogram, by group, sorted and capped', () => {

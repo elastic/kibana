@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 
 import { RequestCancellationManager } from './request_cancellation_manager';
 

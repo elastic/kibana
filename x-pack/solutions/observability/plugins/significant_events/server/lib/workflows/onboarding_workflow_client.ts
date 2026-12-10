@@ -571,7 +571,16 @@ export class SignificantEventsKIsOnboardingClient {
     // the unit would never be released.
     await this.releaseConsumedExtractions({ executions: cancelled, request });
     if (failures.length > 0) {
-      throw failures[0];
+      // One failure keeps its own type. Several travel together so that a retryable one in front
+      // cannot hide a real failure behind it. The message lists them because a log line prints
+      // only the message.
+      if (failures.length === 1) {
+        throw failures[0];
+      }
+      const causes = failures
+        .map((failure) => (failure instanceof Error ? failure.message : String(failure)))
+        .join('; ');
+      throw new AggregateError(failures, `Failed to cancel several executions: ${causes}`);
     }
     await Promise.all(
       this.subWorkflowExecutionServices.map(({ service, concurrencyKeyPrefix }) =>

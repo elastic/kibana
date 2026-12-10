@@ -333,7 +333,7 @@ export function ValueControlForm({
             disableAutoFocus={true}
             errors={esqlQueryErrors}
             editorIsInline
-            onTextLangQuerySubmit={async (q, a) => {
+            onTextLangQuerySubmit={async (q) => {
               if (q) {
                 await onValuesQuerySubmit(q.esql);
               }
