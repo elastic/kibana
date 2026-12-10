@@ -13,8 +13,11 @@ describe('transformLayersOut', () => {
     expect(
       transformLayersOut([
         {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
           sourceDescriptor: {
             type: SOURCE_TYPES.ESQL,
+            id: '1234',
             columns: [],
             dataViewId: '1234',
             esql: 'from kibana_sample_data_logs | keep geo.coordinates',
@@ -24,10 +27,13 @@ describe('transformLayersOut', () => {
     ).toMatchInlineSnapshot(`
       Array [
         Object {
+          "id": "layer1",
           "sourceDescriptor": Object {
             "esql": "from kibana_sample_data_logs | keep geo.coordinates",
+            "id": "1234",
             "type": "ESQL",
           },
+          "type": "GEOJSON_VECTOR",
         },
       ]
     `);
@@ -37,6 +43,12 @@ describe('transformLayersOut', () => {
     expect(
       transformLayersOut([
         {
+          id: 'layer1',
+          type: 'HEATMAP',
+          sourceDescriptor: {
+            type: SOURCE_TYPES.ES_GEO_GRID,
+            indexPatternId: 'abc',
+          } as any,
           style: {
             type: 'HEATMAP',
             colorRampName: 'Greens',
@@ -45,6 +57,12 @@ describe('transformLayersOut', () => {
       ])
     ).toEqual([
       {
+        id: 'layer1',
+        type: 'HEATMAP',
+        sourceDescriptor: {
+          type: SOURCE_TYPES.ES_GEO_GRID,
+          index_pattern_id: 'abc',
+        },
         style: {
           type: 'HEATMAP',
           color_ramp_name: 'Greens',
@@ -54,43 +72,41 @@ describe('transformLayersOut', () => {
   });
 
   describe('sourceDescriptor', () => {
-    test('should convert maps owned sources to snake_case and skip query contents', () => {
+    test('should convert maps owned sources to snake_case and drop keys not in schema', () => {
       expect(
         transformLayersOut([
           {
+            id: 'layer1',
+            type: 'GEOJSON_VECTOR',
             sourceDescriptor: {
               type: SOURCE_TYPES.ES_SEARCH,
               indexPatternId: 'abc',
               scalingType: 'LIMIT',
-              query: { bool: { minimumShouldMatch: 1 } },
+              legacyKey: { bool: { minimumShouldMatch: 1 } },
             } as any,
           } as any,
         ])
       ).toEqual([
         {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
           sourceDescriptor: {
             type: SOURCE_TYPES.ES_SEARCH,
             index_pattern_id: 'abc',
             scaling_type: 'LIMIT',
-            query: { bool: { minimumShouldMatch: 1 } },
           },
         },
       ]);
     });
-
-    test.each([SOURCE_TYPES.ES_ML_ANOMALIES, SOURCE_TYPES.TABLE_SOURCE, SOURCE_TYPES.GEOJSON_FILE])(
-      'should pass %s source through unchanged',
-      (type) => {
-        const sourceDescriptor = { type, someKey: 'value', nestedKey: { innerKey: 1 } };
-        expect(transformLayersOut([{ sourceDescriptor } as any])).toEqual([{ sourceDescriptor }]);
-      }
-    );
   });
 
   describe('joins', () => {
     test('should convert maps owned join right descriptors to snake_case and skip whereQuery contents', () => {
       const [layer] = transformLayersOut([
         {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
+          sourceDescriptor: { type: 'MY_SOURCE' },
           joins: [
             {
               leftField: 'iso2',
@@ -115,11 +131,74 @@ describe('transformLayersOut', () => {
       ]);
     });
 
+    test('should drop keys not in schema and not throw when right is missing', () => {
+      const [layer] = transformLayersOut([
+        {
+          id: 'layer1',
+          type: 'GEOJSON_VECTOR',
+          sourceDescriptor: { type: 'MY_SOURCE' },
+          joins: [{ leftField: 'iso2', legacyKey: 1 }],
+        } as any,
+      ]);
+      expect((layer as any).joins).toEqual([{ leftField: 'iso2' }]);
+    });
+
     test('should pass non maps owned join right descriptors through unchanged', () => {
       const joins = [
-        { leftField: 'iso2', right: { type: SOURCE_TYPES.TABLE_SOURCE, someKey: 'value' } },
+        {
+          leftField: 'iso2',
+          right: { type: SOURCE_TYPES.TABLE_SOURCE, someKey: 'value' },
+        },
       ];
-      expect((transformLayersOut([{ joins } as any])[0] as any).joins).toEqual(joins);
+      expect(
+        (
+          transformLayersOut([
+            {
+              id: 'layer1',
+              type: 'GEOJSON_VECTOR',
+              sourceDescriptor: { type: 'X' },
+              joins,
+            } as any,
+          ])[0] as any
+        ).joins
+      ).toEqual(joins);
     });
+  });
+
+  describe('layer keys', () => {
+    test('should drop keys not in schema', () => {
+      expect(
+        transformLayersOut([
+          {
+            id: 'g1',
+            type: 'LAYER_GROUP',
+            label: 'group',
+            visible: true,
+            legacyKey: 1,
+          } as any,
+        ])
+      ).toEqual([{ id: 'g1', type: 'LAYER_GROUP', label: 'group', visible: true }]);
+    });
+
+    test('should return layers not owned by maps unchanged', () => {
+      const layer = { id: 'x', type: 'CUSTOM', anything: true };
+      expect(transformLayersOut([layer as any])).toEqual([layer]);
+    });
+  });
+
+  test('should not throw when sourceDescriptor is missing', () => {
+    expect(
+      transformLayersOut([
+        { id: 'layer1', type: 'GEOJSON_VECTOR', legacyKey: 1 } as any,
+        { id: 'layer2', type: 'HEATMAP' } as any,
+        { id: 'layer3', type: 'EMS_VECTOR_TILE' } as any,
+        { id: 'layer4', type: 'RASTER_TILE' } as any,
+      ])
+    ).toEqual([
+      { id: 'layer1', type: 'GEOJSON_VECTOR' },
+      { id: 'layer2', type: 'HEATMAP' },
+      { id: 'layer3', type: 'EMS_VECTOR_TILE' },
+      { id: 'layer4', type: 'RASTER_TILE' },
+    ]);
   });
 });

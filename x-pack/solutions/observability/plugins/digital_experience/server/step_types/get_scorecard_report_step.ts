@@ -10,6 +10,7 @@ import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import type { Logger } from '@kbn/core/server';
 import { addSpaceIdToPath } from '@kbn/core-spaces-common';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
+import { DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID } from '@kbn/workflows/managed';
 import { ExecutionError } from '@kbn/workflows/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { z } from '@kbn/zod/v4';
@@ -24,13 +25,32 @@ import {
 import {
   getScorecardReportStepCommonDefinition,
   InputSchema,
+  ReportLinkSchema,
 } from '../../common/step_types/get_scorecard_report_step';
 import type { ScorecardReport } from '../../common/types/scorecard';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
 import { getScorecardReport } from '../lib/report/get_scorecard_report';
+import { hasRegression } from '../lib/report/has_regression';
+import { buildScorecardChatSummary } from '../lib/report/scorecard_chat_summary';
 import { buildScorecardSummary } from '../lib/report/scorecard_summary';
 
 const scorecardLocator = new DigitalExperienceLocatorDefinition();
+
+/**
+ * The link percent-encoded, so it is plain ASCII whatever a page or a filter is called. The
+ * summaries take it whatever its length; only the PDF has a limit, see `toPdfLink`.
+ */
+const toHref = (url: string): string | undefined => {
+  try {
+    return new URL(url).href;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The link as the PDF carries it, or `undefined` when it is too long for the report to take. */
+const toPdfLink = (href: string | undefined): string | undefined =>
+  href !== undefined && ReportLinkSchema.safeParse(href).success ? href : undefined;
 
 const buildScorecardUrl = async (
   report: ScorecardReport,
@@ -54,6 +74,25 @@ const buildScorecardUrl = async (
       : {}),
     ...(scope?.filters ? { filters: scope.filters } : {}),
     ...(scope?.kuery ? { kuery: scope.kuery } : {}),
+  });
+  return toHref(addSpaceIdToPath(kibanaUrl, spaceId, `/app/${app}${path}`));
+};
+
+/** The Reports tab of the application with the scheduled report open, to customize or stop it. */
+const buildManageUrl = async (
+  serviceName: string,
+  scheduleId: string,
+  kibanaUrl: string | undefined,
+  spaceId: string | undefined
+): Promise<string | undefined> => {
+  if (!kibanaUrl) {
+    return undefined;
+  }
+  const { app, path } = await scorecardLocator.getLocation({
+    serviceName,
+    source: 'otel',
+    tab: 'reports',
+    schedule: scheduleId,
   });
   return addSpaceIdToPath(kibanaUrl, spaceId, `/app/${app}${path}`);
 };
@@ -82,6 +121,7 @@ export const getScorecardReportStepDefinition = (
           filters: rawFilters,
           kuery: rawKuery,
           lookback_days: lookbackDays,
+          only_on_regression: onlyOnRegression,
           time_zone: timeZone,
         } = parsed.data;
 
@@ -190,15 +230,51 @@ export const getScorecardReportStepDefinition = (
           })
         );
 
+        // Only a scheduled report of Digital Experience has a schedule to customize: a workflow
+        // cloned from one has an ID of its own.
+        const workflowId = workflowContext?.workflow?.id;
+        const manageUrl =
+          workflowId?.startsWith(`${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-`) === true
+            ? await buildManageUrl(report.serviceName, workflowId, kibanaUrl, spaceId)
+            : undefined;
+
+        const pdfReportLink = toPdfLink(scorecardUrl);
+        const regression = hasRegression(report);
+        // Whoever runs a report by hand wants to see it, with or without a regression.
+        const startedByHand = workflowContext?.execution?.triggeredBy === 'manual';
+        const scope = { filters: parsedFilters, kuery: normalizedKuery };
         return {
           output: {
             report,
+            links: {
+              ...(pdfReportLink ? { report: pdfReportLink } : {}),
+              pages: Object.fromEntries([...pageLinks].filter(([, url]) => toPdfLink(url))),
+            },
+            has_regression: regression,
+            should_send: !onlyOnRegression || regression || startedByHand,
             summary: buildScorecardSummary(
               report,
               timeZone,
               scorecardUrl,
-              { filters: parsedFilters, kuery: normalizedKuery },
-              pageLinks
+              scope,
+              pageLinks,
+              manageUrl
+            ),
+            slack_summary: buildScorecardChatSummary(
+              'slack',
+              report,
+              timeZone,
+              scorecardUrl,
+              scope,
+              manageUrl
+            ),
+            teams_summary: buildScorecardChatSummary(
+              'teams',
+              report,
+              timeZone,
+              scorecardUrl,
+              scope,
+              manageUrl
             ),
           },
         };
