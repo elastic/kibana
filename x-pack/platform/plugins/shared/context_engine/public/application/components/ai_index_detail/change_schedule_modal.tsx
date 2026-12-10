@@ -72,7 +72,8 @@ export const ChangeScheduleModal = ({
           isInvalid={error !== undefined}
           error={error}
         >
-          <EuiSelect isInvalid={error !== undefined}
+          <EuiSelect
+            isInvalid={error !== undefined}
             options={options.map((option) => ({ value: option, text: option }))}
             value={value}
             onChange={(event) => setValue(event.target.value)}

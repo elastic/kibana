@@ -7,7 +7,6 @@
 
 import {
   EuiButton,
-  EuiCallOut,
   EuiContextMenuItem,
   EuiContextMenuPanel,
   EuiFlexGroup,
@@ -26,6 +25,7 @@ import {
 import { getEbtProps } from '@kbn/ebt-click';
 import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import React, { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -302,11 +302,9 @@ export const AutomationsPanel = ({
       <EuiSpacer size="m" />
       {missingReadPrivilege && (
         <>
-          <EuiCallOut
+          <KbnWarningCallout
             announceOnMount
             size="s"
-            color="warning"
-            iconType="warning"
             title={i18n.translate(
               'xpack.contextEngine.aiIndexDetail.automations.missingWorkflowPrivilege',
               {

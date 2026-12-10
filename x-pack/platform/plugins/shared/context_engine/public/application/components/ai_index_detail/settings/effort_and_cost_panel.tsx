@@ -8,10 +8,8 @@
 import {
   EuiBadge,
   EuiBasicTable,
-  EuiButton,
   EuiButtonEmpty,
   EuiButtonGroup,
-  EuiCallOut,
   EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
@@ -28,6 +26,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import React from 'react';
 import type { RunSettingsResponse } from '../../../../../common/http_api/run_settings';
 import {
@@ -42,7 +41,7 @@ import { useAiIndexSpend } from '../../../hooks/use_ai_index_spend';
 import { useFailedAutomationRuns } from '../../../hooks/use_failed_automation_runs';
 import { useRunSettingsActions } from '../../../hooks/use_run_settings_actions';
 import { formatUsd } from '../../../utils/spend';
-import { goToAutomations } from '../automations_panel_id';
+import { AUTOMATIONS_PANEL_ID, goToAutomations } from '../automations_panel_id';
 import {
   INTERVAL_CHOICES,
   customLabel,
@@ -380,7 +379,14 @@ const Knobs = ({ runSettings, draft, isDisabled }: KnobProps) => {
             defaultMessage:
               'Changing any of these makes the budget Custom. Per-automation details are in',
           })}{' '}
-          <EuiLink onClick={goToAutomations} data-test-subj="contextRunSettingsAutomationsLink">
+          <EuiLink
+            href={`#${AUTOMATIONS_PANEL_ID}`}
+            onClick={(event: React.MouseEvent) => {
+              event.preventDefault();
+              goToAutomations();
+            }}
+            data-test-subj="contextRunSettingsAutomationsLink"
+          >
             {i18n.translate('xpack.contextEngine.runSettings.knob.footerLink', {
               defaultMessage: 'Automations',
             })}
@@ -642,32 +648,30 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
       {isFailed && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut
+          <KbnDangerCallout
             announceOnMount
-            color="danger"
-            iconType="warning"
             size="s"
             title={i18n.translate('xpack.contextEngine.runSettings.saveFailedTitle', {
               defaultMessage: 'The budget and settings were not saved',
             })}
+            text={
+              <p>
+                {i18n.translate('xpack.contextEngine.runSettings.saveFailedBody', {
+                  defaultMessage:
+                    'Your other changes were saved. These changes are still unsaved. Save again to retry.',
+                })}
+              </p>
+            }
             data-test-subj="contextRunSettingsSaveFailed"
-          >
-            <p>
-              {i18n.translate('xpack.contextEngine.runSettings.saveFailedBody', {
-                defaultMessage:
-                  'Your other changes were saved. These changes are still unsaved. Save again to retry.',
-              })}
-            </p>
-          </EuiCallOut>
+          />
         </>
       )}
       {isPaused && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut
+          <KbnInfoCallout
             announceOnMount
             size="s"
-            iconType="pause"
             title={i18n.translate('xpack.contextEngine.runSettings.pausedCallout', {
               defaultMessage: 'All automations are paused. Changes apply when you resume.',
             })}
@@ -678,40 +682,38 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
       {status === 'partly_paused' && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut
+          <KbnWarningCallout
             announceOnMount
             size="s"
-            color="warning"
-            iconType="pause"
             title={i18n.translate('xpack.contextEngine.runSettings.partlyPausedCallout', {
               defaultMessage:
                 '{count, plural, one {# automation is paused} other {# automations are paused}}',
               values: { count: runSettings.paused_automations.length },
             })}
             data-test-subj="contextRunSettingsPartlyPausedCallout"
-          >
-            <p>
-              {i18n.translate('xpack.contextEngine.runSettings.partlyPausedBody', {
-                defaultMessage:
-                  '{names} was disabled in the Workflows app or through the API, so the budget shows Custom. Resuming runs {count, plural, one {it} other {them}} as you.',
-                values: {
-                  names: runSettings.paused_automations.map(automationName).join(', '),
-                  count: runSettings.paused_automations.length,
-                },
-              })}
-            </p>
-            <EuiButton
-              size="s"
-              color="warning"
-              onClick={() => resume()}
-              isDisabled={isBusy}
-              data-test-subj="contextRunSettingsResumeAll"
-            >
-              {i18n.translate('xpack.contextEngine.runSettings.resumeAll', {
-                defaultMessage: 'Resume all',
-              })}
-            </EuiButton>
-          </EuiCallOut>
+            text={
+              <p>
+                {i18n.translate('xpack.contextEngine.runSettings.partlyPausedBody', {
+                  defaultMessage:
+                    '{names} was disabled in the Workflows app or through the API, so the budget shows Custom. Resuming runs {count, plural, one {it} other {them}} as you.',
+                  values: {
+                    names: runSettings.paused_automations.map(automationName).join(', '),
+                    count: runSettings.paused_automations.length,
+                  },
+                })}
+              </p>
+            }
+            actionProps={{
+              primary: {
+                children: i18n.translate('xpack.contextEngine.runSettings.resumeAll', {
+                  defaultMessage: 'Resume all',
+                }),
+                onClick: () => resume(),
+                isDisabled: isBusy,
+                'data-test-subj': 'contextRunSettingsResumeAll',
+              },
+            }}
+          />
         </>
       )}
       <EuiSpacer size="m" />
@@ -785,11 +787,13 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
                   <strong>{formatUsd(spend.ai_index.cost_usd)}</strong>
                   {' · '}
                   <EuiLink
-                    onClick={() =>
+                    href="#contextAiIndexSpendPanel"
+                    onClick={(event: React.MouseEvent) => {
+                      event.preventDefault();
                       document
                         .querySelector('[data-test-subj="contextAiIndexSpendPanel"]')
-                        ?.scrollIntoView?.()
-                    }
+                        ?.scrollIntoView?.();
+                    }}
                     data-test-subj="contextRunSettingsViewSpend"
                   >
                     {i18n.translate('xpack.contextEngine.runSettings.budget.viewSpend', {
@@ -808,9 +812,8 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
           <Knobs runSettings={runSettings} draft={draft} isDisabled={draft.isCheckingSwitch} />
         )}
         <EuiSpacer size="m" />
-        <EuiCallOut
+        <KbnInfoCallout
           size="s"
-          iconType="info"
           title={i18n.translate('xpack.contextEngine.runSettings.tiersNote', {
             defaultMessage:
               'Tiers reschedule managed automations only. Custom and template automations are paused by Run automations but never rescheduled.',

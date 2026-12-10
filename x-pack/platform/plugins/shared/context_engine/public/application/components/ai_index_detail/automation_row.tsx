@@ -406,7 +406,7 @@ export const AutomationRow = ({
                 button={
                   <EuiToolTip content={actionsAriaLabel} disableScreenReaderOutput>
                     <EuiButtonIcon
-                      iconType="boxesVertical"
+                      iconType="ellipsis"
                       color="text"
                       aria-label={actionsAriaLabel}
                       onClick={() => setIsMenuOpen((open) => !open)}

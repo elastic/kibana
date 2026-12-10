@@ -7,7 +7,6 @@
 
 import {
   EuiBadge,
-  EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
@@ -15,6 +14,7 @@ import {
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
+import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
 import { WORKFLOWS_APP_ID } from '@kbn/deeplinks-workflows';
 import { i18n } from '@kbn/i18n';
 import { FormattedRelative } from '@kbn/i18n-react';
@@ -282,11 +282,9 @@ export const DreamingStatusHeader = ({
       {state === 'failing' && failedRun && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut
+          <KbnDangerCallout
             announceOnMount
             size="s"
-            color="danger"
-            iconType="warning"
             title={i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.failedTitle', {
               defaultMessage: 'The last {name} run failed',
               values: {
@@ -294,26 +292,27 @@ export const DreamingStatusHeader = ({
               },
             })}
             data-test-subj="contextAiIndexDreamingFailedCallout"
-          >
-            {failedRun.execution.error?.message && <p>{failedRun.execution.error.message}</p>}
-            <EuiLink
-              href={runHref(failedRun.workflowId, failedRun.execution.id)}
-              data-test-subj="contextAiIndexDreamingFailedViewRun"
-            >
-              {i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.viewRun', {
-                defaultMessage: 'View run',
-              })}
-            </EuiLink>
-          </EuiCallOut>
+            {...(failedRun.execution.error?.message && {
+              text: <p>{failedRun.execution.error.message}</p>,
+            })}
+            actionProps={{
+              primary: {
+                children: i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.viewRun', {
+                  defaultMessage: 'View run',
+                }),
+                href: runHref(failedRun.workflowId, failedRun.execution.id),
+                'data-test-subj': 'contextAiIndexDreamingFailedViewRun',
+              },
+            }}
+          />
         </>
       )}
       {state === 'paused' && (
         <>
           <EuiSpacer size="m" />
-          <EuiCallOut
+          <KbnInfoCallout
             announceOnMount
             size="s"
-            iconType="pause"
             title={
               runSettings?.pause.paused
                 ? i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.pausedTitle', {
