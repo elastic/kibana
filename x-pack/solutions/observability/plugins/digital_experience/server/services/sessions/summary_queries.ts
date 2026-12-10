@@ -105,11 +105,11 @@ export const SESSION_ATTRIBUTE_GROUPS = {
 /** The `FROM` and `WHERE` of a platform's events, from `?from` up to `?to`. */
 export type SessionEvents = (from: string, to: string) => string;
 
-/** The events that `condition` keeps, with a session and an application. */
+/** The events of `sources` that `condition` keeps, with a session and an application. */
 export const sessionEventsOf =
-  (condition: string): SessionEvents =>
+  (condition: string, sources: string = SOURCES): SessionEvents =>
   (from, to) =>
-    `FROM ${SOURCES}
+    `FROM ${sources}
 | WHERE @timestamp >= ?${from} AND @timestamp < ?${to}
   AND ${condition}
   AND ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""
@@ -386,6 +386,20 @@ export type SummaryQueryOf = (
   window: RebuildWindow,
   sessionIds: readonly string[],
   maxRows?: number
+) => SummaryQuery;
+
+/** The column a companion's rows are sorted on, which a next page starts after. */
+export const PAGE_KEY_COLUMN = 'page_key';
+
+/**
+ * A companion's summary query: several rows per session, sorted on `PAGE_KEY_COLUMN`, and only
+ * those after `after` when given.
+ */
+export type CompanionQueryOf = (
+  window: RebuildWindow,
+  sessionIds: readonly string[],
+  maxRows?: number,
+  after?: string
 ) => SummaryQuery;
 
 /**

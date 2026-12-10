@@ -338,6 +338,11 @@ export const runSessionsTask = async ({
     if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
+    for (const companion of platform.companions) {
+      if (rebuild || !(await sessionsIndexTemplateExists(internalClient, companion, signal))) {
+        await putSessionsIndexTemplate(internalClient, companion, signal);
+      }
+    }
     const indices = await getSessionsIndices(esClient, platform, signal);
     // The weeks of this version are the only ones holding its summaries, so the oldest of them
     // answers both what readers may ask for and whether any are left; the listing also returns
@@ -346,7 +351,8 @@ export const runSessionsTask = async ({
     // Elasticsearch creates a week on the first write to it, so a platform with no sessions at
     // all never has one and nothing has gone missing. Having had weeks and having none now has:
     // the checkpoint then stands for summaries that are no longer there. A single week going
-    // missing is not a drop either, as retention takes weeks away by design.
+    // missing is not a drop either, as retention takes weeks away by design. A companion's weeks
+    // aren't checked: retention empties the crash groups of an app that stopped crashing.
     rebuild = rebuild || (oldestWeek === null && state.summariesFrom != null);
     // Summarizing an event that retention would delete as soon as it was written only makes work
     // for both tasks, and the week holding it would come straight back after every drop.
@@ -386,6 +392,21 @@ export const runSessionsTask = async ({
         : {}),
       ...(syncDelay ? { syncDelaySeconds: syncDelay.syncDelaySeconds } : {}),
     });
+
+    // A rebuild, or a first run, writes the weeks it found missing, which readers may use now. Only
+    // a refresh: failing to list them keeps the weeks found before, not the run's work.
+    if (rebuild || oldestWeek === null) {
+      try {
+        oldestWeek = oldestSessionsWeek(
+          await getSessionsIndices(esClient, platform, signal),
+          platform.indexBase
+        );
+      } catch (error) {
+        logger.debug(
+          `Could not list the ${platform.label} weeks after the run: ${describeError(error)}`
+        );
+      }
+    }
 
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;
     if (caughtUp && state.caughtUp !== true) {
@@ -607,8 +628,9 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
 
 /**
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
- * memory covers a window's ids and the summary queries in flight, so one or the default of two is
- * an ordinary task, and three or the maximum of four a large one. A task type's cost is fixed at
+ * memory covers a window's ids and the summary queries in flight. A concurrency of one or the
+ * default of two is an ordinary task, and three or the maximum of four a large one. A companion's
+ * rows are few and written page by page, so they add no cost. A task type's cost is fixed at
  * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
 export const taskCostOf = (concurrency: number): TaskCost => {

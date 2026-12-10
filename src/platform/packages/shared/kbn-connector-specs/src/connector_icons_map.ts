@@ -575,6 +575,12 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
   [
+    '.forescout_dex',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconforescoutdex" */ './specs/forescout_dex/icon')
+    ),
+  ],
+  [
     '.zscaler',
     lazy(() => import(/* webpackChunkName: "connectorIconzscaler" */ './specs/zscaler/icon')),
   ],
@@ -587,6 +593,10 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
   [
+    '.cisco_fmc',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
+  ],
+  [
     '.microsoft_entra_id',
     lazy(
       () =>
@@ -595,4 +605,5 @@ export const ConnectorIconsMap: Map<
         )
     ),
   ],
+  ['.cato', lazy(() => import(/* webpackChunkName: "connectorIconcato" */ './specs/cato/icon'))],
 ]);

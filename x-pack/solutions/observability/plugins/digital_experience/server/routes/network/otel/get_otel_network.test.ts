@@ -5,10 +5,18 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createTracedEsClientMock } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getOtelNetwork } from './get_otel_network';
 
-const PARAMS = { serviceName: 'shop', start: 10, end: 20 };
+const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
+const PARAMS = {
+  serviceName: 'shop',
+  start: 10,
+  end: 20,
+  getBackendIndices,
+  logger: loggingSystemMock.createLogger(),
+};
 
 describe('getOtelNetwork', () => {
   it('searches the OTel logs and traces of the application in parallel', async () => {
@@ -78,6 +86,96 @@ describe('getOtelNetwork', () => {
     const { environments } = await getOtelNetwork({ esClient, ...PARAMS });
 
     expect(environments).toEqual(['production', 'staging']);
+  });
+
+  describe('backend spans', () => {
+    const REQUESTS_INDEX = 'traces-*.otel-*';
+    const sampleHits = (traceId: string) => ({
+      request: {
+        hits: {
+          hits: [
+            {
+              fields: {
+                trace_id: [traceId],
+                '@timestamp': ['2021-01-18T12:30:00.000Z'],
+                duration: [50_000_000],
+              },
+            },
+          ],
+        },
+      },
+    });
+    const withRequest = () =>
+      ({
+        aggregations: {
+          environments: { buckets: [] },
+          environmentNames: { buckets: [] },
+          environmentNotDefined: { doc_count: 0 },
+          inEnvironment: {
+            requests: {
+              buckets: [
+                {
+                  key: ['https://api/cart', 'GET'],
+                  doc_count: 2,
+                  withOutcome: { doc_count: 2 },
+                  failed: { doc_count: 0, slowest: { request: { hits: { hits: [] } } } },
+                  duration: { values: [] },
+                  slowest: sampleHits('trace1'),
+                },
+              ],
+            },
+          },
+        },
+      }) as never;
+
+    it('counts the backend spans of the traces of the slowest requests, once the requests are known', async () => {
+      const { client, esClient } = createTracedEsClientMock();
+      client.search.mockImplementation((request) => {
+        if (request?.index === REQUESTS_INDEX) {
+          return Promise.resolve(withRequest());
+        }
+        if (request?.index === 'traces-apm*,traces-*.otel-*') {
+          return Promise.resolve({
+            aggregations: {
+              traces: {
+                buckets: [{ key: 'trace1', doc_count: 4, transactions: { doc_count: 1 } }],
+              },
+            },
+          } as never);
+        }
+        return Promise.resolve({} as never);
+      });
+
+      const { httpRequests } = await getOtelNetwork({ esClient, ...PARAMS });
+
+      expect(httpRequests[0].slowestRequest).toEqual({
+        traceId: 'trace1',
+        startTime: '2021-01-18T12:30:00.000Z',
+        durationMs: 50,
+        backendSpanCount: 4,
+        openableInApm: true,
+        traceIndices: null,
+      });
+      expect(httpRequests[0].slowestFailedRequest).toBeNull();
+    });
+
+    it('still lists the requests, their spans not counted, when the backend search fails', async () => {
+      const { client, esClient } = createTracedEsClientMock();
+      client.search.mockImplementation((request) => {
+        if (request?.index === REQUESTS_INDEX) {
+          return Promise.resolve(withRequest());
+        }
+        if (request?.index === 'traces-apm*,traces-*.otel-*') {
+          return Promise.reject(new Error('security_exception'));
+        }
+        return Promise.resolve({} as never);
+      });
+
+      const { httpRequests } = await getOtelNetwork({ esClient, ...PARAMS });
+
+      expect(httpRequests).toHaveLength(1);
+      expect(httpRequests[0].slowestRequest?.backendSpanCount).toBeNull();
+    });
   });
 
   it('fails when a search fails, instead of reporting empty lists', async () => {

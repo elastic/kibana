@@ -1,5 +1,5 @@
 {
-  "sha1": "209ffb1f02d09f60684f1d56954c923af35a7280",
+  "sha1": "3849b4c47792bc3e71d9766144d1eaf1a8cf36ee",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1324,7 +1324,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 91,
+        "line": 92,
         "column": 16
       }
     },
@@ -1340,7 +1340,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 116,
+        "line": 117,
         "column": 16
       }
     },
@@ -1356,7 +1356,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 132,
+        "line": 133,
         "column": 18
       }
     },
@@ -1372,8 +1372,24 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 175,
+        "line": 176,
         "column": 29
+      }
+    },
+    {
+      "id": "7f6e5f5e0a18156-6bef128b2165660",
+      "title": "Agent Builder — /internal/agent_builder/conversations/{parent_conversation_id}/threads lists a parent conversation with its newest threads and their total, only with include_threads",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
+        "line": 211,
+        "column": 19
       }
     },
     {
@@ -1388,8 +1404,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 210,
-        "column": 19
+        "line": 236,
+        "column": 40
       }
     },
     {
@@ -1404,8 +1420,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 217,
-        "column": 92
+        "line": 255,
+        "column": 27
       }
     },
     {
@@ -1420,8 +1436,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 232,
-        "column": 31
+        "line": 272,
+        "column": 10
       }
     },
     {
@@ -1436,8 +1452,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 243,
-        "column": 30
+        "line": 290,
+        "column": 27
       }
     },
     {
@@ -1452,8 +1468,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 250,
-        "column": 22
+        "line": 295,
+        "column": 34
       }
     },
     {
@@ -1468,8 +1484,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 266,
-        "column": 7
+        "line": 308,
+        "column": 22
       }
     },
     {
@@ -1484,8 +1500,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/api/tests/conversations_threads_api.spec.ts",
-        "line": 272,
-        "column": 9
+        "line": 318,
+        "column": 26
       }
     }
   ]

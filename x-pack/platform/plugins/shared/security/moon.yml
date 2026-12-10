@@ -18,6 +18,8 @@ project:
   sourceRoot: x-pack/platform/plugins/shared/security
 dependsOn:
   - '@kbn/ols'
+  - '@kbn/core-test-helpers-kbn-server'
+  - '@kbn/test'
   - '@kbn/app-header'
   - '@kbn/cloud-plugin'
   - '@kbn/cps'
@@ -135,12 +137,14 @@ tags:
   - group-platform
   - shared
   - jest-unit-tests
+  - jest-integration-tests
   - scout-tests
 fileGroups:
   src:
     - common/**/*
     - public/**/*
     - server/**/*
+    - integration_tests/**/*
     - test/**/*
     - __mocks__/**/*
     - '!target/**/*'

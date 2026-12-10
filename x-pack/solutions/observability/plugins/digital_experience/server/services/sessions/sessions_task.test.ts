@@ -15,6 +15,7 @@ import {
 import { TaskCost, type TaskDefinitionRegistry } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
@@ -32,7 +33,11 @@ import {
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
-import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
+import {
+  BROWSER_SESSIONS_PLATFORM,
+  MOBILE_CRASH_GROUPS_COMPANION,
+  MOBILE_SESSIONS_PLATFORM,
+} from './sessions_platforms';
 import {
   NO_API_KEY_MESSAGE,
   RECONCILE_INTERVAL_MS,
@@ -298,6 +303,45 @@ describe('runSessionsTask', () => {
       );
     });
 
+    describe('with companions', () => {
+      const mobileState: SessionsTaskState = { ...caughtUpState, version: MOBILE_SESSIONS_VERSION };
+      const runMobile = (state: SessionsTaskState) =>
+        run(state, { platform: MOBILE_SESSIONS_PLATFORM });
+
+      // Retention empties the crash groups of an app that stopped crashing, while its sessions stay.
+      it('leaves a companion’s weeks out of whether summaries went missing', async () => {
+        jest
+          .mocked(oldestSessionsWeek)
+          .mockImplementation((_, indexBase) =>
+            indexBase === MOBILE_CRASH_GROUPS_INDEX_BASE ? null : Date.parse(WEEK_START)
+          );
+
+        const { state } = await runMobile(mobileState);
+
+        expect(getSessionsIndices).not.toHaveBeenCalledWith(
+          esClient,
+          MOBILE_CRASH_GROUPS_COMPANION,
+          signal
+        );
+        expect(summarizeSessions).toHaveBeenCalledWith(
+          expect.objectContaining({ checkpoint: caughtUpState.checkpoint })
+        );
+        expect(state).not.toHaveProperty('companionsFrom');
+      });
+
+      it('puts a companion’s template when it is missing', async () => {
+        jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(false);
+
+        await runMobile(mobileState);
+
+        expect(putSessionsIndexTemplate).toHaveBeenCalledWith(
+          internalClient,
+          MOBILE_CRASH_GROUPS_COMPANION,
+          signal
+        );
+      });
+    });
+
     it('summarizes no event that retention would delete as soon as it was written', async () => {
       await run(caughtUpState, { retention: { enabled: true, periodDays: 7 } });
 
@@ -372,6 +416,37 @@ describe('runSessionsTask', () => {
       const { state } = await run(caughtUpState);
 
       expect(state.summariesFrom).toBeNull();
+    });
+
+    // Otherwise the comparisons and "New in" would wait for the next run after a rebuild.
+    it('records the weeks a rebuild wrote in the same run', async () => {
+      jest.mocked(getSessionsIndices).mockResolvedValueOnce([]).mockResolvedValueOnce([WEEK_INDEX]);
+      jest
+        .mocked(oldestSessionsWeek)
+        .mockReturnValueOnce(null)
+        .mockReturnValueOnce(Date.parse(WEEK_START));
+
+      const { state } = await run({ ...caughtUpState, version: 0, summariesFrom: null });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(expect.objectContaining({ checkpoint: null }));
+      expect(state.summariesFrom).toBe(WEEK_START);
+    });
+
+    // Refreshing it is optional, so it never throws away a rebuild's progress.
+    it('keeps the rebuild’s progress when listing the weeks it wrote fails', async () => {
+      jest
+        .mocked(getSessionsIndices)
+        .mockResolvedValueOnce([])
+        .mockRejectedValueOnce(new Error('timed out'));
+      jest.mocked(oldestSessionsWeek).mockReturnValue(null);
+
+      const { state } = await run({ ...caughtUpState, version: 0, summariesFrom: null });
+
+      expect(state).toMatchObject({
+        checkpoint: summarized.checkpoint,
+        lastError: null,
+        summariesFrom: null,
+      });
     });
 
     it('keeps the last one when the run failed, which may not have listed the weeks', async () => {
@@ -931,6 +1006,18 @@ describe('registerSessionsTask', () => {
     // kibana.yml runs 2 queries at once, about 50 MB of ids and queries, so it claims an ordinary share.
     expect(definition).toEqual(expect.objectContaining({ timeout: '5m', cost: TaskCost.Normal }));
     expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
+  });
+
+  it('keeps a single state version for a task with companions', () => {
+    const { definition } = setup(MOBILE_SESSIONS_PLATFORM);
+
+    expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
+  });
+
+  // The crash groups are a few rows a batch, written page by page: measured, they add no memory.
+  it('costs the mobile task as the browser one, whatever its companions', () => {
+    expect(setup(MOBILE_SESSIONS_PLATFORM).definition.cost).toBe(TaskCost.Normal);
+    expect(setup().definition.cost).toBe(TaskCost.Normal);
   });
 
   it.each([

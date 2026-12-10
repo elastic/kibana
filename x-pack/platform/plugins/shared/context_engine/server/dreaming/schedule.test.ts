@@ -24,6 +24,7 @@ import type { AiIndexItem } from '../../common/http_api/ai_indices';
 import { DEFAULT_TRANSCRIPT_SETTLE_MINUTES } from '../../common/step_types/dreaming_memory';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingWorkflowsApi } from './schedule';
+import { attachedDreamingWorkflowIdsFor } from './schedule';
 import { DreamingNotSetUpError } from './dreaming_not_set_up_error';
 import { DreamingRunNothingStartedError } from './dreaming_run_nothing_started_error';
 import {
@@ -31,13 +32,14 @@ import {
   dreamingTemplateValuesFor,
   dreamingWorkflowIdFor,
   maintenanceWorkflowIdFor,
+  relationshipsBatchWorkflowIdFor,
   relationshipsWorkflowIdFor,
   shouldDream,
   shouldMaintain,
   transcriptDreamingBatchWorkflowIdFor,
   transcriptDreamingWorkflowIdFor,
   dreamingBatchWorkflowIdFor,
-  relationshipsBatchWorkflowIdFor,
+  dreamingBatchWorkflowPairsFor,
 } from './schedule';
 
 const SPACE = 'marketing';
@@ -127,6 +129,33 @@ describe('createDreamingScheduleService', () => {
       removeAutomation: jest.fn().mockResolvedValue('removed'),
     };
     request = httpServerMock.createKibanaRequest();
+  });
+
+  it('lists the workflows dreaming attaches, not the transcript batch workflow', () => {
+    const ids = attachedDreamingWorkflowIdsFor('support', SPACE);
+
+    expect(ids).toContain(dreamingWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(maintenanceWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(transcriptDreamingWorkflowIdFor('support', SPACE));
+    expect(ids).toContain(relationshipsWorkflowIdFor('support', SPACE));
+    expect(ids).not.toContain(transcriptDreamingBatchWorkflowIdFor('support', SPACE));
+  });
+
+  it('pairs every batch workflow with its parent', () => {
+    expect(dreamingBatchWorkflowPairsFor('support', SPACE)).toEqual([
+      {
+        parentId: dreamingWorkflowIdFor('support', SPACE),
+        batchId: dreamingBatchWorkflowIdFor('support', SPACE),
+      },
+      {
+        parentId: relationshipsWorkflowIdFor('support', SPACE),
+        batchId: relationshipsBatchWorkflowIdFor('support', SPACE),
+      },
+      {
+        parentId: transcriptDreamingWorkflowIdFor('support', SPACE),
+        batchId: transcriptDreamingBatchWorkflowIdFor('support', SPACE),
+      },
+    ]);
   });
 
   it('names the workflow per AI index and space', () => {
