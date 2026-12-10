@@ -6,6 +6,7 @@
  */
 
 import type { AggregationsAggregationRange } from '@elastic/elasticsearch/lib/api/types';
+import { clamp } from 'lodash';
 import { getDurationFieldForTransactions } from '@kbn/apm-data-access-plugin/server/utils';
 import type {
   TracesLatencyMapCellsResponse,
@@ -139,21 +140,19 @@ export const getTracesLatencyMapCells = ({
     for (const column of response.aggregations?.columns.buckets ?? []) {
       // The range ends inclusively, as the table's does: a document on its last millisecond
       // may start a column past the last one, and is counted with the last.
-      const xi = Math.min(Math.max(Math.round((column.key - fromMs) / binMs), 0), bins - 1);
+      const xi = clamp(Math.round((column.key - fromMs) / binMs), 0, bins - 1);
       const failedByRow = new Map(
         column.failed.rows.buckets.map((bucket) => [bucket.key, bucket.doc_count])
       );
-      for (const bucket of column.rows.buckets) {
-        if (bucket.doc_count > 0) {
-          const key = `${xi}:${bucket.key}`;
-          const before = cells.get(key);
-          cells.set(key, {
-            xi,
-            yi: Number(bucket.key),
-            count: (before?.count ?? 0) + bucket.doc_count,
-            failed: (before?.failed ?? 0) + (failedByRow.get(bucket.key) ?? 0),
-          });
-        }
+      for (const bucket of column.rows.buckets.filter(({ doc_count: count }) => count > 0)) {
+        const key = `${xi}:${bucket.key}`;
+        const before = cells.get(key);
+        cells.set(key, {
+          xi,
+          yi: Number(bucket.key),
+          count: (before?.count ?? 0) + bucket.doc_count,
+          failed: (before?.failed ?? 0) + (failedByRow.get(bucket.key) ?? 0),
+        });
       }
     }
     return { cells: [...cells.values()] };
