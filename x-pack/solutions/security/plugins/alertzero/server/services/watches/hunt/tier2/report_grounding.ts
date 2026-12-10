@@ -633,7 +633,8 @@ export const assertEsqlGroundedInReport = (
     reportText,
     iocValues,
     excludedIocValues,
-  }: { reportText: string; iocValues: string[]; excludedIocValues?: string[] }
+  }: { reportText: string; iocValues: string[]; excludedIocValues?: string[] },
+  { wholeIocsOnly = false }: { wholeIocsOnly?: boolean } = {}
 ): EsqlGroundedResult => {
   const { root, errors } = Parser.parse(query);
   if (errors.length > 0) {
@@ -681,6 +682,9 @@ export const assertEsqlGroundedInReport = (
       }
       if (groundingIocs.has(value)) {
         return true;
+      }
+      if (wholeIocsOnly) {
+        return false;
       }
       // Blanking only term occurrences leaves a rejected value readable inside a longer token
       // (`192.0.2.3` inside an eligible `192.0.2.30`), so the exact value is refused outright
@@ -770,11 +774,16 @@ export const assertEsqlGroundedInReport = (
   };
 };
 
-/** Whether a query's row filters hold it to an extracted IOC, with no help from the report text. */
+/**
+ * Whether a query's row filters hold it to an extracted IOC, with no help from the report text.
+ * Stricter than grounding: a pattern has to carry the whole indicator, because a piece of one
+ * (`*update*` out of a URL) matches rows that have nothing to do with it.
+ */
 export const esqlHuntsExtractedIoc = (
   query: string,
   iocs: { iocValues: string[]; excludedIocValues?: string[] }
-): boolean => assertEsqlGroundedInReport(query, { reportText: '', ...iocs }).ok;
+): boolean =>
+  assertEsqlGroundedInReport(query, { reportText: '', ...iocs }, { wholeIocsOnly: true }).ok;
 
 /** A filter clause the mapper can match retained row values against (read-side only). */
 export interface HuntFilterClause {
