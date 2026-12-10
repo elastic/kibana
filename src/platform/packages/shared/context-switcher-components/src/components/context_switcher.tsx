@@ -59,7 +59,7 @@ export const ContextSwitcher = ({
         closePopover={closePopover}
         anchorPosition="downLeft"
         panelStyle={{ width: POPOVER_WIDTH_PX }}
-        panelPaddingSize="none"
+        panelPaddingSize={environmentContext ? 'none' : 's'}
         panelProps={{ 'data-test-subj': 'contextSwitcherPopoverPanel' }}
         ownFocus
         repositionOnScroll
