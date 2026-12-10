@@ -20,6 +20,7 @@ import type {
   CreateConversationResponse,
   CreateThreadResponse,
   GetConversationResponse,
+  ListConversationsResponse,
   ListThreadsResponse,
 } from '../../../../../common/http_api/conversations';
 import { chatApiPath } from '../../../../../common/constants';
@@ -235,6 +236,53 @@ apiTest.describe(
           data: { message: threadInput },
         });
         expect(summary?.participant_count).toBe(1);
+      }
+    );
+
+    apiTest(
+      'lists a parent conversation with its newest threads and their total, only with include_threads',
+      async ({ asAdmin }) => {
+        const parentConversation = await asAdmin.post(CONVERSATIONS_PATH, {
+          body: {},
+          responseType: 'json',
+        });
+        const listedParentConversationId = track(
+          (parentConversation.body as CreateConversationResponse).id
+        );
+        const threadIds: string[] = [];
+
+        for (let index = 0; index < 6; index++) {
+          const created = await asAdmin.post(THREAD_PATH(listedParentConversationId), {
+            body: { title: `Thread ${index}` },
+            responseType: 'json',
+          });
+          expect(created).toHaveStatusCode(200);
+          threadIds.push(track((created.body as CreateThreadResponse).id));
+        }
+
+        const rowOfParentConversation = async (query: string) => {
+          const list = await asAdmin.get(`${CONVERSATIONS_PATH}?${query}`, {
+            responseType: 'json',
+          });
+          expect(list).toHaveStatusCode(200);
+
+          return (list.body as ListConversationsResponse).results.find(
+            ({ id }) => id === listedParentConversationId
+          );
+        };
+
+        await expect
+          .poll(async () => (await rowOfParentConversation('include_threads=true'))?.threads?.total)
+          .toBe(6);
+
+        const withThreads = await rowOfParentConversation('include_threads=true');
+        expect(withThreads?.threads?.results.map(({ id }) => id)).toStrictEqual(
+          [...threadIds].reverse().slice(0, 5)
+        );
+
+        const withoutThreads = await rowOfParentConversation('per_page=100');
+        expect(withoutThreads).toBeDefined();
+        expect(withoutThreads?.threads).toBeUndefined();
       }
     );
 
