@@ -43,6 +43,7 @@ import { turnOffPolicyProtectionsIfNotSupported } from './endpoint/migrations/tu
 import { endpointSearchStrategyProvider } from './search_strategy/endpoint';
 import { getScheduleNotificationResponseActionsService } from './lib/detection_engine/rule_response_actions/schedule_notification_response_actions';
 import { registerAlertUpdateAuthorizationAudit } from './lib/detection_engine/routes/common/operations/audit_alert_update_authz';
+import { registerExportProviderKeyAuthorizationAudit } from './endpoint/routes/policy/export_provider_key_authz_audit';
 import {
   createEqlAlertType,
   createEsqlAlertType,
@@ -385,6 +386,13 @@ export class Plugin implements ISecuritySolutionPlugin {
       http: core.http,
       getAuditLogger: (request) => plugins.security?.audit.asScoped(request),
     });
+
+    if (this.config.experimentalFeatures.responseActionsEndpointFileExport) {
+      registerExportProviderKeyAuthorizationAudit({
+        http: core.http,
+        getAuditLogger: (request) => plugins.security?.audit.asScoped(request),
+      });
+    }
 
     if (plugins.share) {
       plugins.share.url.locators.create(new AIValueReportLocatorDefinition());
