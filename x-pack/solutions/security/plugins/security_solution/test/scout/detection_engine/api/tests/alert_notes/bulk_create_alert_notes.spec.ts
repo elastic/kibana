@@ -276,9 +276,9 @@ apiTest.describe(
       }
     );
 
-    apiTest('creates one note per alert the query matches', async ({ apiClient }) => {
+    apiTest('creates one note per alert the query matches', async ({ apiClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-        headers: writerHeaders,
+        headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
         body: { query: idsQuery(queryAlertIds), note: `Query note ${runId}` },
       });
@@ -286,12 +286,12 @@ apiTest.describe(
       expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
       const { created, errors } = response.body as BulkCreateResponse;
       expect(errors).toHaveLength(0);
-      expect(created.map(({ eventId }) => eventId).sort()).toStrictEqual([...queryAlertIds].sort());
+      expect(created.map(({ alert_id: id }) => id).sort()).toStrictEqual([...queryAlertIds].sort());
     });
 
-    apiTest('resolves a query on a runtime field', async ({ apiClient }) => {
+    apiTest('resolves a query on a runtime field', async ({ apiClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-        headers: writerHeaders,
+        headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
         body: {
           query: {
@@ -306,14 +306,14 @@ apiTest.describe(
 
       expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
       const { created } = response.body as BulkCreateResponse;
-      expect(created.map(({ eventId }) => eventId)).toStrictEqual([queryAlertIds[0]]);
+      expect(created.map(({ alert_id: id }) => id)).toStrictEqual([queryAlertIds[0]]);
     });
 
     apiTest(
       'rejects a query over the limit and creates no notes',
-      async ({ apiClient, kbnClient }) => {
+      async ({ apiClient, kbnClient, samlAuth }) => {
         const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-          headers: writerHeaders,
+          headers: await headersFor(samlAuth, notesRole('all')),
           responseType: 'json',
           body: { query: idsQuery(overLimitAlertIds), note: 'over the limit' },
         });
@@ -328,9 +328,9 @@ apiTest.describe(
       }
     );
 
-    apiTest('rejects a request with both alert_ids and query', async ({ apiClient }) => {
+    apiTest('rejects a request with both alert_ids and query', async ({ apiClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-        headers: writerHeaders,
+        headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
         body: { alert_ids: alertIds, query: idsQuery(queryAlertIds), note: 'invalid' },
       });
@@ -343,9 +343,9 @@ apiTest.describe(
 
     apiTest(
       'returns no notes and no errors for a query that matches no alerts',
-      async ({ apiClient }) => {
+      async ({ apiClient, samlAuth }) => {
         const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-          headers: writerHeaders,
+          headers: await headersFor(samlAuth, notesRole('all')),
           responseType: 'json',
           body: { query: idsQuery([`no-match-${runId}`]), note: 'no match' },
         });
@@ -357,9 +357,9 @@ apiTest.describe(
 
     apiTest(
       'rejects a query from a user without the notes write privilege',
-      async ({ apiClient }) => {
+      async ({ apiClient, samlAuth }) => {
         const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-          headers: readerHeaders,
+          headers: await headersFor(samlAuth, notesRole('read')),
           responseType: 'json',
           body: { query: idsQuery(queryAlertIds), note: 'no privilege' },
         });
