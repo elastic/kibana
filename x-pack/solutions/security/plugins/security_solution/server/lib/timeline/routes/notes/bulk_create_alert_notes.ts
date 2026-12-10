@@ -6,7 +6,8 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { IKibanaResponse } from '@kbn/core-http-server';
+import type { IKibanaResponse, RouteValidationFunction } from '@kbn/core-http-server';
+import { i18n } from '@kbn/i18n';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
@@ -55,6 +56,24 @@ const findAlertIdsByQuery = async ({
   return hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
 };
 
+const ALERT_SELECTOR_VALIDATION_ERROR = i18n.translate(
+  'xpack.securitySolution.api.bulkCreateAlertNotes.selectorValidationError',
+  {
+    defaultMessage: 'Either alert_ids or query must be provided and not both in the same request.',
+  }
+);
+
+const validateWithZod = buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody);
+
+// The generated schema has both selectors optional, so it accepts a body with both or neither.
+const validateBody: RouteValidationFunction<BulkCreateAlertNotesRequestBody> = (
+  body,
+  validation
+) =>
+  typeof body === 'object' && body !== null && 'alert_ids' in body === 'query' in body
+    ? validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR)
+    : validateWithZod(body, validation);
+
 export const bulkCreateAlertNotesRoute = (
   router: SecuritySolutionPluginRouter,
   eventBus?: SecuritySolutionEventBus
@@ -72,7 +91,7 @@ export const bulkCreateAlertNotesRoute = (
     .addVersion(
       {
         validate: {
-          request: { body: buildRouteValidationWithZod(BulkCreateAlertNotesRequestBody) },
+          request: { body: validateBody },
         },
         version: '1',
       },
@@ -89,13 +108,6 @@ export const bulkCreateAlertNotesRoute = (
           runtime_mappings: passthroughRuntimeMappings,
           note,
         } = request.body;
-
-        if ((requestAlertIds == null) === (query == null)) {
-          return siemResponse.error({
-            statusCode: 400,
-            body: 'Provide exactly one of alert_ids or query',
-          });
-        }
 
         const runtimeFieldUnion = new Set([
           ...Object.keys(runtimeFields ?? {}),

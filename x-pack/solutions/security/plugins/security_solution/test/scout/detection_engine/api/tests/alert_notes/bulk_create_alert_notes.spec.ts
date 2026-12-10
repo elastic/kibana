@@ -116,7 +116,12 @@ apiTest.describe(
       if (createdSeedIndex) {
         await esClient.indices.delete({ index: SEED_INDEX, ignore_unavailable: true });
       }
-      const noteDocumentIds = [...alertIds, ...queryAlertIds, otherSpaceAlertId, `missing-${runId}`];
+      const noteDocumentIds = [
+        ...alertIds,
+        ...queryAlertIds,
+        otherSpaceAlertId,
+        `missing-${runId}`,
+      ];
       const { data } = await kbnClient.request<{ notes: Array<{ noteId: string }> }>({
         method: 'GET',
         path: `${NOTE_URL}?perPage=100&documentIds=${noteDocumentIds.join('&documentIds=')}`,
@@ -330,6 +335,36 @@ apiTest.describe(
       });
 
       expect(response.statusCode).toBe(400);
+      expect((response.body as { message: string }).message).toContain(
+        'Either alert_ids or query must be provided and not both in the same request.'
+      );
     });
+
+    apiTest(
+      'returns no notes and no errors for a query that matches no alerts',
+      async ({ apiClient }) => {
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: writerHeaders,
+          responseType: 'json',
+          body: { query: idsQuery([`no-match-${runId}`]), note: 'no match' },
+        });
+
+        expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
+        expect(response.body).toStrictEqual({ created: [], errors: [] });
+      }
+    );
+
+    apiTest(
+      'rejects a query from a user without the notes write privilege',
+      async ({ apiClient }) => {
+        const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
+          headers: readerHeaders,
+          responseType: 'json',
+          body: { query: idsQuery(queryAlertIds), note: 'no privilege' },
+        });
+
+        expect(response.statusCode).toBe(403);
+      }
+    );
   }
 );
