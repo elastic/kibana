@@ -2681,6 +2681,9 @@ importers:
       '@kbn/links-plugin':
         specifier: workspace:*
         version: link:src/platform/plugins/private/links
+      '@kbn/liquid-engine':
+        specifier: workspace:*
+        version: link:src/platform/packages/shared/kbn-liquid-engine
       '@kbn/lists-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/security/plugins/lists
@@ -8351,6 +8354,8 @@ importers:
   src/platform/packages/shared/kbn-lens-test-helpers: {}
 
   src/platform/packages/shared/kbn-licensing-types: {}
+
+  src/platform/packages/shared/kbn-liquid-engine: {}
 
   src/platform/packages/shared/kbn-lock-manager: {}
 

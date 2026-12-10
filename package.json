@@ -916,6 +916,7 @@
     "@kbn/licensing-plugin": "workspace:*",
     "@kbn/licensing-types": "workspace:*",
     "@kbn/links-plugin": "workspace:*",
+    "@kbn/liquid-engine": "workspace:*",
     "@kbn/lists-plugin": "workspace:*",
     "@kbn/llm-tasks-plugin": "workspace:*",
     "@kbn/llm-trace-waterfall": "workspace:*",
