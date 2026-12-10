@@ -55,6 +55,10 @@ export interface FieldDefinition {
   readonly placeholder?: string;
   readonly defaultValue?: string;
   readonly maxLength?: number;
+  /** Bounds and increment of a number field's input. */
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
   readonly validator?: FieldValidatorKey;
   readonly options?: readonly FieldOptionDefinition[];
 }
@@ -95,6 +99,8 @@ const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
+export const HEADER_ROW_FIELD_ID = 'header_row';
+export const SKIP_ROWS_FIELD_ID = 'skip_rows';
 export const NULL_VALUE_FIELD_ID = 'null_value';
 export const ENCODING_FIELD_ID = 'encoding';
 export const QUOTE_FIELD_ID = 'quote';

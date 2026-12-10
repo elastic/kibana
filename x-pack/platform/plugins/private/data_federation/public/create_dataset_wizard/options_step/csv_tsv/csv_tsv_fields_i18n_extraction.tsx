@@ -15,6 +15,57 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const headerRowFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.header_row.label', {
+    defaultMessage: 'Header row',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.header_row.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.header_row.infoText', {
+    defaultMessage: 'Whether the first row holds column names rather than data.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.header_row.placeholder',
+    { defaultMessage: 'Select header row' }
+  ),
+  options: {
+    trueDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.header_row.options.true.description',
+      { defaultMessage: 'First row holds column names.' }
+    ),
+    falseDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.header_row.options.false.description',
+      { defaultMessage: 'First row has data.' }
+    ),
+  },
+};
+
+export const skipRowsFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.skip_rows.label', {
+    defaultMessage: 'Skip rows',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.skip_rows.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.skip_rows.infoText', {
+    defaultMessage:
+      'Number of leading rows to skip before reading data. Blank and comment lines do not count.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.skip_rows.placeholder',
+    { defaultMessage: 'e.g. 0' }
+  ),
+};
+
 export const datetimeFormatFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.datetime_format.label', {
     defaultMessage: 'Date and time format',

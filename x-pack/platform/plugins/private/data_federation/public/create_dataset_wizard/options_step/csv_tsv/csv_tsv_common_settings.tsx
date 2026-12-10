@@ -13,7 +13,6 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import {
-  DEFAULT_HEADER_ROW,
   encodeEscapeCharacterToFormValue,
   getCsvTsvFormatDefaults,
   validateDelimiter,
@@ -24,11 +23,9 @@ import {
 import { DelimiterSelect } from './fields/delimiter_select';
 import { getCsvTsvFieldDefinitions } from './csv_tsv_field_definitions';
 import { FieldDefinitions } from './fields/field_definitions';
-import { HeaderRow } from './fields/header_row';
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
 import { useComboBoxSelectionValidity } from '../../components/combo_box_selection_validity';
 import { QuoteMode } from './fields/quote_mode';
-import { SkipRowsField } from './fields/skip_rows_field';
 
 export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
@@ -53,11 +50,6 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
     flag: 'modeIsValid',
     deps: ['settings.delimiter', 'settings.quote', 'settings.escape'],
   });
-  const {
-    field: headerRowField,
-    fieldState: headerRowState,
-    onChange: onHeaderRowChange,
-  } = useComboBoxSelectionValidity({ name: 'settings.header_row', flag: 'headerRowIsValid' });
   return (
     <div data-test-subj="createDatasetCsvTsvCommonSettings">
       <EuiFormRow
@@ -113,32 +105,6 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
           defaultValue={defaultMode}
         />
       </EuiFormRow>
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsHeaderRowLabel}
-            infoText={createDatasetWizardStrings.settingsHeaderRowDescription}
-          />
-        }
-        helpText={
-          <FormattedMessage
-            id="xpack.dataFederation.createDatasetForm.settingsHeaderRowHelp"
-            defaultMessage="{trueValue} by default"
-            values={{ trueValue: <EuiCode>{DEFAULT_HEADER_ROW}</EuiCode> }}
-          />
-        }
-        fullWidth
-        isInvalid={Boolean(headerRowState.error)}
-        error={headerRowState.error?.message}
-      >
-        <HeaderRow
-          value={headerRowField.value}
-          onChange={onHeaderRowChange}
-          onBlur={headerRowField.onBlur}
-          isInvalid={Boolean(headerRowState.error)}
-        />
-      </EuiFormRow>
-      <SkipRowsField control={control} />
       <FieldDefinitions definitions={fieldDefinitions} />
     </div>
   );

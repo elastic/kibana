@@ -9,6 +9,7 @@ import React from 'react';
 
 import type { FieldDefinition } from '../csv_tsv_field_definitions';
 import { FieldDefinitionBooleanRow } from './field_definition_boolean_row';
+import { FieldDefinitionNumberRow } from './field_definition_number_row';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
 import { FieldDefinitionStringRow } from './field_definition_string_row';
 
@@ -31,7 +32,7 @@ export function FieldDefinitions({ definitions }: { definitions: ReadonlyArray<F
           case 'boolean':
             return <FieldDefinitionBooleanRow key={id} definition={definition} />;
           case 'number':
-            throw new Error(`CSV/TSV field definition ${id} has no number row component`);
+            return <FieldDefinitionNumberRow key={id} definition={definition} />;
         }
       })}
     </>

@@ -11,6 +11,7 @@ import {
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateQuoteCharacter,
+  validateSkipRows,
   type CreateDatasetFormValues,
   type StringSettingsFormKey,
 } from '../../create_dataset_form_state';
@@ -25,6 +26,7 @@ type StringFieldValidationRules = UseControllerProps<
 export const FIELD_VALIDATION_RULES: {
   readonly quote: StringFieldValidationRules;
   readonly escape: StringFieldValidationRules;
+  readonly skipRows: StringFieldValidationRules;
 } = {
   quote: {
     validate: {
@@ -39,6 +41,9 @@ export const FIELD_VALIDATION_RULES: {
       distinct: validateDistinctCsvCharacter('escape'),
     },
     deps: ['settings.delimiter', 'settings.quote'],
+  },
+  skipRows: {
+    validate: { range: validateSkipRows },
   },
 };
 

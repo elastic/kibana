@@ -53,18 +53,36 @@
   {
     "id": "header_row",
     "valueType": "boolean",
+    "fieldSet": "common",
     "label": "Header row",
     "helpText": "{defaultValue} by default",
     "infoText": "Whether the first row holds column names rather than data.",
-    "defaultValue": "true"
+    "placeholder": "Select header row",
+    "defaultValue": "true",
+    "options": [
+      {
+        "value": "true",
+        "description": "First row holds column names."
+      },
+      {
+        "value": "false",
+        "description": "First row has data."
+      }
+    ]
   },
   {
     "id": "skip_rows",
     "valueType": "number",
+    "fieldSet": "common",
     "label": "Skip rows",
     "helpText": "{defaultValue} by default",
     "infoText": "Number of leading rows to skip before reading data. Blank and comment lines do not count.",
-    "defaultValue": "0"
+    "placeholder": "e.g. 0",
+    "defaultValue": "0",
+    "min": 0,
+    "max": 1000,
+    "step": 1,
+    "validator": "skipRows"
   },
   {
     "id": "datetime_format",

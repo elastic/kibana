@@ -11,7 +11,11 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
 import type { CreateDatasetSettingsFormValues } from '../../../create_dataset_form_state';
-import { getCsvTsvFieldDefinition, TRIM_SPACES_FIELD_ID } from '../csv_tsv_field_definitions';
+import {
+  getCsvTsvFieldDefinition,
+  HEADER_ROW_FIELD_ID,
+  TRIM_SPACES_FIELD_ID,
+} from '../csv_tsv_field_definitions';
 import { FieldDefinitionBooleanRow } from './field_definition_boolean_row';
 
 type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'trim_spaces'>;
@@ -39,4 +43,14 @@ export const TrimSpacesEmpty: Story = {};
 
 export const TrimSpacesEnabled: Story = {
   args: { trim_spaces: 'true' },
+};
+
+const headerRowDefinition = getCsvTsvFieldDefinition('csv', HEADER_ROW_FIELD_ID);
+
+export const HeaderRowWithOptionDescriptions: Story = {
+  render: () => (
+    <DatasetFormStoryProvider settings={{ header_row: 'false' }}>
+      {() => <FieldDefinitionBooleanRow definition={headerRowDefinition} />}
+    </DatasetFormStoryProvider>
+  ),
 };

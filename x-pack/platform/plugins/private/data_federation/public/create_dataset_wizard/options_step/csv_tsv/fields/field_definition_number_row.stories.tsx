@@ -11,17 +11,20 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
 import type { CreateDatasetSettingsFormValues } from '../../../create_dataset_form_state';
-import { SkipRowsField } from './skip_rows_field';
+import { getCsvTsvFieldDefinition, SKIP_ROWS_FIELD_ID } from '../csv_tsv_field_definitions';
+import { FieldDefinitionNumberRow } from './field_definition_number_row';
 
 type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'skip_rows'>;
 
+const skipRowsDefinition = getCsvTsvFieldDefinition('csv', SKIP_ROWS_FIELD_ID);
+
 const meta: Meta<StoryArgs> = {
-  title: 'data_federation/Fields/SkipRowsField',
+  title: 'data_federation/Fields/FieldDefinitionNumberRow',
   decorators: [fieldStoryDecorator],
   args: { skip_rows: '' },
   render: (args) => (
     <DatasetFormStoryProvider settings={args}>
-      {(control) => <SkipRowsField control={control} />}
+      {() => <FieldDefinitionNumberRow definition={skipRowsDefinition} />}
     </DatasetFormStoryProvider>
   ),
 };
@@ -29,12 +32,8 @@ const meta: Meta<StoryArgs> = {
 export default meta;
 type Story = StoryObj<StoryArgs>;
 
-export const Empty: Story = {};
+export const SkipRowsEmpty: Story = {};
 
-export const WithValue: Story = {
+export const SkipRowsWithValue: Story = {
   args: { skip_rows: '3' },
-};
-
-export const Invalid: Story = {
-  args: { skip_rows: '1001' },
 };

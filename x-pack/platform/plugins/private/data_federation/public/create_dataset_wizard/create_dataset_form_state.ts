@@ -41,14 +41,11 @@ export const DEFAULT_FILE_EXCLUSIONS = [
 ] as const;
 
 export const DEFAULT_DATETIME_FORMAT = 'strict_date_optional_time';
-export const DEFAULT_SKIP_ROWS = '0';
 export const DEFAULT_MAX_ERROR_RATIO = '0.0';
 export const DEFAULT_SCHEMA_RESOLUTION: Exclude<DatasetSchemaResolutionFormValue, ''> =
   'first_file_wins';
 export const DEFAULT_PARTITION_DETECTION: Exclude<DatasetPartitionDetectionFormValue, ''> = 'auto';
 export const DEFAULT_ERROR_MODE: Exclude<DatasetErrorModeFormValue, ''> = 'fail_fast';
-export const DEFAULT_HEADER_ROW: Exclude<DatasetBooleanFormValue, ''> = 'true';
-
 export const isDatasetBooleanString = (value: string): value is DatasetBooleanString =>
   value === 'true' || value === 'false';
 

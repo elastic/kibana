@@ -749,34 +749,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsHeaderRowDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowDescription',
-    {
-      defaultMessage: 'Whether the first row holds column names rather than data.',
-    }
-  ),
-
-  settingsHeaderRowPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowPlaceholder',
-    {
-      defaultMessage: 'Select header row',
-    }
-  ),
-
-  settingsHeaderRowTrueDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowTrueDescription',
-    {
-      defaultMessage: 'First row holds column names.',
-    }
-  ),
-
-  settingsHeaderRowFalseDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsHeaderRowFalseDescription',
-    {
-      defaultMessage: 'First row has data.',
-    }
-  ),
-
   settingsHeaderRowTrue: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsHeaderRowTrue',
     {
@@ -795,13 +767,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetForm.settingsSkipRowsLabel',
     {
       defaultMessage: 'Skip rows',
-    }
-  ),
-
-  settingsSkipRowsPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsSkipRowsPlaceholder',
-    {
-      defaultMessage: 'e.g. 0',
     }
   ),
 
@@ -899,13 +864,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.additionalSettings.quoteMode.description',
     {
       defaultMessage: 'How quoting and escaping are handled while reading fields.',
-    }
-  ),
-  settingsSkipRowsDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.skipRows.description',
-    {
-      defaultMessage:
-        'Number of leading rows to skip before reading data. Blank and comment lines do not count.',
     }
   ),
   settingsDatetimeFormatNdjsonDescription: i18n.translate(
