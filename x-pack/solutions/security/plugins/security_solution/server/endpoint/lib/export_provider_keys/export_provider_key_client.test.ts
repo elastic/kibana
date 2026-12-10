@@ -382,6 +382,12 @@ describe('ExportProviderKeyClient', () => {
       soClient.bulkGet.mockResolvedValue({
         saved_objects: [createKeyObject('key-1'), createErrorObject('key-2', 404)],
       });
+      soClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
+          'key-2'
+        )
+      );
 
       const metadata = await createClient().getKeyMetadata(['key-1', 'key-2', 'key-1']);
 
@@ -412,6 +418,62 @@ describe('ExportProviderKeyClient', () => {
 
       await expect(createClient().getKeyMetadata(['key-1', 'key-2'])).rejects.toThrow(
         'Unable to read export provider key [id=key-2]: status 500'
+      );
+    });
+
+    it('does not read again the objects the bulk read returned', async () => {
+      soClient.bulkGet.mockResolvedValue({ saved_objects: [createKeyObject('key-1')] });
+
+      await createClient().getKeyMetadata(['key-1']);
+
+      expect(soClient.get).not.toHaveBeenCalled();
+    });
+
+    it('includes an object the bulk read reported as not found when a single read finds it', async () => {
+      soClient.bulkGet.mockResolvedValue({ saved_objects: [createErrorObject('key-1', 404)] });
+      soClient.get.mockResolvedValue(createKeyObject('key-1'));
+
+      const metadata = await createClient().getKeyMetadata(['key-1']);
+
+      expect(soClient.get).toHaveBeenCalledWith(EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE, 'key-1');
+      expect(metadata).toEqual(
+        new Map([
+          [
+            'key-1',
+            {
+              id: 'key-1',
+              package_policy_id: PACKAGE_POLICY_ID,
+              account_name: 'mystorageaccount',
+              container: 'exports',
+              created_at: CREATED_AT,
+            },
+          ],
+        ])
+      );
+    });
+
+    it('leaves out an object the single read also reports as not found', async () => {
+      soClient.bulkGet.mockResolvedValue({ saved_objects: [createErrorObject('key-1', 404)] });
+      soClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
+          'key-1'
+        )
+      );
+
+      await expect(createClient().getKeyMetadata(['key-1'])).resolves.toEqual(new Map());
+    });
+
+    it('throws when the single read of a not found object fails', async () => {
+      soClient.bulkGet.mockResolvedValue({ saved_objects: [createErrorObject('key-1', 404)] });
+      soClient.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.decorateEsUnavailableError(
+          new Error('no_shard_available_action_exception')
+        )
+      );
+
+      await expect(createClient().getKeyMetadata(['key-1'])).rejects.toThrow(
+        'Unable to read export provider key [id=key-1]: no_shard_available_action_exception'
       );
     });
   });
