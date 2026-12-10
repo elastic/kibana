@@ -191,17 +191,28 @@ describe('floor_alert_triage_batch — Investigations', () => {
 
   it('attaches impact to each new Investigation with its own entities, not to the batch', () => {
     expect(stepByName('attach_impact_gate')).toBeUndefined();
+    const resolve = stepByName('resolve_mint_impact');
+    expect(resolve?.type).toBe('security.getAlertEntities');
+    expect(resolve?.['on-failure']?.continue).toBe(true);
+    expect(resolve?.with).toEqual({
+      alert_ids: '${{ steps.process_mints.item.alert_ids }}',
+      max_entities: '${{ consts.impact_entity_cap }}',
+    });
     const step = stepByName('attach_mint_impact');
     expect(step?.type).toBe('investigations.attachImpact');
     expect(step?.['on-failure']?.continue).toBe(true);
     expect(step?.with).toEqual({
       conversationId: '{{ steps.create_proposal_investigation.output.conversation_id }}',
-      entities: '${{ steps.process_mints.item.impacted_entities }}',
+      entities: '${{ steps.resolve_mint_impact.output.entities }}',
     });
+    expect(
+      evalExpr(step?.if as string, { steps: { resolve_mint_impact: { output: { entities: [] } } } })
+    ).toBe(false);
+    expect(evalExpr(step?.if as string, { steps: { resolve_mint_impact: {} } })).toBe(false);
     const gate = stepByName('attach_mint_impact_gate');
     expect(
       evalExpr(gate?.condition as string, {
-        steps: { process_mints: { item: { impacted_entities: [] } } },
+        steps: { process_mints: { item: { alert_ids: [] } } },
       })
     ).toBe(false);
   });
@@ -1028,7 +1039,6 @@ describe('floor_alert_triage_batch — a failed batch Investigation', () => {
       'init_other_tag_tracking',
       'tag_other_alerts',
       'attach_other_alerts',
-      'count_other_entities',
       'attach_other_impact_gate',
       'post_comment_other_alerts',
       'close_batch_investigation',
@@ -1068,36 +1078,42 @@ describe('floor_alert_triage_batch — a failed batch Investigation', () => {
 });
 
 describe('floor_alert_triage_batch — the entities of the alerts in no proposal', () => {
-  it('records them on the Investigation that holds those alerts, without failing the run', () => {
+  it('resolves them from the alerts and records them on the Investigation that holds those alerts, without failing the run', () => {
+    const resolve = stepByName('resolve_other_impact');
+    expect(resolve?.type).toBe('security.getAlertEntities');
+    expect(resolve?.['on-failure']).toEqual({ continue: true });
+    expect(resolve?.with).toEqual({
+      alert_ids: '${{ variables.other_alert_ids | slice: 0, 1000 }}',
+      max_entities: '${{ consts.impact_entity_cap }}',
+    });
     expect(stepByName('attach_other_impact')?.type).toBe('investigations.attachImpact');
     expect(stepByName('attach_other_impact')?.['on-failure']).toEqual({ continue: true });
     expect(stepByName('attach_other_impact')?.with).toEqual({
       conversationId: '{{ variables.home_conversation_id }}',
-      entities: '${{ steps.group_fp_candidates_call.output.other_impacted_entities }}',
+      entities: '${{ steps.resolve_other_impact.output.entities }}',
     });
   });
 
-  it('attaches none when the grouping step returned none or did not run', () => {
-    const count = stepByName('count_other_entities')?.with?.other_entity_count as string;
+  it('attaches none when the alerts name none or the lookup failed', () => {
+    const attachIf = stepByName('attach_other_impact')?.if as string;
     const gate = (stepByName('attach_other_impact_gate') as { condition: string }).condition;
-    const entities = (list?: unknown[]) => ({
-      variables: { no_items: [] },
-      steps: {
-        group_fp_candidates_call: list ? { output: { other_impacted_entities: list } } : {},
-      },
-    });
-    expect(evalExpr(count, entities([{ id: 'h', name: 'h', type: 'host' }]))).toBe(1);
-    expect(evalExpr(count, entities([]))).toBe(0);
-    expect(evalExpr(count, entities())).toBe(0);
-    expect(evalExpr(gate, { variables: { other_entity_count: 0 } })).toBe(false);
-    expect(evalExpr(gate, { variables: { other_entity_count: 2 } })).toBe(true);
+    expect(
+      evalExpr(attachIf, { steps: { resolve_other_impact: { output: { entities: [] } } } })
+    ).toBe(false);
+    expect(evalExpr(attachIf, { steps: { resolve_other_impact: {} } })).toBe(false);
+    expect(
+      evalExpr(attachIf, {
+        steps: { resolve_other_impact: { output: { entities: [{ id: 'host:h' }] } } },
+      })
+    ).toBe(true);
+    expect(evalExpr(gate, { variables: { other_alert_count: 0 } })).toBe(false);
+    expect(evalExpr(gate, { variables: { other_alert_count: 2 } })).toBe(true);
   });
 
-  it('hands the grouping step the alerts in no proposal, and runs it for every classified batch', () => {
+  it('no longer hands the grouping step entities or the alerts in no proposal, and runs it for every classified batch', () => {
     const call = stepByName('group_fp_candidates_call');
-    expect((call?.with as Record<string, string>).other_alert_ids).toBe(
-      '${{ variables.other_alert_ids }}'
-    );
+    expect(call?.with).not.toHaveProperty('impacted_entities');
+    expect(call?.with).not.toHaveProperty('other_alert_ids');
     expect(evalExpr(call?.if as string, { variables: { verdict_count: 0 } })).toBe(false);
     expect(evalExpr(call?.if as string, { variables: { verdict_count: 4 } })).toBe(true);
   });
@@ -1548,7 +1564,12 @@ describe('floor_alert_triage_batch — grouping', () => {
     expect(stepByName('attach_joined_impact')?.type).toBe('investigations.attachImpact');
     expect(stepByName('attach_joined_impact')?.with).toEqual({
       conversationId: '{{ steps.process_joins.item.conversation_id }}',
-      entities: '${{ steps.process_joins.item.impacted_entities }}',
+      entities: '${{ steps.resolve_joined_impact.output.entities }}',
+    });
+    expect(stepByName('resolve_joined_impact')?.type).toBe('security.getAlertEntities');
+    expect(stepByName('resolve_joined_impact')?.with).toEqual({
+      alert_ids: '${{ steps.process_joins.item.alert_ids }}',
+      max_entities: '${{ consts.impact_entity_cap }}',
     });
     expect(stepByName('tag_joined_alert_chunk')?.with?.tags).toEqual({
       tags_to_add: [

@@ -29,7 +29,7 @@ import {
   type GroupingDeps,
   type GroupingHead,
 } from '../../alert_triage/group_proposals';
-import { buildPatternKeys, getField } from '../../alert_triage/pattern_key';
+import { buildPatternKeys } from '../../alert_triage/pattern_key';
 import { buildProposalText } from '../../alert_triage/proposal_text';
 import { createInvestigationOpenChecker } from '../../services/proposals/dedup';
 import type { WorkflowExecutionReader } from '../report_worker_outcome/report_worker_outcome_step';
@@ -221,35 +221,6 @@ const createRuntime = async (
   return { spaceId, groupingDeps, isGateStarting };
 };
 
-/** Alert Analysis cuts the id after the prefix to this, so the prefixed id fits the 256 limit. */
-const ENTITY_ID_VALUE_LENGTH = 251;
-
-const nonEmpty = (value: unknown): string | undefined =>
-  typeof value === 'string' && value !== '' ? value : undefined;
-
-/**
- * The ids Alert Analysis gives the entities of an alert: a host is `host:<host.id, else host.name>`
- * and a user is `user:<user.name>`. Matching by this id, not by display name, keeps a host that has
- * only `host.id`, and does not mix two hosts that share a name.
- */
-export const entityIdsOf = (doc: Record<string, unknown>): string[] => {
-  const host = nonEmpty(getField(doc, 'host.id')) ?? nonEmpty(getField(doc, 'host.name'));
-  const user = nonEmpty(getField(doc, 'user.name'));
-  return [
-    ...(host ? [`host:${host.slice(0, ENTITY_ID_VALUE_LENGTH)}`] : []),
-    ...(user ? [`user:${user.slice(0, ENTITY_ID_VALUE_LENGTH)}`] : []),
-  ];
-};
-
-/** The entities of the batch that the given alerts belong to. */
-const entitiesOfAlerts = (
-  docs: ReadonlyArray<Record<string, unknown>>,
-  entities: ReadonlyArray<{ id: string; name: string; type: 'host' | 'user' }>
-) => {
-  const ids = new Set(docs.flatMap(entityIdsOf));
-  return entities.filter(({ id }) => ids.has(id));
-};
-
 export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsStepDependencies) =>
   createServerStepDefinition({
     ...triageGroupFpCandidatesStepCommonDefinition,
@@ -257,21 +228,6 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
       try {
         const { input, contextManager } = context;
         const text = { ruleName: input.rule_name, confidenceFloor: input.confidence_floor };
-        // The entities of the alerts in no proposal are a convenience for their Investigation, so a
-        // read failure must not fail the batch: it only leaves the Investigation without them.
-        const otherImpactedEntities = await (async () => {
-          if (!input.other_alert_ids?.length || !input.impacted_entities?.length) return [];
-          try {
-            const { alerts: otherDocs } = await loadAlertsByIds(
-              contextManager,
-              input.other_alert_ids
-            );
-            return entitiesOfAlerts(otherDocs, input.impacted_entities);
-          } catch (error) {
-            deps.logger?.warn(`alert_triage grouping: could not read the other alerts: ${error}`);
-            return [];
-          }
-        })();
         // A batch with no candidates has nothing to group; it only asks for the inconclusive link.
         if (input.fp_candidate_ids.length === 0) {
           return {
@@ -284,7 +240,6 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
               alerts_pooled: 0,
               proposals_created: 0,
               missing_alert_ids: [],
-              other_impacted_entities: otherImpactedEntities,
               inconclusive_alerts_page_query: input.inconclusive_alert_ids?.length
                 ? buildAlertsPagePath(input.inconclusive_alert_ids, new Date().toISOString())
                 : '',
@@ -318,13 +273,6 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
               : undefined;
           return buildProposalText({ alerts: docs, kind, history, ...text });
         };
-        const entitiesOf = (ids: readonly string[]) => {
-          const docs = ids.flatMap((id) => {
-            const doc = byId.get(id);
-            return doc ? [doc] : [];
-          });
-          return entitiesOfAlerts(docs, input.impacted_entities ?? []);
-        };
         const empty = {
           mints: [],
           joins: [],
@@ -334,7 +282,6 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
           alerts_pooled: 0,
           proposals_created: 0,
           missing_alert_ids: missingAlertIds,
-          other_impacted_entities: otherImpactedEntities,
           inconclusive_alerts_page_query: input.inconclusive_alert_ids?.length
             ? buildAlertsPagePath(input.inconclusive_alert_ids, new Date().toISOString())
             : '',
@@ -357,7 +304,6 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
                   kind: 'batch' as const,
                   proposal_alerts_page_query: buildProposalAlertsPagePath(proposalId),
                   ...(await textFor(foundIds, 'batch')),
-                  impacted_entities: entitiesOf(foundIds),
                 },
               ],
               proposals_created: 1,
@@ -402,7 +348,6 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
                 kind,
                 proposal_alerts_page_query: buildProposalAlertsPagePath(proposalId),
                 ...(await textFor(alertIds, kind)),
-                impacted_entities: entitiesOf(alertIds),
               }))
             ),
             joins: plan.joins.map((join) => ({
@@ -413,7 +358,6 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
               alert_ids: join.alertIds,
               total_alerts: join.totalAlerts,
               alerts_page_query: buildAlertsPagePath(join.alertIds, new Date().toISOString()),
-              impacted_entities: entitiesOf(join.alertIds),
             })),
             alerts_joined: plan.joins.reduce((sum, { alertIds }) => sum + alertIds.length, 0),
             alerts_pooled: plan.mints

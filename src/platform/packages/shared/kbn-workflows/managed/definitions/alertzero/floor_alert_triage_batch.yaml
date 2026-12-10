@@ -77,6 +77,8 @@ consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
   author_name: "Alert Triage worker"
+  # Most entities one Investigation's impact takes from one set of alerts. Hosts and users share it.
+  impact_entity_cap: 50
 
 steps:
   # ---------------------------------------------------------------------------
@@ -783,8 +785,6 @@ steps:
       space_id: "{{ workflow.spaceId }}"
       rule_name: "{{ inputs.rule_name }}"
       confidence_floor: "${{ inputs.confidence_floor }}"
-      impacted_entities: "${{ steps.classify_alerts.output.impacted_entities }}"
-      other_alert_ids: "${{ variables.other_alert_ids }}"
       inconclusive_alert_ids: >-
         ${{ steps.classify_alerts.output.verdicts
             | where: 'classification', 'inconclusive'
@@ -943,15 +943,24 @@ steps:
 
           - name: attach_mint_impact_gate
             type: if
-            condition: "${{ steps.process_mints.item.impacted_entities.size > 0 }}"
+            condition: "${{ steps.process_mints.item.alert_ids.size > 0 }}"
             steps:
+              - name: resolve_mint_impact
+                type: security.getAlertEntities
+                timeout: "60s"
+                on-failure:
+                  continue: true
+                with:
+                  alert_ids: "${{ steps.process_mints.item.alert_ids }}"
+                  max_entities: "${{ consts.impact_entity_cap }}"
               - name: attach_mint_impact
                 type: investigations.attachImpact
+                if: "${{ steps.resolve_mint_impact.output.entities != blank }}"
                 on-failure:
                   continue: true
                 with:
                   conversationId: "{{ steps.create_proposal_investigation.output.conversation_id }}"
-                  entities: "${{ steps.process_mints.item.impacted_entities }}"
+                  entities: "${{ steps.resolve_mint_impact.output.entities }}"
 
   # Alerts added to an open proposal go into its Investigation, which already has its review. The
   # owner's Investigation tag puts them there: its alerts attachment was added with the proposal.
@@ -966,15 +975,24 @@ steps:
 
       - name: attach_joined_impact_gate
         type: if
-        condition: "${{ steps.process_joins.item.impacted_entities.size > 0 }}"
+        condition: "${{ steps.process_joins.item.alert_ids.size > 0 }}"
         steps:
+          - name: resolve_joined_impact
+            type: security.getAlertEntities
+            timeout: "60s"
+            on-failure:
+              continue: true
+            with:
+              alert_ids: "${{ steps.process_joins.item.alert_ids }}"
+              max_entities: "${{ consts.impact_entity_cap }}"
           - name: attach_joined_impact
             type: investigations.attachImpact
+            if: "${{ steps.resolve_joined_impact.output.entities != blank }}"
             on-failure:
               continue: true
             with:
               conversationId: "{{ steps.process_joins.item.conversation_id }}"
-              entities: "${{ steps.process_joins.item.impacted_entities }}"
+              entities: "${{ steps.resolve_joined_impact.output.entities }}"
 
       - name: tag_joined_alerts
         type: foreach
@@ -1136,22 +1154,26 @@ steps:
                   - "az:triage_investigation:{{ variables.home_conversation_id }}"
               description: "Alerts in this Investigation"
 
-          - name: count_other_entities
-            type: data.set
-            with:
-              other_entity_count: "${{ steps.group_fp_candidates_call.output.other_impacted_entities | default: variables.no_items | size }}"
-
           - name: attach_other_impact_gate
             type: if
-            condition: "${{ variables.other_entity_count > 0 }}"
+            condition: "${{ variables.other_alert_count > 0 }}"
             steps:
+              - name: resolve_other_impact
+                type: security.getAlertEntities
+                timeout: "60s"
+                on-failure:
+                  continue: true
+                with:
+                  alert_ids: "${{ variables.other_alert_ids | slice: 0, 1000 }}"
+                  max_entities: "${{ consts.impact_entity_cap }}"
               - name: attach_other_impact
                 type: investigations.attachImpact
+                if: "${{ steps.resolve_other_impact.output.entities != blank }}"
                 on-failure:
                   continue: true
                 with:
                   conversationId: "{{ variables.home_conversation_id }}"
-                  entities: "${{ steps.group_fp_candidates_call.output.other_impacted_entities }}"
+                  entities: "${{ steps.resolve_other_impact.output.entities }}"
 
           - name: post_comment_other_alerts
             type: ai.conversation.add_user_message
