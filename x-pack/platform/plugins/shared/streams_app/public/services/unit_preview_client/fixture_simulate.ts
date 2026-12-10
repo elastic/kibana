@@ -37,6 +37,8 @@ import { PIPELINE_ENTRY, readEntryIds, readRoutes } from '../unit_pipeline';
  * - `firstVersion`: `stepFailed` as the first version of the service answers it, without the
  *   operation and the processor of a problem.
  * - `truncated`: the answer reached its size limit, so the later records have no output.
+ * - `outputTooLarge`: the first step makes some records too large to keep. They have no output,
+ *   and it is not known what the steps did with them.
  * - `rejectedDraft`: the draft does not compile, with a diagnostic on the node's first processor.
  * - `busy`: a 429 on the first call, then `changed`. `alwaysBusy`: a 429 on every call.
  * - `slow`: `changed`, after a delay.
@@ -51,6 +53,7 @@ export type SimulateFixtureScenario =
   | 'removedField'
   | 'firstVersion'
   | 'truncated'
+  | 'outputTooLarge'
   | 'rejectedDraft'
   | 'refused'
   | 'tooLarge'
@@ -191,6 +194,8 @@ const outcomeOf = (
       return recordIndex % 5 === 2 ? { result: 'failed', problem: BATCH_PROBLEM } : CHANGED;
     case 'dropped':
       return recordIndex % 3 === 0 ? { result: 'dropped' } : CHANGED;
+    case 'outputTooLarge':
+      return recordIndex % 4 === 2 ? { result: 'too_large' } : CHANGED;
     default:
       return CHANGED;
   }
@@ -243,10 +248,16 @@ export const createSimulateFixtureResponse = (
     const inner = readInnerItem(output, isSpan);
     const steps: UnitPreviewRecordStepResult[] = [];
     let stoppedAt: number | undefined;
+    let isTooLarge = false;
 
     processorIds.forEach((processorId, step) => {
       if (stoppedAt !== undefined) {
         steps.push({ result: 'not_run' });
+        return;
+      }
+      // The steps after one whose output was too large to keep have no input to compare with.
+      if (isTooLarge) {
+        steps.push({ result: 'too_large' });
         return;
       }
       const outcome = outcomeOf(scenario, recordIndex, step);
@@ -254,14 +265,16 @@ export const createSimulateFixtureResponse = (
         result: outcome.result,
         ...(outcome.problem ? { problems: [countProblem(outcome.problem, step)] } : {}),
       });
-      if (stopsRecord(outcome)) {
+      if (outcome.result === 'too_large') {
+        isTooLarge = true;
+      } else if (stopsRecord(outcome)) {
         stoppedAt = step;
       } else if (outcome.result === 'changed' && inner && step <= outputStep) {
         applyStep(inner, step, processorId, removesField);
       }
     });
 
-    if (recordIndex >= cutFrom) {
+    if (recordIndex >= cutFrom || isTooLarge) {
       return { id, steps };
     }
     return {
@@ -282,7 +295,8 @@ export const createSimulateFixtureResponse = (
     steps,
     detected_fields: [...new Set(steps.slice(0, outputStep + 1).flatMap(({ fields }) => fields))],
     records,
-    truncated: scenario === 'truncated',
+    // Also when the output of one record was too large, as the service answers.
+    truncated: scenario === 'truncated' || records.some(({ output }) => output === undefined),
   };
 };
 

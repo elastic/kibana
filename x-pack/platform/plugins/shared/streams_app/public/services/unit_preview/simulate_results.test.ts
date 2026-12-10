@@ -80,6 +80,10 @@ describe('getRecordStatus', () => {
     ['failed', 'a failed step aborted the batch', ['failed', 'not_run', 'not_run']],
     ['partially_parsed', 'the batch was aborted after a change', ['changed', 'failed', 'not_run']],
     ['parsed', 'the record reached no step', ['not_run', 'not_run']],
+    ['parsed', 'the output of every step was too large to keep', ['too_large', 'too_large']],
+    ['parsed', 'the output was too large after a change', ['changed', 'too_large']],
+    ['skipped', 'the output was too large after a skipped step', ['skipped', 'too_large']],
+    ['failed', 'the output was too large after a failed step', ['failed', 'too_large']],
   ] as const)('is %s when %s', (status, _name, results) => {
     expect(getRecordStatus(steps(...results))).toBe(status);
   });
@@ -97,10 +101,18 @@ describe('summarizeSteps', () => {
       dropped: 0,
       failed: 0,
       not_run: 0,
+      too_large: 0,
     });
     expect(summaries?.[1].counts.changed).toBe(12);
     expect(summaries?.[0].total).toBe(12);
     expect(summaries?.[1].fields).toEqual(['log.attributes["preview.step_2"]']);
+  });
+
+  it('counts the records whose output was too large to keep, at every step after it too', () => {
+    const summaries = summarizeSteps(simulate('outputTooLarge'), STEP_IDS);
+
+    expect(summaries?.[0].counts).toMatchObject({ too_large: 3, changed: 9 });
+    expect(summaries?.[1].counts).toMatchObject({ too_large: 3, changed: 9 });
   });
 
   it('counts the records that never reached a step', () => {
@@ -165,7 +177,7 @@ describe('summarizeSteps', () => {
     const summaries = summarizeSteps(odd, STEP_IDS);
 
     expect(summaries?.[0].counts.changed).toBe(1);
-    expect(Object.values(summaries?.[1].counts ?? {})).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(Object.values(summaries?.[1].counts ?? {})).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('reads an answer without its lists as an answer about no record', () => {
@@ -196,6 +208,14 @@ describe('pairRecords', () => {
       item: response.records[3].output?.[0],
       itemCount: 1,
     });
+  });
+
+  it('shows a record whose output was too large as cut, and not as failed', () => {
+    const pairs = pairRecords(RECORDS, simulate('outputTooLarge'));
+
+    expect(pairs[2]).toMatchObject({ status: 'parsed', after: { kind: RECORD_AFTER.cut } });
+    expect(pairs[0]).toMatchObject({ status: 'parsed', after: { kind: RECORD_AFTER.output } });
+    expect(countRecordStatuses(pairs)).toMatchObject({ parsed: 12, failed: 0 });
   });
 
   it('tells a record that was dropped from one whose output was cut', () => {

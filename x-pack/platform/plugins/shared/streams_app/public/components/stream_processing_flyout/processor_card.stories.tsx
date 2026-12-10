@@ -50,7 +50,15 @@ const resultOf = (scenario: SimulateFixtureScenario): StepSummary | undefined =>
 };
 
 const SEVERAL_ERRORS: StepSummary = {
-  counts: { changed: 22, unchanged: 0, skipped: 0, dropped: 0, failed: 18, not_run: 0 },
+  counts: {
+    changed: 22,
+    unchanged: 0,
+    skipped: 0,
+    dropped: 0,
+    failed: 18,
+    not_run: 0,
+    too_large: 0,
+  },
   total: 40,
   fields: ['attributes["team"]'],
   problems: [
@@ -142,6 +150,11 @@ export const FirstVersion: Story = {
 /** The counts are over the records the answer has, whether their output was cut or not. */
 export const Truncated: Story = {
   args: { result: resultOf('truncated') },
+};
+
+/** The processor makes some records too large for the preview to keep their output. */
+export const OutputTooLarge: Story = {
+  args: { result: resultOf('outputTooLarge') },
 };
 
 /** The preview shows the records as they leave this processor. */

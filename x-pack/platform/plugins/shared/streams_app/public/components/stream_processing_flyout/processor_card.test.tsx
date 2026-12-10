@@ -98,7 +98,15 @@ describe('ProcessorCard', () => {
 
   describe('with the result of the preview', () => {
     const result: StepSummary = {
-      counts: { changed: 20, unchanged: 5, skipped: 4, dropped: 3, failed: 6, not_run: 2 },
+      counts: {
+        changed: 19,
+        unchanged: 5,
+        skipped: 4,
+        dropped: 3,
+        failed: 6,
+        not_run: 2,
+        too_large: 1,
+      },
       total: 40,
       fields: ['log.attributes["team"]'],
       problems: [
@@ -112,7 +120,15 @@ describe('ProcessorCard', () => {
       expect(screen.queryByTestId('streamsProcessingFlyoutStepResult')).toBeNull();
 
       renderCard(['logs'], {
-        counts: { changed: 0, unchanged: 0, skipped: 0, dropped: 0, failed: 0, not_run: 0 },
+        counts: {
+          changed: 0,
+          unchanged: 0,
+          skipped: 0,
+          dropped: 0,
+          failed: 0,
+          not_run: 0,
+          too_large: 0,
+        },
         total: 0,
         fields: [],
         problems: [],
@@ -134,17 +150,27 @@ describe('ProcessorCard', () => {
       expect(screen.getByTestId('streamsProcessingFlyoutStepSkipped').textContent).toBe('4');
       expect(screen.getByTestId('streamsProcessingFlyoutStepDropped').textContent).toBe('3');
       expect(screen.getByTestId('streamsProcessingFlyoutStepNotRun').textContent).toBe('2');
+      expect(screen.getByTestId('streamsProcessingFlyoutStepTooLarge').textContent).toBe('1');
     });
 
     it('leaves out a count of zero', () => {
       renderCard(['logs'], {
         ...result,
-        counts: { changed: 40, unchanged: 0, skipped: 0, dropped: 0, failed: 0, not_run: 0 },
+        counts: {
+          changed: 40,
+          unchanged: 0,
+          skipped: 0,
+          dropped: 0,
+          failed: 0,
+          not_run: 0,
+          too_large: 0,
+        },
         problems: [],
       });
 
       expect(screen.getByTestId('streamsProcessingFlyoutStepChanged').textContent).toBe('40');
       expect(screen.queryByTestId('streamsProcessingFlyoutStepUnchanged')).toBeNull();
+      expect(screen.queryByTestId('streamsProcessingFlyoutStepTooLarge')).toBeNull();
       expect(screen.queryByTestId('streamsProcessingFlyoutStepFailed')).toBeNull();
       expect(screen.queryByTestId('streamsProcessingFlyoutStepProblem')).toBeNull();
       expect(screen.queryByTestId('streamsProcessingFlyoutStepProblemsToggle')).toBeNull();

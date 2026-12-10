@@ -162,6 +162,11 @@ export const Dropped: Story = {
   args: { simulate: 'dropped' },
 };
 
+/** The first processor makes some records too large to preview: the cards count them. */
+export const OutputTooLarge: Story = {
+  args: { simulate: 'outputTooLarge' },
+};
+
 /** The draft does not compile: in the editor it is a note, for the list it is the diagnostics. */
 export const RejectedDraft: Story = {
   args: { simulate: 'rejectedDraft' },

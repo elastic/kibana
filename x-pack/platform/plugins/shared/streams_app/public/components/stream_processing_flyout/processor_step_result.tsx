@@ -160,7 +160,7 @@ function Problem({ problem }: { problem: StepProblem }) {
 
 /**
  * What a processor did with the sampled records: how many it changed, left as they were, failed
- * on, skipped, dropped or never saw, and the error most records hit, with the others behind a toggle.
+ * on, skipped, dropped, never saw or made too large to preview, and the error most records hit, with the others behind a toggle.
  */
 export function ProcessorStepResult({ result }: { result: StepSummary }) {
   const [isListExpanded, setListExpanded] = useState(false);
@@ -222,7 +222,7 @@ export function ProcessorStepResult({ result }: { result: StepSummary }) {
             <Count
               count={counts.dropped}
               iconType="trash"
-              color="warning"
+              color="danger"
               tooltip={i18n.translate('xpack.streams.processingFlyout.stepResult.dropped', {
                 defaultMessage:
                   'This processor dropped {count, plural, one {# sampled record} other {# sampled records}}',
@@ -240,6 +240,17 @@ export function ProcessorStepResult({ result }: { result: StepSummary }) {
                 values: { count: counts.not_run },
               })}
               testSubj="streamsProcessingFlyoutStepNotRun"
+            />
+            <Count
+              count={counts.too_large}
+              iconType="maximize"
+              color="warning"
+              tooltip={i18n.translate('xpack.streams.processingFlyout.stepResult.tooLarge', {
+                defaultMessage:
+                  'The output of {count, plural, one {# sampled record} other {# sampled records}} was too large to preview, so it is not known whether this processor changed {count, plural, one {it} other {them}}',
+                values: { count: counts.too_large },
+              })}
+              testSubj="streamsProcessingFlyoutStepTooLarge"
             />
           </EuiFlexGroup>
         </EuiText>

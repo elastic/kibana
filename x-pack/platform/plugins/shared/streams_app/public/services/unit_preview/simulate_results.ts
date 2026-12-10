@@ -33,14 +33,23 @@ const isSuccessful = (result: UnitPreviewStepResult): boolean =>
 const isSkipped = (result: UnitPreviewStepResult): boolean => result === 'skipped';
 
 /**
+ * A step that says nothing about the record: one the record never reached, and one whose output
+ * was too large for the preview to keep. The second neither failed nor dropped the record, and
+ * the size limit is the preview's own, so a running unit carries on with it.
+ */
+const isUntold = (result: UnitPreviewStepResult): boolean =>
+  result === 'not_run' || result === 'too_large';
+
+/**
  * The status of a record, from what each step of the node did with it. It is the rule of the
  * processing tab (`getDocumentStatus`), where a step that changed the record or left it as it
- * was is a successful one. A step the record never reached does not count.
+ * was is a successful one. A step the record never reached, or whose output was too large to
+ * keep, does not count.
  */
 export const getRecordStatus = (
   steps: readonly UnitPreviewRecordStepResult[]
 ): DocSimulationStatus => {
-  const results = steps.map(({ result }) => result).filter((result) => result !== 'not_run');
+  const results = steps.map(({ result }) => result).filter((result) => !isUntold(result));
 
   // `every` is true for an empty list, so a record that no step ran on would read as skipped.
   if (results.length === 0) {
@@ -89,6 +98,7 @@ const emptyCounts = (): Record<UnitPreviewStepResult, number> => ({
   dropped: 0,
   failed: 0,
   not_run: 0,
+  too_large: 0,
 });
 
 const STEP_RESULTS: readonly string[] = Object.keys(emptyCounts());

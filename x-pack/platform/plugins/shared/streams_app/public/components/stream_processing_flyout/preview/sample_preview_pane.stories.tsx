@@ -192,6 +192,11 @@ export const SimulateDropped: Story = {
   args: { scenario: 'records', simulate: 'dropped' },
 };
 
+/** Records that a processor made too large keep their sampled values, with a note. */
+export const SimulateOutputTooLarge: Story = {
+  args: { scenario: 'records', simulate: 'outputTooLarge' },
+};
+
 export const SimulateRemovedField: Story = {
   args: { scenario: 'records', simulate: 'removedField' },
 };

@@ -193,7 +193,9 @@ export interface UnitPreviewSimulateStep {
 
 /**
  * `skipped`: the step's condition returned false. `not_run`: an earlier step dropped the record
- * or aborted its batch.
+ * or aborted its batch. `too_large`: the step ran without failing or dropping the record, but
+ * its output, or that of the step before it, was too large for the service to keep, so it is
+ * not known whether the step changed the record. Such a record has no `output`.
  */
 export type UnitPreviewStepResult =
   | 'changed'
@@ -201,7 +203,8 @@ export type UnitPreviewStepResult =
   | 'skipped'
   | 'dropped'
   | 'failed'
-  | 'not_run';
+  | 'not_run'
+  | 'too_large';
 
 export interface UnitPreviewRecordStepResult {
   result: UnitPreviewStepResult;

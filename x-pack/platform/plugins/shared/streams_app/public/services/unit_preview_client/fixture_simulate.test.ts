@@ -241,6 +241,18 @@ describe('createSimulateFixtureResponse', () => {
     expect(response.steps[0].fields).toEqual(['log.attributes["preview.step_1"]']);
   });
 
+  it('gives no output for a record that a step made too large, and no result after it', () => {
+    const response = simulate('outputTooLarge');
+
+    expect(response.truncated).toBe(true);
+    expect(response.records[2]).toEqual({
+      id: RECORDS[2].id,
+      steps: [{ result: 'too_large' }, { result: 'too_large' }],
+    });
+    expect(response.records[0].output).toHaveLength(1);
+    expect(response.problems).toEqual([]);
+  });
+
   it('leaves the output out of the records it had no room for', () => {
     const response = simulate('truncated');
 
