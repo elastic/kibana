@@ -102,7 +102,7 @@ describe('ObservableService', () => {
             references: [{ type: CASE_SAVED_OBJECT, name: CASE_REF_NAME, id: CASE_ID }],
           },
         ],
-        { refresh: 'wait_for' }
+        { refresh: 'wait_for', overwrite: false }
       );
       expect(result).toEqual([
         {
@@ -130,13 +130,13 @@ describe('ObservableService', () => {
       const { calls } = unsecuredSavedObjectsClient.bulkCreate.mock;
       expect(calls).toHaveLength(2);
       expect(calls[0][0]).toHaveLength(1_000);
-      expect(calls[0][1]).toEqual({ refresh: 'wait_for' });
+      expect(calls[0][1]).toEqual({ refresh: 'wait_for', overwrite: false });
       expect(calls[1][0]).toHaveLength(1);
-      expect(calls[1][1]).toEqual({ refresh: 'wait_for' });
+      expect(calls[1][1]).toEqual({ refresh: 'wait_for', overwrite: false });
       expect(result.map(({ id }) => id)).toEqual(twoChunks.map(({ id }) => id));
     });
 
-    it('counts an id an earlier attempt already created (409) as created', async () => {
+    it('overwrites an id that already exists (409), so the write waits for its refresh', async () => {
       unsecuredSavedObjectsClient.bulkCreate.mockResolvedValueOnce(
         bulkResponse([errorResult('observable-1', 409, 'Saved object conflict')])
       );
@@ -148,8 +148,27 @@ describe('ObservableService', () => {
         user,
       });
 
+      const { calls } = unsecuredSavedObjectsClient.bulkCreate.mock;
+      expect(calls).toHaveLength(2);
+      expect(calls[1][0].map(({ id }) => id)).toEqual(['observable-1']);
+      expect(calls[1][1]).toEqual({ refresh: 'wait_for', overwrite: true });
       expect(result.map(({ id }) => id)).toEqual(['observable-1']);
-      expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails an id that still conflicts (409) when overwritten', async () => {
+      unsecuredSavedObjectsClient.bulkCreate.mockImplementation(async (objects) =>
+        bulkResponse(objects.map(({ id = '' }) => errorResult(id, 409, 'Saved object conflict')))
+      );
+
+      await expect(
+        service.bulkCreate({
+          caseId: CASE_ID,
+          owner: 'securitySolution',
+          observables: [toCreate(1)],
+          user,
+        })
+      ).rejects.toThrow('Failed to create 1 observables: observable-1: Saved object conflict');
+      expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledTimes(3);
     });
 
     it('writes only the failed objects again, under the same ids', async () => {
@@ -173,15 +192,8 @@ describe('ObservableService', () => {
       expect(result.map(({ id }) => id)).toEqual(['observable-1', 'observable-2']);
     });
 
-    it('writes the whole batch again after the request fails, counting a 409 as created', async () => {
-      unsecuredSavedObjectsClient.bulkCreate
-        .mockRejectedValueOnce(new Error('socket hang up'))
-        .mockResolvedValueOnce(
-          bulkResponse([
-            errorResult('observable-1', 409, 'Saved object conflict'),
-            savedObject('observable-2'),
-          ])
-        );
+    it('overwrites the whole batch after the request fails, since that request may have saved it', async () => {
+      unsecuredSavedObjectsClient.bulkCreate.mockRejectedValueOnce(new Error('socket hang up'));
 
       const result = await service.bulkCreate({
         caseId: CASE_ID,
@@ -193,6 +205,7 @@ describe('ObservableService', () => {
       const { calls } = unsecuredSavedObjectsClient.bulkCreate.mock;
       expect(calls).toHaveLength(2);
       expect(calls[1][0].map(({ id }) => id)).toEqual(['observable-1', 'observable-2']);
+      expect(calls[1][1]).toEqual({ refresh: 'wait_for', overwrite: true });
       expect(result.map(({ id }) => id)).toEqual(['observable-1', 'observable-2']);
     });
 
@@ -260,7 +273,7 @@ describe('ObservableService', () => {
      * FAILURE SCENARIO: Observable objects fail to index
      * Symptom: The request that adds observables fails with a 500
      * Log signature: `Failed to bulk create 2 observables on case case-1: Error: Failed to create 1 observables`
-     * Trigger: Elasticsearch rejects an object (anything but a 409) on all three attempts
+     * Trigger: Elasticsearch rejects an object on all three attempts
      * Recovery: The caller retries the request; observables already created are skipped as repeats
      */
     it('throws and logs an error when an object fails on every attempt', async () => {
