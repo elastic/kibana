@@ -136,13 +136,15 @@ MAX: 17,246`;
         await kibanaServer.uiSettings.unset('timepicker:timeDefaults');
       });
       describe('xy chart', () => {
+        // The auto interval is 3h, since hourly buckets would be 101, over the 100 bucket cap.
+        // The legend value is the count of the last bucket, from 21:00 to the range end.
         it('shows values in legend for legacy valuesInLegend===true property and saves it correctly', async () => {
           const title = 'xyValuesInLegendTrue';
           await loadSavedLens(title);
-          await expectLegendOneItem('Count of records', '2');
+          await expectLegendOneItem('Count of records', '27');
           await lens.save(title);
           await loadSavedLens(title);
-          await expectLegendOneItem('Count of records', '2');
+          await expectLegendOneItem('Count of records', '27');
         });
 
         it('does not show values in legend for legacy valuesInLegend===false prop', async () => {
@@ -151,7 +153,7 @@ MAX: 17,246`;
         });
         it('shows values in legend for legendStats===["values"] prop', async () => {
           await loadSavedLens('xyLegendStats');
-          await expectLegendOneItem('Count of records', '2');
+          await expectLegendOneItem('Count of records', '27');
         });
       });
       describe('waffle chart', () => {
