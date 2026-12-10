@@ -242,7 +242,8 @@ describe('withCrashesIn', () => {
       cutThrough,
     };
   };
-  const printed = (commands: readonly ESQLAstCommand[]) => commands.map((command) => BasicPrettyPrinter.command(command));
+  const printed = (commands: readonly ESQLAstCommand[]) =>
+    commands.map((command) => BasicPrettyPrinter.command(command));
   const keptOf = (commands: readonly ESQLAstCommand[]) => {
     const keep = commands.find(({ name }) => name === 'keep');
     return keep?.args.map((column) => BasicPrettyPrinter.expression(column as ESQLAstExpression));
