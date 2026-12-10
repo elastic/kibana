@@ -192,18 +192,21 @@ export interface DecoratedTableColumn {
 }
 
 /**
- * Columns of a `data_table` config with a cell decoration: a badge, a colored value or
- * background, or a bar. Only for tables: a metric chart's `metrics` entries also set
- * `apply_color_to`, and would read as table columns.
+ * Columns of a data table with a cell decoration: a badge, a colored value or background,
+ * or a bar. `undefined` for any other kind.
  */
-export const getDecoratedTableColumns = (config: Record<string, unknown>): DecoratedTableColumn[] =>
-  (['rows', 'metrics'] as const).flatMap((key) => {
-    const value = config[key];
-    const entries: unknown[] = Array.isArray(value) ? value : [];
-    return entries.flatMap((entry, index): DecoratedTableColumn[] => {
-      const path = `${key}[${index}]`;
-      return isRecord(entry) && entry.apply_color_to !== undefined
-        ? [{ entry, name: typeof entry.column === 'string' ? entry.column : path, path }]
-        : [];
-    });
-  });
+export const getDecoratedTableColumns = (
+  panel: AttachmentPanel
+): DecoratedTableColumn[] | undefined =>
+  getPanelKind(panel) === 'data_table'
+    ? (['rows', 'metrics'] as const).flatMap((key) => {
+        const value = panel.config[key];
+        const entries: unknown[] = Array.isArray(value) ? value : [];
+        return entries.flatMap((entry, index): DecoratedTableColumn[] => {
+          const path = `${key}[${index}]`;
+          return isRecord(entry) && entry.apply_color_to !== undefined
+            ? [{ entry, name: typeof entry.column === 'string' ? entry.column : path, path }]
+            : [];
+        });
+      })
+    : undefined;

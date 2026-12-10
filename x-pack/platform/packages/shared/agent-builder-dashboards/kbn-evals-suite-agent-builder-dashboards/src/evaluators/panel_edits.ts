@@ -267,11 +267,10 @@ const getTableDecorationMismatch = (
   panel: AttachmentPanel,
   asked: readonly string[]
 ): string | undefined => {
-  const kind = getPanelKind(panel);
-  if (kind !== 'data_table') {
-    return `is a ${kind}, not a data_table with decorated columns`;
+  const decorated = getDecoratedTableColumns(panel)?.map(({ name }) => name);
+  if (!decorated) {
+    return `is a ${getPanelKind(panel)}, not a data_table with decorated columns`;
   }
-  const decorated = getDecoratedTableColumns(panel.config).map(({ name }) => name);
   return decorated.length === asked.length && asked.every((column) => decorated.includes(column))
     ? undefined
     : `decorates [${decorated.join(', ')}], asked for [${asked.join(', ')}]`;

@@ -171,12 +171,8 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
     // direction, two columns, and the column the query groups by.
     layoutEdit: { changes: [] },
     panelEdits: [
-      { panel: 'top-urls', config: { type: 'data_table' }, decoratedTableColumns: ['Requests'] },
-      {
-        panel: 'errors-by-host',
-        config: { type: 'data_table' },
-        decoratedTableColumns: ['host.keyword', 'Requests'],
-      },
+      { panel: 'top-urls', decoratedTableColumns: ['Requests'] },
+      { panel: 'errors-by-host', decoratedTableColumns: ['host.keyword', 'Requests'] },
     ],
   }),
   editScenario({

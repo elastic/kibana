@@ -225,7 +225,7 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
     appliesTo: ['data_table'],
     check: (panel) => {
       // Only `apply_color_to` decorates a cell: a stored `color` alone renders nothing.
-      const decorated = getDecoratedTableColumns(panel.config);
+      const decorated = getDecoratedTableColumns(panel) ?? [];
       if (decorated.length === 0) {
         return undefined;
       }
