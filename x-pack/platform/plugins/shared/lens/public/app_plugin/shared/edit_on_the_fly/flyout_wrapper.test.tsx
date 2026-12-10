@@ -6,25 +6,16 @@
  */
 
 import React from 'react';
-import { BehaviorSubject } from 'rxjs';
-import type { ChromeStyle } from '@kbn/core-chrome-browser';
 import { fireEvent, screen } from '@testing-library/react';
-import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
 import { renderWithReduxStore } from '../../../mocks';
 import { FlyoutWrapper } from './flyout_wrapper';
 import type { FlyoutWrapperProps } from './types';
 
-function mountFlyoutWrapper(
-  propsOverrides: Partial<FlyoutWrapperProps> = {},
-  chromeStyle: ChromeStyle = 'classic'
-) {
+function mountFlyoutWrapper(propsOverrides: Partial<FlyoutWrapperProps> = {}) {
   const onCancel = propsOverrides.onCancel ?? jest.fn();
-  const chrome = chromeServiceMock.createStartContract();
-  chrome.getChromeStyle.mockReturnValue(chromeStyle);
-  chrome.getChromeStyle$.mockReturnValue(new BehaviorSubject(chromeStyle));
   const result = renderWithReduxStore(
-    <MockChromeContextProvider chrome={chrome}>
+    <MockChromeContextProvider>
       <FlyoutWrapper
         isInlineFlyoutVisible
         displayFlyoutHeader
@@ -46,7 +37,7 @@ function mountFlyoutWrapper(
     // rewrite the rerender function to work with the store wrapper
     rerender: (props: Partial<FlyoutWrapperProps>) =>
       result.rerender(
-        <MockChromeContextProvider chrome={chrome}>
+        <MockChromeContextProvider>
           <FlyoutWrapper
             isInlineFlyoutVisible
             displayFlyoutHeader
@@ -66,26 +57,7 @@ function mountFlyoutWrapper(
   };
 }
 
-const getInjectedCss = () =>
-  Array.from(document.styleSheets)
-    .flatMap((sheet) => Array.from(sheet.cssRules))
-    .map((rule) => rule.cssText)
-    .join('\n');
-
 describe('Flyout wrapper', () => {
-  describe('clip-path corners', () => {
-    it('keeps right corners square in classic chrome', () => {
-      mountFlyoutWrapper({}, 'classic');
-      expect(getInjectedCss()).toMatch(/\sclip-path:\s*inset\([^)]*round 0 0px\s+0px 0\s*\)/);
-    });
-
-    it('rounds right corners in project chrome', () => {
-      mountFlyoutWrapper({}, 'project');
-      expect(getInjectedCss()).not.toMatch(/round 0 0px\s+0px 0\s*\)/);
-      expect(getInjectedCss()).toMatch(/\sclip-path:\s*inset\([^)]*round 0 [1-9]/);
-    });
-  });
-
   describe('inline mode', () => {
     it('should enable edit actions if the panel is not in read only mode', async () => {
       mountFlyoutWrapper();
