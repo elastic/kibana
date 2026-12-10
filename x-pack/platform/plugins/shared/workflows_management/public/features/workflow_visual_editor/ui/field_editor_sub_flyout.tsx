@@ -119,6 +119,7 @@ export function FieldEditorSubFlyout({
   // `{` is syntax in JSON and KQL, so only free text gets the `{` trigger and the "list inside a
   // sentence" warning (same rule as the inline fields).
   const isFreeText = language === undefined || language === 'plaintext';
+  const isJson = language === 'json';
   const { chipCss, editor, captureEditor, warning, dismissWarning } = useReferenceEditor({
     text: draft,
     catalog,
@@ -166,7 +167,8 @@ export function FieldEditorSubFlyout({
           current,
           current.length,
           current.length,
-          valueFormWhenWhole
+          valueFormWhenWhole,
+          isJson
         );
         applyDraft(`${current.slice(0, from)}${token}${current.slice(to)}`);
         return;
@@ -177,11 +179,12 @@ export function FieldEditorSubFlyout({
         current,
         caret,
         caret,
-        valueFormWhenWhole
+        valueFormWhenWhole,
+        isJson
       );
       bridge.replaceText?.(from, to, token);
     },
-    [applyDraft, valueFormWhenWhole]
+    [applyDraft, isJson, valueFormWhenWhole]
   );
 
   const handleEditorMount = useCallback(
@@ -386,7 +389,8 @@ export function FieldEditorSubFlyout({
                   draftRef.current,
                   offset,
                   offset,
-                  valueFormWhenWhole
+                  valueFormWhenWhole,
+                  isJson
                 );
                 bridgeRef.current?.replaceText?.(insertion.from, insertion.to, insertion.token);
               }}
@@ -467,6 +471,7 @@ export function FieldEditorSubFlyout({
                   anchorAtCaret
                   openOnBrace={isFreeText}
                   valueFormWhenWhole={valueFormWhenWhole}
+                  jsonText={isJson}
                 >
                   {({ appendControls, reportChange, registerSelection, teachingPlaceholder }) => (
                     <div

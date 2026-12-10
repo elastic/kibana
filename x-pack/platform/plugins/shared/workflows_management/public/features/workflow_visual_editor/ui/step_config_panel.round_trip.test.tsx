@@ -128,7 +128,7 @@ describe('StepConfigPanel values round trip', () => {
 
     it('a JSON object, on one line', () => {
       renderPanel();
-      expect(activate(field('query'))).toHaveValue('{ "a": 1 }');
+      expect(activate(field('query'))).toHaveValue('{"a":1}');
     });
 
     it('a map of text, as name and value rows', () => {

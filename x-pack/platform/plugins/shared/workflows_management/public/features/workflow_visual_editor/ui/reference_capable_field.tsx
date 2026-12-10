@@ -109,6 +109,7 @@ export function ReferenceCapableField({
   anchorAtCaret = false,
   openOnBrace = false,
   valueFormWhenWhole = false,
+  jsonText = false,
   children,
   'data-test-subj': dataTestSubj = 'workflowStepConfigDataReference',
 }: {
@@ -135,6 +136,8 @@ export function ReferenceCapableField({
    * conditions.
    */
   readonly valueFormWhenWhole?: boolean;
+  /** The text is JSON: a reference outside a string is inserted as a JSON string, so it still parses. */
+  readonly jsonText?: boolean;
   readonly children: (bind: ReferenceCapableBind) => React.ReactElement;
   readonly 'data-test-subj'?: string;
 }) {
@@ -148,7 +151,14 @@ export function ReferenceCapableField({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState<OpenReference | null>(null);
   const [anchor, setAnchor] = useState<{ top: number; left: number } | undefined>(undefined);
-  const [caret, setCaret] = useState(0);
+  const [caret, setCaretState] = useState(0);
+  // The last caret seen, kept after the editor is gone: an insert from outside (the execution
+  // flyout takes the focus) goes where the user left the caret, not at the end.
+  const lastCaretRef = useRef<number | undefined>(undefined);
+  const setCaret = useCallback((offset: number) => {
+    lastCaretRef.current = offset;
+    setCaretState(offset);
+  }, []);
   const [isDragOver, setIsDragOver] = useState(false);
   const openRef = useRef(open);
   openRef.current = open;
@@ -200,7 +210,7 @@ export function ReferenceCapableField({
   const currentCaret = (): number =>
     selectionBridgeRef.current?.getCaret() ??
     inputRef.current?.selectionStart ??
-    valueRef.current.length;
+    Math.min(lastCaretRef.current ?? valueRef.current.length, valueRef.current.length);
 
   const openAtCaret = (offset: number) => {
     setCaret(offset);
@@ -226,7 +236,7 @@ export function ReferenceCapableField({
       openRef.current = session ? { session } : null;
       setOpen(openRef.current);
     },
-    [measureAnchor, onChange, openOnBrace]
+    [measureAnchor, onChange, openOnBrace, setCaret]
   );
 
   const handleCaretChange = useStableCallback((offset: number) => {
@@ -287,7 +297,7 @@ export function ReferenceCapableField({
       setAnchor(measureAnchor(start));
       setOpen({ session: { start, triggerLength: 0 }, swapEnd: end });
     },
-    [measureAnchor]
+    [measureAnchor, setCaret]
   );
 
   const handleInsert = useStableCallback((picked: string) => {
@@ -308,7 +318,8 @@ export function ReferenceCapableField({
       text,
       range.start,
       range.end,
-      valueFormWhenWhole
+      valueFormWhenWhole,
+      jsonText
     );
 
     setOpen(null);

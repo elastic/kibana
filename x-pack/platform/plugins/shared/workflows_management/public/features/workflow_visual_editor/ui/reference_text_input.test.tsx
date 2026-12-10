@@ -9,7 +9,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { ReferenceCapableBind } from './reference_capable_field';
-import { ReferenceTextInput } from './reference_text_input';
+import { ReferenceCapableField } from './reference_capable_field';
+import { ReferenceTextInput, SINGLE_LINE_EDITOR_OPTIONS } from './reference_text_input';
+import { insertIntoActiveDataReferenceTarget } from '../../../shared/lib/active_data_reference_insert_target';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
 
 jest.mock('@kbn/workflows-ui', () =>
@@ -19,6 +21,11 @@ jest.mock('@kbn/workflows-ui', () =>
 jest.mock('@kbn/code-editor', () =>
   jest.requireActual('../test_utils/mock_code_editor').createCodeEditorModuleMock()
 );
+
+// The real picker pulls in the step icons; these tests only need the field it wraps.
+jest.mock('./data_reference_picker', () => ({
+  DataReferencePicker: ({ input }: { input: React.ReactElement }) => <div>{input}</div>,
+}));
 
 const catalog: DataReferenceCatalog = { groups: [] };
 
@@ -121,5 +128,63 @@ describe('ReferenceTextInput', () => {
     unmount();
 
     expect(registerEditRequester).toHaveBeenLastCalledWith(null);
+  });
+  it('does not offer an editor to the insert button while it is a preview', () => {
+    const registerEditRequester = jest.fn();
+    render(
+      <I18nProvider>
+        <ReferenceTextInput
+          bind={bind('first line second line', { registerEditRequester })}
+          catalog={catalog}
+          ariaLabel="Value"
+          isInvalid={false}
+          onBlur={jest.fn()}
+          onChange={jest.fn()}
+          testSubj="field"
+          warnContainersInSentence={false}
+          onEditRequest={jest.fn()}
+        />
+      </I18nProvider>
+    );
+
+    expect(registerEditRequester.mock.calls.every(([request]) => request === null)).toBe(true);
+  });
+
+  it('leaves a drop to the field, which inserts it once', () => {
+    expect(SINGLE_LINE_EDITOR_OPTIONS.dropIntoEditor).toEqual({ enabled: false });
+  });
+
+  describe('click-to-insert after the editor lost focus', () => {
+    it('inserts where the caret was, not at the end', () => {
+      const onChange = jest.fn();
+      render(
+        <ReferenceCapableField catalog={catalog} value="hello world" onChange={onChange}>
+          {(fieldBind) => (
+            <ReferenceTextInput
+              bind={fieldBind}
+              catalog={catalog}
+              ariaLabel="Value"
+              isInvalid={false}
+              onBlur={jest.fn()}
+              onChange={fieldBind.reportChange}
+              testSubj="field"
+              warnContainersInSentence={false}
+            />
+          )}
+        </ReferenceCapableField>,
+        { wrapper: I18nProvider }
+      );
+      fireEvent.focusIn(screen.getByTestId('field'));
+      const editor = screen.getByTestId('field') as HTMLTextAreaElement;
+      editor.setSelectionRange(5, 5);
+      fireEvent.select(editor);
+      fireEvent.blur(editor);
+
+      act(() => {
+        insertIntoActiveDataReferenceTarget('{{ a }}');
+      });
+
+      expect(onChange).toHaveBeenLastCalledWith('hello{{ a }} world');
+    });
   });
 });
