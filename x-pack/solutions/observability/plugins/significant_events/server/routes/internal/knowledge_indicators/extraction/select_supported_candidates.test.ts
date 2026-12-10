@@ -11,7 +11,7 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { getEsqlColumnSchema } from '@kbn/ai-tools';
 import type { SourceCandidate } from './classify_sources';
-import { selectSupportedCandidates } from './select_supported_candidates';
+import { canOnboard, selectSupportedCandidates } from './select_supported_candidates';
 
 jest.mock('@kbn/ai-tools', () => ({
   ...jest.requireActual('@kbn/ai-tools'),
@@ -21,6 +21,10 @@ jest.mock('@kbn/ai-tools', () => ({
 const getEsqlColumnSchemaMock = jest.mocked(getEsqlColumnSchema);
 
 const TIMESTAMP_COLUMN = { name: '@timestamp', type: 'date' };
+const WINDOW = {
+  start: Date.parse('2026-01-01T00:00:00.000Z'),
+  end: Date.parse('2026-01-02T00:00:00.000Z'),
+};
 const MISSING_TIMESTAMP_REASON =
   'Cannot sample [view-invalid]: The query must return a [@timestamp] column. Nightshift reads every source over time windows on it.';
 
@@ -54,14 +58,20 @@ const mockColumnsByView = (
   });
 };
 
-const select = (sourceIds: string[], availableSlots: number, { hasDocuments = true } = {}) => {
-  const esClient = elasticsearchServiceMock.createElasticsearchClient();
-  esClient.esql.query.mockResolvedValue({ values: [[hasDocuments ? 1 : 0]] } as never);
+const esClient = elasticsearchServiceMock.createElasticsearchClient();
+
+const select = (
+  sourceIds: string[],
+  availableSlots: number,
+  { countResponse = { values: [[1]] } }: { countResponse?: object } = {}
+) => {
+  esClient.esql.query.mockResolvedValue(countResponse as never);
 
   return selectSupportedCandidates({
     candidates: sourceIds.map(makeCandidate),
     availableSlots,
     viewNames: new Map(sourceIds.map((id) => [id, `view-${id}`])),
+    window: WINDOW,
     esClient,
     logger: loggingSystemMock.createLogger(),
   });
@@ -117,12 +127,91 @@ describe('selectSupportedCandidates', () => {
     ]);
   });
 
-  it('keeps a source with no index yet', async () => {
+  it('rejects a source whose index does not exist', async () => {
+    mockColumnsByView({
+      'view-gone': makeResponseError(400, 'verification_exception', 'Unknown index [gone]'),
+    });
+
+    const { unsupported } = await select(['gone'], 1);
+
+    expect(unsupported).toEqual([
+      expect.objectContaining({
+        code: 'index_not_found',
+        reason: 'An index behind [view-gone] does not exist.',
+      }),
+    ]);
+  });
+
+  it('rejects a source with no documents yet', async () => {
     mockColumnsByView({ 'view-pending': [] });
 
-    const { toSchedule, unsupported } = await select(['pending'], 1, { hasDocuments: false });
+    const { toSchedule, unsupported } = await select(['pending'], 1, {
+      countResponse: { values: [[0]] },
+    });
 
-    expect(ids(toSchedule)).toEqual(['pending']);
+    expect(toSchedule).toEqual([]);
+    expect(unsupported).toEqual([
+      {
+        sourceId: 'pending',
+        sourceSlug: 'pending-slug',
+        code: 'no_documents',
+        reason: 'There are no documents behind [view-pending] yet.',
+      },
+    ]);
+  });
+
+  it('rejects on its timestamp a source that holds documents but maps no field', async () => {
+    mockColumnsByView({ 'view-invalid': [] });
+
+    const { unsupported } = await select(['invalid'], 1);
+
+    expect(unsupported).toEqual([
+      expect.objectContaining({ code: 'invalid_timestamp', reason: MISSING_TIMESTAMP_REASON }),
+    ]);
+  });
+
+  it('rejects a source with no documents in the sampling window', async () => {
+    mockColumnsByView({ 'view-quiet': [TIMESTAMP_COLUMN] });
+
+    const { toSchedule, unsupported } = await select(['quiet'], 1, {
+      countResponse: { values: [[0]] },
+    });
+
+    expect(toSchedule).toEqual([]);
+    expect(unsupported).toEqual([
+      {
+        sourceId: 'quiet',
+        sourceSlug: 'quiet-slug',
+        code: 'no_recent_documents',
+        reason: 'There are no documents behind [view-quiet] in the sampling window.',
+      },
+    ]);
+    expect(esClient.esql.query).toHaveBeenCalledWith(
+      {
+        query:
+          'FROM view-quiet | WHERE @timestamp >= "2026-01-01T00:00:00.000Z" AND @timestamp <= "2026-01-02T00:00:00.000Z" | LIMIT 1 | STATS total = COUNT(*)',
+      },
+      expect.anything()
+    );
+  });
+
+  it('skips the window check for a run without a window', async () => {
+    mockColumnsByView({ 'view-quiet': [TIMESTAMP_COLUMN] });
+    esClient.esql.query.mockResolvedValue({ values: [[0]] } as never);
+
+    await expect(
+      canOnboard({ index: 'view-quiet', esClient, logger: loggingSystemMock.createLogger() })
+    ).resolves.toEqual({ canOnboard: true });
+  });
+
+  it('keeps a source no cluster answered for', async () => {
+    mockColumnsByView({ 'view-remote': [] });
+
+    const { toSchedule, unsupported } = await select(['remote'], 1, {
+      countResponse: { values: [] },
+    });
+
+    expect(ids(toSchedule)).toEqual(['remote']);
     expect(unsupported).toEqual([]);
   });
 
@@ -162,14 +251,27 @@ describe('selectSupportedCandidates', () => {
     expect(maxActiveProbes).toBe(5);
   });
 
-  it('fails when a candidate has no corresponding view name', async () => {
-    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  it('leaves the candidates it had no time to probe for a later cycle', async () => {
+    mockColumnsByView({ 'view-first': [], 'view-late': [TIMESTAMP_COLUMN] });
+    const dateNow = jest.spyOn(Date, 'now').mockReturnValueOnce(0).mockReturnValueOnce(0);
+    dateNow.mockReturnValue(60_000);
 
+    const { toSchedule, skipped } = await select(['first', 'late'], 1, {
+      countResponse: { values: [[0]] },
+    });
+    dateNow.mockRestore();
+
+    expect(toSchedule).toEqual([]);
+    expect(ids(skipped)).toEqual(['late']);
+  });
+
+  it('fails when a candidate has no corresponding view name', async () => {
     await expect(
       selectSupportedCandidates({
         candidates: [makeCandidate('orphan')],
         availableSlots: 1,
         viewNames: new Map(),
+        window: WINDOW,
         esClient,
         logger: loggingSystemMock.createLogger(),
       })

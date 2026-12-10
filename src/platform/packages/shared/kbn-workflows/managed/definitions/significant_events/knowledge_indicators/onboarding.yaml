@@ -111,7 +111,10 @@ steps:
     if: '${{ inputs.skipFeatures == false and inputs.sourceType != "metrics" }}'
     with:
       method: GET
-      path: '/s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard'
+      # Without a window the route skips only its window check.
+      path: |-
+        /s/{{ workflow.spaceId }}/internal/streams/{{ inputs.sourceId }}/onboarding/_can_onboard
+        {%- if inputs.featuresStart and inputs.featuresEnd %}?start={{ inputs.featuresStart }}&end={{ inputs.featuresEnd }}{% endif -%}
       headers:
         x-elastic-internal-origin: 'kibana'
         x-nightshift-source-revision: "{{ inputs.sourceRevision }}"
@@ -123,7 +126,7 @@ steps:
     type: if
     condition: '${{ steps.check_source.output.canOnboard == false }}'
     steps:
-      # Cancelled, not failed: the query has to be fixed, nothing broke.
+      # Cancelled, not failed: nothing broke, the source cannot be sampled yet.
       - name: output_cannot_onboard
         type: workflow.output
         status: cancelled

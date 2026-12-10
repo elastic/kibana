@@ -7,7 +7,10 @@
 
 import { EuiBadge, EuiSpacer, EuiToolTip } from '@elastic/eui';
 import { FormattedRelative } from '@kbn/i18n-react';
-import type { SignificantEventsWorkflowCancellation } from '@kbn/significant-events-schema';
+import type {
+  OnboardingBlockerCode,
+  SignificantEventsWorkflowCancellation,
+} from '@kbn/significant-events-schema';
 import React from 'react';
 import { formatTimestamp } from '../../common/format_timestamp';
 import { useKibana } from '../../hooks/use_kibana';
@@ -18,6 +21,11 @@ interface OnboardingCancellationBadgeProps {
   finishedAt?: string;
 }
 
+const NOTHING_TO_FIX_CODES: ReadonlySet<string> = new Set<OnboardingBlockerCode>([
+  'no_documents',
+  'no_recent_documents',
+]);
+
 export const OnboardingCancellationBadge = ({
   cancellation,
   finishedAt,
@@ -25,7 +33,7 @@ export const OnboardingCancellationBadge = ({
   const dateFormat = useKibana().services.uiSettings.get<string>('dateFormat');
   const reason = cancellation?.reason;
   const label = getOnboardingCancellationLabel(cancellation?.code);
-  const color = cancellation ? 'warning' : 'hollow';
+  const color = cancellation && !NOTHING_TO_FIX_CODES.has(cancellation.code) ? 'warning' : 'hollow';
   if (!reason && !finishedAt) {
     return <EuiBadge color={color}>{label}</EuiBadge>;
   }

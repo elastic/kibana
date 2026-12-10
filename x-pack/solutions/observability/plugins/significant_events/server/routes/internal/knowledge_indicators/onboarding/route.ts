@@ -13,6 +13,7 @@ import {
   SignificantEventsWorkflowStatus,
   type KIsOnboardingStatusResult,
   type OnboardingBlocker,
+  type OnboardingBlockerCode,
   type SignificantEventsWorkflowStatusResult,
 } from '@kbn/significant-events-schema';
 
@@ -43,12 +44,24 @@ const mapStepsToSkipFlags = (
   skipQueries: !steps.includes(KIsOnboardingStep.QueriesGeneration),
 });
 
+// Any other code tells what the run found in the source's data.
+const CONFIGURATION_BLOCKER_CODES: ReadonlySet<string> = new Set<OnboardingBlockerCode>([
+  'invalid_query',
+  'invalid_timestamp',
+]);
+
 const withoutCancellationReason = <T extends SignificantEventsWorkflowStatusResult>(
   status: T
-): T =>
-  status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation
-    ? { ...status, cancellation: { code: status.cancellation.code } }
-    : status;
+): T => {
+  if (status.status !== SignificantEventsWorkflowStatus.Canceled || !status.cancellation) {
+    return status;
+  }
+  const { code } = status.cancellation;
+  return {
+    ...status,
+    cancellation: CONFIGURATION_BLOCKER_CODES.has(code) ? { code } : undefined,
+  };
+};
 
 /**
  * The features, queries and keep-alive output of a completed run are stored knowledge, read as the
@@ -267,6 +280,16 @@ const canOnboardRoute = createServerRoute({
   params: lazySchema(() =>
     z.object({
       path: z.object({ sourceId: z.string().max(MAX_ID_LENGTH) }),
+      // Positive: an empty value coerces to 0, and must not read as a window.
+      query: z
+        .object({
+          start: z.coerce.number().int().positive().optional(),
+          end: z.coerce.number().int().positive().optional(),
+        })
+        .refine(({ start, end }) => Boolean(start) === Boolean(end), {
+          message: '[start] and [end] must be given together',
+        })
+        .optional(),
     })
   ),
   handler: async ({
@@ -280,7 +303,13 @@ const canOnboardRoute = createServerRoute({
     await assertSignificantEventsAccess({ server, licensing });
 
     const { source } = await sourcesClient.get(params.path.sourceId);
-    return canOnboard({ index: source.view_name, esClient: streamDataEsClient, logger });
+    const { start, end } = params.query ?? {};
+    return canOnboard({
+      index: source.view_name,
+      window: start && end ? { start, end } : undefined,
+      esClient: streamDataEsClient,
+      logger,
+    });
   },
 });
 

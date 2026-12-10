@@ -70,6 +70,8 @@ steps:
         {%- if inputs.extractionIntervalHours %}&extractionIntervalHours={{ inputs.extractionIntervalHours }}{% endif -%}
       headers:
         x-elastic-internal-origin: 'kibana'
+    # Above the route's 60s probing budget.
+    timeout: '90s'
     on-failure:
       retry:
         max-attempts: 3

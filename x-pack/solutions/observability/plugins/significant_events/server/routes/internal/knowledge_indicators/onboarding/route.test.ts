@@ -177,7 +177,7 @@ it('maps an unknown strict override to a 400 response', async () => {
 describe('canOnboardRoute', () => {
   it('reports why a source cannot be onboarded', async () => {
     const handlerParams = {
-      params: { path: { sourceId: 'logs.test' } },
+      params: { path: { sourceId: 'logs.test' }, query: { start: 1, end: 2 } },
       request: {},
       server: {},
       getScopedClients: jest.fn().mockResolvedValue({
@@ -194,7 +194,30 @@ describe('canOnboardRoute', () => {
     } as const;
     jest.mocked(canOnboard).mockResolvedValueOnce(refusal);
     await expect(canOnboardRoute.handler(handlerParams)).resolves.toEqual(refusal);
-    expect(canOnboard).toHaveBeenCalledWith(expect.objectContaining({ index: 'view-logs-test' }));
+    expect(canOnboard).toHaveBeenCalledWith(
+      expect.objectContaining({ index: 'view-logs-test', window: { start: 1, end: 2 } })
+    );
+  });
+
+  it('accepts a request without a window, but not half of one', async () => {
+    const { query } = canOnboardRoute.params.shape;
+    const handlerParams = {
+      params: { path: { sourceId: 'logs.test' } },
+      request: {},
+      server: {},
+      getScopedClients: jest.fn().mockResolvedValue({
+        sourcesClient: {
+          get: jest.fn().mockResolvedValue({ source: { view_name: 'view-logs-test' } }),
+        },
+      }),
+    } as unknown as Parameters<typeof canOnboardRoute.handler>[0];
+
+    await canOnboardRoute.handler(handlerParams);
+
+    expect(canOnboard).toHaveBeenLastCalledWith(expect.objectContaining({ window: undefined }));
+    expect(query.parse(undefined)).toBeUndefined();
+    expect(() => query.parse({ start: '1' })).toThrow('[start] and [end] must be given together');
+    expect(() => query.parse({ start: '', end: '' })).toThrow();
   });
 });
 
@@ -246,13 +269,13 @@ describe('onboardingBulkStatusRoute', () => {
   });
 
   it('keeps the cancellation reason from a caller who cannot read the source', async () => {
-    const cancelled = (executionId: string) => ({
+    const cancelled = (executionId: string, code = 'invalid_timestamp') => ({
       status: SignificantEventsWorkflowStatus.Canceled,
       executionId,
-      cancellation: { code: 'invalid_timestamp', reason: 'names a field' },
+      cancellation: { code, reason: 'names a field' },
     });
     const handlerParams = {
-      params: { body: { sourceIds: ['readable', 'unreadable'] } },
+      params: { body: { sourceIds: ['readable', 'unreadable', 'quiet'] } },
       request: { spaceId: 'default' },
       getScopedClients: jest.fn().mockResolvedValue({
         licensing: {},
@@ -261,13 +284,14 @@ describe('onboardingBulkStatusRoute', () => {
             sources: [
               { id: 'readable', slug: 'slug-a' },
               { id: 'unreadable', slug: 'slug-b' },
+              { id: 'quiet', slug: 'slug-c' },
             ],
-            total: 2,
+            total: 3,
             page: 1,
             per_page: 10_000,
           }),
           assertReadable: jest.fn(async (sourceId: string) => {
-            if (sourceId === 'unreadable') {
+            if (sourceId !== 'readable') {
               throw forbidden();
             }
           }),
@@ -279,6 +303,7 @@ describe('onboardingBulkStatusRoute', () => {
           getStatuses: jest.fn().mockResolvedValue({
             readable: cancelled('exec-1'),
             unreadable: cancelled('exec-2'),
+            quiet: cancelled('exec-3', 'no_recent_documents'),
           }),
         },
       },
@@ -289,6 +314,7 @@ describe('onboardingBulkStatusRoute', () => {
     expect(result).toEqual({
       readable: cancelled('exec-1'),
       unreadable: { ...cancelled('exec-2'), cancellation: { code: 'invalid_timestamp' } },
+      quiet: { status: SignificantEventsWorkflowStatus.Canceled, executionId: 'exec-3' },
     });
   });
 });
