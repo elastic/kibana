@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-
-
 import { BehaviorSubject } from 'rxjs';
 
 const mockReportingCsvExportShareIntegration = jest.fn((_opts: unknown) => ({

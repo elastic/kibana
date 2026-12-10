@@ -7,7 +7,11 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JobAppParamsCSV, JobAppParamsCsvV2 , CSV_JOB_TYPE } from '@kbn/reporting-export-types-csv-common';
+import type {
+  JobAppParamsCSV,
+  JobAppParamsCsvV2,
+  CSV_JOB_TYPE,
+} from '@kbn/reporting-export-types-csv-common';
 import { CSV_JOB_TYPE_V2 } from '@kbn/reporting-export-types-csv-common';
 import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
 import type { LocatorParams, BaseParams } from '@kbn/reporting-common/types';

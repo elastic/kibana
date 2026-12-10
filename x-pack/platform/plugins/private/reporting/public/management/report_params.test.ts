@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-
-
 import rison from '@kbn/rison';
 import type { ReportingAPIClient } from '@kbn/reporting-public';
 import { getReportParams } from './report_params';
