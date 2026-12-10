@@ -7,6 +7,7 @@
 
 import { Type } from 'apache-arrow/Arrow.node';
 import { toEpochMillis } from '../../row_coercion';
+import { decodeGeohash, decodeGeohex, decodeGeotile } from './decode_geo_grid';
 import { decodeIp } from './decode_ip';
 import { decodeJson } from './decode_json';
 
@@ -28,6 +29,9 @@ const VALUE_DECODERS: ReadonlyMap<string, ValueDecoder> = new Map<string, ValueD
   ['ip', decodeIp],
   ['_source', decodeJson],
   ['flattened', decodeJson],
+  ['geohash', decodeGeohash],
+  ['geotile', decodeGeotile],
+  ['geohex', decodeGeohex],
 ]);
 
 const isIterable = (value: unknown): value is Iterable<unknown> =>

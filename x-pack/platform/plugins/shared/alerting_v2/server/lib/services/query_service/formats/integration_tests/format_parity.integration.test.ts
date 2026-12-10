@@ -37,6 +37,7 @@ const MAPPINGS = {
     release: { type: 'version' },
     message: { type: 'text' },
     labels: { type: 'flattened' },
+    location: { type: 'geo_point' },
   },
 } as const;
 
@@ -60,6 +61,7 @@ const DOCUMENTS = [
     release: '1.2.3',
     message: 'connection refused',
     labels: { team: 'edge', region: { name: 'eu', zones: ['b', 'a'] } },
+    location: 'POINT (23.7275 37.9838)',
   },
   {
     host: 'host-b',
@@ -79,6 +81,7 @@ const DOCUMENTS = [
     release: '2.0.0-beta.1',
     message: 'disk full',
     labels: { team: 'db', replicas: 3 },
+    location: 'POINT (179.99999 89.99999)',
   },
   {
     host: 'host-c',
@@ -87,9 +90,29 @@ const DOCUMENTS = [
   },
 ];
 
-const COLUMNS = [...Object.keys(MAPPINGS.properties), '_source'];
+const GRID_COLUMNS = {
+  geohash_coarse: 'ST_GEOHASH(location, 1)',
+  geohash_fine: 'ST_GEOHASH(location, 12)',
+  geotile_coarse: 'ST_GEOTILE(location, 0)',
+  geotile_fine: 'ST_GEOTILE(location, 29)',
+  geohex_coarse: 'ST_GEOHEX(location, 0)',
+  geohex_fine: 'ST_GEOHEX(location, 15)',
+};
 
-const QUERY = `FROM ${INDEX} METADATA _source | SORT host | KEEP ${COLUMNS.join(', ')}`;
+const COLUMNS = [
+  ...Object.keys(MAPPINGS.properties).filter((column) => column !== 'location'),
+  ...Object.keys(GRID_COLUMNS),
+  '_source',
+];
+
+const QUERY = [
+  `FROM ${INDEX} METADATA _source`,
+  `EVAL ${Object.entries(GRID_COLUMNS)
+    .map(([column, expression]) => `${column} = ${expression}`)
+    .join(', ')}`,
+  'SORT host',
+  `KEEP ${COLUMNS.join(', ')}`,
+].join(' | ');
 
 describe('ES|QL response format parity (integration)', () => {
   let esServer: EsTestCluster;
@@ -113,6 +136,7 @@ describe('ES|QL response format parity (integration)', () => {
 
   beforeAll(async () => {
     esServer = createTestEsCluster({
+      license: 'trial',
       log: new ToolingLog({ writeTo: process.stdout, level: 'info' }),
     });
     await esServer.start();
@@ -153,6 +177,12 @@ describe('ES|QL response format parity (integration)', () => {
         release: '1.2.3',
         message: 'connection refused',
         labels: { team: 'edge', 'region.name': 'eu', 'region.zones': ['a', 'b'] },
+        geohash_coarse: 's',
+        geohash_fine: 'swbb5ftzdvd2',
+        geotile_coarse: '0/0/0',
+        geotile_fine: '29/303820468/207117153',
+        geohex_coarse: '803ffffffffffff',
+        geohex_fine: '8f1eda743a8cb11',
         _source: DOCUMENTS[0],
       },
       {
@@ -174,6 +204,12 @@ describe('ES|QL response format parity (integration)', () => {
         release: '2.0.0-beta.1',
         message: 'disk full',
         labels: { team: 'db', replicas: '3' },
+        geohash_coarse: 'z',
+        geohash_fine: 'zzzzzzzzzy0s',
+        geotile_coarse: '0/0/0',
+        geotile_fine: '29/536870897/0',
+        geohex_coarse: '8001fffffffffff',
+        geohex_fine: '8f0326233ab039a',
         _source: DOCUMENTS[1],
       },
       {
@@ -195,6 +231,12 @@ describe('ES|QL response format parity (integration)', () => {
         release: null,
         message: null,
         labels: null,
+        geohash_coarse: null,
+        geohash_fine: null,
+        geotile_coarse: null,
+        geotile_fine: null,
+        geohex_coarse: null,
+        geohex_fine: null,
         _source: DOCUMENTS[2],
       },
     ]);
