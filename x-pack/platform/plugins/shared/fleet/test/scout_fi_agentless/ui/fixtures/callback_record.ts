@@ -33,6 +33,8 @@ export interface CallbackRecordMock {
   created: Array<Record<string, unknown>>;
   /** The ids of the records the page retired, in order. */
   cancelled: string[];
+  /** How many times the page has polled a record. */
+  polls: number;
   /** The id of the latest record the page created. */
   latestId: () => string;
 }
@@ -63,6 +65,7 @@ export async function mockCallbackRecord(
     status: 'pending',
     created: [],
     cancelled: [],
+    polls: 0,
     latestId: () => `callback-${mock.created.length}`,
   };
   let reported = false;
@@ -93,6 +96,7 @@ export async function mockCallbackRecord(
       await route.fulfill({ json: { item: { ...base, id, status: 'cancelled' } } });
       return;
     }
+    mock.polls += 1;
     if (mock.status === 'received' && !reported) {
       reported = true;
       onReceived?.();

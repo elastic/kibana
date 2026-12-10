@@ -14,6 +14,7 @@ import { ENABLE_IAC_PROVISIONER_FLAG } from '../../../../common/constants';
 import { mockPackagePoliciesEmpty } from '../../../scout/ui/fixtures/mocks';
 import { AWS_PACKAGE_READY_TIMEOUT_MS, waitForAwsPackage } from '../fixtures/aws_package';
 import {
+  callbackAvailabilityRoute,
   callbackToken,
   callbackUrlFor,
   mockCallbackAvailable,
@@ -27,6 +28,13 @@ const credentialSelector = 'varGroupSelector-credential_type';
 const identitySelect = 'aws-cloud-connector-super-select';
 const callout = 'cloudConnectorIacCheckCallout';
 const updateStackButton = 'cloudConnectorIacCheckUpdateStackButton';
+const waitingForReport = 'cloudConnectorIacCheckWaitingForReport';
+const stopWaitingButton = 'cloudConnectorIacCheckStopWaitingButton';
+const updatedCallout = 'cloudConnectorIacCheckUpdatedCallout';
+const templateErrorCallout = 'cloudConnectorIacCheckTemplateErrorCallout';
+const inputLockedCallout = 'inputToggleLockedCallout';
+// The page polls the callback record every 3 seconds.
+const CALLBACK_POLL_TIMEOUT_MS = 20_000;
 const saveButton = 'saveIntegration';
 // Only the shared setup renders this; the older form shows the same tabs and picker.
 const sharedExistingIdentity = 'awsIdentityFederationSetup-existingIdentity';
@@ -262,7 +270,10 @@ async function mockAgentlessPolicy(
  */
 async function mockUpdateLaunch(
   page: ScoutPage,
-  { reportFor = { connectorId: 'connector-a', stackArn: stackArnA } } = {}
+  {
+    reportFor = { connectorId: 'connector-a', stackArn: stackArnA },
+    onReceived,
+  }: { reportFor?: { connectorId: string; stackArn: string }; onReceived?: () => void } = {}
 ) {
   const renders: Array<Record<string, any>> = [];
   await mockCallbackAvailable(page);
@@ -272,6 +283,7 @@ async function mockUpdateLaunch(
       role_arn: roleArn,
       stack_arn: reportFor.stackArn,
     },
+    onReceived,
   });
   await page.route(renderTemplateRoute, (route, request) => {
     renders.push((request.postDataJSON() as Record<string, any>) ?? {});
@@ -781,6 +793,235 @@ test.describe(
       await expect(page.getByTestId(saveButton)).toBeEnabled();
       const body = await saveAndCapture(page, saved);
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    /**
+     * The update as the stack reports it: the record is received, and the server has recorded the
+     * template on the identity, so the next check finds it covers the widened set.
+     */
+    const mockReportedUpdate = async (page: ScoutPage) => {
+      const coverage: Record<string, IdentityCoverage> = {
+        'connector-a': { deploymentId: stackArnA, coversWidened: false },
+      };
+      await mockVerify(page, coverage);
+      return mockUpdateLaunch(page, {
+        onReceived: () => {
+          coverage['connector-a'].coversWidened = true;
+        },
+      });
+    };
+
+    test('waits for the updated stack to report, then says it did, without writing the identity itself', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      const store = await mockIdentityStore(page, [identityA]);
+      const { record } = await mockReportedUpdate(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
+
+      await expect(page.getByTestId(waitingForReport)).toContainText(
+        'Waiting for CloudFormation to report the updated stack'
+      );
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+
+      record.status = 'received';
+
+      await expect(page.getByTestId(updatedCallout)).toContainText('CloudFormation stack updated', {
+        timeout: CALLBACK_POLL_TIMEOUT_MS,
+      });
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+      await expect(page.getByTestId('globalToastList')).toContainText(
+        'CloudFormation stack updated'
+      );
+      // The server recorded the template from the report; the page has nothing to write.
+      expect(store.updates).toHaveLength(0);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+    });
+
+    test('launches without callback parameters, and waits for nothing, when Kibana cannot receive the report', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      const { record } = await mockUpdateLaunch(page);
+      // Registered last, so it answers instead of the launch mock's availability.
+      await page.route(callbackAvailabilityRoute, (route) =>
+        route.fulfill({
+          json: {
+            available: false,
+            reason: 'Kibana has no public URL: server.publicBaseUrl is not set.',
+          },
+        })
+      );
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      const popupPromise = page.waitForEvent('popup');
+      await page.getByTestId(updateStackButton).click();
+      const popup = await popupPromise;
+      await popup.waitForURL(awsConsole);
+
+      expect(popup.url()).toContain('stacks/update');
+      expect(popup.url()).not.toContain('param_ElasticCallbackUrl');
+      expect(popup.url()).not.toContain('param_ElasticCallbackToken');
+      expect(record.created).toHaveLength(0);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
+    });
+
+    test('closes the console tab and shows the error when the record cannot be created', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      await mockUpdateLaunch(page);
+      // Registered last, so it answers the record request instead of the launch mock.
+      await mockCallbackRecord(page, {
+        report: { cloud_connector_id: 'connector-a', role_arn: roleArn, stack_arn: stackArnA },
+        createStatus: 500,
+      });
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      const popupPromise = page.waitForEvent('popup');
+      await page.getByTestId(updateStackButton).click();
+      const popup = await popupPromise;
+
+      // The tab is opened on the click and closed once the launch fails, before any console URL.
+      await popup.waitForEvent('close');
+      await expect(page.getByTestId(templateErrorCallout)).toBeVisible();
+      await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
+      // Nothing was launched: Save stays held on the update.
+      await expect(page.getByTestId(saveButton)).toBeDisabled();
+    });
+
+    test("drops the wait when another identity is selected, and never shows the first one's report on it", async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA, identityB]);
+      await mockVerify(page, {
+        'connector-a': { deploymentId: stackArnA, coversWidened: false },
+        'connector-b': { deploymentId: stackArnB, coversWidened: true },
+      });
+      const { record } = await mockUpdateLaunch(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
+      await expect(page.getByTestId(waitingForReport)).toBeVisible();
+      await expect
+        .poll(() => record.polls, { timeout: CALLBACK_POLL_TIMEOUT_MS })
+        .toBeGreaterThan(0);
+
+      await selectIdentity(page, /Second/);
+
+      // The second identity covers the inputs: no callout, no wait, and no more polling.
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+      await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
+      const pollsAtSwitch = record.polls;
+      record.status = 'received';
+      await page.waitForTimeout(7_000);
+      expect(record.polls).toBe(pollsAtSwitch);
+      await expect(page.getByTestId(updatedCallout)).toHaveCount(0);
+      await expect(page.getByTestId('globalToastList')).not.toContainText(
+        'CloudFormation stack updated'
+      );
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+    });
+
+    test('locks the inputs while the update waits to be reported, and unlocks them when the wait is stopped', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [identityA]);
+      await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
+      const { record } = await mockUpdateLaunch(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+      const wideningSwitch = page.getByRole('switch', wideningInputSwitch);
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
+
+      // The launched template grants the inputs enabled at launch, so they cannot change meanwhile.
+      await expect(page.getByTestId(inputLockedCallout)).toBeVisible();
+      await expect(wideningSwitch).toBeDisabled();
+
+      await page.getByTestId(stopWaitingButton).click();
+
+      await expect(page.getByTestId(inputLockedCallout)).toHaveCount(0);
+      await expect(wideningSwitch).toBeEnabled();
+      await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
+      expect(record.cancelled).toStrictEqual([record.latestId()]);
+      // The launch still counts: the user may finish in the console on their own.
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update opened');
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+    });
+
+    test('leaves the identity as the report recorded it when the edit is cancelled', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      const store = await mockIdentityStore(page, [identityA]);
+      const { record } = await mockReportedUpdate(page);
+      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
+      record.status = 'received';
+      await expect(page.getByTestId(updatedCallout)).toBeVisible({
+        timeout: CALLBACK_POLL_TIMEOUT_MS,
+      });
+
+      await page.getByRole('link', { name: 'Cancel' }).click();
+
+      await expect(page.getByTestId(saveButton)).toHaveCount(0);
+      // The identity keeps what the stack reported: the page neither wrote nor reverted it.
+      expect(store.updates).toHaveLength(0);
+    });
+
+    test('saves after the stack reported, with the post-save write going through without an error', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      const store = await mockIdentityStore(page, [identityA]);
+      const { record } = await mockReportedUpdate(page);
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await enableWideningInput(page);
+      await launchUpdate(page, { record, connectorId: 'connector-a', stackArn: stackArnA });
+      record.status = 'received';
+      await expect(page.getByTestId(updatedCallout)).toBeVisible({
+        timeout: CALLBACK_POLL_TIMEOUT_MS,
+      });
+
+      const body = await saveAndCapture(page, saved);
+
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+      // The save writes the launched template again, the same one the report recorded.
+      await expect
+        .poll(() => store.updates)
+        .toStrictEqual([
+          { id: 'connector-a', body: expect.objectContaining({ iac_key: 'sha256:test-template' }) },
+        ]);
+      await expect(page.getByTestId('globalToastList')).not.toContainText(/could not|failed/i);
     });
 
     test('keeps a saved identity that the identity list leaves out', async ({
