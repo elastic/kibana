@@ -818,6 +818,7 @@ export class AdHocTaskRunner implements CancellableTask {
     );
     return updateGaps({
       ruleId: this.ruleId,
+      namespace: this.context.spaceIdToNamespace(this.taskInstance.params.spaceId),
       start: new Date(this.adHocRange.start),
       end: this.adHocRange.end ? new Date(this.adHocRange.end) : new Date(),
       eventLogger: this.context.eventLogger,
