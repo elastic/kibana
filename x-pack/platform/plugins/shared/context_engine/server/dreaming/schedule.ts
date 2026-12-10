@@ -256,6 +256,40 @@ type AttachedDreamingWorkflow = (typeof DREAMING_WORKFLOWS)[number] & { attach: 
 
 const ALL_WORKFLOWS: readonly DreamingWorkflow[] = [...DREAMING_WORKFLOWS, MAINTENANCE_WORKFLOW];
 
+/**
+ * The ids of the workflows dreaming attaches to an AI index as automations. A managed AI index
+ * runs the same workflows without the attachment, so these are also the ids to look for when
+ * attributing their runs.
+ */
+export const attachedDreamingWorkflowIdsFor = (aiIndexId: string, spaceId: string): string[] =>
+  ALL_WORKFLOWS.filter(({ attach }) => attach).map(({ workflowIdFor }) =>
+    workflowIdFor(aiIndexId, spaceId)
+  );
+
+/** Every parent workflow that runs its model calls in a batch workflow of its own. */
+const BATCH_DEFINITION_ID_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ...BATCH_DEFINITION_ID_BY_PARENT,
+  [
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+    CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  ],
+];
+
+/**
+ * The parent workflows of an AI index with the batch workflow each runs its model calls in. A
+ * batch workflow is never attached, so its runs are attributed to its parent.
+ */
+export const dreamingBatchWorkflowPairsFor = (
+  aiIndexId: string,
+  spaceId: string
+): Array<{ parentId: string; batchId: string }> => {
+  const suffix = managedWorkflowIdSuffixFor(aiIndexId, spaceId);
+  return BATCH_DEFINITION_ID_PAIRS.map(([parentDefinitionId, batchDefinitionId]) => ({
+    parentId: `${parentDefinitionId}-${suffix}`,
+    batchId: `${batchDefinitionId}-${suffix}`,
+  }));
+};
+
 export const createDreamingScheduleService = ({
   logger,
   getManagedWorkflowsClient,

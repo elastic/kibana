@@ -273,9 +273,8 @@ or stale baseline, too few examples, or an infra failure counts as inconclusive 
 Other evaluators stay advisory. The check isn't required yet, so a failing verdict doesn't stop a
 merge on its own.
 
-A passing verdict carries over to later pushes that don't touch the suite's paths, unless the PR asks
-for models beyond the suite's defaults. `models:*` labels add to the default model rather than
-replace it.
+A gated suite runs on every push, and the check only accepts a verdict measured on the head commit.
+`models:*` labels add to the default model rather than replace it.
 
 ##### Pinned-baseline regression report
 

@@ -236,4 +236,46 @@ describe('maybeAddCloudLinks', () => {
     expect(security.navControlService.addUserMenuLinks).not.toHaveBeenCalled();
     expect(chrome.setHelpMenuLinks).not.toHaveBeenCalledTimes(1);
   });
+
+  describe('profile and organization links', () => {
+    const getUserMenuTestSubjects = async (isEce: boolean | undefined) => {
+      const security = securityMock.createStart();
+      security.authc.getCurrentUser.mockResolvedValue(
+        securityMock.createMockAuthenticatedUser({ elastic_cloud_user: true })
+      );
+      const core = coreMock.createStart();
+      const cloud = {
+        ...cloudMock.createStart(),
+        isCloudEnabled: true,
+        isEce,
+        profileUrl: 'profile-url',
+        organizationUrl: 'organization-url',
+        getPrivilegedUrls: jest.fn().mockResolvedValue({ billingUrl: 'billing-url' }),
+      };
+      maybeAddCloudLinks({
+        security,
+        core,
+        share: sharePluginMock.createStartContract(),
+        cloud,
+        isServerless: false,
+      });
+      await new Promise((resolve) => process.nextTick(resolve));
+      const links = security.navControlService.addUserMenuLinks.mock.calls[0][0];
+      return links.map(({ dataTestSubj }) => dataTestSubj);
+    };
+
+    it('does not add them when running on ECE', async () => {
+      const testSubjects = await getUserMenuTestSubjects(true);
+      expect(testSubjects).not.toContain('userMenuLink__profile');
+      expect(testSubjects).not.toContain('userMenuLink__organization');
+      expect(testSubjects).toContain('userMenuLink__billing');
+    });
+
+    it.each([false, undefined])('adds them when isEce is %s', async (isEce) => {
+      const testSubjects = await getUserMenuTestSubjects(isEce);
+      expect(testSubjects).toContain('userMenuLink__profile');
+      expect(testSubjects).toContain('userMenuLink__organization');
+      expect(testSubjects).toContain('userMenuLink__billing');
+    });
+  });
 });

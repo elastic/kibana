@@ -104,6 +104,7 @@ Span names follow the OTel \`{operation} {identifier}\` convention:
 - \`attributes.gen_ai.agent.id\` — agent id (hashed for custom agents in exported traces).
 - \`attributes.gen_ai.conversation.id\` — conversation id (hashed unless \`agentBuilder:tracing:includeRealIds\` is on).
 - \`attributes.user.id\` / \`attributes.user.hash\` / \`attributes.user.name\` — real user id and username when \`agentBuilder:tracing:includeUserData\` is on; otherwise a stable \`user.hash\` and no username.
+- \`attributes.user.email\` / \`attributes.user.full_name\` — email and full name from the user's profile, on the conversation-turn (\`CHAIN\`) span only; present only when \`agentBuilder:tracing:includeUserData\` is on and the profile has them. A service account or an external author (for example Slack) has no profile: \`user.full_name\` is then the display name sent with the message, and there is no email. Prefer these over \`user.name\` for a human-readable label, as the username can be a numeric id.
 - \`attributes.elastic.conversation.title\` — conversation title on the conversation-turn (\`CHAIN\`) span only; omitted unless \`agentBuilder:tracing:includeRealNames\` is on.
 - \`duration\` — span duration in **nanoseconds**; divide by \`1000000000.0\` for seconds.
 - \`status.code\` — equals \`"Error"\` for failed spans.

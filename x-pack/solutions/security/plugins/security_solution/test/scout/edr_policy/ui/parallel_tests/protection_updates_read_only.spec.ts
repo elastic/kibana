@@ -25,7 +25,7 @@ spaceTest.describe(
   () => {
     spaceTest.beforeEach(async ({ browserAuth }) => {
       // Has policy management read but not write.
-      await browserAuth.loginAsSecurityRole('t3_analyst');
+      await browserAuth.loginAsT3Analyst();
     });
 
     spaceTest('with note', async ({ kbnClient, scoutSpace, pageObjects, endpointPolicy }) => {

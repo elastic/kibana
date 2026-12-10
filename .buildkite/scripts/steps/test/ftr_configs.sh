@@ -92,27 +92,12 @@ while read -r config; do
     echo "USE_CHROME_BETA was set - using google-chrome-beta"
     export TEST_BROWSER_BINARY_PATH="$(which google-chrome-beta)"
 
-    # Download the chromedriver that matches the google-chrome-beta installed on the
-    # agent. The live Beta channel can be a major version ahead of the agent image, and
-    # a chromedriver from another major version refuses to start a session.
-    CHROME_BETA_BUILD=$("$TEST_BROWSER_BINARY_PATH" --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)
-    CHROMEDRIVER_VERSION=$(curl https://googlechromelabs.github.io/chrome-for-testing/latest-patch-versions-per-build.json -s | jq -r --arg build "$CHROME_BETA_BUILD" '.builds[$build].version // empty')
-
-    if [[ -z "$CHROMEDRIVER_VERSION" ]]; then
-      echo "No chromedriver published for Chrome Beta build $CHROME_BETA_BUILD, falling back to the Beta channel"
-      CHROMEDRIVER_VERSION=$(curl https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json -s | jq -r '.channels.Beta.version')
-    fi
-
-    export CHROMEDRIVER_VERSION
-    export DETECT_CHROMEDRIVER_VERSION=false
-    node node_modules/chromedriver/install.js --chromedriver-force-download
-
     # set annotation on the build
     buildkite-agent annotate --style info --context chrome-beta """
   ⚠️This build uses Google Chrome Beta
   Path: ${TEST_BROWSER_BINARY_PATH}
   Version: $($TEST_BROWSER_BINARY_PATH --version)
-  Chromedriver version: ${CHROMEDRIVER_VERSION} / $(node node_modules/chromedriver/bin/chromedriver --version)
+  Chromedriver is resolved by Selenium Manager to match this browser.
   """
   fi
 

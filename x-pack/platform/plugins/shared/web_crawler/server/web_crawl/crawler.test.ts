@@ -332,36 +332,48 @@ describe('crawlSite', () => {
         {
           url: SEED_URL,
           title: 'Home',
-          description: 'The home page',
-          content: `[link](${ORIGIN}/a)\n[link](/docs/guide/intro?tab=1)`,
+          body: `[link](${ORIGIN}/a)\n[link](/docs/guide/intro?tab=1)`,
+          meta_description: 'The home page',
+          headings: [],
+          links: [`${ORIGIN}/a`, `${ORIGIN}/docs/guide/intro?tab=1`],
           depth: 0,
           crawl_id: CRAWL_ID,
           crawl_scope: expect.stringMatching(/^[0-9a-f]{64}$/),
-          crawled_at: expect.any(String),
+          last_crawled_at: expect.any(String),
+          url_scheme: 'https',
           url_host: 'example.com',
+          url_port: 443,
           url_path: '/',
         },
         {
           url: `${ORIGIN}/a`,
           title: `${ORIGIN}/a`,
-          content: 'No links here',
+          body: 'No links here',
+          headings: [],
+          links: [],
           depth: 1,
           crawl_id: CRAWL_ID,
           crawl_scope: expect.stringMatching(/^[0-9a-f]{64}$/),
-          crawled_at: expect.any(String),
+          last_crawled_at: expect.any(String),
+          url_scheme: 'https',
           url_host: 'example.com',
+          url_port: 443,
           url_path: '/a',
           url_path_dir1: 'a',
         },
         {
           url: `${ORIGIN}/docs/guide/intro?tab=1`,
           title: 'Intro',
-          content: 'No links here',
+          body: 'No links here',
+          headings: [],
+          links: [],
           depth: 1,
           crawl_id: CRAWL_ID,
           crawl_scope: expect.stringMatching(/^[0-9a-f]{64}$/),
-          crawled_at: expect.any(String),
+          last_crawled_at: expect.any(String),
+          url_scheme: 'https',
           url_host: 'example.com',
+          url_port: 443,
           url_path: '/docs/guide/intro',
           url_path_dir1: 'docs',
           url_path_dir2: 'guide',
@@ -380,7 +392,7 @@ describe('crawlSite', () => {
 
       expect(getPageRequests()).toEqual([SEED_URL, `${ORIGIN}/late`]);
       expect(getIndexedDocuments()[0]).toEqual(
-        expect.objectContaining({ content: 'a'.repeat(500_000) })
+        expect.objectContaining({ body: 'a'.repeat(500_000) })
       );
     });
 
@@ -390,7 +402,7 @@ describe('crawlSite', () => {
       await crawl();
 
       expect(getIndexedDocuments()[0]).toEqual(
-        expect.objectContaining({ content: 'a'.repeat(499_999) })
+        expect.objectContaining({ body: 'a'.repeat(499_999) })
       );
     });
 
@@ -1648,7 +1660,7 @@ describe('crawlSite', () => {
             bool: {
               filter: [
                 { term: { crawl_scope: expect.stringMatching(/^[0-9a-f]{64}$/) } },
-                { range: { crawled_at: { lt: expect.any(String) } } },
+                { range: { last_crawled_at: { lt: expect.any(String) } } },
                 { range: { depth: { lte: 3 } } },
                 { terms: { url_host: ['example.com', 'www.example.com'] } },
               ],
@@ -1765,7 +1777,7 @@ describe('crawlSite', () => {
       expect(query?.bool).toEqual({
         filter: [
           { term: { crawl_scope: expect.any(String) } },
-          { range: { crawled_at: { lt: expect.any(String) } } },
+          { range: { last_crawled_at: { lt: expect.any(String) } } },
           { range: { depth: { lte: WEB_CRAWL_DEFAULT_MAX_DEPTH } } },
           { terms: { url_host: ['example.com', 'www.example.com'] } },
           {
