@@ -19,7 +19,6 @@ import { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_exec
 import { workflowsExecutionEngineMock } from '../mocks';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
-import { WorkflowSecretsError } from '../secrets/workflow_secrets';
 import type { WorkflowsExecutionEnginePluginStart } from '../types';
 
 import '../workflow_event_logger/mocks';
@@ -414,9 +413,11 @@ describe('setupDependencies', () => {
           .mockResolvedValue([{ id: 'wait-1', status: 'waiting' }]);
         mockStepExecutionRepository.bulkUpsert = jest.fn();
 
-        await expect(setup(secretsStartOf({ missing: ['token'] }))).rejects.toBeInstanceOf(
-          WorkflowSecretsError
-        );
+        const secretsStart = secretsStartOf({ missing: ['token'] });
+        const { loadSecrets } = await setup(secretsStart);
+        expect(secretsStart.getResolver).not.toHaveBeenCalled();
+
+        await expect(loadSecrets()).resolves.toBe(false);
       };
 
       it('fails the execution and the steps left open', async () => {
@@ -487,7 +488,8 @@ describe('setupDependencies', () => {
     it('reads no secrets for a workflow that has none', async () => {
       const secretsStart = secretsStartOf({});
 
-      await setup(secretsStart);
+      const { loadSecrets } = await setup(secretsStart);
+      await expect(loadSecrets()).resolves.toBe(true);
 
       expect(secretsStart.getResolver).not.toHaveBeenCalled();
     });
@@ -504,7 +506,8 @@ describe('setupDependencies', () => {
         })),
       };
 
-      await expect(setup(secretsStart)).rejects.toBe(failure);
+      const { loadSecrets } = await setup(secretsStart);
+      await expect(loadSecrets()).rejects.toBe(failure);
 
       expect(mockWorkflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
     });

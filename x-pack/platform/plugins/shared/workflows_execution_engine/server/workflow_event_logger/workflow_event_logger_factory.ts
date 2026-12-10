@@ -9,21 +9,18 @@ import type { Logger } from '@kbn/core/server';
 import type { IWorkflowEventLogger, WorkflowEventLoggerContext } from './types';
 import { WorkflowEventLogger } from './workflow_event_logger';
 import type { WorkflowEventQueue } from './workflow_event_queue';
-import type { SecretScrubber } from '../secrets/secret_scrubber';
 
 /** Builds loggers that enqueue on one execution's event queue. */
 export class WorkflowEventLoggerFactory {
   constructor(
     private readonly logger: Logger,
     private readonly eventQueue: WorkflowEventQueue,
-    private readonly enableConsoleLogging: boolean = false,
-    private readonly secretScrubber?: SecretScrubber
+    private readonly enableConsoleLogging: boolean = false
   ) {}
 
-  public createLogger(context: WorkflowEventLoggerContext): IWorkflowEventLogger {
+  public createLogger(context: WorkflowEventLoggerContext): WorkflowEventLogger {
     return new WorkflowEventLogger(this.logger, this.eventQueue, context, {
       enableConsoleLogging: this.enableConsoleLogging,
-      secretScrubber: this.secretScrubber,
     });
   }
 

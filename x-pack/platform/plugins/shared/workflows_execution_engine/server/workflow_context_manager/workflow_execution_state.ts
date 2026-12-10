@@ -79,6 +79,10 @@ export class WorkflowExecutionState {
     this.workflowExecution = initialWorkflowExecution;
   }
 
+  public setSecretScrubber(secretScrubber?: SecretScrubber): void {
+    this.secretScrubber = secretScrubber;
+  }
+
   public getWorkflowExecution(): EsWorkflowExecution {
     return this.workflowExecution;
   }

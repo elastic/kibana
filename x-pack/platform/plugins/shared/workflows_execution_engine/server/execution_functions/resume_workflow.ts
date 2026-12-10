@@ -19,7 +19,6 @@ import { toWorkflowIdentityTaskError } from '../lib/workflow_identity_task_error
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
-import { WorkflowSecretsError } from '../secrets/workflow_secrets';
 import {
   getExecutionServiceAccountId,
   withWorkflowExecutionIdentity,
@@ -89,22 +88,6 @@ async function resumeWorkflowWithRequest({
     if (isWorkflowGraphSetupError(error)) {
       return {};
     }
-    // The run cannot use its secrets. `setupDependencies` has already ended the execution (failed,
-    // or cancelled when a cancel was requested). Run the clean-up of a finished run.
-    if (error instanceof WorkflowSecretsError) {
-      await handlePostExecutionLoop({
-        workflowRunId,
-        spaceId,
-        logger,
-        workflowExecutionRepository,
-        stepExecutionRepository,
-        internalResumeWorkflowExecution,
-        workflowTaskManager: new WorkflowTaskManager(dependencies.taskManager),
-        meteringService,
-        cloudSetup: dependencies.cloudSetup,
-      });
-      return {};
-    }
     throw error;
   }
 
@@ -120,6 +103,7 @@ async function resumeWorkflowWithRequest({
     esClient,
     workflowTaskManager,
     workflowExecutionCursor,
+    loadSecrets,
   } = setupResult;
 
   const loadedExecution = workflowExecutionState.getWorkflowExecution();
@@ -180,6 +164,23 @@ async function resumeWorkflowWithRequest({
       if (!Number.isFinite(nextRunAt)) return {};
       return { retryAt: new Date(nextRunAt) };
     }
+  }
+
+  // If the run cannot use its secrets, `loadSecrets` has already ended the execution (failed,
+  // or cancelled when a cancel was requested). Run the clean-up of a finished run.
+  if (!(await loadSecrets())) {
+    await handlePostExecutionLoop({
+      workflowRunId,
+      spaceId,
+      logger,
+      workflowExecutionRepository,
+      stepExecutionRepository,
+      internalResumeWorkflowExecution,
+      workflowTaskManager,
+      meteringService,
+      cloudSetup: dependencies.cloudSetup,
+    });
+    return {};
   }
 
   await workflowRuntime.resume();

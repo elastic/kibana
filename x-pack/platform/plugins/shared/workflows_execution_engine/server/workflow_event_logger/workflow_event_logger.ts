@@ -95,6 +95,10 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
     private options: WorkflowEventLoggerOptions = {}
   ) {}
 
+  public setSecretScrubber(secretScrubber?: SecretScrubber): void {
+    this.options.secretScrubber = secretScrubber;
+  }
+
   public logEvent(eventProperties: Partial<WorkflowLogEvent>): void {
     const event: WorkflowLogEvent = this.createBaseEvent();
 
