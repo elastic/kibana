@@ -12,6 +12,8 @@ import {
   sessionsSummariesEarliest,
   sessionsIndexFor,
   sessionsSummariesFrom,
+  sessionsSummarizedFrom,
+  SESSIONS_MAX_SESSION_MS,
   toPagePath,
   validateSessionsConcurrency,
   validateSessionsFrequency,
@@ -92,6 +94,21 @@ describe('sessionsSummariesFrom', () => {
 
   it('never reaches further back than the lookback, however old the weeks kept', () => {
     expect(sessionsSummariesFrom(Date.UTC(2024, 0, 1), NOW)).toBe(NOW - 30 * DAY - 60 * 1000);
+  });
+});
+
+describe('sessionsSummarizedFrom', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const NOW = Date.UTC(2026, 10, 20, 16);
+
+  it('is where the task started summarizing when the oldest week is older, with no floor at the lookback', () => {
+    expect(sessionsSummarizedFrom(NOW - 42 * DAY, NOW - 40 * DAY)).toBe(NOW - 40 * DAY);
+  });
+
+  it("is a session's length after the oldest week starts when that is later", () => {
+    const week = NOW - 10 * DAY;
+
+    expect(sessionsSummarizedFrom(week, NOW - 40 * DAY)).toBe(week + SESSIONS_MAX_SESSION_MS);
   });
 });
 

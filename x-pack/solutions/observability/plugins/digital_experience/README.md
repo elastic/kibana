@@ -1283,8 +1283,8 @@ before the crash, each read for one session located through the summaries.
 - **Freeze reports:** `getMobileFreezeReports` tells whether any session running in the
   `FREEZE_REPORTS_LOOKBACK_MS` before the range's end had an ANR or a hang.
 - **What's missing:** a previous period starting before the summaries hold every session
-  (`SummariesReach.from` of the mobile task: at most 30 days back, less while fewer weeks exist)
-  has no comparison (`previousPeriodInSummaries`), rather than a zero baseline; nor does one whose
+  (`SummariesReach.summarizedFrom` of the mobile task: where the task started summarizing or the
+  oldest week kept, whichever is later, no longer capped at 30 days) has no comparison (`previousPeriodInSummaries`), rather than a zero baseline; nor does one whose
   summaries lag behind its end by more than their threshold (`getMobileComparisonFrom`), which
   would read as a drop. The page's note
   shows when the KPIs come back without one. A crash without `session.id` has no summary and

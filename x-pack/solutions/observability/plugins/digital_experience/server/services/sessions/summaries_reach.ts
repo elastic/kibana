@@ -7,7 +7,11 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import { sessionsLagThresholdSeconds, sessionsSummariesFrom } from '../../../common/sessions';
+import {
+  sessionsLagThresholdSeconds,
+  sessionsSummarizedFrom,
+  sessionsSummariesFrom,
+} from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import {
   BROWSER_SESSIONS_PLATFORM,
@@ -29,6 +33,11 @@ export interface SummariesReach {
    * before it is left to the events.
    */
   from: number;
+  /**
+   * Where the summaries really start, with no floor at the lookback: the later of where the task
+   * began summarizing and the oldest week kept. `null` for a task whose state doesn't say.
+   */
+  summarizedFrom: number | null;
 }
 
 /**
@@ -60,11 +69,16 @@ export const getSummariesReach = async (
     if (Number.isNaN(oldestWeek)) {
       return null;
     }
+    // A task from before the state held this has no start to go by.
+    const summarizedFrom = Date.parse(state.summarizedFrom ?? '');
     return {
       until,
       lagThresholdMs: sessionsLagThresholdSeconds(task?.schedule?.interval) * 1000,
       // The task never summarizes further back than the lookback, whatever weeks it still has.
       from: sessionsSummariesFrom(oldestWeek),
+      summarizedFrom: Number.isNaN(summarizedFrom)
+        ? null
+        : sessionsSummarizedFrom(oldestWeek, summarizedFrom),
     };
   } catch (error) {
     logger.warn(`Could not read how far the session summaries reach: ${describeError(error)}`);
@@ -83,5 +97,7 @@ export const getMobileComparisonFrom = async (
   end: number
 ): Promise<number | null> => {
   const reach = await getSummariesReach(taskManager, logger, MOBILE_SESSIONS_PLATFORM);
-  return reach && end - reach.until <= reach.lagThresholdMs ? reach.from : null;
+  return reach && end - reach.until <= reach.lagThresholdMs
+    ? reach.summarizedFrom ?? reach.from
+    : null;
 };

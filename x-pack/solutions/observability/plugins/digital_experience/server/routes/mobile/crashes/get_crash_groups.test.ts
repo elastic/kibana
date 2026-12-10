@@ -367,6 +367,34 @@ describe('getCrashGroups', () => {
     }
   );
 
+  it.each([
+    ['ends yesterday', END - DAY, START - DAY, SUMMARIES_FROM + 75 * DAY, '4.2.0'],
+    ['ends 3 days ago', END - 3 * DAY, START - 3 * DAY, SUMMARIES_FROM + 75 * DAY, '4.2.0'],
+    ['is 60 days long, summaries cover its lookback', END, END - 60 * DAY, END - 65 * DAY, '4.2.0'],
+    ['is 60 days long, summaries start inside its lookback', END, END - 60 * DAY, END - 40 * DAY, null],
+  ])('for a range that %s', async (_, end, start, summariesFrom, expected) => {
+    const { client, esClient } = createClient();
+    client.esql.query
+      .mockResolvedValueOnce(esqlResponse([groupRow('npe')]))
+      .mockResolvedValueOnce(esqlResponse([historyRow('npe')]))
+      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+
+    const [group] = await getCrashGroups({
+      summariesFrom,
+      esClient,
+      filters: { serviceName: 'trailmap-android' },
+      start,
+      end,
+    });
+
+    expect(group.newInRelease).toBe(expected);
+    if (expected === null) {
+      expect(client.esql.query.mock.calls.map(([request]) => fromOf(request))).toEqual(
+        WITHOUT_LATEST_RELEASE
+      );
+    }
+  });
+
   it('marks nothing new without a newest release', async () => {
     const { client, esClient } = createClient();
     client.esql.query

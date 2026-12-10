@@ -172,6 +172,16 @@ export const sessionsSummariesFrom = (oldestWeekStart: number, now: number = Dat
   );
 
 /**
+ * The earliest a time range may start for the summaries to hold all of it, from where the task
+ * started summarizing and the oldest week still kept. The oldest week's start alone overstates the
+ * reach: a task first run, or rebuilt, later than that week's start has summarized nothing before
+ * it, however far back the week begins. Unlike `sessionsSummariesFrom` it has no floor at the
+ * lookback, since a task that has run for longer holds the older summaries too.
+ */
+export const sessionsSummarizedFrom = (oldestWeekStart: number, summarizedFrom: number): number =>
+  Math.max(oldestWeekStart + SESSIONS_MAX_SESSION_MS, summarizedFrom);
+
+/**
  * How many days of sessions are kept, for readers to compare a range against. Taken from the
  * oldest week that is there rather than from the period that should have left it, so a period
  * raised, or retention turned off, reaches no further than the weeks already dropped and grows
