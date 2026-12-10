@@ -246,47 +246,52 @@ export default ({ getService }: FtrProviderContext) => {
       expect(fetched).toEqual(expect.objectContaining({ enabled: true, ...customSettings }));
     });
 
-    it('applies concurrent writes one after another: every response reflects its own write and the task matches the stored state', async () => {
-      // Writes to a space's scheduler are serialized within a Kibana node, so on the single
-      // node of this suite every request succeeds in turn and none is overtaken. The 409 for a
-      // write overtaken from another node cannot be produced here and is covered by the route
-      // unit tests. The interleaving is still timing dependent, so drive it several rounds.
-      await upsertScheduler({ enabled: false }).expect(200);
+    // Writes are serialized within one Kibana process. MKI load-balances requests across
+    // several, where a write overtaken by another node correctly returns 409
+    describe('@skipInServerlessMKI concurrent writes on one Kibana node', () => {
+      it('applies concurrent writes one after another: every response reflects its own write and the task matches the stored state', async () => {
+        // Writes to a space's scheduler are serialized within a Kibana node, so on the single
+        // node of this suite every request succeeds in turn and none is overtaken. The 409 for a
+        // write overtaken from another node cannot be produced here and is covered by the route
+        // unit tests. The interleaving is still timing dependent, so drive it several rounds.
+        await upsertScheduler({ enabled: false }).expect(200);
 
-      for (let round = 0; round < 5; round++) {
-        const sent = [
-          { enabled: true, schedule: { interval: '1m' } },
-          { enabled: false },
-          { enabled: true, schedule: { interval: '3m' } },
-          { enabled: false },
-        ];
-        // PUT and PATCH share the write path, so mix both verbs
-        const responses = await Promise.all(
-          sent.map((body, index) =>
-            index % 2 === 0 ? upsertScheduler(body) : patchScheduler(body)
-          )
-        );
+        for (let round = 0; round < 5; round++) {
+          const sent = [
+            { enabled: true, schedule: { interval: '1m' } },
+            { enabled: false },
+            { enabled: true, schedule: { interval: '3m' } },
+            { enabled: false },
+          ];
+          // PUT and PATCH share the write path, so mix both verbs
+          const responses = await Promise.all(
+            sent.map((body, index) =>
+              index % 2 === 0 ? upsertScheduler(body) : patchScheduler(body)
+            )
+          );
 
-        responses.forEach((response, index) => {
-          expect(response.status).toEqual(200);
-          expect(response.body.enabled).toEqual(sent[index].enabled);
-        });
+          responses.forEach((response, index) => {
+            expect(response.status).toEqual(200);
+            expect(response.body.enabled).toEqual(sent[index].enabled);
+          });
 
-        // The last write to be applied is the stored state, and the task agrees with it: no
-        // task for a disabled scheduler, and the task of an enabled one on the stored interval
-        const { body: fetched } = await getScheduler().expect(200);
-        const lastApplied = responses.reduce((latest, response) =>
-          response.body.updated_at > latest.body.updated_at ? response : latest
-        );
-        expect(fetched.enabled).toEqual(lastApplied.body.enabled);
-        expect(fetched.schedule).toEqual(lastApplied.body.schedule);
-        const task = await getSchedulerTask();
-        if (fetched.enabled) {
-          expect(task?.schedule?.interval).toEqual(fetched.schedule.interval);
-        } else {
-          expect(task).toBeUndefined();
+          // The last write to be applied is the stored state, and the task agrees with it: no
+          // task for a disabled scheduler, and the task of an enabled one on the stored interval
+          const { body: fetched } = await getScheduler().expect(200);
+          const lastApplied = responses.reduce((latest, response) =>
+            response.body.updated_at > latest.body.updated_at ? response : latest
+          );
+          expect(fetched.enabled).toEqual(lastApplied.body.enabled);
+          expect(fetched.schedule).toEqual(lastApplied.body.schedule);
+          const task = await getSchedulerTask();
+          if (fetched.enabled) {
+            expect(task?.schedule?.interval).toEqual(fetched.schedule.interval);
+          } else {
+            expect(task).toBeUndefined();
+          }
         }
-      }
+      });
+
     });
 
     it('returns 409 with recovery guidance when a scheduler created through the internal API covers Security rule types', async () => {

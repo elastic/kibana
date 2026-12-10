@@ -56,6 +56,21 @@ describe('UpsertGapAutoFillSchedulerRequestBody', () => {
     ).toBe(true);
   });
 
+  it('bounds excluded reasons to 10 entries on both bodies', () => {
+    const elevenReasons = Array.from({ length: 11 }, () => 'rule_disabled');
+    expect(
+      UpsertGapAutoFillSchedulerRequestBody.safeParse({ enabled: true, excluded_reasons: elevenReasons })
+        .success
+    ).toBe(false);
+    expect(
+      PatchGapAutoFillSchedulerRequestBody.safeParse({ excluded_reasons: elevenReasons }).success
+    ).toBe(false);
+    expect(
+      PatchGapAutoFillSchedulerRequestBody.safeParse({ excluded_reasons: elevenReasons.slice(1) })
+        .success
+    ).toBe(true);
+  });
+
   it('rejects unknown gap reasons', () => {
     expect(
       UpsertGapAutoFillSchedulerRequestBody.safeParse({

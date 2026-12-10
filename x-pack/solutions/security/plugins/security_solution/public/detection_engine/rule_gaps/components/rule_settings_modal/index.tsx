@@ -129,11 +129,9 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
 
   // While the refetch on open has not settled the switch shows the previous state, so neither
   // it nor Save may act on it
-  const isSchedulerStateUnknown =
-    isLoadingGapAutoFillScheduler ||
-    isSchedulerFetching ||
-    isSchedulerStale ||
-    hasSchedulerFetchError;
+  const isSchedulerUnsettled =
+    isLoadingGapAutoFillScheduler || isSchedulerFetching || isSchedulerStale;
+  const isSchedulerStateUnknown = isSchedulerUnsettled || hasSchedulerFetchError;
   const isFormElementDisabled =
     isSaving || (canAccessGapAutoFill && (isSchedulerStateUnknown || !canEditGapAutoFill));
   const canSaveAutoFill = canAccessGapAutoFill && canEditGapAutoFill && !isSchedulerStateUnknown;
@@ -142,7 +140,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   // state from before an API change
   const isSaveDisabled =
     isSaving ||
-    (canAccessGapAutoFill && (isSchedulerFetching || isSchedulerStale)) ||
+    (canAccessGapAutoFill && isSchedulerUnsettled) ||
     (!canSaveAutoFill && !canSaveGapScope);
 
   const onSave = async () => {
@@ -242,7 +240,12 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                     label={i18n.GAP_DETECTION_SCOPE_INCLUDE_DISABLED_LABEL}
                     checked={includeDisabledGaps}
                     onChange={(e) => setIncludeDisabledGaps(e.target.checked)}
-                    disabled={isSaving || !canSaveAdvancedSettings}
+                    // Until the refetch on open settles, applying its result would discard an edit
+                    disabled={
+                      isSaving ||
+                      !canSaveAdvancedSettings ||
+                      (canAccessGapAutoFill && isSchedulerUnsettled)
+                    }
                   />
                 </EuiFormRow>
                 <EuiSpacer size="l" />

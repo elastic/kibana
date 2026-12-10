@@ -126,7 +126,8 @@ paths:
                   type: array
                   items:
                     $ref: '#/components/schemas/GapReason'
-                  description: Gaps detected for these reasons are not filled automatically. Duplicates are removed. `[rule_disabled]` when omitted.
+                  maxItems: 10
+                  description: Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.
               required:
                 - enabled
             examples:
@@ -258,7 +259,8 @@ paths:
                   type: array
                   items:
                     $ref: '#/components/schemas/GapReason'
-                  description: Gaps detected for these reasons are not filled automatically. Duplicates are removed.
+                  maxItems: 10
+                  description: Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.
             examples:
               disable:
                 summary: Disable and keep every other setting

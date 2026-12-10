@@ -168,13 +168,14 @@ export const PatchGapAutoFillSchedulerRequestBody = lazySchema(() =>
         'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days.'
       ),
     /**
-     * Gaps detected for these reasons are not filled automatically. Duplicates are removed.
+     * Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.
      */
     excluded_reasons: z
       .array(GapReason)
+      .max(10)
       .optional()
       .describe(
-        'Gaps detected for these reasons are not filled automatically. Duplicates are removed.'
+        'Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed.'
       ),
   })
 );
@@ -223,13 +224,14 @@ export const UpsertGapAutoFillSchedulerRequestBody = lazySchema(() =>
         'Date math expression for how far back gaps are filled, relative to now. Must be in the past and cannot look back more than 90 days. `now-90d` when omitted.'
       ),
     /**
-     * Gaps detected for these reasons are not filled automatically. Duplicates are removed. `[rule_disabled]` when omitted.
+     * Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.
      */
     excluded_reasons: z
       .array(GapReason)
+      .max(10)
       .optional()
       .describe(
-        'Gaps detected for these reasons are not filled automatically. Duplicates are removed. `[rule_disabled]` when omitted.'
+        'Gaps detected for these reasons are not filled automatically. Up to 10 entries; duplicates are removed. `[rule_disabled]` when omitted.'
       ),
   })
 );

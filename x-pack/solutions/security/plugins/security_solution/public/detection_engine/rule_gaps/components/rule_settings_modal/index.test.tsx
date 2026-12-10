@@ -493,6 +493,8 @@ describe('RuleSettingsModal', () => {
 
     expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
     expect(screen.getByTestId('rule-settings-save')).toBeDisabled();
+    // The checkbox is set from the scheduler once it arrives, so an edit before that would be lost
+    expect(screen.getByTestId('include-disabled-gaps-checkbox')).toBeDisabled();
   });
 
   it('shows the switch off and writes no scheduler once the scheduler was deleted through the API', async () => {
