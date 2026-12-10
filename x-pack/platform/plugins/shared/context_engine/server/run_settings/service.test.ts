@@ -237,29 +237,84 @@ describe('createRunSettingsService', () => {
   });
 
   describe('what the caller may read of the workflows', () => {
-    it('leaves out the other workflows when the caller cannot read workflows, and reads no detail', async () => {
+    it('leaves the other workflows out of the response when the caller cannot read workflows', async () => {
       const settings = await create().get({
         ...params,
         access: { read: false, readManaged: true },
       });
 
       expect(settings.workflows.map(({ owner }) => owner)).not.toContain('custom');
-      expect(workflowsManagement.getWorkflow).not.toHaveBeenCalledWith(
-        'custom-1',
-        expect.anything(),
-        expect.anything()
-      );
+      expect(settings.workflows).toHaveLength(5);
     });
 
-    it('does not read managed workflows without the privilege, and reads them as on unless paused', async () => {
+    it('shows managed workflows as on unless paused when the caller cannot read them', async () => {
+      workflowsManagement.getWorkflow.mockImplementation(async () => ({
+        name: 'x',
+        enabled: false,
+        valid: true,
+      }));
+
       const settings = await create().get({
         ...params,
         access: { read: false, readManaged: false },
       });
 
-      expect(workflowsManagement.getWorkflow).not.toHaveBeenCalled();
       expect(settings.workflows).toHaveLength(5);
       expect(settings.workflows.every(({ enabled, valid }) => enabled && valid)).toBe(true);
+    });
+
+    it('still pauses a custom workflow, and snapshots a managed one disabled outside the page as off, for a caller without read privileges', async () => {
+      const enabledById = new Map<string, boolean>([
+        [managedWorkflowIdFor('dreaming', 'support', SPACE), true],
+        [managedWorkflowIdFor('transcript_dreaming', 'support', SPACE), false],
+        [managedWorkflowIdFor('relationships', 'support', SPACE), true],
+        [managedWorkflowIdFor('tidy_up', 'support', SPACE), true],
+        [managedWorkflowIdFor('feedback_analysis', 'support', SPACE), true],
+        ['custom-1', true],
+      ]);
+      workflowsManagement.getWorkflow.mockImplementation(async (workflowId: string) => ({
+        name: workflowId,
+        enabled: enabledById.get(workflowId) ?? true,
+        valid: true,
+        definition: { triggers: [{ type: 'scheduled', with: { every: '60m' } }] },
+      }));
+      workflowsManagement.updateWorkflow.mockImplementation(
+        async (workflowId: string, update: { enabled: boolean }) => {
+          enabledById.set(workflowId, update.enabled);
+        }
+      );
+
+      await create().pause({
+        ...params,
+        userName: 'ana',
+        access: { read: false, readManaged: false },
+      });
+
+      expect(enabledById.get('custom-1')).toBe(false);
+      expect(stored.run_automations?.snapshot).toMatchObject({
+        'custom-1': true,
+        [managedWorkflowIdFor('transcript_dreaming', 'support', SPACE)]: false,
+        [managedWorkflowIdFor('dreaming', 'support', SPACE)]: true,
+      });
+
+      await create().resume({
+        ...params,
+        userName: 'ben',
+        access: { read: false, readManaged: false },
+      });
+
+      expect(enabledById.get('custom-1')).toBe(true);
+      expect(enabledById.get(managedWorkflowIdFor('transcript_dreaming', 'support', SPACE))).toBe(
+        false
+      );
+    });
+
+    it('records different users for pause and resume', async () => {
+      const paused = await create().pause({ ...params, userName: 'ana' });
+      const resumed = await create().resume({ ...params, userName: 'ben' });
+
+      expect(paused.pause.paused_by).toBe('ana');
+      expect(resumed.pause).toMatchObject({ paused_by: 'ana', resumed_by: 'ben' });
     });
   });
 

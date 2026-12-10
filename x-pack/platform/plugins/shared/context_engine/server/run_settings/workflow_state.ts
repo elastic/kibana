@@ -41,8 +41,6 @@ export interface WorkflowsAccess {
   readManaged: boolean;
 }
 
-export const FULL_WORKFLOWS_ACCESS: WorkflowsAccess = { read: true, readManaged: true };
-
 const TEMPLATE_TAGS: ReadonlySet<string> = new Set(Object.values(AUTOMATION_TEMPLATE_TAGS));
 
 const scheduledIntervalOf = (
@@ -74,14 +72,12 @@ export const observeWorkflows = async ({
   request,
   client,
   workflowsManagement,
-  access = FULL_WORKFLOWS_ACCESS,
 }: {
   aiIndex: AiIndexItem;
   spaceId: string;
   request: KibanaRequest;
   client: Pick<PluginScopedManagedWorkflowsApi, 'getInstalledWorkflowState'>;
   workflowsManagement: Pick<WorkflowEnablementApi, 'getWorkflow'> | undefined;
-  access?: WorkflowsAccess;
 }): Promise<WorkflowObservation[]> => {
   const observations: WorkflowObservation[] = [];
   const readDetail = async (workflowId: string) => {
@@ -102,10 +98,7 @@ export const observeWorkflows = async ({
       const stored = (state.templateValues as Record<string, unknown> | null)?.[
         INTERVAL_VALUE_KEY[kind]
       ];
-      // Without the privilege to read managed workflows, the document says whether they run.
-      const detail = access.readManaged
-        ? await readDetail(workflowId)
-        : { enabled: aiIndex.run_automations?.paused !== true, valid: true, name: undefined };
+      const detail = await readDetail(workflowId);
       const observation: WorkflowObservation = {
         workflowId,
         name: detail?.name ?? workflowId,
@@ -125,9 +118,8 @@ export const observeWorkflows = async ({
     ({ type, value }) =>
       type === 'workflow' && managedKindOfWorkflowId(value, aiIndex.id, spaceId) === undefined
   );
-  // What a caller who cannot read workflows may not see: the names and state of the others.
   const others = await Promise.all(
-    (access.read ? attached : []).map(async ({ value: workflowId }) => {
+    attached.map(async ({ value: workflowId }) => {
       const detail = await readDetail(workflowId);
       if (!detail) {
         const missing: WorkflowObservation = {
@@ -163,3 +155,29 @@ export const intervalOfObservation = ({
   intervalMinutes,
 }: Pick<WorkflowObservation, 'intervalMinutes'>): string | undefined =>
   intervalMinutes === undefined ? undefined : minutesToInterval(intervalMinutes);
+
+/**
+ * What a caller may see of what {@link observeWorkflows} read. The server reads every workflow as
+ * itself to decide what to change; this only shapes what goes back in the response. Without the
+ * privilege to read workflows the others are left out, and without the one to read managed
+ * workflows the document says whether the managed ones run.
+ */
+export const restrictObservations = (
+  observations: readonly WorkflowObservation[],
+  access: WorkflowsAccess | undefined,
+  { paused }: { paused: boolean }
+): WorkflowObservation[] => {
+  if (!access) {
+    return [...observations];
+  }
+  return observations.flatMap((observation) => {
+    if (observation.owner !== 'managed') {
+      return access.read ? [observation] : [];
+    }
+    return [
+      access.readManaged
+        ? observation
+        : { ...observation, name: observation.workflowId, enabled: !paused, valid: true },
+    ];
+  });
+};

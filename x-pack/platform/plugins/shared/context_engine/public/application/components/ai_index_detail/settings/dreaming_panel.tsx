@@ -5,9 +5,10 @@
  * 2.0.
  */
 
-import { EuiHorizontalRule, EuiPanel, EuiSkeletonText, EuiSpacer } from '@elastic/eui';
+import { EuiHorizontalRule, EuiPanel, EuiSkeletonText, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import React from 'react';
 import { DREAMING_DISABLED, type AiIndexDreamingConfig } from '../../../../../common/dreaming';
 import type { AiIndexHttpItem } from '../../../../../common/http_api/ai_indices';
@@ -45,9 +46,12 @@ interface DreamingContentProps {
 }
 
 const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingContentProps) => {
+  // Storing the budget changes workflows, which needs the Workflows update privilege. Without it,
+  // dreaming still sets up, on the defaults.
+  const { canUpdateWorkflow } = useWorkflowsCapabilities();
   const editor = useDreamingContentEditor(aiIndexId, dreaming, {
     isSetUp,
-    ...(shownTier && { budgetOnFirstSave: shownTier }),
+    ...(shownTier && canUpdateWorkflow && { budgetOnFirstSave: shownTier }),
   });
   useSaveBarSection({
     id: 'dreaming',
@@ -81,6 +85,19 @@ const DreamingContent = ({ aiIndexId, dreaming, isSetUp, shownTier }: DreamingCo
               />
             )}
           </SettingsRow>
+          <EuiHorizontalRule margin="m" />
+        </>
+      )}
+      {!isSetUp && !canUpdateWorkflow && (
+        <>
+          <EuiText size="xs" color="subdued" data-test-subj="contextAiIndexDreamingNoBudgetAccess">
+            <p>
+              {i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.noBudgetAccess', {
+                defaultMessage:
+                  'You need the Workflows update privilege to set the budget. Dreaming will start on its default schedule.',
+              })}
+            </p>
+          </EuiText>
           <EuiHorizontalRule margin="m" />
         </>
       )}

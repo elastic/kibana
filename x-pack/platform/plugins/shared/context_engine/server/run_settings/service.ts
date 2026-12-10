@@ -29,7 +29,12 @@ import { RunSettingsValidationError, RunSettingsWorkflowNotFoundError } from './
 import { managedKindOfWorkflowId } from './managed_automations';
 import type { RecordCreatedWhilePaused } from './paused_snapshot';
 import { overwritesOf, planRunSettings, type RunSettingsPlan } from './translate';
-import { observeWorkflows, type WorkflowObservation, type WorkflowsAccess } from './workflow_state';
+import {
+  observeWorkflows,
+  restrictObservations,
+  type WorkflowObservation,
+  type WorkflowsAccess,
+} from './workflow_state';
 
 interface CallParams {
   aiIndexId: string;
@@ -120,14 +125,12 @@ export const createRunSettingsService = ({
   const observe = async (
     aiIndex: AiIndexItem,
     spaceId: string,
-    request: KibanaRequest,
-    access?: WorkflowsAccess
+    request: KibanaRequest
   ): Promise<WorkflowObservation[]> =>
     observeWorkflows({
       aiIndex,
       spaceId,
       request,
-      ...(access && { access }),
       client: await getManagedWorkflowsClient(),
       workflowsManagement: await getWorkflowsManagement(),
     });
@@ -140,11 +143,15 @@ export const createRunSettingsService = ({
     access,
   }: CallParams & { memoryEnabled: boolean }) => {
     const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
-    const observations = await observe(aiIndex, spaceId, request, access);
+    const observations = await observe(aiIndex, spaceId, request);
+    // What the server decides from is everything; what the caller may read only shapes the response.
+    const visible = restrictObservations(observations, access, {
+      paused: aiIndex.run_automations?.paused === true,
+    });
     return {
       aiIndex,
       observations,
-      response: buildRunSettings({ aiIndex, observations, memoryEnabled }),
+      response: buildRunSettings({ aiIndex, observations: visible, memoryEnabled }),
     };
   };
 

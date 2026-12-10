@@ -6,7 +6,7 @@
  */
 
 import { CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID } from '@kbn/management-settings-ids';
-import type { KibanaRole, RoleApiCredentials } from '@kbn/scout';
+import type { RoleApiCredentials } from '@kbn/scout';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest, testData } from '../fixtures';
@@ -18,12 +18,6 @@ const DEST = 'ai-index-ds-scout-run-settings-workflows';
 const aiIndexPath = `${AI_INDEX_COLLECTION_PATH}/${AI_INDEX_ID}`;
 const runSettingsPath = testData.aiIndexRunSettingsPath(AI_INDEX_ID);
 const dreamingPath = testData.aiIndexDreamingPath(AI_INDEX_ID);
-
-/** A second user with every Kibana privilege, to pause with one and resume with the other. */
-const OTHER_ADMIN_ROLE: KibanaRole = {
-  elasticsearch: { cluster: ['all'], indices: [{ names: ['*'], privileges: ['all'] }] },
-  kibana: [{ base: ['all'], feature: {}, spaces: ['*'] }],
-};
 
 const DREAMING = {
   enabled: true,
@@ -48,7 +42,6 @@ apiTest.describe(
   { tag: tags.stateful.classic },
   () => {
     let admin: RoleApiCredentials;
-    let otherAdmin: RoleApiCredentials;
 
     const internal = (credentials: RoleApiCredentials = admin) => ({
       ...credentials.apiKeyHeader,
@@ -57,7 +50,6 @@ apiTest.describe(
 
     apiTest.beforeAll(async ({ apiClient, esClient, kbnClient, requestAuth }) => {
       admin = await requestAuth.getApiKey('admin');
-      otherAdmin = await requestAuth.getApiKeyForCustomRole(OTHER_ADMIN_ROLE);
       await kbnClient.uiSettings.updateGlobal({
         [CONTEXT_ENGINE_MEMORY_ENABLED_SETTING_ID]: true,
       });
@@ -241,22 +233,32 @@ apiTest.describe(
     );
 
     apiTest(
-      'records two different users for pause and resume (R-g1-1.ac2)',
+      'resumes all after an automation was disabled outside the page (R24.ac1)',
       async ({ apiClient }) => {
-        const paused = await apiClient.post(`${runSettingsPath}/_pause`, {
-          headers: internal(admin),
+        await putSettings(apiClient, { budget: 'normal' });
+        const transcript = (await getSettings(apiClient)).workflows.find(
+          (row: Row & { workflow_id: string }) => row.kind === 'transcript_dreaming'
+        );
+        const disabled = await apiClient.put(`api/workflows/workflow/${transcript.workflow_id}`, {
+          headers: { ...admin.apiKeyHeader, ...API_HEADERS },
           responseType: 'json',
+          body: { enabled: false },
         });
-        expect(paused).toHaveStatusCode(200);
+        expect(disabled).toHaveStatusCode(200);
+
+        const partly = await getSettings(apiClient);
+        expect(partly.status).toBe('partly_paused');
+        expect(partly.budget).toBe('custom');
+        expect(partly.paused_automations).toHaveLength(1);
+
         const resumed = await apiClient.post(`${runSettingsPath}/_resume`, {
-          headers: internal(otherAdmin),
+          headers: internal(),
           responseType: 'json',
         });
         expect(resumed).toHaveStatusCode(200);
-
-        const { pause } = resumed.body;
-        expect(pause.paused_by).toBe(paused.body.pause.paused_by);
-        expect(pause.resumed_by).not.toBe(pause.paused_by);
+        expect(resumed.body.status).toBe('active');
+        expect(resumed.body.budget).toBe('normal');
+        expect(rowOf(resumed.body.workflows, 'transcript_dreaming')?.enabled).toBe(true);
       }
     );
 

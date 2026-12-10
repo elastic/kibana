@@ -56,9 +56,10 @@ const mockLatest = jest.fn();
 jest.mock('../../../hooks/use_latest_workflow_execution', () => ({
   useLatestWorkflowExecution: () => mockLatest(),
 }));
+const mockCapabilities = jest.fn(() => createMockWorkflowsCapabilities());
 jest.mock('@kbn/workflows-ui', () => ({
   ...jest.requireActual('@kbn/workflows-ui'),
-  useWorkflowsCapabilities: () => createMockWorkflowsCapabilities(),
+  useWorkflowsCapabilities: () => mockCapabilities(),
 }));
 
 const saveConfig = jest.fn();
@@ -126,6 +127,7 @@ describe('DreamingPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockLatest.mockReturnValue(idle);
+    mockCapabilities.mockReturnValue(createMockWorkflowsCapabilities());
     saveConfig.mockResolvedValue(true);
     mockSaveRunSettings.mockResolvedValue({ budget: 'normal' });
     jest.mocked(useSaveDreamingConfig).mockReturnValue({ saveConfig, isSaving: false });
@@ -373,6 +375,24 @@ describe('DreamingPanel', () => {
 
       await waitFor(() => expect(calls).toEqual(['budget', 'content']));
       expect(mockSaveRunSettings).toHaveBeenCalledWith({ budget: 'normal' });
+    });
+
+    it('sets dreaming up on its defaults, and says so, without the Workflows update privilege', async () => {
+      mockCapabilities.mockReturnValue({
+        ...createMockWorkflowsCapabilities(),
+        canUpdateWorkflow: false,
+      });
+      renderPanel(undefined, notSetUp);
+
+      expect(screen.getByTestId('contextAiIndexDreamingNoBudgetAccess')).toHaveTextContent(
+        'Workflows update privilege'
+      );
+      await userEvent.click(screen.getByTestId('contextDreamingStartingPoint'));
+      fireEvent.click(await screen.findByTestId('contextDreamingStartingPoint-template_1'));
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() => expect(saveConfig).toHaveBeenCalled());
+      expect(mockSaveRunSettings).not.toHaveBeenCalled();
     });
 
     it('does not save the content when the budget could not be stored', async () => {
