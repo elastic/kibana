@@ -8,7 +8,7 @@
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ESQLSearchResponse } from '@kbn/es-types';
-import { ingestEntities } from './ingest';
+import { DEFAULT_INGEST_CONCURRENCY, DEFAULT_INGEST_FLUSH_BYTES, ingestEntities } from './ingest';
 
 const TARGET_INDEX = '.entities.v2.latest.default';
 
@@ -192,5 +192,57 @@ describe('ingestEntities', () => {
     });
     expect(esClient.helpers.bulk).not.toHaveBeenCalled();
     expect(logger.error).not.toHaveBeenCalled();
+  });
+  describe('bulk chunking', () => {
+    const run = (extra: { concurrency?: number; flushBytes?: number } = {}) =>
+      ingestEntities({
+        esClient,
+        esqlResponse: makeEsqlResponse(3),
+        targetIndex: TARGET_INDEX,
+        logger,
+        refresh: false,
+        ...extra,
+      });
+
+    it('keeps the production behaviour when no options are given: one chunk at a time, 5 MB chunks', async () => {
+      const bulk = mockHelpersBulk();
+
+      await run();
+
+      expect(bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ concurrency: 1, flushBytes: 5 * 1024 * 1024 }),
+        expect.anything()
+      );
+      expect(DEFAULT_INGEST_CONCURRENCY).toBe(1);
+      expect(DEFAULT_INGEST_FLUSH_BYTES).toBe(5 * 1024 * 1024);
+    });
+
+    it('lets the caller raise the concurrency and shrink the chunks', async () => {
+      const bulk = mockHelpersBulk();
+
+      await run({ concurrency: 4, flushBytes: 1024 * 1024 });
+
+      expect(bulk).toHaveBeenCalledWith(
+        expect.objectContaining({ concurrency: 4, flushBytes: 1024 * 1024 }),
+        expect.anything()
+      );
+    });
+
+    it.each([0, -1, 1.5, NaN])(
+      'rejects concurrency %p before sending anything',
+      async (concurrency) => {
+        const bulk = mockHelpersBulk();
+
+        await expect(run({ concurrency })).rejects.toThrow('concurrency');
+        expect(bulk).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([0, -5, NaN])('rejects flushBytes %p before sending anything', async (flushBytes) => {
+      const bulk = mockHelpersBulk();
+
+      await expect(run({ flushBytes })).rejects.toThrow('flushBytes');
+      expect(bulk).not.toHaveBeenCalled();
+    });
   });
 });
