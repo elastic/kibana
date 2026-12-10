@@ -228,9 +228,15 @@ export const testUsers: {
   },
 };
 
+const DEFAULT_SPACE_ONLY_ROLES = new Set([
+  'fleet_all_int_all_default_space_only',
+  'fleet_all_int_all_siem_default_only',
+]);
+
 export const setupTestUsers = async (security: SecurityService, spaceAwarenessEnabled = false) => {
   for (const roleName in testUsers) {
-    if (!spaceAwarenessEnabled && roleName === 'fleet_all_int_all_default_space_only') {
+    // fleetv2 privileges can only be restricted to specific spaces when space awareness is on.
+    if (!spaceAwarenessEnabled && DEFAULT_SPACE_ONLY_ROLES.has(roleName)) {
       continue;
     }
     if (Object.hasOwn(testUsers, roleName)) {
