@@ -88,7 +88,7 @@ describe('getShare', () => {
     expect(shareOptions.sharingData.absoluteTimeRange).toEqual(lastFetchAbsoluteRange);
   });
 
-  it('should return the correct share options, without absolute time range set when in classic mode', async () => {
+  it('should return the correct share options, with absolute time range set when in classic mode', async () => {
     const shareOptions = await buildShareOptions({
       services: mockDiscoverService,
       discoverParams: {
@@ -111,7 +111,10 @@ describe('getShare', () => {
         shareableUrlForSavedObject: '#?_g=()',
         sharingData: expect.objectContaining({
           isTextBased: false,
-          absoluteTimeRange: undefined,
+          absoluteTimeRange: expect.objectContaining({
+            from: expect.any(String),
+            to: expect.any(String),
+          }),
           locatorParams: expect.arrayContaining([
             expect.objectContaining({
               id: undefined,

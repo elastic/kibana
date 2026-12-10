@@ -13,3 +13,9 @@ export const REPORTING_SERVERLESS_ON_DEMAND_EXPORT_ENABLED =
   'reporting.serverlessOnDemandExportEnabled';
 export const REPORTING_SERVERLESS_SCHEDULED_EXPORT_ENABLED =
   'reporting.serverlessScheduledExportEnabled';
+
+/**
+ * Kill switch for Discover CSV exports. Defaults to `true` (csv_v2). Set it to `false` to go back to
+ * csv_searchsource for non ES|QL exports. ES|QL exports always use csv_v2.
+ */
+export const REPORTING_DISCOVER_CSV_V2_ENABLED = 'reporting.discoverCsvV2Enabled';

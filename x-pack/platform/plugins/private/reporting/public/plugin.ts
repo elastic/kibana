@@ -45,6 +45,7 @@ import { APP_PATH } from './constants';
 import { getScheduledReportObjectTypes } from './management/integrations/get_scheduled_report_object_types';
 import { shouldRegisterReportingIntegration } from './management/integrations/should_register_reporting_integration';
 import {
+  REPORTING_DISCOVER_CSV_V2_ENABLED,
   REPORTING_SERVERLESS_ON_DEMAND_EXPORT_ENABLED,
   REPORTING_SERVERLESS_SCHEDULED_EXPORT_ENABLED,
 } from '../common/feature_flags';
@@ -95,6 +96,7 @@ export class ReportingPublicPlugin implements Plugin<
   private contract?: ReportingSetup;
   private startServices$?: StartServices$;
   private isServerless: boolean;
+  private isDiscoverCsvV2Enabled = true;
 
   constructor(initializerContext: PluginInitializerContext) {
     this.config = initializerContext.config.get<ClientConfigType>();
@@ -158,6 +160,18 @@ export class ReportingPublicPlugin implements Plugin<
     const isScheduledExportAvailable = createFeatureFlagGate(
       REPORTING_SERVERLESS_SCHEDULED_EXPORT_ENABLED
     );
+
+    // Follows the flag for as long as the plugin runs. csv_v2 is used until the flag turns it off.
+    from(getStartServices())
+      .pipe(
+        switchMap(([coreStart]) =>
+          coreStart.featureFlags.getBooleanValue$(REPORTING_DISCOVER_CSV_V2_ENABLED, true)
+        ),
+        takeUntil(this.stop$)
+      )
+      .subscribe((enabled) => {
+        this.isDiscoverCsvV2Enabled = enabled;
+      });
 
     const apiClient = new ReportingAPIClient(core.http, core.uiSettings, this.kibanaVersion);
     this.apiClient = apiClient;
@@ -248,6 +262,7 @@ export class ReportingPublicPlugin implements Plugin<
         startServices$,
         isServerless: this.isServerless,
         csvConfig: this.config.csv,
+        getUseCsvV2: () => this.isDiscoverCsvV2Enabled,
       })
     );
 

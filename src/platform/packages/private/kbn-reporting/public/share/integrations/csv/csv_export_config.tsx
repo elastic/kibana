@@ -49,16 +49,19 @@ export const getCsvReportParams: ReportParamsGetter<
   ReportParamsGetterOptions<ReportingCSVSharingData> & {
     forShareUrl?: boolean;
     useAbsoluteTime?: boolean;
+    /** Set to false to describe the search with a search source for csv_searchsource. Defaults to true (csv_v2). */
+    useCsvV2?: boolean;
   },
   CsvSearchModeParams
-> = ({ sharingData, forShareUrl = false, useAbsoluteTime = false }) => {
-  const getSearchSource = sharingData.getSearchSource;
-
-  if (sharingData.isTextBased) {
-    const locatorParams = sharingData.locatorParams;
+> = ({ sharingData, forShareUrl = false, useAbsoluteTime = false, useCsvV2 = true }) => {
+  // ES|QL is only supported by csv v2
+  if (sharingData.isTextBased || useCsvV2) {
+    // csv v2 uses locator params. Immediate exports use an absolute time range, so the report covers the
+    // window that was on screen. Scheduled reports keep the relative time range, which each run
+    // resolves anchored to its scheduled run time (forceNow).
+    const { locatorParams } = sharingData;
 
     return {
-      isEsqlMode: true,
       locatorParams: useAbsoluteTime
         ? toAbsoluteTimeRange(locatorParams, sharingData.absoluteTimeRange)
         : locatorParams,
@@ -67,9 +70,8 @@ export const getCsvReportParams: ReportParamsGetter<
 
   // csv v1 uses search source and columns
   return {
-    isEsqlMode: false,
     columns: sharingData.columns,
-    searchSource: getSearchSource({
+    searchSource: sharingData.getSearchSource({
       addGlobalTimeFilter: true,
       // Use absolute time only for immediate exports (useAbsoluteTime=true).
       // Scheduled reports omit useAbsoluteTime so they store relative date math,
@@ -83,7 +85,13 @@ export const getCsvReportParams: ReportParamsGetter<
  * @description Returns config for the CSV export integration
  */
 export const getShareMenuItems =
-  ({ apiClient, startServices$, csvConfig, isServerless = false }: ExportModalShareOpts) =>
+  ({
+    apiClient,
+    startServices$,
+    csvConfig,
+    isServerless = false,
+    useCsvV2 = true,
+  }: ExportModalShareOpts & { useCsvV2?: boolean }) =>
   ({
     objectType,
     objectTypeAlias,
@@ -103,6 +111,7 @@ export const getShareMenuItems =
         sharingData,
         forShareUrl,
         useAbsoluteTime,
+        useCsvV2,
       });
 
     const generateReportingJobCSV = ({ intl }: ExportGenerationOpts) => {

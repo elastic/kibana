@@ -264,7 +264,7 @@ export const buildShareOptions = async ({
           defaultMessage: 'Untitled Discover session',
         }),
       totalHits: totalHitsState.result || 0,
-      absoluteTimeRange: isEsqlMode ? absoluteTimeRange : undefined, // used by ES|QL immediate export via toAbsoluteTimeRange
+      absoluteTimeRange, // used by the immediate CSV export via toAbsoluteTimeRange
     },
     isDirty: !persistedDiscoverSession?.id || hasUnsavedChanges,
   };

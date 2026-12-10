@@ -238,7 +238,6 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
       return this.executeGenerate({
         title,
         searchModeParams: {
-          isEsqlMode: true,
           locatorParams: [
             {
               id: DISCOVER_APP_LOCATOR,
@@ -251,7 +250,7 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
 
     return this.executeGenerate({
       title,
-      searchModeParams: { isEsqlMode: false, searchSource, columns },
+      searchModeParams: { searchSource, columns },
     });
   };
 }

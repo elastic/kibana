@@ -15,12 +15,10 @@ import type { ReportingAPIClient } from '../../reporting_api_client';
 
 export type CsvSearchModeParams =
   | {
-      isEsqlMode: false;
       searchSource: SerializedSearchSourceFields;
       columns: string[] | undefined;
     }
   | {
-      isEsqlMode: true;
       locatorParams: LocatorParams[];
     };
 
@@ -38,16 +36,15 @@ export const getSearchCsvJobParams = ({
   reportType: typeof CSV_JOB_TYPE_V2 | typeof CSV_JOB_TYPE;
   decoratedJobParams: BaseParams;
 } => {
-  // only csv v2 supports esql reports
-  // TODO: whole csv reporting should move to v2 https://github.com/elastic/kibana/issues/151190
-  const reportType = searchModeParams.isEsqlMode ? CSV_JOB_TYPE_V2 : CSV_JOB_TYPE;
+  // csv v2 is used when the search is described by locator params, csv v1 when it is described by a search source
+  const reportType = 'locatorParams' in searchModeParams ? CSV_JOB_TYPE_V2 : CSV_JOB_TYPE;
 
   const commonJobParams = {
     title,
     objectType: 'search',
   };
 
-  if (searchModeParams.isEsqlMode) {
+  if ('locatorParams' in searchModeParams) {
     // csv v2 uses locator params
 
     return {

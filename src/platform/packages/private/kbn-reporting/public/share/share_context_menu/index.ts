@@ -33,6 +33,11 @@ export interface ExportModalShareOpts {
   startServices$: Rx.Observable<StartServices>;
   csvConfig?: ClientConfigType['csv'];
   isServerless?: boolean;
+  /**
+   * Returns whether Discover CSV exports use csv_v2. When false, non ES|QL exports
+   * fall back to csv_searchsource. Defaults to true.
+   */
+  getUseCsvV2?: () => boolean;
 }
 
 export interface ScreenCaptureExportShareOpts extends Pick<

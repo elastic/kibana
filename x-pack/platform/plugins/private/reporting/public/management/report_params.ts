@@ -17,8 +17,10 @@ import type { ReportTypeId } from '../types';
 const reportParamsProviders = {
   pngV2: getPngReportParams,
   printablePdfV2: getPdfReportParams,
-  csv_searchsource: getCsvReportParams,
-  csv_v2: getCsvReportParams,
+  csv_searchsource: (options: Parameters<typeof getCsvReportParams>[0]) =>
+    getCsvReportParams({ ...options, useCsvV2: false }),
+  csv_v2: (options: Parameters<typeof getCsvReportParams>[0]) =>
+    getCsvReportParams({ ...options, useCsvV2: true }),
 } as const;
 
 export const supportedReportTypes = Object.keys(reportParamsProviders) as ReportTypeId[];

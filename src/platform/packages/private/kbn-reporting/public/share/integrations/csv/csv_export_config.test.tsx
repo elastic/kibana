@@ -80,17 +80,73 @@ describe('csv export config', () => {
       return { sharingData, getSearchSource };
     };
 
-    it('classic path: uses absolute filter when useAbsoluteTime is true (immediate export)', () => {
+    it('classic path: uses csv v2 locator params by default, with absolute time for immediate exports', () => {
       const { sharingData, getSearchSource } = makeClassicSharingData();
-      getCsvReportParams({ sharingData, useAbsoluteTime: true });
+      const absoluteTimeRange = {
+        from: '2021-01-01T00:00:00.000Z',
+        to: '2021-01-02T00:00:00.000Z',
+      };
+      sharingData.absoluteTimeRange = absoluteTimeRange;
+      sharingData.locatorParams = [
+        {
+          id: crypto.randomUUID(),
+          version: 'test',
+          params: { timeRange: { from: 'now-90d/d', to: 'now' } },
+        },
+      ];
+
+      const immediate = getCsvReportParams({ sharingData, useAbsoluteTime: true });
+      const scheduled = getCsvReportParams({ sharingData });
+
+      expect(immediate).toEqual({
+        locatorParams: [
+          expect.objectContaining({
+            params: expect.objectContaining({ timeRange: absoluteTimeRange }),
+          }),
+        ],
+      });
+      expect(scheduled).toEqual({
+        locatorParams: [
+          expect.objectContaining({
+            params: expect.objectContaining({ timeRange: { from: 'now-90d/d', to: 'now' } }),
+          }),
+        ],
+      });
+      expect(getSearchSource).not.toHaveBeenCalled();
+    });
+
+    it('classic path with useCsvV2 false: falls back to the search source of csv_searchsource', () => {
+      const { sharingData, getSearchSource } = makeClassicSharingData();
+      const reportParams = getCsvReportParams({ sharingData, useCsvV2: false });
+
+      expect(reportParams).toEqual({ columns: [], searchSource: {} });
+      expect(getSearchSource).toHaveBeenCalledTimes(1);
+    });
+
+    it('ES|QL path: always uses csv v2, even with useCsvV2 false', () => {
+      const { sharingData, getSearchSource } = makeClassicSharingData();
+      sharingData.isTextBased = true;
+      sharingData.locatorParams = [
+        { id: 'esql', version: 'test', params: { timeRange: undefined } },
+      ];
+
+      expect(getCsvReportParams({ sharingData, useCsvV2: false })).toEqual({
+        locatorParams: sharingData.locatorParams,
+      });
+      expect(getSearchSource).not.toHaveBeenCalled();
+    });
+
+    it('classic path with useCsvV2 false: uses absolute filter when useAbsoluteTime is true (immediate export)', () => {
+      const { sharingData, getSearchSource } = makeClassicSharingData();
+      getCsvReportParams({ sharingData, useAbsoluteTime: true, useCsvV2: false });
 
       expect(getSearchSource).toHaveBeenCalledWith(expect.objectContaining({ absoluteTime: true }));
     });
 
-    it('classic path: uses relative filter when useAbsoluteTime is omitted (scheduled export)', () => {
+    it('classic path with useCsvV2 false: uses relative filter when useAbsoluteTime is omitted (scheduled export)', () => {
       const { sharingData, getSearchSource } = makeClassicSharingData();
       // no useAbsoluteTime — this is how schedule creation calls getCsvReportParams
-      getCsvReportParams({ sharingData });
+      getCsvReportParams({ sharingData, useCsvV2: false });
 
       expect(getSearchSource).toHaveBeenCalledWith(
         expect.objectContaining({ absoluteTime: false })
@@ -150,7 +206,6 @@ describe('csv export config', () => {
         expect(getSearchCsvJobParams).toHaveBeenCalledWith(
           expect.objectContaining({
             searchModeParams: {
-              isEsqlMode: true,
               locatorParams: [
                 expect.objectContaining({
                   params: expect.objectContaining({
