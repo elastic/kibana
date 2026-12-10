@@ -13,7 +13,7 @@ import { getDatasourceLayers } from './utils';
 import { mergeToNewDoc } from './shared_logic';
 
 export const selectPersistedDoc = (state: LensState) => state.lens.persistedDoc;
-const selectQuery = (state: LensState) => state.lens.query;
+export const selectQuery = (state: LensState) => state.lens.query;
 export const selectSearchSessionId = (state: LensState) => state.lens.searchSessionId;
 const selectFilters = (state: LensState) => state.lens.filters;
 export const selectResolvedDateRange = (state: LensState) => state.lens.resolvedDateRange;
