@@ -139,18 +139,16 @@ describe('adding observables to dedicated storage', () => {
     });
     observableService.getter.findExisting.mockResolvedValue([stored(inType)]);
 
-    const result = await apply([
-      inField,
-      fresh,
-      { ...fresh, description: 'same key, other description' },
-      inType,
-    ]);
+    const repeat = { ...fresh, description: 'same key, other description' };
+
+    const result = await apply([inField, fresh, repeat, inType]);
 
     expect(observableService.getter.findExisting).toHaveBeenCalledWith(caseId, [fresh, inType]);
     expect(result).toMatchObject({
       status: 'added',
       newlyAddedObservables: [expect.objectContaining(fresh)],
     });
+    expect(result.skipped).toEqual({ duplicates: [inField, repeat, inType], overLimit: [] });
     expectOneAddAction(1);
   });
 
@@ -169,6 +167,7 @@ describe('adding observables to dedicated storage', () => {
       status: 'added',
       newlyAddedObservables: input.slice(0, 2).map((item) => expect.objectContaining(item)),
     });
+    expect(result.skipped).toEqual({ duplicates: [], overLimit: input.slice(2) });
     expectOneAddAction(2);
     expect(childLog.debug).toHaveBeenCalledWith(
       `Case ${caseId} reached the observable limit of ${MAX_STORED_OBSERVABLES_PER_CASE}; skipped 2.`
@@ -186,7 +185,14 @@ describe('adding observables to dedicated storage', () => {
       observableService.getter.findExisting.mockResolvedValue([stored(observable)]);
     }
 
-    await expect(apply([observable])).resolves.toEqual({ status: 'skipped', reason });
+    await expect(apply([observable])).resolves.toEqual({
+      status: 'skipped',
+      reason,
+      skipped:
+        reason === 'nothing_new'
+          ? { duplicates: [observable], overLimit: [] }
+          : { duplicates: [], overLimit: [observable] },
+    });
     expect(observableService.bulkCreate).not.toHaveBeenCalled();
     expect(caseService.patchCase).not.toHaveBeenCalled();
     expect(createUserAction).not.toHaveBeenCalled();
@@ -210,6 +216,19 @@ describe('adding observables to dedicated storage', () => {
     expect(caseService.patchCase).toHaveBeenCalledTimes(1);
     expectOneAddAction(input.length);
     expect(result).toMatchObject({ status: 'added' });
+  });
+
+  it('lists a repeat of a value an earlier batch saved, or found stored, as a repeat', async () => {
+    const { apply, observableService } = setup();
+    const input = hosts(MAX_OBSERVABLES_PER_WRITE_CHUNK);
+    const inType = host('stored.example');
+    observableService.getter.findExisting.mockResolvedValueOnce([stored(inType)]);
+    const laterBatch = [input[0], inType, host('fresh.example')];
+
+    const result = await apply([...input.slice(0, -1), inType, ...laterBatch]);
+
+    expect(result).toMatchObject({ status: 'added' });
+    expect(result.skipped).toEqual({ duplicates: [inType, input[0], inType], overLimit: [] });
   });
 
   it('records and announces what a failed request saved, then rethrows', async () => {

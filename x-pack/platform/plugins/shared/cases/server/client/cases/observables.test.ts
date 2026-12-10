@@ -33,6 +33,7 @@ import {
   OBSERVABLE_TYPE_HOSTNAME,
   OBSERVABLE_TYPE_IPV4,
   OBSERVABLE_TYPE_IPV6,
+  MAX_BULK_CREATE_OBSERVABLES,
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
   MAX_OBSERVABLES_PER_CASE,
@@ -1043,14 +1044,22 @@ describe('applyObservablesToCase', () => {
     // All duplicates — applyObservablesToCase returns early before the patch
     const result = await applyObservablesToCase(caseSO.id, [mockObservablePost], mockClientArgs);
 
-    expect(result).toEqual({ status: 'skipped', reason: 'nothing_new' });
+    expect(result).toEqual({
+      status: 'skipped',
+      reason: 'nothing_new',
+      skipped: { duplicates: [mockObservablePost], overLimit: [] },
+    });
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
   });
 
   it('reports nothing new when the input is empty', async () => {
     const result = await applyObservablesToCase(caseSO.id, [], mockClientArgs);
 
-    expect(result).toEqual({ status: 'skipped', reason: 'nothing_new' });
+    expect(result).toEqual({
+      status: 'skipped',
+      reason: 'nothing_new',
+      skipped: { duplicates: [], overLimit: [] },
+    });
   });
 
   it('reports the limit and adds nothing when the case is already at the cap', async () => {
@@ -1065,13 +1074,18 @@ describe('applyObservablesToCase', () => {
       attributes: { ...caseSO.attributes, observables: atCapObservables },
     });
 
-    const result = await applyObservablesToCase(
-      caseSO.id,
-      [{ value: '192.168.99.1', typeKey: OBSERVABLE_TYPE_IPV4.key, description: null }],
-      mockClientArgs
-    );
+    const overLimit: ObservablePost = {
+      value: '192.168.99.1',
+      typeKey: OBSERVABLE_TYPE_IPV4.key,
+      description: null,
+    };
+    const result = await applyObservablesToCase(caseSO.id, [overLimit], mockClientArgs);
 
-    expect(result).toEqual({ status: 'skipped', reason: 'limit_reached' });
+    expect(result).toEqual({
+      status: 'skipped',
+      reason: 'limit_reached',
+      skipped: { duplicates: [], overLimit: [overLimit] },
+    });
     expect(mockCaseService.patchCase).not.toHaveBeenCalled();
     expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
   });
@@ -1375,7 +1389,12 @@ describe('optimistic concurrency on observable writes', () => {
 
       const result = await applyObservablesToCase(caseSO.id, [newObservablePost], mockClientArgs);
 
-      expect(result).toEqual({ status: 'skipped', reason: 'nothing_new' });
+      // The lists come from the retry, which found the observable already held.
+      expect(result).toEqual({
+        status: 'skipped',
+        reason: 'nothing_new',
+        skipped: { duplicates: [newObservablePost], overLimit: [] },
+      });
       expect(mockCaseService.patchCase).toHaveBeenCalledTimes(1);
       expect(mockUserActionService.creator.createUserAction).not.toHaveBeenCalled();
     });
@@ -2075,16 +2094,20 @@ describe('observables in either store', () => {
       expect(patches()[0].updatedAttributes.total_observables).toBe(3);
     });
 
-    it('searches the type only for the candidates that can change the outcome', async () => {
+    it('searches the type for at most the size of a bulk create when fewer candidates can change the outcome', async () => {
       holdInType(typeObservable('held', { type_key: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.0' }));
-      const candidates = Array.from({ length: 1000 }, (_, i) =>
+      const candidates = Array.from({ length: MAX_BULK_CREATE_OBSERVABLES + 200 }, (_, i) =>
         ipv4Post(`10.0.${Math.floor(i / 256)}.${i % 256}`)
       );
 
-      await applyObservablesToCase(caseSO.id, candidates, mockClientArgs);
+      const result = await applyObservablesToCase(caseSO.id, candidates, mockClientArgs);
 
-      // The 48 that fit beside the field observable and the object, one the object can repeat, and one more.
-      expect(mockObservableGetter.findExisting.mock.calls[0][1]).toHaveLength(50);
+      // Only 50 can change the outcome: the 48 that fit beside the field observable and the object,
+      // one the object can repeat, and one more. The search still covers a whole bulk create.
+      const searched = mockObservableGetter.findExisting.mock.calls[0][1];
+      expect(searched.map(({ value }) => value)).toEqual(
+        candidates.slice(0, MAX_BULK_CREATE_OBSERVABLES).map(({ value }) => value)
+      );
       expect(patches()[0].updatedAttributes).toEqual({
         observables: [
           mockObservable,
@@ -2092,26 +2115,70 @@ describe('observables in either store', () => {
         ],
         total_observables: MAX_OBSERVABLES_PER_CASE,
       });
+      expect(result.skipped).toEqual({
+        duplicates: [candidates[0]],
+        overLimit: candidates.slice(49),
+      });
     });
 
-    it('reports the limit when the type fills the case and holds every candidate it searched', async () => {
+    it('reports the limit when the type fills the case, and lists the values it holds as repeats', async () => {
       mockCaseService.getCase.mockResolvedValue(withFieldObservables([]));
       const candidates = Array.from({ length: 100 }, (_, i) => ipv4Post(`10.0.0.${i}`));
+      // Past the first 51 candidates, the most that can change what is added.
+      const heldAfterTheFirst51 = candidates[80];
       holdInType(
-        ...candidates
-          .slice(0, MAX_OBSERVABLES_PER_CASE)
-          .map(({ value }, i) =>
+        ...[...candidates.slice(0, MAX_OBSERVABLES_PER_CASE), heldAfterTheFirst51].map(
+          ({ value }, i) =>
             typeObservable(`type-${i}`, { type_key: OBSERVABLE_TYPE_IPV4.key, value })
-          )
+        )
       );
 
       const result = await applyObservablesToCase(caseSO.id, candidates, mockClientArgs);
 
-      expect(mockObservableGetter.findExisting.mock.calls[0][1]).toHaveLength(
-        MAX_OBSERVABLES_PER_CASE + 1
-      );
-      expect(result).toEqual({ status: 'skipped', reason: 'limit_reached' });
+      const searched = mockObservableGetter.findExisting.mock.calls[0][1];
+      expect(searched.map(({ value }) => value)).toEqual(candidates.map(({ value }) => value));
+      expect(result).toEqual({
+        status: 'skipped',
+        reason: 'limit_reached',
+        skipped: {
+          duplicates: [...candidates.slice(0, MAX_OBSERVABLES_PER_CASE), heldAfterTheFirst51],
+          overLimit: candidates
+            .slice(MAX_OBSERVABLES_PER_CASE)
+            .filter((candidate) => candidate !== heldAfterTheFirst51),
+        },
+      });
       expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+    });
+
+    it('lists the inputs it skipped as repeats or over the limit, in request order', async () => {
+      // 48 in the field and 1 in the type leave room for 1.
+      const fieldObservables = Array.from({ length: MAX_OBSERVABLES_PER_CASE - 2 }, (_, i) => ({
+        ...mockObservable,
+        id: `field-${i}`,
+        value: `10.1.0.${i}`,
+      }));
+      mockCaseService.getCase.mockResolvedValue(withFieldObservables(fieldObservables));
+      holdInType(typeObservable('held', { type_key: OBSERVABLE_TYPE_IPV4.key, value: '10.2.0.1' }));
+      const inType = ipv4Post('10.2.0.1');
+      const added = ipv4Post('10.3.0.1');
+      const repeat = { ...added, description: 'same value, other description' };
+      const inField = ipv4Post('10.1.0.0');
+      const overLimit = ipv4Post('10.3.0.2');
+
+      const result = await applyObservablesToCase(
+        caseSO.id,
+        [inType, added, repeat, inField, overLimit],
+        mockClientArgs
+      );
+
+      expect(result).toMatchObject({
+        status: 'added',
+        newlyAddedObservables: [expect.objectContaining(added)],
+      });
+      expect(result.skipped).toEqual({
+        duplicates: [inType, repeat, inField],
+        overLimit: [overLimit],
+      });
     });
   });
 

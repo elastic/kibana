@@ -10,6 +10,7 @@ import Boom from '@hapi/boom';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import {
+  MAX_BULK_CREATE_OBSERVABLES,
   MAX_OBSERVABLES_PER_CASE,
   MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../../common/constants';
@@ -52,6 +53,7 @@ import { processObservables } from './utils';
 import { getObservableDedupeKey } from '../../../common/observables/get_observable_dedupe_key';
 import { emitObservablesAddedEvent } from './trigger_utils';
 import { addObservablesToType } from './add_observables_to_type';
+import { getSkippedObservables, type SkippedObservables } from './skipped_observables';
 
 const ensureUpdateAuthorized = async (
   authorization: PublicMethodsOf<Authorization>,
@@ -224,8 +226,9 @@ type ApplyObservablesResult =
       status: 'added';
       caseWithPatch: CaseSavedObjectTransformed;
       newlyAddedObservables: Observable[];
+      skipped: SkippedObservables;
     }
-  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached' };
+  | { status: 'skipped'; reason: 'nothing_new' | 'limit_reached'; skipped: SkippedObservables };
 
 /**
  * License-agnostic core that dedupes, caps, persists, and records a user action
@@ -239,7 +242,8 @@ type ApplyObservablesResult =
  * Skips both the patchCase write and the user action write when no new
  * observables were added (idempotency — avoids a no-op SO write on every
  * re-extraction of the same alert), and reports whether that was because
- * every observable was already stored or because the case is full.
+ * every observable was already stored or because the case is full. Either
+ * way, the result lists the inputs it skipped as repeats or over the limit.
  *
  * @param prefetchedCase - The case as a read returned it, with the owner the caller was authorized
  *   against, which saves a getCase round-trip. The add starts from it: a case that an import gave
@@ -259,7 +263,7 @@ export const applyObservablesToCase = async (
   } = clientArgs;
 
   if (observables.length === 0) {
-    return { status: 'skipped', reason: 'nothing_new' };
+    return { status: 'skipped', reason: 'nothing_new', skipped: { duplicates: [], overLimit: [] } };
   }
 
   if (clientArgs.config.observablesTypeWrites.enabled) {
@@ -293,8 +297,9 @@ export const applyObservablesToCase = async (
     });
   }
 
-  // Set by the last `compute` run, which is the one that decided there was nothing to write.
+  // Set by the last `compute` run, which is the one that wrote or decided there was nothing to write.
   let skipReason: 'nothing_new' | 'limit_reached' = 'nothing_new';
+  let skipped: SkippedObservables = { duplicates: [], overLimit: [] };
 
   const written = await writeObservablesWithRetry({
     caseId,
@@ -327,10 +332,11 @@ export const applyObservablesToCase = async (
 
       // Each object of the type repeats at most one candidate, so candidates beyond the ones that fit,
       // plus one per object and one more, cannot change what is added or why nothing is. This bounds
-      // the search however many values alert extraction supplies.
+      // the search however many values alert extraction supplies. It never cuts a bulk create, so
+      // that route can tell every repeat from an observable over the limit.
       const candidates = Array.from(incomingMap.values()).slice(
         0,
-        remainingCapacity + typeCount + 1
+        Math.max(remainingCapacity + typeCount + 1, MAX_BULK_CREATE_OBSERVABLES)
       );
 
       // The type is searched only when it holds objects, which it doesn't until a later release
@@ -344,6 +350,10 @@ export const applyObservablesToCase = async (
         (observable) => !heldInTypeKeys.has(toObservableKey(observable))
       );
       const newlyAddedObservables = newObservables.slice(0, remainingCapacity);
+      skipped = getSkippedObservables(observables, {
+        saved: new Set(newlyAddedObservables.map(toObservableKey)),
+        held: new Set([...existingKeys, ...heldInTypeKeys]),
+      });
 
       // Nothing new was added — skip both the patch write and the user action to
       // avoid a no-op SO write on every idempotent re-extraction (e.g. the same
@@ -361,7 +371,7 @@ export const applyObservablesToCase = async (
   });
 
   if (!written) {
-    return { status: 'skipped', reason: skipReason };
+    return { status: 'skipped', reason: skipReason, skipped };
   }
 
   const { retrievedCase, patchedCase, result: newlyAddedObservables } = written;
@@ -390,6 +400,7 @@ export const applyObservablesToCase = async (
       references: retrievedCase.references,
     },
     newlyAddedObservables,
+    skipped,
   };
 };
 
