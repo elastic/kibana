@@ -210,7 +210,7 @@ export function ProcessorStepResult({ result }: { result: StepSummary }) {
             />
             <Count
               count={counts.skipped}
-              iconType="minus"
+              iconType="filterIgnore"
               color="subdued"
               tooltip={i18n.translate('xpack.streams.processingFlyout.stepResult.skipped', {
                 defaultMessage:
