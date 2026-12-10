@@ -593,6 +593,19 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
   [
+    '.abnormal_security',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAbnormalSecurity" */ './specs/abnormal_security/icon'
+        )
+    ),
+  ],
+  [
+    '.cisco_fmc',
+    lazy(() => import(/* webpackChunkName: "connectorIconCiscoFmc" */ './specs/cisco_fmc/icon')),
+  ],
+  [
     '.microsoft_entra_id',
     lazy(
       () =>

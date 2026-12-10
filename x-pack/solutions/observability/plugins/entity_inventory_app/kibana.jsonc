@@ -19,6 +19,6 @@
       "unifiedSearch"
     ],
     "optionalPlugins": [],
-    "requiredBundles": ["kibanaReact", "kibanaUtils"]
+    "requiredBundles": ["kibanaReact"]
   }
 }
