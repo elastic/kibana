@@ -41,6 +41,7 @@ import {
 } from '../../../common/otel_data';
 import {
   SESSIONS_HISTOGRAM_MAX_SAMPLES,
+  SESSIONS_ISSUE_TIMES,
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
   SESSIONS_JOURNEY_URL_CANDIDATES,
@@ -326,6 +327,9 @@ const SESSION_STATS: Stat[] = [
   ['error_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_ERROR_CLICK)}`],
   ['frustration_count', 'COUNT(*) WHERE is_frustration'],
   ...HTTP_REQUEST_STATS,
+  // When the latest JS errors and failed requests happened, to tell the journey pages they were on.
+  ['js_error_times', `TOP(js_error_time, ${SESSIONS_ISSUE_TIMES}, "desc")`],
+  ['failed_request_times', `TOP(failed_request_time, ${SESSIONS_ISSUE_TIMES}, "desc")`],
   // The duration of the HTTP requests that report one, in nanoseconds, as the spans store it: the
   // Overview's average request latency adds these up over sessions.
   ['http_request_duration_sum', `SUM(${DURATION}) WHERE is_http_request`],
@@ -425,6 +429,8 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
        ${HTTP_REQUEST_EVALS},
        ${sessionRateEval()},
        ${SEEN_EVALS.join(',\n       ')}
+| EVAL js_error_time = CASE(event == ${escapeStringValue(EVENT_EXCEPTION)}, @timestamp, null),
+       failed_request_time = CASE(${HTTP_REQUEST_CONDITIONS.http_failed_request_count}, @timestamp, null)
 | FORK (STATS ${renderStats(SESSION_STATS, '              ')}
           BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${FRUSTRATION_FILTER} AND ${SOURCE_CSS_SELECTOR_FIELD} IS NOT NULL
@@ -451,6 +457,7 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
         frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
         pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_url) WHERE page_url IS NOT NULL,
+        page_starts = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc") WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}

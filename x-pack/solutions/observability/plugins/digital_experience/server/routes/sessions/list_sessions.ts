@@ -11,24 +11,19 @@ import type {
   SearchResponse,
 } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
+import { CORE_WEB_VITALS } from '../../../common/core_web_vitals';
 import {
   ANONYMOUS_SEARCH_TERM,
   SESSIONS_INDEX_PATTERN,
   emptyWebVitals,
   type SessionListFacets,
+  type SessionListKpiCounts,
   type SessionListResponse,
   type SessionSortField,
   type SessionSummary,
+  type SessionsHistogramResponse,
 } from '../../../common/sessions';
-import {
-  bucketCounts,
-  getPercentile,
-  p75Of,
-  percentileOf,
-  type CountedTermsAggregation,
-  type PercentilesAggregation,
-} from '../../lib/helpers/aggregations';
+import { bucketCounts, type CountedTermsAggregation } from '../../lib/helpers/aggregations';
 import { environmentFilter } from '../../lib/helpers/environment';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
 import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
@@ -143,20 +138,30 @@ const WITH_FAILED_REQUESTS = atLeastOne('http_failed_request_count');
 const WITH_FRUSTRATION = atLeastOne('frustration_count');
 const WITH_REPLAY: QueryDslQueryContainer = { term: { has_replay: true } };
 
-const sessionFilters = ({
+/** The issue the KPI tiles and the chart count sessions by; the list filters by the selected ones. */
+const issueFilters = ({
   withJsErrors,
   withFailedRequests,
   withFrustration,
-  withReplay,
-  withoutUser,
-  frustrationTarget,
-  frustrationPage,
-  minDurationMs,
-  maxDurationMs,
 }: SessionListFilters = {}): QueryDslQueryContainer[] => [
   ...(withJsErrors ? [WITH_JS_ERRORS] : []),
   ...(withFailedRequests ? [WITH_FAILED_REQUESTS] : []),
   ...(withFrustration ? [WITH_FRUSTRATION] : []),
+];
+
+const sessionFilters = (
+  {
+    withReplay,
+    withoutUser,
+    frustrationTarget,
+    frustrationPage,
+    minDurationMs,
+    maxDurationMs,
+    ...issues
+  }: SessionListFilters = {},
+  { withIssues = true }: { withIssues?: boolean } = {}
+): QueryDslQueryContainer[] => [
+  ...(withIssues ? issueFilters(issues) : []),
   ...(withReplay ? [WITH_REPLAY] : []),
   ...(withoutUser ? [WITHOUT_USER] : []),
   ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
@@ -178,10 +183,24 @@ const sessionFilters = ({
 /** The listed sessions: selected filters and facets. */
 const listedFilter = (
   { facets, filters }: Pick<ListSessionsParams, 'facets' | 'filters'>,
-  exclude?: FacetName
+  exclude?: FacetName,
+  options?: { withIssues?: boolean }
 ): QueryDslQueryContainer => ({
-  bool: { filter: [...sessionFilters(filters), ...facetFilters(facets, exclude)] },
+  bool: { filter: [...sessionFilters(filters, options), ...facetFilters(facets, exclude)] },
 });
+
+/**
+ * The sessions the KPI tiles count: those the list's search and filters keep, but for the issue
+ * filters, so that a tile keeps showing what selecting each of the others would list.
+ */
+const unselectedFilter = (params: Pick<ListSessionsParams, 'facets' | 'filters'>) =>
+  listedFilter(params, undefined, { withIssues: false });
+
+const KPI_AGGS = {
+  with_js_errors: { filter: WITH_JS_ERRORS },
+  with_failed_requests: { filter: WITH_FAILED_REQUESTS },
+  with_frustration: { filter: WITH_FRUSTRATION },
+} as const;
 
 /** `unmapped_type` keeps a sort on the field from failing on an index created before its mapping. */
 const sortOf = ({
@@ -196,8 +215,6 @@ const sortOf = ({
   },
   { 'session.id': 'asc' },
 ];
-
-const vitalAggregationName = (vital: CoreWebVital) => `vital_${vital}` as const;
 
 export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequest => {
   // Elasticsearch rejects `from + size` past the result window, so a later page is empty instead.
@@ -226,30 +243,40 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
     post_filter: listedFilter(params),
     aggs: {
       ...facetAggs,
-      kpis: {
-        filter: listedFilter(params),
-        aggs: {
-          median_duration: percentileOf('duration_ms', 50),
-          avg_page_views: { avg: { field: 'page_view_count' } },
-          // Bounce rate is over sessions with a page view; without one there was no page to leave.
-          with_page_views: { filter: atLeastOne('page_view_count') },
-          bounced: { filter: { term: { bounced: true } } },
-          with_js_errors: { filter: WITH_JS_ERRORS },
-          with_failed_requests: { filter: WITH_FAILED_REQUESTS },
-          with_frustration: { filter: WITH_FRUSTRATION },
-          with_replay: { filter: WITH_REPLAY },
-          without_user: { filter: WITHOUT_USER },
-          ...Object.fromEntries(
-            CORE_WEB_VITALS.map((vital) => [
-              vitalAggregationName(vital),
-              p75Of(`web_vitals.${vital}`),
-            ])
-          ),
-        },
-      },
+      kpis: { filter: unselectedFilter(params), aggs: KPI_AGGS },
     },
   };
 };
+
+/** The period before `start` to `end`, as long: what the KPI tiles compare to. */
+export const previousPeriodOf = ({
+  start,
+  end,
+}: Pick<ListSessionsParams, 'start' | 'end'>): Pick<ListSessionsParams, 'start' | 'end'> => {
+  const startMs = Date.parse(start);
+  return {
+    start: new Date(startMs - (Date.parse(end) - startMs)).toISOString(),
+    end: new Date(startMs).toISOString(),
+  };
+};
+
+export const buildPreviousKpisRequest = (params: ListSessionsParams): SearchRequest => ({
+  index: SESSIONS_INDEX_PATTERN,
+  ignore_unavailable: true,
+  allow_no_indices: true,
+  track_total_hits: true,
+  size: 0,
+  query: {
+    bool: {
+      filter: [
+        ...sessionScopeFilters({ ...params, ...previousPeriodOf(params) }),
+        ...searchFilter(params.query),
+        unselectedFilter(params),
+      ],
+    },
+  },
+  aggs: KPI_AGGS,
+});
 
 export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => {
   const webVitals = emptyWebVitals();
@@ -281,7 +308,11 @@ export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => 
     entryPage: stringOrNull(doc.entry_page),
     exitPage: stringOrNull(doc.exit_page),
     journey: Array.isArray(doc.journey) ? doc.journey : [],
+    jsErrorPages: doc.js_error_pages ?? [],
+    failedRequestPages: doc.failed_request_pages ?? [],
+    frustrationPages: doc.frustration_pages ?? [],
     environment: stringOrNull(doc.environment),
+    release: stringOrNull(doc.service?.version),
     user: stringOrNull(doc.user?.key),
     userAgent: {
       browser: stringOrNull(doc.user_agent?.browser),
@@ -306,32 +337,30 @@ interface DocCount {
   doc_count: number;
 }
 
-export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
-  kpis: DocCount & {
-    median_duration: PercentilesAggregation;
-    avg_page_views: { value: number | null };
-    with_page_views: DocCount;
-    bounced: DocCount;
-    with_js_errors: DocCount;
-    with_failed_requests: DocCount;
-    with_frustration: DocCount;
-    with_replay: DocCount;
-    without_user: DocCount;
-  } & Record<ReturnType<typeof vitalAggregationName>, PercentilesAggregation>;
-};
+export interface KpiAggs {
+  with_js_errors: DocCount;
+  with_failed_requests: DocCount;
+  with_frustration: DocCount;
+}
+
+export type ListSessionsAggs = Record<FacetName, FacetAggregation> & { kpis: DocCount & KpiAggs };
+
+const kpiCountsOf = (
+  kpis: (KpiAggs & Partial<DocCount>) | undefined,
+  totalSessions: number | undefined = kpis?.doc_count
+): SessionListKpiCounts => ({
+  totalSessions: totalSessions ?? 0,
+  sessionsWithJsErrors: kpis?.with_js_errors.doc_count ?? 0,
+  sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
+  sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
+});
 
 export const parseListSessionsResponse = (
   response: SearchResponse<StoredSessionDocument, ListSessionsAggs>,
-  { page, perPage }: Pick<ListSessionsParams, 'page' | 'perPage'>
+  { page, perPage }: Pick<ListSessionsParams, 'page' | 'perPage'>,
+  previous: SearchResponse<StoredSessionDocument, KpiAggs> | undefined
 ): SessionListResponse => {
   const aggs = response.aggregations;
-  const kpis = aggs?.kpis;
-  const sessionsWithPageViews = kpis?.with_page_views.doc_count ?? 0;
-  const webVitals = emptyWebVitals();
-  for (const vital of CORE_WEB_VITALS) {
-    const aggregation = kpis?.[vitalAggregationName(vital)];
-    webVitals[vital] = aggregation ? getPercentile(aggregation) : null;
-  }
 
   return {
     // A summary without ids can't be opened; the task skips empty ids, so this is defensive.
@@ -348,28 +377,130 @@ export const parseListSessionsResponse = (
       entryPages: bucketCounts(aggs?.entryPages.values),
     },
     kpis: {
-      totalSessions: kpis?.doc_count ?? 0,
-      medianDurationMs: kpis ? getPercentile(kpis.median_duration) : null,
-      avgPageViews: numberOr(kpis?.avg_page_views.value, null),
-      bounceRate:
-        sessionsWithPageViews > 0 ? (kpis?.bounced.doc_count ?? 0) / sessionsWithPageViews : null,
-      sessionsWithJsErrors: kpis?.with_js_errors.doc_count ?? 0,
-      sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
-      sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
-      sessionsWithReplay: kpis?.with_replay.doc_count ?? 0,
-      sessionsWithoutUser: kpis?.without_user.doc_count ?? 0,
-      webVitals,
+      ...kpiCountsOf(aggs?.kpis),
+      previous: previous
+        ? kpiCountsOf(previous.aggregations, totalHitsOf(previous.hits.total))
+        : null,
     },
   };
 };
 
-/** Queries the sessions index as the given (current) user. */
 export const listSessions = async (
   client: ElasticsearchClient,
   params: ListSessionsParams
 ): Promise<SessionListResponse> => {
-  const response = await client.search<StoredSessionDocument, ListSessionsAggs>(
-    buildListSessionsRequest(params)
+  const [response, previous] = await Promise.all([
+    client.search<StoredSessionDocument, ListSessionsAggs>(buildListSessionsRequest(params)),
+    // Only the first page asks for the comparison: paging doesn't change it.
+    params.page === 0
+      ? client.search<StoredSessionDocument, KpiAggs>(buildPreviousKpisRequest(params))
+      : undefined,
+  ]);
+  return parseListSessionsResponse(response, params, previous);
+};
+
+const HISTOGRAM_TARGET_BUCKETS = 60;
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const HISTOGRAM_INTERVALS_MS = [
+  10 * SECOND_MS,
+  30 * SECOND_MS,
+  MINUTE_MS,
+  5 * MINUTE_MS,
+  10 * MINUTE_MS,
+  30 * MINUTE_MS,
+  HOUR_MS,
+  3 * HOUR_MS,
+  12 * HOUR_MS,
+  24 * HOUR_MS,
+] as const;
+
+/** The shortest interval that keeps the range to about 60 buckets. */
+export const histogramIntervalOf = ({
+  start,
+  end,
+}: Pick<ListSessionsParams, 'start' | 'end'>): number => {
+  const rangeMs = Date.parse(end) - Date.parse(start);
+  return (
+    HISTOGRAM_INTERVALS_MS.find((interval) => rangeMs / interval <= HISTOGRAM_TARGET_BUCKETS) ??
+    HISTOGRAM_INTERVALS_MS[HISTOGRAM_INTERVALS_MS.length - 1]
   );
-  return parseListSessionsResponse(response, params);
+};
+
+export type SessionsHistogramParams = Omit<
+  ListSessionsParams,
+  'sortField' | 'sortDirection' | 'page' | 'perPage'
+>;
+
+/**
+ * The chart's sessions by start time. It counts the sessions the list's search and filters keep,
+ * but for the issue filters: those mark the bars' share with issues instead (any of the three
+ * signals when none is selected), so the bars still show the sessions around them.
+ */
+export const buildSessionsHistogramRequest = (params: SessionsHistogramParams): SearchRequest => {
+  const { filters } = params;
+  const selected = issueFilters(filters);
+  return {
+    index: SESSIONS_INDEX_PATTERN,
+    ignore_unavailable: true,
+    allow_no_indices: true,
+    size: 0,
+    track_total_hits: false,
+    query: {
+      bool: {
+        filter: [
+          ...sessionScopeFilters(params),
+          ...searchFilter(params.query),
+          unselectedFilter(params),
+        ],
+      },
+    },
+    aggs: {
+      sessions_over_time: {
+        date_histogram: {
+          field: 'start_time',
+          fixed_interval: `${histogramIntervalOf(params)}ms`,
+          min_doc_count: 0,
+          extended_bounds: { min: Date.parse(params.start), max: Date.parse(params.end) },
+        },
+        aggs: {
+          with_issues: {
+            filter:
+              selected.length > 0
+                ? { bool: { filter: selected } }
+                : {
+                    bool: {
+                      should: [WITH_JS_ERRORS, WITH_FAILED_REQUESTS, WITH_FRUSTRATION],
+                      minimum_should_match: 1,
+                    },
+                  },
+          },
+        },
+      },
+    },
+  };
+};
+
+interface HistogramAggs {
+  sessions_over_time: {
+    buckets: Array<{ key: number; doc_count: number; with_issues: DocCount }>;
+  };
+}
+
+export const getSessionsHistogram = async (
+  client: ElasticsearchClient,
+  params: SessionsHistogramParams
+): Promise<SessionsHistogramResponse> => {
+  const response = await client.search<StoredSessionDocument, HistogramAggs>(
+    buildSessionsHistogramRequest(params)
+  );
+  return {
+    intervalMs: histogramIntervalOf(params),
+    buckets: (response.aggregations?.sessions_over_time.buckets ?? []).map((bucket) => ({
+      timestamp: bucket.key,
+      sessions: bucket.doc_count,
+      withIssues: bucket.with_issues.doc_count,
+    })),
+  };
 };

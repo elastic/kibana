@@ -10,6 +10,7 @@ import {
   sessionDocumentId,
   toEsqlRows,
   toHistogram,
+  toIssuePages,
   toSessionDocuments,
   type EsqlRow,
 } from './summary_documents';
@@ -71,6 +72,44 @@ const JOURNEY: EsqlRow = {
   exit: 'https://shop.example.com/checkout#/done',
 };
 
+describe('toIssuePages', () => {
+  const urls = [
+    'https://shop.example/',
+    'https://shop.example/cart?a=1',
+    'https://shop.example/pay',
+  ];
+  const starts = [
+    '2026-11-10T10:00:00.000Z',
+    '2026-11-10T10:01:00.000Z',
+    '2026-11-10T10:03:00.000Z',
+  ];
+
+  it('puts each issue on the page viewed last before it', () => {
+    expect(
+      toIssuePages(['2026-11-10T10:02:59.000Z', '2026-11-10T10:03:00.000Z'], urls, starts)
+    ).toEqual(['/cart', '/pay']);
+  });
+
+  it('puts an issue before the first page view on the first page', () => {
+    expect(toIssuePages('2026-11-10T09:59:00.000Z', urls, starts)).toEqual(['/']);
+  });
+
+  it('lists a page once, however many issues it had', () => {
+    expect(
+      toIssuePages(['2026-11-10T10:01:10.000Z', '2026-11-10T10:01:20.000Z'], urls, starts)
+    ).toEqual(['/cart']);
+  });
+
+  it('has none without issues, or without page views to tell the page by', () => {
+    expect(toIssuePages(null, urls, starts)).toEqual([]);
+    expect(toIssuePages('2026-11-10T10:02:00.000Z', [], null)).toEqual([]);
+  });
+
+  it('has none when the page views do not match their times', () => {
+    expect(toIssuePages('2026-11-10T10:02:00.000Z', urls, starts.slice(0, 2))).toEqual([]);
+  });
+});
+
 describe('toEsqlRows', () => {
   it('keys each row by its column names', () => {
     expect(
@@ -106,6 +145,8 @@ describe('toSessionDocuments', () => {
       frustration_count: 3,
       frustration_targets: [],
       frustration_pages: [],
+      js_error_pages: [],
+      failed_request_pages: [],
       http_request_count: 5,
       http_failed_request_count: 1,
       http_request_duration: { sum_ms: 1250, count: 5 },
@@ -142,6 +183,24 @@ describe('toSessionDocuments', () => {
         '/cart',
       ],
     });
+  });
+
+  it('marks the journey pages where JS errors and failed requests happened', () => {
+    const [document] = toSessionDocuments([
+      summaryRow({
+        ...JOURNEY,
+        page_starts: [
+          '2026-11-10T10:00:00.000Z',
+          '2026-11-10T10:01:00.000Z',
+          '2026-11-10T10:02:00.000Z',
+        ],
+        js_error_times: ['2026-11-10T10:01:30.000Z'],
+        failed_request_times: ['2026-11-10T10:00:10.000Z', '2026-11-10T10:04:00.000Z'],
+      }),
+    ]);
+
+    expect(document.js_error_pages).toEqual(['/cart']);
+    expect(document.failed_request_pages).toEqual(['/', '/cart']);
   });
 
   it('counts a visit that never left its landing page as a bounce', () => {

@@ -6,130 +6,198 @@
  */
 
 import React from 'react';
-import type { ReactNode } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiIconTip, EuiPanel, EuiStat } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiIcon,
+  EuiIconTip,
+  EuiPanel,
+  EuiSkeletonTitle,
+  EuiText,
+  EuiTitle,
+  useEuiTheme,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { getEbtProps } from '@kbn/ebt-click';
 import type { SessionListKpis } from '../../../../common/sessions';
+import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import type { Formatters } from '../../../hooks/use_formatters';
-import { formatSessionDuration } from '../../../utils/format_session_duration';
+import {
+  SESSIONS_TILE_IDS,
+  countOfTile,
+  tileChange,
+  type SessionsTileId,
+  type TileChange,
+} from '../../../utils/sessions_kpi_changes';
 
-/** Shown for a KPI without data, e.g. the median duration of no sessions. */
-const NO_VALUE = '—';
+const TILES: Record<
+  SessionsTileId,
+  { label: string; icon: string; hint?: string; ebtElement: string }
+> = {
+  total: {
+    label: i18n.translate('xpack.digitalExperience.sessions.kpis.totalLabel', {
+      defaultMessage: 'Sessions',
+    }),
+    icon: 'users',
+    ebtElement: SESSIONS_EBT_ELEMENTS.TILE_TOTAL,
+  },
+  jsErrors: {
+    label: i18n.translate('xpack.digitalExperience.sessions.kpis.withJsErrorsLabel', {
+      defaultMessage: 'With JS errors',
+    }),
+    icon: 'bug',
+    ebtElement: SESSIONS_EBT_ELEMENTS.ERRORS_FILTER,
+  },
+  failedRequests: {
+    label: i18n.translate('xpack.digitalExperience.sessions.kpis.withFailedRequestsLabel', {
+      defaultMessage: 'With failed requests',
+    }),
+    icon: 'warning',
+    ebtElement: SESSIONS_EBT_ELEMENTS.FAILED_REQUESTS_FILTER,
+  },
+  frustration: {
+    label: i18n.translate('xpack.digitalExperience.sessions.kpis.withFrustrationLabel', {
+      defaultMessage: 'Frustrated',
+    }),
+    icon: 'faceSad',
+    hint: i18n.translate('xpack.digitalExperience.sessions.kpis.withFrustrationHint', {
+      defaultMessage:
+        'Sessions with a rage, dead or error click. Needs EDOT Browser with frustration detection.',
+    }),
+    ebtElement: SESSIONS_EBT_ELEMENTS.FRUSTRATION_FILTER,
+  },
+};
 
-const withValue = <T,>(value: T | null | undefined, format: (value: T) => string): string =>
-  value === null || value === undefined ? NO_VALUE : format(value);
+export type SessionsTileSelection = SessionsTileId;
 
-/** Totals of the listed sessions, so they follow the search and filters. */
-export function SessionsKpis({
-  kpis,
-  isLoading,
-  formatters: { formatNumber, formatPercent },
+// The arrow gives the direction, so the amount has no sign.
+const changeText = (
+  { unit, amount }: TileChange,
+  { formatKpiPercent, formatDecimal }: Formatters
+): string =>
+  unit === 'percent'
+    ? i18n.translate('xpack.digitalExperience.sessions.kpis.changePercent', {
+        defaultMessage: '{change} vs prev',
+        values: { change: formatKpiPercent(Math.abs(amount)) },
+      })
+    : i18n.translate('xpack.digitalExperience.sessions.kpis.changePoints', {
+        defaultMessage: '{change} pts',
+        values: { change: formatDecimal(Math.abs(amount), 1).replace(/[.,]0$/, '') },
+      });
+
+function TileChangeLabel({
+  change,
+  tile,
+  formatters,
 }: {
-  kpis: SessionListKpis | undefined;
-  isLoading: boolean;
+  change: TileChange;
+  tile: SessionsTileId;
   formatters: Formatters;
 }) {
-  const total = kpis?.totalSessions;
-  const shareOf = (count: number | undefined) =>
-    total && count !== undefined
-      ? i18n.translate('xpack.digitalExperience.sessions.kpis.shareLabel', {
-          defaultMessage: '{share} of sessions',
-          values: { share: formatPercent(count / total) },
-        })
-      : undefined;
+  const { euiTheme } = useEuiTheme();
+  const { direction } = change;
+  // More sessions is neither good nor bad; more of an issue is worse.
+  const color =
+    direction === 0 || tile === 'total'
+      ? euiTheme.colors.textSubdued
+      : direction > 0
+        ? euiTheme.colors.textDanger
+        : euiTheme.colors.textSuccess;
+  const icon = direction === 0 ? 'minus' : direction > 0 ? 'sortUp' : 'sortDown';
+  return (
+    <span
+      css={{ color, whiteSpace: 'nowrap' }}
+      data-test-subj={`digitalExperienceSessionsTileChange-${tile}`}
+    >
+      <EuiIcon type={icon} size="s" aria-hidden={true} /> {changeText(change, formatters)}
+    </span>
+  );
+}
 
-  const items: Array<{
-    id: string;
-    title: string;
-    description: string;
-    hint?: string;
-    subtitle?: ReactNode;
-  }> = [
-    {
-      id: 'total',
-      title: withValue(total, formatNumber),
-      description: i18n.translate('xpack.digitalExperience.sessions.kpis.totalLabel', {
-        defaultMessage: 'Sessions',
-      }),
-    },
-    {
-      id: 'withJsErrors',
-      title: withValue(kpis?.sessionsWithJsErrors, formatNumber),
-      description: i18n.translate('xpack.digitalExperience.sessions.kpis.withJsErrorsLabel', {
-        defaultMessage: 'Sessions with JS errors',
-      }),
-      subtitle: shareOf(kpis?.sessionsWithJsErrors),
-    },
-    {
-      id: 'withFailedRequests',
-      title: withValue(kpis?.sessionsWithFailedRequests, formatNumber),
-      description: i18n.translate('xpack.digitalExperience.sessions.kpis.withFailedRequestsLabel', {
-        defaultMessage: 'Sessions with failed requests',
-      }),
-      subtitle: shareOf(kpis?.sessionsWithFailedRequests),
-    },
-    {
-      id: 'withFrustration',
-      title: withValue(kpis?.sessionsWithFrustration, formatNumber),
-      description: i18n.translate('xpack.digitalExperience.sessions.kpis.withFrustrationLabel', {
-        defaultMessage: 'Frustrated sessions',
-      }),
-      hint: i18n.translate('xpack.digitalExperience.sessions.kpis.withFrustrationHint', {
-        defaultMessage:
-          'Sessions with a rage, dead or error click. Needs EDOT Browser with frustration detection.',
-      }),
-      subtitle: shareOf(kpis?.sessionsWithFrustration),
-    },
-    {
-      id: 'medianDuration',
-      title: withValue(kpis?.medianDurationMs, formatSessionDuration),
-      description: i18n.translate('xpack.digitalExperience.sessions.kpis.medianDurationLabel', {
-        defaultMessage: 'Median duration',
-      }),
-    },
-    {
-      id: 'avgPageViews',
-      // One decimal, in the Advanced Settings number format.
-      title: withValue(kpis?.avgPageViews, (value) => formatNumber(Math.round(value * 10) / 10)),
-      // Page views, not page loads: in-app navigations count too.
-      description: i18n.translate('xpack.digitalExperience.sessions.kpis.avgPageViewsLabel', {
-        defaultMessage: 'Page views per session',
-      }),
-    },
-    {
-      id: 'bounceRate',
-      title: withValue(kpis?.bounceRate, formatPercent),
-      description: i18n.translate('xpack.digitalExperience.sessions.kpis.bounceRateLabel', {
-        defaultMessage: 'Bounce rate',
-      }),
-    },
-  ];
+export function SessionsKpis({
+  kpis,
+  selected,
+  isLoading,
+  formatters,
+  onSelect,
+}: {
+  kpis: SessionListKpis | undefined;
+  /** The tile whose sessions the list shows; the first one shows all of them. */
+  selected: SessionsTileId;
+  isLoading: boolean;
+  formatters: Formatters;
+  onSelect: (tile: SessionsTileId) => void;
+}) {
+  const { formatNumber, formatKpiPercent } = formatters;
+  const total = kpis?.totalSessions;
 
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj="digitalExperienceSessionsKpis">
-      <EuiFlexGroup gutterSize="l" wrap responsive={false}>
-        {items.map(({ id, title, description, hint, subtitle }) => (
-          <EuiFlexItem key={id} css={{ minWidth: 140 }}>
-            <EuiStat
-              data-test-subj={`digitalExperienceSessionsKpi-${id}`}
-              title={title}
-              description={
-                hint ? (
-                  <>
-                    {description} <EuiIconTip content={hint} type="info" size="s" />
-                  </>
-                ) : (
-                  description
-                )
-              }
-              titleSize="s"
-              isLoading={isLoading && !kpis}
+    <EuiFlexGroup
+      gutterSize="s"
+      responsive={false}
+      wrap
+      data-test-subj="digitalExperienceSessionsKpis"
+    >
+      {SESSIONS_TILE_IDS.map((tile) => {
+        const { label, icon, hint, ebtElement } = TILES[tile];
+        const isSelected = tile === selected;
+        const count = kpis ? countOfTile(kpis, tile) : undefined;
+        const change = tileChange(kpis, tile);
+        return (
+          <EuiFlexItem key={tile} css={{ minWidth: 180 }}>
+            <EuiPanel
+              hasBorder
+              paddingSize="s"
+              color={isSelected ? 'primary' : 'plain'}
+              onClick={() => onSelect(tile)}
+              aria-pressed={isSelected}
+              data-test-subj={`digitalExperienceSessionsKpi-${tile}`}
+              {...getEbtProps({
+                action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                element: ebtElement,
+              })}
             >
-              {subtitle}
-            </EuiStat>
+              <EuiText size="s" color={isSelected ? 'default' : 'subdued'}>
+                <EuiIcon type={icon} size="s" aria-hidden={true} /> {label}{' '}
+                {hint && <EuiIconTip content={hint} type="info" size="s" />}
+              </EuiText>
+              <EuiFlexGroup
+                gutterSize="s"
+                alignItems="baseline"
+                responsive={false}
+                wrap
+                css={{ minBlockSize: 32 }}
+              >
+                <EuiFlexItem grow={false}>
+                  {isLoading && !kpis ? (
+                    <EuiSkeletonTitle size="m" css={{ inlineSize: 60 }} />
+                  ) : (
+                    <EuiTitle size="m">
+                      <span data-test-subj={`digitalExperienceSessionsKpiValue-${tile}`}>
+                        {count === undefined ? '—' : formatNumber(count)}
+                      </span>
+                    </EuiTitle>
+                  )}
+                </EuiFlexItem>
+                {tile !== 'total' && total ? (
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="s" color="subdued">
+                      {formatKpiPercent((count ?? 0) / total)}
+                    </EuiText>
+                  </EuiFlexItem>
+                ) : null}
+                {change && (
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="xs">
+                      <TileChangeLabel change={change} tile={tile} formatters={formatters} />
+                    </EuiText>
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
+            </EuiPanel>
           </EuiFlexItem>
-        ))}
-      </EuiFlexGroup>
-    </EuiPanel>
+        );
+      })}
+    </EuiFlexGroup>
   );
 }

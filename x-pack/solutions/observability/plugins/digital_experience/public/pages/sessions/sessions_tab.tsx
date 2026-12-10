@@ -5,10 +5,12 @@
  * 2.0.
  */
 
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import useLocalStorage from 'react-use/lib/useLocalStorage';
 import { useHistory } from 'react-router-dom';
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiCode,
   EuiEmptyPrompt,
   EuiFlexGroup,
@@ -23,7 +25,6 @@ import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
 import { getDateISORange } from '@kbn/timerange';
 import { SESSIONS_LOOKBACK_DAYS, type SessionsStatus } from '../../../common/sessions';
 import type { ApplicationSource } from '../../../common/types/applications';
-import { ColumnSelector } from '../../components/column_selector';
 import { LoadErrorPrompt } from '../../components/load_error_prompt';
 import { TimeRangePicker } from '../../components/time_range_picker';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../ebt_constants';
@@ -31,26 +32,29 @@ import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
-import { useTimeRange } from '../../hooks/use_time_range';
+import { useKibanaServices } from '../../hooks/use_kibana_services';
+import { useTimeRange, type TimeRange } from '../../hooks/use_time_range';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
 import { SessionsFilters } from './components/sessions_filters';
+import { SessionsHistogram } from './components/sessions_histogram';
 import { SessionsKpis } from './components/sessions_kpis';
+import { SessionsUpdatedAt } from './components/sessions_updated_at';
 import {
   EnableSessionsPrompt,
-  SessionsFreshness,
   SessionsRetentionCallout,
   SessionsRetentionErrorCallout,
   SessionsStatusCallout,
 } from './components/sessions_status_prompts';
 import {
   SESSIONS_HIDDEN_BY_DEFAULT,
-  SESSIONS_OPTIONAL_COLUMNS,
   SESSIONS_OPTIONAL_COLUMN_IDS,
   SessionsTable,
 } from './components/sessions_table';
 import { useSessionsList } from './hooks/sessions_list_request';
+import { useSessionsHistogram } from './hooks/use_sessions_histogram';
 import { useSessionsListQuery } from './hooks/use_sessions_list_query';
+import type { SessionsTileId } from '../../utils/sessions_kpi_changes';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
 import type { SessionDetailFocus } from '../../utils/session_detail_focus';
 import { pickSessionsListQuery } from '../../utils/sessions_list_query';
@@ -58,7 +62,29 @@ import { pickSessionsListQuery } from '../../utils/sessions_list_query';
 /** The attribute EDOT Browser stamps on every span and log of a session. */
 const SESSION_ID_FIELD = 'session.id';
 
-const HIDDEN_COLUMNS_STORAGE_KEY = 'xpack.digitalExperience.sessions.hiddenColumns';
+/** Per application: the columns an application's sessions are read by are its own. */
+const hiddenColumnsStorageKey = (serviceName: string) =>
+  `xpack.digitalExperience.sessions.hiddenColumns.${serviceName}`;
+
+const CHART_COLLAPSED_STORAGE_KEY = 'xpack.digitalExperience.sessions.chartCollapsed';
+
+/** The tile the list's filters select: the first issue filter, else the one for all sessions. */
+export const selectedTileOf = ({
+  withJsErrors,
+  withFailedRequests,
+  withFrustration,
+}: {
+  withJsErrors: boolean;
+  withFailedRequests: boolean;
+  withFrustration: boolean;
+}): SessionsTileId =>
+  withJsErrors
+    ? 'jsErrors'
+    : withFailedRequests
+      ? 'failedRequests'
+      : withFrustration
+        ? 'frustration'
+        : 'total';
 
 const LOADING_MESSAGE = i18n.translate('xpack.digitalExperience.sessions.loadingMessage', {
   defaultMessage: 'Loading sessions',
@@ -181,7 +207,8 @@ function SessionsList({
 }) {
   const { rebuilding } = status;
   const formatters = useFormatters();
-  const { timeRange } = useTimeRange();
+  const { application } = useKibanaServices();
+  const { timeRange, setTimeRange } = useTimeRange();
   const { environment } = useEnvironment();
   const { state, update, setSearch, clearFilters, hasActiveFilters } = useSessionsListQuery();
   const { query } = useDigitalExperienceParams('/{serviceName}/sessions');
@@ -191,7 +218,7 @@ function SessionsList({
   const toSessionHref = (sessionId: string, focus?: SessionDetailFocus) =>
     sessionHref(sessionId, sessionsQuery, focus);
   const { visibleColumns, setVisibleColumns } = useVisibleColumns({
-    storageKey: HIDDEN_COLUMNS_STORAGE_KEY,
+    storageKey: hiddenColumnsStorageKey(serviceName),
     columnIds: SESSIONS_OPTIONAL_COLUMN_IDS,
     hiddenByDefault: SESSIONS_HIDDEN_BY_DEFAULT,
   });
@@ -212,6 +239,57 @@ function SessionsList({
   }, [timeRange, environment, state.page, update, history]);
 
   const { value: response, loading, error, refresh } = useSessionsList({ serviceName, state });
+  const selectedTile = selectedTileOf(state);
+  const [isChartCollapsed = false, setChartCollapsed] = useLocalStorage<boolean>(
+    CHART_COLLAPSED_STORAGE_KEY,
+    false
+  );
+  const { value: histogram, loading: histogramLoading } = useSessionsHistogram({
+    serviceName,
+    state,
+    isEnabled: !isChartCollapsed,
+  });
+  // When the list was last read, which is how fresh what it shows is.
+  const [updatedAt, setUpdatedAt] = useState<number>();
+  useEffect(() => {
+    if (response) {
+      setUpdatedAt(Date.now());
+    }
+  }, [response]);
+  // The range before the chart was zoomed in, to go back to.
+  const [zoom, setZoom] = useState<{ before: TimeRange; zoomed: TimeRange }>();
+  const isZoomed =
+    zoom !== undefined &&
+    zoom.zoomed.rangeFrom === timeRange.rangeFrom &&
+    zoom.zoomed.rangeTo === timeRange.rangeTo;
+  const zoomIn = useCallback(
+    (zoomed: TimeRange) => {
+      setZoom((current) => ({
+        before:
+          current &&
+          current.zoomed.rangeFrom === timeRange.rangeFrom &&
+          current.zoomed.rangeTo === timeRange.rangeTo
+            ? current.before
+            : timeRange,
+        zoomed,
+      }));
+      setTimeRange(zoomed);
+    },
+    [timeRange, setTimeRange]
+  );
+  const selectTile = useCallback(
+    (tile: SessionsTileId) =>
+      // A tile again goes back to all sessions; the frustration drill-down goes with its tile.
+      update({
+        withJsErrors: tile === 'jsErrors' && selectedTile !== tile ? 'true' : undefined,
+        withFailedRequests: tile === 'failedRequests' && selectedTile !== tile ? 'true' : undefined,
+        withFrustration: tile === 'frustration' && selectedTile !== tile ? 'true' : undefined,
+        ...(tile === 'frustration' && selectedTile !== tile
+          ? {}
+          : { frustrationTarget: undefined, frustrationPage: undefined }),
+      }),
+    [selectedTile, update]
+  );
   // Refresh checks the status too, so a finished rebuild shows without reloading.
   const refreshAll = useCallback(() => {
     refresh();
@@ -259,10 +337,34 @@ function SessionsList({
     <>
       <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
         <EuiFlexItem grow={false}>
-          <SessionsFreshness status={status} formatters={formatters} />
+          <SessionsUpdatedAt updatedAt={updatedAt} timeZone={formatters.timeZone} />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <TimeRangePicker onRefresh={refreshAll} />
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+            {isZoomed && zoom && (
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="s"
+                  data-test-subj="digitalExperienceSessionsClearZoom"
+                  {...getEbtProps({
+                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.CLEAR_CHART_ZOOM,
+                    element: SESSIONS_EBT_ELEMENTS.CLEAR_ZOOM,
+                  })}
+                  onClick={() => {
+                    setTimeRange(zoom.before);
+                    setZoom(undefined);
+                  }}
+                >
+                  {i18n.translate('xpack.digitalExperience.sessions.clearZoomButtonLabel', {
+                    defaultMessage: 'Clear zoom',
+                  })}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            )}
+            <EuiFlexItem grow={false}>
+              <TimeRangePicker onRefresh={refreshAll} />
+            </EuiFlexItem>
+          </EuiFlexGroup>
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
@@ -272,36 +374,34 @@ function SessionsList({
         rangeStart={rangeStart}
         formatters={formatters}
       />
-      <SessionsKpis kpis={response?.kpis} isLoading={isLoading} formatters={formatters} />
-      <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
-        <EuiFlexItem>
-          <SessionsFilters
-            state={state}
-            facets={response?.facets}
-            sessionsWithJsErrors={response?.kpis.sessionsWithJsErrors}
-            sessionsWithFailedRequests={response?.kpis.sessionsWithFailedRequests}
-            sessionsWithFrustration={response?.kpis.sessionsWithFrustration}
-            sessionsWithReplay={response?.kpis.sessionsWithReplay}
-            sessionsWithoutUser={response?.kpis.sessionsWithoutUser}
-            hasActiveFilters={hasActiveFilters}
-            isLoading={loading}
-            formatters={formatters}
-            onChange={update}
-            onSearch={setSearch}
-            onClear={clearFilters}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <ColumnSelector
-            columns={SESSIONS_OPTIONAL_COLUMNS}
-            visibleColumns={visibleColumns}
-            onChange={setVisibleColumns}
-            ebtElement={SESSIONS_EBT_ELEMENTS.COLUMN_SELECTOR}
-          />
-        </EuiFlexItem>
-      </EuiFlexGroup>
-      <EuiSpacer size="m" />
+      <SessionsKpis
+        kpis={response?.kpis}
+        selected={selectedTile}
+        isLoading={isLoading}
+        formatters={formatters}
+        onSelect={selectTile}
+      />
+      <EuiSpacer size="s" />
+      <SessionsHistogram
+        histogram={histogram}
+        tile={selectedTile}
+        isLoading={histogramLoading}
+        isCollapsed={isChartCollapsed}
+        onToggle={() => setChartCollapsed(!isChartCollapsed)}
+        onTimeRangeSelect={zoomIn}
+      />
+      <EuiSpacer size="s" />
+      <SessionsFilters
+        state={state}
+        facets={response?.facets}
+        hasActiveFilters={hasActiveFilters}
+        isLoading={loading}
+        formatters={formatters}
+        onChange={update}
+        onSearch={setSearch}
+        onClear={clearFilters}
+      />
+      <EuiSpacer size="s" />
       <SessionsTable
         sessions={response?.sessions ?? []}
         total={response?.total ?? 0}
@@ -310,7 +410,9 @@ function SessionsList({
         noItemsMessage={getNoItemsMessage()}
         formatters={formatters}
         sessionHref={toSessionHref}
+        onOpenSession={(href) => application.navigateToUrl(href)}
         visibleColumns={visibleColumns}
+        onVisibleColumnsChange={setVisibleColumns}
         onChange={update}
       />
     </>

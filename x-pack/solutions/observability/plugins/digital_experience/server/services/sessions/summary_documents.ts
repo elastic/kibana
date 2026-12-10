@@ -56,6 +56,32 @@ const distinctCapped = (values: string[]): string[] =>
 const toFrustrationPages = (urls: string[]): string[] =>
   distinctCapped(urls.flatMap((url) => toPagePath(url) ?? []));
 
+/**
+ * The pages the issues happened on: each at its time, the page viewed last before it (the first
+ * page for one before any view), which is how the session detail places a request in a visit.
+ */
+export const toIssuePages = (
+  issueTimes: unknown,
+  pageUrls: string[],
+  pageStarts: unknown
+): string[] => {
+  const starts = (Array.isArray(pageStarts) ? pageStarts : [pageStarts]).map((start) =>
+    typeof start === 'string' ? Date.parse(start) : NaN
+  );
+  if (pageUrls.length === 0 || starts.length !== pageUrls.length || starts.some(Number.isNaN)) {
+    return [];
+  }
+  const times = (Array.isArray(issueTimes) ? issueTimes : [issueTimes]).flatMap((time) =>
+    typeof time === 'string' && !Number.isNaN(Date.parse(time)) ? [Date.parse(time)] : []
+  );
+  return distinctCapped(
+    times.flatMap((time) => {
+      const index = starts.findLastIndex((start) => start <= time);
+      return toPagePath(pageUrls[Math.max(0, index)]) ?? [];
+    })
+  );
+};
+
 const byVital = <T>(valueOf: (vital: CoreWebVital) => T): Record<CoreWebVital, T> => ({
   lcp: valueOf(CORE_WEB_VITAL.lcp),
   inp: valueOf(CORE_WEB_VITAL.inp),
@@ -146,7 +172,8 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
     if (!serviceName || !sessionId || !startTime || !endTime) {
       return [];
     }
-    const journey = toJourney(stringsOf(row.pages));
+    const pageUrls = stringsOf(row.pages);
+    const journey = toJourney(pageUrls);
     const [lastUrl] = stringsOf(row.exit);
     const lastPage = lastUrl ? toPagePath(lastUrl) : null;
     const pageViewCount = numberOr(row.page_view_count, 0);
@@ -183,6 +210,8 @@ export const toSessionDocuments = (rows: EsqlRow[]): SessionDocument[] =>
         frustration_count: numberOr(row.frustration_count, 0),
         frustration_targets: distinctCapped(stringsOf(row.frustration_targets)),
         frustration_pages: toFrustrationPages(stringsOf(row.frustration_urls)),
+        js_error_pages: toIssuePages(row.js_error_times, pageUrls, row.page_starts),
+        failed_request_pages: toIssuePages(row.failed_request_times, pageUrls, row.page_starts),
         http_request_count: numberOr(row.http_request_count, 0),
         http_failed_request_count: numberOr(row.http_failed_request_count, 0),
         http_request_duration: {

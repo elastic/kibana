@@ -94,8 +94,9 @@ export class DigitalExperiencePage {
   public readonly sessionsTab: Locator;
   public readonly sessionsTable: EuiBasicTableObject;
   public readonly sessionsSearch: Locator;
-  public readonly sessionsJsErrorsFilter: Locator;
-  public readonly sessionsFrustrationFilter: Locator;
+  public readonly sessionsChart: Locator;
+  public readonly sessionsColumnHeaders: Locator;
+  public readonly sessionsColumnSelector: Locator;
   public readonly sessionsClearFilters: Locator;
   public readonly sessionsKpis: Locator;
   public readonly sessionsEmpty: Locator;
@@ -221,8 +222,11 @@ export class DigitalExperiencePage {
     this.sessionsTab = page.getByTestId('digitalExperienceTab-sessions');
     this.sessionsTable = page.components.basicTable('digitalExperienceSessionsTable');
     this.sessionsSearch = page.getByTestId('digitalExperienceSessionsSearch');
-    this.sessionsJsErrorsFilter = page.getByTestId('digitalExperienceSessionsJsErrorsFilter');
-    this.sessionsFrustrationFilter = page.getByTestId('digitalExperienceSessionsFrustrationFilter');
+    this.sessionsChart = page.getByTestId('digitalExperienceSessionsChart');
+    this.sessionsColumnHeaders = page
+      .getByTestId('digitalExperienceSessionsTable')
+      .getByRole('columnheader');
+    this.sessionsColumnSelector = page.getByTestId('digitalExperienceColumnSelector');
     this.sessionsClearFilters = page.getByTestId('digitalExperienceSessionsClearFilters');
     this.sessionsKpis = page.getByTestId('digitalExperienceSessionsKpis');
     this.sessionsEmpty = page.getByTestId('digitalExperienceSessionsEmpty');
@@ -576,17 +580,16 @@ export class DigitalExperiencePage {
     return this.sessionRow(sessionId).getByTestId('digitalExperienceSessionLink');
   }
 
-  sessionsKpi(
-    id:
-      | 'total'
-      | 'withJsErrors'
-      | 'withFailedRequests'
-      | 'withFrustration'
-      | 'medianDuration'
-      | 'avgPageViews'
-      | 'bounceRate'
-  ): Locator {
+  /** A KPI tile of the Sessions list, which lists the sessions it counts when selected. */
+  sessionsKpi(id: 'total' | 'jsErrors' | 'failedRequests' | 'frustration'): Locator {
     return this.page.getByTestId(`digitalExperienceSessionsKpi-${id}`);
+  }
+
+  /** Shows or hides a column of the Sessions list through its column selector. */
+  async toggleSessionsColumn(columnId: string): Promise<void> {
+    await this.sessionsColumnSelector.click();
+    await this.page.getByTestId(`digitalExperienceColumnSelectorOption-${columnId}`).click();
+    await this.page.keyboard.press('Escape');
   }
 
   /** Narrows the sessions to one value of a facet, e.g. `('browser', 'Firefox')`. */

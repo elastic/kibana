@@ -703,8 +703,9 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   are behind. Users who manage sessions in all spaces can turn sessions off from the settings
   flyout, behind a confirmation, get a **Turn sessions on** button once they are off, and a
   **Change settings** button on the callout of summaries that are behind. A line next to the time
-  picker says up to when events are in. While the sessions index is first built, an empty list says
-  sessions are being built.
+  picker says when the list was last read ("Updated 12:52:05 · 15 s ago", counting up), as the list
+  is only as fresh as that; the callouts say when the summaries are behind. While the sessions
+  index is first built, an empty list says sessions are being built.
 - **Settings:** once sessions are set up, users who can manage them in every space (the **Manage
   session summaries** privilege) get **Sessions settings** in the header's ⋮ menu, as the
   settings serve every application. Its flyout picks how often the summaries are built (30 seconds
@@ -713,26 +714,53 @@ A tab of EDOT Browser applications only, as sessions are built from EDOT Browser
   back to them, and checks the status again after saving, as a new frequency moves when sessions
   count as behind (see [Session summaries settings](#session-summaries-settings)). Below them, it
   turns sessions off, which reaches as far: every application in every space.
-- **KPIs:** sessions, sessions with JS errors, sessions with failed requests, frustrated sessions,
-  median duration, page views per session and bounce rate, over the listed sessions, so they follow
-  the search and filters.
-- **Filters:** a debounced search (session ID, user, pages, browser, OS, location), **JS errors**,
-  **Failed requests**, **Frustrated** (sessions with a rage, dead or error click; `withFrustration`),
-  **Has replay** (sessions with a recording; `withReplay`, which reads the summary's `has_replay`, so
-  it finds nothing on an index built before that field), duration ranges, and browser, OS, country and entry page facets with their
-  counts. The environment picked in the app filters the sessions too.
-- **Table:** start time, user with browser and OS, journey (entry → number of pages in between →
-  exit), duration, page views, clicks, JS errors and failed requests; sortable and paged on the
-  server. A column selector, kept in local storage, adds frustration (the signals of the session,
-  with their split by type on hover), environment, location, entry and exit page,
-  device, session ID, last activity, events, bounced, has replay (empty for a summary that predates the
-  field), and LCP / INP / CLS colored by rating. The
-  search, filters, sort and page are kept in the URL, and links to a session carry them so its
-  **Sessions** breadcrumb leads back to the same list. The duration of a session with a replay is a
-  play button: hovering it previews the recording's first frame, and it opens the session with the
-  player in view (`?focus=replay`, which the session page scrolls to and focuses, and a shared link
-  keeps). **Page views** count page loads and in-app
-  navigations, unlike the applications list's page loads, and say so on hover.
+- **KPI tiles:** four, which are also the quick filters: **Sessions**, **With JS errors**, **With
+  failed requests** and **Frustrated**, each with its count, its share of the sessions (the
+  issues) and how it changed against the previous period, as long as the range and right before it:
+  the number of sessions in percent, an issue's share in points, red when an issue grew, green when
+  it fell, gray when it is flat. A tile lists the sessions it counts (`withJsErrors`,
+  `withFailedRequests`, `withFrustration`, one at a time) and the selected tile again goes back to
+  all of them. The tiles count the sessions the search and the other filters keep, but not the
+  issue filters, so each keeps showing what selecting it would list. The list route returns the
+  previous period's counts as `kpis.previous` on the first page only (paging doesn't change them).
+- **Chart:** **Sessions over time**, a stacked bar chart of the sessions by start time, in about 60
+  buckets, between the tiles and the filters: the sessions with issues on the bottom, the others
+  above. "Issues" are the selected tile's (any of the three signals when it is **Sessions**), and
+  the chart still shows all the sessions of the search and filters. Dragging across the bars zooms
+  the time range in (**Clear zoom** goes back to the range before), and the chart collapses, which
+  is kept in local storage. `GET .../sessions_histogram` takes the list's filters and returns the
+  buckets (`intervalMs`, and per bucket `timestamp`, `sessions` and `withIssues`), from a
+  `date_histogram` over the summaries.
+- **Filters:** one line: a debounced search (session ID, user, pages, browser, OS, location),
+  duration ranges, browser, OS, country and entry page facets with their counts, and a **Replay**
+  toggle (sessions with a recording; `withReplay`, which reads the summary's `has_replay`, so it
+  finds nothing on an index built before that field). The environment picked in the app filters the
+  sessions too. A link can still filter the sessions without a user (`withoutUser`), which **Clear
+  filters** removes.
+- **Table:** **Started** (the time, or the day and time for a session of another day, with the full
+  date on hover, and under it the first 8 characters of the session ID with a button that copies
+  it), **Who** (the user, or a muted "Anonymous", and under it "Chrome 141 · Android · US"),
+  **Journey**, **Time** and **Issues**; sortable and paged on the server. The row opens the session
+  (the time is its link too, for keyboard and middle clicks); the copy and replay buttons keep their
+  own clicks. The journey takes the width the other columns leave: every page as a chip, which
+  collapses to **+N** only when the row is too narrow, and then keeps the first and last pages and
+  the pages where something went wrong. Those pages are red: a JS error, a failed request or a
+  frustration signal happened there (`js_error_pages`, `failed_request_pages` and
+  `frustration_pages` of the summary, see [Summary query](#summary-query); a summary built before
+  them has no JS error or failed request marks). **Issues** shows an icon with a count for JS
+  errors, failed requests and frustration (the split by type on hover) and a play button for a
+  session with a replay: hovering it previews the recording's first frame, and it opens the session
+  with the player in view (`?focus=replay`, which the session page scrolls to and focuses, and a
+  shared link keeps). A column selector, an icon button in the last header cell with "Columns, 5 of
+  24 shown" on hover, adds page views (loads and in-app navigations, unlike the applications list's
+  page loads, and says so on hover), clicks, JS errors, failed requests and frustration as columns
+  of their own (the icon then leaves **Issues**), environment, release, country, entry and exit
+  page, device, session ID, last activity, events, bounced, has replay (empty for a summary that
+  predates the field) and LCP / INP / CLS colored by rating. **Started**, **Who** and **Journey**
+  always show, **Time** and **Issues** are on by default, and the choice is kept in local storage
+  per application. The columns have fixed widths, so more of them narrow the journey and the table
+  doesn't scroll sideways. The search, filters, sort and page are kept in the URL, and links to a
+  session carry them so its **Sessions** breadcrumb leads back to the same list.
 - **Frustration links:** a link from the Overview's Frustration panel also narrows the list to an
   element (`frustrationTarget`, a CSS selector) or a page (`frustrationPage`, a path), shown as a
   badge that removes it.
@@ -932,7 +960,13 @@ after a rollback or while a rolling upgrade still has older nodes: that version 
 and the template, so rebuilding as this one would overwrite them and restart the backfill.
 
 The journey lists distinct pages in first-view order (revisits are not repeated), from the first 30
-page-view URLs, and the exit page is the one viewed last. Each attribute group (environment, user,
+page-view URLs, and the exit page is the one viewed last. The pages where a JS error or a failed
+request happened (`js_error_pages`, `failed_request_pages`) come from the times of the latest 20 of
+each (`js_error_times`, `failed_request_times`) and the first-view times of the pages
+(`page_starts`): an issue is on the page viewed last before it, as the session detail places a
+request in a visit, so a return to an earlier page counts as the later page. They are read from
+`_source` only: not mapped (`dynamic: false`), no `SESSIONS_VERSION` bump, and a summary built
+before them has none. Each attribute group (environment, user,
 user agent, geo) comes from its own latest event that carries any of its fields, and each attribute
 from the first of its fields that has a value (`SESSION_ATTRIBUTE_FIELDS`). A session bounced when
 it never left the page it landed on, counted from the distinct pages it saw rather than its page

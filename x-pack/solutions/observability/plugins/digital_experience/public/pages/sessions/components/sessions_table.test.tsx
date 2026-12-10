@@ -18,6 +18,7 @@ import {
   SESSIONS_HIDDEN_BY_DEFAULT,
   SESSIONS_OPTIONAL_COLUMN_IDS,
   SessionsTable,
+  type SessionsOptionalColumnId,
 } from './sessions_table';
 
 const SESSION: SessionSummary = {
@@ -39,7 +40,11 @@ const SESSION: SessionSummary = {
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
+  jsErrorPages: [],
+  failedRequestPages: [],
+  frustrationPages: [],
   environment: 'production',
+  release: null,
   user: 'jane@example.com',
   userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
   geo: { countryIso: 'NL', region: null, city: 'Amsterdam' },
@@ -53,18 +58,30 @@ const DEFAULT_COLUMNS = new Set(
 const formatters = createFormatters(createUiSettingsMock());
 
 const onChange = jest.fn();
+const onOpenSession = jest.fn();
 
-const renderTable = (state: Partial<SessionsListState> = {}) =>
+const renderTable = (
+  state: Partial<SessionsListState> = {},
+  {
+    visibleColumns = DEFAULT_COLUMNS,
+    sessions = [SESSION],
+  }: {
+    visibleColumns?: ReadonlySet<SessionsOptionalColumnId>;
+    sessions?: SessionSummary[];
+  } = {}
+) =>
   render(
     <SessionsTable
-      sessions={[SESSION]}
+      sessions={sessions}
       total={60}
       state={{ ...sessionsListStateOf({}), ...state }}
       isLoading={false}
       noItemsMessage="No sessions"
       formatters={formatters}
       sessionHref={(sessionId) => `/sessions/${sessionId}`}
-      visibleColumns={DEFAULT_COLUMNS}
+      visibleColumns={visibleColumns}
+      onOpenSession={onOpenSession}
+      onVisibleColumnsChange={jest.fn()}
       onChange={onChange}
     />,
     {
@@ -81,15 +98,16 @@ const columnHeaderButton = (name: RegExp) =>
 
 beforeEach(() => {
   onChange.mockClear();
+  onOpenSession.mockClear();
 });
 
 describe('SessionsTable', () => {
   it.each([
-    [/^Duration/, 'duration_ms'],
+    [/^Time/, 'duration_ms'],
     [/^JS errors/, 'js_error_count'],
     [/^Frustration/, 'frustration_count'],
   ])('sorts by %s, ascending first', (name, sortField) => {
-    renderTable();
+    renderTable({}, { visibleColumns: new Set(SESSIONS_OPTIONAL_COLUMN_IDS) });
 
     fireEvent.click(columnHeaderButton(name));
 
@@ -98,7 +116,10 @@ describe('SessionsTable', () => {
   });
 
   it('marks the column it is sorted by', () => {
-    renderTable({ sortField: 'frustration_count', sortDirection: 'asc' });
+    renderTable(
+      { sortField: 'frustration_count', sortDirection: 'asc' },
+      { visibleColumns: new Set(SESSIONS_OPTIONAL_COLUMN_IDS) }
+    );
 
     expect(screen.getByRole('columnheader', { name: /^Frustration/ })).toHaveAttribute(
       'aria-sort',
@@ -125,6 +146,120 @@ describe('SessionsTable', () => {
   });
 });
 
+describe('SessionsTable rows', () => {
+  const GRACE: SessionSummary = {
+    ...SESSION,
+    sessionId: 'a3f9c1e2deadbeef',
+    user: null,
+    userAgent: { browser: 'Safari', browserVersion: '604.1.38', os: 'iOS', device: null },
+    geo: { countryIso: 'US', region: null, city: null },
+    jsErrorCount: 0,
+    failedRequestCount: 0,
+    hasReplay: false,
+  };
+
+  it('shows the time only of a session from today, the day too of an earlier one', () => {
+    renderTable(
+      {},
+      {
+        sessions: [
+          { ...GRACE, startTime: new Date().toISOString() },
+          { ...SESSION, startTime: '2026-10-20T10:00:00.000Z' },
+        ],
+      }
+    );
+
+    const [today, earlier] = screen.getAllByTestId('digitalExperienceSessionLink');
+    expect(today).toHaveTextContent(/^\d{1,2}:\d{2}:\d{2}/);
+    expect(earlier).toHaveTextContent(/^Oct 20, /);
+  });
+
+  it('shows the start of the session ID, which copies the whole one', () => {
+    renderTable({}, { sessions: [GRACE] });
+
+    expect(screen.getByText('a3f9c1e2')).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceSessionCopyId')).toHaveAttribute(
+      'aria-label',
+      'Copy session ID a3f9c1e2deadbeef'
+    );
+  });
+
+  it('says who it was and what they used, without the minor browser version', () => {
+    renderTable({}, { sessions: [SESSION, GRACE] });
+
+    expect(screen.getByText('jane@example.com')).toBeInTheDocument();
+    expect(screen.getByText('Chrome 130 · macOS · NL')).toBeInTheDocument();
+    expect(screen.getByText('Anonymous')).toBeInTheDocument();
+    expect(screen.getByText('Safari 604 · iOS · US')).toBeInTheDocument();
+  });
+
+  it('opens the session when its row is clicked, but not when a control in it is', () => {
+    // jsdom has no clipboard command for the copy button to call.
+    document.execCommand = jest.fn();
+    renderTable();
+
+    fireEvent.click(screen.getByText('Chrome 130 · macOS · NL'));
+    expect(onOpenSession).toHaveBeenCalledWith('/sessions/session-1');
+
+    onOpenSession.mockClear();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionCopyId'));
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionLink'));
+    expect(onOpenSession).not.toHaveBeenCalled();
+  });
+
+  it('shows the issues of a session as counts, and none for a clean one', () => {
+    renderTable(
+      {},
+      {
+        sessions: [
+          { ...SESSION, frustration: { rageClicks: 1, deadClicks: 0, errorClicks: 0, total: 1 } },
+          { ...GRACE, user: 'clean' },
+        ],
+      }
+    );
+
+    const [issues] = screen.getAllByTestId('digitalExperienceSessionJsErrors');
+    expect(issues).toHaveTextContent('2');
+    expect(screen.getAllByTestId('digitalExperienceSessionFailedRequests')).toHaveLength(1);
+    expect(screen.getAllByTestId('digitalExperienceSessionFrustration')).toHaveLength(1);
+  });
+
+  it('leaves an issue out of the issues once it has a column of its own', () => {
+    renderTable({}, { visibleColumns: new Set<SessionsOptionalColumnId>(['issues', 'jsErrors']) });
+
+    // The count is in its column, as a badge, and not twice.
+    expect(screen.getAllByTestId('digitalExperienceSessionJsErrors')).toHaveLength(1);
+    expect(screen.getByTestId('digitalExperienceSessionFailedRequests')).toBeInTheDocument();
+  });
+
+  it('offers the replay as an icon of a session that has one', () => {
+    renderTable({}, { sessions: [{ ...SESSION, hasReplay: true }] });
+
+    expect(screen.getByTestId('digitalExperienceSessionPlayReplay')).toHaveAttribute(
+      'href',
+      '/sessions/session-1'
+    );
+  });
+
+  it('keeps the column selector in the last header cell, and says how many columns show', () => {
+    renderTable();
+
+    const headers = within(screen.getByTestId('digitalExperienceSessionsTable')).getAllByRole(
+      'columnheader'
+    );
+    expect(
+      within(headers[headers.length - 1]).getByTestId('digitalExperienceColumnSelector')
+    ).toHaveAttribute(
+      'aria-label',
+      `Columns, ${3 + DEFAULT_COLUMNS.size} of ${3 + SESSIONS_OPTIONAL_COLUMN_IDS.length} shown`
+    );
+  });
+
+  it('shows the time and the issues by default, and the rest on request', () => {
+    expect([...DEFAULT_COLUMNS]).toEqual(['duration', 'issues']);
+  });
+});
+
 describe('SessionsTable Has replay column', () => {
   const replayCell = (user: string): HTMLElement => {
     const row = screen.getByText(user).closest('tr');
@@ -132,7 +267,8 @@ describe('SessionsTable Has replay column', () => {
       throw new Error(`No row for ${user}`);
     }
     const cells = within(row).getAllByRole('cell');
-    return cells[cells.length - 1];
+    // The last cell is the column selector's.
+    return cells[cells.length - 2];
   };
 
   it('tells a session with a recording from one without, and leaves a summary that predates the field empty', () => {
@@ -150,6 +286,8 @@ describe('SessionsTable Has replay column', () => {
         formatters={formatters}
         sessionHref={(sessionId) => `/sessions/${sessionId}`}
         visibleColumns={new Set(['replay'] as const)}
+        onOpenSession={onOpenSession}
+        onVisibleColumnsChange={jest.fn()}
         onChange={onChange}
       />,
       {

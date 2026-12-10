@@ -13,9 +13,15 @@ import { emptyFrustration } from '../../../common/frustration';
 import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import {
   buildListSessionsRequest,
+  buildPreviousKpisRequest,
+  buildSessionsHistogramRequest,
+  getSessionsHistogram,
+  histogramIntervalOf,
   listSessions,
   parseListSessionsResponse,
+  previousPeriodOf,
   toSessionSummary,
+  type KpiAggs,
   type ListSessionsAggs,
   type ListSessionsParams,
   type StoredSessionDocument,
@@ -62,17 +68,15 @@ const sessionDoc: StoredSessionDocument = {
   search: ['abc', 'jane@example.com', 'chrome', 'macos', 'nl', '/', '/products', '/cart'],
 };
 
-const searchResponse = (
-  overrides: Partial<SearchResponse<StoredSessionDocument, ListSessionsAggs>> = {}
-): SearchResponse<StoredSessionDocument, ListSessionsAggs> => ({
+const searchResponse = <TAggs = ListSessionsAggs>(
+  overrides: Partial<SearchResponse<StoredSessionDocument, TAggs>> = {}
+): SearchResponse<StoredSessionDocument, TAggs> => ({
   took: 1,
   timed_out: false,
   _shards: { total: 1, successful: 1, failed: 0 },
   hits: { total: { value: 0, relation: 'eq' }, hits: [] },
   ...overrides,
 });
-
-const percentile = (value: number | null) => ({ values: [{ key: 50, value }] });
 
 describe('buildListSessionsRequest', () => {
   it('scopes to the application, all its environments and sessions overlapping the range', () => {
@@ -230,7 +234,15 @@ describe('buildListSessionsRequest', () => {
     expect(request.post_filter).toEqual({
       bool: { filter: [...filters, { term: { 'user_agent.browser': 'Chrome' } }] },
     });
-    expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+    // The tiles count the sessions each issue filter would list: those are not applied to them.
+    expect(request.aggs?.kpis.filter).toEqual({
+      bool: {
+        filter: [
+          { range: { duration_ms: { gte: 10_000, lt: 60_000 } } },
+          { term: { 'user_agent.browser': 'Chrome' } },
+        ],
+      },
+    });
     expect(request.aggs?.browsers.filter).toEqual({ bool: { filter: filters } });
   });
 
@@ -261,7 +273,7 @@ describe('buildListSessionsRequest', () => {
     expect(request.post_filter).toEqual({
       bool: { filter: expect.arrayContaining([{ range: { frustration_count: { gte: 1 } } }]) },
     });
-    expect(request.aggs?.kpis.filter).toEqual(request.post_filter);
+    expect(JSON.stringify(request.aggs?.kpis.filter)).not.toContain('frustration_count');
   });
 
   it('filters to the sessions without a user', () => {
@@ -311,25 +323,137 @@ describe('buildListSessionsRequest', () => {
     });
   });
 
-  it('computes the KPIs, with the bounce rate over sessions with a page view', () => {
-    const kpis = buildListSessionsRequest(baseParams).aggs?.kpis.aggs;
-    expect(kpis).toEqual(
-      expect.objectContaining({
-        median_duration: { percentiles: { field: 'duration_ms', percents: [50], keyed: false } },
-        avg_page_views: { avg: { field: 'page_view_count' } },
-        with_page_views: { filter: { range: { page_view_count: { gte: 1 } } } },
-        bounced: { filter: { term: { bounced: true } } },
-        with_js_errors: { filter: { range: { js_error_count: { gte: 1 } } } },
-        with_failed_requests: { filter: { range: { http_failed_request_count: { gte: 1 } } } },
-        with_frustration: { filter: { range: { frustration_count: { gte: 1 } } } },
-        with_replay: { filter: { term: { has_replay: true } } },
-        without_user: { filter: { bool: { must_not: { exists: { field: 'user.key' } } } } },
-        vital_lcp: { percentiles: { field: 'web_vitals.lcp', percents: [75], keyed: false } },
-      })
-    );
-    expect(Object.keys(kpis ?? {})).toEqual(
-      expect.arrayContaining(['vital_inp', 'vital_cls', 'vital_fcp', 'vital_ttfb'])
-    );
+  it('counts the sessions with each kind of issue', () => {
+    expect(buildListSessionsRequest(baseParams).aggs?.kpis.aggs).toEqual({
+      with_js_errors: { filter: { range: { js_error_count: { gte: 1 } } } },
+      with_failed_requests: { filter: { range: { http_failed_request_count: { gte: 1 } } } },
+      with_frustration: { filter: { range: { frustration_count: { gte: 1 } } } },
+    });
+  });
+});
+
+describe('buildPreviousKpisRequest', () => {
+  it('counts the same sessions over the period before the range, as long as it', () => {
+    expect(previousPeriodOf(baseParams)).toEqual({
+      start: '2026-10-19T00:00:00.000Z',
+      end: '2026-10-20T00:00:00.000Z',
+    });
+    const request = buildPreviousKpisRequest({
+      ...baseParams,
+      query: 'cart',
+      facets: { browsers: 'Chrome' },
+      filters: { withJsErrors: true, withReplay: true },
+    });
+    expect(request.size).toBe(0);
+    expect(request.query).toEqual({
+      bool: {
+        filter: [
+          { term: { 'service.name': 'checkout-web' } },
+          { range: { start_time: { lte: '2026-10-20T00:00:00.000Z' } } },
+          { range: { end_time: { gte: '2026-10-19T00:00:00.000Z' } } },
+          expect.anything(),
+          { wildcard: { search: { value: '*cart*' } } },
+          // Not the issue filter: the tile compares what each issue's count was.
+          {
+            bool: {
+              filter: [
+                { term: { has_replay: true } },
+                { term: { 'user_agent.browser': 'Chrome' } },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    expect(Object.keys(request.aggs ?? {})).toEqual([
+      'with_js_errors',
+      'with_failed_requests',
+      'with_frustration',
+    ]);
+  });
+});
+
+describe('buildSessionsHistogramRequest', () => {
+  const { sortField, sortDirection, page, perPage, ...histogramParams } = baseParams;
+
+  it('buckets the sessions by start time and counts those with any issue', () => {
+    const request = buildSessionsHistogramRequest(histogramParams);
+    expect(request.size).toBe(0);
+    expect(request.aggs?.sessions_over_time).toEqual({
+      date_histogram: {
+        field: 'start_time',
+        fixed_interval: `${30 * 60_000}ms`,
+        min_doc_count: 0,
+        extended_bounds: { min: Date.parse(baseParams.start), max: Date.parse(baseParams.end) },
+      },
+      aggs: {
+        with_issues: {
+          filter: {
+            bool: {
+              should: [
+                { range: { js_error_count: { gte: 1 } } },
+                { range: { http_failed_request_count: { gte: 1 } } },
+                { range: { frustration_count: { gte: 1 } } },
+              ],
+              minimum_should_match: 1,
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it('keeps every session in the chart, and counts as issues the ones of the selected tile', () => {
+    const request = buildSessionsHistogramRequest({
+      ...histogramParams,
+      filters: { withFrustration: true, withReplay: true },
+    });
+    expect(request.query).toEqual({
+      bool: {
+        filter: [
+          ...scopeFilters,
+          expect.anything(),
+          { bool: { filter: [{ term: { has_replay: true } }] } },
+        ],
+      },
+    });
+    expect(request.aggs?.sessions_over_time.aggs?.with_issues).toEqual({
+      filter: { bool: { filter: [{ range: { frustration_count: { gte: 1 } } }] } },
+    });
+  });
+
+  it('picks the shortest interval that keeps the range to about 60 buckets', () => {
+    const range = (minutes: number) => ({
+      start: '2026-10-20T00:00:00.000Z',
+      end: new Date(Date.parse('2026-10-20T00:00:00.000Z') + minutes * 60_000).toISOString(),
+    });
+    expect(histogramIntervalOf(range(15))).toBe(30_000);
+    expect(histogramIntervalOf(range(60))).toBe(60_000);
+    expect(histogramIntervalOf(range(24 * 60))).toBe(30 * 60_000);
+    expect(histogramIntervalOf(range(30 * 24 * 60))).toBe(12 * 3_600_000);
+    expect(histogramIntervalOf(range(5 * 365 * 24 * 60))).toBe(24 * 3_600_000);
+  });
+
+  it('returns the buckets with their sessions and those with issues', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    client.search.mockResolvedValue({
+      aggregations: {
+        sessions_over_time: {
+          buckets: [
+            { key: 1_000, doc_count: 4, with_issues: { doc_count: 1 } },
+            { key: 2_000, doc_count: 0, with_issues: { doc_count: 0 } },
+          ],
+        },
+      },
+    } as unknown as SearchResponse);
+
+    expect(await getSessionsHistogram(client, histogramParams)).toEqual({
+      intervalMs: 30 * 60_000,
+      buckets: [
+        { timestamp: 1_000, sessions: 4, withIssues: 1 },
+        { timestamp: 2_000, sessions: 0, withIssues: 0 },
+      ],
+    });
   });
 });
 
@@ -354,7 +478,11 @@ describe('toSessionSummary', () => {
       entryPage: '/',
       exitPage: '/cart',
       journey: ['/', '/products', '/cart'],
+      jsErrorPages: [],
+      failedRequestPages: [],
+      frustrationPages: [],
       environment: 'production',
+      release: null,
       user: 'jane@example.com',
       userAgent: { browser: 'Chrome', browserVersion: '130', os: 'macOS', device: null },
       geo: { countryIso: 'NL', region: 'North Holland', city: 'Amsterdam' },
@@ -403,7 +531,11 @@ describe('toSessionSummary', () => {
       entryPage: null,
       exitPage: null,
       journey: [],
+      jsErrorPages: [],
+      failedRequestPages: [],
+      frustrationPages: [],
       environment: null,
+      release: null,
       user: null,
       userAgent: { browser: null, browserVersion: null, os: null, device: null },
       geo: { countryIso: null, region: null, city: null },
@@ -421,6 +553,25 @@ describe('toSessionSummary', () => {
     const withoutBounced = omit(sessionDoc, 'bounced');
     expect(toSessionSummary({ ...withoutBounced, page_view_count: 1 }).bounced).toBe(true);
     expect(toSessionSummary({ ...withoutBounced, page_view_count: 0 }).bounced).toBe(false);
+  });
+
+  it('maps the pages where problems happened, and the release', () => {
+    expect(
+      toSessionSummary({
+        ...sessionDoc,
+        service: { name: 'checkout-web', version: '1.4.0' },
+        js_error_pages: ['/cart'],
+        failed_request_pages: ['/products'],
+        frustration_pages: ['/cart', '/'],
+      })
+    ).toEqual(
+      expect.objectContaining({
+        release: '1.4.0',
+        jsErrorPages: ['/cart'],
+        failedRequestPages: ['/products'],
+        frustrationPages: ['/cart', '/'],
+      })
+    );
   });
 
   it('treats empty strings as missing', () => {
@@ -444,25 +595,22 @@ describe('parseListSessionsResponse', () => {
         entryPages: { values: { buckets: [] } },
         kpis: {
           doc_count: 100,
-          median_duration: percentile(60_000),
-          avg_page_views: { value: 2.5 },
-          with_page_views: { doc_count: 80 },
-          bounced: { doc_count: 40 },
           with_js_errors: { doc_count: 5 },
           with_failed_requests: { doc_count: 7 },
           with_frustration: { doc_count: 4 },
-          with_replay: { doc_count: 2 },
-          without_user: { doc_count: 30 },
-          vital_lcp: { values: [{ key: 75, value: 2100 }] },
-          vital_inp: { values: [{ key: 75, value: null }] },
-          vital_cls: { values: [] },
-          vital_fcp: { values: [] },
-          vital_ttfb: { values: [] },
         },
       },
     });
+    const previous = searchResponse<KpiAggs>({
+      hits: { total: { value: 90, relation: 'eq' }, hits: [] },
+      aggregations: {
+        with_js_errors: { doc_count: 2 },
+        with_failed_requests: { doc_count: 9 },
+        with_frustration: { doc_count: 4 },
+      },
+    });
 
-    const parsed = parseListSessionsResponse(response, { page: 2, perPage: 25 });
+    const parsed = parseListSessionsResponse(response, { page: 2, perPage: 25 }, previous);
 
     expect(parsed).toEqual({
       sessions: [toSessionSummary(sessionDoc)],
@@ -477,50 +625,17 @@ describe('parseListSessionsResponse', () => {
       },
       kpis: {
         totalSessions: 100,
-        medianDurationMs: 60_000,
-        avgPageViews: 2.5,
-        // 40 bounced of the 80 sessions with a page view.
-        bounceRate: 0.5,
         sessionsWithJsErrors: 5,
         sessionsWithFailedRequests: 7,
         sessionsWithFrustration: 4,
-        sessionsWithReplay: 2,
-        sessionsWithoutUser: 30,
-        webVitals: { lcp: 2100, inp: null, cls: null, fcp: null, ttfb: null },
-      },
-    });
-  });
-
-  it('has no bounce rate without a session with a page view', () => {
-    const response = searchResponse({
-      aggregations: {
-        browsers: { values: { buckets: [] } },
-        os: { values: { buckets: [] } },
-        countries: { values: { buckets: [] } },
-        entryPages: { values: { buckets: [] } },
-        kpis: {
-          doc_count: 3,
-          median_duration: percentile(1_000),
-          avg_page_views: { value: 0 },
-          with_page_views: { doc_count: 0 },
-          bounced: { doc_count: 0 },
-          with_js_errors: { doc_count: 0 },
-          with_failed_requests: { doc_count: 0 },
-          with_frustration: { doc_count: 0 },
-          with_replay: { doc_count: 0 },
-          without_user: { doc_count: 0 },
-          vital_lcp: { values: [] },
-          vital_inp: { values: [] },
-          vital_cls: { values: [] },
-          vital_fcp: { values: [] },
-          vital_ttfb: { values: [] },
+        previous: {
+          totalSessions: 90,
+          sessionsWithJsErrors: 2,
+          sessionsWithFailedRequests: 9,
+          sessionsWithFrustration: 4,
         },
       },
     });
-
-    expect(
-      parseListSessionsResponse(response, { page: 0, perPage: 25 }).kpis.bounceRate
-    ).toBeNull();
   });
 
   it('leaves out summaries without a session id or service name, which cannot be opened', () => {
@@ -535,17 +650,14 @@ describe('parseListSessionsResponse', () => {
       },
     });
 
-    const { sessions } = parseListSessionsResponse(response, {
-      page: 0,
-      perPage: 25,
-    });
+    const { sessions } = parseListSessionsResponse(response, { page: 0, perPage: 25 }, undefined);
     expect(sessions.map(({ sessionId }) => sessionId)).toEqual(['abc']);
   });
 
   it('handles an empty or missing sessions index', () => {
     const response = searchResponse({ _shards: { total: 0, successful: 0, failed: 0 } });
 
-    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 })).toEqual({
+    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 }, undefined)).toEqual({
       sessions: [],
       total: 0,
       page: 0,
@@ -553,22 +665,17 @@ describe('parseListSessionsResponse', () => {
       facets: { browsers: [], os: [], countries: [], entryPages: [] },
       kpis: {
         totalSessions: 0,
-        medianDurationMs: null,
-        avgPageViews: null,
-        bounceRate: null,
         sessionsWithJsErrors: 0,
         sessionsWithFailedRequests: 0,
         sessionsWithFrustration: 0,
-        sessionsWithReplay: 0,
-        sessionsWithoutUser: 0,
-        webVitals: { lcp: null, inp: null, cls: null, fcp: null, ttfb: null },
+        previous: null,
       },
     });
   });
 
   it('reads a total that is a plain number', () => {
     const response = searchResponse({ hits: { total: 7, hits: [] } });
-    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 }).total).toBe(7);
+    expect(parseListSessionsResponse(response, { page: 0, perPage: 25 }, undefined).total).toBe(7);
   });
 });
 
@@ -582,6 +689,17 @@ describe('listSessions', () => {
     const response = await listSessions(client, baseParams);
 
     expect(client.search).toHaveBeenCalledWith(buildListSessionsRequest(baseParams));
+    expect(client.search).toHaveBeenCalledWith(buildPreviousKpisRequest(baseParams));
     expect(response.total).toBe(1);
+  });
+
+  it('compares to the previous period on the first page only', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    client.search.mockResolvedValue(searchResponse({ hits: { total: 0, hits: [] } }));
+
+    const response = await listSessions(client, { ...baseParams, page: 1 });
+
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(response.kpis.previous).toBeNull();
   });
 });

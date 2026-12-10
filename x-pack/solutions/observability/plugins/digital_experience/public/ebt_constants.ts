@@ -63,6 +63,12 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   VIEW_SESSION: 'viewSession',
   /** The user opens a session's replay from the sessions list. */
   PLAY_REPLAY: 'playReplay',
+  /** The user copies a session's ID from the sessions list. */
+  COPY_SESSION_ID: 'copySessionId',
+  /** The user collapses or expands the sessions chart. */
+  TOGGLE_SESSIONS_CHART: 'toggleSessionsChart',
+  /** The user goes back from a zoomed-in sessions chart to the range before. */
+  CLEAR_CHART_ZOOM: 'clearChartZoom',
   /** The user jumps from the session timeline to one of its page visits. */
   SELECT_PAGE_VISIT: 'selectPageVisit',
   /** The user opens or closes a page visit of a session's journey. */
@@ -226,6 +232,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   RETRY: 'sessionsRetry',
   SESSION_RETRY: 'sessionRetry',
   SESSION_LINK: 'sessionLink',
+  TILE_TOTAL: 'sessionsTileTotal',
   ERRORS_FILTER: 'sessionsErrorsFilter',
   FAILED_REQUESTS_FILTER: 'sessionsFailedRequestsFilter',
   FRUSTRATION_FILTER: 'sessionsFrustrationFilter',
@@ -246,6 +253,9 @@ export const SESSIONS_EBT_ELEMENTS = {
   JOURNEY_TOOLBAR: 'sessionJourneyToolbar',
   DOCS_LINK: 'sessionsDocsLink',
   COLUMN_SELECTOR: 'sessionsColumnSelector',
+  CHART_TOGGLE: 'sessionsChartToggle',
+  CLEAR_ZOOM: 'sessionsClearZoom',
+  COPY_SESSION_ID: 'sessionsCopySessionId',
   SESSION_NOT_FOUND_BACK: 'sessionNotFoundBack',
   ACTIVITY_KIND_FILTER: 'sessionActivityKindFilter',
   ACTIVITY_SEARCH: 'sessionActivitySearch',
