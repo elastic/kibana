@@ -6,17 +6,32 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import type { JSONRPCResponse } from '@modelcontextprotocol/sdk/types.js';
+import {
+  ErrorCode,
+  isJSONRPCErrorResponse,
+  isJSONRPCRequest,
+} from '@modelcontextprotocol/sdk/types.js';
 import { schema } from '@kbn/config-schema';
 import path from 'node:path';
 import { createToolIdMappings } from '@kbn/agent-builder-genai-utils/langchain';
 import type { InternalToolDefinition } from '@kbn/agent-builder-server';
 import { MCP_SERVER_PATH } from '@kbn/agent-builder-common';
+import { isErrorResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { markToolSpanAsError } from '@kbn/inference-tracing';
 import { apiPrivileges } from '../../common/features';
 import type { RouteDependencies } from './types';
 import { getHandlerWrapper } from './wrap_handler';
 import { KibanaMcpHttpTransport } from '../utils/mcp/kibana_mcp_http_transport';
 import { AGENT_SOCKET_TIMEOUT_MS } from './utils';
+import { getCurrentSpaceId } from '../utils/spaces';
+import {
+  loadMcpToolCallCaller,
+  loadTracingPrivacySettings,
+  setMcpToolCallCallerAttributes,
+  withMcpToolCallSpan,
+} from '../tracing';
+import { MCP_TOOL_CALL_METHOD } from '../tracing/attributes';
 
 const MCP_SERVER_NAME = 'elastic-mcp-server';
 const MCP_SERVER_VERSION = '0.0.1';
@@ -58,7 +73,31 @@ export function filterToolsByNamespace(
   });
 }
 
-export function registerMCPRoutes({ router, getInternalServices, logger }: RouteDependencies) {
+/** Tells whether the body of an MCP request is a call to a tool. */
+const isToolCallRequest = (body: unknown): boolean =>
+  isJSONRPCRequest(body) && body.method === MCP_TOOL_CALL_METHOD;
+
+/** Name of the tool that a tool call asks for, when it gives one. */
+const getRequestedToolName = (body: unknown): string | undefined => {
+  const name = isJSONRPCRequest(body) ? body.params?.name : undefined;
+  return typeof name === 'string' ? name : undefined;
+};
+
+/** Reason a tool call was answered with an error, or undefined when it was answered normally. */
+const getToolCallFailure = (message: JSONRPCResponse): unknown => {
+  if (isJSONRPCErrorResponse(message)) {
+    return message.error;
+  }
+  const { isError, content } = message.result;
+  return isError === true ? content : undefined;
+};
+
+export function registerMCPRoutes({
+  router,
+  coreSetup,
+  getInternalServices,
+  logger,
+}: RouteDependencies) {
   const wrapHandler = getHandlerWrapper({ logger });
 
   router.versioned
@@ -115,8 +154,17 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
         let transport: KibanaMcpHttpTransport | undefined;
         let server: McpServer | undefined;
 
+        // Set when a tool call fails, whether the tool ran or the call was rejected before it.
+        let toolCallFailure: unknown;
+
         try {
-          transport = new KibanaMcpHttpTransport({ sessionIdGenerator: undefined, logger });
+          transport = new KibanaMcpHttpTransport({
+            sessionIdGenerator: undefined,
+            logger,
+            onResponse: (message) => {
+              toolCallFailure ??= getToolCallFailure(message);
+            },
+          });
 
           // Instantiate new MCP server upon every request, no session persistence
           server = new McpServer(
@@ -127,7 +175,7 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
             { maxToolInputElements: MCP_MAX_TOOL_INPUT_ELEMENTS }
           );
 
-          const { tools: toolService } = getInternalServices();
+          const { tools: toolService, spaces } = getInternalServices();
 
           const registry = await toolService.getRegistry({ request });
           const allTools = await registry.list({});
@@ -136,12 +184,15 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
           );
 
           const idMapping = createToolIdMappings(tools);
+          const toolIdByMcpName = new Map<string, string>();
 
           // Expose tools scoped to the request
           for (const tool of tools) {
             const toolSchema = await tool.getSchema();
+            const mcpName = idMapping.get(tool.id) ?? tool.id;
+            toolIdByMcpName.set(mcpName, tool.id);
             server.registerTool(
-              idMapping.get(tool.id) ?? tool.id,
+              mcpName,
               {
                 description: tool.description,
                 inputSchema: toolSchema.shape,
@@ -153,6 +204,11 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
                   toolParams: args,
                   source: 'mcp',
                 });
+                // The client gets these as a regular result, so only the trace tells the call failed.
+                const { results } = toolResult;
+                if (results?.length && results.every(isErrorResult)) {
+                  toolCallFailure = results;
+                }
                 return {
                   content: [{ type: 'text' as const, text: JSON.stringify(toolResult) }],
                 };
@@ -169,9 +225,60 @@ To learn more about the Agent Builder MCP server, refer to the [MCP documentatio
             });
           });
 
-          await server.connect(transport);
+          const mcpServer = server;
+          const mcpTransport = transport;
+          const handleRequest = async () => {
+            await mcpServer.connect(mcpTransport);
+            return await mcpTransport.handleRequest(request, response);
+          };
 
-          return await transport.handleRequest(request, response);
+          if (!isToolCallRequest(request.body)) {
+            return await handleRequest();
+          }
+
+          const spaceId = getCurrentSpaceId({ request, spaces });
+          const { uiSettings } = await ctx.core;
+          const privacySettings = await loadTracingPrivacySettings({
+            uiSettingsClient: uiSettings.client,
+            logger,
+            spaceId,
+          });
+          if (!privacySettings.enabled) {
+            return await handleRequest();
+          }
+
+          const requestedToolName = getRequestedToolName(request.body);
+          const toolId = requestedToolName ? toolIdByMcpName.get(requestedToolName) : undefined;
+
+          return await withMcpToolCallSpan({ toolId, spaceId, privacySettings }, async (span) => {
+            if (!span) {
+              return await handleRequest();
+            }
+
+            // Resolved while the tool runs, so that tracing does not delay the call.
+            const [{ security, elasticsearch, userProfile }] = await coreSetup.getStartServices();
+            const caller = loadMcpToolCallCaller({
+              request,
+              security,
+              esClient: elasticsearch.client.asScoped(request).asCurrentUser,
+              userProfile,
+              privacySettings,
+              logger,
+            });
+
+            try {
+              const mcpResponse = await handleRequest();
+              if (mcpResponse.status >= 400) {
+                toolCallFailure ??= { statusCode: mcpResponse.status };
+              }
+              return mcpResponse;
+            } finally {
+              setMcpToolCallCallerAttributes(span, await caller);
+              if (toolCallFailure !== undefined) {
+                markToolSpanAsError(span, { result: toolCallFailure });
+              }
+            }
+          });
         } catch (error) {
           logger.error('MCP Server: Error handling request', { error });
           try {
