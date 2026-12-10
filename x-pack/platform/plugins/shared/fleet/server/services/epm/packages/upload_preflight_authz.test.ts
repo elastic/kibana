@@ -6,6 +6,7 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type { CheckPrivilegesPayload } from '@kbn/security-plugin-types-server';
 
 import { KibanaAssetType, KibanaSavedObjectType } from '../../../types';
 import { FleetUnauthorizedError } from '../../../errors';
@@ -95,7 +96,7 @@ function makeSecurity(
         // The Elasticsearch privileges are checked in a call of their own, in the request space.
         atSpaces: jest
           .fn()
-          .mockImplementation(async (_spaceIds: string[], payload: any) =>
+          .mockImplementation(async (_spaceIds: string[], payload: CheckPrivilegesPayload) =>
             payload.elasticsearch
               ? esResult
               : { hasAllRequested, privileges: { kibana: kibanaPrivileges } }
@@ -1327,6 +1328,19 @@ describe('collectArchiveSignals — assets that are not gated by an API privileg
     const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
 
     expect(signals.esqlViewNames).toEqual(['view_from_yml', 'view_from_json']);
+  });
+
+  it('does not record a view without a name, which fails the install before anything is written', async () => {
+    mockTraverseEntries([
+      {
+        path: 'mypackage-1.0.0/elasticsearch/esql_view/nameless.json',
+        buffer: Buffer.from(JSON.stringify({ query: 'FROM logs-*' })),
+      },
+    ]);
+
+    const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+
+    expect(signals.esqlViewNames).toEqual([]);
   });
 
   it('skips an ES|QL view that cannot be parsed', async () => {

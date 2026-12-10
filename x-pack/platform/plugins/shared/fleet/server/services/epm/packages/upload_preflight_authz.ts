@@ -54,7 +54,7 @@ const KNOWN_SAVED_OBJECT_TYPES = new Set<string>(Object.values(KibanaSavedObject
 // Saved Objects Management would grant write access to it, and holders of ML: All would be refused.
 // Whoever may set ML modules up (the `ml:canCreateJob` API privilege, part of ML: All) may upload
 // them instead.
-const ML_MODULE_REQUIRED_PRIVILEGE = 'ml:canCreateJob';
+const ML_MODULE_REQUIRED_PRIVILEGE = ML_CAN_CREATE_JOB_PRIVILEGE;
 
 // Top-level Elasticsearch assets are written under a name the archive chooses, so the caller must
 // hold the Elasticsearch privilege that would let them write the same asset directly.
@@ -146,9 +146,9 @@ function collectSignalFromEntry(
     out.hasMlModels = true;
   } else if (parts.type === ElasticsearchAssetType.esqlView && buffer) {
     try {
-      out.esqlViewNames.push(String(parseEsqlViewAsset(path, buffer.toString('utf-8')).name));
+      out.esqlViewNames.push(parseEsqlViewAsset(path, buffer.toString('utf-8')).name);
     } catch {
-      // An unparsable view fails the install before anything is written.
+      // A view that cannot be parsed, or has no name, fails the install before anything is written.
     }
   }
 
@@ -508,6 +508,7 @@ export async function checkUploadPackageAssetPrivileges({
   const labels = new Map<string, string>();
   const apiPrivilegeNames = new Set<string>([
     ML_CAN_CREATE_JOB_PRIVILEGE,
+    ML_MODULE_REQUIRED_PRIVILEGE,
     ...Object.values(GATED_TYPE_REQUIRED_PRIVILEGES).flatMap((names) => names ?? []),
   ]);
   for (const name of apiPrivilegeNames) {
