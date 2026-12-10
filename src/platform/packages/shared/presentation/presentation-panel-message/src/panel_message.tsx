@@ -135,8 +135,8 @@ export const PanelMessage = ({
     (content, action) => (
       <FormattedMessage
         id="presentationPanelMessage.bodyWithLink"
-        defaultMessage="{body} {link}."
-        description="Appends a link as its own short sentence after the body of a panel message, for example 'The query has an error. View details.'"
+        defaultMessage="{body} {link}"
+        description="Appends a link after the body of a panel message, without a closing period, for example 'The query has an error. View details'"
         values={{
           body: content,
           link: (
