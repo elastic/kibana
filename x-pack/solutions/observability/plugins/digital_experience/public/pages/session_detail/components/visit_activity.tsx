@@ -21,7 +21,8 @@ import { CORE_WEB_VITALS } from '../../../../common/core_web_vitals';
 import type { SessionRequest, SessionTimelineEvent } from '../../../../common/sessions';
 import { WebVitalBadge } from '../../../components/web_vital_badges';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
-import { useTraceHref } from '../../../hooks/use_trace_href';
+import { useTraceDiscoverHref, useTraceHref } from '../../../hooks/use_trace_href';
+import { CLICK_LABEL } from '../../../labels';
 import {
   ACTIVITY_ROW_LIMIT,
   IDLE_GAP_MS,
@@ -112,9 +113,7 @@ const EVENT_LABELS: Partial<Record<SessionTimelineEvent['kind'], string>> = {
   page_view: i18n.translate('xpack.digitalExperience.sessionDetail.journey.pageViewLabel', {
     defaultMessage: 'Page view',
   }),
-  click: i18n.translate('xpack.digitalExperience.sessionDetail.journey.clickLabel', {
-    defaultMessage: 'Click',
-  }),
+  click: CLICK_LABEL,
 };
 
 const webVitalOf = ({ kind, name, detail }: SessionTimelineEvent) => {
@@ -383,6 +382,7 @@ function RequestRow({
   onToggle: () => void;
 }) {
   const traceHref = useTraceHref();
+  const discoverTraceHref = useTraceDiscoverHref();
   const offsetMs = Date.parse(request.startTime) - axis.originMs;
   return (
     <Row
@@ -416,6 +416,7 @@ function RequestRow({
         offsetMs={offsetMs}
         typeLabel={FAMILY_LABELS[requestFamilyOf(request)]}
         traceHref={traceHref(request.traceId, request)}
+        discoverTraceHref={discoverTraceHref(request.traceId, request)}
       />
     </Row>
   );
