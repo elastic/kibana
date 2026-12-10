@@ -173,13 +173,10 @@ export const MAX_COMMENTS_PER_PAGE = 100 as const;
 export const MAX_CASES_PER_PAGE = 100 as const;
 export const MAX_USER_ACTIONS_PER_PAGE = 100 as const;
 /**
- * Upper bound on how many user actions are pulled into memory when performing a
- * free-text `search` over a case's user actions (see `UserActionFinder.findAll`).
- * This keeps the request bounded for cases with very large activity logs; cases
- * with more user actions than this will only be searched over their most recently
- * fetched actions.
+ * Max user actions loaded for a free-text `search`. Matches `MAX_USER_ACTIONS_PER_CASE`
+ * and the finder page size, so a case within the limit is searched in one page.
  */
-export const MAX_USER_ACTIONS_FOR_SEARCH = 5000 as const;
+export const MAX_USER_ACTIONS_FOR_SEARCH = 10000 as const;
 export const MAX_CATEGORY_FILTER_LENGTH = 100 as const;
 export const MAX_TAGS_FILTER_LENGTH = 100 as const;
 export const MAX_ASSIGNEES_FILTER_LENGTH = 100 as const;
@@ -225,6 +222,8 @@ export const MAX_CUSTOM_FIELD_TEXT_VALUE_LENGTH = 160 as const;
 export const MAX_TEMPLATE_KEY_LENGTH = 36 as const; // uuidv4 length
 export const MAX_CASE_ID_LENGTH = 512 as const; // ES `_id` upper bound; connector-generated case ids are 64-char SHA-256 digests and bulk_create accepts arbitrary ids
 export const MAX_TEMPLATE_VERSION_STRING_LENGTH = 10 as const;
+/** Sentinel stored in `templateVersion` of a case action so it always resolves the newest template version. */
+export const LATEST_TEMPLATE_VERSION = 'latest' as const;
 export const MAX_TEMPLATE_NAME_LENGTH = 50 as const;
 export const MAX_TEMPLATE_DESCRIPTION_LENGTH = 1000 as const;
 export const MAX_TEMPLATE_DEFINITION_LENGTH = 30000 as const;

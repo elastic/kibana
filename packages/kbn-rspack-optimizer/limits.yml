@@ -13,7 +13,7 @@ pageLoadAssetSize:
   aiops: 586
   alerting: 8789
   alertingVTwo: 24358
-  alertzero: 9130
+  alertzero: 10162
   apm: 35746
   apmShared: 2226
   apmSourcesAccess: 1174
@@ -194,7 +194,7 @@ pageLoadAssetSize:
   share: 379
   shared-core: 311749
   shared-misc: 155260
-  shared-packages: 5513030
+  shared-packages: 6066483
   shared-plugins: 13536562
   shared-solution-packages: 386709
   significantEvents: 4439
