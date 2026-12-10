@@ -45,7 +45,7 @@ spaceTest.describe(
     });
 
     spaceTest.beforeEach(async ({ browserAuth }) => {
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
     });
 
     spaceTest.afterAll(async ({ esClient, config }) => {

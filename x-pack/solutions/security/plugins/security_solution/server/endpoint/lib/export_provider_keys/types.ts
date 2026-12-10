@@ -84,7 +84,11 @@ export interface ExportProviderKeyClientInterface extends ExportProviderKeyServi
   /** Undoes `markKeyBeingSaved`, once the route's policy update succeeded or failed */
   clearKeyBeingSaved(context: object, keyId: string): void;
 
-  /** Metadata of the given key objects. Ids that don't exist are left out; other errors throw. */
+  /**
+   * Metadata of the given key objects. Ids that don't exist are left out; other errors throw.
+   * A 404 from the bulk read is checked again with a single read, because `bulkGet` also
+   * reports a failed item as not found.
+   */
   getKeyMetadata(ids: readonly string[]): Promise<Map<string, ExportProviderKeyMetadata>>;
 
   /** Pages through every key object (metadata only, all spaces), one batch per page. */

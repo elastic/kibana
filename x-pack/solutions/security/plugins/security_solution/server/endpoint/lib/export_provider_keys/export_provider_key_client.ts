@@ -229,14 +229,46 @@ export class ExportProviderKeyClient implements ExportProviderKeyClientInterface
         uniqueIds.map((id) => ({ type: EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE, id }))
       );
 
+    const notFoundIds: string[] = [];
+
     for (const savedObject of savedObjects) {
       if (!isSavedObjectErrorResult(savedObject)) {
         metadata.set(savedObject.id, toMetadata(savedObject));
-      } else if (savedObject.error.statusCode !== 404) {
+      } else if (savedObject.error.statusCode === 404) {
+        notFoundIds.push(savedObject.id);
+      } else {
         throw new EndpointError(
           `Unable to read export provider key [id=${savedObject.id}]: ${savedObject.error.message}`,
           savedObject.error
         );
+      }
+    }
+
+    // bulkGet also reports a failed item as not found; the type is space-agnostic, so `get`
+    // returns 404 only when the document doesn't exist.
+    const rechecked = await Promise.all(
+      notFoundIds.map(async (id) => {
+        try {
+          return await this.soClient.get<ExportProviderKeyAttributes>(
+            EXPORT_PROVIDER_KEY_SAVED_OBJECT_TYPE,
+            id
+          );
+        } catch (error) {
+          if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+            return undefined;
+          }
+
+          throw new EndpointError(
+            `Unable to read export provider key [id=${id}]: ${error.message}`,
+            error
+          );
+        }
+      })
+    );
+
+    for (const savedObject of rechecked) {
+      if (savedObject) {
+        metadata.set(savedObject.id, toMetadata(savedObject));
       }
     }
 

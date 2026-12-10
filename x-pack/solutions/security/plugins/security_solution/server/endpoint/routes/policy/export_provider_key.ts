@@ -73,21 +73,22 @@ const createKeySetSuccessAuditEvent = ({
   },
 });
 
-const createKeySetFailureAuditEvent = ({
-  providerId,
-  packagePolicyId,
+/** Failure audit event of a key set attempt; the ids are omitted when the request's ids are unknown. */
+export const createKeySetFailureAuditEvent = ({
+  ids,
   keyId,
   error,
 }: {
-  providerId: string;
-  packagePolicyId: string;
+  ids: { providerId: string; packagePolicyId: string } | undefined;
   /** Set only when the key object had already been created before the failure */
   keyId: string | undefined;
   error: Error;
 }): AuditEvent => ({
-  message: `Failed attempt to set the storage account key of export provider [id=${providerId}] in Elastic Defend policy [id=${packagePolicyId}]${
-    keyId ? `: key [id=${keyId}] was created` : ''
-  }`,
+  message: `Failed attempt to set the storage account key of ${
+    ids
+      ? `export provider [id=${ids.providerId}] in Elastic Defend policy [id=${ids.packagePolicyId}]`
+      : 'an export provider in an Elastic Defend policy'
+  }${keyId ? `: key [id=${keyId}] was created` : ''}`,
   event: {
     action: EXPORT_PROVIDER_KEY_SET_AUDIT_ACTION,
     category: ['database'],
@@ -336,8 +337,7 @@ export const getSetExportProviderKeyHandler = (
     } catch (error) {
       endpointAppContextServices.security?.audit.asScoped(request).log(
         createKeySetFailureAuditEvent({
-          providerId,
-          packagePolicyId,
+          ids: { providerId, packagePolicyId },
           keyId: createdKeyId,
           error,
         })
@@ -385,8 +385,7 @@ export const registerSetExportProviderKeyRoute = (
 
           endpointContext.service.security?.audit.asScoped(request).log(
             createKeySetFailureAuditEvent({
-              providerId,
-              packagePolicyId,
+              ids: { providerId, packagePolicyId },
               keyId: undefined,
               error,
             })
