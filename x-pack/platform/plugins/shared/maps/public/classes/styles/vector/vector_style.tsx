@@ -634,7 +634,7 @@ export class VectorStyle implements IVectorStyle {
   _getIconMeta(
     symbolId: string
   ): { svg: string; label: string; iconSource: ICON_SOURCE } | undefined {
-    const icon = this._customIcons.find(({ symbolId: value }) => value === symbolId);
+    const icon = this._customIcons.find(({ symbol_id: value }) => value === symbolId);
     if (icon) {
       return { ...icon, iconSource: ICON_SOURCE.CUSTOM };
     }

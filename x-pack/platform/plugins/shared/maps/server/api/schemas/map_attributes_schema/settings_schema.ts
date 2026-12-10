@@ -11,11 +11,20 @@ import { INITIAL_LOCATION } from '../../../../common';
 export const customIconSchema = lazySchema(() =>
   z
     .object({
-      symbolId: z.string(),
-      svg: z.string(),
-      label: z.string(),
-      cutoff: z.number(),
-      radius: z.number(),
+      symbol_id: z.string().meta({
+        description:
+          'Unique id of the custom icon. Vector layer styles reference the icon by this id.',
+      }),
+      svg: z.string().meta({ description: 'SVG markup of the icon.' }),
+      label: z.string().meta({ description: 'Display name of the icon.' }),
+      cutoff: z.number().meta({
+        description:
+          'Fraction of the icon, between 0 and 1, treated as the signed distance field cutoff when the SVG is rendered as a map symbol.',
+      }),
+      radius: z.number().meta({
+        description:
+          'Fraction of the icon, between 0 and 1, used as the signed distance field radius when the SVG is rendered as a map symbol.',
+      }),
     })
     .strict()
 );
@@ -23,46 +32,97 @@ export const customIconSchema = lazySchema(() =>
 export const settingsSchema = lazySchema(() =>
   z
     .object({
-      autoFitToDataBounds: z.boolean().optional(),
-      backgroundColor: z.string().optional(),
-      customIcons: z.array(customIconSchema).optional(),
-      disableInteractive: z.boolean().optional(),
-      disableTooltipControl: z.boolean().optional(),
-      hideToolbarOverlay: z.boolean().optional(),
-      hideLayerControl: z.boolean().optional(),
-      hideViewControl: z.boolean().optional(),
-      initialLocation: z
+      auto_fit_to_data_bounds: z.boolean().optional().meta({
+        description:
+          'Set to true to continuously fit the map view to the bounds of the layer data.',
+      }),
+      background_color: z.string().optional().meta({
+        description: 'Background color of the map, displayed where no layer data is rendered.',
+      }),
+      custom_icons: z.array(customIconSchema).optional().meta({
+        description: 'Custom icons that vector layer styles can use as symbols.',
+      }),
+      disable_interactive: z.boolean().optional().meta({
+        description:
+          'Set to true to disable map interactions such as panning, zooming and rotating.',
+      }),
+      disable_tooltip_control: z.boolean().optional().meta({
+        description: 'Set to true to hide the tooltip control and disable feature tooltips.',
+      }),
+      hide_toolbar_overlay: z.boolean().optional().meta({
+        description: 'Set to true to hide the toolbar overlay, which contains the map tools.',
+      }),
+      hide_layer_control: z.boolean().optional().meta({
+        description: 'Set to true to hide the layer control, which contains the layer legend.',
+      }),
+      hide_view_control: z.boolean().optional().meta({
+        description:
+          'Set to true to hide the view control, which displays the map center and zoom.',
+      }),
+      initial_location: z
         .union([
           z.literal(INITIAL_LOCATION.LAST_SAVED_LOCATION),
           z.literal(INITIAL_LOCATION.FIXED_LOCATION),
           z.literal(INITIAL_LOCATION.BROWSER_LOCATION),
           z.literal(INITIAL_LOCATION.AUTO_FIT_TO_BOUNDS),
         ])
-        .optional(),
-      fixedLocation: z
+        .optional()
+        .meta({
+          description:
+            'Determines the map view when the map is first displayed. Use the saved map center and zoom, a fixed location, the location of the browser, or fit the view to the bounds of the layer data.',
+        }),
+      fixed_location: z
         .object({
-          lat: z.number(),
-          lon: z.number(),
-          zoom: z.number(),
+          lat: z.number().meta({ description: 'Latitude of the map center.' }),
+          lon: z.number().meta({ description: 'Longitude of the map center.' }),
+          zoom: z.number().meta({ description: 'Zoom level of the map.' }),
         })
         .strict()
-        .optional(),
-      browserLocation: z
+        .optional()
+        .meta({
+          description: 'Map view used when initial_location is set to the fixed location.',
+        }),
+      browser_location: z
         .object({
-          zoom: z.number(),
+          zoom: z.number().meta({ description: 'Zoom level of the map.' }),
         })
         .strict()
-        .optional(),
-      keydownScrollZoom: z.boolean().optional(),
-      maxZoom: z.number().optional(),
-      minZoom: z.number().optional(),
-      projection: z.union([z.literal('globeInterpolate'), z.literal('mercator')]).optional(),
-      showScaleControl: z.boolean().optional(),
-      showSpatialFilters: z.boolean().optional(),
-      showTimesliderToggleButton: z.boolean().optional(),
-      spatialFiltersAlpa: z.number().optional(),
-      spatialFiltersFillColor: z.string().optional(),
-      spatialFiltersLineColor: z.string().optional(),
+        .optional()
+        .meta({
+          description:
+            'Map view used when initial_location is set to the browser location. The map is centered on the location of the browser.',
+        }),
+      keydown_scroll_zoom: z.boolean().optional().meta({
+        description:
+          'Set to true to require holding the Ctrl or Cmd key while scrolling to zoom the map.',
+      }),
+      max_zoom: z.number().optional().meta({ description: 'Maximum zoom level of the map.' }),
+      min_zoom: z.number().optional().meta({ description: 'Minimum zoom level of the map.' }),
+      projection: z
+        .union([z.literal('globeInterpolate'), z.literal('mercator')])
+        .optional()
+        .meta({
+          description:
+            'Map projection. globeInterpolate renders a globe at low zoom levels and transitions to mercator at higher zoom levels. mercator always renders a flat map.',
+        }),
+      show_scale_control: z.boolean().optional().meta({
+        description: 'Set to true to display a scale bar on the map.',
+      }),
+      show_spatial_filters: z.boolean().optional().meta({
+        description: 'Set to true to display the shapes of spatial filters on the map.',
+      }),
+      show_timeslider_toggle_button: z.boolean().optional().meta({
+        description: 'Set to true to display the button that toggles the time slider.',
+      }),
+      spatial_filters_alpa: z.number().optional().meta({
+        description: 'Opacity of spatial filter shapes, between 0 and 1.',
+      }),
+      spatial_filters_fill_color: z.string().optional().meta({
+        description: 'Fill color of spatial filter shapes.',
+      }),
+      spatial_filters_line_color: z.string().optional().meta({
+        description: 'Outline color of spatial filter shapes.',
+      }),
     })
     .strict()
 );

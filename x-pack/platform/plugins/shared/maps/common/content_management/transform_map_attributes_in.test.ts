@@ -185,4 +185,24 @@ describe('transformMapIn', () => {
       }
     `);
   });
+
+  test('settings are stored with camelCase keys', () => {
+    const { attributes } = transformMapAttributesIn({
+      title: 'my map',
+      settings: {
+        auto_fit_to_data_bounds: true,
+        custom_icons: [
+          { symbol_id: 'icon1', svg: '<svg/>', label: 'icon', cutoff: 0.25, radius: 0.25 },
+        ],
+        fixed_location: { lat: 1, lon: 2, zoom: 3 },
+      },
+    });
+    expect(JSON.parse(attributes.mapStateJSON!).settings).toEqual({
+      autoFitToDataBounds: true,
+      customIcons: [
+        { symbolId: 'icon1', svg: '<svg/>', label: 'icon', cutoff: 0.25, radius: 0.25 },
+      ],
+      fixedLocation: { lat: 1, lon: 2, zoom: 3 },
+    });
+  });
 });
