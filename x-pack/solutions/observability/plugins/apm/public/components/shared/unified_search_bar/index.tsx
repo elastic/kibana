@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { i18n } from '@kbn/i18n';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import {
@@ -103,7 +103,7 @@ function getSearchBarPlaceholder(searchbarPlaceholder?: string, processorEvent?:
   );
 }
 
-function convertKueryToEsQuery(kuery: string, dataView: DataView) {
+function convertKueryToEsQuery(kuery: string, dataView?: DataView) {
   const ast = fromKueryExpression(kuery);
   return toElasticsearchQuery(ast, dataView);
 }
@@ -176,8 +176,10 @@ export function UnifiedSearchBar({
     urlTimeRange,
   ]);
 
+  const hasSyncedWithUrlRef = useRef(false);
   useEffect(() => {
     syncSearchBarWithUrl();
+    hasSyncedWithUrlRef.current = true;
   }, [syncSearchBarWithUrl]);
 
   const location = useLocation();
@@ -233,15 +235,21 @@ export function UnifiedSearchBar({
   };
   const handleSubmit = (payload: { dateRange: TimeRange; query?: Query }, isUpdate?: boolean) => {
     let action = SearchQueryActions.Submit;
-    if (dataView == null) {
-      return;
-    }
 
     const { dateRange, query } = payload;
     const { from: rangeFrom, to: rangeTo } = dateRange;
 
+    // Submits fired before the first URL sync, or that only echo the URL state back, carry no user change
+    const isUrlState =
+      rangeFrom === urlTimeRange.from &&
+      rangeTo === urlTimeRange.to &&
+      (query?.query ?? '') === (kuery?.query ?? '');
+    if (isUpdate && (!hasSyncedWithUrlRef.current || isUrlState)) {
+      return;
+    }
+
     try {
-      const res = convertKueryToEsQuery(query?.query as string, dataView as DataView);
+      const res = convertKueryToEsQuery(query?.query as string, dataView);
       if (!res) {
         return;
       }
