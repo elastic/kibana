@@ -1,0 +1,59 @@
+{
+  "verdict": "pass",
+  "summary": "PR 309277 (commit ac6d6f8be052) comes up in the River sandbox. `stack-up.sh` ran unmodified and every step passed (river proxy, Elasticsearch, EIS, config, Kibana, connector, availability) with no pnpm errors from the script. The branch pins pnpm 11.27.0 in `.mise.toml`, and a bare `pnpm --version` fails in this sandbox because mise cannot verify the download (sigstore TUF certificate error). The script avoids pnpm by calling node scripts directly.",
+  "approach": "Checked out the PR head, read the pnpm pin, ran `pnpm --version`, ran the provided stack script unmodified, then called the telemetry and Slack stub helpers.",
+  "setup": [
+    "Housekeeping: deleted 0 old nightshift-e2e/* branches. 7 existed, and the oldest tip (10:45 UTC) was less than 3 hours old at 13:25 UTC.",
+    "Checked out FETCH_HEAD of pull/309277/head (ac6d6f8be052262b2de4a24d71432c61a75ed02a, detached), then created branch nightshift-e2e/48555635883 for the report."
+  ],
+  "checks": [
+    {
+      "title": "pnpm pin in .mise.toml and pnpm --version",
+      "status": "warn",
+      "via": ["script"],
+      "details": "`grep -n \"^pnpm\" .mise.toml` prints `6:pnpm = \"11.27.0\"`. `pnpm --version` fails: mise tries to install pnpm 11.27.0 and its attestation verification fails with a TUF certificate error, because sigstore is not on the sandbox network allowlist. No version is printed. This is a sandbox limitation. The stack script bypasses pnpm for this reason.",
+      "evidence": "6:pnpm = \"11.27.0\"\nmise ERROR Failed to install aqua:pnpm/pnpm@11.27.0: GitHub artifact attestations verification failed: Verification failed: Workflow verification failed: expected 'pnpm/pnpm/.github/workflows/release.yml', found certificate identity: \"https://dotcom.releases.github.com\"; Trust root error: TUF error: TUF repository load failed: transport error: GET https://tuf-repo-cdn.sigstore.dev/17.root.json failed: error sending request for url (https://tuf-repo-cdn.sigstore.dev/17.root.json): client error (Connect): invalid peer certificate: Other(OtherError(CaUsedAsEndEntity))\nmise ERROR Version: 2026.12.5 linux-x64 (2026-12-07)\nmise ERROR Run with --verbose or MISE_VERBOSE=1 for more information"
+    },
+    {
+      "title": "Run /tmp/stack-up.sh unmodified",
+      "status": "pass",
+      "via": ["script"],
+      "details": "All eight steps passed and the stack is ready. The script itself raised no pnpm errors. The only pnpm text in the logs is an informational line in setup-config.log (`Start Kibana (pnpm start), then finish with ...`).",
+      "evidence": "STEP OK   river proxy                   0s\nSTEP OK   stop default services         1s\nSTEP OK   elasticsearch                48s\nSTEP OK   eis                           6s\nSTEP OK   write config                  8s\nSTEP OK   kibana                       41s\nSTEP OK   connector                    34s\nSTEP OK   availability                  0s\nCAPABILITIES: telemetry=yes (/tmp/ebt-events) slack-stub=no (/tmp/slack-stub)\nSTACK READY: Kibana http://localhost:5601, Elasticsearch https://localhost:9200 (basic auth elastic_serverless:changeme), logs in /tmp/stack"
+    },
+    {
+      "title": "/tmp/ebt-events nightshift-investigation-started",
+      "status": "pass",
+      "via": ["api"],
+      "details": "With a single event type the helper returned HTTP 400 `[request query.eventTypes]: could not parse array value from json input`, because the endpoint expects an array when only one type is passed. This comes from the helper script, not from the PR. Passing two types (`nightshift-investigation-started nightshift-investigation-ended`) returned `[]`, as expected since no investigation was started.",
+      "evidence": "{\"statusCode\":400,\"error\":\"Bad Request\",\"message\":\"[request query.eventTypes]: could not parse array value from json input\"}\n[]"
+    },
+    {
+      "title": "/tmp/slack-stub messages | head -c 300",
+      "status": "skipped",
+      "via": ["script"],
+      "details": "CAPABILITIES reports slack-stub=no, so nothing listens on localhost:3100. curl exited with code 7 (connection refused) and printed nothing."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "note",
+      "title": "pnpm --version fails in the sandbox because mise cannot verify the download",
+      "details": "The mise attestation check needs tuf-repo-cdn.sigstore.dev, which the sandbox does not allow. This is an environment limitation and does not come from the PR. The stack script runs node scripts directly and was unaffected."
+    },
+    {
+      "kind": "note",
+      "title": "ebt-events helper returns 400 for a single event type",
+      "details": "`/tmp/ebt-events nightshift-investigation-started` alone gets `could not parse array value from json input`. With two types it returns a JSON array. This looks like a quirk of the helper's query encoding, not of the PR."
+    }
+  ],
+  "environmentChanges": [
+    "Elasticsearch, EIS and Kibana are left running in the background (logs in /tmp/stack).",
+    "Local branch nightshift-e2e/48555635883 created from the PR head."
+  ],
+  "notCovered": [
+    "Slack stub behaviour: slack-stub=no on this branch.",
+    "Any investigation run, since the task covered only stack bring-up."
+  ],
+  "smoke": true
+}
