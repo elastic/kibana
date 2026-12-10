@@ -52,7 +52,26 @@ function mountFlyoutWrapper(propsOverrides: Partial<FlyoutWrapperProps> = {}) {
   };
 }
 
+const getInjectedCss = () =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .map((rule) => rule.cssText)
+    .join('\n');
+
 describe('Flyout wrapper', () => {
+  describe('clip-path corners', () => {
+    it('keeps right corners square in classic chrome', () => {
+      mountFlyoutWrapper({ chromeStyle: 'classic' });
+      expect(getInjectedCss()).toMatch(/\sclip-path:\s*inset\([^)]*round 0 0px\s+0px 0\s*\)/);
+    });
+
+    it('rounds right corners in project chrome', () => {
+      mountFlyoutWrapper({ chromeStyle: 'project' });
+      expect(getInjectedCss()).not.toMatch(/round 0 0px\s+0px 0\s*\)/);
+      expect(getInjectedCss()).toMatch(/\sclip-path:\s*inset\([^)]*round 0 [1-9]/);
+    });
+  });
+
   describe('inline mode', () => {
     it('should enable edit actions if the panel is not in read only mode', async () => {
       mountFlyoutWrapper();

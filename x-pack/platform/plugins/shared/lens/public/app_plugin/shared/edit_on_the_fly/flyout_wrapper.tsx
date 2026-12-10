@@ -40,6 +40,7 @@ const closeConfigurationLabel = i18n.translate('xpack.lens.config.closeFlyoutAri
 
 export const FlyoutWrapper = ({
   children,
+  chromeStyle = 'classic',
   toolbar,
   layerTabs,
   isInlineFlyoutVisible,
@@ -57,17 +58,19 @@ export const FlyoutWrapper = ({
   /**
    * EUI clips right flyouts at -50% of their width, and project chrome replaces
    * it with a rounded inset(0 0 0 -50%). On narrow flyouts that cuts the
-   * drag-drop extras, so extend the left edge by the extra-target gutter and
-   * keep chrome's rounded right corners.
+   * drag-drop extras, so extend the left edge by the extra-target gutter.
+   * Only project chrome is framed and has the flyout touching the frame corners;
+   * classic chrome keeps the app top bar above the flyout, so corners stay square.
    */
+  const rightCornerRadius = chromeStyle === 'project' ? euiTheme.border.radius.frame : '0px';
   const customizeLensClipPathFix = css`
     body
       .euiFlyout[class*='right'][data-test-subj='customizeLens']:not(
         [data-managed-flyout-layout-mode='side-by-side'][data-managed-flyout-level='child']
       ) {
       clip-path: inset(
-        0 0 0 -${DRAG_DROP_EXTRA_TARGETS_PADDING}px round 0 ${euiTheme.border.radius.frame}
-          ${euiTheme.border.radius.frame} 0
+        0 0 0 -${DRAG_DROP_EXTRA_TARGETS_PADDING}px round 0 ${rightCornerRadius}
+          ${rightCornerRadius} 0
       ) !important;
     }
   `;
