@@ -78,7 +78,11 @@ const makePool = (
 
 const makeContext = (pool: unknown): ActionContext =>
   ({
-    config: { host: 'db.example.com', port: 1521, serviceName: 'ORCLPDB1' },
+    config: {
+      host: 'db.example.com',
+      port: 1521,
+      database: { type: 'serviceName', serviceName: 'ORCLPDB1' },
+    },
     log: { info: jest.fn(), debug: jest.fn(), error: jest.fn() },
     getClient: jest.fn().mockResolvedValue(pool),
   }) as unknown as ActionContext;
@@ -86,7 +90,7 @@ const makeContext = (pool: unknown): ActionContext =>
 const makeConfig = (overrides: Record<string, unknown> = {}) => ({
   host: 'db.example.com',
   port: 1521,
-  serviceName: 'ORCLPDB1',
+  database: { type: 'serviceName', serviceName: 'ORCLPDB1' },
   ...overrides,
 });
 
@@ -190,21 +194,75 @@ describe('OracleConnector', () => {
       }
     );
 
-    it.each(['host', 'serviceName'])('rejects a config missing %s', (field) => {
+    it.each(['host', 'database'])('rejects a config missing %s', (field) => {
       const config = makeConfig();
       delete (config as Record<string, unknown>)[field];
       expect(configSchema.safeParse(config).success).toBe(false);
     });
 
-    it.each(['orcl/pdb', 'svc?x=1', 'a b', '(DESCRIPTION=)', 'svc:1521'])(
-      'rejects the service name %s, which could alter the connect string',
-      (serviceName) => {
-        expect(configSchema.safeParse(makeConfig({ serviceName })).success).toBe(false);
-      }
-    );
+    it('rejects the flat serviceName config that preceded the database field', () => {
+      const config = makeConfig({ serviceName: 'ORCLPDB1' });
+      delete (config as Record<string, unknown>).database;
+      expect(configSchema.safeParse(config).success).toBe(false);
+    });
 
-    it.each(['ORCLPDB1', 'orcl.example.com', 'my_svc-1'])('accepts the service name %s', (name) => {
-      expect(configSchema.safeParse(makeConfig({ serviceName: name })).success).toBe(true);
+    it.each([
+      ['an unknown type', { type: 'alias', serviceName: 'ORCLPDB1' }],
+      ['no type', { serviceName: 'ORCLPDB1' }],
+      ['a service name type without a service name', { type: 'serviceName' }],
+      ['a SID type without a SID', { type: 'sid' }],
+      ['a SID type carrying only a service name', { type: 'sid', serviceName: 'ORCLPDB1' }],
+      ['a service name type carrying only a SID', { type: 'serviceName', sid: 'ORCL' }],
+    ])('rejects a database with %s', (_label, database) => {
+      expect(configSchema.safeParse(makeConfig({ database })).success).toBe(false);
+    });
+
+    describe('connecting by service name', () => {
+      const serviceNameConfig = (serviceName: string) =>
+        makeConfig({ database: { type: 'serviceName', serviceName } });
+
+      it.each(['orcl/pdb', 'svc?x=1', 'a b', '(DESCRIPTION=)', 'svc:1521', '', 'a'.repeat(129)])(
+        'rejects the service name %j, which could alter the connect string',
+        (serviceName) => {
+          expect(configSchema.safeParse(serviceNameConfig(serviceName)).success).toBe(false);
+        }
+      );
+
+      it.each(['ORCLPDB1', 'orcl.example.com', 'my_svc-1'])(
+        'accepts the service name %s',
+        (name) => {
+          expect(configSchema.safeParse(serviceNameConfig(name)).success).toBe(true);
+        }
+      );
+    });
+
+    describe('connecting by SID', () => {
+      const sidConfig = (sid: string) => makeConfig({ database: { type: 'sid', sid } });
+
+      it.each([
+        'ORCL)(ADDRESS=(HOST=evil.example.com)(PORT=1521)',
+        'ORCL)(CONNECT_DATA=(SID=X',
+        '(ADDRESS_LIST=(ADDRESS=(HOST=x)))',
+        'a b',
+        'a=b',
+        'a,b',
+        'a.b',
+        'a-b',
+        "a'b",
+        'a\nb',
+        '1ORCL',
+        '',
+        'A'.repeat(31),
+      ])('rejects the SID %j, which could alter the connect descriptor', (sid) => {
+        expect(configSchema.safeParse(sidConfig(sid)).success).toBe(false);
+      });
+
+      it.each(['ORCL', 'orcl', 'XE', 'ORCL_1', 'DB$1', 'A'.repeat(30)])(
+        'accepts the SID %s',
+        (sid) => {
+          expect(configSchema.safeParse(sidConfig(sid)).success).toBe(true);
+        }
+      );
     });
   });
 

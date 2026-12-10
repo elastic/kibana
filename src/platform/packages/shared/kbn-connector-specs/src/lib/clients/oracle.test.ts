@@ -92,7 +92,11 @@ const makeCtx = (
   tls: ReturnType<BuildContext['platform']['buildTlsOptions']> = { rejectUnauthorized: true }
 ): BuildContext => ({
   logger: makeLogger().logger,
-  config: { host: 'db.example.com', port: 1521, serviceName: 'ORCLPDB1' },
+  config: {
+    host: 'db.example.com',
+    port: 1521,
+    database: { type: 'serviceName', serviceName: 'ORCLPDB1' },
+  },
   networkSettings: makeNetworkSettings(),
   credential: makeCredential('tester', 'secret'),
   platform: {
@@ -185,7 +189,12 @@ describe('oracleClientType', () => {
 
     it('uses tcp and skips TLS setup when ssl is disabled', async () => {
       const ctx = makeCtx({
-        config: { host: 'db.example.com', port: 1521, serviceName: 'ORCLPDB1', ssl: 'disabled' },
+        config: {
+          host: 'db.example.com',
+          port: 1521,
+          database: { type: 'serviceName', serviceName: 'ORCLPDB1' },
+          ssl: 'disabled',
+        },
       });
 
       await oracleClientType.build(ctx);
@@ -198,7 +207,11 @@ describe('oracleClientType', () => {
 
     it('brackets an IPv6 literal in the connect string and the custom host lookup', async () => {
       const ctx = makeCtx({
-        config: { host: '2001:db8::1', port: 1522, serviceName: 'SVC' },
+        config: {
+          host: '2001:db8::1',
+          port: 1522,
+          database: { type: 'serviceName', serviceName: 'SVC' },
+        },
       });
 
       await oracleClientType.build(ctx);
@@ -208,6 +221,126 @@ describe('oracleClientType', () => {
         [{ hostname: '[2001:db8::1]', port: 1522 }],
         ctx.logger
       );
+    });
+
+    describe('connecting by SID', () => {
+      const sidConfig = (overrides: Record<string, unknown> = {}) => ({
+        host: 'db.example.com',
+        port: 1521,
+        database: { type: 'sid', sid: 'ORCL' },
+        ...overrides,
+      });
+
+      it('builds a connect descriptor from the host, port, and SID', async () => {
+        await oracleClientType.build(makeCtx({ config: sidConfig() }));
+
+        expect(lastPoolOptions().connectString).toBe(
+          '(DESCRIPTION=(ADDRESS=(PROTOCOL=tcps)(HOST=db.example.com)(PORT=1521))(CONNECT_DATA=(SID=ORCL)))'
+        );
+      });
+
+      it('uses the tcp protocol when ssl is disabled', async () => {
+        await oracleClientType.build(makeCtx({ config: sidConfig({ ssl: 'disabled' }) }));
+
+        expect(lastPoolOptions().connectString).toBe(
+          '(DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=db.example.com)(PORT=1521))(CONNECT_DATA=(SID=ORCL)))'
+        );
+      });
+
+      it('writes an IPv6 literal without brackets in the descriptor but brackets it for the TLS lookup', async () => {
+        const ctx = makeCtx({ config: sidConfig({ host: '2001:db8::1', port: 1522 }) });
+
+        await oracleClientType.build(ctx);
+
+        expect(lastPoolOptions().connectString).toBe(
+          '(DESCRIPTION=(ADDRESS=(PROTOCOL=tcps)(HOST=2001:db8::1)(PORT=1522))(CONNECT_DATA=(SID=ORCL)))'
+        );
+        expect(ctx.platform.buildTlsOptions).toHaveBeenCalledWith(
+          [{ hostname: '[2001:db8::1]', port: 1522 }],
+          ctx.logger
+        );
+      });
+
+      it('still checks the host and sends every address through the guard', async () => {
+        const networkSettings = makeNetworkSettings();
+
+        await oracleClientType.build(makeCtx({ config: sidConfig(), networkSettings }));
+
+        expect(networkSettings.ensureHostnameAllowed).toHaveBeenCalledWith('db.example.com');
+        expect(lastPoolOptions()).toMatchObject({
+          httpsProxy: '127.0.0.1',
+          httpsProxyPort: GUARD_PORT,
+        });
+      });
+
+      it.each([
+        'ORCL)(ADDRESS=(PROTOCOL=tcp)(HOST=evil.example.com)(PORT=1521)',
+        'ORCL)(CONNECT_DATA=(SID=X',
+        'a b',
+        'a=b',
+        'a)(',
+        '(ADDRESS_LIST=(ADDRESS=(HOST=x)))',
+        '1ORCL',
+        'ORCL\n',
+        '',
+        'A'.repeat(31),
+      ])('refuses the SID %j without opening a pool', async (sid) => {
+        await expect(
+          oracleClientType.build(makeCtx({ config: sidConfig({ database: { type: 'sid', sid } }) }))
+        ).rejects.toThrow(/SID/);
+        expect(mockCreatePool).not.toHaveBeenCalled();
+        expect(mockStartGuard).not.toHaveBeenCalled();
+      });
+
+      it('refuses a config with no database', async () => {
+        await expect(
+          oracleClientType.build(makeCtx({ config: sidConfig({ database: undefined }) }))
+        ).rejects.toThrow(/service name or SID/);
+        expect(mockCreatePool).not.toHaveBeenCalled();
+      });
+
+      it.each(['orcl/pdb', 'svc?x=1', 'a b', '(DESCRIPTION=)', 'svc:1521', 'a,b', ''])(
+        'refuses the service name %j that reaches the client unvalidated',
+        async (serviceName) => {
+          await expect(
+            oracleClientType.build(
+              makeCtx({
+                config: {
+                  host: 'db.example.com',
+                  port: 1521,
+                  database: { type: 'serviceName', serviceName },
+                },
+              })
+            )
+          ).rejects.toThrow(/service name/);
+          expect(mockCreatePool).not.toHaveBeenCalled();
+        }
+      );
+
+      it.each([
+        'evil.example.com)(ADDRESS=(HOST=x',
+        'a.example.com,b.example.com',
+        '(ADDRESS_LIST=x)',
+        'a b',
+      ])('refuses the host %j that reaches the client unvalidated', async (host) => {
+        await expect(
+          oracleClientType.build(makeCtx({ config: sidConfig({ host }) }))
+        ).rejects.toThrow(/single hostname or IP address/);
+        expect(mockCreatePool).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        '1521)(ADDRESS=(PROTOCOL=tcp)(HOST=evil.example.com)(PORT=1521',
+        0,
+        65536,
+        1521.5,
+        undefined,
+      ])('refuses the port %j that reaches the client unvalidated', async (port) => {
+        await expect(
+          oracleClientType.build(makeCtx({ config: sidConfig({ port }) }))
+        ).rejects.toThrow(/port must be an integer/);
+        expect(mockCreatePool).not.toHaveBeenCalled();
+      });
     });
 
     it('applies the Actions timeout as seconds for connecting and milliseconds per call', async () => {
@@ -264,7 +397,7 @@ describe('oracleClientType', () => {
             config: {
               host: 'db.example.com',
               port: 1521,
-              serviceName: 'ORCLPDB1',
+              database: { type: 'serviceName', serviceName: 'ORCLPDB1' },
               ssl: 'disabled',
             },
           })
@@ -401,9 +534,20 @@ describe('oracleClientType', () => {
       ['NJS-511: connection to host db:1521 refused'],
       ['NJS-515: invalid Easy Connect string'],
       ['NJS-518: cannot connect to database. Service "X" is not registered'],
+      ['NJS-519: cannot connect to Oracle Database. SID "X" is not registered with the listener'],
+      ['ORA-12505: listener does not currently know of SID given in connect descriptor'],
       ['NJS-506: TLS authentication failed'],
     ])('classifies %s as a user error', (message) => {
       expect(oracleClientType.isUserError?.(new Error(message))).toBe(true);
+    });
+
+    it('classifies a config that cannot be turned into a connect string as a user error', async () => {
+      const error = await oracleClientType
+        .build(makeCtx({ config: { host: 'db.example.com', port: 1521 } }))
+        .catch((err: unknown) => err);
+
+      expect(error).toBeInstanceOf(Error);
+      expect(oracleClientType.isUserError?.(error)).toBe(true);
     });
 
     it.each(['ECONNREFUSED', 'ENOTFOUND'])('classifies the %s code as a user error', (code) => {

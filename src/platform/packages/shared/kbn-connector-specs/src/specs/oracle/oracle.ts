@@ -16,8 +16,9 @@
  * enforces `xpack.actions.allowedHosts`.
  *
  * Username and password are declared under `auth: { types: ['basic'] }` so they are encrypted at rest. The
- * database is identified by service name only (no SID). `config.ssl` lets servers without TCPS turn TLS off; the
- * default is encrypted.
+ * database is identified by `config.database`: a service name (the default) or, for listeners that only register a
+ * SID, a SID; see `buildOracleConnectString`. `config.ssl` lets servers without TCPS turn TLS off; the default is
+ * encrypted.
  *
  * `query` accepts SELECT/WITH only (the shared `assertReadOnly` plus an Oracle guard) and runs in a READ ONLY
  * transaction. Results are streamed and retained only up to `maxRows` and the Actions maximum response size.
@@ -27,6 +28,7 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { assertReadOnly, SELECT_OR_WITH_PREFIX } from '../../lib/generic_db_connector';
+import { isSingleHost, MAX_HOST_LENGTH } from '../../lib/oracle_connect_string';
 import {
   blankNonCode,
   MAX_MAX_ROWS,
@@ -47,20 +49,12 @@ import {
   ListSchemasInputSchema,
   type ListTablesInput,
   ListTablesInputSchema,
+  oracleDatabaseSchema,
   type QueryInput,
   QueryInputSchema,
   type SearchRowsInput,
   SearchRowsInputSchema,
 } from './types';
-
-const MAX_HOST_LENGTH = 253;
-const HOSTNAME_PATTERN = /^[A-Za-z0-9_.-]+$/;
-
-// A DNS name or IPv4 address, or an IPv6 literal without brackets (the client adds them). The length is checked
-// first because Zod still runs this check on a value that is over `.max()`, and the IPv6 check must not see it.
-const isSingleHost = (value: string): boolean =>
-  value.length <= MAX_HOST_LENGTH &&
-  (HOSTNAME_PATTERN.test(value) || z.ipv6().safeParse(value).success);
 
 const getCurrentSchema = async (ctx: ActionContext): Promise<string> => {
   const { rows } = await runQuery(
@@ -126,7 +120,7 @@ export const OracleConnector: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['agentBuilder', 'workflows'],
   },
 
   auth: {
@@ -139,9 +133,10 @@ export const OracleConnector: ConnectorSpec = {
         .string()
         .min(1)
         .max(MAX_HOST_LENGTH)
-        // The host is placed in an Easy Connect string, where `,` lists several addresses and `/` or `?` start the
-        // service name and parameters. Accept exactly one hostname or IP address so the outbound host and proxy
-        // checks apply to the only address the driver can dial.
+        // The host is placed in an Easy Connect string or a SID connect descriptor. There, `,` lists several
+        // addresses, `/` or `?` start the service name and parameters, and parentheses add descriptor sections.
+        // Accept exactly one hostname or IP address so the outbound host and proxy checks apply to the only address
+        // the driver can dial.
         .refine(isSingleHost, {
           message:
             'Host must be a single hostname or IP address, without a protocol prefix, port, or path',
@@ -183,29 +178,7 @@ export const OracleConnector: ConnectorSpec = {
             defaultMessage: 'The port of the Oracle listener (default: 1521)',
           }),
         }),
-      serviceName: z
-        .string()
-        .min(1)
-        .max(128)
-        .regex(/^[A-Za-z0-9._-]+$/, {
-          message: 'Service name may contain only letters, digits, dots, underscores, and hyphens',
-        })
-        .describe(
-          i18n.translate('connectorSpecs.oracle.config.serviceName.description', {
-            defaultMessage: 'The Oracle service name to connect to',
-          })
-        )
-        .meta({
-          widget: 'text',
-          label: i18n.translate('connectorSpecs.oracle.config.serviceName.label', {
-            defaultMessage: 'Service name',
-          }),
-          placeholder: 'ORCLPDB1',
-          helpText: i18n.translate('connectorSpecs.oracle.config.serviceName.helpText', {
-            defaultMessage:
-              'The service name registered with the listener, such as the name of a pluggable database. SIDs are not supported.',
-          }),
-        }),
+      database: oracleDatabaseSchema(),
       ssl: z
         .enum(['required', 'disabled'])
         .default('required')

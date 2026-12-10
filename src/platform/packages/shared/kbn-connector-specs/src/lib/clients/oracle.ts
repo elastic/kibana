@@ -14,6 +14,12 @@ import type { Logger } from '@kbn/logging';
 import type { BuildContext, ClientTypeSpec, TlsConnectionOptions } from './client_type_spec';
 import { ensureNoProxyRequired } from './ensure_no_proxy_required';
 import { setResponseLimit } from './mssql_response_limit';
+import {
+  buildOracleConnectString,
+  formatHost,
+  OracleConnectStringError,
+  type OracleDatabase,
+} from '../oracle_connect_string';
 import { parseBasicAuthHeader } from './parse_basic_auth_header';
 
 // Error codes that indicate the user supplied bad configuration (not a transient network error).
@@ -29,6 +35,7 @@ const USER_ERROR_CODES = new Set([
   'NJS-511', // connection refused (wrong host or port)
   'NJS-515', // the connect string is not valid
   'NJS-518', // the service name is not registered with the listener
+  'NJS-519', // the SID is not registered with the listener
   'NJS-505', // the TLS wallet could not be used
   'NJS-506', // the server certificate was not trusted
   'NJS-507', // the server certificate DN did not match
@@ -105,17 +112,18 @@ export const buildOracleTlsOptions = async (
   return { walletContent: `${identityPem}\n${tls.ca.toString()}`, sslServerDNMatch };
 };
 
-// IPv6 literals must be bracketed in an Easy Connect string and in the URL used to look up custom host settings.
-const formatHost = (host: string): string => (host.includes(':') ? `[${host}]` : host);
-
 export const oracleClientType: ClientTypeSpec<OraclePool> = {
   id: 'oracle',
 
   async build(ctx: BuildContext): Promise<OraclePool> {
     const host = ctx.config?.host as string;
     const port = ctx.config?.port as number;
-    const serviceName = ctx.config?.serviceName as string;
+    const database = ctx.config?.database as OracleDatabase | undefined;
     const useTls = ctx.config?.ssl !== 'disabled';
+
+    const connectString = buildOracleConnectString({ host, port, useTls, database });
+    const databaseLabel =
+      database?.type === 'sid' ? `SID ${database.sid}` : `service name ${database?.serviceName}`;
 
     ctx.networkSettings.ensureHostnameAllowed(host);
     ensureNoProxyRequired(ctx, [{ hostname: host, port }], PROXY_NOT_SUPPORTED_MESSAGE);
@@ -134,7 +142,7 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
         )
       : undefined;
 
-    ctx.logger.info(`[oracle] Opening connection pool for ${host}:${port}/${serviceName}`);
+    ctx.logger.info(`[oracle] Opening connection pool for ${host}:${port} (${databaseLabel})`);
     const lib = await import('oracledb');
 
     // The driver follows listener redirects to addresses the server supplies and cannot be asked to approve them. It
@@ -166,7 +174,7 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
         ...(guard ? { httpsProxy: '127.0.0.1', httpsProxyPort: guard.port } : {}),
         user: username,
         password,
-        connectString: `${useTls ? 'tcps' : 'tcp'}://${hostPart}:${port}/${serviceName}`,
+        connectString,
         poolMin: 0,
         poolMax: 5,
         poolTimeout: 30,
@@ -232,6 +240,7 @@ export const oracleClientType: ClientTypeSpec<OraclePool> = {
 
   isUserError(err: unknown): boolean {
     if (!(err instanceof Error)) return false;
+    if (err instanceof OracleConnectStringError) return true;
     if (err.message === PROXY_NOT_SUPPORTED_MESSAGE) return true;
     if (err.message.startsWith(REDIRECT_DENIED_MESSAGE)) return true;
     return USER_ERROR_CODES.has(errorCode(err));
