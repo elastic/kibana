@@ -67,7 +67,7 @@ export const firstUnusedName = (prefix: string, taken: Iterable<string>): string
 };
 
 const readType = (schema: JsonSchema): SchemaPropertyType => {
-  if (schema.format === 'date' || schema.format === 'date-time') return 'date';
+  if (schema.format === 'date') return 'date';
   const t = schema.type;
   if (t === 'number' || t === 'integer') return 'number';
   if (t === 'boolean') return 'boolean';
@@ -87,9 +87,8 @@ const defaultToString = (value: unknown): string => {
   }
 };
 
-const coerceDefault = (type: SchemaPropertyType, raw: string): unknown => {
-  const trimmed = raw.trim();
-  if (!trimmed) return undefined;
+/** A number, a boolean or an object as the value it spells; any other text, or one that is no such value, stays text. */
+const coerceTyped = (type: SchemaPropertyType, trimmed: string): unknown => {
   if (type === 'number') {
     const n = Number(trimmed);
     return Number.isFinite(n) ? n : trimmed;
@@ -107,6 +106,13 @@ const coerceDefault = (type: SchemaPropertyType, raw: string): unknown => {
     }
   }
   return trimmed;
+};
+
+const coerceDefault = (type: SchemaPropertyType, raw: string): unknown => {
+  // The default of a string is the text as typed, spaces included.
+  if (type === 'string') return raw === '' ? undefined : raw;
+  const trimmed = raw.trim();
+  return trimmed ? coerceTyped(type, trimmed) : undefined;
 };
 
 const enumToStrings = (values: unknown[] | undefined): string[] => {
@@ -187,15 +193,40 @@ const parseProperty = (
   };
 };
 
+/** The keywords of a schema node that the builder reads and writes back; anything else would be dropped by an edit. */
+const BUILDER_KEYWORDS: ReadonlySet<string> = new Set([
+  'type',
+  'description',
+  'properties',
+  'required',
+  'items',
+  'default',
+  'enum',
+  'examples',
+  'format',
+]);
+
+const hasValues = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
+
+/** True when the node has a keyword the builder does not write, or a value of one it would change. */
+const hasUnwrittenKeyword = (node: JsonSchema): boolean => {
+  if (Object.keys(node).some((keyword) => !BUILDER_KEYWORDS.has(keyword))) return true;
+  // `date` is the only format the builder writes; `date-time` would be rewritten to it.
+  if (node.format !== undefined && node.format !== 'date') return true;
+  // One list of allowed values: `enum` (only those) or `examples` (those, and others).
+  return hasValues(node.enum) && hasValues((node as { examples?: unknown }).examples);
+};
+
 /**
- * Returns true when the schema can be edited by the visual builder (no $ref /
- * composition keywords the builder does not author).
+ * Returns true when the visual builder can edit the schema and write it back as it is: every
+ * keyword is one the builder authors. A schema with any other (`$ref`, `anyOf`, `minLength`,
+ * `pattern`, `additionalProperties`, ...) is edited in the YAML, as an edit would drop it.
  */
 export const isBuilderEditableSchema = (schema: JsonModelSchemaType | undefined): boolean => {
   if (!schema?.properties) return true;
   const walk = (node: JsonSchema): boolean => {
     if (!node || typeof node !== 'object') return true;
-    if (node.$ref || node.anyOf || node.oneOf) return false;
+    if (hasUnwrittenKeyword(node)) return false;
     if (node.properties) {
       for (const child of Object.values(node.properties)) {
         if (!walk(child as JsonSchema)) return false;
@@ -264,7 +295,11 @@ const propertyToJsonSchema = (field: SchemaPropertyField): JsonSchema => {
   }
 
   if (SCALAR_SCHEMA_PROPERTY_TYPES.has(field.type) && field.allowedValues.length > 0) {
-    const values = [...field.allowedValues];
+    // A number or a boolean is allowed as that, not as the text that was typed.
+    const values = field.allowedValues.map((value): string | number | boolean => {
+      const typed = coerceTyped(field.type, value);
+      return typeof typed === 'number' || typeof typed === 'boolean' ? typed : value;
+    });
     if (field.allowOtherValues) {
       Object.assign(schema, { examples: values });
     } else {

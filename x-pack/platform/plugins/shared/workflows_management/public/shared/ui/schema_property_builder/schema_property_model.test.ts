@@ -253,6 +253,101 @@ describe('schema_property_model', () => {
     });
   });
 
+  describe('what the builder takes and what it sends to the raw editor', () => {
+    it.each([
+      ['minLength', { type: 'string', minLength: 2 }],
+      ['pattern', { type: 'string', pattern: '^a' }],
+      ['an unsupported format', { type: 'string', format: 'email' }],
+      [
+        'format date-time, which the builder would rewrite to date',
+        { type: 'string', format: 'date-time' },
+      ],
+      ['const', { const: 'x' }],
+      ['allOf', { allOf: [{ type: 'string' }] }],
+      ['additionalProperties', { type: 'object', additionalProperties: false }],
+      ['both enum and examples', { type: 'string', enum: ['a'], examples: ['b'] }],
+    ])('does not take a property with %s, which the model would drop', (_label, property) => {
+      expect(isBuilderEditableSchema({ properties: { v: property } } as never)).toBe(false);
+      expect(parseInputsToSchemaProperties({ properties: { v: property } })).toBe('unsupported');
+    });
+
+    it('does not take the same keywords on a nested property or on the items of an array', () => {
+      expect(
+        isBuilderEditableSchema({
+          properties: {
+            o: { type: 'object', properties: { v: { type: 'string', pattern: 'a' } } },
+          },
+        } as never)
+      ).toBe(false);
+      expect(
+        isBuilderEditableSchema({
+          properties: { a: { type: 'array', items: { type: 'string', minLength: 1 } } },
+        } as never)
+      ).toBe(false);
+    });
+
+    it('takes every keyword the builder writes', () => {
+      const fields = [
+        createEmptySchemaProperty({ name: 'a', type: 'string', required: true, description: 'd' }),
+        createEmptySchemaProperty({
+          name: 'b',
+          type: 'date',
+          hasDefault: true,
+          defaultValue: '2020-01-01',
+        }),
+        createEmptySchemaProperty({ name: 'c', type: 'number', allowedValues: ['1', '2'] }),
+        createEmptySchemaProperty({
+          name: 'd',
+          type: 'string',
+          allowedValues: ['x'],
+          allowOtherValues: true,
+        }),
+        createEmptySchemaProperty({ name: 'e', type: 'array', itemType: 'date' }),
+      ];
+
+      expect(isBuilderEditableSchema(schemaPropertiesToJsonSchema(fields))).toBe(true);
+    });
+  });
+
+  describe('allowed values and defaults keep what was typed', () => {
+    it('writes the allowed values of a number or a boolean as numbers and booleans', () => {
+      const schema = schemaPropertiesToJsonSchema([
+        createEmptySchemaProperty({ name: 'n', type: 'number', allowedValues: ['1', '2.5'] }),
+        createEmptySchemaProperty({
+          name: 'b',
+          type: 'boolean',
+          allowedValues: ['true', 'false'],
+          allowOtherValues: true,
+        }),
+      ]);
+
+      expect(schema.properties?.n).toMatchObject({ enum: [1, 2.5] });
+      expect(schema.properties?.b).toMatchObject({ examples: [true, false] });
+    });
+
+    it('round-trips the allowed values of a number without turning them into strings', () => {
+      const parsed = parseInputsToSchemaProperties({
+        properties: { n: { type: 'number', enum: [1, 2] } },
+      });
+      if (parsed === 'unsupported') throw new Error('expected editable inputs');
+
+      expect(schemaPropertiesToJsonSchema(parsed).properties?.n).toMatchObject({ enum: [1, 2] });
+    });
+
+    it('writes the default of a string as it was typed, spaces included', () => {
+      const schema = schemaPropertiesToJsonSchema([
+        createEmptySchemaProperty({
+          name: 's',
+          type: 'string',
+          hasDefault: true,
+          defaultValue: '  padded  ',
+        }),
+      ]);
+
+      expect(schema.properties?.s).toMatchObject({ default: '  padded  ' });
+    });
+  });
+
   describe('findStepsReferencingInput', () => {
     it('returns step names that reference the input', () => {
       const yaml = `
