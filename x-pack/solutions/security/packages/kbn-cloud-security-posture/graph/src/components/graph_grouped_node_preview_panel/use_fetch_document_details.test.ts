@@ -23,15 +23,32 @@ const SOURCE = {
 const buildHit = (source: Record<string, unknown>, index = 'logs-gcp.audit-default'): EsHitRecord =>
   ({ _id: 'doc-1', _index: index, _source: source }) as EsHitRecord;
 
-const buildFieldsHit = ({
-  fields,
+const REQUESTED_FIELDS = buildDocumentsRequest('logs-*', ['doc-1'], 0, 10).fields ?? [];
+
+/**
+ * Builds a hit the way Elasticsearch answers `buildDocumentsRequest` for a logsdb_columnar index:
+ * `_source` is the flat document minus the constant_keyword values, and `fields` holds only the
+ * requested fields, each wrapped in an array.
+ */
+const buildColumnarHit = ({
   source,
+  constantKeywords = {},
   index = 'logs-gcp.audit-default',
 }: {
-  fields?: Record<string, unknown[]>;
-  source?: Record<string, unknown>;
+  source: Record<string, unknown>;
+  constantKeywords?: Record<string, string>;
   index?: string;
-}): EsHitRecord => ({ _id: 'doc-1', _index: index, _source: source, fields }) as EsHitRecord;
+}): EsHitRecord => {
+  const mapped = { ...source, ...constantKeywords };
+  const fields = Object.fromEntries(
+    REQUESTED_FIELDS.filter((field) => field in mapped).map((field) => [
+      field,
+      [mapped[field]].flat(),
+    ])
+  );
+
+  return { _id: 'doc-1', _index: index, _source: source, fields } as EsHitRecord;
+};
 
 describe('buildItemFromHit', () => {
   it('maps the document fields and the resolved actor and targets', () => {
@@ -86,18 +103,17 @@ describe('buildItemFromHit', () => {
 describe('buildItemFromHit with logsdb_columnar documents', () => {
   // logsdb_columnar regenerates a flat _source: keys are dotted, one-element arrays collapse to
   // scalars and constant_keyword values (event.module, data_stream.dataset) are not stored in it.
-  // The fields API still returns every mapped value, always as an array.
-  const COLUMNAR_EVENT_FIELDS = {
-    '@timestamp': ['2024-09-01T12:34:56.789Z'],
-    'event.id': ['kabcd1234efgh5678'],
-    'event.action': ['google.iam.admin.v1.CreateRole'],
-    'event.module': ['gcp'],
-    'data_stream.dataset': ['gcp.audit'],
-    'user.id': ['admin@example.com'],
-    'entity.target.id': ['projects/your-project-id/roles/customRole'],
+  // Fields the request does not ask for (user.id, entity.target.id, ...) are only in _source.
+  const COLUMNAR_SOURCE = {
+    '@timestamp': '2024-09-01T12:34:56.789Z',
+    'event.id': 'kabcd1234efgh5678',
+    'event.action': 'google.iam.admin.v1.CreateRole',
+    'user.id': 'admin@example.com',
+    'entity.target.id': 'projects/your-project-id/roles/customRole',
     'source.ip': ['10.0.0.1', '10.0.0.2'],
     'source.geo.country_iso_code': ['US', 'DE'],
   };
+  const GCP_CONSTANT_KEYWORDS = { 'event.module': 'gcp', 'data_stream.dataset': 'gcp.audit' };
 
   const EXPECTED_ITEM = {
     itemType: 'event',
@@ -111,56 +127,58 @@ describe('buildItemFromHit with logsdb_columnar documents', () => {
     target: { ids: ['projects/your-project-id/roles/customRole'] },
   };
 
-  it('reads the event from the fields response when _source is flat', () => {
-    const hit = buildFieldsHit({
-      fields: COLUMNAR_EVENT_FIELDS,
-      source: {
-        '@timestamp': '2024-09-01T12:34:56.789Z',
-        'event.id': 'kabcd1234efgh5678',
-        'event.action': 'google.iam.admin.v1.CreateRole',
-        'user.id': 'admin@example.com',
-        'entity.target.id': 'projects/your-project-id/roles/customRole',
-        'source.ip': ['10.0.0.1', '10.0.0.2'],
-        'source.geo.country_iso_code': ['US', 'DE'],
-      },
+  it('does not request the identity fields, so the fixture keeps them in _source only', () => {
+    const hit = buildColumnarHit({
+      source: COLUMNAR_SOURCE,
+      constantKeywords: GCP_CONSTANT_KEYWORDS,
+    });
+
+    expect(hit.fields).not.toHaveProperty(['user.id']);
+    expect(hit.fields).not.toHaveProperty(['entity.target.id']);
+    expect(hit.fields).toHaveProperty(['event.module'], ['gcp']);
+  });
+
+  it('reads the event from a flat _source and the constant_keyword namespace from fields', () => {
+    const hit = buildColumnarHit({
+      source: COLUMNAR_SOURCE,
+      constantKeywords: GCP_CONSTANT_KEYWORDS,
     });
 
     expect(buildItemFromHit(hit, euidApi)).toMatchObject(EXPECTED_ITEM);
   });
 
-  it('reads the event from the fields response when _source is not returned', () => {
-    expect(
-      buildItemFromHit(buildFieldsHit({ fields: COLUMNAR_EVENT_FIELDS }), euidApi)
-    ).toMatchObject(EXPECTED_ITEM);
+  it('leaves actor and target unset when _source is not returned', () => {
+    const hit = { ...buildColumnarHit({ source: COLUMNAR_SOURCE }), _source: undefined };
+
+    expect(buildItemFromHit(hit as EsHitRecord, euidApi)).toMatchObject({
+      id: 'kabcd1234efgh5678',
+      action: 'google.iam.admin.v1.CreateRole',
+      actor: undefined,
+      target: undefined,
+    });
   });
 
   it('takes the entity namespace from a constant_keyword value that is only in fields', () => {
-    const hit = buildFieldsHit({
+    const hit = buildColumnarHit({
       index: 'logs-okta.system-default',
-      fields: {
-        'event.id': ['okta-1'],
-        'event.action': ['user.lifecycle.activate'],
-        'event.module': ['okta'],
-        'user.email': ['alice@example.com'],
-        'user.id': ['00u1alice0000000000'],
-      },
       source: {
         'event.id': 'okta-1',
         'event.action': 'user.lifecycle.activate',
         'user.email': 'alice@example.com',
         'user.id': '00u1alice0000000000',
       },
+      constantKeywords: { 'event.module': 'okta' },
     });
 
     expect(buildItemFromHit(hit, euidApi).actor).toEqual({ id: 'user:alice@example.com@okta' });
   });
 
   it('returns a single value as an array for ips and country codes', () => {
-    const hit = buildFieldsHit({
-      fields: {
-        'event.id': ['e1'],
-        'source.ip': ['10.0.0.1'],
-        'source.geo.country_iso_code': ['US'],
+    const hit = buildColumnarHit({
+      source: {
+        'event.id': 'e1',
+        'source.ip': '10.0.0.1',
+        'source.geo.country_iso_code': 'US',
       },
     });
 
@@ -171,15 +189,11 @@ describe('buildItemFromHit with logsdb_columnar documents', () => {
   });
 
   it('reads an alert whose _source carries flat dotted keys', () => {
-    const hit = buildFieldsHit({
+    const hit = buildColumnarHit({
       index: '.internal.alerts-security.alerts-default-000001',
       source: {
-        '@timestamp': '2024-09-01T12:34:56.789Z',
-        'event.id': 'kabcd1234efgh5678',
-        'event.action': 'google.iam.admin.v1.CreateRole',
+        ...COLUMNAR_SOURCE,
         'event.module': 'gcp',
-        'user.id': 'admin@example.com',
-        'entity.target.id': 'projects/your-project-id/roles/customRole',
         'source.ip': '10.0.0.1',
         'source.geo.country_iso_code': 'US',
       },
@@ -197,19 +211,18 @@ describe('buildItemFromHit with logsdb_columnar documents', () => {
   });
 
   it('uses an empty id for a document without event.id', () => {
-    const hit = buildFieldsHit({ fields: { 'event.action': ['a'] } });
+    const hit = buildColumnarHit({ source: { 'event.action': 'a' } });
 
     expect(buildItemFromHit(hit, euidApi)).toMatchObject({ id: '', docId: 'doc-1' });
   });
 
-  it('reads a field that is missing from fields because it is unmapped from _source', () => {
-    const hit = buildFieldsHit({
-      index: '.internal.alerts-security.alerts-default-000001',
-      fields: { 'event.id': ['e1'] },
-      source: { 'event.id': 'e1', event: { action: 'unmapped.action' } },
-    });
+  it('reads a nested _source field that fields does not return because it is unmapped', () => {
+    const hit = {
+      ...buildColumnarHit({ source: { 'event.id': 'e1' } }),
+      _source: { 'event.id': 'e1', event: { action: 'unmapped.action' } },
+    };
 
-    expect(buildItemFromHit(hit, euidApi).action).toBe('unmapped.action');
+    expect(buildItemFromHit(hit as EsHitRecord, euidApi).action).toBe('unmapped.action');
   });
 });
 

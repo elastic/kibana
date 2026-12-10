@@ -16,7 +16,8 @@ import {
 import { testSubjectIds } from '../../constants/test_subject_ids';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
 import type { EsArchiveVariant } from '../../constants/es_archive_variants';
-import { ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 const {
   VISUALIZATIONS_SECTION_HEADER_TEST_ID,
@@ -38,8 +39,10 @@ export default function (context: SecurityTelemetryFtrProviderContext) {
 
 const defineSuite = (
   { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
-  { indexMode, archives }: EsArchiveVariant
+  variant: EsArchiveVariant
 ) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -85,7 +88,7 @@ const defineSuite = (
 
     describe('entity relationships', () => {
       before(async () => {
-        await esArchiver.load(archives.entityStoreV2);
+        await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
         await waitForEntityDataIndexed({
           es,
@@ -97,7 +100,7 @@ const defineSuite = (
       });
 
       after(async () => {
-        await esArchiver.unload(archives.entityStoreV2);
+        await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
       });
 
       it('should group same-type actors and isolate the pinned origin actor (actor grouping & pinning)', async () => {
@@ -415,11 +418,11 @@ const defineSuite = (
         // The entity store archive is already loaded by the enclosing `entity relationships`
         // block; only the Okta events are specific to this test.
         before(async () => {
-          await esArchiver.load(archives.logsOktaSystem);
+          await archiveLoader.loadLogs(ES_ARCHIVES.logsOktaSystem);
         });
 
         after(async () => {
-          await esArchiver.unload(archives.logsOktaSystem);
+          await esArchiver.unload(ES_ARCHIVES.logsOktaSystem);
         });
 
         it('expands from an entity to its events and then to the other actors on the same target', async () => {

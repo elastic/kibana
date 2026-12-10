@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@kbn/react-query';
 import { lastValueFrom } from 'rxjs';
 import { number } from 'io-ts';
+import { flattenObject } from '@kbn/object-utils';
 import type { EsHitRecord } from '@kbn/discover-utils/types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
@@ -110,26 +111,6 @@ export const buildDocumentsRequest = (
 
 type FlatDocument = Record<string, unknown>;
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** Flattens nested objects into dotted keys, so nested and already flat sources read the same. */
-const flattenSource = (
-  source: Record<string, unknown>,
-  prefix = '',
-  flat: FlatDocument = {}
-): FlatDocument => {
-  Object.entries(source).forEach(([key, value]) => {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (isPlainObject(value)) {
-      flattenSource(value, path, flat);
-    } else {
-      flat[path] = value;
-    }
-  });
-  return flat;
-};
-
 /** The fields response wraps every value in an array: unwrap single values to match `_source`. */
 const unwrapFieldValues = (fields: Record<string, unknown>): FlatDocument =>
   Object.fromEntries(
@@ -145,7 +126,7 @@ const unwrapFieldValues = (fields: Record<string, unknown>): FlatDocument =>
  * carries the values `_source` omits in logsdb_columnar.
  */
 const buildFlatDocument = (hit: EsHitRecord): FlatDocument => ({
-  ...flattenSource((hit._source ?? {}) as Record<string, unknown>),
+  ...flattenObject(hit._source ?? {}),
   ...unwrapFieldValues((hit.fields ?? {}) as Record<string, unknown>),
 });
 

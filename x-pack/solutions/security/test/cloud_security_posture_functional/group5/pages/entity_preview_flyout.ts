@@ -16,7 +16,8 @@ import {
 } from '../../../cloud_security_posture_api/utils';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
 import type { EsArchiveVariant } from '../../constants/es_archive_variants';
-import { ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 // eslint-disable-next-line import/no-default-export
 export default function (context: SecurityTelemetryFtrProviderContext) {
@@ -30,8 +31,10 @@ export default function (context: SecurityTelemetryFtrProviderContext) {
 
 const defineSuite = (
   { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
-  { indexMode, archives }: EsArchiveVariant
+  variant: EsArchiveVariant
 ) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -79,9 +82,9 @@ const defineSuite = (
       await waitForEntityStoreV2Running({ supertest, retry, logger });
 
       // Load security alerts with modified mappings (includes actor and target)
-      await esArchiver.load(archives.securityAlertsModifiedMappings);
+      await archiveLoader.loadAlerts(ES_ARCHIVES.securityAlertsModifiedMappings);
       // Load GCP audit logs
-      await esArchiver.load(archives.logsGcpAudit);
+      await archiveLoader.loadLogs(ES_ARCHIVES.logsGcpAudit);
 
       await waitForPluginInitialized({ retry, supertest, logger });
       await ebtUIHelper.setOptIn(true);
@@ -105,7 +108,7 @@ const defineSuite = (
       });
 
       // Unload GCP audit logs
-      await esArchiver.unload(archives.logsGcpAudit);
+      await esArchiver.unload(ES_ARCHIVES.logsGcpAudit);
     });
 
     describe('via LOOKUP JOIN (v2)', () => {
@@ -121,7 +124,7 @@ const defineSuite = (
         }
 
         // Load v2 entity data
-        await esArchiver.load(archives.entityStoreV2);
+        await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
         // Wait for entity data to be fully indexed
         await waitForEntityDataIndexed({
@@ -134,7 +137,7 @@ const defineSuite = (
       });
 
       after(async () => {
-        await esArchiver.unload(archives.entityStoreV2);
+        await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
       });
 
       it('expanded flyout - show generic entity details', async () => {

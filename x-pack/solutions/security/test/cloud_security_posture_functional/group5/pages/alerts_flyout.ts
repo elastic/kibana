@@ -15,7 +15,8 @@ import {
 } from '../../../cloud_security_posture_api/utils';
 import type { SecurityTelemetryFtrProviderContext } from '../../config.base';
 import type { EsArchiveVariant } from '../../constants/es_archive_variants';
-import { ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { ES_ARCHIVES, ES_ARCHIVE_VARIANTS } from '../../constants/es_archive_variants';
+import { createEsArchiveLoader } from '../../utils/es_archive_loader';
 
 // eslint-disable-next-line import/no-default-export
 export default function (context: SecurityTelemetryFtrProviderContext) {
@@ -29,8 +30,10 @@ export default function (context: SecurityTelemetryFtrProviderContext) {
 
 const defineSuite = (
   { getPageObjects, getService }: SecurityTelemetryFtrProviderContext,
-  { indexMode, archives }: EsArchiveVariant
+  variant: EsArchiveVariant
 ) => {
+  const { indexMode } = variant;
+  const archiveLoader = createEsArchiveLoader({ getService }, variant);
   const es = getService('es');
   const retry = getService('retry');
   const logger = getService('log');
@@ -64,8 +67,8 @@ const defineSuite = (
 
       // security_alerts_modified_mappings - contains mappings for actor and target
       // security_alerts - does not contain mappings for actor and target
-      await esArchiver.load(archives.securityAlertsModifiedMappings);
-      await esArchiver.load(archives.logsGcpAudit);
+      await archiveLoader.loadAlerts(ES_ARCHIVES.securityAlertsModifiedMappings);
+      await archiveLoader.loadLogs(ES_ARCHIVES.logsGcpAudit);
 
       await waitForPluginInitialized({ retry, supertest, logger });
       await ebtUIHelper.setOptIn(true); // starts the recording of events from this moment
@@ -92,7 +95,7 @@ const defineSuite = (
         query: { match_all: {} },
         conflicts: 'proceed',
       });
-      await esArchiver.unload(archives.logsGcpAudit);
+      await esArchiver.unload(ES_ARCHIVES.logsGcpAudit);
     });
 
     it('expanded flyout - filter by node', async () => {
@@ -286,7 +289,7 @@ const defineSuite = (
         });
 
         // Load alerts data
-        await esArchiver.load(archives.securityAlertsEcsOnlyMappings);
+        await archiveLoader.loadAlerts(ES_ARCHIVES.securityAlertsEcsOnlyMappings);
       });
 
       // Shared test suite that registers all test cases - called from both v1 and v2 describe blocks
@@ -417,7 +420,7 @@ const defineSuite = (
       describe('via LOOKUP JOIN (v2)', () => {
         before(async () => {
           // Load v2 entity data into the entity store index created by v2 install
-          await esArchiver.load(archives.entityStoreV2);
+          await esArchiver.load(ES_ARCHIVES.entityStoreV2);
 
           // Wait for entity data to be fully indexed
           await waitForEntityDataIndexed({
@@ -430,7 +433,7 @@ const defineSuite = (
         });
 
         after(async () => {
-          await esArchiver.unload(archives.entityStoreV2);
+          await esArchiver.unload(ES_ARCHIVES.entityStoreV2);
         });
 
         runEnrichmentTests();

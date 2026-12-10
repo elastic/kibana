@@ -8,53 +8,49 @@
 const ES_ARCHIVES_PATH =
   'x-pack/solutions/security/test/cloud_security_posture_functional/es_archives';
 
-export interface EsArchiveVariant {
-  /** Index mode the log data streams in this variant are created with. */
-  indexMode: 'logsdb' | 'logsdb_columnar';
-  archives: {
-    /** Okta system logs data stream. */
-    logsOktaSystem: string;
-    /** GCP audit logs data stream. */
-    logsGcpAudit: string;
-    /** Alerts built from the GCP audit events, with the alert mappings that include actor and target. */
-    securityAlertsModifiedMappings: string;
-    /** Alerts built from the GCP audit events, with ECS-only alert mappings. */
-    securityAlertsEcsOnlyMappings: string;
-    /** Entity store v2 latest index (lookup mode); identical for every variant. */
-    entityStoreV2: string;
-  };
-}
-
 const archivePath = (name: string): string => `${ES_ARCHIVES_PATH}/${name}`;
 
+/** Archives the graph suites load; every variant starts from the same ones. */
+export const ES_ARCHIVES = {
+  /** Okta system logs data stream. */
+  logsOktaSystem: archivePath('logs_okta_system'),
+  /** GCP audit logs data stream. */
+  logsGcpAudit: archivePath('logs_gcp_audit'),
+  /** Alerts built from the GCP audit events, with the alert mappings that include actor and target. */
+  securityAlertsModifiedMappings: archivePath('security_alerts_modified_mappings'),
+  /** Alerts built from the GCP audit events, with ECS-only alert mappings. */
+  securityAlertsEcsOnlyMappings: archivePath('security_alerts_ecs_only_mappings'),
+  /** Entity store v2 latest index (lookup mode). */
+  entityStoreV2: archivePath('entity_store_v2'),
+} as const;
+
+export interface EsArchiveVariant {
+  /** Index mode the log data streams are created with. */
+  indexMode: 'logsdb' | 'logsdb_columnar';
+  /**
+   * Archives holding only a `data.json`, keyed by the alert archive they stand in for. Their
+   * documents replace the ones of that archive, which keeps its index and mappings.
+   */
+  alertDocsOverrides?: Readonly<Record<string, string>>;
+}
+
 /**
- * Fixture sets the graph suites run against. The logsdb_columnar set creates the log data streams
- * in `logsdb_columnar` index mode and stores the alert documents with a flat `_source`, which is what
+ * Fixture variants the graph suites run against. Both reuse the archives in `ES_ARCHIVES`: the
+ * logsdb_columnar variant creates the log data streams in `logsdb_columnar` index mode instead
+ * of the archive's `logsdb`, and stores the alert documents with a flat `_source`, which is what
  * alerts built from logsdb_columnar events look like.
  */
 export const ES_ARCHIVE_VARIANTS: readonly EsArchiveVariant[] = [
-  {
-    indexMode: 'logsdb',
-    archives: {
-      logsOktaSystem: archivePath('logs_okta_system'),
-      logsGcpAudit: archivePath('logs_gcp_audit'),
-      securityAlertsModifiedMappings: archivePath('security_alerts_modified_mappings'),
-      securityAlertsEcsOnlyMappings: archivePath('security_alerts_ecs_only_mappings'),
-      entityStoreV2: archivePath('entity_store_v2'),
-    },
-  },
+  { indexMode: 'logsdb' },
   {
     indexMode: 'logsdb_columnar',
-    archives: {
-      logsOktaSystem: archivePath('logs_okta_system_logsdb_columnar'),
-      logsGcpAudit: archivePath('logs_gcp_audit_logsdb_columnar'),
-      securityAlertsModifiedMappings: archivePath(
+    alertDocsOverrides: {
+      [ES_ARCHIVES.securityAlertsModifiedMappings]: archivePath(
         'security_alerts_modified_mappings_logsdb_columnar'
       ),
-      securityAlertsEcsOnlyMappings: archivePath(
+      [ES_ARCHIVES.securityAlertsEcsOnlyMappings]: archivePath(
         'security_alerts_ecs_only_mappings_logsdb_columnar'
       ),
-      entityStoreV2: archivePath('entity_store_v2'),
     },
   },
 ];
