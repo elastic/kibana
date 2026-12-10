@@ -34,6 +34,7 @@ import type {
 import type { RecordedCollection } from './recorded_pages';
 import { readRecordedCollections, selectCollection } from './recorded_pages';
 import type { ResponseEngine } from './response_engine';
+import { shiftDigits } from './shift_digits';
 import { createOperationIndex } from './stored_responses';
 import { JSON_HEADERS } from '../contract/json_headers';
 
@@ -57,14 +58,16 @@ const withHeader = (
     : { ...withoutHeader(headers, name), [name.toLowerCase()]: value };
 
 // Copies of the template item, with distinct `id`s so handlers that dedupe or key by ID see
-// every item.
+// every item. The first string id is changed too, as a sampled one equals the item's other
+// sampled strings. String ids are counted up in their digits, so they keep the format or pattern
+// the schema gives them.
 const buildCollection = (template: unknown, size: number): unknown[] =>
   Array.from({ length: size }, (_, index) => {
     const item = cloneDeep(template);
     if (isRecord(item) && typeof item.id === 'number') {
       item.id = item.id + index;
     } else if (isRecord(item) && typeof item.id === 'string') {
-      item.id = `${item.id}-${index + 1}`;
+      item.id = shiftDigits(item.id, index + 1) ?? `${item.id}-${index + 1}`;
     }
     return item;
   });

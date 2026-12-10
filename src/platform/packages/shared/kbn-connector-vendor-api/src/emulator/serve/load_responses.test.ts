@@ -12,7 +12,8 @@ import os from 'os';
 import path from 'path';
 import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
 import type { OpenApiDocument } from '../schema/types';
-import { readRecordings, readResponseFixtures } from './load_responses';
+import { TEST_CONNECTOR_SUB_ACTION } from '@kbn/connector-specs';
+import { committedResponseFixtures, readRecordings, readResponseFixtures } from './load_responses';
 
 const recording = (name: string) => ({
   exchanges: [
@@ -162,6 +163,25 @@ describe('load_responses', () => {
       await expect(readResponseFixtures(file)).rejects.toThrow(
         new RegExp(`${file} doesn't have the expected shape[\\s\\S]*status`)
       );
+    });
+  });
+
+  describe('committedResponseFixtures', () => {
+    const override = (status: number) => ({ method: 'GET', path: '/items', status, body: {} });
+
+    it("gives the test action's responses first, then each action's in order", () => {
+      const fixtures = committedResponseFixtures({
+        listItems: { responses: [override(201)] },
+        noResponses: { input: { limit: 1 } },
+        [TEST_CONNECTOR_SUB_ACTION]: { responses: [override(200)] },
+        getItem: { responses: [override(202)] },
+      });
+
+      expect(fixtures.map(({ response }) => response?.status)).toEqual([200, 201, 202]);
+    });
+
+    it('gives none for a connector without responses', () => {
+      expect(committedResponseFixtures({ listItems: { input: { limit: 1 } } })).toEqual([]);
     });
   });
 

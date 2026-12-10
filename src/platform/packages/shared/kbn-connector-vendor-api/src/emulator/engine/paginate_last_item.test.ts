@@ -37,8 +37,8 @@ describe('withPagination', () => {
       const past = await getJson(fetch, `/hits?size=2&search_after=${lastSort(second.body)}`);
 
       expect([ids(first.body), ids(second.body), ids(past.body)]).toEqual([
-        ['C1-1', 'C1-2'],
-        ['C1-3'],
+        ['C2', 'C3'],
+        ['C4'],
         [],
       ]);
       expect(calls.flatMap(({ responseViolations }) => responseViolations)).toEqual([]);
@@ -81,7 +81,7 @@ describe('withPagination', () => {
       const cursor = first.body.channels[1].id;
       const second = await getJson(fetch, `/charges?limit=2&starting_after_cursor=${cursor}`);
 
-      expect(cursor).not.toBe('C1-2');
+      expect(cursor).not.toBe('C3');
       expect(typeof cursor).toBe('string');
       expect(second.body.channels).toHaveLength(1);
     });

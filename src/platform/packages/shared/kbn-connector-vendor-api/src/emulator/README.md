@@ -123,7 +123,7 @@ Fixtures and recordings that the spec contradicts aren't served; `emulator.rejec
 
 A `respond` function can answer in front of all of this, for behavior a static response can't express, such as reading back what an earlier request created. It can defer to the default chain with `context.next()`.
 
-**Pagination.** Operations listed in `pagination` serve a collection of `collectionSize` items, paged the way the vendor pages: by cursor, offset, page number, `Link` header or next-page URL. The collection is built from the recorded pages when there are any, else from copies of the first item of the response the operation would otherwise get. Fixtures aren't paged: give one fixture per page, with a `when` on the page parameter.
+**Pagination.** Operations listed in `pagination` serve a collection of `collectionSize` items, paged the way the vendor pages: by cursor, offset, page number, `Link` header or next-page URL. The collection is built from the recorded pages when there are any, else from copies of the first item of the response the operation would otherwise get, each with a distinct `id`: a number counted up, or a string counted up in its digits so a uuid stays a uuid, or else numbered. Fixtures aren't paged: give one fixture per page, with a `when` on the page parameter.
 
 ## GraphQL and MCP
 

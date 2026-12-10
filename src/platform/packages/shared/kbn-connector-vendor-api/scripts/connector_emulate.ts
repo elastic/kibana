@@ -32,7 +32,13 @@ import {
 } from '../src/emulator/serve/connector_oauth_endpoints';
 import type { FoundConnector } from '../src/shared/common/find_connector';
 import { listConnectors } from '../src/shared/common/find_connector';
-import { readRecordings, readResponseFixtures } from '../src/emulator/serve/load_responses';
+import type { ResponseFixture } from '../src/emulator/engine/stored_responses';
+import {
+  committedResponseFixtures,
+  readRecordings,
+  readResponseFixtures,
+} from '../src/emulator/serve/load_responses';
+import { readFixtures } from '../src/shared/common/fixtures';
 import { hasManifest, readOptional, RECORDINGS } from '../src/shared/common/vendor_api_files';
 import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
 import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_sources';
@@ -216,6 +222,8 @@ interface Served {
   readonly name: string;
   readonly specs: VendorSpecs['specs'];
   readonly pagination: readonly PaginatedOperation[];
+  /** The responses the connector's `fixtures.json` gives its actions. */
+  readonly fixtures?: readonly ResponseFixture[];
   /** The connector's committed recordings. */
   readonly recordings?: string;
   readonly oauth?: OAuthEndpoints;
@@ -232,6 +240,7 @@ const serveConnector = async (
     name: connectorName(found),
     specs,
     pagination,
+    fixtures: committedResponseFixtures(await readFixtures(directory)),
     recordings: path.join(directory, RECORDINGS),
     oauth: connectorOAuthEndpoints(connector),
   };
@@ -321,7 +330,14 @@ run(
     let fixtureCount = 0;
     let recordingCount = 0;
 
-    for (const { name, specs, pagination, recordings: committedRecordings, oauth } of served) {
+    for (const {
+      name,
+      specs,
+      pagination,
+      fixtures: committedFixtures = [],
+      recordings: committedRecordings,
+      oauth,
+    } of served) {
       if ((oauth?.authorizationUrls ?? []).length > 0 || oauth?.unlisted?.authorization === true) {
         authorizationCodeConnectors.push(name);
       }
@@ -336,8 +352,12 @@ run(
           : []),
       ];
 
+      // Fixtures given for this run come first, so they win over the committed ones.
       const fixturesFile = fixturesFiles.get(name);
-      const fixtures = fixturesFile ? await readResponseFixtures(fixturesFile) : [];
+      const fixtures = [
+        ...(fixturesFile ? await readResponseFixtures(fixturesFile) : []),
+        ...committedFixtures,
+      ];
 
       emulators[name] = createEmulatorFetch({
         specs,
@@ -490,10 +510,12 @@ run(
 
       The contracts come from each connector's vendor_api folder, in
       src/platform/packages/shared/kbn-connector-specs/src/specs/<connector>/vendor_api: the vendor's OpenAPI specs in
-      snapshots/, an optional overlay.yaml that corrects them, and responses recorded from the vendor in recordings/.
+      snapshots/, an optional overlay.yaml that corrects them, the responses fixtures.json gives the connector's
+      actions, and responses recorded from the vendor in recordings/.
 
-      Responses come from fixtures passed with --fixtures first, then the connector's recordings, then the examples in
-      its specs, with the overlay applied.
+      Responses come from fixtures passed with --fixtures first, then the responses in fixtures.json (the _test
+      action's first, so the test Kibana runs on saving a connector gets its own), then the connector's recordings,
+      then the examples in its specs, with the overlay applied.
 
       Write fixtures to set up a scenario, such as an empty list, an error or a response that breaks the spec; they are
       always served.
@@ -541,7 +563,7 @@ run(
         --port        Port to listen on (default ${DEFAULT_PORT})
         --host        Address to listen on (default 127.0.0.1)
         --ca-dir      Where the CA's ca.crt and ca.key are kept, created on first use (default data/connector_emulate)
-        --fixtures    JSON file of responses to serve for this run, as a list of { method, path, when, status, headers, body, source },
+        --fixtures    JSON file of responses to serve for this run, ahead of the connector's fixtures.json, as a list of { method, path, when, status, headers, body, source },
                       the format of the per-action responses in fixtures.json. when ({ path, query, headers, body }) limits a
                       response to the requests with those values. responses ([{ status, headers, body }]) in place of status,
                       headers and body answers those requests in turn, the last one repeating, for actions that poll. With

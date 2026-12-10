@@ -711,7 +711,7 @@ node scripts/connector_emulate --connector firecrawl
 node scripts/connector_emulate --connector firecrawl --spec latest --port 5691
 ```
 
-Each connector is served from its `vendor_api` folder: the committed snapshots (or, with `--spec latest`, each source's current spec), its overlay, the manifest's pagination and its committed `recordings/`. The per-action `responses` in `fixtures.json` are not served, because a proxied request doesn't say which action sent it. To serve specific responses for one run, such as an empty inbox or a rate limit, pass them with `--fixtures` and `--recordings`:
+Each connector is served from its `vendor_api` folder: the committed snapshots (or, with `--spec latest`, each source's current spec), its overlay, the manifest's pagination, the per-action `responses` in `fixtures.json` and its committed `recordings/`. A proxied request doesn't say which action sent it, so every action's `responses` are served for every request: the `_test` action's first, so the connector test Kibana runs on saving gets its own, then the other actions' in order. Where several actions answer one operation without a `when` to tell them apart, the first one's response is served. To serve specific responses for one run, such as an empty inbox or a rate limit, pass them with `--fixtures` and `--recordings`:
 
 ```bash
 # fixtures.json-style responses: [{ "method": "POST", "path": "/scrape", "status": 200, "body": { ... } }]
@@ -737,7 +737,7 @@ A `--fixtures` file names each operation by the spec's path template, relative t
 ]
 ```
 
-The emulator's [README](./src/emulator/README.md) describes which fixture a request gets and how sequences advance. Fixtures are served first, then conforming recordings (those given for the run ahead of those committed in `vendor_api/recordings/`), then the spec's examples and samples. Fixtures and recordings the spec rejects are listed on startup.
+The emulator's [README](./src/emulator/README.md) describes which fixture a request gets and how sequences advance. Fixtures are served first, those given for the run ahead of those in `fixtures.json`, then conforming recordings (those given for the run ahead of those committed in `vendor_api/recordings/`), then the spec's examples and samples. Fixtures and recordings the spec rejects are listed on startup.
 
 On startup it prints:
 
@@ -776,4 +776,4 @@ node scripts/connector_emulate --source ec2=./aws/ec2.smithy.json
 node scripts/connector_emulate --source api=./schema.graphql --format api=graphql --endpoint api=https://api.example.com/graphql
 ```
 
-The specs are served as given, with no overlay or committed recordings; `--fixtures` and `--recordings` work as for one connector.
+The specs are served as given, with no overlay, `fixtures.json` or committed recordings; `--fixtures` and `--recordings` work as for one connector.

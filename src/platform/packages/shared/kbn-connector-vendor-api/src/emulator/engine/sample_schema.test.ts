@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { format } from '@cfworker/json-schema';
 import { sampleJsonSchema, sampleSchema } from './sample_schema';
 
 const sample = (schema: unknown, schemas = {}) => sampleSchema(schema, { components: { schemas } });
@@ -39,6 +40,13 @@ describe('sampleSchema', () => {
   ])('builds a placeholder for %j', (schema, expected) => {
     expect(sample(schema)).toEqual(expected);
   });
+
+  it.each(Object.entries(format))(
+    'samples strings the response validator accepts as %s',
+    (name, accepts) => {
+      expect(accepts(String(sample({ type: 'string', format: name })))).toBe(true);
+    }
+  );
 
   it('builds objects and arrays, resolving refs against the document', () => {
     const schemas = { Tag: { type: 'object', properties: { name: { type: 'string' } } } };
@@ -75,6 +83,14 @@ describe('sampleSchema', () => {
   it.each([
     [{ type: 'string' }, ['string', 'string1', 'string2']],
     [{ type: 'string', maxLength: 6 }, ['string', 'strin1', 'strin2']],
+    [
+      { type: 'string', format: 'uuid' },
+      [
+        '00000000-0000-4000-8000-000000000000',
+        '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+      ],
+    ],
     [{ type: 'string', enum: ['open', 'closed', 'merged'] }, ['open', 'closed', 'merged']],
     [{ type: 'integer', maximum: 1 }, [0, 1, -2]],
     [{ type: 'boolean' }, [true, false]],

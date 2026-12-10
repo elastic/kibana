@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { createEmulatorFetch } from '../fetch/create_emulator_fetch';
 import {
   createChannelsEmulator,
   toChannels,
@@ -29,9 +30,9 @@ describe('withPagination', () => {
     );
 
     expect([ids(first.body), ids(second.body), ids(last.body)]).toEqual([
-      ['C1-1', 'C1-2'],
-      ['C1-3', 'C1-4'],
-      ['C1-5'],
+      ['C2', 'C3'],
+      ['C4', 'C5'],
+      ['C6'],
     ]);
     expect(last.body.response_metadata.next_cursor).toBe('');
     expect(calls.flatMap(({ responseViolations }) => responseViolations)).toEqual([]);
@@ -50,10 +51,10 @@ describe('withPagination', () => {
     const page = await getJson(fetch, '/pages?page=2&per_page=2');
 
     expect({ ids: ids(offset.body), total: offset.body.total }).toEqual({
-      ids: ['C1-4', 'C1-5'],
+      ids: ['C5', 'C6'],
       total: 5,
     });
-    expect(ids(page.body)).toEqual(['C1-3', 'C1-4']);
+    expect(ids(page.body)).toEqual(['C4', 'C5']);
   });
 
   it('pages bodies that are the collection itself, with an empty itemsPath', async () => {
@@ -62,18 +63,82 @@ describe('withPagination', () => {
     const first = await getJson(fetch, '/monitors?page=0&page_size=2');
     const last = await getJson(fetch, '/monitors?page=2&page_size=2');
 
-    expect([first.body, last.body]).toEqual([toChannels('C1-1', 'C1-2'), toChannels('C1-5')]);
+    expect([first.body, last.body]).toEqual([toChannels('C2', 'C3'), toChannels('C6')]);
     expect(calls.flatMap(({ responseViolations }) => responseViolations)).toEqual([]);
   });
 
   it.each([
     [0, []],
-    [1, ['C1-1']],
+    [1, ['C2']],
   ])('serves collections of %i items', async (size, expected) => {
     const { body } = await getJson(createChannelsEmulator(size).fetch, '/conversations.list');
 
     expect(ids(body)).toEqual(expected);
     expect(body.response_metadata.next_cursor).toBe('');
+  });
+
+  it.each([
+    [
+      { type: 'string', format: 'uuid' },
+      [
+        '00000000-0000-4000-8000-000000000001',
+        '00000000-0000-4000-8000-000000000002',
+        '00000000-0000-4000-8000-000000000003',
+      ],
+    ],
+    [{ type: 'string', pattern: '^\\d+$', example: '19' }, ['20', '21', '22']],
+  ])('keeps generated %j ids to their schema', async (id, expected) => {
+    const { fetch, calls } = createEmulatorFetch({
+      specs: [
+        {
+          openapi: '3.0.3',
+          info: { title: 'Test', version: '1' },
+          servers: [{ url: 'https://api.example.com' }],
+          paths: {
+            '/pages': {
+              get: {
+                parameters: [{ name: 'page', in: 'query', schema: { type: 'integer' } }],
+                responses: {
+                  '200': {
+                    description: 'ok',
+                    content: {
+                      'application/json': {
+                        schema: {
+                          type: 'object',
+                          properties: {
+                            channels: {
+                              type: 'array',
+                              items: { type: 'object', required: ['id'], properties: { id } },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      ],
+      pagination: [
+        {
+          operation: { method: 'GET', path: '/pages' },
+          pagination: {
+            style: 'page',
+            request: { pageParam: 'page' },
+            response: { itemsPath: 'channels' },
+            defaultSize: 3,
+          },
+        },
+      ],
+      collectionSize: 3,
+    });
+
+    const { body } = await getJson(fetch, '/pages');
+
+    expect(ids(body)).toEqual(expected);
+    expect(calls.flatMap(({ responseViolations }) => responseViolations)).toEqual([]);
   });
 
   it('rejects page sizes above the vendor maximum before paginating', async () => {
@@ -100,9 +165,9 @@ describe('withPagination', () => {
     const last = await search({ start_cursor: first.next_cursor, page_size: 2 });
 
     expect([ids(first), first.has_more, ids(last), last.has_more, last.next_cursor]).toEqual([
-      ['C1-1', 'C1-2'],
+      ['C2', 'C3'],
       true,
-      ['C1-3'],
+      ['C4'],
       false,
       null,
     ]);
@@ -116,7 +181,7 @@ describe('withPagination', () => {
     const cursor = first.headers.get('x-next-cursor') ?? '';
     const last = await fetch('https://api.example.com/events', { headers: { 'X-Cursor': cursor } });
 
-    expect(ids(await last.json())).toEqual(['C1-3']);
+    expect(ids(await last.json())).toEqual(['C4']);
     expect(last.headers.has('x-next-cursor')).toBe(false);
     const bad = await fetch('https://api.example.com/events', { headers: { 'X-Cursor': 'nope' } });
     expect(bad.status).toBe(400);
@@ -132,7 +197,7 @@ describe('withPagination', () => {
       url = /<([^>]+)>; rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
     }
 
-    expect(pages).toEqual([['C1-1', 'C1-2'], ['C1-3', 'C1-4'], ['C1-5']]);
+    expect(pages).toEqual([['C2', 'C3'], ['C4', 'C5'], ['C6']]);
   });
 
   it('keeps the request parameters in Link URLs', async () => {
@@ -151,7 +216,7 @@ describe('withPagination', () => {
     const first = await (await fetch('https://api.example.com/users?$top=2')).json();
     const last = await (await fetch(first['@odata.nextLink'])).json();
 
-    expect([ids(first), ids(last)]).toEqual([['C1-1', 'C1-2'], ['C1-3']]);
+    expect([ids(first), ids(last)]).toEqual([['C2', 'C3'], ['C4']]);
     expect(last).not.toHaveProperty(['@odata.nextLink']);
     expect(calls.map(({ status }) => status)).toEqual([200, 200]);
   });
@@ -162,7 +227,7 @@ describe('withPagination', () => {
     const first = await (await fetch('https://api.example.com/alerts')).json();
     const last = await (await fetch(first.nextLink)).json();
 
-    expect([ids(first), ids(last)]).toEqual([['C1-1', 'C1-2'], ['C1-3']]);
+    expect([ids(first), ids(last)]).toEqual([['C2', 'C3'], ['C4']]);
     expect(new URL(first.nextLink).searchParams.has('contract-emulator-page')).toBe(true);
     expect(last).not.toHaveProperty('nextLink');
     expect(calls.flatMap(({ requestViolations }) => requestViolations)).toEqual([]);
