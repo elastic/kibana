@@ -75,5 +75,17 @@ describe('trigger_event_fragment', () => {
     it('does nothing to a trigger that has no condition when emptied', () => {
       expect(writeTriggerCondition('type: a.b\n', '', 2)).toBe('type: a.b\n');
     });
+
+    it('sets the condition when on is empty', () => {
+      const written = writeTriggerCondition('type: alert\non:\n', 'x', 2);
+
+      expect(parse(written)).toEqual({ type: 'alert', on: { condition: 'x' } });
+    });
+
+    it('sets the condition when on is a scalar', () => {
+      const written = writeTriggerCondition('type: alert\non: oops\n', 'x', 2);
+
+      expect(parse(written)).toEqual({ type: 'alert', on: { condition: 'x' } });
+    });
   });
 });

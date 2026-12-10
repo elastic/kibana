@@ -10,13 +10,19 @@ import type { Node, Pair } from 'yaml';
 import type { BranchSlot } from '@kbn/workflows';
 import { STEP_CHILD_CONTAINER_KEYS } from '@kbn/workflows';
 import { detectIndent } from '@kbn/workflows-yaml';
+import { detectYamlFormat, stringifyWithFormat } from './yaml_format';
+import type { YamlFormat } from './yaml_format';
 
 /**
  * Canvas edit-mode mutations. Every function takes the full workflow YAML,
- * applies one structural change through the `yaml` Document AST (so comments,
- * quoting and unknown keys survive), and returns the new YAML string. The
- * Document is the only model: callers dispatch the result straight back into
- * the editor's `yamlString`.
+ * applies one structural change through the `yaml` Document AST, and returns
+ * the new YAML string. The Document is the only model: callers dispatch the
+ * result straight back into the editor's `yamlString`.
+ *
+ * The whole document is written back, in the list indentation, flow-collection
+ * spacing and line endings the file was written in. Comments and unknown keys
+ * survive; folded (`>`) text is joined onto one line. ADR-0015 records the
+ * target of writing back only the changed text.
  */
 
 /**
@@ -33,7 +39,8 @@ export type MutationError =
   | { readonly code: 'branch-not-found'; readonly index: number }
   | { readonly code: 'branch-not-map'; readonly index: number }
   | { readonly code: 'cases-missing' }
-  | { readonly code: 'case-not-found'; readonly index: number };
+  | { readonly code: 'case-not-found'; readonly index: number }
+  | { readonly code: 'yaml-serialize-error'; readonly detail: string };
 
 export type MutationResult =
   | { readonly success: true; readonly yaml: string }
@@ -59,11 +66,14 @@ const asBlockSeq = (seq: YAMLSeq): YAMLSeq => {
   return seq;
 };
 
-const serialize = (doc: Document, indent: number): string => doc.toString({ indent, lineWidth: 0 });
+interface ParsedOk {
+  readonly success: true;
+  readonly doc: Document;
+  /** Read before the mutation, while the nodes still map to the source text. */
+  readonly format: YamlFormat;
+}
 
-type ParsedDocument =
-  | { readonly success: true; readonly doc: Document }
-  | { readonly success: false; readonly error: MutationError };
+type ParsedDocument = ParsedOk | { readonly success: false; readonly error: MutationError };
 
 const parse = (yaml: string): ParsedDocument => {
   const doc = parseDocument(yaml);
@@ -73,7 +83,22 @@ const parse = (yaml: string): ParsedDocument => {
   if (doc.contents !== null && !isMap(doc.contents)) {
     return { success: false, error: { code: 'yaml-root-not-mapping' } };
   }
-  return { success: true, doc };
+  return { success: true, doc, format: detectYamlFormat(yaml, doc) };
+};
+
+/**
+ * Writes the mutated document back in the formatting of `yaml`. A document that cannot be written
+ * (an alias whose anchor the mutation removed) is a failed result, so callers never see a throw.
+ */
+const finish = (yaml: string, { doc, format }: ParsedOk): MutationResult => {
+  try {
+    return { success: true, yaml: stringifyWithFormat(doc, format) };
+  } catch (error) {
+    return fail(yaml, {
+      code: 'yaml-serialize-error',
+      detail: error instanceof Error ? error.message : String(error),
+    });
+  }
 };
 
 type ParsedFragment =
@@ -89,11 +114,23 @@ const parseStepFragment = (fragment: string): ParsedFragment => {
       error: { code: 'fragment-parse-error', detail: doc.errors[0].message },
     };
   }
-  if (!isMap(doc.contents)) {
+  const { contents } = doc;
+  if (!isMap(contents)) {
     return { success: false, error: { code: 'fragment-not-mapping' } };
   }
-  return { success: true, node: doc.contents };
+  // Parsed on its own, a comment before the first key or after the last one belongs to the
+  // document rather than the map, so it would be lost when only the map is put back.
+  if (doc.commentBefore) {
+    contents.commentBefore = joinComments(doc.commentBefore, contents.commentBefore);
+  }
+  if (doc.comment) {
+    contents.comment = joinComments(contents.comment, doc.comment);
+  }
+  return { success: true, node: contents };
 };
+
+const joinComments = (...parts: ReadonlyArray<string | null | undefined>): string =>
+  parts.filter((part): part is string => Boolean(part)).join('\n');
 
 /** The key of a map entry when it is a plain string scalar (numeric/boolean keys are not). */
 const stringKeyOf = (pair: Pair): string | undefined => {
@@ -229,7 +266,7 @@ export const prependStep = (yaml: string, stepFragment: string): MutationResult 
   if (!fragment.success) return fail(yaml, fragment.error);
   const seq = ensureTopLevelSeq(parsed.doc, 'steps');
   seq.items.unshift(fragment.node);
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
 /**
@@ -249,7 +286,7 @@ export const insertStepAfterName = (
   const location = locateStepForWrite(parsed.doc, anchorStepName);
   if (!location) return fail(yaml, { code: 'step-not-found', stepName: anchorStepName });
   location.seq.items.splice(location.index + 1, 0, fragment.node);
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
 type ResolvedBranch =
@@ -324,7 +361,7 @@ export const insertStepIntoBranch = (
   } else {
     branch.seq.items.push(fragment.node);
   }
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
 /** Appends a trigger (YAML fragment, `type: …`) to `triggers`. */
@@ -336,7 +373,7 @@ export const appendTrigger = (yaml: string, triggerFragment: string): MutationRe
 
   const triggers = ensureTopLevelSeq(parsed.doc, 'triggers');
   triggers.items.push(fragment.node);
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
 /** How many triggers the YAML declares. */
@@ -359,10 +396,13 @@ export const deleteTrigger = (yaml: string, triggerIndex: number): MutationResul
   if (triggers.items.length === 0 && isMap(doc.contents)) {
     doc.contents.delete('triggers');
   }
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
-/** Extracts a trigger's YAML fragment (a mapping, comments included). */
+/**
+ * Extracts a trigger's YAML fragment (a mapping, comments included). Returns `undefined` when
+ * there is no such trigger, or when it uses an alias to an anchor outside it.
+ */
 export const getTriggerFragment = (yaml: string, triggerIndex: number): string | undefined => {
   const doc = parseDocument(yaml);
   const triggers = isMap(doc.contents) ? doc.contents.get('triggers') : undefined;
@@ -373,7 +413,11 @@ export const getTriggerFragment = (yaml: string, triggerIndex: number): string |
   if (!isMap(item)) return undefined;
   const fragment = new Document();
   fragment.contents = item.clone() as Node;
-  return fragment.toString({ indent: detectIndent(yaml), lineWidth: 0 });
+  try {
+    return fragment.toString({ indent: detectIndent(yaml), lineWidth: 0 });
+  } catch {
+    return undefined;
+  }
 };
 
 /**
@@ -395,8 +439,10 @@ export const replaceTriggerFragment = (
   const fragment = parseStepFragment(triggerFragment);
   if (!fragment.success) return fail(yaml, fragment.error);
 
+  const replaced = triggers.items[triggerIndex];
+  if (isMap(replaced)) fragment.node.spaceBefore = replaced.spaceBefore;
   triggers.items[triggerIndex] = fragment.node;
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
 /**
@@ -420,7 +466,7 @@ export const setStepFallback = (
   const onFailure = isMap(existing) ? existing : new YAMLMap();
   onFailure.set('fallback', doc.createNode([fragment.node]));
   if (!isMap(existing)) location.node.set('on-failure', onFailure);
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
 /**
@@ -443,7 +489,7 @@ export const deleteStepByName = (yaml: string, stepName: string): MutationResult
       removeChildMap(doc, onFailureOwner);
     }
   }
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };
 
 /** Removes the pair whose value is `target` from whichever map owns it. */
@@ -474,7 +520,12 @@ export const getStepSourceRange = (
   const doc = parseDocument(yaml);
   const location = locateStep(doc, stepName);
   if (!location || !location.node.range) return undefined;
-  return [location.node.range[0], location.node.range[1]];
+  const [start, end] = location.node.range;
+  // After a trailing nested comment the node ends with the next line's indentation; leave it out
+  // so a fragment spliced in here keeps the following step at its own column.
+  const lastNewline = yaml.lastIndexOf('\n', end - 1);
+  const endsInIndent = lastNewline >= start && yaml.slice(lastNewline + 1, end).trim() === '';
+  return [start, endsInIndent ? lastNewline + 1 : end];
 };
 
 /**
@@ -511,6 +562,7 @@ export const replaceStepFragment = (
   const fragment = parseStepFragment(stepFragment);
   if (!fragment.success) return fail(yaml, fragment.error);
 
+  fragment.node.spaceBefore = location.node.spaceBefore;
   location.seq.items[location.index] = fragment.node;
-  return { success: true, yaml: serialize(parsed.doc, detectIndent(yaml)) };
+  return finish(yaml, parsed);
 };

@@ -7,8 +7,8 @@
 
 import { escapeRegExp } from 'lodash';
 import { isMap, isScalar, isSeq, parseDocument, visit } from 'yaml';
-import { detectIndent } from '@kbn/workflows-yaml';
 import { appendPathSegment } from './reference_path';
+import { detectYamlFormat, stringifyWithFormat } from './yaml_format';
 
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;
 const AWAIT_EXECUTIONS_TYPE = 'workflow.awaitExecutions';
@@ -30,6 +30,7 @@ export const rewriteStepReferences = (
   if (!oldName || oldName === newName) return yamlString;
   const doc = parseDocument(yamlString);
   if (doc.errors.length > 0) return yamlString;
+  const format = detectYamlFormat(yamlString, doc);
 
   const replacement = appendPathSegment('steps', newName);
   const patterns = [
@@ -70,5 +71,5 @@ export const rewriteStepReferences = (
       }
     },
   });
-  return changed ? doc.toString({ indent: detectIndent(yamlString), lineWidth: 0 }) : yamlString;
+  return changed ? stringifyWithFormat(doc, format) : yamlString;
 };
