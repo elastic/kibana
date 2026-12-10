@@ -39,7 +39,12 @@ import {
   type BehaviorSettings,
 } from '../src/behavior_evaluators';
 import { ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT } from '../src/synthetic_alerts';
-import { ALERTS_INDEX, ALERT_ANALYSIS_WORKFLOW_ID, EVAL_TAG_PREFIX } from '../src/constants';
+import {
+  ALERTS_INDEX,
+  ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE,
+  ALERT_ANALYSIS_WORKFLOW_ID,
+  EVAL_TAG_PREFIX,
+} from '../src/constants';
 
 const ALERT_BY_ID = new Map(
   [...ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT].map((alert) => [alert.id, alert])
@@ -171,7 +176,10 @@ evaluate.describe(
       });
     });
 
-    SCENARIOS.forEach(({ id: scenarioId, method, path, settings, alertIds }) => {
+    // The library copy has no worker path, so only the standalone scenarios apply to it.
+    SCENARIOS.filter(
+      ({ path }) => !ALERT_ANALYSIS_LIBRARY_TEMPLATE_FILE || path === 'standalone'
+    ).forEach(({ id: scenarioId, method, path, settings, alertIds }) => {
       evaluate(
         `records the side effects of a ${path} run: ${scenarioId}`,
         async ({ executorClient, esClient, fetch, log, traceEsClient, connector }) => {

@@ -11,6 +11,8 @@ import { expect } from '@kbn/scout-security/api';
 import { getPlaywrightTagsFor } from '@kbn/scout-security';
 import { apiTest, testData } from '../fixtures';
 import {
+  LIBRARY_TARGET,
+  expectedForTarget,
   ORIGINAL_TARGET,
   createContractContext,
   readSettings,
@@ -27,7 +29,7 @@ import { CONTRACT_SCENARIOS } from '../fixtures/alert_analysis/scenarios';
  * workflow that AlertZero owns and the library workflow here, and both must match the same
  * expected results as the original.
  */
-const TARGETS: ContractTarget[] = [ORIGINAL_TARGET];
+const TARGETS: ContractTarget[] = [ORIGINAL_TARGET, LIBRARY_TARGET];
 
 const EXPECTED_FILE = path.join(__dirname, '../fixtures/alert_analysis/contract_expected.json');
 const UPDATE_EXPECTED = process.env.UPDATE_ALERT_ANALYSIS_CONTRACT === '1';
@@ -82,7 +84,9 @@ apiTest.describe(
     });
 
     for (const target of TARGETS) {
-      for (const scenario of CONTRACT_SCENARIOS) {
+      for (const scenario of CONTRACT_SCENARIOS.filter(
+        ({ id }) => !target.excludedScenarioIds?.includes(id)
+      )) {
         for (const contractPath of scenario.paths.filter((p) => target.paths.includes(p))) {
           const key = `${contractPath}/${scenario.id}`;
 
@@ -106,7 +110,7 @@ apiTest.describe(
                 expected,
                 `No expected result for ${key}; run with UPDATE_ALERT_ANALYSIS_CONTRACT=1`
               ).toBeDefined();
-              expect(sortKeys(result)).toStrictEqual(sortKeys(expected));
+              expect(sortKeys(result)).toStrictEqual(sortKeys(expectedForTarget(expected, target)));
             }
           );
         }

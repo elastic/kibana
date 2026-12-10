@@ -6,14 +6,22 @@
  */
 
 import type { EsClient } from '@kbn/scout-security';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { REPO_ROOT } from '@kbn/repo-info';
 import { expect } from '@kbn/scout-security/api';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
-import { getExecution, runWorkflow, waitForExecution } from '../helpers';
+import { deleteWorkflow, getExecution, runWorkflow, waitForExecution } from '../helpers';
 import type { ApiClient } from '../helpers';
 import { ALERTS_ALIAS, deleteAlerts, seedAlerts } from './alert_docs';
 import type { AlertSpec, SeededAlert } from './alert_docs';
 import type { MockModel, MockReplyOrBuilder } from './mock_model';
 
+const LIBRARY_INSTALL_ROUTE = '/internal/workflows/library/templates/install';
+const LIBRARY_TEMPLATE_FILE = join(
+  REPO_ROOT,
+  'src/platform/packages/shared/kbn-workflows/managed/definitions/alert_analysis/alert_analysis_library_template.yaml'
+);
 const SETTINGS_ROUTE = '/internal/security_solution/alert_analysis_workflow/settings';
 const NOTES_ROUTE = '/api/note';
 const NOTES_API_VERSION = '2023-10-31';
@@ -65,6 +73,18 @@ export interface ContractTarget {
   label: string;
   workflowId: string;
   paths: ContractPath[];
+  /**
+   * Install the workflow library template for each scenario, with the scenario's settings as the
+   * install values, and run that copy. The copy reads no space setting, so none are written.
+   */
+  installFromLibraryTemplate?: boolean;
+  /** Scenarios that test settings the copy does not have, so the copy skips them. */
+  excludedScenarioIds?: string[];
+  /**
+   * The output fields the copy emits. The original's expected output is cut down to these, because
+   * the copy leaves out the fields that only the Worker read. Every other field is compared as is.
+   */
+  outputFields?: string[];
   prepareInputs?: (args: {
     path: ContractPath;
     settings: ContractSettings;
@@ -83,6 +103,38 @@ export const ORIGINAL_TARGET: ContractTarget = {
           tagPrefix: settings.tagPrefix,
         }
       : {},
+};
+
+/**
+ * The workflow that the library publishes. It has no worker path and no space settings, so it
+ * must match the original's `standalone/*` results with the settings given as install values.
+ * `workflow-disabled` and `no-connector` test settings that it does not have.
+ */
+export const LIBRARY_TARGET: ContractTarget = {
+  label: 'library copy',
+  workflowId: '<installed per scenario>',
+  paths: ['standalone'],
+  installFromLibraryTemplate: true,
+  excludedScenarioIds: ['workflow-disabled', 'no-connector'],
+  outputFields: ['auto_closed_ids', 'connector_id', 'agent_id', 'conversation_ids'],
+};
+
+/** The expected result as it applies to a target: its output cut to the fields the target emits. */
+export const expectedForTarget = (
+  expected: ScenarioResult,
+  target: ContractTarget
+): ScenarioResult => {
+  const { outputFields } = target;
+  if (!outputFields || typeof expected.output !== 'object' || expected.output === null) {
+    return expected;
+  }
+  const output = expected.output as Record<string, unknown>;
+  return {
+    ...expected,
+    output: Object.fromEntries(
+      Object.entries(output).filter(([name]) => outputFields.includes(name))
+    ),
+  };
 };
 
 interface NoteDto {
@@ -183,6 +235,36 @@ const applySettings = async ({
     },
   });
   expect(response).toHaveStatusCode(200);
+};
+
+/** Installs the template with the scenario's settings as install values; returns the workflow id. */
+const installLibraryWorkflow = async ({
+  apiClient,
+  headers,
+  mockModel,
+  settings,
+}: Pick<ContractContext, 'apiClient' | 'headers' | 'mockModel'> & {
+  settings: ContractSettings;
+}): Promise<string> => {
+  const response = await apiClient.post(LIBRARY_INSTALL_ROUTE, {
+    headers: { ...headers, 'elastic-api-version': '1' },
+    responseType: 'json',
+    body: {
+      yaml: readFileSync(LIBRARY_TEMPLATE_FILE, 'utf8'),
+      values: {
+        'use-prompt': true,
+        'connector-id': mockModel.connectorId,
+        'agent-id': 'elastic-ai-agent',
+        'create-conversation': false,
+        'auto-close-enabled': settings.autoCloseEnabled,
+        'auto-close-min-threshold': settings.autoCloseConfidenceScoreMinThreshold,
+        'auto-close-max-threshold': settings.autoCloseConfidenceScoreMaxThreshold,
+        'tag-prefix': settings.tagPrefix,
+      },
+    },
+  });
+  expect(response).toHaveStatusCode(200);
+  return (response.body as { workflowId: string }).workflowId;
 };
 
 const readNotes = async (
@@ -286,16 +368,26 @@ export const runScenario = async ({
 
   const seeded = await seedAlerts({ esClient, scenarioId, alerts: scenario.alerts });
   const alertIds = seeded.map(({ id }) => id);
+  let installedWorkflowId: string | undefined;
   try {
     await deleteNotes(apiClient, headers, alertIds);
-    await applySettings({ apiClient, headers, mockModel, settings });
+    if (target.installFromLibraryTemplate) {
+      installedWorkflowId = await installLibraryWorkflow({
+        apiClient,
+        headers,
+        mockModel,
+        settings,
+      });
+    } else {
+      await applySettings({ apiClient, headers, mockModel, settings });
+    }
     mockModel.reset();
     mockModel.queueReplies(scenario.replies({ idOf }));
 
     const executionId = await runWorkflow(
       apiClient,
       headers,
-      target.workflowId,
+      installedWorkflowId ?? target.workflowId,
       buildInputs({
         path,
         seeded,
@@ -356,7 +448,13 @@ export const runScenario = async ({
         .join('<execution>')
     ) as ScenarioResult;
   } finally {
-    await deleteNotes(apiClient, headers, alertIds);
-    await deleteAlerts(esClient, alertIds);
+    try {
+      if (installedWorkflowId) {
+        await deleteWorkflow(apiClient, headers, installedWorkflowId);
+      }
+    } finally {
+      await deleteNotes(apiClient, headers, alertIds);
+      await deleteAlerts(esClient, alertIds);
+    }
   }
 };
