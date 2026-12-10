@@ -6,7 +6,9 @@
  */
 
 import Boom from '@hapi/boom';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
+  CASE_SAVED_OBJECT,
   MAX_OBSERVABLES_PER_WRITE_CHUNK,
   MAX_STORED_OBSERVABLES_PER_CASE,
   OBSERVABLE_TYPE_HOSTNAME,
@@ -265,13 +267,42 @@ describe('adding observables to dedicated storage', () => {
 
     await expect(apply([saved, host('unsaved.example')])).rejects.toThrow('write failed');
     expect(childLog.error).toHaveBeenCalledWith(
-      `Failed to update the case for the 1 observables saved on case ${caseId} before the add failed`,
+      `Failed to update the case for the 1 observables saved on case ${caseId}`,
       expect.anything()
     );
     expect(childLog.error).toHaveBeenCalledWith(
-      `Failed to record the user action for the 1 observables saved on case ${caseId} before the add failed`,
+      `Failed to record the user action for the 1 observables saved on case ${caseId}`,
       expect.anything()
     );
+  });
+
+  it('records and announces a saved add whose case update keeps conflicting, then rethrows', async () => {
+    const { apply, caseService, createdIds, announcedIds, expectOneAddAction, childLog } = setup();
+    caseService.patchCase.mockRejectedValue(
+      SavedObjectsErrorHelpers.createConflictError(CASE_SAVED_OBJECT, caseId)
+    );
+    const input = hosts(2);
+
+    await expect(apply(input)).rejects.toThrow('modified concurrently 3 times in a row');
+
+    expect(caseService.patchCase).toHaveBeenCalledTimes(3);
+    // A retry skips these as repeats, so the failed request records and announces them.
+    expectOneAddAction(input.length);
+    expect(announcedIds()).toEqual(createdIds());
+    expect(childLog.error).toHaveBeenCalledWith(
+      `Failed to update the case for the ${input.length} observables saved on case ${caseId}`,
+      expect.anything()
+    );
+  });
+
+  it('announces a saved add whose user action fails, then rethrows', async () => {
+    const { apply, caseService, createUserAction, createdIds, announcedIds } = setup();
+    createUserAction.mockRejectedValue(new Error('action failed'));
+
+    await expect(apply(hosts(2))).rejects.toThrow('action failed');
+
+    expect(caseService.patchCase).toHaveBeenCalledTimes(1);
+    expect(announcedIds()).toEqual(createdIds());
   });
 
   it('writes to the case field when the setting is off', async () => {

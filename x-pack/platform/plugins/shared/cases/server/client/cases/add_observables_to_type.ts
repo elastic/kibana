@@ -42,8 +42,9 @@ const keyOf = ({ typeKey, value }: ObservableKey): string => getObservableDedupe
 /**
  * Saves new observables as `cases-observables` objects, 1,000 at a time, and leaves the case field
  * as it is. Each batch skips values the request already had or either store holds, and the ones
- * over the limit, which counts both stores. When a batch fails, the observables saved before it
- * still update the case, get a user action and reach workflows: a retry skips them as repeats.
+ * over the limit, which counts both stores. When a batch, the case update or the user action fails,
+ * the observables already saved still update the case, get a user action and reach workflows: a
+ * retry skips them as repeats.
  */
 export const addObservablesToType = async ({
   theCase,
@@ -143,24 +144,32 @@ export const addObservablesToType = async ({
     return { status: 'skipped', reason: skippedOverLimit > 0 ? 'limit_reached' : 'nothing_new' };
   }
 
-  if (!failure) {
-    const caseWithPatch = await updateCase();
-    await recordActivity(added.length);
+  // A retry skips the saved observables as repeats, so each step runs for them even after an
+  // earlier one failed, and the request fails with the first error.
+  const errors: Error[] = failure ? [failure] : [];
+  const logFailure = (step: string) => (error: Error) =>
+    log.error(`Failed to ${step} for the ${added.length} observables saved on case ${caseId}`, {
+      error,
+    });
+  const runStep = <T>(step: string, run: () => Promise<T>): Promise<T | undefined> =>
+    run().catch((error: Error) => {
+      errors.push(error);
+      logFailure(step)(error);
+      return undefined;
+    });
+
+  const caseWithPatch = await runStep('update the case', updateCase);
+  await runStep('record the user action', () => recordActivity(added.length));
+
+  if (caseWithPatch !== undefined && errors.length === 0) {
     return { status: 'added', caseWithPatch, newlyAddedObservables: added };
   }
 
   // Callers announce only a successful add, so announce what this failed request saved here.
-  const logFailure = (step: string) => (error: Error) =>
-    log.error(
-      `Failed to ${step} for the ${added.length} observables saved on case ${caseId} before the add failed`,
-      { error }
-    );
-  await updateCase().catch(logFailure('update the case'));
-  await recordActivity(added.length).catch(logFailure('record the user action'));
   try {
     emitObservablesAddedEvent(clientArgs, theCase, added);
   } catch (error) {
     logFailure('notify workflows')(error);
   }
-  throw failure;
+  throw errors[0];
 };
