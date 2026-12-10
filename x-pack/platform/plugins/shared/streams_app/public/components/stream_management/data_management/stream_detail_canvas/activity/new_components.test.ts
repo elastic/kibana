@@ -47,11 +47,16 @@ const unitWith = ({
   ui_metadata: {},
 });
 
-const wiring = (processors: string[] = []): Pipeline['config'] => [
-  { name: 'sources', value: ['in'] },
-  { name: 'destinations', value: ['out'] },
-  ...(processors.length > 0 ? [{ name: 'processors', value: processors }] : []),
-];
+const wiring = (processors: string[] = []): Pipeline['config'] => {
+  const config: Pipeline['config'] = [
+    { name: 'sources', value: ['in'] },
+    { name: 'destinations', value: ['out'] },
+  ];
+  if (processors.length > 0) {
+    config.push({ name: 'processors', value: processors });
+  }
+  return config;
+};
 
 describe('getAddedComponents', () => {
   it.each<[string, Unit, Unit, AddedComponents]>([

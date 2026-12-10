@@ -12,6 +12,7 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
 import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
+import type { NewComponents } from '../activity/new_components';
 import type {
   ProcessingDiagnostic,
   RoutingDiagnostic,
@@ -104,6 +105,8 @@ export interface CanvasState {
   unit: Unit;
   nextUnit: Unit;
   draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets }>;
+  /** What the saves of this session added, and when. A load does not clear it. */
+  newComponents?: NewComponents;
   routingFlyout?: CanvasRoutingFlyout;
   flyoutStagedUnit?: Unit;
   processingFlyout?: CanvasProcessingFlyout;

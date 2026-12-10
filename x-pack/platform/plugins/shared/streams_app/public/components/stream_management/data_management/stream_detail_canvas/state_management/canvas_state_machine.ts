@@ -37,10 +37,12 @@ import {
 import {
   createDefaultUnit,
   isKibanaErrorResponse,
+  type Unit,
   type UnitRepository,
 } from '../../../../../services/unit_repository';
 import { diffUnits } from '../../../../../services/unit_changes';
 import { getUnitProblems } from '../../../../../services/unit_problems';
+import { getAddedComponents, recordNewComponents } from '../activity/new_components';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
 import {
   getProcessingDiagnostics,
@@ -154,6 +156,10 @@ const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> 
 const getReservedIds = ({ reservedIds = [], nextUnit }: CanvasState): string[] => [
   ...new Set([...reservedIds, ...collectUnitComponentIds(nextUnit.unit)]),
 ];
+
+/** The unit a save returned. */
+const getSavedUnit = (event: CanvasUrlEvent): Unit | undefined =>
+  event.type === 'xstate.done.actor.persistUnitDefinition' ? event.output.unit : undefined;
 
 const COMPONENT_CHANGE_TRANSITIONS = [
   {
@@ -271,6 +277,20 @@ export const canvasStateMachine = setup({
         saveOutcomeUnknown: undefined,
         discardError: undefined,
         error: undefined,
+      };
+    }),
+    // Runs before the store action, while `context.unit` is still the unit before the save.
+    recordNewComponents: assign(({ context, event }) => {
+      const saved = getSavedUnit(event);
+      if (!saved) {
+        return {};
+      }
+      return {
+        newComponents: recordNewComponents(
+          context.newComponents,
+          getAddedComponents(context.unit, saved),
+          Date.now()
+        ),
       };
     }),
     storePersistedUnitDefinition: assign(({ event }) =>
@@ -741,6 +761,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'recordNewComponents',
                     'storePersistedUnitDefinition',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',
