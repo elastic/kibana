@@ -11,6 +11,7 @@ import {
   CASE_SAVED_OBJECT,
   MAX_OBSERVABLES_PER_WRITE_CHUNK,
   MAX_STORED_OBSERVABLES_PER_CASE,
+  OBSERVABILITY_OWNER,
   OBSERVABLE_TYPE_HOSTNAME,
 } from '../../../common/constants';
 import type { ObservablePost } from '../../../common/types/api';
@@ -276,33 +277,80 @@ describe('adding observables to dedicated storage', () => {
     );
   });
 
-  it('records and announces a saved add whose case update keeps conflicting, then rethrows', async () => {
-    const { apply, caseService, createdIds, announcedIds, expectOneAddAction, childLog } = setup();
+  it('records and announces a saved add whose case update keeps conflicting, and fails without asking for a retry', async () => {
+    const { clientArgs, caseService, createdIds, announcedIds, expectOneAddAction, childLog } =
+      setup();
     caseService.patchCase.mockRejectedValue(
       SavedObjectsErrorHelpers.createConflictError(CASE_SAVED_OBJECT, caseId)
     );
-    const input = hosts(2);
 
-    await expect(apply(input)).rejects.toThrow('modified concurrently 3 times in a row');
+    // Not a 409: a retry would skip the saved observable as a repeat.
+    await expect(
+      addObservable(
+        caseId,
+        { observable: host('new.example') },
+        clientArgs,
+        createCasesClientMock()
+      )
+    ).rejects.toMatchObject({
+      output: { statusCode: 400 },
+      message: expect.stringContaining(
+        `Saved 1 observable to case ${caseId}, but failed to update the case. Do not retry the request: its new observables are saved.`
+      ),
+    });
 
     expect(caseService.patchCase).toHaveBeenCalledTimes(3);
-    // A retry skips these as repeats, so the failed request records and announces them.
-    expectOneAddAction(input.length);
+    expectOneAddAction(1);
     expect(announcedIds()).toEqual(createdIds());
     expect(childLog.error).toHaveBeenCalledWith(
-      `Failed to update the case for the ${input.length} observables saved on case ${caseId}`,
+      `Failed to update the case for the 1 observables saved on case ${caseId}`,
       expect.anything()
     );
   });
 
-  it('announces a saved add whose user action fails, then rethrows', async () => {
+  it('announces a saved add whose user action fails, then says the observables are saved', async () => {
     const { apply, caseService, createUserAction, createdIds, announcedIds } = setup();
     createUserAction.mockRejectedValue(new Error('action failed'));
 
-    await expect(apply(hosts(2))).rejects.toThrow('action failed');
+    await expect(apply(hosts(2))).rejects.toThrow(
+      `Saved 2 observables to case ${caseId}, but failed to record the user action.`
+    );
 
     expect(caseService.patchCase).toHaveBeenCalledTimes(1);
     expect(announcedIds()).toEqual(createdIds());
+  });
+
+  it('does not return the case when an import gives it another owner during the add', async () => {
+    const { clientArgs, caseService, childLog } = setup();
+    // The add is authorized against the first read; every later read sees the imported case.
+    caseService.getCase.mockResolvedValueOnce(theCase).mockResolvedValue({
+      ...theCase,
+      attributes: { ...theCase.attributes, owner: OBSERVABILITY_OWNER },
+    });
+    // The import also changed the version, so the update of the authorized case conflicts.
+    caseService.patchCase.mockRejectedValueOnce(
+      SavedObjectsErrorHelpers.createConflictError(CASE_SAVED_OBJECT, caseId)
+    );
+
+    const error = await addObservable(
+      caseId,
+      { observable: host('new.example') },
+      clientArgs,
+      createCasesClientMock()
+    ).catch((e) => e);
+
+    expect(error.message).toContain(
+      `Saved 1 observable to case ${caseId}, but failed to update the case.`
+    );
+    expect(childLog.error).toHaveBeenCalledWith(
+      `Failed to update the case for the 1 observables saved on case ${caseId}`,
+      {
+        error: expect.objectContaining({
+          message: expect.stringContaining(`The owner of case ${caseId} changed`),
+        }),
+      }
+    );
+    expect(caseService.patchCase).toHaveBeenCalledTimes(1);
   });
 
   it('writes to the case field when the setting is off', async () => {

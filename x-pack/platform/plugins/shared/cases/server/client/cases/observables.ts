@@ -266,8 +266,11 @@ export const applyObservablesToCase = async (
       observables,
       clientArgs,
       updateCase: async () => {
+        // Starting from the authorized case makes a case that an import gave another owner during the
+        // add fail the update, rather than be returned to a caller authorized only for this owner.
         const { retrievedCase, patchedCase } = await writeObservablesWithRetry({
           caseId,
+          prefetchedCase: theCase,
           caseService,
           observableService,
           compute: () => ({
