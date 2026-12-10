@@ -296,6 +296,15 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'error';
     values: { count: number; max: number };
   };
+  /**
+   * A name that matches no secret of the space. Only the editor checks it: the secret can be
+   * created after the workflow is saved.
+   */
+  unknownSecret: {
+    owner: 'secret-validation';
+    defaultSeverity: 'warning';
+    values: { name: string };
+  };
 
   // -- es|ql --------------------------------------------------------------------
   /** A diagnostic forwarded from the ES|QL validator. */
@@ -404,6 +413,7 @@ export const WORKFLOW_VALIDATION_RULES: {
   secretTransformed: { owner: 'secret-validation', defaultSeverity: 'error' },
   invalidSecretName: { owner: 'secret-validation', defaultSeverity: 'error' },
   tooManySecrets: { owner: 'secret-validation', defaultSeverity: 'error' },
+  unknownSecret: { owner: 'secret-validation', defaultSeverity: 'warning' },
 
   esqlDiagnostic: { owner: 'esql-validation', defaultSeverity: 'error' },
   esqlUnknownSource: { owner: 'esql-validation', defaultSeverity: 'error' },

@@ -117,6 +117,7 @@ export {
   STEP_TYPES_THAT_CAN_USE_SECRETS,
   canStepUseSecrets,
   findSecretUses,
+  isInSecretsInput,
 } from './common/validation/secrets/secret_uses';
 export type {
   SecretUse,

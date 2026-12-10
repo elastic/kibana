@@ -83,3 +83,10 @@ export const describeTooManySecrets = ({ count, max }: { count: number; max: num
     defaultMessage: 'This workflow uses {count} secrets. A workflow can use at most {max}.',
     values: { count, max },
   });
+
+export const describeUnknownSecret = (name: string): string =>
+  i18n.translate('workflows.secrets.unknownWarningMessage', {
+    defaultMessage:
+      'No secret named "{name}" exists in this space. The run fails unless it is created.',
+    values: { name: shorten(name) },
+  });

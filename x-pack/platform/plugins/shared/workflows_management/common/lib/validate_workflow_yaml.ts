@@ -18,6 +18,7 @@ import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import type { WorkflowDiagnostic } from '@kbn/workflows/types/v1';
 import type { CalledWorkflowOutputs, WorkflowContextRegistry } from '@kbn/workflows-yaml';
 import {
+  findSecretUses,
   InvalidYamlSchemaError,
   isDynamicValue,
   isRecord,
@@ -242,7 +243,11 @@ const collectVariableValidation = async (
   yaml: string,
   workflow: WorkflowYaml,
   workflowGraph: WorkflowGraph,
-  { variableValidationRegistry, loadCalledWorkflowOutputs }: ValidateWorkflowYamlOptions
+  {
+    variableValidationRegistry,
+    loadCalledWorkflowOutputs,
+    checkSecrets,
+  }: ValidateWorkflowYamlOptions
 ): Promise<DiagnosticsResult> => {
   if (!variableValidationRegistry) {
     return { diagnostics: [], notChecked: [] };
@@ -256,7 +261,8 @@ const collectVariableValidation = async (
     calledWorkflowOutputs.registry,
     yaml,
     workflow,
-    workflowGraph
+    workflowGraph,
+    { secretsEnabled: checkSecrets }
   );
   return {
     diagnostics,
@@ -324,11 +330,11 @@ export async function validateWorkflowYaml(
   }));
 
   const secretDiagnostics: WorkflowDiagnostic[] = options.checkSecrets
-    ? findSecretProblems(parseResult.document).map(({ ruleId, message, use }) => ({
+    ? findSecretProblems(findSecretUses(parseResult.document)).map(({ ruleId, message, use }) => ({
         severity: 'error',
         message,
         source: 'secrets',
-        path: use ? [...use.path] : undefined,
+        path: [...use.path],
         ruleId,
       }))
     : [];

@@ -57,6 +57,7 @@ describe('workflow validation rules registry', () => {
         "unboundedParallelFanOut",
         "unknownAwaitedStep",
         "unknownInputKey",
+        "unknownSecret",
         "unknownVariableType",
         "variablePathParseError",
         "yamlSyntaxError",

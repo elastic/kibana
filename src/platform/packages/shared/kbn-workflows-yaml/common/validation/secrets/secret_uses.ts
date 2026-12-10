@@ -103,16 +103,32 @@ const placeText = ({
   return { place };
 };
 
+const getStepsByPath = (document: Document): StepsByPath => {
+  const { steps } = buildWorkflowLookup(document, new LineCounter());
+  return new Map(Object.values(steps).map((step) => [toKey(step.path), step]));
+};
+
+/** Whether a value of a workflow is in the `with` of a step that can use secrets. */
+export const isInSecretsInput = ({
+  document,
+  path,
+}: {
+  document: Document;
+  path: WorkflowValuePath;
+}): boolean => {
+  const step = findStepHolding(path, getStepsByPath(document));
+  return (
+    step !== undefined && path[step.path.length] === 'with' && canStepUseSecrets(step.stepType)
+  );
+};
+
 /**
  * Finds every text of a workflow that uses secrets, and why it may not: a secret may only be used
  * in the `with` of a step that can use secrets, out of YAML anchors, and only as it is. The
  * document may be incomplete or not valid, as while it is written.
  */
 export const findSecretUses = (document: Document): SecretUse[] => {
-  const { steps } = buildWorkflowLookup(document, new LineCounter());
-  const stepsByPath: StepsByPath = new Map(
-    Object.values(steps).map((step) => [toKey(step.path), step])
-  );
+  const stepsByPath = getStepsByPath(document);
   const uses: SecretUse[] = [];
   visit(document, {
     Scalar(key, node, ancestors) {

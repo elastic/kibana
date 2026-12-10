@@ -178,6 +178,10 @@ interface YamlValidationResultWorkflowInputsError extends YamlValidationDiagnost
   owner: 'workflow-inputs-validation';
 }
 
+interface YamlValidationResultSecret extends YamlValidationDiagnosticBase {
+  owner: 'secret-validation';
+}
+
 export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'step-name-validation',
   'variable-validation',
@@ -197,6 +201,7 @@ export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'parallel-mode-validation',
   'graph-build-validation',
   'await-executions-validation',
+  'secret-validation',
 ] as const;
 
 export const BATCHED_CUSTOM_MARKER_OWNER = 'custom-yaml-validation';
@@ -228,7 +233,8 @@ export type YamlValidationDiagnostic =
   | YamlValidationResultParallelFanOut
   | YamlValidationResultParallelMode
   | YamlValidationResultGraphBuild
-  | YamlValidationResultAwaitExecutions;
+  | YamlValidationResultAwaitExecutions
+  | YamlValidationResultSecret;
 
 export type YamlValidationDecoration =
   | YamlValidationResultVariableValid

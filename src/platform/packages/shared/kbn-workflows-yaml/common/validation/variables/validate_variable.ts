@@ -67,6 +67,11 @@ export interface VariableValidationOptions {
    * @default true
    */
   includeEditorDecorations?: boolean;
+  /**
+   * Leaves `secrets.*` to the `secret-validation` rules, which check secrets while they are
+   * enabled. Otherwise `secrets` is not a variable of the context, like any unknown name.
+   */
+  secretsEnabled?: boolean;
 }
 
 export function validateVariable(
@@ -150,6 +155,10 @@ export function validateVariable(
       ruleId: 'variablePathParseError',
       hoverMessage: null,
     };
+  }
+
+  if (options?.secretsEnabled && parsePath(parsedPath.propertyPath)?.[0] === 'secrets') {
+    return null;
   }
 
   const { schema: resolvedSchema } = getSchemaAtPath(context, parsedPath.propertyPath);
