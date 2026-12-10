@@ -286,16 +286,18 @@ describe('ProposalsPlugin', () => {
           getWorkflowExecutionStatuses: jest
             .fn()
             .mockResolvedValue([
-              { id: 'gate-exec', workflowId: 'system-create-proposal', status: ExecutionStatus.FAILED },
+              {
+                id: 'gate-exec',
+                workflowId: 'system-create-proposal',
+                status: ExecutionStatus.FAILED,
+              },
             ]),
         });
         const coreStart = coreMock.createStart();
         const es = jest.mocked(coreStart.elasticsearch.client.asInternalUser);
         es.search.mockResolvedValue({
           hits: {
-            hits: [
-              { _id: 'proposal-1', _source: storedAction, _seq_no: 7, _primary_term: 1 },
-            ],
+            hits: [{ _id: 'proposal-1', _source: storedAction, _seq_no: 7, _primary_term: 1 }],
             total: { value: 1, relation: 'eq' },
           },
         } as never);
@@ -312,11 +314,11 @@ describe('ProposalsPlugin', () => {
         const { service, audit, es } = startWithStoredAction();
         const request = { id: 'request' } as never;
 
-        await service.update(
-          { id: 'proposal-1', status: 'succeeded' },
-          'default',
-          { workflowId: 'gate', executionId: 'gate-exec', request }
-        );
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, 'default', {
+          workflowId: 'gate',
+          executionId: 'gate-exec',
+          request,
+        });
 
         expect(es.index).toHaveBeenCalledTimes(1);
         expect(audit.asScoped).toHaveBeenCalledWith(request);
