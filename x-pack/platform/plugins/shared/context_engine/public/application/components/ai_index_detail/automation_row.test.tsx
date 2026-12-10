@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, EuiTable, EuiTableBody } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
@@ -15,7 +15,7 @@ import {
 } from '@kbn/workflows';
 import type { RunWorkflowInputsModalProps } from '@kbn/workflows-ui';
 import React from 'react';
-import type { AiIndexAutomation } from '../../../../common/http_api/ai_indices';
+import type { RunSettingsWorkflow } from '../../../../common/http_api/run_settings';
 import type { LatestWorkflowExecution } from '../../hooks/use_latest_workflow_execution';
 import type { WorkflowSummary } from '../../hooks/use_workflow_summaries';
 import { AutomationRow } from './automation_row';
@@ -101,14 +101,16 @@ jest.mock('@kbn/workflows-ui', () => ({
     onSubmit,
     onCancel,
   }: Pick<RunWorkflowInputsModalProps, 'onSubmit' | 'onCancel'>) => (
-    <div data-test-subj="contextRunWorkflowInputsModalStub">
-      <button type="button" onClick={() => onSubmit({ ticketId: 'T-1' })}>
-        Submit inputs
-      </button>
-      <button type="button" onClick={onCancel}>
-        Cancel inputs
-      </button>
-    </div>
+    <tr data-test-subj="contextRunWorkflowInputsModalStub">
+      <td>
+        <button type="button" onClick={() => onSubmit({ ticketId: 'T-1' })}>
+          Submit inputs
+        </button>
+        <button type="button" onClick={onCancel}>
+          Cancel inputs
+        </button>
+      </td>
+    </tr>
   ),
   requiresUserSuppliedInputs: jest.requireActual('@kbn/workflows-ui').requiresUserSuppliedInputs,
   useWorkflowsCapabilities: () => ({
@@ -152,13 +154,15 @@ jest.mock('./workflow_yaml_preview_flyout', () => ({
     workflowName: string;
     onClose: () => void;
   }) => (
-    <div data-test-subj="contextWorkflowYamlPreviewFlyout">
-      <span>{workflowName}</span>
-      <span>{workflowId}</span>
-      <button type="button" onClick={onClose}>
-        Close preview
-      </button>
-    </div>
+    <tr data-test-subj="contextWorkflowYamlPreviewFlyout">
+      <td>
+        <span>{workflowName}</span>
+        <span>{workflowId}</span>
+        <button type="button" onClick={onClose}>
+          Close preview
+        </button>
+      </td>
+    </tr>
   ),
 }));
 
@@ -171,14 +175,16 @@ jest.mock('./automation_delete_confirm_modal', () => ({
     onCancel: () => void;
     onConfirm: () => Promise<boolean | void>;
   }) => (
-    <div data-test-subj="contextAutomationDeleteConfirmModalStub">
-      <button type="button" onClick={onCancel}>
-        Cancel
-      </button>
-      <button type="button" onClick={() => void onConfirm()}>
-        Confirm
-      </button>
-    </div>
+    <tr data-test-subj="contextAutomationDeleteConfirmModalStub">
+      <td>
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" onClick={() => void onConfirm()}>
+          Confirm
+        </button>
+      </td>
+    </tr>
   ),
 }));
 
@@ -189,13 +195,30 @@ const renderWithProviders = (ui: React.ReactElement) =>
     </I18nProvider>
   );
 
-const defaultAutomation: AiIndexAutomation = {
-  type: 'workflow',
-  value: 'workflow-value-id',
+const defaultRow: RunSettingsWorkflow = {
+  workflow_id: 'workflow-value-id',
+  name: 'workflow-value-id',
+  owner: 'custom',
+  scheduled: true,
+  interval: '1h',
+  enabled: true,
+  valid: true,
+  edited: false,
+  budget_controlled: false,
+};
+
+const managedRow: RunSettingsWorkflow = {
+  ...defaultRow,
+  workflow_id: 'system-dreaming-support',
+  name: 'Dreaming: support',
+  owner: 'managed',
+  kind: 'dreaming',
+  interval: '24h',
+  budget_controlled: true,
 };
 
 const createWorkflowSummary = (overrides: Partial<WorkflowSummary> = {}): WorkflowSummary => ({
-  id: defaultAutomation.value,
+  id: defaultRow.workflow_id,
   name: 'My Workflow',
   enabled: true,
   ...overrides,
@@ -204,7 +227,8 @@ const createWorkflowSummary = (overrides: Partial<WorkflowSummary> = {}): Workfl
 const createDefaultProps = (
   overrides: Partial<React.ComponentProps<typeof AutomationRow>> = {}
 ): React.ComponentProps<typeof AutomationRow> => ({
-  automation: defaultAutomation,
+  row: defaultRow,
+  onChangeSchedule: jest.fn().mockResolvedValue(true),
   workflowSummary: createWorkflowSummary(),
   editHref: '/app/workflows/workflow-1',
   isReadOnly: false,
@@ -218,7 +242,13 @@ const renderAutomationRow = (
   overrides: Partial<React.ComponentProps<typeof AutomationRow>> = {}
 ) => {
   const props = createDefaultProps(overrides);
-  renderWithProviders(<AutomationRow {...props} />);
+  renderWithProviders(
+    <EuiTable>
+      <EuiTableBody>
+        <AutomationRow {...props} />
+      </EuiTableBody>
+    </EuiTable>
+  );
   return props;
 };
 
@@ -251,10 +281,10 @@ describe('AutomationRow', () => {
     );
   });
 
-  it('falls back to automation.value as the display name when name is undefined', () => {
+  it('falls back to the name of the row when the workflow has none', () => {
     renderAutomationRow({
       workflowSummary: { id: 'fallback-workflow-id' },
-      automation: { type: 'workflow', value: 'fallback-workflow-id' },
+      row: { ...defaultRow, workflow_id: 'fallback-workflow-id', name: 'fallback-workflow-id' },
     });
 
     expect(screen.getByTestId('contextAiIndexAutomationRow')).toHaveTextContent(
@@ -264,7 +294,7 @@ describe('AutomationRow', () => {
 
   it('links to the execution history of the workflow', () => {
     renderAutomationRow({
-      automation: { type: 'workflow', value: 'wf id/1' },
+      row: { ...defaultRow, workflow_id: 'wf id/1' },
       workflowSummary: createWorkflowSummary({
         id: 'wf id/1',
         definition: workflowWithoutManualInputs,
@@ -289,7 +319,9 @@ describe('AutomationRow', () => {
   it('hides the execution history link of a managed workflow without the managed execution privilege', () => {
     mockCanReadManagedWorkflowExecution = false;
     renderAutomationRow({
+      row: managedRow,
       workflowSummary: createWorkflowSummary({
+        id: managedRow.workflow_id,
         managed: true,
         definition: workflowWithoutManualInputs,
       }),
@@ -307,29 +339,10 @@ describe('AutomationRow', () => {
     expect(screen.getByTestId('contextAutomationExecutionHistoryLink')).toBeInTheDocument();
   });
 
-  it('hides the execution history link when the workflow cannot be read', () => {
-    renderAutomationRow({ workflowSummary: createWorkflowSummary({ definition: null }) });
+  it('hides the execution history link of an invalid workflow', () => {
+    renderAutomationRow({ row: { ...defaultRow, valid: false } });
 
     expect(screen.queryByTestId('contextAutomationExecutionHistoryLink')).not.toBeInTheDocument();
-  });
-
-  it('renders an Enabled badge when enabled is true', () => {
-    renderAutomationRow({ workflowSummary: createWorkflowSummary({ enabled: true }) });
-
-    expect(screen.getByText('Enabled')).toBeInTheDocument();
-  });
-
-  it('renders a Disabled badge when enabled is false', () => {
-    renderAutomationRow({ workflowSummary: createWorkflowSummary({ enabled: false }) });
-
-    expect(screen.getByText('Disabled')).toBeInTheDocument();
-  });
-
-  it('renders no badge when enabled is undefined', () => {
-    renderAutomationRow({ workflowSummary: createWorkflowSummary({ enabled: undefined }) });
-
-    expect(screen.queryByText('Enabled')).not.toBeInTheDocument();
-    expect(screen.queryByText('Disabled')).not.toBeInTheDocument();
   });
 
   it('opens the YAML preview flyout when View is chosen from the actions menu', () => {
@@ -571,12 +584,9 @@ describe('AutomationRow', () => {
       renderAutomationRow(runnable);
 
       expect(screen.getByTestId('contextAutomationLastExecution')).toHaveTextContent('Skipped');
-      expect(
-        screen.getByTestId('contextAutomationLastExecutionStatus-skipped')
-      ).toBeInTheDocument();
     });
 
-    it('shows when the workflow last ran and how it ended', () => {
+    it('shows when the workflow last ran, and a failed run as its status', () => {
       mockLatestExecution.mockReturnValue(
         createLatestWorkflowExecution({
           executions: [
@@ -594,7 +604,8 @@ describe('AutomationRow', () => {
       renderAutomationRow(runnable);
 
       expect(screen.getByTestId('contextRunAutomationButton')).toBeEnabled();
-      expect(screen.getByTestId('contextAutomationLastExecutionStatus-failed')).toBeInTheDocument();
+      expect(screen.getByTestId('contextAutomationLastExecution')).toHaveTextContent(/ago|now/);
+      expect(screen.getByTestId('contextAutomationStatus')).toHaveTextContent('Last run failed');
     });
 
     it('says so when the workflow never ran', () => {
@@ -602,12 +613,6 @@ describe('AutomationRow', () => {
       renderAutomationRow(runnable);
 
       expect(screen.getByTestId('contextAutomationLastExecution')).toHaveTextContent('Never run');
-    });
-
-    it('shows no last run before the workflow definition loads', () => {
-      renderAutomationRow({ workflowSummary: createWorkflowSummary() });
-
-      expect(screen.queryByTestId('contextAutomationLastExecution')).not.toBeInTheDocument();
     });
 
     it('clears awaitedExecutionIds when the hook calls onAwaitedObserved', () => {
@@ -636,6 +641,204 @@ describe('AutomationRow', () => {
 
       expect(getLatestHookOptions()?.awaitedExecutionIds).toBeUndefined();
       expect(screen.getByTestId('contextRunAutomationButton')).toBeInTheDocument();
+    });
+  });
+});
+
+describe('AutomationRow table row', () => {
+  beforeEach(() => {
+    mockRunAutomation.mockClear();
+    mockCanReadWorkflowExecution = true;
+    mockCanReadManagedWorkflowExecution = true;
+    mockLatestExecution.mockReturnValue(createLatestWorkflowExecution({ executions: [] }));
+  });
+
+  const startedAt = (minutesAgo: number) =>
+    new Date(Date.now() - minutesAgo * 60_000).toISOString();
+
+  describe('owner, runs and status', () => {
+    it.each([
+      ['managed', managedRow, 'Managed'],
+      ['custom', defaultRow, 'Custom'],
+      ['template', { ...defaultRow, owner: 'template' as const }, 'Template'],
+    ])('shows the %s owner as text', (_owner, row, label) => {
+      renderAutomationRow({ row });
+
+      expect(screen.getByTestId('contextAutomationOwner')).toHaveTextContent(label);
+    });
+
+    it('names a managed automation by what it does, not by its workflow', () => {
+      renderAutomationRow({
+        row: managedRow,
+        workflowSummary: createWorkflowSummary({ name: 'x' }),
+      });
+
+      expect(screen.getByTestId('contextAutomationName')).toHaveTextContent(
+        'Dreaming (session memories)'
+      );
+    });
+
+    it('shows how often a scheduled automation runs, with a hint when the budget sets it', () => {
+      renderAutomationRow({ row: managedRow });
+
+      expect(screen.getByTestId('contextAutomationRuns')).toHaveTextContent('Every 24h');
+      expect(screen.getByTestId('contextAutomationBudgetHint')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextAutomationEdited')).not.toBeInTheDocument();
+    });
+
+    it('shows an Edited badge, and no budget hint, for a schedule changed by hand', () => {
+      renderAutomationRow({
+        row: { ...managedRow, interval: '6h', edited: true, budget_controlled: false },
+      });
+
+      expect(screen.getByTestId('contextAutomationRuns')).toHaveTextContent('Every 6h');
+      expect(screen.getByTestId('contextAutomationEdited')).toHaveTextContent('Edited');
+      expect(screen.queryByTestId('contextAutomationBudgetHint')).not.toBeInTheDocument();
+    });
+
+    it('reads a manual automation as Manual and Ready', () => {
+      renderAutomationRow({ row: { ...defaultRow, scheduled: false, interval: undefined } });
+
+      expect(screen.getByTestId('contextAutomationRuns')).toHaveTextContent('Manual');
+      expect(screen.getByTestId('contextAutomationStatus')).toHaveTextContent('Ready');
+    });
+
+    it('shows Enabled in words, and has no pause or resume button', () => {
+      renderAutomationRow({ row: defaultRow });
+      expect(screen.getByTestId('contextAutomationStatus')).toHaveTextContent('Enabled');
+      expect(screen.queryByRole('button', { name: /pause|resume/i })).not.toBeInTheDocument();
+    });
+
+    it('shows Paused for a disabled automation', () => {
+      renderAutomationRow({ row: { ...defaultRow, enabled: false } });
+
+      expect(screen.getByTestId('contextAutomationStatus')).toHaveTextContent('Paused');
+      expect(screen.getByTestId('contextAutomationNextRun')).toHaveTextContent('Paused');
+    });
+
+    it('shows Invalid for an invalid workflow, which is never reported as paused', () => {
+      renderAutomationRow({ row: { ...defaultRow, enabled: false, valid: false } });
+
+      expect(screen.getByTestId('contextAutomationStatus')).toHaveTextContent('Invalid');
+    });
+
+    it('shows when the automation is next scheduled to run', () => {
+      mockLatestExecution.mockReturnValue(
+        createLatestWorkflowExecution({
+          executions: [
+            {
+              workflowId: 'workflow-value-id',
+              execution: createExecution({
+                id: 'run-1',
+                status: ExecutionStatus.COMPLETED,
+                startedAt: startedAt(30),
+              }),
+            },
+          ],
+        })
+      );
+      renderAutomationRow({ row: defaultRow });
+
+      expect(screen.getByTestId('contextAutomationNextRun')).toHaveTextContent(
+        /in 30 minutes|in 29 minutes/
+      );
+    });
+  });
+
+  describe('Run', () => {
+    const runnable = {
+      canRun: true,
+      workflowSummary: createWorkflowSummary({ definition: workflowWithoutManualInputs }),
+    };
+
+    it('is disabled with the reason on a paused automation, and does not run', () => {
+      renderAutomationRow({ ...runnable, row: { ...defaultRow, enabled: false } });
+
+      const button = screen.getByTestId('contextRunAutomationButton');
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(mockRunAutomation).not.toHaveBeenCalled();
+    });
+
+    it('names the row in its label', () => {
+      renderAutomationRow({ ...runnable });
+
+      expect(screen.getByRole('button', { name: 'Run My Workflow' })).toBeInTheDocument();
+    });
+
+    it('is disabled on an invalid workflow', () => {
+      renderAutomationRow({ ...runnable, row: { ...defaultRow, valid: false } });
+
+      expect(screen.getByTestId('contextRunAutomationButton')).toBeDisabled();
+    });
+  });
+
+  describe('actions menu', () => {
+    it('offers Change schedule on a scheduled row, and not on a manual one', () => {
+      renderAutomationRow({ row: defaultRow });
+      openActionsMenu();
+
+      expect(screen.getByTestId('contextChangeScheduleButton')).toBeInTheDocument();
+    });
+
+    it('does not offer Change schedule on a manual row', () => {
+      renderAutomationRow({ row: { ...defaultRow, scheduled: false, interval: undefined } });
+      openActionsMenu();
+
+      expect(screen.queryByTestId('contextChangeScheduleButton')).not.toBeInTheDocument();
+    });
+
+    it('does not offer Delete on a managed row', () => {
+      renderAutomationRow({ row: managedRow });
+      openActionsMenu();
+
+      expect(screen.getByTestId('contextPreviewWorkflowButton')).toBeInTheDocument();
+      expect(screen.getByTestId('contextOpenWorkflowButton')).toBeInTheDocument();
+      expect(screen.getByTestId('contextChangeScheduleButton')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextRemoveAutomationButton')).not.toBeInTheDocument();
+    });
+
+    it('changes the schedule through the row, and says a managed row makes the budget Custom', async () => {
+      const { onChangeSchedule } = renderAutomationRow({ row: managedRow });
+
+      openActionsMenu();
+      fireEvent.click(screen.getByTestId('contextChangeScheduleButton'));
+      expect(screen.getByTestId('contextChangeScheduleBudgetNote')).toHaveTextContent(
+        'The budget becomes Custom.'
+      );
+      fireEvent.change(screen.getByTestId('contextChangeScheduleSelect'), {
+        target: { value: '6h' },
+      });
+      fireEvent.click(screen.getByTestId('contextChangeScheduleApply'));
+
+      await waitFor(() => expect(onChangeSchedule).toHaveBeenCalledWith('6h'));
+      await waitFor(() =>
+        expect(screen.queryByTestId('contextChangeScheduleModal')).not.toBeInTheDocument()
+      );
+    });
+
+    it('keeps the dialog open when the schedule could not be saved', async () => {
+      renderAutomationRow({ onChangeSchedule: jest.fn().mockResolvedValue(false) });
+
+      openActionsMenu();
+      fireEvent.click(screen.getByTestId('contextChangeScheduleButton'));
+      fireEvent.change(screen.getByTestId('contextChangeScheduleSelect'), {
+        target: { value: '3h' },
+      });
+      fireEvent.click(screen.getByTestId('contextChangeScheduleApply'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('contextChangeScheduleModal')).toBeInTheDocument()
+      );
+    });
+
+    it('offers no budget note for a custom automation', () => {
+      renderAutomationRow({ row: defaultRow });
+
+      openActionsMenu();
+      fireEvent.click(screen.getByTestId('contextChangeScheduleButton'));
+
+      expect(screen.queryByTestId('contextChangeScheduleBudgetNote')).not.toBeInTheDocument();
     });
   });
 });
