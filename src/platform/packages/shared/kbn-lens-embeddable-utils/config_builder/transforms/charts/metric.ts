@@ -163,7 +163,7 @@ function fromCompareAPIToLensState(compareToConfig: MetricApiCompareType): {
       baselineValue:
         compareToConfig.to === 'primary' ? compareToConfig.to : compareToConfig.baseline,
       visuals: getCompareVisualsState(compareToConfig),
-      reversed: apiPalette?.includes('reversed') ?? LENS_METRIC_COMPARE_TO_REVERSED,
+      reversed: apiPalette?.endsWith(REVERSED_SUFFIX) ?? LENS_METRIC_COMPARE_TO_REVERSED,
       paletteId: (paletteId as KbnPaletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE,
     },
   };
@@ -372,8 +372,8 @@ function fromCompareLensStateToAPI(
 ): MetricApiCompareType {
   const sharedProps = {
     palette:
-      compare.reversed && !compare.paletteId.endsWith('_reversed')
-        ? `${compare.paletteId}_reversed`
+      compare.reversed && !compare.paletteId.endsWith(REVERSED_SUFFIX)
+        ? `${compare.paletteId}${REVERSED_SUFFIX}`
         : compare.paletteId,
     icon: compare.visuals === 'icon' || compare.visuals === 'both',
     value: compare.visuals === 'value' || compare.visuals === 'both',
