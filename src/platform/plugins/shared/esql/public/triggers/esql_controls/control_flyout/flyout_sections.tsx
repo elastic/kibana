@@ -13,7 +13,6 @@ import { css } from '@emotion/react';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { EsqlControlType, VariableNamePrefix } from '@kbn/esql-types';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { TooltipWrapper } from '@kbn/visualization-utils';
 import {
   EuiFieldText,
   EuiFormRow,
@@ -29,6 +28,7 @@ import {
   EuiBetaBadge,
   EuiToolTip,
   EuiCode,
+  EuiIconTip,
   EuiLink,
   EuiText,
   useEuiMemoizedStyles,
@@ -69,38 +69,42 @@ export function ControlType({
     'data-test-subj': opt['data-test-subj'],
   }));
 
+  const typeInfoTooltip = isDisabled
+    ? i18n.translate('esql.flyout.controlTypeOptionsOptions.disabledInfoTooltip', {
+        defaultMessage:
+          'Where the control’s options come from. Variables starting with ?? stand for field or function names. They only support static values.',
+      })
+    : i18n.translate('esql.flyout.controlTypeOptionsOptions.infoTooltip', {
+        defaultMessage:
+          'Where the control’s options come from: values you enter yourself, or the results of a query.',
+      });
+
   return (
     <>
-      <TooltipWrapper
-        tooltipContent={i18n.translate('esql.flyout.controlTypeOptionsOptions.disabledTooltip', {
-          defaultMessage:
-            'Currently, only the [Static values] type is available to replace functions or field names.',
-        })}
-        condition={isDisabled}
-        anchorProps={{
-          css: { width: '100%' },
-        }}
+      <EuiFormRow
+        label={
+          <>
+            {i18n.translate('esql.flyout.controlTypeOptionsOptions.label', {
+              defaultMessage: 'Type',
+            })}{' '}
+            <EuiIconTip color="subdued" content={typeInfoTooltip} />
+          </>
+        }
+        fullWidth
       >
-        <EuiFormRow
-          label={i18n.translate('esql.flyout.controlTypeOptionsOptions.label', {
-            defaultMessage: 'Type',
-          })}
+        <EuiSuperSelect
+          options={superSelectOptions}
+          valueOfSelected={initialControlFlyoutType}
+          onChange={(value) => onFlyoutTypeChange?.(value)}
           fullWidth
-        >
-          <EuiSuperSelect
-            options={superSelectOptions}
-            valueOfSelected={initialControlFlyoutType}
-            onChange={(value) => onFlyoutTypeChange?.(value)}
-            fullWidth
-            disabled={isDisabled}
-            compressed
-            data-test-subj="esqlControlTypeDropdown"
-            popoverProps={{
-              'data-test-subj': 'esqlControlTypeInputPopover',
-            }}
-          />
-        </EuiFormRow>
-      </TooltipWrapper>
+          disabled={isDisabled}
+          compressed
+          data-test-subj="esqlControlTypeDropdown"
+          popoverProps={{
+            'data-test-subj': 'esqlControlTypeInputPopover',
+          }}
+        />
+      </EuiFormRow>
       <EuiSpacer size="m" />
     </>
   );
