@@ -283,7 +283,7 @@ describe('UserActions (redesign)', () => {
 
       renderWithTestingProviders(<UserActions {...defaultProps} userActionsStats={bigCaseStats} />);
 
-      expect(await screen.findByText('30 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Show 30 more activities')).toBeInTheDocument();
     });
 
     it('still excludes the last page when one of its actions renders no row', async () => {
@@ -296,7 +296,7 @@ describe('UserActions (redesign)', () => {
 
       renderWithTestingProviders(<UserActions {...defaultProps} userActionsStats={bigCaseStats} />);
 
-      expect(await screen.findByText('30 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Show 30 more activities')).toBeInTheDocument();
     });
 
     it('subtracts nothing when filters make the infinite query load every page', async () => {
@@ -310,7 +310,7 @@ describe('UserActions (redesign)', () => {
         />
       );
 
-      expect(await screen.findByText('35 more activities')).toBeInTheDocument();
+      expect(await screen.findByText('Show 35 more activities')).toBeInTheDocument();
     });
   });
 });

@@ -55,7 +55,7 @@ export const useCommentsList = ({
         timelineAvatarAriaLabel: i18n.SHOW_MORE_ACTIVITIES_ARIA,
         className: 'showMoreActivities',
         verticalAlign: 'center',
-        event: (
+        children: (
           <ShowMoreActivities
             count={remainingActionCount}
             onClick={handleShowMore}

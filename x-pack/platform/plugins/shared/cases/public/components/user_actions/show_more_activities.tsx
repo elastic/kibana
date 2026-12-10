@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiButtonEmpty } from '@elastic/eui';
+import { EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiHorizontalRule } from '@elastic/eui';
 import React from 'react';
 
 import * as i18n from './translations';
@@ -18,16 +18,24 @@ interface ShowMoreActivitiesProps {
 
 export const ShowMoreActivities = React.memo<ShowMoreActivitiesProps>(
   ({ count, onClick, isLoading = false }) => (
-    <EuiButtonEmpty
-      size="s"
-      flush="left"
-      iconType="maximize"
-      onClick={onClick}
-      isLoading={isLoading}
-      data-test-subj="cases-show-more-user-actions"
-    >
-      {i18n.SHOW_MORE_ACTIVITIES(count)}
-    </EuiButtonEmpty>
+    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+      <EuiFlexItem>
+        <EuiHorizontalRule margin="none" />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="s"
+          onClick={onClick}
+          isLoading={isLoading}
+          data-test-subj="cases-show-more-user-actions"
+        >
+          {i18n.SHOW_MORE_ACTIVITIES(count)}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+      <EuiFlexItem>
+        <EuiHorizontalRule margin="none" />
+      </EuiFlexItem>
+    </EuiFlexGroup>
   )
 );
 

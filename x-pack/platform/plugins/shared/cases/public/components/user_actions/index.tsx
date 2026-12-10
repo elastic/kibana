@@ -29,6 +29,7 @@ import { useUserPermissions } from './use_user_permissions';
 import { useBuildUserActions } from './hooks/use_build_user_actions';
 import { useBuilderContext } from './hooks/use_builder_context';
 import { useCommentsList } from './hooks/use_comments_list';
+import { useRegisterActivityFeedCount } from './activity_collapse_context';
 import { NO_SEARCH_RESULTS_BODY, NO_SEARCH_RESULTS_TITLE } from './translations';
 import { useGetCaseConnectors } from '../../containers/use_get_case_connectors';
 import { useGetCaseUsers } from '../../containers/use_get_case_users';
@@ -158,6 +159,8 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     notLoadedByInfiniteQueryCount - lastPageUserActions.length,
     0
   );
+
+  useRegisterActivityFeedCount({ hidden: remainingActionCount, total: totalFilteredUserActions });
 
   const allComments = useCommentsList({
     builtInfiniteActions,
