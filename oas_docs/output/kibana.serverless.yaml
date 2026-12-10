@@ -170385,6 +170385,7 @@ components:
             type: string
           maxItems: 10000
           type: array
+          x-state: Generally available
         success:
           type: boolean
       required:
