@@ -25,11 +25,5 @@ export const isFlyoutLink = ({
   if (field === SIGNAL_RULE_NAME_FIELD_NAME || field === LEGACY_SIGNAL_RULE_NAME_FIELD_NAME) {
     return !!ruleId && scopeId !== TableId.rulePreview;
   }
-  return isFlyoutLinkField(field);
+  return getFlyoutTypeForField(field) !== undefined;
 };
-
-/**
- * Returns true when the field can open a flyout, regardless of the rule id or scope.
- */
-export const isFlyoutLinkField = (field: string): boolean =>
-  getFlyoutTypeForField(field) !== undefined;

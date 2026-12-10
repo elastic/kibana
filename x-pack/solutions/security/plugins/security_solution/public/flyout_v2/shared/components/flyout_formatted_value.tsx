@@ -13,6 +13,8 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import { isUrlInvalid } from '../../../common/utils/validators';
 import type { FlyoutFieldFormat } from '../utils/get_flyout_field_format';
+import { isUrlFieldFormat } from '../utils/get_flyout_field_format';
+import { useIsInFlyoutFieldLink } from './flyout_field_link';
 
 /**
  * Maximum decoded image size (3 MB), expressed as base64 characters.
@@ -175,10 +177,13 @@ const FormattedContent = ({
 /**
  * Renders a field value with a data view formatter, a safe data URI image or a trusted ECS link.
  * Renders the fallback whenever the formatter is blocked or the value cannot be rendered safely.
+ * Inside a flyout field link, URL formatters render the fallback, so that link stays the only one.
  */
 export const FlyoutFormattedValue = memo(
   ({ fieldName, format, value, hit, dataView, fallback }: FlyoutFormattedValueProps) => {
-    if (!isValidValue(format, value)) {
+    const isInFlyoutFieldLink = useIsInFlyoutFieldLink();
+
+    if ((isInFlyoutFieldLink && isUrlFieldFormat(format)) || !isValidValue(format, value)) {
       return <>{fallback}</>;
     }
 

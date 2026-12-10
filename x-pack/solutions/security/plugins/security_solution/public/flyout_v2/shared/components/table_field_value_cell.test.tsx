@@ -15,6 +15,8 @@ import { TableFieldValueCell } from './table_field_value_cell';
 import { TestProviders } from '../../../common/mock';
 import { createTelemetryServiceMock } from '../../../common/lib/telemetry/telemetry_service.mock';
 import type { OpenFlyoutLinkRenderer } from './open_flyout_link';
+import { OpenFlyoutLink } from './open_flyout_link';
+import { OPEN_FLYOUT_LINK_TEST_ID } from './test_ids';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { DataView } from '@kbn/data-views-plugin/public';
 import {
@@ -355,7 +357,7 @@ describe('TableFieldValueCell', () => {
       expect(screen.getByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).toHaveTextContent('alice');
     });
 
-    it('should ignore a url formatter on a field that opens a flyout', () => {
+    it('should ignore a url formatter inside a flyout link', () => {
       const formatDataView = {
         getFormatterForFieldNoDefault: () => ({
           type: { id: 'url' },
@@ -363,10 +365,24 @@ describe('TableFieldValueCell', () => {
         }),
       } as unknown as DataView;
 
-      renderCell(userNameData, ['Alice'], formatDataView, userNameFieldFromBrowserField);
+      render(
+        <TestProviders>
+          <TableFieldValueCell
+            scopeId={scopeId}
+            data={userNameData}
+            eventId={eventId}
+            fieldFromBrowserField={userNameFieldFromBrowserField}
+            values={['Alice']}
+            ruleId="ruleId"
+            hit={hit}
+            formatDataView={formatDataView}
+            renderFlyoutLink={OpenFlyoutLink}
+          />
+        </TestProviders>
+      );
 
       expect(screen.queryByTestId(FLYOUT_FORMATTED_VALUE_TEST_ID)).not.toBeInTheDocument();
-      expect(screen.getByText('Alice')).toBeInTheDocument();
+      expect(screen.getByTestId(OPEN_FLYOUT_LINK_TEST_ID)).toHaveTextContent('Alice');
     });
 
     it('should apply a url formatter on rule name in rule preview, where it does not open a flyout', () => {
