@@ -8,9 +8,11 @@
 import { useQuery } from '@kbn/react-query';
 import { ExecutionStatus } from '@kbn/workflows';
 import { useWorkflowsApi } from '@kbn/workflows-ui';
-import { fetchStepLatestExecution, stepLatestExecutionKey } from './step_latest_execution';
-
-const LAST_RUN_STALE_TIME_MS = 30_000;
+import {
+  fetchStepLatestExecution,
+  STEP_LATEST_EXECUTION_STALE_TIME_MS,
+  stepLatestExecutionKey,
+} from './step_latest_execution';
 
 /**
  * The output of a step's newest run, fetched once when first asked for. Nothing is returned for a
@@ -25,7 +27,7 @@ export const useLastRunOutput = (
     queryKey: stepLatestExecutionKey(workflowId, stepName),
     queryFn: () => fetchStepLatestExecution(api, workflowId, stepName),
     enabled: Boolean(workflowId && stepName),
-    staleTime: LAST_RUN_STALE_TIME_MS,
+    staleTime: STEP_LATEST_EXECUTION_STALE_TIME_MS,
   });
   const latest = data?.results[0];
   return latest?.status === ExecutionStatus.COMPLETED ? { output: latest.output } : {};

@@ -17,8 +17,21 @@ import { createMockWorkflowContextRegistry } from '../../../../common/lib/create
 import {
   isStepFragmentModel,
   resolveStepFragmentTarget,
+  type StepFragmentTarget,
 } from '../../../widgets/workflow_yaml_editor/lib/step_fragment/step_fragment_models';
 import type { WorkflowYamlValidationContext } from '../../validate_workflow_yaml/lib/collect_full_workflow_yaml_validation_results';
+
+const mockGetStepSourceRange = jest.fn();
+jest.mock('./yaml_mutations', () => {
+  const actual = jest.requireActual('./yaml_mutations');
+  return {
+    ...actual,
+    getStepSourceRange: (...args: unknown[]) => {
+      mockGetStepSourceRange(...args);
+      return actual.getStepSourceRange(...args);
+    },
+  };
+});
 
 const mockCollectFullWorkflowYamlValidationResults = jest.fn().mockResolvedValue([]);
 jest.mock('../../validate_workflow_yaml/lib/collect_full_workflow_yaml_validation_results', () => ({
@@ -225,6 +238,90 @@ describe('attachStepFragmentYamlSupport', () => {
     expect(markers).toEqual([
       expect.objectContaining({ startLineNumber: 1, startColumn: 1, endColumn: 5 }),
     ]);
+
+    handle.dispose();
+  });
+
+  describe('when the schema markers of the shadow model arrive after validation ran', () => {
+    const attach = () => {
+      const originalModel = monaco.editor.createModel('name: first\ntype: console\n', YAML_LANG_ID);
+      const editor = createFakeEditor(originalModel);
+      const handle = attachStepFragmentYamlSupport(editor, () => inputs);
+      const fragmentModel = editor.getModel()!;
+      return { handle, fragmentModel, target: resolveStepFragmentTarget(fragmentModel)! };
+    };
+    const schemaMarkerAt = ({
+      virtual: { startLineNumber, columnOffset },
+    }: StepFragmentTarget): monaco.editor.IMarkerData => ({
+      severity: monaco.MarkerSeverity.Error,
+      message: 'Incorrect type. Expected "string".',
+      startLineNumber,
+      startColumn: columnOffset + 1,
+      endLineNumber: startLineNumber,
+      endColumn: columnOffset + 5,
+    });
+
+    it('shows them without running the custom validations again', async () => {
+      const { handle, fragmentModel, target } = attach();
+      handle.revalidate();
+      await jest.advanceTimersByTimeAsync(300);
+      const runs = mockCollectFullWorkflowYamlValidationResults.mock.calls.length;
+
+      monaco.editor.setModelMarkers(target.model, 'yaml', [schemaMarkerAt(target)]);
+      await jest.advanceTimersByTimeAsync(300);
+
+      expect(mockCollectFullWorkflowYamlValidationResults).toHaveBeenCalledTimes(runs);
+      expect(
+        monaco.editor.getModelMarkers({
+          resource: fragmentModel.uri,
+          owner: BATCHED_CUSTOM_MARKER_OWNER,
+        })
+      ).toEqual([expect.objectContaining({ startLineNumber: 1, startColumn: 1 })]);
+
+      handle.dispose();
+    });
+
+    it('keeps the custom results beside them', async () => {
+      const { handle, fragmentModel, target } = attach();
+      mockCollectFullWorkflowYamlValidationResults.mockResolvedValue([
+        makeResult({
+          startLineNumber: target.virtual.startLineNumber + 1,
+          startColumn: target.virtual.columnOffset + 1,
+          endLineNumber: target.virtual.startLineNumber + 1,
+          endColumn: target.virtual.columnOffset + 5,
+        }),
+      ]);
+      handle.revalidate();
+      await jest.advanceTimersByTimeAsync(300);
+
+      monaco.editor.setModelMarkers(target.model, 'yaml', [schemaMarkerAt(target)]);
+      await jest.advanceTimersByTimeAsync(300);
+
+      const lines = monaco.editor
+        .getModelMarkers({ resource: fragmentModel.uri, owner: BATCHED_CUSTOM_MARKER_OWNER })
+        .map((marker) => marker.startLineNumber)
+        .sort();
+      expect(lines).toEqual([1, 2]);
+
+      handle.dispose();
+    });
+  });
+
+  it('works out where the step is once for the same workflow text', () => {
+    const originalModel = monaco.editor.createModel('name: first\ntype: console\n', YAML_LANG_ID);
+    const editor = createFakeEditor(originalModel);
+    const handle = attachStepFragmentYamlSupport(editor, () => inputs);
+    const fragmentModel = editor.getModel()!;
+    mockGetStepSourceRange.mockClear();
+
+    resolveStepFragmentTarget(fragmentModel);
+    resolveStepFragmentTarget(fragmentModel);
+    expect(mockGetStepSourceRange).toHaveBeenCalledTimes(0);
+
+    inputs = { ...inputs, workflowYaml: `${BASE_YAML}# changed\n` };
+    resolveStepFragmentTarget(fragmentModel);
+    resolveStepFragmentTarget(fragmentModel);
+    expect(mockGetStepSourceRange).toHaveBeenCalledTimes(1);
 
     handle.dispose();
   });
