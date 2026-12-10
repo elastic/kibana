@@ -1,0 +1,119 @@
+{
+  "verdict": "pass",
+  "summary": "The full stack came up with `/tmp/stack-up-probe.sh` (dev mode, analytics FTR helper plugin) and the two `setup_local_dev.js --river` calls inside it (--skip-connector, then --connector-only) started the Relay dev container, connected the Slack stub workspace T0STUB and bound #general, so Slack works end to end in this sandbox without extra flags, host forwarding or egress. A mention posted to the stub got a U0RELAYBOT reply in the thread (progress plan within 3 s, final answer by about 2.5 min) with a real, evidence-based answer about checkout from the ORCA data. An investigation started with a Slack destination posted a root message to #general and edited it on completion, and its `nightshift.notification_routing` attachment recorded both attempts as `sent`. The only product warning seen was a Kibana startup WARN about a managed workflow installed after ready().",
+  "approach": "Diagnostic run on main (480d8006f19). Brought the stack up with the probe variant of stack-up.sh, inspected Relay/docker state, then drove the Slack stub with curl and started investigations through the Nightshift API, reading the conversation and the stub's /_stub/messages and /_stub/calls.",
+  "setup": [
+    "Housekeeping: 4 nightshift-e2e/* branches existed, all with tips younger than 3 hours (10:45 to 12:44 UTC, now 12:47), so 0 were deleted.",
+    "/tmp/stack-up.sh saved from the appendix; /tmp/stack-up-probe.sh made with sed (`pnpm es ` -> `node scripts/es `, `pnpm start ` -> `node scripts/kibana --dev `, plus `--plugin-path=.../analytics_ftr_helpers` before `--xpack.nightshiftDetection.enabled=true`). The diff showed exactly those three lines changed.",
+    "Run with `setsid nohup bash /tmp/stack-up-probe.sh > /tmp/stack-up-probe.out 2>&1 &`. Output: `STEP OK river proxy 0s`, `stop default services 0s`, `elasticsearch 45s`, `eis 4s`, `write config 18s`, `kibana 72s`, `connector 30s`, `availability 1s`, then `STACK READY: Kibana http://localhost:5601, Elasticsearch https://localhost:9200 (basic auth elastic_serverless:changeme), logs in /tmp/stack`.",
+    "Step 3 (re-running setup_local_dev.js) was not needed: the Relay and Slack were already set up by the 'write config' and 'connector' steps of the probe script.",
+    "To get a notification_routing attachment the second investigation was started with `notificationDestinations` for Slack (connector `elastic-apps-slack`, channel `C0GENERAL`). The first one, started exactly as in the preamble, has no destination and so no such attachment.",
+    "Manual investigation cap lifted with PUT /internal/significant_events/run_quotas {\"investigationLimitsEnabled\": false}."
+  ],
+  "checks": [
+    {
+      "title": "Step 1: stack-up-probe.sh brings the stack up",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "All 8 steps passed (see setup). Kibana ran in dev mode with the analytics_ftr_helpers plugin (`plugins.analytics.shipper.FTR-helpers-shipper` lines appear in the log).",
+      "evidence": "STEP OK   river proxy 0s\nSTEP OK   stop default services 0s\nSTEP OK   elasticsearch 45s\nSTEP OK   eis 4s\nSTEP OK   write config 18s\nSTEP OK   kibana 72s\nSTEP OK   connector 30s\nSTEP OK   availability 1s\nSTACK READY: Kibana http://localhost:5601, Elasticsearch https://localhost:9200 (basic auth elastic_serverless:changeme), logs in /tmp/stack"
+    },
+    {
+      "title": "Step 2: Relay dev container state",
+      "status": "pass",
+      "via": [
+        "script",
+        "api"
+      ],
+      "details": "The SKILL sections (Relay paragraphs, 'Drive the Slack stub') say setup_local_dev.js runs the relay-dev container as `nightshift-relay-dev`, sets `xpack.actions.relay.url`, connects workspace T0STUB and binds #general. Observed: the container is up, the image is present, kibana.dev.yml has the relay url, the stub has the welcome message in #general, and port 3000 answers (404 on `/` is expected for the Relay root).",
+      "evidence": "docker ps -a: 962883a4fd88 docker.elastic.co/cloud-ci/k8s-arch/relay-dev:latest ... Up 34 seconds 127.0.0.1:3000->3000/tcp, 127.0.0.1:3100->3100/tcp nightshift-relay-dev (also uiam, uiam-cosmosdb, es01, es02 up)\ndocker images | grep relay: docker.elastic.co/cloud-ci/k8s-arch/relay-dev:latest f9d199de8501 988MB 298MB\ngrep -n relay config/kibana.dev.yml: 11:xpack.sandbox.api_key: river-relay / 13:xpack.actions.relay.url: http://localhost:3000\ncurl -s localhost:3100/_stub/messages: [{\"channel\":\"C0GENERAL\",\"user\":\"U0RELAYBOT\",\"text\":\"Elastic `dev-deployment` (`localhost:5601`) is connected to this channel and ready. Mention <@U0RELAYBOT> in a thread to get started.\",\"ts\":\"1796907039.000000\"}]\ncurl -sI localhost:3000/: HTTP/1.1 404 Not Found, content-type: application/json; charset=utf-8, content-length: 73\nsetup-connector.log: succ Connected the Slack stub workspace / succ Bound #general to this Kibana"
+    },
+    {
+      "title": "Step 3: full setup re-run",
+      "status": "skipped",
+      "via": [
+        "script"
+      ],
+      "details": "Not run, because the Relay was running and Slack connected after step 1 (condition in the task not met). The docker pull of the relay image was not needed either: the image was pulled successfully by the setup script inside the probe run ('Starting the Relay dev container ... The Relay is running on http://localhost:3000, with its Slack stub on http://localhost:3100')."
+    },
+    {
+      "title": "Step 4: mention in the Slack stub gets a Relay answer",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Posted the mention at 12:50:55 UTC. A U0RELAYBOT message in the thread appeared within 3 s (a streaming `plan` block, 'Rolling up my sleeves'). The same message was updated in place and its final text was present by about 12:53:20 (about 2.5 min after the mention). The final answer is in a rich_text block (the message `text` field stays empty). It cites concrete evidence from ORCA (69 failed orders between 17:00 and 19:29 UTC on 2026-04-24, payment 'Invalid token' errors, cart redis errors) and states that the newest data is from 2026-04-24, so it cannot say how checkout is today. The plan lists 5 tool steps (connector docs, connectors list, remotes and trace streams, checkout span errors and latency, checkout errors by 10m).",
+      "evidence": "POST /_stub/events -> {\"ts\":\"1796907055.000001\"}\nAnswer (first 600 chars): No, checkout was unhealthy at the end of the available data: 69 failed orders between 17:00 and 19:29 UTC on 2026-04-24. The newest data is from 2026-04-24 19:29 UTC, so I can't see how it is doing today (2026-12-10). Findings: Payment failures (ongoing when the data ends): 55 orders failed with \"Payment request failed. Invalid token. app.loyalty.level=gold\" between 17:53 and 19:20. From 18:40 to 19:20, nearly every order failed. Very slow orders (stopped by 18:40): from 17:40, median order time rose from about 100 ms to 45 minutes, and the slowest took 51 minutes. During the same window, the car"
+    },
+    {
+      "title": "Step 5a: investigation started as in the preamble (no destination)",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "POST /internal/nightshift/investigations returned an investigation id and the run finished (in_progress=false) within about 40 s of the start. It produced a verdict and summary citing concrete evidence (42 failed PlaceOrder calls from 18:40 traced to failing Charge calls with 'Invalid token', recovery based on about 10 minutes of data, honest list of what was not checked). The conversation has attachments investigation_subject, text, platform.proposal, investigation_hypotheses, investigation_impact and no nightshift.notification_routing attachment, which is consistent with no notificationDestinations being sent. Nothing was posted to Slack for it.",
+      "evidence": "{\"investigation_id\":\"4f03d087-5388-4b4b-aca2-3770fc6f2296\"}\nverdict: Checkout failed because the payment charge call kept returning 'Invalid token' errors, matching the payment service's built-in failure-injection path. Checkout itself is not the fault, and it looks recovered after ..."
+    },
+    {
+      "title": "Step 5b: investigation with a Slack destination, routing attachment and stub",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Started with notificationDestinations [{type slack, connector_id elastic-apps-slack, params {channel C0GENERAL}}]. The conversation then carried `nightshift.notification_routing` (version 6 at the end) with one destination, one execution and two attempts, both `sent`: phase `started` (creates_root, message_ts 1796907333.000003, external_conversation_id slack:T0STUB:C0GENERAL:1796907333.000003) at 12:55:28 and phase `completed` at 12:58:43, 3 min 15 s later. The stub shows the root message 'Investigation / Investigating...' posted by chat.postMessage and edited in place by chat.update into the final 'Checkout Service Health Check, Severity: Medium' card. The run finished at about 12:59:10, about 3.8 min after the start.",
+      "evidence": "attachment (last version, attempts): [{\"execution_id\":\"23a11cbd-b450-4c11-a9c9-8f7a8ee1508d\",\"destination_id\":\"e5d936af...\",\"phase\":\"started\",\"status\":\"sent\",\"attempted_at\":\"2026-12-10T12:55:28.281Z\",\"creates_root\":true,\"message_ts\":\"1796907333.000003\",\"external_conversation_id\":\"slack:T0STUB:C0GENERAL:1796907333.000003\",\"workspace\":\"T0STUB\",\"sent_at\":\"2026-12-10T12:55:33.300Z\"},{\"phase\":\"completed\",\"status\":\"sent\",\"attempted_at\":\"2026-12-10T12:58:43.453Z\",\"creates_root\":false,\"message_ts\":\"1796907333.000003\",\"sent_at\":\"2026-12-10T12:58:48.431Z\"}]\ndestinations[0]: {\"type\":\"slack\",\"connector_id\":\"elastic-apps-slack\",\"params\":{\"channel\":\"C0GENERAL\"},\"automations\":[{}]}\n/_stub/messages length 4, last: U0RELAYBOT ts 1796907333.000003 text 'Checkout Service Health Check\\n\\nSeverity: Medium\\n\\n**What happened**\\nCheckout looks recovered but not proven healthy.\\n\\nInvestigation details...'\n/_stub/calls length 20, last 5 methods: chat.appendStream, chat.appendStream, chat.stopStream, chat.postMessage, chat.update"
+    },
+    {
+      "title": "Kibana log shows no unexpected errors or warnings from the product during the run",
+      "status": "warn",
+      "via": [
+        "log"
+      ],
+      "details": "One product WARN at 12:52:07: managed workflow 'system-nightshift-investigation-failure-sweep-default' was installed by plugin 'nightshiftInvestigations' after ready(). Other ERROR lines are explained by the sandbox (ProductDocBase:InstallAll 'fetch failed' and telemetry-staging.elastic.co unreachable, both blocked hosts) or look like startup noise (a 401-type authentication failure for user `elastic` at 12:50:14 while the setup scripts probe default credentials on a serverless stack, 'Missing required CA Certificate while running actions:connector_usage_reporting', synthetics manifestUrl not configured). I could not tell whether these predate main's current state.",
+      "evidence": "[WARN ][plugins.workflowsManagement] Managed workflows: 'system-nightshift-investigation-failure-sweep-default' (static workflow 'system-nightshift-investigation-failure-sweep') installed by plugin 'nightshiftInvestigations' after ready(). Static workflows should be installed before calling ready(). Consider using lifecycle: 'dynamic' or installing during start().\n[ERROR][plugins.security.authentication] Authentication attempt failed: {\"error\":{\"root_cause\":[{\"type\":\"security_exception\",\"reason\":\"unable to authenticate user [elastic] for REST request [/_security/_authenticate]\""
+    }
+  ],
+  "findings": [
+    {
+      "kind": "concern",
+      "short": "Static workflow installed after ready",
+      "title": "Nightshift installs a static managed workflow after ready()",
+      "details": "At 12:52:07, about 2 minutes after Kibana started and while the first investigation was running, Kibana logged: `Managed workflows: 'system-nightshift-investigation-failure-sweep-default' (static workflow 'system-nightshift-investigation-failure-sweep') installed by plugin 'nightshiftInvestigations' after ready(). Static workflows should be installed before calling ready(). Consider using lifecycle: 'dynamic' or installing during start().` It did not stop the investigations from running. I did not check whether this is already tracked or whether it appears on every start of main.",
+      "area": "managed workflows",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "positive",
+      "title": "Slack works end to end with the stock setup",
+      "details": "Nothing beyond `/tmp/stack-up-probe.sh` (which calls setup_local_dev.js --river twice) was needed: docker pulled and started relay-dev, the Relay is reachable on localhost:3000, the stub on localhost:3100, the workspace connected and #general was bound. Mention-driven answers and investigation notifications both reached the stub."
+    },
+    {
+      "kind": "note",
+      "title": "Message text is empty for streamed Relay answers",
+      "details": "The U0RELAYBOT answer to a mention is delivered via chat.startStream/appendStream/stopStream, so `GET /_stub/messages` shows `text: \"\"` and the answer sits in a rich_text block. A poll that waits for non-empty `text` never succeeds; read `blocks` instead."
+    },
+    {
+      "kind": "note",
+      "title": "No routing attachment without notificationDestinations",
+      "details": "An investigation started exactly as in the preamble (no notificationDestinations) has no nightshift.notification_routing attachment and posts nothing to Slack. Pass notificationDestinations (see the plugin README) to exercise Slack delivery."
+    },
+    {
+      "kind": "note",
+      "title": "Sandbox-caused errors in the Kibana log",
+      "details": "ProductDocBase:InstallAll 'fetch failed' and 'Cannot reach the remote telemetry endpoint https://telemetry-staging.elastic.co' come from the blocked network allowlist, not the product."
+    }
+  ],
+  "environmentChanges": [
+    "Elasticsearch/EIS/UIAM serverless containers, Kibana (dev mode, pid group from stack-up-probe.sh) and the nightshift-relay-dev container are still running.",
+    "config/kibana.dev.yml now holds the Nightshift block written by setup_local_dev.js.",
+    "Investigation limits disabled via run_quotas; two investigations created (4f03d087-5388-4b4b-aca2-3770fc6f2296, 5d77208c-df84-49c8-9207-02a3726629eb); Slack stub holds the test messages."
+  ],
+  "notCovered": [
+    "Real Slack delivery (the stub does not validate Block Kit and the Relay does not act on button clicks).",
+    "Follow-up replies in the thread of a root message (thread_ts continuation) and the failed-investigation notification path.",
+    "Re-running setup_local_dev.js without --skip-relay a second time (step 3), because the condition did not apply."
+  ],
+  "smoke": false
+}
