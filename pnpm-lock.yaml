@@ -4006,8 +4006,8 @@ importers:
         specifier: 1.2.2
         version: 1.2.2(typescript-fsa@3.0.0)
       undici:
-        specifier: 7.30.2
-        version: 7.30.2
+        specifier: 7.30.4
+        version: 7.30.4
       unidiff:
         specifier: 1.0.4
         version: 1.0.4
@@ -21983,8 +21983,8 @@ packages:
     resolution: {integrity: sha512-C+UmjyhIX6k9Mtr3VtxoPU6FmxV44MSEX/y/TSJG67OkAAYdrCUyBf9V9WGGejinKm/x3vj9CYCTmF5NV0cq2w==}
     engines: {node: '>=18.17'}
 
-  undici@7.30.2:
-    resolution: {integrity: sha512-mLyPQnHwUxaM/rideoK/+KL8DaAJLRl4aBCfmX444aCSLnIaomqPLtNRe2jdCYcsk5wZzXrDIQC8ZeYNRAYyIA==}
+  undici@7.30.4:
+    resolution: {integrity: sha512-6Rm9gfqCSduFg96dw2p7LwBtT67I8b+5/qYOY9o9+CPdbfs8sEiNvXs7FTn8d7TW5ykMsk+aWE/jIYhDnmNOWg==}
     engines: {node: '>=20.18.1'}
 
   undici@8.14.1:
@@ -39495,7 +39495,7 @@ snapshots:
 
   undici@6.29.2: {}
 
-  undici@7.30.2: {}
+  undici@7.30.4: {}
 
   undici@8.14.1: {}
 
