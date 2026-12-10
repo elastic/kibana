@@ -9596,7 +9596,8 @@ components:
       properties:
         assignees:
           $ref: '#/components/schemas/AlertAssignees'
-          description: Details about the assignees to assign and unassign.
+          description: Details about the assignees to assign and unassign. A request can
+            add or remove at most 100 assignees.
         conflicts:
           default: proceed
           description: How to handle version conflicts. `abort` stops at the first
@@ -9608,8 +9609,7 @@ components:
         query:
           additionalProperties: true
           description: An Elasticsearch query DSL object. Kibana assigns and unassigns the
-            users on all alerts that match it. The query size and nesting depth
-            are limited.
+            users on all alerts that match it.
           type: object
       required:
         - assignees
