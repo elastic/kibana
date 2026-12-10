@@ -151,7 +151,16 @@ describe('Policy Details', () => {
           if (path === `${AGENT_API_ROUTES.STATUS_PATTERN}`) {
             asyncActions = asyncActions.then(async () => sleep());
             return Promise.resolve({
-              results: { events: 0, active: 7, online: 3, error: 1, offline: 1 },
+              results: {
+                events: 0,
+                active: 7,
+                online: 3,
+                error: 1,
+                uninstalled: 1,
+                offline: 1,
+                updating: 1,
+                orphaned: 0,
+              },
               success: true,
             });
           }
@@ -284,19 +293,31 @@ describe('Policy Details', () => {
       expect(backButton).toHaveAttribute('href', `/app/security${policyListPath}`);
     });
 
-    it('should display Total, Healthy and Unhealthy agent counts as header metadata', async () => {
+    it('should display the agent status summary in the header', async () => {
       renderResult = render();
       await asyncActions;
 
+      const total = await renderResult.findByTestId(APP_HEADER_TEST_SUBJECTS.statusSummaryTotal);
       await waitFor(() => {
-        expect(renderResult.getByTestId('policyAgentsSummary-total')).toHaveTextContent('Total: 7');
+        expect(total).toHaveTextContent('Total 7');
       });
-      expect(renderResult.getByTestId('policyAgentsSummary-healthy')).toHaveTextContent(
-        'Healthy: 3'
+      expect(
+        within(renderResult.getByTestId(APP_HEADER_TEST_SUBJECTS.statusSummary))
+          .getAllByRole('listitem')
+          .map((item) => item.textContent)
+      ).toEqual(['Healthy3', 'Unhealthy1', 'Uninstalled1']);
+
+      await userEvent.click(total);
+
+      const popover = await renderResult.findByTestId(
+        APP_HEADER_TEST_SUBJECTS.statusSummaryPopover
       );
-      expect(renderResult.getByTestId('policyAgentsSummary-unhealthy')).toHaveTextContent(
-        'Unhealthy: 1'
-      );
+      expect(popover).toHaveTextContent('Agent status');
+      expect(
+        within(popover)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent)
+      ).toEqual(['Healthy3', 'Unhealthy1', 'Uninstalled1', 'Offline1', 'Updating1', 'Orphaned0']);
     });
 
     it('should display event filters tab', async () => {
