@@ -14,7 +14,9 @@ export const DataRegexExtractStepTypeId = 'data.regexExtract' as const;
 
 export const ConfigSchema = lazySchema(() =>
   z.object({
-    source: z.unknown().meta({ language: 'plaintext', preferData: true, advanced: false }),
+    source: z
+      .unknown()
+      .meta({ workflowForm: { language: 'plaintext', preferData: true, advanced: false } }),
     errorIfNoMatch: z.boolean().optional().default(false),
   })
 );
