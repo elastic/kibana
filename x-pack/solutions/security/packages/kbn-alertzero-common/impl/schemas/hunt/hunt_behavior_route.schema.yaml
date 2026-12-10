@@ -308,7 +308,9 @@ components:
           maxItems: 50
           description: >-
             The affected users seen on a document that matched an extracted
-            indicator. Read the same way as `indicator_hosts`.
+            indicator. A match by one of these users is tied to the report
+            only when its document names no host: a user name is not unique
+            to one host.
           items:
             type: string
             maxLength: 512

@@ -57,14 +57,14 @@ export const HuntBehaviorArticleContext = lazySchema(() =>
         'The affected hosts seen on a document that matched an extracted indicator. A match on one of these hosts is tied to the report. A host that is only in `affected_hosts` is not.'
       ),
     /**
-     * The affected users seen on a document that matched an extracted indicator. Read the same way as `indicator_hosts`.
+     * The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host.
      */
     indicator_users: z
       .array(z.string().max(512))
       .max(50)
       .optional()
       .describe(
-        'The affected users seen on a document that matched an extracted indicator. Read the same way as `indicator_hosts`.'
+        'The affected users seen on a document that matched an extracted indicator. A match by one of these users is tied to the report only when its document names no host: a user name is not unique to one host.'
       ),
     sample_events: z.array(z.string().max(2048)).max(50).optional(),
     time_range: z
