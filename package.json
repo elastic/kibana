@@ -2113,7 +2113,7 @@
     "@storybook/addon-actions": "8.6.19",
     "@storybook/addon-essentials": "8.6.19",
     "@storybook/addon-jest": "8.6.19",
-    "@storybook/addon-styling-webpack": "3.0.2",
+    "@storybook/addon-styling-webpack": "3.0.3",
     "@storybook/addon-webpack5-compiler-babel": "4.0.1",
     "@storybook/blocks": "8.6.19",
     "@storybook/core-server": "8.6.19",
