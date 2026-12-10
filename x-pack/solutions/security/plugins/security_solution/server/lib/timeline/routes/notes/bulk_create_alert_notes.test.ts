@@ -123,17 +123,14 @@ describe('bulkCreateAlertNotesRoute', () => {
     ]);
   });
 
-  it('returns created notes and per-alert failures with 200', async () => {
-    const result = {
-      created: [createdNote('a')],
-      errors: [{ alert_id: 'b', message: 'Forbidden', status_code: 403 }],
-    };
-    bulkCreateAlertNotesMock.mockResolvedValue(result);
+  it('returns compact created entries without the note text, and per-alert failures', async () => {
+    const errors = [{ alert_id: 'b', message: 'Forbidden', status_code: 403 }];
+    bulkCreateAlertNotesMock.mockResolvedValue({ created: [createdNote('a')], errors });
 
     const response = await post({ alert_ids: ['a', 'b'], note: 'text' });
 
     expect(response.status).toEqual(200);
-    expect(response.body).toEqual(result);
+    expect(response.body).toEqual({ created: [{ alert_id: 'a', note_id: 'note-a' }], errors });
     expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
       expect.objectContaining({ alertIds: ['a', 'b'], note: 'text' })
     );

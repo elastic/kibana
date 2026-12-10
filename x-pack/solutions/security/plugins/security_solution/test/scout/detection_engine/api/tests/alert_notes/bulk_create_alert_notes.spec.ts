@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import type { EsClient, KibanaRole } from '@kbn/scout-security';
+import type { EsClient, KibanaRole, SamlAuth } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import {
   BULK_CREATE_ALERT_NOTES_LIMIT,
@@ -17,7 +17,7 @@ import { apiTest, tags } from '../../fixtures';
 import { PUBLIC_HEADERS } from '../../fixtures/constants';
 
 interface BulkCreateResponse {
-  created: Array<{ noteId: string; eventId: string; createdBy: string; created: number }>;
+  created: Array<{ alert_id: string; note_id: string }>;
   errors: Array<{ alert_id: string; message: string; status_code: number }>;
 }
 
@@ -40,6 +40,15 @@ const notesRole = (notesPrivilege: 'all' | 'read', canReadAlerts = true): Kibana
     },
   ],
 });
+
+/** Logs in right before use, because custom-role sessions share one role slot per worker. */
+const headersFor = async (
+  samlAuth: SamlAuth,
+  role: KibanaRole
+): Promise<Record<string, string>> => {
+  const { cookieHeader } = await samlAuth.asInteractiveUser(role);
+  return { ...cookieHeader, ...INTERNAL_HEADERS };
+};
 
 const SEED_INDEX = '.internal.alerts-security.alerts-default-000001';
 
@@ -83,20 +92,11 @@ apiTest.describe(
       index: `.internal.alerts-security.alerts-other-${runId}-000001`,
     };
     const idsQuery = (ids: string[]) => ({ ids: { values: ids } });
-    let writerHeaders: Record<string, string>;
-    let readerHeaders: Record<string, string>;
-    let noAlertReadHeaders: Record<string, string>;
     let createdSeedIndex = false;
 
-    apiTest.beforeAll(async ({ esClient, requestAuth }) => {
+    apiTest.beforeAll(async ({ esClient }) => {
       createdSeedIndex = await seedAlerts(esClient, alertIds);
       await seedAlerts(esClient, [otherSpaceAlertId], otherSpaceSeed);
-      const writer = await requestAuth.getApiKeyForCustomRole(notesRole('all'));
-      writerHeaders = { ...writer.apiKeyHeader, ...INTERNAL_HEADERS };
-      const reader = await requestAuth.getApiKeyForCustomRole(notesRole('read'));
-      readerHeaders = { ...reader.apiKeyHeader, ...INTERNAL_HEADERS };
-      const noAlertRead = await requestAuth.getApiKeyForCustomRole(notesRole('all', false));
-      noAlertReadHeaders = { ...noAlertRead.apiKeyHeader, ...INTERNAL_HEADERS };
     });
 
     apiTest.afterAll(async ({ esClient, kbnClient }) => {
@@ -127,9 +127,9 @@ apiTest.describe(
       }
     });
 
-    apiTest('creates one attributed note per alert', async ({ apiClient }) => {
+    apiTest('creates one attributed note per alert', async ({ apiClient, kbnClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-        headers: writerHeaders,
+        headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
         body: { alert_ids: alertIds, note: `Bulk note ${runId}` },
       });
@@ -137,18 +137,30 @@ apiTest.describe(
       expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
       const { created, errors } = response.body as BulkCreateResponse;
       expect(errors).toHaveLength(0);
-      expect(created.map(({ eventId }) => eventId).sort()).toStrictEqual([...alertIds].sort());
-      expect(new Set(created.map(({ noteId }) => noteId)).size).toBe(alertIds.length);
-      for (const note of created) {
+      expect(created.map(({ alert_id: id }) => id).sort()).toStrictEqual([...alertIds].sort());
+      expect(new Set(created.map(({ note_id: id }) => id)).size).toBe(alertIds.length);
+
+      const { data } = await kbnClient.request<{
+        notes: Array<{ noteId: string; note: string; createdBy: string; created: number }>;
+      }>({
+        method: 'GET',
+        path: `${NOTE_URL}?documentIds=${alertIds.join('&documentIds=')}`,
+        headers: PUBLIC_HEADERS,
+      });
+      const createdIds = new Set(created.map(({ note_id: id }) => id));
+      const notes = data.notes.filter(({ noteId }) => createdIds.has(noteId));
+      expect(notes).toHaveLength(alertIds.length);
+      for (const note of notes) {
+        expect(note.note).toBe(`Bulk note ${runId}`);
         expect(note.createdBy.length).toBeGreaterThan(0);
         expect(note.createdBy).not.toBe('Unauthenticated');
         expect(note.created).toBeGreaterThan(0);
       }
     });
 
-    apiTest('rejects a selection over the limit', async ({ apiClient }) => {
+    apiTest('rejects a selection over the limit', async ({ apiClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-        headers: writerHeaders,
+        headers: await headersFor(samlAuth, notesRole('all')),
         responseType: 'json',
         body: {
           alert_ids: Array.from({ length: BULK_CREATE_ALERT_NOTES_LIMIT + 1 }, (_, i) => `x-${i}`),
@@ -159,9 +171,9 @@ apiTest.describe(
       expect(response.statusCode).toBe(400);
     });
 
-    apiTest('rejects a user without the notes write privilege', async ({ apiClient }) => {
+    apiTest('rejects a user without the notes write privilege', async ({ apiClient, samlAuth }) => {
       const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-        headers: readerHeaders,
+        headers: await headersFor(samlAuth, notesRole('read')),
         responseType: 'json',
         body: { alert_ids: alertIds, note: 'no privilege' },
       });
@@ -171,10 +183,10 @@ apiTest.describe(
 
     apiTest(
       'reports nonexistent and other-space alerts as not found and creates no notes on them',
-      async ({ apiClient }) => {
+      async ({ apiClient, samlAuth }) => {
         const missingAlertId = `missing-${runId}`;
         const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-          headers: writerHeaders,
+          headers: await headersFor(samlAuth, notesRole('all')),
           responseType: 'json',
           body: {
             alert_ids: [alertIds[0], missingAlertId, otherSpaceAlertId],
@@ -184,7 +196,7 @@ apiTest.describe(
 
         expect(response.statusCode, JSON.stringify(response.body)).toBe(200);
         const { created, errors } = response.body as BulkCreateResponse;
-        expect(created.map(({ eventId }) => eventId)).toStrictEqual([alertIds[0]]);
+        expect(created.map(({ alert_id: id }) => id)).toStrictEqual([alertIds[0]]);
         expect(
           errors.map(({ alert_id: id, status_code: code }) => [id, code]).sort()
         ).toStrictEqual(
@@ -198,9 +210,9 @@ apiTest.describe(
 
     apiTest(
       'creates no notes for a user with notes write but no alert read',
-      async ({ apiClient }) => {
+      async ({ apiClient, samlAuth }) => {
         const response = await apiClient.post(BULK_CREATE_ALERT_NOTES_URL, {
-          headers: noAlertReadHeaders,
+          headers: await headersFor(samlAuth, notesRole('all', false)),
           responseType: 'json',
           body: { alert_ids: alertIds, note: `No alert read ${runId}` },
         });

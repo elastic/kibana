@@ -8,10 +8,15 @@
 import { chunk } from 'lodash';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import type { FrameworkRequest } from '../../../framework';
-import type { BulkCreateAlertNotesResponse } from '../../../../../common/api/timeline';
+import type { BulkCreateAlertNotesResponse, Note } from '../../../../../common/api/timeline';
 import { createNote } from './saved_object';
 
 const CONCURRENT_NOTE_CREATES = 100;
+
+export interface CreatedAlertNotes {
+  created: Note[];
+  errors: BulkCreateAlertNotesResponse['errors'];
+}
 
 /** Creates one independent note per alert and collects per-alert failures instead of throwing. */
 export const bulkCreateAlertNotes = async ({
@@ -22,8 +27,8 @@ export const bulkCreateAlertNotes = async ({
   request: FrameworkRequest;
   alertIds: readonly string[];
   note: string;
-}): Promise<BulkCreateAlertNotesResponse> => {
-  const result: BulkCreateAlertNotesResponse = { created: [], errors: [] };
+}): Promise<CreatedAlertNotes> => {
+  const result: CreatedAlertNotes = { created: [], errors: [] };
 
   for (const batch of chunk([...new Set(alertIds)], CONCURRENT_NOTE_CREATES)) {
     const settled = await Promise.allSettled(

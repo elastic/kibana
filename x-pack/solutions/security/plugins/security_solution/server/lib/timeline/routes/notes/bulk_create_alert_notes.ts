@@ -86,7 +86,14 @@ export const bulkCreateAlertNotesRoute = (
             }
           }
 
-          return response.ok({ body: result });
+          return response.ok({
+            body: {
+              created: result.created.flatMap(({ noteId, eventId }) =>
+                eventId ? [{ alert_id: eventId, note_id: noteId }] : []
+              ),
+              errors: result.errors,
+            },
+          });
         } catch (err) {
           const error = transformError(err);
           return siemResponse.error({
