@@ -13,7 +13,7 @@ export type EsqlRow = Record<string, unknown>;
 /**
  * Normalizes an ES|QL `date` / `date_nanos` value to integer epoch millis, handling both response formats.
  */
-const toEpochMillis = (value: unknown): unknown => {
+export const toEpochMillis = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(toEpochMillis);
   } else if (typeof value === 'string') {

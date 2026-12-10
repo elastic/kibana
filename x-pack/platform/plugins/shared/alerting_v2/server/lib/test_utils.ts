@@ -214,7 +214,9 @@ export interface MockArrowReader {
   cancel: jest.Mock<Promise<void>, []>;
   [Symbol.asyncIterator]: () => AsyncIterator<{
     numRows: number;
-    schema: { fields: Array<{ name: string; typeId: number }> };
+    schema: {
+      fields: Array<{ name: string; typeId: number; metadata: ReadonlyMap<string, string> }>;
+    };
     toArray: () => Array<{ toJSON: () => Record<string, unknown> }>;
   }>;
 }
@@ -236,10 +238,14 @@ export function createMockArrowReader(batches: MockArrowBatch[]): MockArrowReade
         yield {
           numRows: batch.numRows,
           schema: {
-            fields: fieldNames.map((name) => ({
-              name,
-              typeId: batch.timestampColumns?.includes(name) ? Type.Timestamp : Type.Utf8,
-            })),
+            fields: fieldNames.map((name) => {
+              const isTimestamp = batch.timestampColumns?.includes(name) ?? false;
+              return {
+                name,
+                typeId: isTimestamp ? Type.Timestamp : Type.Utf8,
+                metadata: new Map(isTimestamp ? [['elastic:type', 'date']] : []),
+              };
+            }),
           },
           toArray: () =>
             batch.rows.map((row) => ({
