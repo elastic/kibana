@@ -861,6 +861,20 @@ export const bulkAddObservables = async (
 };
 
 /**
+ * Counts both stores from a new read of the case. A skipped add can decide from a read newer than
+ * its first one, when a conflict made it read the case again.
+ */
+const countObservables = async (
+  caseId: string,
+  { services: { caseService, observableService } }: CasesClientArgs
+): Promise<number> => {
+  const { attributes } = await caseService.getCase({ id: caseId });
+  return (
+    (attributes.observables ?? []).length + (await observableService.getter.countForCase(caseId))
+  );
+};
+
+/**
  * Adds up to 1,000 observables and lists the ones it skipped as repeats or over the limit, instead
  * of failing when it added none. Backs the internal bulk create route.
  */
@@ -871,7 +885,7 @@ export const bulkCreateObservables = async (
   casesClient: CasesClient
 ): Promise<BulkCreateObservablesResponse> => {
   const {
-    services: { caseService, licensingService, observableService },
+    services: { caseService, licensingService },
     authorization,
   } = clientArgs;
 
@@ -900,8 +914,7 @@ export const bulkCreateObservables = async (
     const result = await applyObservablesToCase(caseId, observables, clientArgs, retrievedCase);
     const totalObservables =
       (result.status === 'added' ? result.caseWithPatch.attributes.total_observables : undefined) ??
-      (retrievedCase.attributes.observables ?? []).length +
-        (await observableService.getter.countForCase(caseId));
+      (await countObservables(caseId, clientArgs));
 
     return {
       applied: result,

@@ -52,27 +52,33 @@ export default ({ getService }: FtrProviderContext): void => {
     afterEach(() => deleteAllCaseItems(es));
 
     describe('request bounds', () => {
-      const rejected: Array<{ name: string; observables: ObservablePost[]; message?: string }> = [
-        { name: 'no observables', observables: [] },
+      // Each message is the route schema's own, so a bound left out of the route fails its test even
+      // when a later check also rejects the input.
+      const rejected: Array<{ name: string; observables: ObservablePost[]; message: string }> = [
+        { name: 'no observables', observables: [], message: 'cannot be smaller than [1]' },
         {
           name: `more than ${MAX_BULK_CREATE_OBSERVABLES} observables`,
           observables: Array.from({ length: MAX_BULK_CREATE_OBSERVABLES + 1 }, (_, i) =>
             ipPost(`10.1.${Math.floor(i / 256)}.${i % 256}`)
           ),
+          message: `cannot be greater than [${MAX_BULK_CREATE_OBSERVABLES}]`,
         },
         {
           name: 'a type key that is too long',
           observables: [
             { ...ipPost('10.1.0.1'), typeKey: 'a'.repeat(MAX_OBSERVABLE_TYPE_KEY_LENGTH + 1) },
           ],
+          message: `maximum length of [${MAX_OBSERVABLE_TYPE_KEY_LENGTH}]`,
         },
         {
           name: 'a value that is too long',
           observables: [ipPost('1'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1))],
+          message: `maximum length of [${MAX_OBSERVABLE_VALUE_LENGTH}]`,
         },
         {
           name: 'a description that is too long',
           observables: [ipPost('10.1.0.1', 'd'.repeat(MAX_OBSERVABLE_DESCRIPTION_LENGTH + 1))],
+          message: `maximum length of [${MAX_OBSERVABLE_DESCRIPTION_LENGTH}]`,
         },
         {
           name: 'an unknown type key',
@@ -96,9 +102,7 @@ export default ({ getService }: FtrProviderContext): void => {
             params: { observables },
           }).expect(400);
 
-          if (message) {
-            expect(body.message).to.contain(message);
-          }
+          expect(body.message).to.contain(message);
           expect(await getStoredCase(id)).to.eql({ field: [], total: 0 });
           expect(await getAddCounts(id)).to.eql([]);
         });
