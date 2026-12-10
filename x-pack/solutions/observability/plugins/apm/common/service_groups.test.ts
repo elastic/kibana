@@ -20,15 +20,18 @@ describe('service_groups common utils', () => {
       });
     });
     it('should allow OpenTelemetry resource attributes', () => {
-      [
-        'resource.attributes.service.namespace',
-        'resource.attributes.k8s.namespace.name',
-      ].forEach((field) => {
-        expect(isSupportedField(field)).toBe(true);
-      });
+      ['resource.attributes.service.namespace', 'resource.attributes.k8s.namespace.name'].forEach(
+        (field) => {
+          expect(isSupportedField(field)).toBe(true);
+        }
+      );
     });
     it('should reject fields that only resemble OpenTelemetry attributes', () => {
-      ['attributes.http.request.method', 'resource.attributesfoo.bar', 'resource.other.foo'].forEach((field) => {
+      [
+        'attributes.http.request.method',
+        'resource.attributesfoo.bar',
+        'resource.other.foo',
+      ].forEach((field) => {
         expect(isSupportedField(field)).toBe(false);
       });
     });
