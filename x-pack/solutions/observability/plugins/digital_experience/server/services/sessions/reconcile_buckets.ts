@@ -46,6 +46,8 @@ export interface BucketReconcileState {
   bucketCounts?: BucketCounts;
   bucketTrackedFrom?: string | null;
   lastReconcileProbeAt?: string | null;
+  /** Where the buckets the last finished probe counted end: the ones after it are new to the next. */
+  bucketsProbedTo?: string | null;
   /**
    * Late events a probe the budget cut short found in the buckets it finished. Their baselines
    * moved, so the resumed probe no longer sees them; it counts them with its own.
@@ -366,7 +368,10 @@ export const filterStaleSessionIds = async ({
 
 export interface ReconcileDirtyBucketsResult {
   state: BucketReconcileState;
-  /** Events the probe counted in the buckets it measures, from `measureFromMs`; 0 without a probe. */
+  /**
+   * Events in the buckets sealed since the last finished probe, from `measureFromMs`; 0 without a
+   * probe.
+   */
   probedEvents: number;
   /** How many of those arrived after their bucket was counted. */
   lateEvents: number;
@@ -449,6 +454,7 @@ export const reconcileDirtyBuckets = async ({
         bucketCounts: counts,
         bucketTrackedFrom: iso(trackedFromMs),
         lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+        ...(state.bucketsProbedTo ? { bucketsProbedTo: state.bucketsProbedTo } : {}),
         ...carriedLateEventsOf(state),
       },
       probedEvents: 0,
@@ -480,9 +486,18 @@ export const reconcileDirtyBuckets = async ({
     actual,
   });
 
-  // How much of what the buckets hold came late, over the ones counted since `measureFromMs`:
-  // those show how well the wait they were counted with works.
-  const measures = (startMs: number): boolean => startMs >= (measureFromMs ?? trackedFromMs);
+  // How much of what the buckets sealed since the last finished probe hold came late, from
+  // `measureFromMs`: those show how well the wait they were counted with works. Each bucket is
+  // judged once, by the first probe after it, and the late events and the total come from the same
+  // buckets, so a burst counts once and quiet hours don't magnify a busy hour's stragglers. Events
+  // that arrive after their bucket was judged are rebuilt all the same but don't count: those of the
+  // last minutes before a probe, a small part of its hour, and any over an hour late, which no wait
+  // helps.
+  const measuredFromMs = Math.max(
+    measureFromMs ?? trackedFromMs,
+    state.bucketsProbedTo ? Date.parse(state.bucketsProbedTo) : trackedFromMs
+  );
+  const measures = (startMs: number): boolean => startMs >= measuredFromMs;
   let probedEvents = 0;
   let lateEvents = 0;
   for (let startMs = trackedFromMs; startMs < sealedToMs; startMs += config.bucketMs) {
@@ -602,6 +617,11 @@ export const reconcileDirtyBuckets = async ({
       // Leave probe time unchanged when budget cut us off so the next run resumes immediately.
       lastReconcileProbeAt: allFinished ? iso(now) : (state.lastReconcileProbeAt ?? null),
       ...(allFinished
+        ? { bucketsProbedTo: iso(sealedToMs) }
+        : state.bucketsProbedTo
+          ? { bucketsProbedTo: state.bucketsProbedTo }
+          : {}),
+      ...(allFinished
         ? {}
         : carriedLateEventsOf({ lateEventsCarried: carried + settledLateEvents })),
     },
@@ -653,10 +673,7 @@ export type SyncDelayChange = 'longer' | 'shorter' | 'reverted' | null;
  * Events late by more than any wait, from clients that were offline or whose clocks are wrong, keep
  * arriving late however long the summaries wait. So a raise is checked: unless the late share has at
  * least halved or dropped under `LATE_SHARE`, the wait goes back, and stays below that step for a
- * day. The check waits until the
- * buckets counted since the raise span the horizon, as the share that raised it did: an event an
- * hour late only reaches a bucket counted after the raise an hour after it. Until then the wait
- * stays as it is.
+ * day. The check waits a horizon after the raise, until then the wait stays as it is.
  */
 export const nextSyncDelay = (
   state: SyncDelayState,

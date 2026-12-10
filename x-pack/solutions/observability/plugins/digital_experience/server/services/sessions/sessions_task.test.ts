@@ -821,10 +821,17 @@ describe('runSessionsTask', () => {
           finished: false,
         }));
 
-        const { state } = await run({ ...lateState, lateEventsCarried: 40 });
+        const { state } = await run({
+          ...lateState,
+          lateEventsCarried: 40,
+          bucketsProbedTo: trackedFrom,
+        });
 
+        // The resumed probe measures from where the last finished one ended.
         expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
-          expect.objectContaining({ state: expect.objectContaining({ lateEventsCarried: 40 }) })
+          expect.objectContaining({
+            state: expect.objectContaining({ lateEventsCarried: 40, bucketsProbedTo: trackedFrom }),
+          })
         );
         expect(state).toEqual(expect.objectContaining({ lateEventsCarried: 70 }));
       });
@@ -920,6 +927,8 @@ describe('runSessionsTask', () => {
         summariesFrom: WEEK_START,
         bucketTrackedFrom: trackedFrom,
         bucketCounts: { [bucketKey]: 99 },
+        bucketsProbedTo: trackedFrom,
+        lateEventsCarried: 5,
       });
 
       expect(summarizeSessions).toHaveBeenCalledWith(

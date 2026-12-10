@@ -848,15 +848,17 @@ summary is missing or has fewer events than their raw events, or that gained a r
 many buckets and sessions it found. Events more than about two hours late are not caught.
 
 When events keep arriving late, catching them afterwards summarizes each session twice and leaves
-it short in between, so the browser task waits for them instead. Two probes in a row in which at
-least 1% of the events came late raise the sync delay a step, from 1 minute to 5, 15 and at most
-30, and log it; a day of probes with less lowers it a step. Fewer late events are what the probe
-fixes itself, and nearly every application has a few, so they count as none; a share, unlike a
-count of late buckets, doesn't grow with traffic. Events late by more than any wait, from clients
-that were offline or whose clocks are wrong, keep coming however long the task waits, so a raise
-is checked once the buckets counted since it span the 3-hour horizon, as the share that raised it
-did: unless the late share has at least halved or dropped under 1%, the wait goes back, and won't
-try that step again for a day. A wait that doesn't help is undone after about 3 hours. A probe the
+it short in between, so the browser task waits for them instead. Each probe judges the buckets
+sealed since the last one: the share of their events that came after the regular pass counted
+them. Two probes in a row in which at least 1% came late raise the sync delay a step, from 1 minute
+to 5, 15 and at most 30, and log it; a day of probes with less lowers it a step. Fewer late events
+are what the probe fixes itself, and nearly every application has a few, so they count as none; a
+share, unlike a count of late buckets, doesn't grow with traffic. Judging each bucket once, against
+its own events, means a one-off burst counts once and a quiet hour doesn't magnify a busy hour's
+stragglers; events more than an hour late, which no wait helps, are rebuilt but don't count. Events
+late by more than a wait, from clients that were offline or whose clocks are wrong, keep coming
+however long the task waits, so a raise is checked 3 hours after it: unless the late share has at
+least halved or dropped under 1%, the wait goes back, and won't try that step again for a day. A wait that doesn't help is undone after about 3 hours. A probe the
 run's budget cuts short resumes in the next run, which counts the late events the first part found
 with its own, and only a finished probe moves the wait. The wait is kept in the task's state
 (`syncDelaySeconds`), and status and readers allow the summaries that much more lag.

@@ -111,6 +111,8 @@ const bucketReconcileFields = {
   /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
   bucketTrackedFrom: schema.maybe(schema.nullable(schema.string())),
   lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** Where the buckets the last finished probe counted end: the ones after it are new to the next. */
+  bucketsProbedTo: schema.maybe(schema.nullable(schema.string())),
   /** Late events a probe the budget cut short found in the buckets it finished, for the next probe. */
   lateEventsCarried: schema.maybe(schema.number()),
   /** How recent an event may be and still wait for the next run; longer while events arrive late. */
@@ -481,6 +483,7 @@ export const runSessionsTask = async ({
               ),
               bucketTrackedFrom: state.bucketTrackedFrom,
               lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+              ...(state.bucketsProbedTo ? { bucketsProbedTo: state.bucketsProbedTo } : {}),
               ...carriedLateEventsOf(state),
             };
       const elapsed = Date.now() - started;

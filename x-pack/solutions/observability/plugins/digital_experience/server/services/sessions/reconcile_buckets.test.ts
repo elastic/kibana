@@ -530,6 +530,7 @@ describe('reconcileDirtyBuckets', () => {
     // Neither bucket updated and lastReconcileProbeAt stayed old so the next run resumes immediately.
     expect(res.state.bucketCounts).toEqual({ [String(b1)]: 10, [String(b2)]: 10 });
     expect(res.state.lastReconcileProbeAt).toBe(probedBefore);
+    expect(res.state).not.toHaveProperty('bucketsProbedTo');
   });
 
   it('deduplicates multi-bucket sessions across dirty buckets so each session is rebuilt once per run', async () => {
@@ -587,6 +588,34 @@ describe('reconcileDirtyBuckets', () => {
     expect(res).toEqual(
       expect.objectContaining({ dirtyBuckets: 2, probedEvents: 90, lateEvents: 10 })
     );
+  });
+
+  it('measures only the buckets sealed since the last finished probe, and still rebuilds the rest', async () => {
+    const { esClient } = fakeEs({
+      buckets: [
+        [150, b1],
+        [102, b2],
+      ],
+    });
+
+    const res = await reconcile(esClient, {
+      bucketCounts: { [String(b1)]: 100, [String(b2)]: 100 },
+      bucketTrackedFrom: new Date(b1).toISOString(),
+      lastReconcileProbeAt: probedBefore,
+      bucketsProbedTo: new Date(b2).toISOString(),
+    });
+
+    // The last probe judged b1 already: its late events are rebuilt but count once, back then.
+    // Counting them again, against the total of every bucket, made the share a third too small.
+    expect(res).toEqual(
+      expect.objectContaining({
+        finished: true,
+        dirtyBuckets: 2,
+        probedEvents: 102,
+        lateEvents: 2,
+      })
+    );
+    expect(res.state.bucketsProbedTo).toBe('2026-12-02T09:55:00.000Z');
   });
 
   it('diffs a busy bucket one id range at a time instead of holding all of its ids', async () => {
