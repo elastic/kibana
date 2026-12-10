@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { EuiPopover, EuiHeaderLink } from '@elastic/eui';
 import {
@@ -14,6 +15,15 @@ import {
 } from '@kbn/cloud/deployment_details';
 
 import { useStartServices } from '../../hooks';
+
+// Bound the content to the viewport so the popover reflows (and scrolls) instead of
+// overflowing off-screen at high zoom levels (WCAG 1.4.10 Reflow).
+const popoverContentStyles = css({
+  width: 450,
+  maxWidth: 'calc(100vw - 64px)',
+  maxHeight: 'calc(100vh - 160px)',
+  overflowY: 'auto',
+});
 
 export const DeploymentDetails = () => {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -55,7 +65,7 @@ export const DeploymentDetails = () => {
         button={button}
         anchorPosition="downCenter"
       >
-        <div style={{ width: 450 }}>
+        <div css={popoverContentStyles}>
           <DeploymentDetailsComponent />
         </div>
       </EuiPopover>
