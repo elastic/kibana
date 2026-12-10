@@ -11,6 +11,8 @@ import {
   FULL_KIBANA_SECURITY_ROLE,
   spaceTest,
   tags,
+  type SecurityParallelApiServicesFixture,
+  type EsClient,
   type KbnClient,
   type KibanaRole,
 } from '@kbn/scout-security';
@@ -22,6 +24,8 @@ const TEST_TIMEOUT_MS = 5 * 60_000;
 const ALERT_GENERATION_TIMEOUT_MS = 120_000;
 const FILLER_NOTE_BATCH_SIZE = 20;
 const NOTES_API_HEADERS = { 'elastic-api-version': '2023-10-31' };
+// More than the 50 rows the alerts table loads first, and within a rule run's 100-alert cap.
+const SELECT_ALL_ALERT_COUNT = 60;
 
 const NOTES_READ_ONLY_ROLE: KibanaRole = {
   ...FULL_KIBANA_SECURITY_ROLE,
@@ -45,7 +49,46 @@ const SPEC_TAGS = [...tags.stateful.classic, ...tags.serverless.security.complet
 spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
   let ruleName: string;
   let sourceIndex: string;
+  let ruleId: string;
   let alertIds: string[];
+
+  const indexSourceEvents = async (esClient: EsClient, positions: number[]) => {
+    await esClient.bulk({
+      refresh: true,
+      operations: positions.flatMap((position) => [
+        { index: { _index: sourceIndex } },
+        { '@timestamp': new Date().toISOString(), message: `bulk note event ${position}` },
+      ]),
+    });
+  };
+
+  const generateAlerts = async (
+    {
+      apiServices,
+      esClient,
+      kbnClient,
+    }: {
+      apiServices: SecurityParallelApiServicesFixture;
+      esClient: EsClient;
+      kbnClient: KbnClient;
+    },
+    spaceId: string,
+    count: number
+  ) => {
+    await kbnClient.request({
+      method: 'POST',
+      path: `/s/${spaceId}/internal/alerting/rule/${ruleId}/_run_soon`,
+    });
+    await apiServices.detectionAlerts.waitForAlerts(ruleName, count, ALERT_GENERATION_TIMEOUT_MS);
+
+    const { hits } = await esClient.search({
+      index: `.alerts-security.alerts-${spaceId}`,
+      query: { match_phrase: { 'kibana.alert.rule.name': ruleName } },
+      size: count,
+      _source: false,
+    });
+    alertIds = hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
+  };
 
   spaceTest.setTimeout(TEST_TIMEOUT_MS);
 
@@ -55,31 +98,14 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
     sourceIndex = `${SOURCE_INDEX_PREFIX}-${scoutSpace.id}`;
 
     await esClient.indices.delete({ index: sourceIndex, ignore_unavailable: true });
-    await esClient.bulk({
-      refresh: true,
-      operations: [1, 2].flatMap((position) => [
-        { index: { _index: sourceIndex } },
-        { '@timestamp': new Date().toISOString(), message: `bulk note event ${position}` },
-      ]),
-    });
+    await indexSourceEvents(esClient, [1, 2]);
 
-    const { id: ruleId } = await apiServices.detectionRule.createCustomQueryRule({
+    ({ id: ruleId } = await apiServices.detectionRule.createCustomQueryRule({
       ...CUSTOM_QUERY_RULE,
       index: [sourceIndex],
       name: ruleName,
-    });
-    await kbnClient.request({
-      method: 'POST',
-      path: `/s/${scoutSpace.id}/internal/alerting/rule/${ruleId}/_run_soon`,
-    });
-    await apiServices.detectionAlerts.waitForAlerts(ruleName, 2, ALERT_GENERATION_TIMEOUT_MS);
-
-    const { hits } = await esClient.search({
-      index: `.alerts-security.alerts-${scoutSpace.id}`,
-      query: { match_phrase: { 'kibana.alert.rule.name': ruleName } },
-      _source: false,
-    });
-    alertIds = hits.hits.flatMap(({ _id }) => (_id ? [_id] : []));
+    }));
+    await generateAlerts({ apiServices, esClient, kbnClient }, scoutSpace.id, 2);
   });
 
   const findNotes = async (kbnClient: KbnClient, spaceId: string) => {
@@ -142,28 +168,38 @@ spaceTest.describe('Bulk add note to alerts', { tag: SPEC_TAGS }, () => {
   );
 
   spaceTest(
-    'adds the note to all matching alerts after select all',
-    async ({ browserAuth, pageObjects, page, kbnClient, scoutSpace }) => {
+    'adds the note to all matching alerts after select all, including unloaded ones',
+    async ({ apiServices, browserAuth, esClient, pageObjects, page, kbnClient, scoutSpace }) => {
       const { alertsTablePage } = pageObjects;
+      await indexSourceEvents(
+        esClient,
+        Array.from({ length: SELECT_ALL_ALERT_COUNT - 2 }, (_, index) => index + 3)
+      );
+      await generateAlerts(
+        { apiServices, esClient, kbnClient },
+        scoutSpace.id,
+        SELECT_ALL_ALERT_COUNT
+      );
+
       await browserAuth.loginWithCustomRole(FULL_KIBANA_SECURITY_ROLE);
       await alertsTablePage.navigate();
-      await expect(
-        alertsTablePage.alertsTable.getByTestId('ruleName').filter({ hasText: ruleName })
-      ).toHaveCount(2, { timeout: DATA_LOAD_TIMEOUT_MS });
+      const ruleRows = alertsTablePage.alertsTable
+        .getByTestId('ruleName')
+        .filter({ hasText: ruleName });
+      await expect(ruleRows).not.toHaveCount(0, { timeout: DATA_LOAD_TIMEOUT_MS });
+      expect(await ruleRows.count()).toBeLessThan(SELECT_ALL_ALERT_COUNT);
 
       await alertsTablePage.bulkActionsHeaderCheckbox.check();
       await alertsTablePage.selectAllAlertsButton.click();
       await alertsTablePage.selectedShowBulkActionsButton.click();
       await page.testSubj.click('bulk-add-alert-note-action');
-      await page.testSubj
-        .locator('bulk-add-note-markdown')
-        .getByRole('textbox')
-        .fill('Select all note');
-      await page.testSubj.click('bulk-add-note-submit');
-      await expect(page.getByText('Added the note to 2 alerts.')).toBeVisible();
+      await submitNote(page, 'Select all note');
+      await expect(
+        page.getByText(`Added the note to ${SELECT_ALL_ALERT_COUNT} alerts.`)
+      ).toBeVisible();
 
       const { totalCount } = await findNotes(kbnClient, scoutSpace.id);
-      expect(totalCount).toBe(2);
+      expect(totalCount).toBe(SELECT_ALL_ALERT_COUNT);
     }
   );
 
