@@ -146,6 +146,8 @@ export interface ProposalUpdateCaller {
   releasedAt?: string;
   /** How the run was started, as the step's context reports it. A step test can override it. */
   triggeredBy?: string;
+  /** The execution that started this run as its child, from the run's own context. */
+  parentExecutionId?: string;
 }
 
 export interface ProposalUpdateOptions {
@@ -278,6 +280,22 @@ const isOwningResolveRun = (
   (proposal.resolveExecutionId === undefined
     ? triggeredBy === PROPOSALS_TRIGGER_SOURCE && releasedAt === proposal.gateReleasedAt
     : proposal.resolveExecutionId === executionId);
+
+/**
+ * Whether `caller` is the resolve run the gate of `proposal` started for a decided answer: a child
+ * of that gate's execution. The gate hands every answer to this child, which writes the
+ * `executing` and the outcome, so it is the run that acts for the decider. The gate's own writes
+ * after that are recovery writes and are not. The parent comes from the run's own context (see
+ * `getWorkflowCaller`), which a step test can override, so this refuses ordinary runs, not a
+ * deliberate impersonation.
+ */
+const isResolveRunOfGate = (
+  proposal: Pick<Proposal, 'workflowExecutionId'>,
+  { workflowId, parentExecutionId }: Pick<ProposalUpdateCaller, 'workflowId' | 'parentExecutionId'>
+): boolean =>
+  workflowId === RESOLVE_PROPOSAL_WORKFLOW_ID &&
+  parentExecutionId !== undefined &&
+  parentExecutionId === proposal.workflowExecutionId;
 
 /** An undecided gateless approval whose resolve run went unrecorded for too long. */
 const isUnrecordedRelease = (proposal: Proposal, now: number): boolean =>
@@ -1143,14 +1161,20 @@ export class ProposalsService {
     // workflow that holds the privilege, as a Worker expiring proposals it raised
     // earlier does; without it, only to its own gate.
     const isGateless = isGatelessProposal(stored.proposal);
-    const actsForDecider = isGateless
+    const ownsRecord = isGateless
       ? isOwningResolveRun(stored.proposal, caller)
       : stored.proposal.workflowExecutionId === caller.executionId;
-    if (isGateless ? !actsForDecider : unprivileged && !actsForDecider) {
+    if (isGateless ? !ownsRecord : unprivileged && !ownsRecord) {
       throw new ProposalConflictError(
         `Proposal [${params.id}] is not owned by this workflow execution, so it cannot update it`
       );
     }
+    // Whose act the write is, for its audit event: the run the approver's answer started. On a
+    // gated proposal that is the gate's resolve child once an answer is recorded, not the gate.
+    const actsForDecider = isGateless
+      ? ownsRecord
+      : isResolveRunOfGate(stored.proposal, caller) &&
+        (params.decision ?? stored.proposal.decision) !== undefined;
 
     const actionExecutionId = linkActionExecution
       ? await this.findActionExecutionId(stored.proposal, params.status, caller, spaceId)

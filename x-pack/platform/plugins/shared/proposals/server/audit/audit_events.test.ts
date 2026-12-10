@@ -244,6 +244,17 @@ describe('proposal action audit events', () => {
       expect(transition({ status: 'succeeded' }, 'executing', false)?.user).toBeUndefined();
     });
 
+    it('names no user when the write does not say it acts for the approver', () => {
+      const event = proposalActionAuditEvent({
+        previousStatus: 'executing',
+        proposal: executing({ status: 'succeeded' }),
+        endedBy: ProposalActionEndedBy.STEP,
+      });
+
+      expect(event?.user).toBeUndefined();
+      expect(event?.labels).toMatchObject({ decided_by: 'analyst' });
+    });
+
     it('names no user on the end a read settled, since the reader did not end the action', () => {
       const event = proposalActionAuditEvent({
         previousStatus: 'executing',

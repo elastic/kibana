@@ -12,10 +12,11 @@ import type { ProposalUpdateCaller } from '../services/proposals_service';
 /**
  * The run a step writes from, as the step's context reports it. `releasedAt` is
  * read from the run's own inputs rather than the step's, so a step cannot claim a
- * mark its run was not started with. A step test can override every field here.
+ * mark its run was not started with. The parent is read from the run's own context for
+ * the same reason, never from an input. A step test can override every field here.
  */
 export const getWorkflowCaller = (
-  { workflow, execution, inputs }: WorkflowContext,
+  { workflow, execution, inputs, parent }: WorkflowContext,
   request: KibanaRequest
 ): ProposalUpdateCaller => {
   const releasedAt = inputs?.releasedAt;
@@ -25,5 +26,6 @@ export const getWorkflowCaller = (
     request,
     releasedAt: typeof releasedAt === 'string' ? releasedAt : undefined,
     triggeredBy: execution.triggeredBy,
+    parentExecutionId: parent?.executionId,
   };
 };

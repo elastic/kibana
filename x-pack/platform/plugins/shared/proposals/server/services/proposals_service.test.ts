@@ -2015,7 +2015,7 @@ describe('ProposalsService', () => {
           error,
         }));
 
-      it('audits the start of an action, as the user who triggered the write', async () => {
+      it('audits the start of an action with its labels, for the caller the request names', async () => {
         const storage = createStorage(baseDocument());
         const audit = createAudit();
         const { service } = createService(storage, undefined, audit);
@@ -2055,22 +2055,32 @@ describe('ProposalsService', () => {
         ]);
       });
 
-      /** The caller the audit of an action is written for: the gate run that owns the record. */
-      const owningGate = { ...CALLER, executionId: EXECUTION_ID };
+      /**
+       * The run a gate hands an answer to: `system-resolve-proposal`, started as a
+       * sync child of the gate, so its parent is the execution that gates the record.
+       */
+      const resolveChild = {
+        ...CALLER,
+        workflowId: 'system-resolve-proposal',
+        executionId: 'resolve-exec',
+        parentExecutionId: EXECUTION_ID,
+      };
+      /** The gate run itself, whose own writes are recovery writes. */
+      const gateRun = { ...CALLER, workflowId: 'system-create-proposal', executionId: EXECUTION_ID };
 
       it.each([
-        ['a start', { id: 'proposal-1', status: 'executing' } as const],
+        ['a start', { id: 'proposal-1', status: 'executing', decision: 'approved', decidedBy: analyst('analyst'), decisionMode: 'manual' } as const],
         ['an end', { id: 'proposal-1', status: 'succeeded' } as const],
       ])(
-        'attributes %s by the owning gate run to the approver, whose request the run carries',
+        'attributes %s by the resolve run of the gate to the approver, whose request the run carries',
         async (_, params) => {
           const storage = createStorage(
-            approved({ status: params.status === 'executing' ? 'pending' : 'executing' })
+            params.status === 'executing' ? baseDocument() : approved()
           );
           const audit = createAudit();
           const { service } = createService(storage, undefined, audit);
 
-          await service.update(params, SPACE_ID, owningGate);
+          await service.update(params, SPACE_ID, resolveChild);
 
           // The step runs under a request that names nobody, so the approver is
           // the user core keeps. Whoever approved the action started this run.
@@ -2084,6 +2094,36 @@ describe('ProposalsService', () => {
           });
         }
       );
+
+      it.each([
+        ['another gate\'s child', { ...resolveChild, parentExecutionId: 'other-gate-exec' }],
+        ['a run with no parent', { ...resolveChild, parentExecutionId: undefined }],
+        ['a child of another workflow', { ...resolveChild, workflowId: 'some-other-workflow' }],
+      ])('attributes an end by %s to no user', async (_, caller) => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, caller);
+
+        expect(audit.events()).toHaveLength(1);
+        expect(audit.events()[0]).toMatchObject({ event: { action: 'proposal_action_end' } });
+        expect(audit.events()[0].user).toBeUndefined();
+      });
+
+      it('attributes the end the gate run itself writes to no user', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        // A recovery write: the approver's decision started the resolve run, and
+        // it is that run's writes the approver takes, not what the gate does after.
+        await service.update({ id: 'proposal-1', status: 'failed' }, SPACE_ID, gateRun);
+
+        expect(audit.events()).toHaveLength(1);
+        expect(audit.events()[0]).toMatchObject({ event: { action: 'proposal_action_end' } });
+        expect(audit.events()[0].user).toBeUndefined();
+      });
 
       it('attributes an end by a privileged workflow that does not own the record to no user', async () => {
         const storage = createStorage(approved());
@@ -2223,10 +2263,8 @@ describe('ProposalsService', () => {
             labels: { ended_by: 'workflow', decided_by: 'analyst', decision_mode: 'manual' },
           },
         ]);
-        expect(audit.events()[0]).toMatchObject({
-          // The gate run the approver's decision released still acts for them.
-          user: { name: 'analyst', id: 'analyst-uid' },
-        });
+        // The gate's own settle is a recovery write: nobody's act.
+        expect(audit.events()[0].user).toBeUndefined();
       });
 
       it('audits nothing for an update that records no action to start or end', async () => {
