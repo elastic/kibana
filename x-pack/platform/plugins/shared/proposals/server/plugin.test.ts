@@ -283,15 +283,13 @@ describe('ProposalsPlugin', () => {
       const startWithStoredAction = () => {
         const { plugin, workflowsManagement } = setupPlugin();
         Object.assign(workflowsManagement.management, {
-          getWorkflowExecutionStatuses: jest
-            .fn()
-            .mockResolvedValue([
-              {
-                id: 'gate-exec',
-                workflowId: 'system-create-proposal',
-                status: ExecutionStatus.FAILED,
-              },
-            ]),
+          getWorkflowExecutionStatuses: jest.fn().mockResolvedValue([
+            {
+              id: 'gate-exec',
+              workflowId: 'system-create-proposal',
+              status: ExecutionStatus.FAILED,
+            },
+          ]),
         });
         const coreStart = coreMock.createStart();
         const es = jest.mocked(coreStart.elasticsearch.client.asInternalUser);
