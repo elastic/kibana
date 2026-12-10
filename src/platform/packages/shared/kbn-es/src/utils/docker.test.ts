@@ -1012,7 +1012,8 @@ describe('setupServerlessVolumes()', () => {
       'gcs.client.default.credentials_file': encoded,
     });
     expect((await Fsp.stat(SERVERLESS_SECRETS_DIR)).mode.toString(8).slice(-3)).toBe('700');
-    // The container's elasticsearch user reads the mounted file directly, so it stays world-readable.
+    // The container's elasticsearch user reads the mounted directory directly, so it stays world-readable.
+    expect((await Fsp.stat(SERVERLESS_OPERATOR_PATH)).mode.toString(8).slice(-3)).toBe('755');
     expect((await Fsp.stat(settingsPath)).mode.toString(8).slice(-3)).toBe('644');
   });
 
