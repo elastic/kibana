@@ -43,7 +43,10 @@ test.describe(
 
         await pageObjects.agentBuilder.expandError();
         await expect(page.testSubj.locator('agentBuilderExecutionError')).toBeVisible();
-        await expect(page.testSubj.locator('agentBuilderGenericExecutionError')).toBeVisible();
+        // A provider error with an HTTP status is classified as a connector error, so the connector
+        // panel is rendered instead of the generic error details.
+        await expect(page.testSubj.locator('agentBuilderExecutionErrorConnector')).toBeVisible();
+        await expect(page.testSubj.locator('agentBuilderGenericExecutionError')).toBeHidden();
       });
 
       await test.step('can start a new chat when there is an error', async () => {

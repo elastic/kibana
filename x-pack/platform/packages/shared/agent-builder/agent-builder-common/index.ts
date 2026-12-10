@@ -113,6 +113,7 @@ export {
   isWorkflowExecutionError,
   isAgentExecutionError,
   isContextLengthExceededAgentError,
+  isConnectorAgentError,
   createAgentBuilderError,
   deserializeExecutionError,
   createInternalError,

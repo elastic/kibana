@@ -8,6 +8,7 @@
 import React from 'react';
 import {
   isContextLengthExceededAgentError,
+  isConnectorAgentError,
   isHooksExecutionError,
   isRequestAbortedError,
   isWorkflowAbortedError,
@@ -17,6 +18,7 @@ import { i18n } from '@kbn/i18n';
 import { EuiFlexGroup } from '@elastic/eui';
 import { ContextExceededExecutionError } from './context_exceeded_execution_error';
 import { RequestAbortedExecutionError } from './request_aborted_execution_error';
+import { ConnectorExecutionError } from './connector_execution_error';
 import { WorkflowError } from './workflow_error';
 import { HookError } from './hook_error';
 import { GenericExecutionError } from './generic_execution_error';
@@ -38,6 +40,7 @@ const isReasoningError = (error: unknown): boolean => {
 const renderErrorContent = (error: unknown): React.ReactNode => {
   if (isContextLengthExceededAgentError(error)) return <ContextExceededExecutionError />;
   if (isRequestAbortedError(error)) return <RequestAbortedExecutionError />;
+  if (isConnectorAgentError(error)) return <ConnectorExecutionError error={error} />;
   if (isHooksExecutionError(error)) return <HookError error={error} />;
   if (isWorkflowExecutionError(error)) {
     return (
