@@ -143,6 +143,55 @@ describe('dashboard panel edits evaluator', () => {
     expect((await evaluateEdits([{ ...gold, color: 'red' }], recolored)).score).toBe(0);
   });
 
+  describe('decoratedTableColumns', () => {
+    const badge = { apply_color_to: 'badge', color: { type: 'auto' } };
+    const decorateTopUrls = ({ url = false, requests = false }) =>
+      editPanel('top-urls', (panel) => ({
+        ...panel,
+        config: {
+          ...panel.config,
+          rows: [{ column: 'url.keyword', ...(url ? badge : {}) }],
+          metrics: [{ column: 'Requests', ...(requests ? badge : {}) }],
+        },
+      }));
+    const gold: PanelEditGold = { panel: 'top-urls', decoratedTableColumns: ['Requests'] };
+
+    it('passes exactly the asked columns, whatever their color', async () => {
+      expect((await evaluateEdits([gold], decorateTopUrls({ requests: true }))).score).toBe(1);
+      expect(
+        (
+          await evaluateEdits(
+            [{ ...gold, decoratedTableColumns: ['url.keyword', 'Requests'] }],
+            decorateTopUrls({ url: true, requests: true })
+          )
+        ).score
+      ).toBe(1);
+    });
+
+    it('fails a column decorated beyond the asked ones', async () => {
+      const result = await evaluateEdits([gold], decorateTopUrls({ url: true, requests: true }));
+      expect(result.score).toBe(0);
+      expect(result.explanation).toContain(
+        'decorates [url.keyword, Requests], asked for [Requests]'
+      );
+    });
+
+    it('fails an asked column left plain', async () => {
+      const result = await evaluateEdits([gold], UNRELATED_EDIT);
+      expect(result.score).toBe(0);
+      expect(result.explanation).toContain('decorates [], asked for [Requests]');
+    });
+
+    it('fails a panel that is not a data table, whose metrics would read as columns', async () => {
+      const result = await evaluateEdits(
+        [{ panel: 'kpi-requests', decoratedTableColumns: [] }],
+        UNRELATED_EDIT
+      );
+      expect(result.score).toBe(0);
+      expect(result.explanation).toContain('is a metric, not a data_table with decorated columns');
+    });
+  });
+
   describe('color', () => {
     const withVegaSpec = (spec: string) =>
       editPanel('requests-by-os-vega', (panel) => ({

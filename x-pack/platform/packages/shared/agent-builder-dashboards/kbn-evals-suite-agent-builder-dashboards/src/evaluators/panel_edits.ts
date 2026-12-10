@@ -14,6 +14,7 @@ import type { DashboardAttachmentData } from '@kbn/agent-builder-dashboards-comm
 import { matchConfig } from '../config_gold';
 import {
   byReadingOrder,
+  getDecoratedTableColumns,
   getLeafPanels,
   getPanelContainers,
   getPanelKind,
@@ -261,6 +262,21 @@ const BULLET_ITEM = /^\s*[-*+]\s+\S/;
 const countBulletItems = (content: string): number =>
   content.split('\n').filter((line) => BULLET_ITEM.test(line)).length;
 
+/** Why the panel is not a data table decorating exactly the `asked` columns, if it is not. */
+const getTableDecorationMismatch = (
+  panel: AttachmentPanel,
+  asked: readonly string[]
+): string | undefined => {
+  const kind = getPanelKind(panel);
+  if (kind !== 'data_table') {
+    return `is a ${kind}, not a data_table with decorated columns`;
+  }
+  const decorated = getDecoratedTableColumns(panel.config).map(({ name }) => name);
+  return decorated.length === asked.length && asked.every((column) => decorated.includes(column))
+    ? undefined
+    : `decorates [${decorated.join(', ')}], asked for [${asked.join(', ')}]`;
+};
+
 /** The panel as config gold sees it: a Vega spec parsed into an object. */
 const toMatchedPanel = ({ type, config }: AttachmentPanel): Record<string, unknown> => ({
   type,
@@ -283,7 +299,16 @@ const resolvePanel = (
 };
 
 const checkPanelEdit = (
-  { panel: item, type, config, color, bulletList, contentIncludes = [], vegaMark }: PanelEditGold,
+  {
+    panel: item,
+    type,
+    config,
+    color,
+    bulletList,
+    contentIncludes = [],
+    vegaMark,
+    decoratedTableColumns,
+  }: PanelEditGold,
   index: number,
   dashboard: DashboardAttachmentData,
   before: DashboardAttachmentData | undefined
@@ -310,6 +335,9 @@ const checkPanelEdit = (
     vegaMark !== undefined && !getVegaMarkTypes(panel).includes(vegaMark)
       ? `spec draws no ${vegaMark} mark`
       : undefined,
+    decoratedTableColumns !== undefined
+      ? getTableDecorationMismatch(panel, decoratedTableColumns)
+      : undefined,
   ]);
 
   return {
@@ -324,7 +352,8 @@ const checkPanelEdit = (
  * panel the prompt adds, ends up as the gold describes it: the listed `type`
  * and `config` values, subset-matched as the visualization suite matches its
  * config gold, plus a requested color hue (in a Vega spec too), markdown
- * bullet list or terms, or Vega mark type. Whether the rest of the layout held is scored by Dashboard
+ * bullet list or terms, Vega mark type, or the exact table columns it
+ * decorates. Whether the rest of the layout held is scored by Dashboard
  * Layout Edit.
  */
 export const dashboardPanelEditsEvaluator: DashboardAgentEvaluator = {

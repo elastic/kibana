@@ -166,6 +166,21 @@ export const DASHBOARD_EDIT_SCENARIO_EXAMPLES: DashboardDatasetExample[] = [
   }),
   editScenario({
     question:
+      'color the requests column of the top URLs table, and color both columns of the errors by host table',
+    // Asked-for decorations the table rules would flag: a count with no better or worse
+    // direction, two columns, and the column the query groups by.
+    layoutEdit: { changes: [] },
+    panelEdits: [
+      { panel: 'top-urls', config: { type: 'data_table' }, decoratedTableColumns: ['Requests'] },
+      {
+        panel: 'errors-by-host',
+        config: { type: 'data_table' },
+        decoratedTableColumns: ['host.keyword', 'Requests'],
+      },
+    ],
+  }),
+  editScenario({
+    question:
       'hide the panel titles and borders, stop syncing the cursor across panels, and make the dashboard faster with approximate results',
     // A setting the prompt does not name, which must stay off.
     dashboard: { ...SECTIONED_LOGS_DASHBOARD, options: { use_margins: false } },

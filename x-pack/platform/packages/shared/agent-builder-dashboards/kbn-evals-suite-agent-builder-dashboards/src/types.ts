@@ -107,7 +107,8 @@ export type PanelColorName = 'red' | 'blue';
 /**
  * What one seed panel looks like after an edit, in the attachment's own shape.
  * `type` and `config` are subset-matched; `color`, `bulletList`,
- * `contentIncludes` and `vegaMark` cover what no exact value can express.
+ * `contentIncludes`, `vegaMark` and `decoratedTableColumns` cover what no exact
+ * value can express.
  */
 export interface PanelEditGold {
   /** Seed panel id, which the edit keeps, or `{ added: kind }` for the first panel of that kind the edit added. */
@@ -124,6 +125,12 @@ export interface PanelEditGold {
   contentIncludes?: readonly string[];
   /** The Vega spec draws a mark of this type (`rect` for a heatmap), in any view or layer. */
   vegaMark?: string;
+  /**
+   * The columns of a data table the prompt asks to decorate (`apply_color_to`), by exact name;
+   * every other column stays plain, and any other panel kind fails. Dashboard Chart Styling leaves
+   * the panel's table decorations to this check.
+   */
+  decoratedTableColumns?: readonly string[];
 }
 
 /**

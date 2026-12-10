@@ -183,3 +183,27 @@ export const formatDashboard = (dashboard: DashboardAttachmentData): string =>
     ),
     formatControls(dashboard),
   ].join('\n');
+
+export interface DecoratedTableColumn {
+  entry: Record<string, unknown>;
+  /** The bound column, or the entry's path when it has none. */
+  name: string;
+  path: string;
+}
+
+/**
+ * Columns of a `data_table` config with a cell decoration: a badge, a colored value or
+ * background, or a bar. Only for tables: a metric chart's `metrics` entries also set
+ * `apply_color_to`, and would read as table columns.
+ */
+export const getDecoratedTableColumns = (config: Record<string, unknown>): DecoratedTableColumn[] =>
+  (['rows', 'metrics'] as const).flatMap((key) => {
+    const value = config[key];
+    const entries: unknown[] = Array.isArray(value) ? value : [];
+    return entries.flatMap((entry, index): DecoratedTableColumn[] => {
+      const path = `${key}[${index}]`;
+      return isRecord(entry) && entry.apply_color_to !== undefined
+        ? [{ entry, name: typeof entry.column === 'string' ? entry.column : path, path }]
+        : [];
+    });
+  });

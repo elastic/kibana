@@ -6,7 +6,7 @@
  */
 
 import { getQuerySummary } from '@kbn/esql-utils';
-import { getPanelQueries, isRecord } from '../dashboard_panels';
+import { getDecoratedTableColumns, getPanelQueries, isRecord } from '../dashboard_panels';
 import { panelRule, type DashboardRule } from './rule_model';
 
 /**
@@ -115,26 +115,6 @@ const computesPercentAsHundreds = (queries: string[], column: string): boolean =
 /** Result columns a `STATS … BY` groups by: the assigned name, else the expression text. */
 const getGroupByColumns = (query: string): string[] =>
   Array.from(getQuerySummary(query).grouping ?? [], ({ field }) => field);
-
-interface DecoratedColumn {
-  entry: Record<string, unknown>;
-  /** The bound column, or the entry's path when it has none. */
-  name: string;
-  path: string;
-}
-
-/** Table columns with a cell decoration: a badge, a colored value or background, or a bar. */
-const getDecoratedColumns = (config: Record<string, unknown>): DecoratedColumn[] =>
-  (['rows', 'metrics'] as const).flatMap((key) => {
-    const value = config[key];
-    const entries: unknown[] = Array.isArray(value) ? value : [];
-    return entries.flatMap((entry, index): DecoratedColumn[] => {
-      const path = `${key}[${index}]`;
-      return isRecord(entry) && entry.apply_color_to !== undefined
-        ? [{ entry, name: typeof entry.column === 'string' ? entry.column : path, path }]
-        : [];
-    });
-  });
 
 const hasAreaLayer = (config: Record<string, unknown>): boolean =>
   Array.isArray(config.layers) &&
@@ -245,7 +225,7 @@ export const CHART_RULES: Record<ChartRuleId, DashboardRule<ChartRuleId>> = {
     appliesTo: ['data_table'],
     check: (panel) => {
       // Only `apply_color_to` decorates a cell: a stored `color` alone renders nothing.
-      const decorated = getDecoratedColumns(panel.config);
+      const decorated = getDecoratedTableColumns(panel.config);
       if (decorated.length === 0) {
         return undefined;
       }
