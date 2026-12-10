@@ -22,7 +22,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { isMap, parseDocument, stringify as stringifyYaml } from 'yaml';
+import { type Document, isMap, parseDocument, stringify as stringifyYaml } from 'yaml';
 import { CodeEditor } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { YAML_LANG_ID } from '@kbn/monaco';
@@ -103,6 +103,21 @@ const writeManualInputs = (
   return doc.toString({ indent, lineWidth: 0 });
 };
 
+/**
+ * The mapping a document holds, as plain data. A document without parse errors can still fail here:
+ * an alias with no anchor, or an alias expanded too many times.
+ */
+const readMapping = (
+  doc: Document
+): { readonly js?: Record<string, unknown>; readonly error?: string } => {
+  if (doc.errors.length > 0 || !isMap(doc.contents)) return { error: doc.errors[0]?.message };
+  try {
+    return { js: doc.toJS() as Record<string, unknown> };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+};
+
 const writeScheduledWith = (
   fragment: string,
   withValue: Record<string, unknown>,
@@ -154,11 +169,7 @@ export function TriggerConfigPanel({
       setInputsJsonDraft('');
       return;
     }
-    const doc = parseDocument(initialFragment);
-    const js =
-      doc.errors.length === 0 && isMap(doc.contents)
-        ? (doc.toJS() as Record<string, unknown>)
-        : undefined;
+    const { js } = readMapping(parseDocument(initialFragment));
     const nextInputs = parseInputsToSchemaProperties(js?.inputs);
     if (Array.isArray(nextInputs)) {
       setManualFields(nextInputs);
@@ -173,10 +184,8 @@ export function TriggerConfigPanel({
   }, [initialFragment, triggerType]);
 
   const parsed = useMemo(() => {
-    const doc = parseDocument(fragment);
-    const valid = doc.errors.length === 0 && isMap(doc.contents);
-    const js = valid ? (doc.toJS() as Record<string, unknown>) : undefined;
-    return { valid, js, error: doc.errors[0]?.message };
+    const { js, error } = readMapping(parseDocument(fragment));
+    return { valid: js !== undefined, js, error };
   }, [fragment]);
 
   const isUnsupportedInputs = useMemo(() => {
@@ -221,8 +230,21 @@ export function TriggerConfigPanel({
       if (doc.errors.length > 0) return;
       const root = parseDocument(fragment);
       if (!isMap(root.contents)) return;
+      let inputs: unknown;
+      try {
+        inputs = doc.toJS();
+      } catch {
+        // An alias with no anchor: not a schema yet.
+        return;
+      }
       root.set('inputs', doc.contents);
       setFragment(root.toString({ indent, lineWidth: 0 }));
+      // The form takes over once the schema is one it can edit: it starts from these properties.
+      const editable = parseInputsToSchemaProperties(inputs);
+      if (Array.isArray(editable)) {
+        setManualFields(editable);
+        setInputsJsonDraft('');
+      }
     },
     [fragment, indent]
   );

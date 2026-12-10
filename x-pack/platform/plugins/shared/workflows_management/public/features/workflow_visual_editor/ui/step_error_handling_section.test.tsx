@@ -49,13 +49,13 @@ const setup = () => {
 
 describe('StepErrorHandlingSection retry controls', () => {
   describe('Delay', () => {
-    it('can be emptied while typing, without writing a delay the user did not choose', () => {
-      const { delay, writes } = setup();
+    it('removes the delay when it is emptied: the retry then waits for nothing', () => {
+      const { delay, lastWritten } = setup();
 
       fireEvent.change(delay, { target: { value: '' } });
 
       expect(delay).toHaveValue('');
-      expect(writes()).toBe(0);
+      expect(retryIn(lastWritten())).toEqual({ 'max-attempts': 3 });
     });
 
     it('writes what is typed once it is a delay', () => {
@@ -68,13 +68,42 @@ describe('StepErrorHandlingSection retry controls', () => {
       expect(retryIn(lastWritten())).toEqual({ 'max-attempts': 3, delay: '30s' });
     });
 
-    it('goes back to the stored delay when left empty', () => {
+    it.each(['1', '1.5s', '5 s', 'soon'])('does not write %p, which is not a duration', (text) => {
+      const { delay, writes, lastWritten } = setup();
+
+      fireEvent.change(delay, { target: { value: text } });
+
+      expect(delay).toHaveValue(text);
+      expect(delay).toBeInvalid();
+      expect(writes()).toBe(0);
+      expect(lastWritten()).toBeUndefined();
+    });
+
+    it('goes back to the stored delay when left with text that is not a duration', () => {
       const { delay } = setup();
 
-      fireEvent.change(delay, { target: { value: '' } });
+      fireEvent.change(delay, { target: { value: '1.5s' } });
       fireEvent.blur(delay);
 
       expect(delay).toHaveValue('5s');
+      expect(delay).toBeValid();
+    });
+
+    it('shows no delay when the retry has none, not the 5s the switch would write', () => {
+      render(
+        <I18nProvider>
+          <StepErrorHandlingSection
+            fragment={'name: n\ntype: console\non-failure:\n  retry:\n    max-attempts: 2\n'}
+            onFailureValue={{ retry: { 'max-attempts': 2 } }}
+            indent={2}
+            onFragmentChange={jest.fn()}
+          />
+        </I18nProvider>
+      );
+
+      const delay = screen.getByTestId('workflowStepConfigErrorDelay');
+      expect(delay).toHaveValue('');
+      expect(delay).toHaveAttribute('placeholder', 'No delay');
     });
   });
 

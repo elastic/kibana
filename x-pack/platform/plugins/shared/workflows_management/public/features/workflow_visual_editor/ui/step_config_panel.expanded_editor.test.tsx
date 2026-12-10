@@ -53,7 +53,7 @@ const connectors = [
 const FRAGMENT =
   'name: sample\ntype: sample\nwith:\n  body:\n    a: 1\n  index:\n    - 1\n    - 2\n';
 
-const renderPanel = () => {
+const renderPanel = (overrides: { onClose?: () => void } = {}) => {
   const onFragmentChange = jest.fn();
   render(
     <Provider store={createMockStore()}>
@@ -64,7 +64,7 @@ const renderPanel = () => {
           stepType="sample"
           initialFragment={FRAGMENT}
           connectors={connectors}
-          onClose={jest.fn()}
+          onClose={overrides.onClose ?? jest.fn()}
           onRevert={jest.fn()}
           onFragmentChange={onFragmentChange}
         />
@@ -147,6 +147,67 @@ describe('StepConfigPanel expanded editor', () => {
 
       expect(editor).toHaveValue('[1, 2, 3]');
       expect(written()).toMatchObject({ with: { index: [1, 2, 3] } });
+    });
+  });
+  describe('a draft the step cannot take', () => {
+    const typeHalfWrittenJson = () => {
+      const view = renderPanel();
+      const editor = expandField('body');
+      fireEvent.change(editor, { target: { value: '{"b":' } });
+      return { ...view, editor };
+    };
+
+    it('says so next to the editor and keeps the last valid value in the step', () => {
+      const { written } = typeHalfWrittenJson();
+
+      expect(screen.getByTestId('workflowFieldEditorSubFlyoutError')).toHaveTextContent(
+        'Must be valid JSON'
+      );
+      expect(written()).toMatchObject({ with: { body: { a: 1 } } });
+    });
+
+    it('asks before Back discards it, and Keep editing leaves the draft in the editor', () => {
+      const { editor } = typeHalfWrittenJson();
+
+      fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
+      expect(screen.getByTestId('workflowStepConfigPanelDiscardModal')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Keep editing'));
+      expect(screen.queryByTestId('workflowStepConfigPanelDiscardModal')).not.toBeInTheDocument();
+      expect(editor).toHaveValue('{"b":');
+    });
+
+    it('goes back to the form, keeping the last valid value, once Back is confirmed', () => {
+      const { written } = typeHalfWrittenJson();
+
+      fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
+      fireEvent.click(screen.getByText('Discard'));
+
+      expect(screen.queryByTestId('workflowFieldEditorSubFlyout')).not.toBeInTheDocument();
+      expect(written()).toMatchObject({ with: { body: { a: 1 } } });
+    });
+
+    it('asks before the step is closed too', () => {
+      const onClose = jest.fn();
+      const view = renderPanel({ onClose });
+      fireEvent.change(expandField('body'), { target: { value: '{"b":' } });
+
+      fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutClose'));
+
+      expect(screen.getByTestId('workflowStepConfigPanelDiscardModal')).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(view.written()).toMatchObject({ with: { body: { a: 1 } } });
+    });
+
+    it('lets Back through once the draft is valid again', () => {
+      const { editor } = typeHalfWrittenJson();
+
+      fireEvent.change(editor, { target: { value: '{"b":2}' } });
+      expect(screen.queryByTestId('workflowFieldEditorSubFlyoutError')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('workflowFieldEditorSubFlyoutBack'));
+
+      expect(screen.queryByTestId('workflowStepConfigPanelDiscardModal')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('workflowFieldEditorSubFlyout')).not.toBeInTheDocument();
     });
   });
 });

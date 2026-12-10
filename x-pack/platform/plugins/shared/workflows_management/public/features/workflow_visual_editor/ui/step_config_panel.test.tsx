@@ -861,7 +861,7 @@ with:
       expect(screen.getByTestId('workflowStepConfigConditionSection')).toBeInTheDocument();
     });
 
-    it('is not offered, nor is the Condition, for a step inside a parallel branch', () => {
+    it('is not offered, nor are the Condition and Error handling, for a step inside a parallel branch', () => {
       const definition = {
         version: '1',
         name: 'demo',
@@ -882,7 +882,9 @@ with:
       expandSettingsAccordion();
       expect(screen.queryByTestId('workflowStepConfigTimeoutSection')).not.toBeInTheDocument();
       expect(screen.queryByTestId('workflowStepConfigConditionSection')).not.toBeInTheDocument();
-      expect(screen.getByTestId('workflowStepConfigErrorHandlingSection')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('workflowStepConfigErrorHandlingSection')
+      ).not.toBeInTheDocument();
     });
   });
 
