@@ -83,7 +83,7 @@ export const SshHost: ConnectorSpec = {
     id: '.ssh',
     displayName: 'SSH Host',
     icon: 'consoleApp',
-    description: i18n.translate('core.kibanaConnectorSpecs.sshHost.metadata.description', {
+    description: i18n.translate('connectorSpecs.sshHost.metadata.description', {
       defaultMessage: 'Run a shell script on a remote host over SSH, or upload and download a file',
     }),
     minimumLicense: 'basic',
