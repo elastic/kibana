@@ -10,6 +10,10 @@
 import type { AnyAction, Dispatch } from 'redux-v4';
 import type { ThunkDispatch } from 'redux-thunk-v2';
 import { v4 as uuidv4 } from 'uuid';
+import { i18n } from '@kbn/i18n';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
+import { PresentationPanelError } from '@kbn/presentation-panel-message';
+import { UnknownIndexError } from '@kbn/search-errors';
 import type { FeatureCollection } from 'geojson';
 import type { Adapters } from '@kbn/inspector-plugin/common/adapters';
 import type { MapStoreState } from '../reducers/store';
@@ -328,6 +332,38 @@ function endDataLoad(
   };
 }
 
+const DATA_VIEW_SAVED_OBJECT_TYPE = 'index-pattern';
+
+// Shared panel messages talk about the panel, so missing data gets its own message that names the layer.
+// Converting here covers every source type, joins included, since all load errors are stored from this action.
+function toLayerError(error: Error): Error {
+  const isUnknownIndexError = error instanceof UnknownIndexError;
+  const isSavedObjectError =
+    error instanceof SavedObjectNotFound &&
+    error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE &&
+    error.savedObjectId;
+  if (!isUnknownIndexError || !isSavedObjectError) return error;
+
+  const names = isUnknownIndexError
+    ? error.indexNames
+    : [(error as SavedObjectNotFound).savedObjectId];
+  return new PresentationPanelError(
+    {
+      severity: 'warning',
+      title: i18n.translate('xpack.maps.layer.dataNotFoundTitle', {
+        defaultMessage: 'Data not found',
+      }),
+      body: i18n.translate('xpack.maps.layer.dataNotFoundBody', {
+        defaultMessage:
+          '{count, plural, one {This layer expects data from the {names} data source. Check that this data source looks correct, or wait for it to receive data, then try again.} other {This layer expects data from the {names} data sources. Check that these data sources look correct, or wait for them to receive data, then try again.}}',
+        values: { count: names.length, names: names.join(', ') },
+      }),
+      onViewDetails: error instanceof UnknownIndexError ? error.openInInspector : undefined,
+    },
+    { cause: error }
+  );
+}
+
 function onDataLoadError(layerId: string, dataId: string, requestToken: symbol, error: Error) {
   return async (
     dispatch: ThunkDispatch<MapStoreState, void, AnyAction>,
@@ -348,7 +384,7 @@ function onDataLoadError(layerId: string, dataId: string, requestToken: symbol, 
       type: LAYER_DATA_LOAD_ERROR,
       layerId,
       dataId,
-      error,
+      error: toLayerError(error),
       requestToken,
     });
   };
