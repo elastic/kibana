@@ -44,6 +44,7 @@ export type MachineType =
   | 'n2-standard-8'
   | 'n2-standard-16'
   | 'n2d-custom-16-32768'
+  | 'n2d-highcpu-8'
   | 'n2d-standard-8'
   | 'n4-highcpu-32'
   | 'n4-standard-16'
@@ -62,24 +63,16 @@ export const usZones = [
   'us-west1-c',
 ] as const satisfies readonly Zone[];
 
+// Temporarily omit asia-south2-a and asia-south2-b during the outage.
 export const spotZones = {
   allUS: usZones,
   n2: [
-    'asia-south2-a',
-    'asia-south2-b',
     'asia-south2-c',
     'northamerica-northeast2-a',
     'northamerica-northeast2-b',
     'northamerica-northeast2-c',
   ],
-  n4: [
-    'asia-south2-a',
-    'asia-south2-b',
-    'asia-south2-c',
-    'southamerica-east1-a',
-    'southamerica-east1-b',
-    'southamerica-east1-c',
-  ],
+  n4: ['asia-south2-c', 'southamerica-east1-a', 'southamerica-east1-b', 'southamerica-east1-c'],
 } as const satisfies Record<string, readonly Zone[]>;
 
 // Exit statuses are integers or '*', the forms Buildkite's schema allows.
@@ -87,6 +80,9 @@ export const spotZones = {
 // NOTE: This *cannot* be `as const`, which would infer the arrays as `readonly`.
 // The SDK type expects mutable arrays.
 export const retry = {
+  none: {
+    automatic: false,
+  },
   agentLoss: {
     automatic: [{ exit_status: -1, limit: 3 }],
   },
@@ -101,7 +97,10 @@ export const retry = {
   },
 } satisfies Record<string, Retry>;
 
-export const hyperdiskBalanced = { diskType: 'hyperdisk-balanced' } as const;
+export const withHyperdisk = (agent: AgentConfig): AgentConfig => ({
+  ...agent,
+  diskType: 'hyperdisk-balanced',
+});
 
 export const pdBalanced = { diskType: 'pd-balanced' } as const;
 
@@ -139,14 +138,15 @@ export const spotAgent = (machineType: MachineType, zones: readonly Zone[]): Age
 
 export const mainTargetBranchOnly = "build.env('GITHUB_PR_TARGET_BRANCH') == 'main'";
 
-export const securitySolutionCypressDefaults = {
+// A sharded or single-script test step on a preemptible agent; set `command`, `label` and `key`.
+export const testDefaults = {
   agents: { ...spotAgent('n2-standard-4', spotZones.n2), ...pdBalanced },
   depends_on: ['build'],
   timeout_in_minutes: 60,
   retry: retry.agentLossOrAnyOnce,
 };
 
-export const securitySolutionHighMemoryCypressDefaults = {
-  ...securitySolutionCypressDefaults,
+export const highMemoryTestDefaults = {
+  ...testDefaults,
   agents: { ...spotAgent('n2-highmem-4', spotZones.n2), ...pdBalanced },
 };

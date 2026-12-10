@@ -32,6 +32,80 @@ import { flattenObject } from '@kbn/object-utils';
 import { ALERT_EPISODE_STATUS, type AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import type { AlertEpisode } from '../../queries/episodes_query';
 
+const KEYWORD_SUFFIX = '.keyword';
+
+export const stripKeywordSuffix = (field: string): string =>
+  field.endsWith(KEYWORD_SUFFIX) ? field.slice(0, -KEYWORD_SUFFIX.length) : field;
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const resolveFieldPath = (target: unknown, field: string): unknown => {
+  if (Array.isArray(target)) {
+    const values: unknown[] = [];
+    for (const item of target) {
+      const resolved = resolveFieldPath(item, field);
+      if (Array.isArray(resolved)) {
+        for (const entry of resolved) {
+          values.push(entry);
+        }
+      } else if (resolved !== undefined) {
+        values.push(resolved);
+      }
+    }
+    return values.length > 0 ? values : undefined;
+  }
+
+  if (!isPlainRecord(target)) {
+    return undefined;
+  }
+
+  if (Object.hasOwn(target, field) && target[field] !== undefined) {
+    return target[field];
+  }
+
+  for (
+    let dotIndex = field.lastIndexOf('.');
+    dotIndex > 0;
+    dotIndex = field.lastIndexOf('.', dotIndex - 1)
+  ) {
+    const prefix = field.slice(0, dotIndex);
+    if (Object.hasOwn(target, prefix)) {
+      const nested = resolveFieldPath(target[prefix], field.slice(dotIndex + 1));
+      if (nested !== undefined) {
+        return nested;
+      }
+    }
+  }
+
+  return undefined;
+};
+
+export const getSourceFieldValue = (source: Record<string, unknown>, field: string): unknown =>
+  resolveFieldPath(source, field);
+
+const extractExtraSourceFields = (
+  source: Record<string, unknown>,
+  extraSourceFields?: readonly string[]
+): Record<string, unknown> | undefined => {
+  if (!extraSourceFields?.length) {
+    return undefined;
+  }
+
+  const customFields: Record<string, unknown> = {};
+  for (const field of extraSourceFields) {
+    let value = getSourceFieldValue(source, field);
+    if (value === undefined && field.endsWith(KEYWORD_SUFFIX)) {
+      value = getSourceFieldValue(source, stripKeywordSuffix(field));
+    }
+    if (value !== undefined) {
+      customFields[field] = value;
+    }
+  }
+
+  return Object.keys(customFields).length > 0 ? customFields : undefined;
+};
+
 const normalizeV1Severity = (severity: string | undefined): string | null => {
   if (severity == null) return null;
   return severity.toLowerCase();
@@ -84,6 +158,7 @@ export interface ClassicAlertSource {
   [ALERT_GROUPING]?: Record<string, unknown>;
   [ALERT_FLAPPING]?: boolean;
   [ALERT_MAINTENANCE_WINDOW_IDS]?: string | string[];
+  [key: string]: unknown;
 }
 
 export interface ClassicAlertActionContext {
@@ -120,7 +195,8 @@ export const mapClassicStatusToEpisodeStatus = (status: string | undefined): Ale
  */
 export const mapClassicAlertToEpisode = (
   source: ClassicAlertSource,
-  index: string
+  index: string,
+  extraSourceFields?: readonly string[]
 ): AlertEpisode => {
   const { [TIMESTAMP]: timestamp, [ALERT_UUID]: uuid } = source;
   const start = source[ALERT_START];
@@ -132,11 +208,12 @@ export const mapClassicAlertToEpisode = (
     durationUs != null
       ? Math.round(durationUs / 1000)
       : start
-      ? Math.max(0, new Date(lastTimestamp).getTime() - new Date(start).getTime())
-      : 0;
+        ? Math.max(0, new Date(lastTimestamp).getTime() - new Date(start).getTime())
+        : 0;
 
   const workflowTags = asStringArray(source[ALERT_WORKFLOW_TAGS]);
   const grouping = source[ALERT_GROUPING];
+  const customFields = extractExtraSourceFields(source, extraSourceFields);
 
   const actionContext: ClassicAlertActionContext = {
     index,
@@ -173,5 +250,6 @@ export const mapClassicAlertToEpisode = (
     source_grouping: grouping ? flattenObject(grouping) : undefined,
     is_flapping: source[ALERT_FLAPPING] ?? false,
     maintenance_window_ids: asStringArray(source[ALERT_MAINTENANCE_WINDOW_IDS]),
+    ...(customFields ? { custom_fields: customFields } : {}),
   };
 };

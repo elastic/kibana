@@ -112,6 +112,7 @@ describe('ServiceAccountWorkloadBindings', () => {
       releaseFakeRequest: jest.fn(),
       getFakeRequestPrincipal: jest.fn(),
       delete: jest.fn(),
+      lookupAccountAsInternalUser: jest.fn(),
     };
 
     license = licenseMock.create();
@@ -1013,7 +1014,9 @@ describe('ServiceAccountWorkloadBindings', () => {
         bindings.getServiceAccountSummary(PLUGIN_ID, WORKLOAD_IN_SPACE)
       ).resolves.toEqual(summary);
       expect(store.getVerified).toHaveBeenCalledWith(COORDINATES);
-      expect(backend.getSummary).toHaveBeenCalledWith('service-account-id');
+      expect(backend.getSummary).toHaveBeenCalledWith('service-account-id', {
+        boundAt: '2026-08-21T00:00:00.000Z',
+      });
     });
 
     it('resolves `null` without reading an account when the workload is unbound', async () => {
@@ -1449,6 +1452,26 @@ describe('ServiceAccountWorkloadBindings', () => {
         await expect(
           bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
         ).rejects.toBe(error);
+
+        expect(auditLogger.log).not.toHaveBeenCalled();
+        expect(audit.withoutRequest.log).not.toHaveBeenCalled();
+      });
+
+      it('logs nothing when the binding check of a retried first mint cannot read the store', async () => {
+        store.getVerified
+          .mockResolvedValueOnce(binding())
+          .mockRejectedValueOnce(Boom.serverUnavailable('saved objects unavailable'));
+        backend.createFakeRequest.mockImplementation(async ({ mintInterceptor }) => {
+          await mintInterceptor!(jest.fn().mockRejectedValue(exchangeFailure(true))).catch(
+            () => undefined
+          );
+          await mintInterceptor!(jest.fn());
+          return mintedRequest;
+        });
+
+        await expect(
+          bindings.withScopedRequest(PLUGIN_ID, WORKLOAD_IN_SPACE, async () => undefined)
+        ).rejects.toMatchObject({ output: { statusCode: 503 } });
 
         expect(auditLogger.log).not.toHaveBeenCalled();
         expect(audit.withoutRequest.log).not.toHaveBeenCalled();

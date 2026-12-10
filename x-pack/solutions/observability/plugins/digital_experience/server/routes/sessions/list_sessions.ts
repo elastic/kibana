@@ -13,8 +13,8 @@ import type {
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
+  ANONYMOUS_SEARCH_TERM,
   SESSIONS_INDEX_PATTERN,
-  SESSIONS_LOOKBACK_DAYS,
   emptyWebVitals,
   type SessionListFacets,
   type SessionListResponse,
@@ -31,6 +31,7 @@ import {
 } from '../../lib/helpers/aggregations';
 import { environmentFilter } from '../../lib/helpers/environment';
 import { numberOr, stringOrNull, totalHitsOf } from '../../lib/helpers/values';
+import { sessionOverlapFilters } from '../../lib/helpers/session_overlap';
 import type { SessionDocument } from '../../services/sessions/sessions_index';
 
 /** Elasticsearch `index.max_result_window` default. */
@@ -51,6 +52,15 @@ type FacetName = keyof typeof SESSION_FACET_FIELDS;
 export interface SessionListFilters {
   withJsErrors?: boolean;
   withFailedRequests?: boolean;
+  withFrustration?: boolean;
+  /** Sessions with a recording. */
+  withReplay?: boolean;
+  /** Sessions with no user, which the list labels "Anonymous". */
+  withoutUser?: boolean;
+  /** CSS selector of an element with a frustration signal. */
+  frustrationTarget?: string;
+  /** Path of a page with a frustration signal. */
+  frustrationPage?: string;
   /** Inclusive lower bound of the session duration. */
   minDurationMs?: number;
   /** Exclusive upper bound of the session duration. */
@@ -77,15 +87,6 @@ export type StoredSessionDocument = Partial<SessionDocument>;
 
 const escapeWildcard = (value: string): string => value.replace(/[\\*?]/g, '\\$&');
 
-/** Sessions that overlap the [start, end] range. */
-export const sessionOverlapFilters = ({
-  start,
-  end,
-}: Pick<ListSessionsParams, 'start' | 'end'>): QueryDslQueryContainer[] => [
-  { range: { start_time: { lte: end } } },
-  { range: { end_time: { gte: start } } },
-];
-
 /** Sessions of `serviceName` and the environment that overlap the [start, end] range. */
 export const sessionScopeFilters = ({
   serviceName,
@@ -101,10 +102,31 @@ export const sessionScopeFilters = ({
   environmentFilter([ENVIRONMENT_FIELD], environment),
 ];
 
-/** Sessions with the search term anywhere in their id, user, user agent, geo or pages. */
+/** Sessions without a user: an empty one is not stored. */
+const WITHOUT_USER: QueryDslQueryContainer = {
+  bool: { must_not: { exists: { field: 'user.key' } } },
+};
+
+/**
+ * Sessions with the search term anywhere in their id, user, user agent, geo or pages. The term
+ * `anonymous` also lists the sessions without a user, as the table labels them, since an empty
+ * value is not part of the searched values.
+ */
 const searchFilter = (query: string | undefined): QueryDslQueryContainer[] => {
   const term = query?.trim().toLowerCase();
-  return term ? [{ wildcard: { search: { value: `*${escapeWildcard(term)}*` } } }] : [];
+  if (!term) return [];
+  const matchesValues: QueryDslQueryContainer = {
+    wildcard: { search: { value: `*${escapeWildcard(term)}*` } },
+  };
+  if (term !== ANONYMOUS_SEARCH_TERM) return [matchesValues];
+  return [
+    {
+      bool: {
+        should: [matchesValues, WITHOUT_USER],
+        minimum_should_match: 1,
+      },
+    },
+  ];
 };
 
 const facetFilters = (
@@ -118,15 +140,27 @@ const facetFilters = (
 const atLeastOne = (field: string): QueryDslQueryContainer => ({ range: { [field]: { gte: 1 } } });
 const WITH_JS_ERRORS = atLeastOne('js_error_count');
 const WITH_FAILED_REQUESTS = atLeastOne('http_failed_request_count');
+const WITH_FRUSTRATION = atLeastOne('frustration_count');
+const WITH_REPLAY: QueryDslQueryContainer = { term: { has_replay: true } };
 
 const sessionFilters = ({
   withJsErrors,
   withFailedRequests,
+  withFrustration,
+  withReplay,
+  withoutUser,
+  frustrationTarget,
+  frustrationPage,
   minDurationMs,
   maxDurationMs,
 }: SessionListFilters = {}): QueryDslQueryContainer[] => [
   ...(withJsErrors ? [WITH_JS_ERRORS] : []),
   ...(withFailedRequests ? [WITH_FAILED_REQUESTS] : []),
+  ...(withFrustration ? [WITH_FRUSTRATION] : []),
+  ...(withReplay ? [WITH_REPLAY] : []),
+  ...(withoutUser ? [WITHOUT_USER] : []),
+  ...(frustrationTarget ? [{ term: { frustration_targets: frustrationTarget } }] : []),
+  ...(frustrationPage ? [{ term: { frustration_pages: frustrationPage } }] : []),
   ...(minDurationMs !== undefined || maxDurationMs !== undefined
     ? [
         {
@@ -148,6 +182,20 @@ const listedFilter = (
 ): QueryDslQueryContainer => ({
   bool: { filter: [...sessionFilters(filters), ...facetFilters(facets, exclude)] },
 });
+
+/** `unmapped_type` keeps a sort on the field from failing on an index created before its mapping. */
+const sortOf = ({
+  sortField,
+  sortDirection,
+}: Pick<ListSessionsParams, 'sortField' | 'sortDirection'>): SearchRequest['sort'] => [
+  {
+    [sortField]:
+      sortField === 'frustration_count'
+        ? { order: sortDirection, unmapped_type: 'long' }
+        : sortDirection,
+  },
+  { 'session.id': 'asc' },
+];
 
 const vitalAggregationName = (vital: CoreWebVital) => `vital_${vital}` as const;
 
@@ -173,7 +221,7 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
     track_total_hits: true,
     from,
     size,
-    sort: [{ [params.sortField]: params.sortDirection }, { 'session.id': 'asc' }],
+    sort: sortOf(params),
     query: { bool: { filter: [...sessionScopeFilters(params), ...searchFilter(params.query)] } },
     post_filter: listedFilter(params),
     aggs: {
@@ -188,6 +236,9 @@ export const buildListSessionsRequest = (params: ListSessionsParams): SearchRequ
           bounced: { filter: { term: { bounced: true } } },
           with_js_errors: { filter: WITH_JS_ERRORS },
           with_failed_requests: { filter: WITH_FAILED_REQUESTS },
+          with_frustration: { filter: WITH_FRUSTRATION },
+          with_replay: { filter: WITH_REPLAY },
+          without_user: { filter: WITHOUT_USER },
           ...Object.fromEntries(
             CORE_WEB_VITALS.map((vital) => [
               vitalAggregationName(vital),
@@ -219,7 +270,14 @@ export const toSessionSummary = (doc: StoredSessionDocument): SessionSummary => 
     jsErrorCount: numberOr(doc.js_error_count, 0),
     httpRequestCount: numberOr(doc.http_request_count, 0),
     failedRequestCount: numberOr(doc.http_failed_request_count, 0),
+    frustration: {
+      rageClicks: numberOr(doc.rage_click_count, 0),
+      deadClicks: numberOr(doc.dead_click_count, 0),
+      errorClicks: numberOr(doc.error_click_count, 0),
+      total: numberOr(doc.frustration_count, 0),
+    },
     bounced: doc.bounced ?? pageViewCount === 1,
+    hasReplay: doc.has_replay ?? null,
     entryPage: stringOrNull(doc.entry_page),
     exitPage: stringOrNull(doc.exit_page),
     journey: Array.isArray(doc.journey) ? doc.journey : [],
@@ -256,6 +314,9 @@ export type ListSessionsAggs = Record<FacetName, FacetAggregation> & {
     bounced: DocCount;
     with_js_errors: DocCount;
     with_failed_requests: DocCount;
+    with_frustration: DocCount;
+    with_replay: DocCount;
+    without_user: DocCount;
   } & Record<ReturnType<typeof vitalAggregationName>, PercentilesAggregation>;
 };
 
@@ -280,7 +341,6 @@ export const parseListSessionsResponse = (
     total: totalHitsOf(response.hits.total),
     page,
     perPage,
-    retentionDays: SESSIONS_LOOKBACK_DAYS,
     facets: {
       browsers: bucketCounts(aggs?.browsers.values),
       os: bucketCounts(aggs?.os.values),
@@ -295,6 +355,9 @@ export const parseListSessionsResponse = (
         sessionsWithPageViews > 0 ? (kpis?.bounced.doc_count ?? 0) / sessionsWithPageViews : null,
       sessionsWithJsErrors: kpis?.with_js_errors.doc_count ?? 0,
       sessionsWithFailedRequests: kpis?.with_failed_requests.doc_count ?? 0,
+      sessionsWithFrustration: kpis?.with_frustration.doc_count ?? 0,
+      sessionsWithReplay: kpis?.with_replay.doc_count ?? 0,
+      sessionsWithoutUser: kpis?.without_user.doc_count ?? 0,
       webVitals,
     },
   };

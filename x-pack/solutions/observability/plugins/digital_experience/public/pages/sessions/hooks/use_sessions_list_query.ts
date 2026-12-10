@@ -20,6 +20,11 @@ const FILTER_KEYS = [
   'entryPage',
   'withJsErrors',
   'withFailedRequests',
+  'withFrustration',
+  'withReplay',
+  'withoutUser',
+  'frustrationTarget',
+  'frustrationPage',
   'duration',
 ] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
 
@@ -31,6 +36,11 @@ export interface SessionsListState {
   entryPage?: string;
   withJsErrors: boolean;
   withFailedRequests: boolean;
+  withFrustration: boolean;
+  withReplay: boolean;
+  withoutUser: boolean;
+  frustrationTarget?: string;
+  frustrationPage?: string;
   duration?: DurationBucket;
   sortField: SessionSortField;
   sortDirection: 'asc' | 'desc';
@@ -47,6 +57,11 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   entryPage: query.entryPage,
   withJsErrors: query.withJsErrors ?? false,
   withFailedRequests: query.withFailedRequests ?? false,
+  withFrustration: query.withFrustration ?? false,
+  withReplay: query.withReplay ?? false,
+  withoutUser: query.withoutUser ?? false,
+  frustrationTarget: query.frustrationTarget,
+  frustrationPage: query.frustrationPage,
   duration: query.duration,
   sortField: query.sortField ?? 'start_time',
   sortDirection: query.sortDirection ?? 'desc',

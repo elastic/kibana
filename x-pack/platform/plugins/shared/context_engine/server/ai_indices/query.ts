@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { EsqlNamedValue } from '@elastic/elasticsearch/lib/api/types';
+import type { EsqlNamedValue, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isMaximumResponseSizeExceededError } from '@kbn/es-errors';
 import {
@@ -30,11 +30,17 @@ export interface QueryAiIndicesParams extends QueryAiIndicesRequest {
   aiIndexDests?: AiIndexDest[];
 }
 
+export interface ExecuteAiIndexQueryParams extends QueryAiIndicesParams {
+  allowPartialResults?: boolean;
+  /** Added to the space and user filters, so it applies before the lifecycle pipeline. */
+  filter?: QueryDslQueryContainer;
+}
+
 /**
- * Runs caller-supplied ES|QL with server-owned lifecycle filters, space and user filters, and
- * row cap. `allow_partial_results` may silently drop failed shards.
+ * Runs server-constructed ES|QL with server-owned lifecycle filters, space and user filters, and
+ * row cap without enforcing public `_query` request-size bounds. Callers must validate inputs.
  */
-export const queryAiIndices = async ({
+export const executeAiIndexQuery = async ({
   esClient,
   spaceId,
   query,
@@ -42,15 +48,13 @@ export const queryAiIndices = async ({
   limit,
   user_id: userId,
   aiIndexDests = [],
-}: QueryAiIndicesParams): Promise<QueryAiIndicesResponse> => {
-  const validationError = validateQueryAiIndicesRequest({ query, params, limit, user_id: userId });
-  if (validationError) {
-    throw new InvalidAiIndexQueryError(validationError);
-  }
-
+  allowPartialResults = true,
+  filter,
+}: ExecuteAiIndexQueryParams): Promise<QueryAiIndicesResponse> => {
   const namedParams: EsqlNamedValue[] = Object.entries(params ?? {}).map(([name, value]) => ({
     [name]: value,
   }));
+  const readFilter = buildAiIndexReadFilter({ spaceId, userId });
 
   try {
     const { columns, values } = await esClient.esql.query(
@@ -59,9 +63,9 @@ export const queryAiIndices = async ({
           applyKiLifecycle(query, aiIndexDests),
           limit ?? DEFAULT_AI_INDEX_QUERY_LIMIT
         ),
-        filter: buildAiIndexReadFilter({ spaceId, userId }),
+        filter: filter ? { bool: { filter: [readFilter, filter] } } : readFilter,
         drop_null_columns: true,
-        allow_partial_results: true,
+        allow_partial_results: allowPartialResults,
         ...(namedParams.length > 0 ? { params: namedParams } : {}),
       },
       { maxResponseSize: MAX_AI_INDEX_QUERY_RESPONSE_BYTES }
@@ -73,4 +77,19 @@ export const queryAiIndices = async ({
     }
     throw error;
   }
+};
+
+/**
+ * Runs caller-supplied ES|QL with server-owned lifecycle filters, space and user filters, and
+ * row cap. `allow_partial_results` may silently drop failed shards.
+ */
+export const queryAiIndices = async (
+  request: QueryAiIndicesParams
+): Promise<QueryAiIndicesResponse> => {
+  const { query, params, limit, user_id: userId } = request;
+  const validationError = validateQueryAiIndicesRequest({ query, params, limit, user_id: userId });
+  if (validationError) {
+    throw new InvalidAiIndexQueryError(validationError);
+  }
+  return executeAiIndexQuery(request);
 };

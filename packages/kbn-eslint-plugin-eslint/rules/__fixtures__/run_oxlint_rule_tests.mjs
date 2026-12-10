@@ -62,6 +62,7 @@ const parityTests = {
   no_constructor_args_in_property_initializers: () =>
     require('../no_constructor_args_in_property_initializers.test.js'),
   no_deprecated_imports: () => require('../no_deprecated_imports.test.js'),
+  no_dynamic_liquidjs_imports: () => require('../no_dynamic_liquidjs_imports.test.js'),
   no_export_all: () => require('../no_export_all.test.js'),
   no_feature_flag_snapshot: () => require('../no_feature_flag_snapshot.test.js'),
   no_npx_playwright: () => require('../no_npx_playwright.test.js'),
@@ -95,6 +96,7 @@ const parityTests = {
   scout_no_raw_eui_selectors: () => require('../scout_no_raw_eui_selectors.test.js'),
   scout_no_raw_locators: () => require('../scout_no_raw_locators.test.js'),
   scout_prefer_both_arch_tags: () => require('../scout_prefer_both_arch_tags.test.js'),
+  scout_require_tags: () => require('../scout_require_tags.test.js'),
   scout_require_api_client_in_api_test: () =>
     require('../scout_require_api_client_in_api_test.test.js'),
   scout_require_global_setup_hook_in_parallel_tests: () =>

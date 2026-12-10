@@ -7,19 +7,34 @@
 
 import type { EsClient, KbnClient } from '@kbn/scout-oblt';
 import {
+  MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_INDEX_PATTERN,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_BASE,
   SESSIONS_INDEX_PATTERN,
+  sessionsIndexFor,
   SESSIONS_INDEX_TEMPLATE_NAME,
+  SESSIONS_RETENTION_TASK_ID,
   SESSIONS_TASK_ID,
   type SessionsStatus,
 } from '../../../../common/sessions';
-import { OTEL_APPS } from './constants';
+import { OTEL_APPS, SERVICE_NAME, STAGING_ENVIRONMENT } from './constants';
 
 /** The application of the mock sessions. */
 export const SESSIONS_APP = OTEL_APPS.shop;
+
+/**
+ * The other EDOT Browser applications of the applications list, a session each, in the
+ * environments they have in the mock OTel data.
+ */
+const LIST_APPLICATIONS: ReadonlyArray<{ service: string; environment: string | null }> = [
+  { service: OTEL_APPS.checkout, environment: 'production' },
+  { service: OTEL_APPS.docs, environment: STAGING_ENVIRONMENT },
+  { service: OTEL_APPS.blog, environment: null },
+  { service: SERVICE_NAME, environment: 'production' },
+];
 
 /**
  * The mock sessions are from the last day: the summaries task deletes summaries that ended more
@@ -41,6 +56,16 @@ export const DETAILED_SESSION = {
 
 /** Sessions with JS errors: the detailed one and `dx-session-02`. */
 export const SESSIONS_WITH_JS_ERRORS = 2;
+
+/** The one session with frustration: two rage clicks and a dead click on `FRUSTRATED_TARGET`. */
+export const FRUSTRATED_SESSION = {
+  index: 3,
+  id: 'dx-session-04',
+  rageClicks: 2,
+  deadClicks: 1,
+} as const;
+
+export const FRUSTRATED_TARGET = '#pay';
 
 /** Sessions on Firefox: every third one. */
 export const FIREFOX_SESSIONS = 4;
@@ -67,9 +92,14 @@ export const sessionJourney = (index: number): string[] => {
 const summaryOf = (
   sessionsStartMs: number,
   index: number,
-  { id = sessionId(index), environment = 'production' }: { id?: string; environment?: string } = {}
+  {
+    id = sessionId(index),
+    environment = 'production',
+    service = SESSIONS_APP,
+  }: { id?: string; environment?: string | null; service?: string } = {}
 ) => {
   const isDetailed = index === 0;
+  const isFrustrated = index === FRUSTRATED_SESSION.index;
   const startMs = sessionStartOffsetMs(index);
   const durationMs = isDetailed ? 150 * SECOND_MS : (index + 1) * 10 * SECOND_MS;
   const errorCount = index < SESSIONS_WITH_JS_ERRORS ? index + 1 : 0;
@@ -81,7 +111,7 @@ const summaryOf = (
     : { browser: 'Chrome', browser_version: '130', os: 'macOS' };
   return {
     session: { id },
-    service: { name: SESSIONS_APP },
+    service: { name: service },
     start_time: at(sessionsStartMs, startMs),
     end_time: at(sessionsStartMs, startMs + durationMs),
     duration_ms: durationMs,
@@ -95,6 +125,14 @@ const summaryOf = (
     environment,
     // The detailed session's raw events have one click.
     click_count: isDetailed ? 1 : index,
+    rage_click_count: isFrustrated ? FRUSTRATED_SESSION.rageClicks : 0,
+    dead_click_count: isFrustrated ? FRUSTRATED_SESSION.deadClicks : 0,
+    error_click_count: 0,
+    frustration_count: isFrustrated
+      ? FRUSTRATED_SESSION.rageClicks + FRUSTRATED_SESSION.deadClicks
+      : 0,
+    frustration_targets: isFrustrated ? [FRUSTRATED_TARGET] : [],
+    frustration_pages: isFrustrated ? [journey[1]] : [],
     bounced: false,
     entry_page: journey[0],
     exit_page: journey[journey.length - 1],
@@ -163,22 +201,34 @@ const enableSessions = async (kbnClient: KbnClient): Promise<void> => {
 };
 
 /**
- * Sets sessions up as the system user, then writes the mock summaries straight to the sessions
- * index. The summaries task never rewrites them: their raw events have no
+ * Sets sessions up as the system user, then writes the mock summaries, and a session of each other
+ * application of the list, straight to the sessions index. The summaries task never rewrites them: their raw events have no
  * `telemetry.sdk.language`, which it filters on.
  */
 export const ingestSessionsData = async (esClient: EsClient, kbnClient: KbnClient) => {
   const sessionsStartMs = Date.now() - DAY_MS;
   await enableSessions(kbnClient);
 
-  const summaries = Array.from({ length: SESSION_COUNT }, (_, index) =>
-    summaryOf(sessionsStartMs, index)
-  );
+  const summaries = [
+    ...Array.from({ length: SESSION_COUNT }, (_, index) => summaryOf(sessionsStartMs, index)),
+    ...LIST_APPLICATIONS.map(({ service, environment }) =>
+      summaryOf(sessionsStartMs, SESSION_COUNT, {
+        id: `dx-session-${service}`,
+        environment,
+        service,
+      })
+    ),
+  ];
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
     operations: [
       ...summaries.flatMap((summary) => [
-        { index: { _index: SESSIONS_INDEX, _id: summary.session.id } },
+        {
+          index: {
+            _index: sessionsIndexFor(SESSIONS_INDEX_BASE, summary.start_time),
+            _id: summary.session.id,
+          },
+        },
         summary,
       ]),
       ...rawEventsOfDetailedSession(sessionsStartMs).flatMap((event, index) => [
@@ -221,11 +271,18 @@ const areSessionsInstalled = async (kbnClient: KbnClient): Promise<boolean> => {
 };
 
 /**
- * Removes the browser and mobile summaries tasks, which also invalidates their API keys; a missing
- * task is fine.
+ * Removes the browser and mobile summaries tasks and the retention task, which also invalidates
+ * their API keys; a missing task is fine.
  */
-export const removeSessionsTask = async (kbnClient: KbnClient) => {
-  for (const taskId of [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID]) {
+export const removeSessionsTask = async (
+  kbnClient: KbnClient,
+  taskIds: readonly string[] = [
+    SESSIONS_TASK_ID,
+    MOBILE_SESSIONS_TASK_ID,
+    SESSIONS_RETENTION_TASK_ID,
+  ]
+) => {
+  for (const taskId of taskIds) {
     await kbnClient.request({
       method: 'DELETE',
       path: `/internal/task_manager/tasks/${encodeURIComponent(taskId)}`,
@@ -235,11 +292,33 @@ export const removeSessionsTask = async (kbnClient: KbnClient) => {
   }
 };
 
-const deleteSessionsIndices = async (esClient: EsClient) => {
+/** Goes back to the kibana.yml session summaries settings. */
+export const resetSessionsSettings = async (kbnClient: KbnClient) => {
+  await kbnClient.request({
+    method: 'PUT',
+    path: '/internal/digital_experience/sessions/settings',
+    headers: { 'x-elastic-internal-origin': 'kibana' },
+    body: {},
+  });
+};
+
+/** Deletes the summaries indices under `patterns`, by default every platform's. */
+export const deleteSessionsIndices = async (
+  esClient: EsClient,
+  patterns: string[] = [
+    SESSIONS_INDEX_PATTERN,
+    MOBILE_SESSIONS_INDEX_PATTERN,
+    MOBILE_CRASH_GROUPS_INDEX_PATTERN,
+  ]
+) => {
+  // No pattern would read every index.
+  if (patterns.length === 0) {
+    return;
+  }
   // Test clusters refuse wildcard deletes (`action.destructive_requires_name`), so by name.
   const indices = Object.keys(
     await esClient.indices.get({
-      index: [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN],
+      index: patterns,
       ignore_unavailable: true,
       allow_no_indices: true,
     })
@@ -249,8 +328,16 @@ const deleteSessionsIndices = async (esClient: EsClient) => {
   }
 };
 
-const deleteSessionsTemplate = async (esClient: EsClient) => {
-  for (const name of [SESSIONS_INDEX_TEMPLATE_NAME, MOBILE_SESSIONS_INDEX_TEMPLATE_NAME]) {
+/** Deletes the summaries index templates of `names`, by default every platform's. */
+export const deleteSessionsTemplate = async (
+  esClient: EsClient,
+  names: readonly string[] = [
+    SESSIONS_INDEX_TEMPLATE_NAME,
+    MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
+    MOBILE_CRASH_GROUPS_INDEX_TEMPLATE_NAME,
+  ]
+) => {
+  for (const name of names) {
     await esClient.indices.deleteIndexTemplate({ name }, { ignore: [404] });
   }
 };
@@ -284,7 +371,11 @@ const ownedSessionIds = ({ idPrefix, count }: OwnedSessions): string[] => {
 /** What `setUpOwnedSessions` created, so `deleteOwnedSessions` removes only that. */
 export interface OwnedSessionsSetup {
   createdTask: boolean;
-  createdIndex: boolean;
+  /**
+   * The index patterns that matched nothing before, so every week under them is this run's.
+   * Deleting resolves them to names: Elasticsearch refuses a wildcard delete by default.
+   */
+  createdPatterns: string[];
   createdTemplate: boolean;
 }
 
@@ -295,7 +386,13 @@ export const setUpOwnedSessions = async (
 ): Promise<OwnedSessionsSetup> => {
   const setup: OwnedSessionsSetup = {
     createdTask: !(await areSessionsInstalled(kbnClient)),
-    createdIndex: !(await esClient.indices.exists({ index: SESSIONS_INDEX })),
+    createdPatterns: (
+      await Promise.all(
+        [SESSIONS_INDEX_PATTERN, MOBILE_SESSIONS_INDEX_PATTERN].map(async (index) =>
+          (await esClient.indices.exists({ index })) ? [] : [index]
+        )
+      )
+    ).flat(),
     createdTemplate: !(await esClient.indices.existsIndexTemplate({
       name: SESSIONS_INDEX_TEMPLATE_NAME,
     })),
@@ -306,18 +403,21 @@ export const setUpOwnedSessions = async (
   return setup;
 };
 
-/** Writes `sessions` from a day ago, resolving to when the first one starts. */
-export const ingestOwnedSessions = async (
+const indexOwnedSessions = async (
   esClient: EsClient,
-  sessions: OwnedSessions
-): Promise<number> => {
-  const sessionsStartMs = Date.now() - DAY_MS;
+  summaries: ReadonlyArray<ReturnType<typeof summaryOf>>
+): Promise<void> => {
   const { errors, items } = await esClient.bulk({
     refresh: 'wait_for',
-    operations: ownedSessionIds(sessions).flatMap((id, index) => {
+    operations: summaries.flatMap((summary) => {
       return [
-        { index: { _index: SESSIONS_INDEX, _id: id } },
-        summaryOf(sessionsStartMs, index, { id, environment: sessions.environment }),
+        {
+          index: {
+            _index: sessionsIndexFor(SESSIONS_INDEX_BASE, summary.start_time),
+            _id: summary.session.id,
+          },
+        },
+        summary,
       ];
     }),
   });
@@ -327,7 +427,42 @@ export const ingestOwnedSessions = async (
     });
     throw new Error(`Could not ingest the owned sessions: ${JSON.stringify(failure)}`);
   }
+};
+
+/** Writes `sessions` from a day ago, resolving to when the first one starts. */
+export const ingestOwnedSessions = async (
+  esClient: EsClient,
+  sessions: OwnedSessions
+): Promise<number> => {
+  const sessionsStartMs = Date.now() - DAY_MS;
+  await indexOwnedSessions(
+    esClient,
+    ownedSessionIds(sessions).map((id, index) => {
+      return summaryOf(sessionsStartMs, index, { id, environment: sessions.environment });
+    })
+  );
   return sessionsStartMs;
+};
+
+/** Writes one session of `sessions` with a single page load at each of `startTimes`. */
+export const ingestOwnedSessionsAt = async (
+  esClient: EsClient,
+  sessions: OwnedSessions,
+  startTimes: readonly number[]
+): Promise<void> => {
+  const ids = ownedSessionIds(sessions);
+  await indexOwnedSessions(
+    esClient,
+    startTimes.map((startMs, index) => {
+      return {
+        ...summaryOf(startMs - sessionStartOffsetMs(index), index, {
+          id: ids[index],
+          environment: sessions.environment,
+        }),
+        page_load_count: 1,
+      };
+    })
+  );
 };
 
 /**
@@ -341,7 +476,7 @@ export const deleteOwnedSessions = async (
   setup: OwnedSessionsSetup | undefined
 ): Promise<void> => {
   await esClient.deleteByQuery({
-    index: SESSIONS_INDEX,
+    index: SESSIONS_INDEX_PATTERN,
     query: { ids: { values: ownedSessionIds(sessions) } },
     refresh: true,
     ignore_unavailable: true,
@@ -349,8 +484,8 @@ export const deleteOwnedSessions = async (
   if (setup?.createdTask) {
     await removeSessionsTask(kbnClient);
   }
-  if (setup?.createdIndex) {
-    await deleteSessionsIndices(esClient);
+  if (setup && setup.createdPatterns.length > 0) {
+    await deleteSessionsIndices(esClient, setup.createdPatterns);
   }
   if (setup?.createdTemplate) {
     await deleteSessionsTemplate(esClient);

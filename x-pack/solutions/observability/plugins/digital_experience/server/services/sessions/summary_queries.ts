@@ -7,6 +7,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import {
+  DURATION,
   HTTP_REQUEST_METHOD,
   HTTP_RESPONSE_STATUS_CODE,
   KIND,
@@ -24,26 +25,43 @@ import {
 import {
   BROWSER_SDK_LANGUAGE,
   CLICK_EVENTS,
+  EVENT_DEAD_CLICK,
+  EVENT_ERROR_CLICK,
   EVENT_EXCEPTION,
   EVENT_NAVIGATION_TIMING,
+  EVENT_RAGE_CLICK,
+  EVENT_REPLAY_EVENT,
+  EVENT_REPLAY_START,
   EVENT_WEB_VITAL,
+  FRUSTRATION_EVENTS,
   OTEL_SPAN_NAME,
   PAGE_VIEW_EVENTS,
   SPAN_KIND_CLIENT,
   SPAN_STATUS_ERROR,
 } from '../../../common/otel_data';
-import { SESSIONS_JOURNEY_URL_CANDIDATES, SESSIONS_SOURCE_INDICES } from '../../../common/sessions';
+import {
+  SESSIONS_HISTOGRAM_MAX_SAMPLES,
+  SESSIONS_FRUSTRATION_URL_CANDIDATES,
+  SESSIONS_FRUSTRATION_VALUES,
+  SESSIONS_JOURNEY_URL_CANDIDATES,
+  SESSIONS_SOURCE_INDICES,
+} from '../../../common/sessions';
 import {
   SESSION_ATTRIBUTE_FIELDS,
   type SessionAttribute,
 } from '../../../common/session_attribute_fields';
+import { SESSION_RATE_COLUMN, sessionRateEval } from '../../../common/session_sampling';
 import {
+  NULLIFY_UNMAPPED_FIELDS,
+  SOURCE_CSS_SELECTOR_FIELD,
+  SOURCE_LOAD_EVENT_END_FIELD,
   SOURCE_SERVICE_NAME_FIELD,
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
   SOURCE_WEB_VITAL_NAME_FIELD,
   SOURCE_WEB_VITAL_VALUE_FIELD,
-} from '../../lib/otel/source_fields';
+} from '../../../common/otel_source_fields';
+import { cleanedValue } from '../../../common/esql_values';
 import { ESQL_DEFAULT_MAX_ROWS } from './esql_max_rows';
 import { HASH_SPACE, hashPrefix, type HashRange } from './hash_ranges';
 
@@ -65,8 +83,6 @@ export interface SummaryQuery {
   params: estypes.EsqlNamedValue[];
 }
 
-// OTel attributes that some index doesn't map read as null instead of failing the query.
-export const NULLIFY_UNMAPPED_FIELDS = 'SET unmapped_fields = "NULLIFY";';
 const SOURCES = SESSIONS_SOURCE_INDICES.join(', ');
 
 export const texts = (values: readonly string[]): string =>
@@ -80,25 +96,37 @@ export const SESSION_ATTRIBUTE_GROUPS = {
   environment: ['environment'],
   user: ['user'],
   user_agent: ['browser', 'browserVersion', 'os', 'device'],
+  // Own group: an event with only this flag would otherwise blank the browser and OS.
+  mobile: ['mobile'],
   geo: ['countryIso', 'region', 'city'],
+  app: ['appVersion'],
 } as const satisfies Record<string, readonly SessionAttribute[]>;
 
 /** The `FROM` and `WHERE` of a platform's events, from `?from` up to `?to`. */
 export type SessionEvents = (from: string, to: string) => string;
 
-/** The events that `condition` keeps, with a session and an application. */
+/** The events of `sources` that `condition` keeps, with a session and an application. */
 export const sessionEventsOf =
-  (condition: string): SessionEvents =>
+  (condition: string, sources: string = SOURCES): SessionEvents =>
   (from, to) =>
-    `FROM ${SOURCES}
+    `FROM ${sources}
 | WHERE @timestamp >= ?${from} AND @timestamp < ?${to}
   AND ${condition}
   AND ${SOURCE_SESSION_ID_FIELD} IS NOT NULL AND ${SOURCE_SESSION_ID_FIELD} != ""
   AND ${SOURCE_SERVICE_NAME_FIELD} IS NOT NULL AND ${SOURCE_SERVICE_NAME_FIELD} != ""`;
 
-/** The browser SDK events with a session and an application. */
+/**
+ * The browser SDK events with a session and an application, but the replay events: a recording
+ * has far more of them than its session has telemetry, and a recording is not activity. The replay
+ * start records stay, which are one per segment and say that a session has a replay.
+ * The condition spells out null so that Elasticsearch applies it to the index: a `!=` alone would
+ * leave out the spans, which have no event name, and a `COALESCE` would be read for every event.
+ */
 export const browserSessionEvents = sessionEventsOf(
-  `${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(BROWSER_SDK_LANGUAGE)}`
+  `${TELEMETRY_SDK_LANGUAGE} == ${escapeStringValue(BROWSER_SDK_LANGUAGE)}
+  AND (${OTEL_EVENT_NAME} IS NULL OR ${OTEL_EVENT_NAME} != ${escapeStringValue(
+    EVENT_REPLAY_EVENT
+  )})`
 );
 
 const windowParams = ({ changedFrom, changedTo }: ChangedWindow): estypes.EsqlNamedValue[] => [
@@ -173,10 +201,6 @@ ${events('changed_from', 'changed_to')}
   };
 };
 
-/** Strings as the summaries keep them: trimmed, and empty or `null` as missing. */
-const cleaned = (field: string): string =>
-  `CASE(TRIM(TO_STRING(${field})) IN ("", "null"), null, TRIM(TO_STRING(${field})))`;
-
 /** The column of an attribute in the summary query's rows, e.g. `attribute_browser_version`. */
 export const attributeColumn = (attribute: string): string => `attribute_${snakeCase(attribute)}`;
 const seenColumn = (group: string): string => `seen_${group}`;
@@ -209,20 +233,21 @@ export const attributeQueryParts = <TFields extends AttributeFields>(
     seenEvals: Object.entries(groups).map(
       ([group, attributes]) =>
         `${seenColumn(group)} = CASE(${groupFields(attributes)
-          .map((field) => `${field} IS NOT NULL`)
+          .map((field) => `TO_STRING(${field}) IS NOT NULL`)
           .join(' OR ')}, ${rank}, null)`
     ),
     // The fields are cleaned into attributes only once per session, after the last stage:
     // cleaning every event's fields took about 40% of the query.
     stats: Object.entries(groups).flatMap(([group, attributes]) =>
-      groupFields(attributes).map(
-        (field): Stat => [rawColumn(field), `LAST(TO_STRING(${field}), ${seenColumn(group)})`]
-      )
+      groupFields(attributes).map((field): Stat => [
+        rawColumn(field),
+        `LAST(TO_STRING(${field}), ${seenColumn(group)})`,
+      ])
     ),
     evals: Object.entries(fields).map(
       ([attribute, candidates]) =>
         `${attributeColumn(attribute)} = COALESCE(${candidates
-          .map((field) => cleaned(rawColumn(field)))
+          .map((field) => cleanedValue(rawColumn(field)))
           .join(', ')})`
     ),
   };
@@ -245,6 +270,13 @@ const VITAL_EVALS = CORE_WEB_VITALS.map(
   (vital) => `${vital} = CASE(vital == ${escapeStringValue(vital)}, vital_value, null)`
 );
 
+/**
+ * A session's latest values of `column`, up to `SESSIONS_HISTOGRAM_MAX_SAMPLES`, for its histogram:
+ * a longer session keeps its latest ones, not its lowest.
+ */
+const samplesOf = (column: string): string =>
+  `TOP(@timestamp, ${SESSIONS_HISTOGRAM_MAX_SAMPLES}, "desc", ${column}) WHERE ${column} IS NOT NULL`;
+
 const vitalStatsOf = (vital: CoreWebVital): Stat[] => {
   const { good, needsImprovement } = CORE_WEB_VITAL_THRESHOLDS[vital];
   return [
@@ -252,64 +284,93 @@ const vitalStatsOf = (vital: CoreWebVital): Stat[] => {
     [`${vital}_samples`, `COUNT(${vital})`],
     [`${vital}_good`, `COUNT(*) WHERE ${vital} <= ${asFloat(good)}`],
     [`${vital}_up_to_needs_improvement`, `COUNT(*) WHERE ${vital} <= ${asFloat(needsImprovement)}`],
+    [`${vital}_values`, samplesOf(vital)],
   ];
 };
 
 /** The `is_http_request` and `no_response` columns that `HTTP_REQUEST_STATS` count. */
 export const HTTP_REQUEST_EVALS = `is_http_request = COALESCE(${KIND} == ${escapeStringValue(
   SPAN_KIND_CLIENT
-)}, false) AND ${HTTP_REQUEST_METHOD} IS NOT NULL,
+)}, false) AND TO_STRING(${HTTP_REQUEST_METHOD}) IS NOT NULL,
        no_response = COALESCE(${STATUS_CODE} == ${escapeStringValue(SPAN_STATUS_ERROR)}, false)`;
 
 /**
  * The requests with a known outcome, and the failed ones, as the applications list counts them.
  * A filter already counts null as false: a `COALESCE` of the status made the mobile query 3x
- * slower, as it filters every column of the page for each event without a status.
+ * slower, as it filters every column of the page for each event without a status. `TO_LONG`
+ * resolves a mapping conflict when a log stream dynamically maps the status code as another type,
+ * and folds away to a no-op when every index maps it as `long`.
  */
 export const HTTP_REQUEST_CONDITIONS = {
-  http_request_count: `is_http_request AND (${HTTP_RESPONSE_STATUS_CODE} IS NOT NULL OR no_response)`,
-  http_failed_request_count: `is_http_request AND (${HTTP_RESPONSE_STATUS_CODE} >= 400 OR no_response)`,
+  http_request_count: `is_http_request AND (TO_LONG(${HTTP_RESPONSE_STATUS_CODE}) IS NOT NULL OR no_response)`,
+  http_failed_request_count: `is_http_request AND (TO_LONG(${HTTP_RESPONSE_STATUS_CODE}) >= 400 OR no_response)`,
 };
 
 export const HTTP_REQUEST_STATS: Stat[] = Object.entries(HTTP_REQUEST_CONDITIONS).map(
   ([column, condition]): Stat => [column, `COUNT(*) WHERE ${condition}`]
 );
 
+// The replay start records tell that a session has a replay; they are not its activity, so they
+// are left out of its counts and times.
 const SESSION_STATS: Stat[] = [
-  ['start_time', 'MIN(@timestamp)'],
-  ['end_time', 'MAX(@timestamp)'],
-  ['event_count', 'COUNT(@timestamp)'],
+  ['start_time', 'MIN(@timestamp) WHERE NOT is_replay_start'],
+  ['end_time', 'MAX(@timestamp) WHERE NOT is_replay_start'],
+  ['event_count', 'COUNT(*) WHERE NOT is_replay_start'],
+  ['replay_start_count', 'COUNT(*) WHERE is_replay_start'],
   ['page_view_count', 'COUNT(*) WHERE is_page_view'],
   ['page_load_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`],
   ['click_count', 'COUNT(*) WHERE is_click'],
   ['js_error_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_EXCEPTION)}`],
+  ['rage_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_RAGE_CLICK)}`],
+  ['dead_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_DEAD_CLICK)}`],
+  ['error_click_count', `COUNT(*) WHERE event == ${escapeStringValue(EVENT_ERROR_CLICK)}`],
+  ['frustration_count', 'COUNT(*) WHERE is_frustration'],
   ...HTTP_REQUEST_STATS,
+  // The duration of the HTTP requests that report one, in nanoseconds, as the spans store it: the
+  // Overview's average request latency adds these up over sessions.
+  ['http_request_duration_sum', `SUM(${DURATION}) WHERE is_http_request`],
+  ['http_timed_request_count', `COUNT(${DURATION}) WHERE is_http_request`],
+  // The share of sessions EDOT Browser records, which the session keeps. Its events without one,
+  // such as the replay records, read as 1, so the lowest is the session's.
+  ['sampling_rate', `MIN(${SESSION_RATE_COLUMN})`],
   ...ATTRIBUTE_STATS,
 ];
 
+const FRUSTRATION_FILTER = `${OTEL_EVENT_NAME} IN (${texts(FRUSTRATION_EVENTS)})`;
+
 const VITAL_STATS: Stat[] = CORE_WEB_VITALS.flatMap(vitalStatsOf);
 
-// A session without a web vital has no row in the vitals branch.
-const VITAL_COUNT_EVALS = VITAL_STATS.flatMap(([column, aggregation]) =>
+const LOAD_TIME_STATS: Stat[] = [
+  ['load_time_p75', 'PERCENTILE(load_time, 75)'],
+  ['load_time_samples', 'COUNT(load_time)'],
+  ['load_time_values', samplesOf('load_time')],
+];
+
+// A session without a web vital or a timed page load has no row in that branch.
+const BRANCH_COUNT_EVALS = [...VITAL_STATS, ...LOAD_TIME_STATS].flatMap(([column, aggregation]) =>
   aggregation.startsWith('COUNT(') ? [`${column} = COALESCE(${column}, 0)`] : []
 );
 
-// Only one branch has each of these columns, so its row is the only non-null value.
-const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS].map(([column]) => [
-  column,
-  `MAX(${column})`,
-]);
+// Only one branch has each of these columns, so its row is the only non-null value. The samples
+// are lists, which `TOP` keeps whole, duplicates included, where `MAX` would keep the highest.
+const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS, ...LOAD_TIME_STATS].map(
+  ([column, aggregation]) => [
+    column,
+    aggregation.startsWith('TOP(')
+      ? `TOP(${column}, ${SESSIONS_HISTOGRAM_MAX_SAMPLES}, "asc")`
+      : `MAX(${column})`,
+  ]
+);
 
 // The branch filters are on the source fields: the COALESCE of `event` and `span` keeps Lucene
-// from applying them.
-const PAGE_VIEW_FILTER = `${OTEL_EVENT_NAME} IN (${texts(
-  PAGE_VIEW_EVENTS
-)}) OR ${OTEL_SPAN_NAME} IN (${texts(PAGE_VIEW_EVENTS)})`;
-const WEB_VITAL_FILTER = `(${OTEL_EVENT_NAME} == ${escapeStringValue(
+// from applying them. Dynamically mapped numeric values are filtered after `TO_DOUBLE(...)` so a
+// `long`/`float` mapping conflict across backing indices does not fail the query.
+const PAGE_VIEW_FILTER = `${OTEL_EVENT_NAME} IN (${texts(PAGE_VIEW_EVENTS)})`;
+const WEB_VITAL_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(
   EVENT_WEB_VITAL
-)} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(
-  EVENT_WEB_VITAL
-)}) AND ${SOURCE_WEB_VITAL_VALUE_FIELD} IS NOT NULL`;
+)} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(EVENT_WEB_VITAL)}`;
+// Page loads without a load event are counted but have no load time, as in the Overview.
+const LOAD_TIME_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`;
 
 export const renderStats = (stats: readonly Stat[], indent: string): string =>
   stats.map(([column, aggregation]) => `${column} = ${aggregation}`).join(`,\n${indent}`);
@@ -327,11 +388,25 @@ export type SummaryQueryOf = (
   maxRows?: number
 ) => SummaryQuery;
 
+/** The column a companion's rows are sorted on, which a next page starts after. */
+export const PAGE_KEY_COLUMN = 'page_key';
+
+/**
+ * A companion's summary query: several rows per session, sorted on `PAGE_KEY_COLUMN`, and only
+ * those after `after` when given.
+ */
+export type CompanionQueryOf = (
+  window: RebuildWindow,
+  sessionIds: readonly string[],
+  maxRows?: number,
+  after?: string
+) => SummaryQuery;
+
 /**
  * One row per session of `sessionIds`, rebuilt from its events since `?rebuild_from`: its counts,
- * times, latest attributes and web vitals, and its journey. One branch aggregates per session, one
- * the first and last view of each page and one the web vitals, which the last stage merges per
- * session. Counts what the applications list counts, with the same event names and request
+ * times, latest attributes, web vitals and load time, and its journey. One branch aggregates per
+ * session, one the first and last view of each page, one the web vitals and one the load time,
+ * which the last stage merges per session. Counts what the applications list counts, with the same event names and request
  * outcomes. Design: "Summary query" in the plugin README; measurements: `query_performance.md`.
  */
 export const sessionSummaryQuery: SummaryQueryOf = (
@@ -343,26 +418,43 @@ export const sessionSummaryQuery: SummaryQueryOf = (
 ${browserSessionEvents('rebuild_from', 'changed_to')}
   AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
 | EVAL event = COALESCE(${OTEL_EVENT_NAME}, ""), span = COALESCE(${OTEL_SPAN_NAME}, "")
-| EVAL is_page_view = event IN (${texts(PAGE_VIEW_EVENTS)}) OR span IN (${texts(PAGE_VIEW_EVENTS)}),
+| EVAL is_replay_start = event == ${escapeStringValue(EVENT_REPLAY_START)},
+       is_page_view = event IN (${texts(PAGE_VIEW_EVENTS)}),
        is_click = event IN (${texts(CLICK_EVENTS)}) OR span IN (${texts(CLICK_EVENTS)}),
+       is_frustration = event IN (${texts(FRUSTRATION_EVENTS)}),
        ${HTTP_REQUEST_EVALS},
+       ${sessionRateEval()},
        ${SEEN_EVALS.join(',\n       ')}
 | FORK (STATS ${renderStats(SESSION_STATS, '              ')}
           BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
+       (WHERE ${FRUSTRATION_FILTER} AND ${SOURCE_CSS_SELECTOR_FIELD} IS NOT NULL
+        | STATS target_signals = COUNT(*)
+            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, target = ${SOURCE_CSS_SELECTOR_FIELD})
+       (WHERE ${FRUSTRATION_FILTER} AND ${SOURCE_URL_FIELD} IS NOT NULL
+        | STATS url_signals = COUNT(*)
+            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, frustration_url = ${SOURCE_URL_FIELD})
        (WHERE ${PAGE_VIEW_FILTER}
         | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD})
        (WHERE ${WEB_VITAL_FILTER}
-        | EVAL vital = TO_LOWER(${SOURCE_WEB_VITAL_NAME_FIELD}), vital_value = ${SOURCE_WEB_VITAL_VALUE_FIELD}
+        | EVAL vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})), vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})
+        | WHERE vital_value IS NOT NULL
         | EVAL ${VITAL_EVALS.join(', ')}
         | STATS ${renderStats(VITAL_STATS, '                ')}
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
+       (WHERE ${LOAD_TIME_FILTER}
+        | EVAL load_time = TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD})
+        | WHERE load_time IS NOT NULL
+        | STATS ${renderStats(LOAD_TIME_STATS, '                ')}
+            BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
 | STATS ${renderStats(MERGED_STATS, '        ')},
+        frustration_targets = TOP(target_signals, ${SESSIONS_FRUSTRATION_VALUES}, "desc", target) WHERE target IS NOT NULL,
+        frustration_urls = TOP(url_signals, ${SESSIONS_FRUSTRATION_URL_CANDIDATES}, "desc", frustration_url) WHERE frustration_url IS NOT NULL,
         pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
 | EVAL ${ATTRIBUTE_EVALS.join(',\n       ')}
-| EVAL ${VITAL_COUNT_EVALS.join(', ')}
+| EVAL ${BRANCH_COUNT_EVALS.join(', ')}
 | DROP ${RAW_PREFIX}*
 | LIMIT ${maxRows}`,
   params: [{ rebuild_from: rebuildFrom }, { changed_to: changedTo }],

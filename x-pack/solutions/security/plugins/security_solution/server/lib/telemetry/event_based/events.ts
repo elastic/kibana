@@ -463,7 +463,7 @@ export type RiskScoreMaintainerSkipReason =
   | 'feature_disabled'
   | 'risk_engine_disabled'
   | 'reset_to_zero_disabled'
-  | 'lookup_empty'
+  | 'no_alias_groups'
   | 'resolution_disabled'
   | 'phase_not_available';
 export type RiskScoreMaintainerErrorKind =
@@ -2094,7 +2094,7 @@ export const createAssetCriticalityProcessedFileEvent = ({
   endTime,
 }: CreateAssetCriticalityProcessedFileEvent): [
   string,
-  AssetCriticalitySystemProcessedAssignmentFileEvent
+  AssetCriticalitySystemProcessedAssignmentFileEvent,
 ] => {
   const status = getUploadStatus(result);
 

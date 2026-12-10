@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header';
+import { APP_HEADER_TEST_SUBJECTS } from '@kbn/app-header/test_subjects';
 import { adminTestUser } from '@kbn/test';
 import type {
   AuthenticatedUser,
@@ -76,10 +76,10 @@ export class SecurityPageObject extends FtrService {
         options.expectSpaceSelector
           ? 'spaceSelector'
           : options.expectForbidden
-          ? 'error'
-          : options.expectSuccess
-          ? 'chrome'
-          : undefined
+            ? 'error'
+            : options.expectSuccess
+              ? 'chrome'
+              : undefined
       );
     },
 

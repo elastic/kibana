@@ -25,9 +25,17 @@ import {
   MAX_DREAMING_TYPE_LENGTH,
   MIN_DREAMING_INTERVAL_MINUTES,
   RESERVED_ENTITY_ATTRIBUTE_KEYS,
+  MAX_DREAMING_WORKFLOW_ID_LENGTH,
   validateDreamingConfig,
 } from '../../../common/dreaming';
+import {
+  MAX_TRANSCRIPT_SETTLE_MINUTES,
+  MIN_TRANSCRIPT_SETTLE_MINUTES,
+  DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
+} from '../../../common/step_types/dreaming_memory';
 import { validateDreamingInterval } from '../../../common/validation';
+const MAX_WORKFLOW_EXECUTION_ID_LENGTH = 256;
+const MAX_DREAMING_WORKFLOWS = 10;
 
 const validateType = (value: string): string | undefined =>
   DREAMING_TYPE_PATTERN.test(value)
@@ -150,6 +158,16 @@ export const dreamingConfigSchema = schema.object(
         },
       })
     ),
+    settle_minutes: schema.maybe(
+      schema.number({
+        min: MIN_TRANSCRIPT_SETTLE_MINUTES,
+        max: MAX_TRANSCRIPT_SETTLE_MINUTES,
+        validate: validateWholeNumber,
+        meta: {
+          description: `How many minutes transcript dreaming leaves events it has just saved for the next run, so a turn still running is not read half way. Defaults to ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.`,
+        },
+      })
+    ),
     facts: schema.maybe(
       schema.nullable(
         schema.arrayOf(
@@ -226,7 +244,39 @@ export const dreamingConfigSchema = schema.object(
   }
 );
 
+const workflowIdsSchema = schema.arrayOf(
+  schema.string({
+    maxLength: MAX_DREAMING_WORKFLOW_ID_LENGTH,
+    meta: { description: 'A dreaming workflow attached to the AI Index.' },
+  }),
+  { maxSize: MAX_DREAMING_WORKFLOWS }
+);
+
 export const dreamingResponseSchema = () =>
   schema.object({
     dreaming: dreamingConfigSchema,
+    workflow_ids: workflowIdsSchema,
+  });
+
+export const getDreamingResponseSchema = () =>
+  schema.object({
+    dreaming: dreamingConfigSchema,
+    workflow_ids: workflowIdsSchema,
+  });
+
+export const runDreamingResponseSchema = () =>
+  schema.object({
+    executions: schema.arrayOf(
+      schema.object({
+        workflow_id: schema.string({ maxLength: MAX_DREAMING_WORKFLOW_ID_LENGTH }),
+        execution_id: schema.string({ maxLength: MAX_WORKFLOW_EXECUTION_ID_LENGTH }),
+      }),
+      { maxSize: MAX_DREAMING_WORKFLOWS }
+    ),
+    failed: schema.arrayOf(schema.string({ maxLength: MAX_DREAMING_WORKFLOW_ID_LENGTH }), {
+      maxSize: MAX_DREAMING_WORKFLOWS,
+    }),
+    skipped: schema.arrayOf(schema.string({ maxLength: MAX_DREAMING_WORKFLOW_ID_LENGTH }), {
+      maxSize: MAX_DREAMING_WORKFLOWS,
+    }),
   });

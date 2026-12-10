@@ -24,10 +24,10 @@ export interface SetQueryStateOptions {
 export type SetQueryState<T> = (nextValue: T, setOptions?: SetQueryStateOptions) => Promise<void>;
 
 export interface UseQueryState {
-  <T>(key: string, options?: UseQueryStateOptions<T> & { defaultValue: undefined }): [
-    T | null,
-    SetQueryState<T | null>
-  ];
+  <T>(
+    key: string,
+    options?: UseQueryStateOptions<T> & { defaultValue: undefined }
+  ): [T | null, SetQueryState<T | null>];
   <T>(key: string, options?: UseQueryStateOptions<T>): [T, SetQueryState<T>];
 }
 
@@ -63,8 +63,10 @@ export const useQueryState: UseQueryState = <T extends NonNullable<Primitive> | 
 
   const clearQueryParam = useCallback(() => {
     const searchParams = new URLSearchParams(history.location.search);
+    if (!searchParams.has(key)) return;
     searchParams.delete(key);
     history.replace({
+      ...history.location,
       search: searchParams.toString(),
     });
   }, [history, key]);

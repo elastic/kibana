@@ -36,7 +36,7 @@ import type { PublishesWritableTimeRange } from '@kbn/presentation-publishing/in
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 import type { SearchResponseIncompleteWarning } from '@kbn/search-response-warnings/src/types';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { EsqlSource } from '@kbn/data-source';
 import { fetchEsql } from '../application/main/data_fetching/fetch_esql';
 import { resolveEsqlSource } from '../application/main/data_fetching/resolve_esql_source';
@@ -297,6 +297,7 @@ export function initializeFetch({
               abortSignal: currentAbortController.signal,
               inspectorAdapters,
               data: discoverServices.data,
+              uiSettings: discoverServices.uiSettings,
               scopedProfilesManager,
               searchSessionId,
               esqlVariables,
@@ -416,7 +417,7 @@ export function initializeFetch({
       api.fetchWarnings$.next(collectWarnings());
     } catch (error) {
       if (!moreAbortController.signal.aborted) {
-        setSearchError(error);
+        discoverServices.data.search.showError(error);
       }
     } finally {
       // A refetch that replaced this request owns the loading state now

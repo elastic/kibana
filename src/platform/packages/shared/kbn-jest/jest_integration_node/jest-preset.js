@@ -7,15 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const preset = require('../jest-preset');
+const { createJestPreset } = require('../src/create_jest_preset');
 
-const presetClone = { ...preset };
-
-delete presetClone.testEnvironment; // simply redefining as `testEnvironment: 'node'` has some weird side-effects (https://github.com/elastic/kibana/pull/138877)
+// Integration tests keep every import eager, whatever KBN_JEST_LAZY_REQUIRE says.
+const preset = createJestPreset({ lazyRequire: 'off', environment: 'node' });
 
 /** @type {import("@jest/types").Config.InitialOptions} */
 module.exports = {
-  ...presetClone,
+  ...preset,
   testMatch: ['**/integration_tests**/*.test.{js,mjs,ts,tsx}'],
   testPathIgnorePatterns: preset.testPathIgnorePatterns.filter(
     (pattern) => !pattern.includes('integration_tests')
@@ -29,6 +28,7 @@ module.exports = {
   ],
   setupFilesAfterEnv: [
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/disallow_code_generation.js',
+    '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/stack_trace_limit.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/after_env.integration.js',
     '<rootDir>/src/platform/packages/shared/kbn-jest/src/setup/mocks.moment_timezone.js',
   ],
@@ -59,11 +59,4 @@ module.exports = {
   coverageReporters: !!process.env.CI
     ? [['json', { file: 'jest-integration.json' }]]
     : ['html', 'text'],
-
-  snapshotSerializers: [],
-  setupFiles: [],
-  haste: {
-    ...preset.haste,
-    throwOnModuleCollision: true,
-  },
 };
