@@ -81,6 +81,8 @@ const toWorkspace = (connection: RelayAppConnectionAttributes): SlackAppWorkspac
   };
 };
 
+const INSTALL_LINK_EXPIRED_MESSAGE = 'The Slack install link expired. Connect Slack to try again.';
+
 const toWorkspaceDetails = (
   connection: RelayAppConnectionAttributes
 ): Pick<SlackAppStatusResponse, 'workspace' | 'createdBy' | 'createdAt'> => {
@@ -321,11 +323,12 @@ export class SlackAppService {
     request: KibanaRequest,
     soClient: SavedObjectsClientContract,
     connection: RelayAppConnectionAttributes,
-    error: RelayRequestError
+    error: RelayRequestError,
+    messageOverride?: string
   ): Promise<SlackAppStatusResponse> {
     await this.revokeStoredCredentials(request, connection, 'after install failure');
 
-    const message = toErrorMessage(error);
+    const message = messageOverride ?? toErrorMessage(error);
     this.logger.warn(`Slack app install failed terminally: ${message}`);
     await this.writeConnection(soClient, {
       ...connection,
@@ -407,7 +410,13 @@ export class SlackAppService {
         }
       } catch (error) {
         if (error instanceof RelayRequestError && error.isTerminal) {
-          return this.failInProgressInstall(request, soClient, connection, error);
+          return this.failInProgressInstall(
+            request,
+            soClient,
+            connection,
+            error,
+            error.statusCode === 404 ? INSTALL_LINK_EXPIRED_MESSAGE : undefined
+          );
         }
         this.logger.warn(`Failed to poll Relay install claim: ${toErrorMessage(error)}`);
       }

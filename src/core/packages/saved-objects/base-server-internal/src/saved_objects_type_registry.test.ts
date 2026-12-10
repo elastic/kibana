@@ -216,9 +216,7 @@ describe('SavedObjectTypeRegistry', () => {
     });
 
     describe(`supports access control`, () => {
-      it('sets `supportsAccessControl` when access control feature is enabled', () => {
-        registry.setAccessControlEnabled(true);
-
+      it('keeps `supportsAccessControl` as declared by the type', () => {
         expect(() => {
           registry.registerType(
             createType({
@@ -260,37 +258,6 @@ describe('SavedObjectTypeRegistry', () => {
         }).toThrowErrorMatchingInlineSnapshot(
           `"Type typeAC: Cannot specify 'supportsAccessControl' as 'true' unless 'namespaceType' is either 'multiple' or 'multiple-isolated'."`
         );
-      });
-
-      it('overwrites `supportsAccessControl` to false when access control feature is disabled', () => {
-        registry.setAccessControlEnabled(false);
-
-        expect(() => {
-          registry.registerType(
-            createType({
-              name: 'typeAC',
-              namespaceType: 'multiple',
-              supportsAccessControl: true,
-            })
-          );
-        }).not.toThrow();
-
-        expect(() => {
-          registry.registerType(
-            createType({
-              name: 'typeNAC',
-              supportsAccessControl: false,
-            })
-          );
-        }).not.toThrow();
-
-        let readback = registry.getType('typeAC');
-        expect(readback).toBeDefined();
-        expect(readback?.supportsAccessControl).toBe(false);
-
-        readback = registry.getType('typeNAC');
-        expect(readback).toBeDefined();
-        expect(readback?.supportsAccessControl).toBe(false);
       });
     });
 
@@ -352,35 +319,6 @@ describe('SavedObjectTypeRegistry', () => {
         ).toThrowErrorMatchingInlineSnapshot(
           `"Type typeOLS: Cannot specify both 'accessPolicy' and 'supportsAccessControl'."`
         );
-      });
-
-      it('rejects both models even when access control is disabled', () => {
-        registry.setAccessControlEnabled(false);
-
-        expect(() =>
-          registry.registerType(
-            createType({
-              name: 'typeOLS',
-              namespaceType: 'multiple-isolated',
-              supportsAccessControl: true,
-              accessPolicy: FIXTURE_POLICY,
-            })
-          )
-        ).toThrow("Cannot specify both 'accessPolicy' and 'supportsAccessControl'.");
-      });
-
-      it('registers a valid policy even when access control is disabled', () => {
-        registry.setAccessControlEnabled(false);
-
-        registry.registerType(
-          createType({
-            name: 'typeOLS',
-            namespaceType: 'multiple-isolated',
-            accessPolicy: FIXTURE_POLICY,
-          })
-        );
-
-        expect(registry.getAccessPolicy('typeOLS')).toEqual(FIXTURE_POLICY);
       });
     });
 

@@ -1212,6 +1212,60 @@ export class NightshiftInvestigationsClient {
   }
 
   /**
+   * What a notice needs for a failed run that has no investigation conversation to report through.
+   * Resolves to undefined when the conversation exists, or for a follow-up round (including alert
+   * recovery), which only runs on an existing investigation: if its conversation is gone, it was
+   * deleted, and the run stays silent rather than claiming an investigation could not start. A new
+   * investigation's `is_follow_up: false` is set before the start tries to create the conversation,
+   * so it does not show that one was created. A failed lookup counts as no conversation, because it
+   * usually fails for the same reason creation did.
+   */
+  async getNotCreatedNoticeContext(
+    investigationId: string,
+    executionId: string
+  ): Promise<
+    | {
+        workflowId: string;
+        notificationDestinations: InvestigationNotificationDestination[];
+      }
+    | undefined
+  > {
+    const { agentBuilder } = this.requireWriteDeps();
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      executionId
+    );
+    if (
+      isAlertRecoveredFollowUp(inputs) ||
+      (isPlainObject(inputs?.context) && inputs.context.is_follow_up === true)
+    ) {
+      return undefined;
+    }
+    const exists = await agentBuilder.conversations
+      .getScopedClient({ request: this.request })
+      .then((conversations) => findInvestigationConversation(conversations, investigationId))
+      .then((found) => found !== undefined)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          `Could not look up investigation "${investigationId}": ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        return false;
+      });
+    if (exists) return undefined;
+    const notificationDestinations =
+      investigationNotificationDestinationsSchema
+        .optional()
+        .parse(inputs?.notificationDestinations) ?? [];
+    notificationDestinations.forEach(validateNotificationDestination);
+    return {
+      workflowId: execution.workflowId ?? NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+      notificationDestinations,
+    };
+  }
+
+  /**
    * Reads a persisted unsuccessful investigation run under this request's space and permissions.
    * A space's entry point and the shared investigation it ran are one run, reported once, through
    * the entry point, under the shared investigation. Resolves to undefined when there is nothing
@@ -1226,8 +1280,8 @@ export class NightshiftInvestigationsClient {
     }
     const investigationId = asString(inputs?.investigation_id) ?? executionId;
     if (investigationId.length > 500) throw new InvestigationNotFoundError(executionId);
-    const entryPointId = await this.getEntryPointExecutionId(execution);
-    if (entryPointId) return this.getUnsuccessfulRun(entryPointId);
+    const run = await this.resolveInvestigationEntryPoint(execution);
+    if (run.id !== execution.id) return this.getUnsuccessfulRun(run.id);
     const child = isEntryPointExecution(execution)
       ? await this.readInvestigationChild(investigationId, execution.id)
       : undefined;
@@ -1246,16 +1300,12 @@ export class NightshiftInvestigationsClient {
     };
   }
 
-  /**
-   * The space's entry point execution that waits on this run, if any. The entry point then fails
-   * with it and reports it. Other workflows that run the investigation, such as the Slack thread
-   * workflow, keep going when it fails, so their runs are reported on their own.
-   */
-  private async getEntryPointExecutionId(
+  /** Resolves a shared run to its bound entry point when the entry point waits for it. */
+  private async resolveInvestigationEntryPoint(
     execution: WorkflowExecutionDto
-  ): Promise<string | undefined> {
+  ): Promise<WorkflowExecutionDto> {
     if (isEntryPointExecution(execution) || !isSyncParentInvocation(execution.context)) {
-      return undefined;
+      return execution;
     }
     const { workflowsManagement } = this.requireWriteDeps();
     const parent = await workflowsManagement.management.getWorkflowExecution(
@@ -1264,8 +1314,26 @@ export class NightshiftInvestigationsClient {
       { includeOutput: false, omitStepExecutions: true, request: this.request }
     );
     return parent?.spaceId === this.getSpaceId() && isEntryPointExecution(parent)
-      ? parent.id
-      : undefined;
+      ? parent
+      : execution;
+  }
+
+  /** Resolves a delivery receipt's execution to the run ID recorded in automation history. */
+  async getAutomationInvestigationRun(
+    investigationId: string,
+    executionId: string
+  ): Promise<
+    { automationId: string; investigationExecutionId: string; startedAt: string } | undefined
+  > {
+    const { execution, inputs } = await this.readInvestigationExecution(
+      investigationId,
+      executionId
+    );
+    const context = isPlainObject(inputs?.context) ? inputs.context : undefined;
+    const automationId = asString(context?.nightshift_automation_id);
+    if (!automationId) return;
+    const run = await this.resolveInvestigationEntryPoint(execution);
+    return { automationId, investigationExecutionId: run.id, startedAt: run.startedAt };
   }
 
   /** The latest shared investigation run a space's entry point started, if it started one. */
@@ -1506,17 +1574,28 @@ export class NightshiftInvestigationsClient {
     return toNotifiableInvestigation(await this.getSharedInvestigation(investigationId), undefined);
   }
 
-  private async getSharedInvestigation(investigationId: string): Promise<SharedInvestigation> {
+  async assertCanReadInvestigation(investigationId: string): Promise<void> {
+    await this.getSharedInvestigationsClient()
+      .assertCanRead(investigationId)
+      .catch((error: unknown) => this.rethrowInvestigationReadError(investigationId, error));
+  }
+
+  private getSharedInvestigationsClient() {
     const { agenticInvestigations } = this.requireWriteDeps();
-    return agenticInvestigations
-      .getInvestigationsClient(this.request)
+    return agenticInvestigations.getInvestigationsClient(this.request);
+  }
+
+  private async getSharedInvestigation(investigationId: string): Promise<SharedInvestigation> {
+    return this.getSharedInvestigationsClient()
       .get(investigationId)
-      .catch((error: unknown) => {
-        if (isConversationNotFoundError(error)) {
-          throw new InvestigationNotFoundError(investigationId);
-        }
-        throw error;
-      });
+      .catch((error: unknown) => this.rethrowInvestigationReadError(investigationId, error));
+  }
+
+  private rethrowInvestigationReadError(investigationId: string, error: unknown): never {
+    if (isConversationNotFoundError(error)) {
+      throw new InvestigationNotFoundError(investigationId);
+    }
+    throw error;
   }
 
   /**
