@@ -546,6 +546,11 @@ export const ConnectorIconsMap: Map<
   ['.redis', lazy(() => import(/* webpackChunkName: "connectorIconredis" */ './specs/redis/icon'))],
 
   [
+    '.postgresql',
+    lazy(() => import(/* webpackChunkName: "connectorIconPostgresql" */ './specs/postgresql/icon')),
+  ],
+
+  [
     '.trend_vision_one',
     lazy(
       () =>
