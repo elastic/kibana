@@ -31,10 +31,6 @@ elif [[ "$(pwd)" == "/dev/shm"* ]]; then
     echo "Extracting ~/.kibana/node_modules.tar.zst"
     tar -xf ~/.kibana/node_modules.tar.zst -I "zstd -T0" -C ./
   fi
-  if [[ -d ~/.cache/kibana/pnpm/.pnpm-store ]]; then
-    echo "Using ~/.cache/kibana/pnpm/.pnpm-store as pnpm store"
-    export pnpm_config_store_dir="$HOME/.cache/kibana/pnpm/.pnpm-store"
-  fi
 fi
 
 # Quick Checks / Checks run bootstrap with DISABLE_BOOTSTRAP_VALIDATION=false and
