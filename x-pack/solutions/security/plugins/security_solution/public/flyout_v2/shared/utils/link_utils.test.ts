@@ -52,11 +52,19 @@ describe('isFlyoutLink', () => {
     expect(isFlyoutLink({ field: 'user.email', scopeId: 'scopeId' })).toBe(false);
     expect(isFlyoutLink({ field: 'host.id', scopeId: 'scopeId' })).toBe(false);
     expect(isFlyoutLink({ field: 'host.hostname', scopeId: 'scopeId' })).toBe(false);
+    expect(isFlyoutLink({ field: 'host.entity.id', scopeId: 'scopeId' })).toBe(false);
+  });
+
+  it('should return true for the legacy rule name field only when ruleId is provided', () => {
+    expect(isFlyoutLink({ field: 'signal.rule.name', ruleId: 'ruleId', scopeId: 'scopeId' })).toBe(
+      true
+    );
+    expect(isFlyoutLink({ field: 'signal.rule.name', scopeId: 'scopeId' })).toBe(false);
   });
 });
 
 describe('isFlyoutLinkField', () => {
-  it.each(['host.name', 'user.name', 'kibana.alert.rule.name', 'source.ip'])(
+  it.each(['host.name', 'user.name', 'kibana.alert.rule.name', 'signal.rule.name', 'source.ip'])(
     'should return true for %s',
     (field) => {
       expect(isFlyoutLinkField(field)).toBe(true);
