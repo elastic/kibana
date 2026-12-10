@@ -12,7 +12,7 @@ import type {
 } from '../hunt_coordinator';
 import type { HuntModelTier } from '../types';
 import type { ValidatedBehavior } from '../tier2/types';
-import { isRetryableIncompleteReason } from './completeness';
+import { isRetryableIncompleteReason, isUnlinkedMatch } from './completeness';
 import { tier1SearchedEnvironment } from './searched_environment';
 import { TIER2_MODEL_TIERS, describeModelTiers } from './hunt_model_tiers';
 import { MAX_LISTED, code, codeList, listOf, plural } from './text_lists';
@@ -166,6 +166,9 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
   const behaviors = tier2.behaviors;
   const confirmed = behaviors.filter((b) => b.execution?.hit === true);
   const executed = behaviors.filter((b) => b.execution?.executed === true);
+  const unlinked = behaviors.filter(
+    (b) => b.execution?.inconclusive_reason === 'unlinked_to_report'
+  );
   lines.push(
     `Behavior Hunt derived ${plural(
       behaviors.length,
@@ -176,7 +179,11 @@ const describeTier2 = (result: HuntCoordinatorCoreResult): string[] => {
       executed.length
     } executed as ES|QL against the Behavior Hunt targets and ${
       confirmed.length
-    } matched live activity.`
+    } matched live activity${
+      unlinked.length > 0
+        ? `, not counting ${unlinked.length} whose matches nothing ties to this report`
+        : ''
+    }.`
   );
   for (const behavior of behaviors.slice(0, MAX_BEHAVIORS_NARRATED)) {
     lines.push(describeBehavior(behavior));
@@ -331,18 +338,15 @@ const distinctGaps = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] =
 
 // A match nothing ties to the report is recorded as a gap so the run is not read as clean, but
 // the query behind it did run.
-const isUnlinkedMatch = ({ reason }: HuntIncompleteness): boolean =>
-  reason === 'unlinked_to_report';
+const isUnlinked = ({ reason }: HuntIncompleteness): boolean => isUnlinkedMatch(reason);
 
 const unlinkedMatches = (result: HuntCoordinatorCoreResult): HuntIncompleteness[] =>
-  distinctGaps(result).filter(isUnlinkedMatch);
+  distinctGaps(result).filter(isUnlinked);
 
 /** Whether the only thing the run left open is matches it could not tie to the report. */
 const everySearchRan = (result: HuntCoordinatorCoreResult): boolean => {
   const gaps = distinctGaps(result);
-  return (
-    result.completeness === 'incomplete_final' && gaps.length > 0 && gaps.every(isUnlinkedMatch)
-  );
+  return result.completeness === 'incomplete_final' && gaps.length > 0 && gaps.every(isUnlinked);
 };
 
 /**
@@ -356,12 +360,12 @@ const describeCoverage = (result: HuntCoordinatorCoreResult): string[] => {
   const unlinkedLines =
     unlinked.length > 0
       ? [
-          '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They are final for this report, so a later sweep does not repeat them.',
+          '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.',
           ...unlinked.map(({ detail }) => `- ${detail}`),
         ]
       : [];
   if (everySearchRan(result)) return unlinkedLines;
-  const distinct = distinctGaps(result).filter((gap) => !isUnlinkedMatch(gap));
+  const distinct = distinctGaps(result).filter((gap) => !isUnlinked(gap));
   // A retryable run can carry final gaps too. Only the ones a later run picks up belong under the
   // heading that calls them transient: a final reason, or a technique the run gave up on, is not
   // searched again.

@@ -30,11 +30,11 @@ import {
 import type { DedupedCoverageGaps } from './dedupe_coverage_gaps';
 import {
   dedupeCoverageGaps,
-  describeGaps,
+  describeGapLists,
   everySearchRan,
   gapConsequencePhrase,
-  gapListLabel,
   retiredPhrase,
+  unlinkedConsequencePhrase,
 } from './dedupe_coverage_gaps';
 import { deriveCleanCoverageSubjects } from './derive_clean_coverage_subjects';
 import { deriveCoverageSubjects } from './derive_coverage_subjects';
@@ -122,6 +122,14 @@ const resolveDismissHold = async (
   }
 };
 
+/** The gap lists as sentences of a closure summary, each with a leading space. */
+const namedGapLists = (gaps?: DedupedCoverageGaps): string =>
+  gaps
+    ? describeGapLists(gaps, { maxChars: MAX_CLOSURE_GAP_CHARS })
+        .map((line) => ` ${line}.`)
+        .join('')
+    : '';
+
 /**
  * The closing line for a run that cleared no hit. A retired run never says "nothing matched":
  * part of the report was not searched, so the claim would be false. With no gap list (a Worker that
@@ -151,11 +159,10 @@ const buildNoHitClosureSummary = ({
     const unsearchedClause = nothingSearched
       ? ', but no search ran'
       : retired
-        ? `, but ${
-            gaps && everySearchRan(gaps)
-              ? gapConsequencePhrase(gaps)
-              : 'part of the report could not be searched'
-          }`
+        ? `, but ${[
+            ...(gaps && everySearchRan(gaps) ? [] : ['part of the report could not be searched']),
+            ...(gaps ? [unlinkedConsequencePhrase(gaps) ?? []].flat() : []),
+          ].join(' and ')}`
         : '';
     return `${found}${unsearchedClause}. Leaving the Investigation open: ${held}`;
   }
@@ -168,8 +175,7 @@ const buildNoHitClosureSummary = ({
   const consequence = gaps
     ? gapConsequencePhrase(gaps)
     : 'part of the report could not be searched';
-  const named = gaps ? ` ${gapListLabel(gaps)}: ${describeGaps(gaps, MAX_CLOSURE_GAP_CHARS)}.` : '';
-  return `${found}, but ${consequence}.${named} Closing: ${retiredPhrase(gaps)}.`;
+  return `${found}, but ${consequence}.${namedGapLists(gaps)} Closing: ${retiredPhrase(gaps)}.`;
 };
 
 /**
@@ -437,7 +443,7 @@ export const runPackageReport = async ({
       unsearched && unsearched.gaps.length > 0
         ? `${decided.closureSummary} ${gapConsequencePhrase(unsearched)}, so ${retiredPhrase(
             unsearched
-          )}. ${gapListLabel(unsearched)}: ${describeGaps(unsearched, MAX_CLOSURE_GAP_CHARS)}.`
+          )}.${namedGapLists(unsearched)}`
         : decided.closureSummary,
     expectedProposalCount,
     mintSuppression,

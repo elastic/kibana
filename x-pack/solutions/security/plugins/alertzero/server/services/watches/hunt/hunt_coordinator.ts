@@ -21,6 +21,7 @@ import {
   completedSuccessfully,
   FINAL_WHEN_NOTHING_SEARCHABLE,
   huntCompletenessOf,
+  isUnlinkedMatch,
   retryableReasonsOf,
 } from './common/completeness';
 import { tier2AllowedIndices, unqualifiedExclusions } from './common/cps_scope';
@@ -454,6 +455,16 @@ const TIER2_REQUESTED_BUT_UNAVAILABLE: ReadonlySet<HuntCoordinatorTier2SkipReaso
   'no_report_text',
   'tier2_failed',
 ]);
+
+/** How many gaps are parts of the hunt that did not run, and how many are unlinked matches. */
+const describeGapCounts = (gaps: readonly HuntIncompleteness[]): string => {
+  const unlinked = gaps.filter(({ reason }) => isUnlinkedMatch(reason)).length;
+  const notRun = gaps.length - unlinked;
+  return [
+    ...(notRun > 0 ? [`${notRun} part(s) of this hunt did not run`] : []),
+    ...(unlinked > 0 ? [`${unlinked} match(es) could not be tied to the report`] : []),
+  ].join(' and ');
+};
 
 /**
  * Coverage the coordinator can see and neither tier can, keyed on what actually
@@ -1199,7 +1210,7 @@ const huntCoordinatorCore = async (
     next_step:
       tier2Raw.status === 'behaviors_proposed'
         ? gaps.length > 0
-          ? `Behaviors proposed, but ${gaps.length} part(s) of this hunt did not run: ` +
+          ? `Behaviors proposed, but ${describeGapCounts(gaps)}: ` +
             `${gaps.map(({ detail }) => detail).join(' ')}`
           : hasConfirmedHit
             ? 'Behaviors proposed; at least one tier confirmed an environment hit.'

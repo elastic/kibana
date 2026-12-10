@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import {
-  describeGaps,
-  gapCountPhrase,
-  gapListLabel,
-  type DedupedCoverageGaps,
-} from './dedupe_coverage_gaps';
+import { describeGapLists, type DedupedCoverageGaps } from './dedupe_coverage_gaps';
 import { truncateAtWord } from './coverage_text';
 import type { ReportHuntContext } from './load_report_hunt_context';
 
@@ -79,13 +74,10 @@ export const buildThreatSummary = ({
   /** Gaps of a retired run, named after the extract so a rule author sees what was not searched. */
   unsearched?: DedupedCoverageGaps;
 }): string => {
-  const prefix = unsearched
-    ? `${gapListLabel(unsearched)} by Hunt Watch (${gapCountPhrase(unsearched)}): `
-    : '';
-  const described = unsearched
-    ? describeGaps(unsearched, MAX_UNSEARCHED_CHARS - prefix.length)
-    : undefined;
-  const unsearchedLine = described ? `${prefix}${described}` : undefined;
+  const gapLines = unsearched
+    ? describeGapLists(unsearched, { maxChars: MAX_UNSEARCHED_CHARS, counted: true })
+    : [];
+  const unsearchedLine = gapLines.length > 0 ? gapLines.join('\n') : undefined;
 
   if (hasConfirmedHit) {
     const story = hypothesis ?? evidenceQuote ?? report?.title ?? fallbackTitle ?? '';

@@ -7,6 +7,7 @@
 
 import type { HuntIncompleteReason } from '@kbn/alertzero-common';
 import type { PackageReportCoverageGap } from '../../../../../common/step_types/package_report';
+import { isUnlinkedMatch } from '../common/completeness';
 import { MAX_HUNT_TECHNIQUE_IDS } from '../common/hunt_technique_limit';
 import { MAX_UNSEARCHED_DETAIL_CHARS } from '../common/unsearched_patterns';
 import { truncateAtWord } from './coverage_text';
@@ -83,12 +84,24 @@ export const dedupeCoverageGaps = (
   return { gaps: deduped, atLeast: input.length >= MAX_HUNT_TECHNIQUE_IDS };
 };
 
+const isUnlinked = ({ reason }: PackageReportCoverageGap): boolean =>
+  isKnownReason(reason) && isUnlinkedMatch(reason);
+
 /**
  * Whether every gap is a match the hunt could not tie to the report. Those queries ran, so the
  * run left nothing unsearched and the prose must not say it did.
  */
 export const everySearchRan = ({ gaps }: DedupedCoverageGaps): boolean =>
-  gaps.length > 0 && gaps.every(({ reason }) => reason === 'unlinked_to_report');
+  gaps.length > 0 && gaps.every(isUnlinked);
+
+/**
+ * The gaps as the lists the prose names apart: what was not searched, then what matched but was
+ * not tied to the report. A run can leave both, and a match must not be listed as unsearched.
+ */
+const gapGroups = ({ gaps, atLeast }: DedupedCoverageGaps): DedupedCoverageGaps[] =>
+  [gaps.filter((gap) => !isUnlinked(gap)), gaps.filter(isUnlinked)]
+    .filter((group) => group.length > 0)
+    .map((group) => ({ gaps: group, atLeast }));
 
 /**
  * `3 gaps`, `1 gap`, or `at least 100 gaps`. Counts gaps, not techniques. When every search ran
@@ -100,17 +113,28 @@ export const gapCountPhrase = (deduped: DedupedCoverageGaps): string => {
   return `${atLeast ? 'at least ' : ''}${gaps.length} ${gaps.length === 1 ? one : many}`;
 };
 
-/** What the gaps cost the run, e.g. `2 gaps left part of the report unsearched`. */
+/**
+ * What the gaps cost the run, e.g. `2 gaps left part of the report unsearched`, and for a run
+ * that left both kinds, `1 gap left part of the report unsearched and 2 matches could not be tied
+ * to the report`.
+ */
 export const gapConsequencePhrase = (deduped: DedupedCoverageGaps): string =>
-  `${gapCountPhrase(deduped)} ${
-    everySearchRan(deduped)
-      ? 'could not be tied to the report'
-      : 'left part of the report unsearched'
-  }`;
+  gapGroups(deduped)
+    .map(
+      (group) =>
+        `${gapCountPhrase(group)} ${
+          everySearchRan(group)
+            ? 'could not be tied to the report'
+            : 'left part of the report unsearched'
+        }`
+    )
+    .join(' and ');
 
-/** The label for the list `describeGaps` returns. */
-export const gapListLabel = (deduped: DedupedCoverageGaps): string =>
-  everySearchRan(deduped) ? 'Not tied to the report' : 'Not searched';
+/** `2 matches could not be tied to the report`, or undefined when the run left no such match. */
+export const unlinkedConsequencePhrase = (deduped: DedupedCoverageGaps): string | undefined => {
+  const unlinked = gapGroups(deduped).find(everySearchRan);
+  return unlinked ? gapConsequencePhrase(unlinked) : undefined;
+};
 
 /** How a retired run says so. Only a run that left a search undone retired without a full one. */
 export const retiredPhrase = (deduped?: DedupedCoverageGaps): string =>
@@ -176,4 +200,32 @@ export const describeGaps = (
   }
   const more = items.length - kept.length;
   return `${kept.join(', ')}${more > 0 ? ` (+${more} more)` : ''}`;
+};
+
+/**
+ * The gaps as labelled lines, one per kind: `Not searched: …` and `Not tied to the report: …`.
+ * `maxChars` is shared between the lines. With `counted` each label carries its count
+ * (`Not searched by Hunt Watch (2 gaps)`) and is part of what `maxChars` bounds.
+ */
+export const describeGapLists = (
+  deduped: DedupedCoverageGaps,
+  { maxChars, counted = false }: { maxChars?: number; counted?: boolean } = {}
+): string[] => {
+  const groups = gapGroups(deduped);
+  return groups.flatMap((group) => {
+    const unlinked = everySearchRan(group);
+    const label = counted
+      ? `${
+          unlinked ? 'Matched but not tied to the report' : 'Not searched by Hunt Watch'
+        } (${gapCountPhrase(group)})`
+      : unlinked
+        ? 'Not tied to the report'
+        : 'Not searched';
+    const share = maxChars === undefined ? undefined : Math.floor(maxChars / groups.length);
+    const described = describeGaps(
+      group,
+      share === undefined ? undefined : share - (counted ? label.length + 2 : 0)
+    );
+    return described ? [`${label}: ${described}`] : [];
+  });
 };

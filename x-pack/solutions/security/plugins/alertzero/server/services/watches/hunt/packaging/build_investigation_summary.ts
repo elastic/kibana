@@ -7,9 +7,8 @@
 
 import { techniqueLabel } from './coverage_text';
 import {
-  describeGaps,
+  describeGapLists,
   gapConsequencePhrase,
-  gapListLabel,
   retiredPhrase,
   type DedupedCoverageGaps,
 } from './dedupe_coverage_gaps';
@@ -158,6 +157,8 @@ const ASSET_CRITICALITY_NOTE =
  * What this hunt run did, for a run that confirmed a hit. Unlike the Investigation's closing
  * line it keeps every deduped evidence line and the full host and user names.
  */
+const rowsPhrase = (count: number): string => `${count} ${count === 1 ? 'row' : 'rows'}`;
+
 export const buildInvestigationSummary = ({
   state,
   decided,
@@ -184,7 +185,9 @@ export const buildInvestigationSummary = ({
     ...((state.evidence.tier1HitCount ?? 0) > 0 ? ['tier1'] : []),
     ...(state.evidence.tier2Confirmed.length > 0 ? ['tier2'] : []),
   ];
-  const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
+  const gapLists = unsearched
+    ? describeGapLists(unsearched, { maxChars: MAX_NOT_SEARCHED_CHARS })
+    : [];
   const retiredNote =
     unsearched && unsearched.gaps.length > 0
       ? ` ${gapConsequencePhrase(unsearched)}; ${retiredPhrase(unsearched)}.`
@@ -211,7 +214,7 @@ export const buildInvestigationSummary = ({
     ...(state.users.length > 0 ? [`Users: ${state.users.join(', ')}`] : []),
     ...(state.services.length > 0 ? [`Services: ${state.services.join(', ')}`] : []),
     ...(state.hasConfirmedHit && identities.length > 0 ? [ASSET_CRITICALITY_NOTE] : []),
-    ...(unsearched && notSearched ? [`${gapListLabel(unsearched)}: ${notSearched}`] : []),
+    ...gapLists,
     packagingLine({
       decided,
       mintSuppression,
@@ -245,7 +248,9 @@ export const buildCleanInvestigationSummary = ({
   unsearched?: DedupedCoverageGaps;
 }): string => {
   const executed = toCoverageBehaviors(inputs.behaviors ?? []);
-  const notSearched = unsearched ? describeGaps(unsearched, MAX_NOT_SEARCHED_CHARS) : undefined;
+  const gapLists = unsearched
+    ? describeGapLists(unsearched, { maxChars: MAX_NOT_SEARCHED_CHARS })
+    : [];
   const outcome = retired
     ? `Outcome: no confirmed hits, but ${
         unsearched && unsearched.gaps.length > 0
@@ -262,17 +267,17 @@ export const buildCleanInvestigationSummary = ({
             .map(
               (behavior) =>
                 `${techniqueLabel(behavior.techniqueId, behavior.techniqueName)} (${
-                  behavior.inconclusiveReason
-                    ? 'inconclusive'
-                    : `${behavior.rowCount} ${behavior.rowCount === 1 ? 'row' : 'rows'}`
+                  behavior.inconclusiveReason === 'unlinked_to_report'
+                    ? `${rowsPhrase(behavior.rowCount)}, not tied to the report`
+                    : behavior.inconclusiveReason
+                      ? 'inconclusive'
+                      : rowsPhrase(behavior.rowCount)
                 })`
             )
             .join(', ')}`,
         ]
       : []),
-    ...(retired && unsearched && notSearched
-      ? [`${gapListLabel(unsearched)}: ${notSearched}`]
-      : []),
+    ...(retired ? gapLists : []),
     packagingLine({
       decided: { dismiss: true, proposals: [] },
       mintSuppression: 'none',
