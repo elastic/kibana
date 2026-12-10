@@ -8,7 +8,7 @@
  */
 
 import type { ReactNode } from 'react';
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import type { LayoutAppearance } from './layout.types';
 import type { LayoutDimensions } from './layout.types';
 
@@ -83,35 +83,25 @@ export interface LayoutConfigProviderProps {
  * Provider of the layout config
  * @public
  */
-export const LayoutConfigProvider = ({
-  value: initialValue,
-  children,
-}: LayoutConfigProviderProps) => {
-  // Base config from props
-  const [baseConfig, setBaseConfig] = useState<LayoutConfig>(initialValue);
+export const LayoutConfigProvider = ({ value, children }: LayoutConfigProviderProps) => {
+  const [prevValue, setPrevValue] = useState<LayoutConfig>(value);
 
   // Programmatic overrides from updateLayout()
   const [overrides, setOverrides] = useState<Partial<LayoutConfig>>({});
 
-  // Update base config when props change
-  useEffect(() => {
-    setBaseConfig((prev) => {
-      // Only update changed fields
-      const changes = getChangedFields(prev, initialValue);
-      if (Object.keys(changes).length === 0) return prev;
-
-      // Clear overrides for fields that changed in props (props take precedence)
-      setOverrides((prevOverrides) => {
-        const newOverrides = { ...prevOverrides };
-        Object.keys(changes).forEach((key) => {
-          delete newOverrides[key as keyof LayoutConfig];
-        });
-        return newOverrides;
-      });
-
-      return { ...prev, ...changes };
-    });
-  }, [initialValue]);
+  // Clear overrides for fields that changed or were removed in props (props take precedence).
+  let effectiveOverrides = overrides;
+  if (prevValue !== value) {
+    const changedKeys = getChangedKeys(prevValue, value);
+    if (changedKeys.length > 0) {
+      setPrevValue(value);
+      const nextOverrides = omitKeys(overrides, changedKeys);
+      if (nextOverrides !== overrides) {
+        effectiveOverrides = nextOverrides;
+        setOverrides(nextOverrides);
+      }
+    }
+  }
 
   const updateLayout = useCallback((updates: Partial<LayoutConfig>) => {
     setOverrides((prev) => {
@@ -121,8 +111,8 @@ export const LayoutConfigProvider = ({
     });
   }, []);
 
-  // Merge base and overrides to create final config
-  const config = { ...baseConfig, ...overrides };
+  // Merge base props and overrides synchronously so prop updates never lag behind slot changes.
+  const config = { ...value, ...effectiveOverrides };
 
   return (
     <LayoutUpdateContext.Provider value={updateLayout}>
@@ -174,4 +164,28 @@ function getChangedFields<T extends Record<string, unknown>>(
     }
     return acc;
   }, {});
+}
+
+function getChangedKeys<T extends Record<string, unknown>>(prev: T, next: T): Array<keyof T> {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+  const changed: Array<keyof T> = [];
+  for (const key of keys) {
+    if (prev[key] !== next[key]) {
+      changed.push(key as keyof T);
+    }
+  }
+  return changed;
+}
+
+function omitKeys<T extends Record<string, unknown>>(obj: T, keys: Array<keyof T>): T {
+  let next: T | undefined;
+  for (const key of keys) {
+    if (key in obj) {
+      if (!next) {
+        next = { ...obj };
+      }
+      delete next[key];
+    }
+  }
+  return next ?? obj;
 }

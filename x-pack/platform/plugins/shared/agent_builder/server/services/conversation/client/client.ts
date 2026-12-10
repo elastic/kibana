@@ -15,12 +15,15 @@ import type {
 import { OccWriter, isElasticsearchWriteConflict } from '@kbn/occ';
 import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type {
+  ConversationListOptions,
+  ConversationListResult,
   ConversationOrigin,
   ConversationRoundAuthor,
   ConversationRoundAuthorDecoration,
   ConversationUpdatedTriggerEvent,
   ConversationWriteSource,
   FeedbackChipId,
+  ThreadListResult,
 } from '@kbn/agent-builder-common';
 import {
   type ActivityEvent,
@@ -98,11 +101,9 @@ import type {
   ConversationCreateRequest,
   ConversationUpdatableFields,
   ConversationUpdateRequest,
-  ConversationListOptions,
   ConversationWriteOptions,
   NormalizedConversation,
   ReplaceRoundEventsRequest,
-  ConversationListResult,
   CreateThreadRequest,
 } from './types';
 import { createSpaceDslFilter, isDefaultSpace } from '../../../utils/spaces';
@@ -156,12 +157,13 @@ import {
   createRequestToEs,
   isConversationDocument,
   toResponseConversation,
-  toResponseConversationWithoutRounds,
   updateConversation,
   type Document,
+  toConversationListResult,
 } from './converters';
 import { currentUserActor } from './rounds_to_events';
 import {
+  buildThreadsOfParentConversationsFilter,
   copyForThread,
   threadAccessControlError,
   threadMetadataError,
@@ -169,8 +171,11 @@ import {
   threadLimitError,
   nestedThreadError,
   threadStartedEvent,
-  threadSummary,
+  toThread,
+  toThreadSummary,
+  THREAD_SOURCE_FIELDS,
   THREAD_SUMMARY_SOURCE_FIELDS,
+  THREADS_PER_LIST_ROW_MAX,
   THREADS_PER_PARENT_MAX,
   threadWithoutParentHistory,
 } from './threads';
@@ -342,18 +347,6 @@ const CONVERSATION_BULK_GET_SOURCE_FIELDS = [
   ...CONVERSATION_LIST_SOURCE_FIELDS,
   'parent_conversation',
 ];
-
-/**
- * Minimal shape relied on when mapping a list/search response to `ConversationListResult`:
- * `hits.total` in either its numeric or `{ value }` form, and hits loose enough to satisfy
- * `isConversationDocument`'s `Partial<Document>` guard.
- */
-interface ConversationListEsResponse {
-  hits: {
-    total?: number | { value: number };
-    hits: Array<Partial<Document>>;
-  };
-}
 
 export type OnConversationCreated = (params: { conversationId: string; agentId: string }) => void;
 
@@ -683,6 +676,7 @@ class ConversationClientImpl implements ConversationClient {
       perPage = MAX_CONVERSATIONS_PER_PAGE,
       sortOrder = 'desc',
       pinned,
+      includeThreads = false,
     } = options;
 
     const agentIds = await this.resolveAccessibleAgentIds(agentId);
@@ -707,7 +701,27 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    const { results, total } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
+
+    if (!includeThreads || results.length === 0) {
+      return { results, total };
+    }
+
+    const threadsByParentConversation = await this.searchThreadsOfParentConversations(
+      results.map(({ id }) => id)
+    );
+
+    return {
+      results: results.map((conversation) => ({
+        ...conversation,
+        threads: threadsByParentConversation.get(conversation.id) ?? { results: [], total: 0 },
+      })),
+      total,
+    };
   }
 
   async bulkGet(ids: string[]): Promise<Map<string, ConversationWithoutRoundsWithPermissions>> {
@@ -737,7 +751,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    const { results } = this.mapListResponse(response);
+    const { results } = toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
 
     return new Map(results.map((conversation) => [conversation.id, conversation]));
   }
@@ -808,7 +826,11 @@ class ConversationClientImpl implements ConversationClient {
       },
     });
 
-    return this.mapListResponse(response);
+    return toConversationListResult({
+      response,
+      user: this.getUser(),
+      resolveTemplate: getTemplate,
+    });
   }
 
   /**
@@ -1570,29 +1592,6 @@ class ConversationClientImpl implements ConversationClient {
     });
   }
 
-  /** Maps a list/search ES response to the shared `{ results, total }` shape. */
-  private mapListResponse(response: ConversationListEsResponse): ConversationListResult {
-    const hitsTotal = response.hits.total;
-    const total = Math.min(
-      typeof hitsTotal === 'number' ? hitsTotal : (hitsTotal?.value ?? 0),
-      MAX_RESULT_WINDOW
-    );
-
-    const results = response.hits.hits.map((hit) => {
-      if (!isConversationDocument(hit)) {
-        throw createInternalError('Conversation list search returned an incomplete hit');
-      }
-
-      return toResponseConversationWithoutRounds({
-        document: hit,
-        user: this.getUser(),
-        resolveTemplate: getTemplate,
-      });
-    });
-
-    return { results, total };
-  }
-
   async delete(conversationId: string): Promise<boolean> {
     return this.deleteWithCascade(conversationId, new Set<string>());
   }
@@ -2024,13 +2023,63 @@ class ConversationClientImpl implements ConversationClient {
 
     return {
       results: response.hits.hits.flatMap(({ _id: id, _source: source }) =>
-        id && source ? [threadSummary({ id, source })] : []
+        id && source ? [toThreadSummary({ id, source, user: this.getUser() })] : []
       ),
     };
   }
 
   /**
-   * Threads inherit their parent's access, so the caller checks the parent before searching.
+   * The newest threads of each parent conversation, newest first, and how many each has. Threads inherit
+   * their parent conversation's access, so the ids must be of conversations the caller can already read:
+   * the query carries no access filter.
+   */
+  private async searchThreadsOfParentConversations(
+    parentConversationIds: string[]
+  ): Promise<Map<string, ThreadListResult>> {
+    const response = await this.storage.getClient().search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter(parentConversationIds),
+          ],
+        },
+      },
+      aggs: {
+        by_parent_conversation: {
+          terms: { field: 'parent_conversation.id', size: parentConversationIds.length },
+          aggs: {
+            threads: {
+              top_hits: {
+                size: THREADS_PER_LIST_ROW_MAX,
+                sort: [{ created_at: { order: 'desc' as const } }],
+                _source: THREAD_SOURCE_FIELDS,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const user = this.getUser();
+
+    return new Map(
+      (response.aggregations?.by_parent_conversation.buckets ?? []).map((bucket) => [
+        String(bucket.key),
+        {
+          results: bucket.threads.hits.hits.flatMap(({ _id: id, _source: source }) =>
+            id && source ? [toThread({ id, source, user })] : []
+          ),
+          total: bucket.doc_count,
+        },
+      ])
+    );
+  }
+
+  /**
+   * Threads inherit their parent conversation's access, so the caller checks the parent before searching.
    * The total is counted up to `THREADS_PER_PARENT_MAX`; `size: 0` only counts.
    */
   private async searchThreads(parentConversationId: string, size = THREADS_PER_PARENT_MAX) {
@@ -2041,9 +2090,8 @@ class ConversationClientImpl implements ConversationClient {
       query: {
         bool: {
           filter: [
-            { term: { 'parent_conversation.id': parentConversationId } },
-            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
             createSpaceDslFilter(this.space),
+            ...buildThreadsOfParentConversationsFilter([parentConversationId]),
           ],
         },
       },
