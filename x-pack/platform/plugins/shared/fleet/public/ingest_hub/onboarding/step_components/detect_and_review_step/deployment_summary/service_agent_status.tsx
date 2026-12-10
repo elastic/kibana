@@ -12,7 +12,7 @@ import {
   LazyAgentlessEnrollmentFlyout,
   LazyAgentlessStatusDetailsFlyout,
   LazyAgentStatusBadge,
-} from '../../../../..';
+} from '../../../../lazy_fleet_components';
 import type { AwsServiceMatrixEntry, DeploymentMethod } from '../../../aws_service_matrix';
 import type { AgentIssue } from '../agent_detection';
 import type { ServiceAgentInfo } from '../use_service_data_detection';

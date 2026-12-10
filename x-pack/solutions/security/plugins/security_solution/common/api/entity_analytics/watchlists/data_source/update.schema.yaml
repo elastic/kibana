@@ -10,6 +10,11 @@ paths:
       operationId: UpdateWatchlistEntitySource
       x-codegen-enabled: true
       summary: Update an entity source configuration
+      description: >-
+        Update an index or store entity source.
+        Managed entity sources and entity analytics integration sources are maintained by the system:
+        a request that updates one, or that changes the type of a source to `entity_analytics_integration`,
+        is rejected with a 400 and changes nothing.
       parameters:
         - name: watchlist_id
           in: path
@@ -36,3 +41,25 @@ paths:
             application/json:
               schema:
                 $ref: "./common.schema.yaml#/components/schemas/MonitoringEntitySource"
+        "400":
+          description: >-
+            Bad request. The entity source is managed or is an entity analytics integration source,
+            or the request would turn it into an entity analytics integration source.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status_code:
+                    type: integer
+                  message:
+                    type: string
+                required:
+                  - status_code
+                  - message
+              examples:
+                ManagedEntitySource:
+                  summary: The entity source is managed
+                  value:
+                    status_code: 400
+                    message: "Cannot update managed entity source 'a1b2c3d4-0000-4000-8000-000000000000'"

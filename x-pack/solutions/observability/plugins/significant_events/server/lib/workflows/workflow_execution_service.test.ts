@@ -124,11 +124,12 @@ describe('WorkflowExecutionService', () => {
       });
     });
 
-    it('returns Completed with executionId for a completed execution', async () => {
+    it('returns Completed with the execution id and finish time', async () => {
+      const finishedAt = '2026-01-01T00:00:00.000Z';
       const { service } = createService({
-        getWorkflowExecutions: jest
-          .fn()
-          .mockResolvedValue({ results: [{ id: 'exec-1', status: ExecutionStatus.COMPLETED }] }),
+        getWorkflowExecutions: jest.fn().mockResolvedValue({
+          results: [{ id: 'exec-1', status: ExecutionStatus.COMPLETED, finishedAt }],
+        }),
       });
 
       const result = await service.getStatus({ request: statusRequest, spaceId: 'space-a' });
@@ -136,6 +137,7 @@ describe('WorkflowExecutionService', () => {
       expect(result).toEqual({
         status: SignificantEventsWorkflowStatus.Completed,
         executionId: 'exec-1',
+        finishedAt,
       });
     });
 

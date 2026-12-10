@@ -75,7 +75,6 @@ dependsOn:
   - '@kbn/core-capabilities-common'
   - '@kbn/es-ui-shared-plugin'
   - '@kbn/i18n'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/lens-plugin'
   - '@kbn/dashboard-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
@@ -293,6 +292,7 @@ dependsOn:
   - '@kbn/esql-language'
   - '@kbn/workflows-ui'
   - '@kbn/workflows'
+  - '@kbn/workflows-execution-engine'
   - '@kbn/controls-constants'
   - '@kbn/anonymization-plugin'
   - '@kbn/anonymization-common'
@@ -325,11 +325,16 @@ dependsOn:
   - '@kbn/custom-content-common'
   - '@kbn/custom-content-renderer'
   - '@kbn/securitysolution-timeline-search-strategy'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/kibana-utils-server'
 tags:
   - plugin
   - prod
   - group-security
   - private
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests
