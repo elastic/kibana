@@ -172,23 +172,31 @@ export const loadWorkflowSecrets = async ({
   if (misuse.length > 0) {
     throw new WorkflowSecretsError(misuse.join(' '));
   }
+  if (names.length === 0) {
+    return undefined;
+  }
+  if (!secretsStart) {
+    throw new WorkflowSecretsError(
+      `This workflow uses secrets (${quote(names)}), but secrets are not enabled.`
+    );
+  }
   // A breakpoint can replace the input of a step, which holds masks, and the step would run with
   // that input instead of the values.
-  if (names.length > 0 && isTestRun && context?.debug?.enabled === true) {
+  if (isTestRun && context?.debug?.enabled === true) {
     throw new WorkflowSecretsError(
       `Workflows that use secrets (${quote(names)}) cannot run in debug mode yet. Run them without debugging.`
     );
   }
   // The resolver reads the secrets of the space of the request. A request of another space, or one
   // that lost its space and fell back to the default one, would read the secrets of that space.
-  if (names.length > 0 && request.spaceId !== spaceId) {
+  if (request.spaceId !== spaceId) {
     throw new WorkflowSecretsError(
       `This run belongs to the space "${spaceId}", but runs in the space "${request.spaceId}", so it cannot use secrets.`
     );
   }
   return prepareWorkflowSecrets({
     names,
-    resolver: secretsStart?.getResolver({
+    resolver: secretsStart.getResolver({
       request,
       workload: {
         plugin_id: PLUGIN_ID,

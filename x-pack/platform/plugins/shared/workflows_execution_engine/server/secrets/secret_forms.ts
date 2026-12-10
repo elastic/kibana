@@ -20,12 +20,13 @@ const BASE64_ALIGNMENTS = [
 ];
 
 /**
- * The parts of a value's base64 that are the same wherever the value sits in a longer string.
- * Also the URL-safe form, which writes `-` and `_` for `+` and `/`.
+ * The value's exact base64 and URL-safe base64, plus the parts of its base64 that are the same
+ * wherever the value sits in a longer string.
  */
 const getBase64Forms = (value: string): string[] => {
   const bytes = Buffer.from(value, 'utf8');
-  return BASE64_ALIGNMENTS.flatMap(({ filler, leading }) => {
+  const full = bytes.toString('base64');
+  const aligned = BASE64_ALIGNMENTS.flatMap(({ filler, leading }) => {
     const shifted = Buffer.concat([Buffer.alloc(filler), bytes]);
     const encoded = shifted.toString('base64').replace(/=+$/, '');
     // When the last group is not full, its last character also encodes the bytes that follow.
@@ -33,6 +34,7 @@ const getBase64Forms = (value: string): string[] => {
     const stable = encoded.slice(leading, encoded.length - trailing);
     return [stable, stable.replaceAll('+', '-').replaceAll('/', '_')];
   });
+  return [full, full.replace(/=+$/, ''), bytes.toString('base64url'), ...aligned];
 };
 
 /** The value as a query value, as a whole URL (which keeps `@`, `+` and `/`), and as form data. */
@@ -52,13 +54,14 @@ const getJsonForms = (value: string): string[] => {
 };
 
 /** The value as HTML or XML text, as an error page that repeats a request writes it. */
-const getMarkupForm = (value: string): string =>
-  value
+const getMarkupForms = (value: string): string[] => {
+  const common = value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+    .replaceAll('"', '&quot;');
+  return [common.replaceAll("'", '&#39;'), common.replaceAll("'", '&apos;')];
+};
 
 /** The value in the other Unicode normal forms, as systems that normalize text send it back. */
 const getUnicodeForms = (value: string): string[] => [
@@ -81,7 +84,7 @@ export const getSecretForms = (value: string): string[] => {
     ...getBase64Forms(value),
     Buffer.from(value, 'utf8').toString('hex'),
     ...getJsonForms(value),
-    getMarkupForm(value),
+    ...getMarkupForms(value),
   ];
   return [...new Set(forms.filter((form) => form.length >= SECRET_VALUE_MIN_LENGTH))];
 };

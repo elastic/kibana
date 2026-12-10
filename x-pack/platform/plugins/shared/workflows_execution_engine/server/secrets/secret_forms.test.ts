@@ -43,11 +43,19 @@ describe('getSecretForms', () => {
     expect(forms.some((form) => encoded.includes(form))).toBe(true);
   });
 
-  it('includes the URL-safe base64', () => {
+  it('includes the full base64 (with padding) and URL-safe base64', () => {
     const value = '??>>??>>??>>-secret';
-    const encoded = Buffer.from(value).toString('base64url');
+    const forms = getSecretForms(value);
 
-    expect(getSecretForms(value).some((form) => encoded.includes(form))).toBe(true);
+    expect(forms).toContain(Buffer.from(value).toString('base64'));
+    expect(forms).toContain(Buffer.from(value).toString('base64url'));
+  });
+
+  it('includes both HTML and XML apostrophe escapes', () => {
+    const forms = getSecretForms("o'connor-secret");
+
+    expect(forms).toContain('o&#39;connor-secret');
+    expect(forms).toContain('o&apos;connor-secret');
   });
 
   it('drops a form shorter than the minimum length of a secret', () => {
