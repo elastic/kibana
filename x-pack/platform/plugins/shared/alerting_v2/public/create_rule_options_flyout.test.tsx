@@ -265,25 +265,6 @@ describe('CreateRuleOptionsFlyout', () => {
       expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
       expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
     });
-
-    it('opens straight on the initial builder, seeded with its state', async () => {
-      const state = { serviceName: 'otel-shop' };
-      renderFlyout({ initialBuilder: { type: 'threshold', state } });
-      resolveServices(mockServices);
-
-      await waitFor(() => {
-        expect(screen.getByTestId('mockComposeDiscoverFlyout')).toBeInTheDocument();
-      });
-      expect(capturedComposeProps.builderType).toBe('threshold');
-      expect(capturedComposeProps.initialBuilderState).toBe(state);
-
-      act(() => {
-        (capturedComposeProps.onHistoryBack as () => void)();
-      });
-
-      expect(screen.queryByTestId('mockComposeDiscoverFlyout')).not.toBeInTheDocument();
-      expect(screen.getByTestId('mockRuleCreateOptionsFlyout')).toBeInTheDocument();
-    });
   });
 
   describe('selector → threshold transition', () => {

@@ -5,12 +5,15 @@
  * 2.0.
  */
 
-import { ALERTING_V2_API_PRIVILEGES } from '@kbn/alerting-v2-plugin/server';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
+import {
+  ALERTING_V2_API_PRIVILEGES,
+  DIGITAL_EXPERIENCE_API_PRIVILEGES,
+} from '../../../common/feature';
 import { MAX_ALERT_GROUPS } from '../../../common/types/alerts';
 import {
   ALERT_RULES_ACTIVE_ENDPOINT,
+  ALERT_RULES_CREATE_ENDPOINT,
   ALERT_RULES_LIST_ENDPOINT,
   ALERT_RULES_PREVIEW_ENDPOINT,
   ALERT_RULES_STATUS_ENDPOINT,
@@ -43,7 +46,11 @@ describe('alertsRouteRepository', () => {
         ],
       },
     });
-    for (const endpoint of [ALERT_RULE_SET_ENABLED_ENDPOINT, ALERT_RULE_DELETE_ENDPOINT] as const) {
+    for (const endpoint of [
+      ALERT_RULES_CREATE_ENDPOINT,
+      ALERT_RULE_SET_ENABLED_ENDPOINT,
+      ALERT_RULE_DELETE_ENDPOINT,
+    ] as const) {
       expect(alertsRouteRepository[endpoint].security).toEqual({
         authz: {
           requiredPrivileges: [
@@ -53,6 +60,55 @@ describe('alertsRouteRepository', () => {
         },
       });
     }
+  });
+
+  it('validates create payloads including optional custom recovery thresholds', () => {
+    const schema = alertsRouteRepository[ALERT_RULES_CREATE_ENDPOINT].params;
+
+    expect(
+      schema.safeParse({
+        body: {
+          templateId: 'web_vital',
+          serviceName: 'otel-shop',
+          vital: 'lcp',
+          name: 'Slow checkout LCP',
+          threshold: 4000,
+          recoveryThreshold: 3000,
+          routingTags: ['digital-experience', 'oncall'],
+        },
+      }).success
+    ).toBe(true);
+    // Recovery on the breaching side of threshold is rejected
+    expect(
+      schema.safeParse({
+        body: {
+          templateId: 'web_vital',
+          serviceName: 'otel-shop',
+          threshold: 4000,
+          recoveryThreshold: 5000,
+        },
+      }).success
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        body: {
+          templateId: 'traffic_drop',
+          serviceName: 'otel-shop',
+          threshold: 10,
+          recoveryThreshold: 5,
+        },
+      }).success
+    ).toBe(false);
+    expect(
+      schema.safeParse({
+        body: {
+          templateId: 'traffic_drop',
+          serviceName: 'otel-shop',
+          threshold: 10,
+          recoveryThreshold: 15,
+        },
+      }).success
+    ).toBe(true);
   });
 
   it('validates preview payloads for all 6 templates and rejects out-of-bounds inputs', () => {

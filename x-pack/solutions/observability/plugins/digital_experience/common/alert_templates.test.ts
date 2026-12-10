@@ -28,7 +28,7 @@ import {
   DEFAULT_ALERT_EVERY,
   DEFAULT_ALERT_LOOKBACK,
   DEFAULT_ALERT_MAX_GROUPS,
-  DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
+  DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_GROUPS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
   type AlertGroupByField,
@@ -126,8 +126,8 @@ describe('buildAlertRuleData schema and ES|QL validation', () => {
         const breachQuery = getBreachEsqlQuery(rule.query);
         expect(validateEsqlQuery(breachQuery)).toBeUndefined();
 
-        expect(rule.metadata.builder).toEqual({ type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE });
-        expect(rule.metadata).not.toHaveProperty('tags');
+        expect(rule.metadata.tags).toEqual([DIGITAL_EXPERIENCE_ALERT_TAG]);
+        expect(rule.metadata).not.toHaveProperty('builder');
 
         const reparsed = parseAlertRuleQuery(breachQuery);
         expect(reparsed && getBreachEsqlQuery(buildAlertRuleData(reparsed).query)).toBe(

@@ -265,28 +265,4 @@ export const ruleModelVersions: SavedObjectsModelVersionMap = {
       create: ruleSavedObjectAttributesSchemaV9,
     },
   },
-  '13': {
-    /*
-     * Indexes the existing `metadata.builder_type`, so solutions can find the
-     * rules their builder owns. The attribute shape is unchanged, so existing
-     * rules need no backfill. A rollback to model version 12 drops the mapping;
-     * builder-type filters match nothing until it returns.
-     */
-    changes: [
-      {
-        type: 'mappings_addition',
-        addedMappings: {
-          metadata: {
-            properties: {
-              builder_type: { type: 'keyword', ignore_above: 256 },
-            },
-          },
-        },
-      },
-    ],
-    schemas: {
-      forwardCompatibility: ruleSavedObjectAttributesSchemaV9.extends({}, { unknowns: 'ignore' }),
-      create: ruleSavedObjectAttributesSchemaV9,
-    },
-  },
 };

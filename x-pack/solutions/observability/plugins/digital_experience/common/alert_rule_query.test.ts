@@ -7,7 +7,7 @@
 
 import { getBreachEsqlQuery, getRecoverEsqlQuery } from '@kbn/alerting-v2-schemas';
 import { ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
-import { parseAlertRule, parseAlertRuleQuery } from './alert_rule_query';
+import { alertServiceNameFromQuery, parseAlertRule, parseAlertRuleQuery } from './alert_rule_query';
 import { buildAlertRuleData, getErrorGroupId, type AlertViewUrlOptions } from './alert_templates';
 import type { CreateAlertRuleInput } from './types/alerts';
 
@@ -194,5 +194,17 @@ describe('parseAlertRuleQuery', () => {
     ],
   ])('returns null for %s', (_, query) => {
     expect(parseAlertRuleQuery(query)).toBeNull();
+  });
+
+  it('extracts serviceName from view_url or service.name filter even when a query is customized', () => {
+    expect(
+      alertServiceNameFromQuery(
+        'FROM logs-* | WHERE resource.attributes.service.name == "otel-shop" | STATS value = COUNT(*)'
+      )
+    ).toBe('otel-shop');
+    expect(
+      alertServiceNameFromQuery('FROM traces-* | WHERE service.name == "mobile \\"v2\\""')
+    ).toBe('mobile "v2"');
+    expect(alertServiceNameFromQuery('FROM logs-* | STATS value = COUNT(*)')).toBeNull();
   });
 });

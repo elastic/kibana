@@ -30,27 +30,8 @@ export class DigitalExperiencePlugin implements Plugin<
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({}));
   /** Whether this user sees Digital Experience, decided once per page load in `start`. */
   private readonly isVisible$ = new ReplaySubject<boolean>(1);
-  private registerAlertRuleBuilder?: () => Promise<void>;
 
   public setup(core: CoreSetup<DigitalExperienceStartDeps>, plugins: DigitalExperienceSetupDeps) {
-    const { alertingVTwo } = plugins;
-    if (alertingVTwo) {
-      this.registerAlertRuleBuilder = async () => {
-        const { createAlertRuleBuilder } =
-          await import('./pages/alerts/rule_builder/alert_rule_builder');
-        alertingVTwo.registerRuleBuilder(
-          createAlertRuleBuilder(async () => {
-            const [coreStart, pluginsStart] = await core.getStartServices();
-            return {
-              ...coreStart,
-              ...pluginsStart,
-              validateEmailAddresses: plugins.actions?.validateEmailAddresses,
-            };
-          })
-        );
-      };
-    }
-
     // Also registered on the server, which creates the short URLs that name it.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
 
@@ -128,7 +109,6 @@ export class DigitalExperiencePlugin implements Plugin<
         }
 
         this.appUpdater$.next(() => ({ status: AppStatus.accessible }));
-        this.registerAlertRuleBuilder?.();
         // Only users who can use Digital Experience lose the legacy User Experience entry.
         ux?.hideLegacyNavigation();
       });

@@ -16,18 +16,9 @@ import type {
   MobileFreezeKind,
   TrafficDropMetric,
 } from '../../../common/types/alerts';
-import { getErrorGroupId } from '../../../common/alert_templates';
-import { DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE } from '../../../common/types/alerts';
 import { useApiClient } from '../../hooks/use_api_client';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
-import { useOverviewKuery } from '../../hooks/use_overview_search';
-import { thresholdToDisplayNumber } from './alert_template_meta';
-import {
-  createDefaultBuilderState,
-  getTemplateChoices,
-  isMobileTemplate,
-  type AlertRuleBuilderState,
-} from './rule_builder/builder_state';
+import { CreateAlertFlyout } from './create_alert_flyout';
 
 export interface CreateAlertPrefill {
   serviceName: string;
@@ -47,50 +38,8 @@ export interface CreateAlertPrefill {
   groupBy?: readonly AlertGroupByField[];
   /** In the rule's unit, e.g. a ratio for rates. */
   threshold?: number;
+  name?: string;
 }
-
-const toBuilderState = (prefill: CreateAlertPrefill, kuery: string): AlertRuleBuilderState => {
-  const isMobile =
-    prefill.isMobile ?? (prefill.templateId !== undefined && isMobileTemplate(prefill.templateId));
-  const templateChoices = getTemplateChoices(isMobile);
-  const templateId =
-    prefill.templateId && templateChoices.includes(prefill.templateId)
-      ? prefill.templateId
-      : templateChoices[0];
-  const defaults = createDefaultBuilderState();
-  const hasErrorGroup = prefill.errorType !== undefined || prefill.errorStacktrace !== undefined;
-  return {
-    ...defaults,
-    serviceName: prefill.serviceName,
-    isMobile,
-    templateId,
-    vital: prefill.vital ?? defaults.vital,
-    metric: prefill.metric ?? defaults.metric,
-    freezeKind: prefill.freezeKind ?? defaults.freezeKind,
-    threshold:
-      prefill.threshold === undefined
-        ? ''
-        : String(thresholdToDisplayNumber(templateId, prefill.threshold)),
-    groupBy: prefill.groupBy ? [...prefill.groupBy] : [],
-    environment: prefill.environment,
-    filters: prefill.filters,
-    osName: prefill.osName,
-    release: prefill.release,
-    ...(hasErrorGroup
-      ? {
-          errorGroup: {
-            errorType: prefill.errorType,
-            ...(prefill.errorStacktrace !== undefined
-              ? { errorGroupId: getErrorGroupId(prefill.errorType ?? '', prefill.errorStacktrace) }
-              : {}),
-          },
-          scopeToErrorGroup: true,
-        }
-      : {}),
-    kuery: kuery || undefined,
-    hasUnsupportedFilters: prefill.hasUnsupportedFilters,
-  };
-};
 
 interface CreateAlertContextValue {
   available: boolean;
@@ -129,10 +78,8 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   const canManageRules = available && hasAlertingV2Capability(services, 'rules', 'all');
   const canReadAlerts = canReadRules && hasAlertingV2Capability(services, 'alerts', 'read');
   const [isStatusLoading, setIsStatusLoading] = useState(true);
-  const [builderState, setBuilderState] = useState<AlertRuleBuilderState | null>(null);
+  const [prefill, setPrefill] = useState<CreateAlertPrefill | null>(null);
   const [rulesRevision, setRulesRevision] = useState(0);
-  const { kuery } = useOverviewKuery();
-  const { alertingVTwo } = services;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -156,22 +103,18 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, [apiClient]);
 
-  const openCreateAlert = useCallback(
-    (prefill: CreateAlertPrefill) => setBuilderState(toBuilderState(prefill, kuery ?? '')),
-    [kuery]
-  );
-
-  // The flyout closes the same way on save and cancel, so refresh the rules either way.
-  const handleClose = useCallback(() => {
-    setBuilderState(null);
-    setRulesRevision((current) => current + 1);
+  const openCreateAlert = useCallback((nextPrefill: CreateAlertPrefill) => {
+    setPrefill(nextPrefill);
   }, []);
 
-  const initialBuilder = useMemo(
-    () =>
-      builderState ? { type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE, state: builderState } : null,
-    [builderState]
-  );
+  const handleClose = useCallback(() => {
+    setPrefill(null);
+  }, []);
+
+  const handleCreated = useCallback(() => {
+    setRulesRevision((current) => current + 1);
+    setPrefill(null);
+  }, []);
 
   const value = useMemo<CreateAlertContextValue>(
     () => ({
@@ -197,11 +140,8 @@ export function CreateAlertProvider({ children }: { children: ReactNode }) {
   return (
     <CreateAlertContext.Provider value={value}>
       {children}
-      {alertingVTwo && initialBuilder && (
-        <alertingVTwo.CreateRuleOptionsFlyout
-          initialBuilder={initialBuilder}
-          onClose={handleClose}
-        />
+      {prefill && (
+        <CreateAlertFlyout prefill={prefill} onClose={handleClose} onCreated={handleCreated} />
       )}
     </CreateAlertContext.Provider>
   );

@@ -372,45 +372,6 @@ describe('ruleModelVersions', () => {
     });
   });
 
-  describe('v12 to v13 migration', () => {
-    const migrator = createModelVersionTestMigrator({ type: ruleType });
-
-    it('indexes metadata.builder_type as a keyword', () => {
-      expect(ruleModelVersions['13']?.changes).toEqual([
-        {
-          type: 'mappings_addition',
-          addedMappings: {
-            metadata: {
-              properties: { builder_type: { type: 'keyword', ignore_above: 256 } },
-            },
-          },
-        },
-      ]);
-      expect(ruleModelVersions['13']?.schemas?.create).toBe(ruleSavedObjectAttributesSchemaV9);
-    });
-
-    it('declares the same mapping on the type as the model version adds', () => {
-      expect(ruleMappings.properties?.metadata).toMatchObject({
-        properties: { builder_type: { type: 'keyword', ignore_above: 256 } },
-      });
-    });
-
-    it('leaves existing rules unchanged', () => {
-      const document = migrator.migrate({
-        document: createV5RuleDocument({
-          metadata: { name: 'test-rule', tags: ['prod'], builder_type: 'threshold' },
-          createdBy: { profile_uid: 'author_profile_uid' },
-          updatedBy: { profile_uid: 'editor_profile_uid' },
-        }),
-        fromVersion: 5,
-        toVersion: 12,
-      });
-      const migrated = migrator.migrate({ document, fromVersion: 12, toVersion: 13 });
-
-      expect(migrated.attributes).toEqual(document.attributes);
-    });
-  });
-
   // The actor is a nested object, so these pin that `unknowns: 'ignore'` on the
   // attributes schema reaches it. It does: config-schema maps the option to Joi's
   // `stripUnknown`, which cascades to children that do not override it. Without

@@ -10,8 +10,9 @@ import type { RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
-import { DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE } from '../../../common/types/alerts';
+import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../../common/types/alerts';
 import {
+  createAlertRule,
   deleteAlertRule,
   getAlertRulesStatus,
   listActiveAlerts,
@@ -74,8 +75,8 @@ describe('alerts_service', () => {
     const foreignRule = makeRuleResponse('rule-other', {
       metadata: {
         name: 'Foreign rule',
+        tags: ['other-tag'],
         routing_tags: [],
-        builder: { type: 'other_builder' },
       },
     });
     const findRules = jest.fn().mockResolvedValue({
@@ -90,7 +91,7 @@ describe('alerts_service', () => {
     expect(all.available).toBe(true);
     expect(all.rules.map((r) => r.id)).toEqual(['rule-shop', 'rule-docs']);
     expect(findRules).toHaveBeenCalledWith({
-      filter: `metadata.builder.type: "${DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE}"`,
+      filter: `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"`,
       page: 1,
       perPage: 100,
       sortField: 'name',
@@ -109,17 +110,67 @@ describe('alerts_service', () => {
     });
   });
 
-  it('reads the template and application from the query, whatever the tags say', async () => {
+  it('creates a plain ES|QL rule with the Digital Experience tag and absolute view URL', async () => {
+    const createdRule = makeRuleResponse('rule-new');
+    const createRule = jest.fn().mockResolvedValue(createdRule);
+    const services: AlertsServices = {
+      ...makeServices({ createRule }),
+      publicBaseUrl: 'https://kibana.example.com/kbn',
+    };
+
+    const summary = await createAlertRule({
+      services,
+      request: makeRequest('obs'),
+      input: {
+        templateId: 'web_vital',
+        serviceName: 'otel-shop',
+        vital: 'lcp',
+        threshold: 3500,
+        recoveryThreshold: 2500,
+      },
+    });
+
+    expect(createRule).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        metadata: expect.objectContaining({
+          tags: [DIGITAL_EXPERIENCE_ALERT_TAG],
+        }),
+        recovery: { strategy: 'condition', segment: 'WHERE value <= 2500' },
+        query: expect.objectContaining({
+          base: expect.stringContaining(
+            'https://kibana.example.com/kbn/s/obs/app/digital_experience/otel-shop'
+          ),
+        }),
+      }),
+    });
+    expect(createRule.mock.calls[0][0].data.metadata).not.toHaveProperty('builder');
+    expect(summary).toMatchObject({
+      id: 'rule-new',
+      templateId: 'web_vital',
+      serviceName: 'otel-shop',
+    });
+  });
+
+  it('reads the template and application from the query, even when customized in ES|QL', async () => {
     const shopRule = makeRuleResponse('rule-shop', {
       metadata: {
         name: 'Renamed',
-        tags: ['digital-experience:app:docs-web'],
-        builder: { type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE },
+        tags: [DIGITAL_EXPERIENCE_ALERT_TAG, 'digital-experience:app:docs-web'],
+      },
+    });
+    const customRule = makeRuleResponse('rule-custom', {
+      metadata: {
+        name: 'Custom ES|QL',
+        tags: [DIGITAL_EXPERIENCE_ALERT_TAG],
+      },
+      query: {
+        base: 'FROM logs-* | WHERE resource.attributes.service.name == "otel-shop" | STATS value = COUNT(*)',
+        breach: { segment: 'WHERE value > 10' },
       },
     });
     const findRules = jest
       .fn()
-      .mockResolvedValue({ items: [shopRule], total: 1, page: 1, per_page: 100 });
+      .mockResolvedValue({ items: [shopRule, customRule], total: 2, page: 1, per_page: 100 });
 
     const { rules } = await listAlertRules({
       services: makeServices({ findRules }),
@@ -132,15 +183,20 @@ describe('alerts_service', () => {
         templateId: 'web_vital',
         serviceName: 'otel-shop',
       }),
+      expect.objectContaining({
+        id: 'rule-custom',
+        templateId: null,
+        serviceName: 'otel-shop',
+      }),
     ]);
   });
 
-  it('leaves out a rule saved in ES|QL mode, which cleared its builder type', async () => {
+  it('leaves out a rule whose Digital Experience tag was removed', async () => {
     const shopRule = makeRuleResponse('rule-shop');
-    const editedRule = { ...shopRule, metadata: { ...shopRule.metadata, builder: undefined } };
+    const untaggedRule = { ...shopRule, metadata: { ...shopRule.metadata, tags: [] } };
     const findRules = jest
       .fn()
-      .mockResolvedValue({ items: [editedRule], total: 1, page: 1, per_page: 100 });
+      .mockResolvedValue({ items: [untaggedRule], total: 1, page: 1, per_page: 100 });
 
     const { rules } = await listAlertRules({
       services: makeServices({ findRules }),
@@ -185,8 +241,8 @@ describe('alerts_service', () => {
     const foreignRule = makeRuleResponse('rule-foreign', {
       metadata: {
         name: 'Other rule',
+        tags: ['other-tag'],
         routing_tags: [],
-        builder: { type: 'other_builder' },
       },
     });
     const getRule = jest.fn().mockResolvedValue(foreignRule);

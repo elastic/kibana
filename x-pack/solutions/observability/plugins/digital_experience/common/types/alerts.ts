@@ -9,15 +9,13 @@ import type { CoreWebVital } from '../core_web_vitals';
 import type { FreezeKind } from '../mobile/fields';
 import type { OverviewFilters } from '../overview_filters';
 
-/** Universal Alerting `metadata.builder.type` registered by Digital Experience. */
-export const DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE = 'digital_experience' as const;
-
-/** Default routing tag of new Digital Experience alert rules, so action policies can match them. */
+/** Tag identifying Digital Experience rules and their default routing tag for action policies. */
 export const DIGITAL_EXPERIENCE_ALERT_TAG = 'digital-experience' as const;
 
 export const ALERT_RULES_STATUS_ENDPOINT =
   'GET /internal/digital_experience/alerts/status' as const;
 export const ALERT_RULES_LIST_ENDPOINT = 'GET /internal/digital_experience/alerts' as const;
+export const ALERT_RULES_CREATE_ENDPOINT = 'POST /internal/digital_experience/alerts' as const;
 export const ALERT_RULES_PREVIEW_ENDPOINT =
   'POST /internal/digital_experience/alerts/preview' as const;
 export const ALERT_RULES_ACTIVE_ENDPOINT =
@@ -53,9 +51,15 @@ export type TrafficDropMetric = (typeof TRAFFIC_DROP_METRICS)[number];
 export const MOBILE_FREEZE_KINDS = ['anr', 'hang'] as const satisfies readonly FreezeKind[];
 export type MobileFreezeKind = (typeof MOBILE_FREEZE_KINDS)[number];
 
+export const ALERT_LOOKBACKS = ['5m', '15m', '30m', '1h', '6h', '12h', '24h'] as const;
+export type AlertLookback = (typeof ALERT_LOOKBACKS)[number];
+
+export const isAlertLookback = (value: string): value is AlertLookback =>
+  (ALERT_LOOKBACKS as readonly string[]).includes(value);
+
 export const DEFAULT_ALERT_EVERY = '5m' as const;
-export const DEFAULT_ALERT_LOOKBACK = '15m' as const;
-export const TRAFFIC_DROP_DEFAULT_LOOKBACK = '30m' as const;
+export const DEFAULT_ALERT_LOOKBACK: AlertLookback = '15m';
+export const TRAFFIC_DROP_DEFAULT_LOOKBACK: AlertLookback = '30m';
 /** The longest window a preview evaluates, as it runs the rule's query as the user. */
 export const MAX_ALERT_PREVIEW_LOOKBACK = '24h' as const;
 

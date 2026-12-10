@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, type ReactNode } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
@@ -21,12 +21,8 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import type {
-  AlertPreviewRow,
-  AlertTemplateId,
-  AlertWebVital,
-} from '../../../../common/types/alerts';
-import { formatAlertValue } from '../alert_template_meta';
+import type { AlertPreviewRow, AlertTemplateId, AlertWebVital } from '../../../common/types/alerts';
+import { formatAlertValue } from './alert_template_meta';
 import type { AlertRulePreview } from './use_alert_rule_preview';
 
 interface AlertRulePreviewPanelProps extends AlertRulePreview {
@@ -34,6 +30,7 @@ interface AlertRulePreviewPanelProps extends AlertRulePreview {
   vital: AlertWebVital;
   minSamples: number | undefined;
   lookback: string;
+  footer?: ReactNode;
 }
 
 /** The groups the rule would evaluate over its recent lookback, and which of them breach. */
@@ -46,6 +43,7 @@ export const AlertRulePreviewPanel = ({
   vital,
   minSamples,
   lookback,
+  footer,
 }: AlertRulePreviewPanelProps) => {
   const columns = useMemo<Array<EuiBasicTableColumn<AlertPreviewRow>>>(
     () => [
@@ -210,6 +208,12 @@ export const AlertRulePreviewPanel = ({
                 })}
           </p>
         </EuiText>
+      )}
+      {footer && (
+        <>
+          <EuiSpacer size="m" />
+          {footer}
+        </>
       )}
     </EuiPanel>
   );

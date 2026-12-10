@@ -57,6 +57,9 @@ const SESSIONS_METRIC_PATTERN =
   /\bvalue\s*=\s*COUNT_DISTINCT\(\s*session_id\s*\)\s+WHERE\s+is_current_half/;
 const ERROR_TYPE_PATTERN = new RegExp(`\\bexception_type\\s*==\\s*${STRING}`);
 const ERROR_GROUP_PATTERN = /\berror_group\s*==\s*"([0-9a-f]{64})"/;
+const SERVICE_NAME_PATTERN = new RegExp(
+  `(?:resource\\.attributes\\.)?service\\.name\\s*==\\s*${STRING}`
+);
 const MIN_SAMPLES_PATTERN = /\bWHERE\s+samples\s*>=\s*(\d+)\s+(?:AND|OR)\s+value\b/gi;
 const LIMIT_PATTERN = /\|\s*LIMIT\s+(\d+)/gi;
 const RECOVERY_PATTERN = new RegExp(`\\|\\s*WHERE\\s+value\\s*(<=|>=)\\s*${NUMBER}\\s*$`, 'i');
@@ -133,9 +136,7 @@ const readRecoveryThreshold = (
 
 /**
  * Reads a Digital Experience rule's template settings back from its breach and recovery
- * queries, or `null` when the query is not one a template builds. Rules keep their builder
- * type only while their query is unedited, so this reads values rather than matching the
- * whole query, which lets rules saved by an earlier version of a template reopen.
+ * queries, or `null` when the query is not one a template builds.
  */
 export const parseAlertRuleQuery = (
   query: string,
@@ -224,3 +225,13 @@ export const parseAlertRule = (
     getBreachEsqlQuery(rule.query),
     getRecoverEsqlQuery(rule.query, rule.recovery)
   );
+
+/** Extracts the application service name from a Digital Experience rule query, even if edited. */
+export const alertServiceNameFromQuery = (query: string): string | null => {
+  const fromViewUrl = readViewUrl(query)?.serviceName;
+  if (fromViewUrl) {
+    return fromViewUrl;
+  }
+  const match = SERVICE_NAME_PATTERN.exec(query)?.[1];
+  return match ? unescapeEsqlString(match) : null;
+};

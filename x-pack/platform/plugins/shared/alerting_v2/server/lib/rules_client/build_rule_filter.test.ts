@@ -81,12 +81,6 @@ describe('buildRuleSoFilter', () => {
         'alerting_rule.attributes.metadata.template.id: "kubernetes_otel-1.2.0-pod: crash"'
       );
     });
-
-    it('maps metadata.builder.type to the stored builder_type attribute', () => {
-      expect(buildRuleSoFilter('metadata.builder.type: "digital_experience"')).toBe(
-        'alerting_rule.attributes.metadata.builder_type: "digital_experience"'
-      );
-    });
   });
 
   describe('compound expressions', () => {

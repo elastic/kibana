@@ -39,7 +39,6 @@ export const buildRuleSoFilter = createSoFilterBuilder({
     // `filter` field list, and `metadata.template` is not on the rule response.
     // Do not document it; the public path may change when the shape is settled.
     'metadata.template.id': `${RULE_SAVED_OBJECT_TYPE}.attributes.metadata.template.id`,
-    'metadata.builder.type': `${RULE_SAVED_OBJECT_TYPE}.attributes.metadata.builder_type`,
   },
 });
 

@@ -11,7 +11,7 @@ import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugi
 import { getBreachEsqlQuery, type RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import { escapeStringValue } from '@kbn/esql-utils';
-import { parseAlertRule } from '../../../common/alert_rule_query';
+import { alertServiceNameFromQuery, parseAlertRule } from '../../../common/alert_rule_query';
 import {
   buildAlertGroupViewUrl,
   buildAlertRuleData,
@@ -20,11 +20,12 @@ import {
   isDigitalExperienceRule,
   isMobileAlertTemplate,
 } from '../../../common/alert_templates';
+import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../common/feature';
 import { REPLAY_INDEX } from '../../../common/otel_data';
 import { SOURCE_SESSION_ID_FIELD } from '../../../common/otel_source_fields';
 import {
   DEFAULT_ALERT_LOOKBACK,
-  DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
+  DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_SAMPLE_SESSIONS,
   getAlertTemplateComparison,
   type ActiveAlertSummary,
@@ -43,7 +44,7 @@ const MAX_LIST_PAGES = 10;
 const PREVIEW_LIMIT = 25;
 const ACTIVE_ALERTS_LIMIT = 200;
 const DEFAULT_LOOKBACK_MS = 15 * 60 * 1000;
-const DIGITAL_EXPERIENCE_RULES_FILTER = `metadata.builder.type: "${DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE}"`;
+const DIGITAL_EXPERIENCE_RULES_FILTER = `metadata.tags: "${DIGITAL_EXPERIENCE_ALERT_TAG}"`;
 const MIN_ACTIVE_ALERTS_WINDOW_MS = 24 * 60 * 60 * 1000;
 // Active episodes get an event every run, so a few runs back is enough to find them all.
 const ACTIVE_ALERTS_WINDOW_RUNS = 3;
@@ -69,6 +70,8 @@ const GROUP_VALUE_COLUMNS = [
 /** Universal Alerting dependencies resolved lazily after plugins start. */
 export interface AlertsServices {
   alertingVTwo: AlertingServerStart | undefined;
+  /** `server.publicBaseUrl`, which makes the view links in notifications absolute. */
+  publicBaseUrl?: string;
 }
 
 const getRulesClient = async (
@@ -79,22 +82,36 @@ const getRulesClient = async (
     throw serverUnavailable(UNAVAILABLE_REASON);
   }
   return services.alertingVTwo.getRulesClientWithRequest(request, {
-    app: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
+    app: DIGITAL_EXPERIENCE_FEATURE_ID,
   });
 };
 
 interface DigitalExperienceRule {
   rule: RuleResponse;
   input: CreateAlertRuleInput | null;
+  serviceName: string | null;
 }
 
-const toAlertRuleSummary = ({ rule, input }: DigitalExperienceRule): AlertRuleSummary => ({
+const resolveRule = (rule: RuleResponse): DigitalExperienceRule => {
+  const input = parseAlertRule(rule);
+  return {
+    rule,
+    input,
+    serviceName: input?.serviceName ?? alertServiceNameFromQuery(getBreachEsqlQuery(rule.query)),
+  };
+};
+
+const toAlertRuleSummary = ({
+  rule,
+  input,
+  serviceName,
+}: DigitalExperienceRule): AlertRuleSummary => ({
   id: rule.id,
   name: rule.metadata.name,
   description: rule.metadata.description ?? '',
   enabled: rule.enabled,
   templateId: input?.templateId ?? null,
-  serviceName: input?.serviceName ?? null,
+  serviceName,
   tags: rule.metadata.tags ?? [],
   routingTags: rule.metadata.routing_tags ?? [],
   every: rule.schedule.every,
@@ -258,8 +275,8 @@ const fetchDigitalExperienceRules = async ({
 
   return collected
     .filter(isDigitalExperienceRule)
-    .map((rule) => ({ rule, input: parseAlertRule(rule) }))
-    .filter(({ input }) => serviceName === undefined || input?.serviceName === serviceName);
+    .map(resolveRule)
+    .filter((entry) => serviceName === undefined || entry.serviceName === serviceName);
 };
 
 const findSessionsWithReplay = async (
@@ -337,6 +354,25 @@ export const listAlertRules = async ({
   return { available: true, rules: rules.map(toAlertRuleSummary) };
 };
 
+/** Creates a Digital Experience alert rule on Universal Alerting. */
+export const createAlertRule = async ({
+  services,
+  request,
+  input,
+}: {
+  services: AlertsServices;
+  request: KibanaRequest;
+  input: CreateAlertRuleInput;
+}): Promise<AlertRuleSummary> => {
+  const client = await getRulesClient(services, request);
+  const ruleData = buildAlertRuleData(input, {
+    spaceId: request.spaceId,
+    publicBaseUrl: services.publicBaseUrl,
+  });
+  const created = await client.createRule({ data: ruleData });
+  return toAlertRuleSummary(resolveRule(created));
+};
+
 /** Enables or disables an existing Digital Experience alert rule. */
 export const setAlertRuleEnabled = async ({
   services,
@@ -352,7 +388,7 @@ export const setAlertRuleEnabled = async ({
   const client = await getRulesClient(services, request);
   await assertDigitalExperienceRule(client, id);
   const updated = enabled ? await client.enableRule({ id }) : await client.disableRule({ id });
-  return toAlertRuleSummary({ rule: updated, input: parseAlertRule(updated) });
+  return toAlertRuleSummary(resolveRule(updated));
 };
 
 /** Deletes an existing Digital Experience alert rule. */
@@ -562,10 +598,10 @@ export const listActiveAlerts = async ({
     if (!entry) {
       continue;
     }
-    const { rule, input } = entry;
+    const { rule, input, serviceName: ruleServiceName } = entry;
 
     const data = parseDataJson(row.data_json);
-    const resolvedServiceName = toNonEmptyString(data.application) ?? input?.serviceName;
+    const resolvedServiceName = toNonEmptyString(data.application) ?? ruleServiceName;
     if (!resolvedServiceName) {
       continue;
     }

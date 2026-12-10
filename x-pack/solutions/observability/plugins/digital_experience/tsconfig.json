@@ -8,7 +8,6 @@
     "@kbn/actions-plugin",
     "@kbn/alerting-v2-constants",
     "@kbn/alerting-v2-plugin",
-    "@kbn/alerting-v2-rule-form",
     "@kbn/alerting-v2-schemas",
     "@kbn/alerting-v2-utils",
     "@kbn/apm-data-access-plugin",

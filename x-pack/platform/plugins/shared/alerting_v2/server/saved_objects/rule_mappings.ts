@@ -27,7 +27,6 @@ export const ruleMappings: SavedObjectsTypeMappingDefinition = {
             id: { type: 'keyword', ignore_above: 256 },
           },
         },
-        builder_type: { type: 'keyword', ignore_above: 256 },
       },
     },
     enabled: { type: 'boolean' },

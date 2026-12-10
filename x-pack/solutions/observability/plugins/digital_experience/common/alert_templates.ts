@@ -72,13 +72,13 @@ import {
   DEFAULT_ALERT_EVERY,
   DEFAULT_ALERT_LOOKBACK,
   DEFAULT_ALERT_MAX_GROUPS,
-  DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE,
   DIGITAL_EXPERIENCE_ALERT_TAG,
   MAX_ALERT_GROUPS,
   MAX_ALERT_SAMPLE_SESSIONS,
   TRAFFIC_DROP_DEFAULT_LOOKBACK,
   getAlertTemplateComparison,
   type AlertGroupByField,
+  type AlertLookback,
   type AlertTemplateId,
   type AlertWebVital,
   type CreateAlertRuleInput,
@@ -93,7 +93,7 @@ export interface AlertTemplateDefaults {
   threshold: number;
   minSamples: number;
   every: string;
-  lookback: string;
+  lookback: AlertLookback;
 }
 
 const DEFAULT_JS_ERROR_RATE_THRESHOLD = 0.05;
@@ -438,7 +438,7 @@ const buildViewUrlEsqlExpr = (
 };
 
 export const isDigitalExperienceRule = ({ metadata }: Pick<RuleResponse, 'metadata'>): boolean =>
-  metadata.builder?.type === DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE;
+  Boolean(metadata.tags?.includes(DIGITAL_EXPERIENCE_ALERT_TAG));
 
 const formatGroupSuffix = (
   groupBy: readonly AlertGroupByField[],
@@ -837,8 +837,8 @@ export const buildAlertRuleData = (
     metadata: {
       name,
       description: truncate(description, MAX_DESCRIPTION_LENGTH),
+      tags: [DIGITAL_EXPERIENCE_ALERT_TAG],
       routing_tags: routingTags,
-      builder: { type: DIGITAL_EXPERIENCE_ALERT_BUILDER_TYPE },
     },
     reason: { template: reasonTemplate },
     time_field: '@timestamp',

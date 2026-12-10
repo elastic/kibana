@@ -7,11 +7,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { i18n } from '@kbn/i18n';
-import type {
-  AlertRulePreviewResponse,
-  CreateAlertRuleInput,
-} from '../../../../common/types/alerts';
-import { useApiClient } from '../../../hooks/use_api_client';
+import type { AlertRulePreviewResponse, CreateAlertRuleInput } from '../../../common/types/alerts';
+import { useApiClient } from '../../hooks/use_api_client';
 
 const PREVIEW_DEBOUNCE_MS = 350;
 

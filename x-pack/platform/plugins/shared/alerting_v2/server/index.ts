@@ -61,7 +61,6 @@ export type { BuilderTypeDefinition } from './lib/builder_types';
 export type { FindRulesArgs, CreateRulesClientOptions } from './lib/rules_client';
 export type { FindActionPoliciesArgs } from './lib/action_policy_client';
 export type { AlertStatusChangedOptIn } from './lib/alert_status_changed';
-export { ALERTING_V2_API_PRIVILEGES } from '../common/feature_privileges';
 
 /**
  * Public catalog of machine-readable error codes emitted by alerting v2 HTTP
