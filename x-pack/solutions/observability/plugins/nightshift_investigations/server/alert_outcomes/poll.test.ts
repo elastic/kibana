@@ -121,7 +121,7 @@ const setup = ({
     isEnabled: () => enabled,
     adapterContext: { actionsClient: {} },
     getInvestigationStatuses: jest.fn(async () => new Map(Object.entries(statuses))),
-    getLatestRecoveryRound: jest.fn().mockResolvedValue({ found: true }),
+    getLatestRecoveryRound: jest.fn().mockResolvedValue({ readable: true }),
     followUpExternalAlertRecovery: jest.fn().mockResolvedValue({ execution_id: 'exec-9' }),
     telemetry,
     logger: loggingSystemMock.createLogger(),
@@ -300,7 +300,7 @@ describe('pollAlertOutcomes', () => {
     it('does not queue a second round when the first one exists', async () => {
       const { store, poll, deps } = setup();
       deps.getLatestRecoveryRound.mockResolvedValue({
-        found: true,
+        readable: true,
         startedAt: iso(NOW - RECOVERING_RETRY_AFTER_MS),
       });
       store.put(stuck());
@@ -312,7 +312,7 @@ describe('pollAlertOutcomes', () => {
     it('ignores a recovery round from before the claim', async () => {
       const { store, poll, deps } = setup();
       deps.getLatestRecoveryRound.mockResolvedValue({
-        found: true,
+        readable: true,
         startedAt: iso(NOW - 2 * 60 * 60_000),
       });
       store.put(stuck());
@@ -328,18 +328,44 @@ describe('pollAlertOutcomes', () => {
       expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
     });
 
-    it('stops the claim of a deleted investigation and keeps polling', async () => {
+    it('finds a round that started before a failed lookup moved the claim back', async () => {
       const { store, poll, deps } = setup();
-      deps.getLatestRecoveryRound.mockResolvedValue({ found: false });
+      const claimedAt = NOW - 3 * RECOVERING_RETRY_AFTER_MS;
+      deps.getLatestRecoveryRound.mockResolvedValue({
+        readable: true,
+        startedAt: iso(claimedAt + 60_000),
+      });
+      store.put(
+        stuck({
+          recovered_seen_at: iso(claimedAt),
+          recovering_since: iso(NOW - RECOVERING_RETRY_AFTER_MS - 1000),
+        })
+      );
+      await poll();
+      expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
+      expect(store.record('inv-1').state).toBe('recovered');
+    });
+
+    it('keeps the claim of an investigation it cannot read, and keeps polling', async () => {
+      const { store, poll, deps } = setup();
+      deps.getLatestRecoveryRound.mockResolvedValue({ readable: false });
       store.put(stuck());
       store.put(tracking({ investigation_id: 'inv-2' }));
       (deps.getInvestigationStatuses as jest.Mock).mockResolvedValue(new Map([['inv-2', 'open']]));
-      await expect(poll()).resolves.toMatchObject({ stopped: 1, checked: 1 });
+      await expect(poll()).resolves.toMatchObject({ stopped: 0, checked: 1 });
       expect(store.record('inv-1')).toMatchObject({
-        state: 'stopped',
-        stop_reason: 'investigation_closed',
+        state: 'recovering',
+        recovering_since: iso(NOW),
       });
       expect(deps.followUpExternalAlertRecovery).not.toHaveBeenCalled();
+    });
+
+    it('stops a claim after the hard cap', async () => {
+      const { store, poll, deps } = setup();
+      store.put(stuck({ post_received_at: iso(NOW - HARD_CAP_MS - 1000) }));
+      await expect(poll()).resolves.toMatchObject({ stopped: 1 });
+      expect(store.record('inv-1')).toMatchObject({ state: 'stopped', stop_reason: 'expired' });
+      expect(deps.getLatestRecoveryRound).not.toHaveBeenCalled();
     });
 
     it('defers a claim whose rounds cannot be read, without stalling the space', async () => {
@@ -362,7 +388,7 @@ describe('pollAlertOutcomes', () => {
       deps.now = () => clock;
       deps.getLatestRecoveryRound.mockImplementation(async () => {
         clock = NOW + 61_000;
-        return { found: true };
+        return { readable: true };
       });
       store.put(stuck());
       await expect(

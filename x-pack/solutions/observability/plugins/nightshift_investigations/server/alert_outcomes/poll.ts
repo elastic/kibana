@@ -32,12 +32,12 @@ export interface PollAlertOutcomesDeps {
    */
   getInvestigationStatuses: (ids: string[]) => Promise<Map<string, 'open' | 'closed'>>;
   /**
-   * When the investigation's latest alert recovery round started, if it has one; `found: false`
-   * when the investigation no longer exists.
+   * When the investigation's latest alert recovery round started, if it has one; `readable: false`
+   * when the investigation is deleted or not readable, which Agent Builder does not tell apart.
    */
   getLatestRecoveryRound: (
     investigationId: string
-  ) => Promise<{ found: false } | { found: true; startedAt?: string }>;
+  ) => Promise<{ readable: false } | { readable: true; startedAt?: string }>;
   followUpExternalAlertRecovery: (
     record: TrackingRecord & { ref: AlertRef },
     checkWindow: RecoveryWindow
@@ -209,33 +209,44 @@ export const pollAlertOutcomes = async (
       before: new Date(clock() - RECOVERING_RETRY_AFTER_MS).toISOString(),
       size: STUCK_BATCH_SIZE,
     });
+    /** Moves the claim behind the others, so one unreadable investigation never stalls the space. */
+    const backOff = (stored: StoredTrackingRecord) =>
+      trackingStore.update(stored, {
+        recovering_since: new Date(clock()).toISOString(),
+        updated_at: new Date(clock()).toISOString(),
+      });
     for (const stored of stuck) {
       if (!hasTime()) return;
-      const since = stored.record.recovering_since ?? stored.record.updated_at;
+      if (clock() - Date.parse(stored.record.post_received_at) > HARD_CAP_MS) {
+        await stop(stored, 'expired', clock());
+        continue;
+      }
+      // Fixed at the claim, unlike `recovering_since`, which every back-off moves.
+      const claimedAt =
+        stored.record.recovered_seen_at ??
+        stored.record.recovering_since ??
+        stored.record.updated_at;
       let latestRound: Awaited<ReturnType<PollAlertOutcomesDeps['getLatestRecoveryRound']>>;
       try {
         latestRound = await deps.getLatestRecoveryRound(stored.record.investigation_id);
       } catch (error) {
-        // One unreadable investigation must not stall the space; retry it after the others.
         result.errors++;
         logger.warn(
           `Could not read the rounds of investigation "${stored.record.investigation_id}": ${
             error instanceof Error ? error.message : String(error)
           }`
         );
-        await trackingStore.update(stored, {
-          recovering_since: new Date(clock()).toISOString(),
-          updated_at: new Date(clock()).toISOString(),
-        });
+        await backOff(stored);
         continue;
       }
       const at = clock();
       const iso = new Date(at).toISOString();
-      if (!latestRound.found) {
-        await stop(stored, 'investigation_closed', at);
+      if (!latestRound.readable) {
+        // A deleted investigation looks the same as one the sweep lost access to; the hard cap ends it.
+        await backOff(stored);
         continue;
       }
-      if (latestRound.startedAt && Date.parse(latestRound.startedAt) >= Date.parse(since)) {
+      if (latestRound.startedAt && Date.parse(latestRound.startedAt) >= Date.parse(claimedAt)) {
         await trackingStore.update(stored, { state: 'recovered', updated_at: iso });
         continue;
       }
@@ -246,11 +257,7 @@ export const pollAlertOutcomes = async (
         updated_at: iso,
       });
       if (!reclaimed) continue;
-      await queueRound(
-        reclaimed,
-        recoveryWindowOf(reclaimed.record, stored.record.recovered_seen_at ?? since),
-        at
-      );
+      await queueRound(reclaimed, recoveryWindowOf(reclaimed.record, claimedAt), at);
     }
   };
 
