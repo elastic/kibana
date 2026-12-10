@@ -8,12 +8,23 @@
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest, ENDPOINT_MANAGEMENT_AREAS } from '../fixtures';
 
+const DENIED_PREFIXES: readonly string[] = [
+  'policy_management_',
+  'trusted_applications_',
+  'trusted_devices_',
+  'event_filters_',
+  'blocklist_',
+  'host_isolation_exceptions_',
+  'endpoint_exceptions_',
+  // Response actions history: the role has no `actions_log_management_read`.
+  'actions_log_management_',
+];
+
 const grantedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(
   ({ privilegePrefix }) => privilegePrefix === 'endpoint_list_'
 );
-/** Response actions history included: the role has no `actions_log_management_read`. */
-const deniedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(
-  ({ privilegePrefix }) => privilegePrefix !== 'endpoint_list_'
+const deniedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
+  DENIED_PREFIXES.includes(privilegePrefix)
 );
 
 spaceTest.describe(
