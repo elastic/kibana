@@ -184,8 +184,8 @@ export interface AppHeaderMetadataHealthItem {
 }
 
 /**
- * Status dot color. Keys of the EUI theme's severity palette (`euiTheme.colors.severity`), resolved
- * by the header.
+ * Status dot color. Rendered as the matching `EuiHealth` named color; `unknown` renders as
+ * `subdued`.
  */
 export type AppHeaderStatusColor =
   | 'unknown'

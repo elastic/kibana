@@ -9,9 +9,8 @@
 
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { useEuiTheme } from '@elastic/eui';
 import type { AppHeaderConfig, AppHeaderStatusSummary } from './types';
 import { AppHeaderView } from './app_header';
 import { APP_HEADER_TEST_SUBJECTS } from './test_subjects';
@@ -164,18 +163,15 @@ describe('AppHeaderView status summary', () => {
     expect(within(popover).getAllByRole('listitem')).toHaveLength(6);
   });
 
-  it('resolves status colors from the EUI severity palette', async () => {
-    const { result } = renderHook(() => useEuiTheme());
-
+  it('renders EuiHealth named colors, with subdued for unknown', async () => {
     render(<AppHeaderView title="Agent policy" statusSummary={AGENT_STATUS} />);
 
-    // `unknown` is not an EuiHealth named color, so it must arrive as the resolved CSS color.
     const popover = await openPopover();
     // Jest renders EuiIcon as a stub that exposes the received color as an attribute.
-    const healthDot = within(popover)
-      .getByTestId('offline')
-      .querySelector('[data-euiicon-type="dot"]');
-    expect(healthDot).toHaveAttribute('color', result.current.euiTheme.colors.severity.unknown);
+    const dotColors = within(popover)
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('[data-euiicon-type="dot"]')?.getAttribute('color'));
+    expect(dotColors).toEqual(['success', 'warning', 'danger', 'subdued', 'neutral', 'risk']);
   });
 
   it.each([

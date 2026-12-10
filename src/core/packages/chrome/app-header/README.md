@@ -226,7 +226,7 @@ Use `statusSummary` for a total with a status breakdown, such as agent health:
   given order.
 - Zero counts are shown.
 - `total` is supplied by the app and never summed from `statuses`.
-- `color` is a key of the EUI severity palette.
+- `color` renders as the matching `EuiHealth` named color; `unknown` renders as `subdued`.
 - Below the small breakpoint, inline statuses are hidden; Total and its popover remain.
 
 `description`, `metadata`, and `statusSummary` share the secondary row and are mutually exclusive.

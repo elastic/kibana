@@ -15,7 +15,7 @@ import {
   EuiNotificationBadge,
   EuiPopover,
   EuiText,
-  type EuiThemeComputed,
+  type IconColor,
   useCurrentEuiBreakpoint,
   useEuiTheme,
   useGeneratedHtmlId,
@@ -49,20 +49,21 @@ const formatCount = (count: number): string =>
 interface ResolvedStatus {
   label: string;
   count: string;
-  color: string;
+  color: IconColor;
   testSubj?: string;
 }
 
 // Reads only declared fields so undeclared consumer props never reach EUI.
-const resolveStatus = (
-  { label, count, color, 'data-test-subj': testSubj }: AppHeaderStatusSummaryItem,
-  euiTheme: EuiThemeComputed
-): ResolvedStatus => ({
+const resolveStatus = ({
+  label,
+  count,
+  color,
+  'data-test-subj': testSubj,
+}: AppHeaderStatusSummaryItem): ResolvedStatus => ({
   label: asPlainText(label),
   count: formatCount(count),
-  // The agreed palette is `euiTheme.colors.severity`, whose values differ from EuiHealth's named
-  // colors, so pass the resolved CSS color instead of the key.
-  color: euiTheme.colors.severity[color],
+  // `unknown` is the only status color that EuiHealth doesn't name.
+  color: color === 'unknown' ? 'subdued' : color,
   testSubj,
 });
 
@@ -171,7 +172,6 @@ const StatusEntry = ({ status }: { status: ResolvedStatus }) => (
 export const AppHeaderStatusSummary = React.memo<{
   statusSummary: AppHeaderStatusSummaryConfig;
 }>(({ statusSummary: { total, popoverTitle, statuses } }) => {
-  const { euiTheme } = useEuiTheme();
   const styles = useStatusSummaryStyles();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const popoverTitleId = useGeneratedHtmlId({ prefix: 'appHeaderStatusSummaryTitle' });
@@ -181,10 +181,7 @@ export const AppHeaderStatusSummary = React.memo<{
 
   const title = asPlainText(popoverTitle);
   const formattedTotal = formatCount(total);
-  const resolvedStatuses = useMemo(
-    () => statuses.map((status) => resolveStatus(status, euiTheme)),
-    [statuses, euiTheme]
-  );
+  const resolvedStatuses = useMemo(() => statuses.map(resolveStatus), [statuses]);
 
   const closePopover = () => setIsPopoverOpen(false);
 
