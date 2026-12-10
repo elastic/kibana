@@ -22,22 +22,17 @@ jest.mock('@kbn/elastic-assistant-common', () => {
   };
 });
 
-<<<<<<< HEAD:x-pack/solutions/security/plugins/security_solution/public/flyout/attack_details/hooks/use_attack_details.test.ts
-jest.mock('../../../data_view_manager/hooks/use_data_view', () => ({
-  useDataView: () => ({ dataView: { getRuntimeMappings: () => ({}) } }),
-=======
 const ATTACKS_DATA_VIEW_PATTERN =
   '.adhoc.alerts-security.attack.discovery.alerts-default,.alerts-security.attack.discovery.alerts-default';
 
 const mockUseDataView = jest.fn();
-jest.mock('../../../../data_view_manager/hooks/use_data_view', () => ({
+jest.mock('../../../data_view_manager/hooks/use_data_view', () => ({
   useDataView: (...args: unknown[]) => mockUseDataView(...args),
 }));
 
 const mockUseIsInSecurityApp = jest.fn();
-jest.mock('../../../../common/hooks/is_in_security_app', () => ({
+jest.mock('../../../common/hooks/is_in_security_app', () => ({
   useIsInSecurityApp: () => mockUseIsInSecurityApp(),
->>>>>>> e62b6ba1c496 ([Security Solution] Fix the attack flyout "Copy link to attack" share link (#309317)):x-pack/solutions/security/plugins/security_solution/public/flyout_v2/attack/main/hooks/use_attack_details.test.ts
 }));
 
 jest.mock('../../../data_view_manager/hooks/use_browser_fields', () => ({
