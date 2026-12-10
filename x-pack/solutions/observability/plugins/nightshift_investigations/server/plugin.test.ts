@@ -20,17 +20,20 @@ import {
 import { NIGHTSHIFT_INVESTIGATION_LOCATOR_ID } from '../common/locators';
 import type { NightshiftInvestigationsSetupDeps, NightshiftInvestigationsStartDeps } from './types';
 import { NightshiftInvestigationsPlugin } from './plugin';
+import { config } from './config';
 
 const createPlugin = (memoryEnabled = false) =>
   new NightshiftInvestigationsPlugin(
-    coreMock.createPluginInitializerContext({
-      enabled: true,
-      wiki: { enabled: false },
-      decision_trees: { enabled: true },
-      memory: { enabled: memoryEnabled },
-      learning: { enabled: true },
-      findings_recorder: { enabled: true },
-    })
+    coreMock.createPluginInitializerContext(
+      config.schema.validate({
+        enabled: true,
+        wiki: { enabled: false },
+        decision_trees: { enabled: true },
+        memory: { enabled: memoryEnabled },
+        learning: { enabled: true },
+        findings_recorder: { enabled: true },
+      })
+    )
   );
 
 const createSetupDeps = () =>
@@ -43,13 +46,15 @@ describe('NightshiftInvestigationsPlugin setup', () => {
   it('registers the investigator and the assistant without connectors of their own', async () => {
     const agentBuilder = agentBuilderMocks.createSetup();
     const plugin = new NightshiftInvestigationsPlugin(
-      coreMock.createPluginInitializerContext({
-        enabled: true,
-        wiki: { enabled: false },
-        decision_trees: { enabled: false },
-        memory: { enabled: false },
-        learning: { enabled: true },
-      })
+      coreMock.createPluginInitializerContext(
+        config.schema.validate({
+          enabled: true,
+          wiki: { enabled: false },
+          decision_trees: { enabled: false },
+          memory: { enabled: false },
+          learning: { enabled: true },
+        })
+      )
     );
     plugin.setup(coreMock.createSetup(), {
       ...createSetupDeps(),
@@ -185,14 +190,16 @@ describe('NightshiftInvestigationsPlugin start', () => {
     decisionTrees?: boolean;
   }): Promise<string[]> => {
     const plugin = new NightshiftInvestigationsPlugin(
-      coreMock.createPluginInitializerContext({
-        enabled: true,
-        wiki: { enabled: wiki },
-        decision_trees: { enabled: decisionTrees },
-        memory: { enabled: memory },
-        learning: { enabled: true },
-        findings_recorder: { enabled: false },
-      })
+      coreMock.createPluginInitializerContext(
+        config.schema.validate({
+          enabled: true,
+          wiki: { enabled: wiki },
+          decision_trees: { enabled: decisionTrees },
+          memory: { enabled: memory },
+          learning: { enabled: true },
+          findings_recorder: { enabled: false },
+        })
+      )
     );
     plugin.setup(coreMock.createSetup(), { ...createSetupDeps(), sandbox: { isAvailable: true } });
     const installMany = jest.fn(async (_items: ReadonlyArray<{ id: string }>) => ({ failed: [] }));

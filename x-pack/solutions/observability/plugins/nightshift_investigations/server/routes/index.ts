@@ -6,6 +6,7 @@
  */
 
 import { startInvestigationRoute } from './start_investigation';
+import { classifyIntentRoute } from './classify_intent';
 import { emitLifecycleEventRoute } from './emit_lifecycle_event';
 import { ensureInvestigationRoute } from './ensure_investigation';
 import { findOrCreateSlackThreadInvestigationRoute } from './find_or_create_slack_thread_investigation';
@@ -104,6 +105,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
   ...getKnowledgePurgeStatusRoute,
+  ...classifyIntentRoute,
 };
 
 export type NightshiftInvestigationsRouteRepository =

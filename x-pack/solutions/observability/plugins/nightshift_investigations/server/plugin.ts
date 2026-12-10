@@ -26,7 +26,9 @@ import type { AvailabilityConfig } from '@kbn/agent-builder-server';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigations-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import { LockManagerService } from '@kbn/lock-manager';
+import { filter, take } from 'rxjs';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -45,6 +47,7 @@ import {
   type InvestigatorServiceAccountService,
 } from './lib/service_account/investigator_service_account';
 import { installAssistantAgent } from './lib/install_assistant_agent';
+import { createIntentRouter, type IntentRouter } from './lib/intent_router';
 import { createInvestigationAvailability } from './create_investigation_availability';
 import { nightshiftInvestigationsRouteRepository } from './routes';
 import type { GetEpisodeLookup } from './routes/types';
@@ -175,6 +178,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
   private proposals?: NightshiftInvestigationsStartDeps['proposals'];
   private evals?: NightshiftInvestigationsStartDeps['evals'];
   private inference?: NightshiftInvestigationsStartDeps['inference'];
+  private intentRouter?: IntentRouter;
   private sandboxStart?: NightshiftInvestigationsStartDeps['sandbox'];
   private ruleRegistry?: NightshiftInvestigationsStartDeps['ruleRegistry'];
   private alertingVTwo?: NightshiftInvestigationsStartDeps['alertingVTwo'];
@@ -787,9 +791,27 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         );
       }
 
+      const intentRouter = createIntentRouter({
+        config: this.ctx.config.get().intent_router,
+        logger: this.logger.get('intent_router'),
+        getServices: () => {
+          if (!this.elasticsearch || !this.savedObjects || !this.uiSettings) {
+            throw new Error('The intent router is unavailable until the plugin has started');
+          }
+          return {
+            esClient: this.elasticsearch.client.asInternalUser,
+            inference: this.inference,
+            savedObjects: this.savedObjects,
+            uiSettings: this.uiSettings,
+          };
+        },
+      });
+      this.intentRouter = intentRouter;
+
       registerRoutes({
         repository: nightshiftInvestigationsRouteRepository,
         dependencies: {
+          intentRouter,
           getInvestigationsClient: this.getInvestigationsClient,
           getNotificationRoutingClient: this.getNotificationRoutingClient,
           getTriggerEmitter,
@@ -939,6 +961,15 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         });
       }
     }
+
+    // Seeding embeds every example, so it waits for Nightshift to be on instead of running on
+    // every deployment.
+    coreStart.featureFlags
+      .getBooleanValue$(NIGHTSHIFT_ENABLED_FLAG, false)
+      .pipe(filter(Boolean), take(1))
+      .subscribe(() => {
+        void this.intentRouter?.prepare();
+      });
 
     if (plugins.workflowsExtensions) {
       this.managedWorkflowsClient = plugins.workflowsExtensions.initManagedWorkflowsClient(

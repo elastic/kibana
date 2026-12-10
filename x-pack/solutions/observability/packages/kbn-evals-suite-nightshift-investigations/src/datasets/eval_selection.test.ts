@@ -14,6 +14,7 @@ const NONE = {
   runInvestigations: false,
   runConnectorProbes: false,
   runWikiOptimize: false,
+  runIntentRouting: false,
   runReinforcement: false,
   storedDatasetIds: [],
 };
@@ -55,10 +56,13 @@ describe('resolveEvalSelection', () => {
     ).toEqual({ ...NONE, runConnectorProbes: true });
   });
 
-  it('runs only the Wiki optimizer replay for wiki-optimize, without credentials', () => {
-    expect(resolveEvalSelection({ NIGHTSHIFT_DATASETS: 'wiki-optimize' })).toEqual({
+  it.each([
+    ['wiki-optimize', { runWikiOptimize: true }],
+    ['intent-routing', { runIntentRouting: true }],
+  ])('runs only the %s eval, without credentials', (datasetId, selected) => {
+    expect(resolveEvalSelection({ NIGHTSHIFT_DATASETS: datasetId })).toEqual({
       ...NONE,
-      runWikiOptimize: true,
+      ...selected,
     });
   });
 
@@ -82,6 +86,7 @@ describe('resolveEvalSelection', () => {
       expect(resolveEvalSelection({ ...WITH_SANDBOX, NIGHTSHIFT_DATASETS: value })).toMatchObject({
         runConnectorProbes: false,
         runWikiOptimize: false,
+        runIntentRouting: false,
         storedDatasetIds: [],
       });
     }

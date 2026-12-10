@@ -47,6 +47,35 @@ const findingsRecorderConfigSchema = schema.object({
   enabled: schema.boolean({ defaultValue: true }),
 });
 
+type IntentRouterStrategy = 'vector' | 'llm';
+
+const intentRouterStrategySchema = schema.oneOf([schema.literal('vector'), schema.literal('llm')]);
+
+const DEFAULT_INTENT_ROUTER_STRATEGIES: IntentRouterStrategy[] = ['vector', 'llm'];
+
+const intentRouterConfigSchema = schema.object({
+  // The deciders the Slack intent router tries, in order. The first confident one wins and the
+  // last one always decides. Default thresholds are placeholders until the intent routing evals
+  // set them.
+  strategies: schema.arrayOf(intentRouterStrategySchema, {
+    minSize: 1,
+    maxSize: 2,
+    defaultValue: DEFAULT_INTENT_ROUTER_STRATEGIES,
+  }),
+  timeout_ms: schema.number({ defaultValue: 2000, min: 100, max: 30000 }),
+  vector: schema.object({
+    inference_id: schema.string({ defaultValue: '.jina-embeddings-v5-text-small' }),
+    k: schema.number({ defaultValue: 10, min: 1, max: 50 }),
+    min_score: schema.number({ defaultValue: 0.75, min: 0, max: 1 }),
+    min_margin: schema.number({ defaultValue: 0.2, min: 0, max: 1 }),
+  }),
+  // The model comes from the `intentRouting` Nightshift model step. Its threshold only applies
+  // when another decider follows it.
+  llm: schema.object({
+    min_confidence: schema.number({ defaultValue: 0.8, min: 0, max: 1 }),
+  }),
+});
+
 const configSchema = schema.object({
   // Reserved: Core skips loading this plugin entirely when false.
   enabled: schema.boolean({ defaultValue: true }),
@@ -55,6 +84,7 @@ const configSchema = schema.object({
   memory: memoryConfigSchema,
   learning: learningConfigSchema,
   findings_recorder: findingsRecorderConfigSchema,
+  intent_router: intentRouterConfigSchema,
 });
 
 export type NightshiftInvestigationsConfig = TypeOf<typeof configSchema>;

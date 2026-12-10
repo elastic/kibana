@@ -25,6 +25,11 @@ export const WIKI_OPTIMIZE_DATASET_ID = 'wiki-optimize';
  * on the Scout server, so it needs its own server. Unset and `all` never select it.
  */
 export const REINFORCEMENT_DATASET_ID = 'reinforcement';
+/**
+ * `NIGHTSHIFT_DATASETS` id for the Slack intent router eval. Opt-in, like the Wiki optimizer
+ * replay, and it needs no sandbox credentials: it only calls the classify route.
+ */
+export const INTENT_ROUTING_DATASET_ID = 'intent-routing';
 
 /** The CI ORCA shard, whole (`orcabench`) or one slice of it (`orcabench-<index>-of-<count>`). */
 const ORCA_SHARD_ID = /^orcabench(?:-\d+-of-\d+)?$/;
@@ -35,6 +40,7 @@ const EVAL_IDS: readonly string[] = [
   CONNECTOR_PROBE_DATASET_ID,
   WIKI_OPTIMIZE_DATASET_ID,
   REINFORCEMENT_DATASET_ID,
+  INTENT_ROUTING_DATASET_ID,
 ];
 /** Stored dataset ids are opt-in too: they run live investigations, so unset and `all` skip them. */
 const STORED_DATASET_IDS: readonly string[] = STORED_DATASETS.map(({ id }) => id);
@@ -44,6 +50,7 @@ export interface EvalSelection {
   runOrca: boolean;
   runConnectorProbes: boolean;
   runWikiOptimize: boolean;
+  runIntentRouting: boolean;
   /**
    * True only when `NIGHTSHIFT_DATASETS` lists `reinforcement` or `EVAL_SHARD_ID` is
    * `reinforcement`. Not part of an unset or `all` run.
@@ -118,6 +125,7 @@ export const resolveEvalSelection = (
       runOrca: false,
       runConnectorProbes: false,
       runWikiOptimize: false,
+      runIntentRouting: false,
       runReinforcement: true,
       storedDatasetIds: [],
     };
@@ -136,6 +144,7 @@ export const resolveEvalSelection = (
       runOrca: true,
       runConnectorProbes: false,
       runWikiOptimize: false,
+      runIntentRouting: false,
       runReinforcement: false,
       storedDatasetIds: [],
     };
@@ -151,6 +160,7 @@ export const resolveEvalSelection = (
       runOrca: false,
       runConnectorProbes: false,
       runWikiOptimize: false,
+      runIntentRouting: false,
       runReinforcement: false,
       storedDatasetIds: shardDatasetIds,
     };
@@ -181,7 +191,7 @@ export const resolveEvalSelection = (
         `NIGHTSHIFT_DATASETS=${
           requested ?? ALL_DATASETS
         } selects ${selected}, which runs the Nightshift agents in the sandbox, ` +
-          `but SANDBOX_API_KEY is required; use --profile dev-vault, export SANDBOX_*, or select only ${WIKI_OPTIMIZE_DATASET_ID}.`
+          `but SANDBOX_API_KEY is required; use --profile dev-vault, export SANDBOX_*, or select only ${WIKI_OPTIMIZE_DATASET_ID} or ${INTENT_ROUTING_DATASET_ID}.`
       );
     }
   };
@@ -193,6 +203,7 @@ export const resolveEvalSelection = (
       runInvestigations: true,
       runConnectorProbes: false,
       runWikiOptimize: false,
+      runIntentRouting: false,
       runReinforcement: false,
       storedDatasetIds: [],
     };
@@ -215,6 +226,7 @@ export const resolveEvalSelection = (
     runInvestigations,
     runConnectorProbes,
     runWikiOptimize: ids.includes(WIKI_OPTIMIZE_DATASET_ID),
+    runIntentRouting: ids.includes(INTENT_ROUTING_DATASET_ID),
     runReinforcement,
     storedDatasetIds,
   };
