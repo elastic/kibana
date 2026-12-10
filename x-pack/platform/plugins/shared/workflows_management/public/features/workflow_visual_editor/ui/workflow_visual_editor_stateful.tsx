@@ -163,6 +163,11 @@ const getMutationErrorMessage = (error: MutationError): string => {
         defaultMessage: 'Case {index} was not found.',
         values: { index: error.index },
       });
+    case 'yaml-serialize-error':
+      return i18n.translate('workflows.visualEditor.mutationError.yamlSerializeError', {
+        defaultMessage: 'The change could not be written to the workflow YAML: {detail}',
+        values: { detail: error.detail },
+      });
     default:
       return assertNever(error);
   }
