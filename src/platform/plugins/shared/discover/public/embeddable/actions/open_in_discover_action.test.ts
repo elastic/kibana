@@ -8,6 +8,7 @@
  */
 
 import type { ApplicationStart } from '@kbn/core/public';
+import { ActionInternal } from '@kbn/ui-actions-plugin/public';
 import type { PanelDiscoverParams } from '@kbn/discover-utils';
 import { BehaviorSubject } from 'rxjs';
 import type { DiscoverAppLocator } from '../../../common';
@@ -56,6 +57,11 @@ describe('OpenInDiscoverAction', () => {
 
     embeddable.canOpenInDiscover$.next(true);
     expect(await action.isCompatible({ embeddable })).toBe(true);
+  });
+
+  it('can become compatible once registered, where ui actions call it unbound', () => {
+    const registered = new ActionInternal(action);
+    expect(registered.couldBecomeCompatible?.({ embeddable: createPanel() })).toBe(true);
   });
 
   it('is not compatible with a panel that does not publish Discover params', async () => {

@@ -46,9 +46,9 @@ export class OpenInDiscoverAction implements Action<EmbeddableApiContext> {
     return Boolean(this.application.capabilities.discover_v2?.show);
   }
 
-  couldBecomeCompatible({ embeddable }: EmbeddableApiContext): boolean {
-    return this.hasDiscoverAccess() && apiPublishesDiscoverParams(embeddable);
-  }
+  // An arrow property, because ActionInternal copies this method without binding it.
+  public readonly couldBecomeCompatible = ({ embeddable }: EmbeddableApiContext): boolean =>
+    this.hasDiscoverAccess() && apiPublishesDiscoverParams(embeddable);
 
   getCompatibilityChangesSubject({ embeddable }: EmbeddableApiContext) {
     return apiPublishesDiscoverParams(embeddable)
@@ -70,9 +70,10 @@ export class OpenInDiscoverAction implements Action<EmbeddableApiContext> {
     if (!params) return;
     const title = apiPublishesTitle(embeddable) ? getTitle(embeddable) : undefined;
     return this.locator.getRedirectUrl({
+      ...params,
       // Panels build `esqlControls` with getEsqlControls, which leaves out the controls' layout
-      // (width, grow). Discover does not read it, as with the change point grid.
-      ...(params as DiscoverAppLocatorParams),
+      // (width, grow). Discover does not read it.
+      esqlControls: params.esqlControls as DiscoverAppLocatorParams['esqlControls'],
       // A new tab, so the user's open Discover tabs are kept.
       tab: { id: NEW_TAB_ID, ...(title ? { label: title } : {}) },
     });
