@@ -39,7 +39,26 @@ export const prBaseSteps = (): readonly Step[] => [
     },
     key: 'build',
     if: "build.env('KIBANA_BUILD_ID') == null || build.env('KIBANA_BUILD_ID') == ''",
+    env: {
+      // Upload only to the agent's local GCS region in the critical-path build step;
+      // replicate_build_artifact fans out to the other 6 regional buckets asynchronously.
+      GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY: 'true',
+    },
     timeout_in_minutes: 60,
+    retry: retry.agentLoss,
+  }),
+  commandStep({
+    command: '.buildkite/scripts/steps/replicate_build_artifact.sh',
+    label: 'Replicate Build Artifact',
+    agents: {
+      ...spotAgent('n2-standard-4', spotZones.allUS),
+      image: minimalImage,
+    },
+    key: 'replicate_build_artifact',
+    depends_on: ['build'],
+    if: "build.env('KIBANA_BUILD_ID') == null || build.env('KIBANA_BUILD_ID') == ''",
+    soft_fail: true,
+    timeout_in_minutes: 15,
     retry: retry.agentLoss,
   }),
   gateStep({

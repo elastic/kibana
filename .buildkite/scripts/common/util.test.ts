@@ -252,17 +252,12 @@ describe('tmp artifact helpers', () => {
 
     const first = run(uploadCommand);
     const uploads = first.calls.filter((call) => call.startsWith('gcloud storage cp'));
-    const primaryObject = `gs://${BUCKET}/tmp/builds/${BUILD_ID}/${sha256('v1')}/run_order.json`;
     expect(uploads).toHaveLength(7);
     expect(uploads).toContain(
-      `gcloud storage cp --if-generation-match=0 ${localPath} ${primaryObject}`
+      `gcloud storage cp --if-generation-match=0 ${localPath} gs://${BUCKET}/tmp/builds/${BUILD_ID}/${sha256(
+        'v1'
+      )}/run_order.json`
     );
-    // Remaining 6 regions fan out via server-side GCS copy from the primary regional bucket.
-    expect(
-      uploads.filter((call) =>
-        call.startsWith(`gcloud storage cp --if-generation-match=0 ${primaryObject} gs://`)
-      )
-    ).toHaveLength(6);
 
     const retry = run(uploadCommand);
     expect(retry.status).toBe(0);
@@ -287,6 +282,26 @@ describe('tmp artifact helpers', () => {
     expect(Fs.readFileSync(Path.join(dirs.checkout, 'run_order.json'), 'utf-8')).toBe('v2');
     expect(Fs.existsSync(gcsObjectPath(BUILD_ID, sha256('v1'), 'run_order.json'))).toBe(true);
     expect(download.calls.some((call) => call.includes('artifact download'))).toBe(false);
+  });
+
+  it('uploads only to the local regional bucket when GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY is true', () => {
+    const { dirs, run } = sandbox;
+    const localPath = Path.join(dirs.root, 'kibana-default.tar.zst');
+    Fs.writeFileSync(localPath, 'archive');
+
+    const upload = run(`upload_tmp_artifact "${localPath}" kibana-default.tar.zst "${BUILD_ID}"`, {
+      GCS_TMP_ARTIFACT_LOCAL_REGION_ONLY: 'true',
+    });
+    expect(upload.status).toBe(0);
+    expect(upload.calls).toContain(
+      `buildkite-agent meta-data set tmp-artifact-sha256:kibana-default.tar.zst ${sha256('archive')}`
+    );
+    const uploads = upload.calls.filter((call) => call.startsWith('gcloud storage cp'));
+    expect(uploads).toEqual([
+      `gcloud storage cp --if-generation-match=0 ${localPath} gs://${BUCKET}/tmp/builds/${BUILD_ID}/${sha256(
+        'archive'
+      )}/kibana-default.tar.zst`,
+    ]);
   });
 
   it('ignores recorded checksums that are not sha256 digests', () => {

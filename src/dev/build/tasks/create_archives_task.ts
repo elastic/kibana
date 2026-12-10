@@ -75,7 +75,7 @@ export const CreateArchives: Task = {
           case '.zst': {
             const basename = Path.basename(source);
             const dirname = Path.dirname(source);
-            const zstdLevel = config.isRelease ? 12 : 3;
+            const zstdLevel = config.isRelease ? 12 : 6;
             await exec(
               log,
               'tar',
