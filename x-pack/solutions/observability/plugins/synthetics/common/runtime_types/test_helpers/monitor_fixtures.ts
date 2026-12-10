@@ -96,9 +96,7 @@ const commonFields = {
     tls: { enabled: false },
   },
   [ConfigKey.PARAMS]: '{"token":"fixture"}',
-  [ConfigKey.PROCESSORS]: [
-    { add_fields: { target: 'host', fields: { environment: 'test' } } },
-  ],
+  [ConfigKey.PROCESSORS]: [{ add_fields: { target: 'host', fields: { environment: 'test' } } }],
   [ConfigKey.LABELS]: { env: 'test', team: 'obs' },
   [ConfigKey.MAINTENANCE_WINDOWS]: ['mw-1', 'mw-2'],
   [ConfigKey.KIBANA_SPACES]: ['default'],
