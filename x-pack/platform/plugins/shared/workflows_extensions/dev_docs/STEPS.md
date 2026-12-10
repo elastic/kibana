@@ -1267,7 +1267,7 @@ CI does all of this, but you can run it before pushing:
      --config src/platform/packages/private/kbn-workflow-step-schema-cli/integration_tests/jest.integration.config.js
    ```
 
-2. **Compare them with your branch's merge base**, where `upstream` is your remote for `elastic/kibana`. When a contract changed, this needs oasdiff (`brew install oasdiff`):
+2. **Compare them with your branch's merge base**, where `upstream` is your remote for `elastic/kibana`. When a contract changed, this needs oasdiff (`brew install oasdiff`). CI uses the release set in `OASDIFF_RELEASE` in `.buildkite/scripts/steps/code_generation/workflow_step_schema_codegen.sh`; another release can report changes differently:
 
    ```bash
    node scripts/check_workflow_step_contracts --base "$(git merge-base HEAD upstream/main)"

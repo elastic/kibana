@@ -11,6 +11,11 @@ GENERATED_DIR="src/platform/packages/private/kbn-workflow-step-schema-cli/genera
 STEP_CONTRACTS_DIR="x-pack/platform/plugins/shared/workflows_extensions/contracts/steps"
 SYNC_BRANCH_PREFIX="workflow_step_schema_sync"
 SYNC_PIPELINE="kibana-workflow-step-schema-sync"
+# The agent image's oasdiff (1.11.10) reports a change once per path through a recursive schema
+# and classifies some breaking changes as warnings. The step contract check was built with this
+# release, as connector_vendor_api_drift.sh pins its own. OASDIFF_BIN overrides it.
+OASDIFF_RELEASE="1.39.0"
+OASDIFF_SHA256="71a85930728f367a2086077b7ae1411319421549d18473a3e8258b6451520433"
 
 # Only the sync PR (and the on-merge trigger that starts it) writes GENERATED_DIR;
 # feature PRs never commit it, so concurrent PRs cannot conflict on it. Feature PRs
@@ -52,12 +57,35 @@ ensure_merge_base() {
   fi
 }
 
+# The check only runs oasdiff on the contracts of existing steps that changed, so most builds
+# skip the download. The Checks step runs on amd64 agents.
+install_oasdiff() {
+  if [[ -n "${OASDIFF_BIN:-}" ]] ||
+    git diff --quiet --diff-filter=M "$GITHUB_PR_MERGE_BASE" -- "$STEP_CONTRACTS_DIR"; then
+    return 0
+  fi
+  echo "--- Install oasdiff $OASDIFF_RELEASE"
+  local dir
+  dir="$(mktemp -d)"
+  curl --retry 8 -fsSL -o "$dir/oasdiff.tar.gz" \
+    "https://github.com/oasdiff/oasdiff/releases/download/v${OASDIFF_RELEASE}/oasdiff_${OASDIFF_RELEASE}_linux_amd64.tar.gz" &&
+    echo "$OASDIFF_SHA256  $dir/oasdiff.tar.gz" | sha256sum -c - &&
+    tar -xzf "$dir/oasdiff.tar.gz" -C "$dir" oasdiff || return 1
+  export OASDIFF_BIN="$dir/oasdiff"
+}
+
 # Compares the step contracts the jest test wrote with the ones at the merge base, and
 # annotates the build with what changed. Fails on breaking changes the allowlist doesn't
 # accept, unless called with `report-only`.
 check_step_contracts() {
-  echo "--- Check workflow step contracts for breaking changes"
   local mode="${1:-enforce}" report status=0
+  # Otherwise the check would use the agent image's oasdiff.
+  if ! install_oasdiff; then
+    echo "Could not install oasdiff $OASDIFF_RELEASE, so the step contracts weren't checked"
+    [[ "$mode" == "report-only" ]] && return 0
+    return 1
+  fi
+  echo "--- Check workflow step contracts for breaking changes"
   report="$(mktemp)"
   node scripts/check_workflow_step_contracts --base "$GITHUB_PR_MERGE_BASE" --report "$report" || status=$?
   if [[ -s "$report" ]]; then

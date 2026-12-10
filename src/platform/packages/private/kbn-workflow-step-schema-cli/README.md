@@ -193,7 +193,9 @@ node scripts/check_workflow_step_contracts --base <merge base> [--report <file>]
 The check wraps the contracts of the changed steps in OpenAPI documents (the
 `with` block and the config as the request, the output as the response) and
 runs oasdiff through `@kbn/api-contracts`, then adds its own rules for removed
-steps and narrowed exposure. It fails on breaking changes, unless an entry the
+steps and narrowed exposure. CI downloads the oasdiff release the check was built
+with (`OASDIFF_RELEASE` in the codegen script) when a contract changed, since the
+agent image's older release reports changes differently. It fails on breaking changes, unless an entry the
 PR adds to `contracts/breaking_changes_allowlist.json` accepts them, and on
 registered steps missing from `contracts/approved_steps.json`. See
 `workflows_extensions/dev_docs/STEPS.md#step-contract-check`.
