@@ -51,6 +51,7 @@ const securitySolutionApiServiceFactory = (supertest: SuperTest.Agent) => ({
   /**
       * Creates one independent note on each alert. Send either `alert_ids` or `query`, not both.
 A `query` that matches more alerts than the selection limit is rejected and creates no notes.
+Listed `alert_ids` that do not exist in the current space, or that the user cannot read, get no note and are reported in `errors` with status code 404.
 A failure on one alert does not fail the request.
 
 Requires the **Timeline and Notes** write privilege (`notes_write`).
