@@ -53,7 +53,7 @@ const NAVIGATION_KEYS = new Set<string>([
 
 const EDGE_INSET = 4;
 const ANCHOR_GAP = 4;
-const MIN_INLINE_SIZE = 300;
+const MIN_INLINE_SIZE = 400;
 const MAX_BLOCK_SIZE = 400;
 
 // Opens below the anchor, or above it when there is no room below, aligned to the cell's inline end
