@@ -224,6 +224,21 @@ export default function (providerContext: FtrProviderContext) {
         expect(body.message).to.contain('Elasticsearch cluster privilege "manage_ml"');
       });
 
+      it('rejects an ML module for a Fleet-only user — 403 naming the ML privilege', async () => {
+        const buf = await buildPackageZipWithFiles({
+          'kibana/ml_module/test-module.json': {
+            id: 'preflight-authz-test-module',
+            type: 'ml-module',
+            attributes: { title: 'Preflight authz test module' },
+          },
+        });
+
+        const { body } = await uploadAs(testUsers.fleet_all_int_all, buf).expect(403);
+
+        expect(body.message).to.contain('Kibana API privilege "ml:canCreateJob"');
+        expect(body.message).to.not.contain('"ml-module" saved objects');
+      });
+
       it('lists every missing privilege at once', async () => {
         const buf = await buildPackageZipWithFiles({ ...dashboardFiles, ...ilmPolicyFiles });
 

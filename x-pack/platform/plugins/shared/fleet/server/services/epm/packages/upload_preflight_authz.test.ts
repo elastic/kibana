@@ -1255,6 +1255,18 @@ describe('collectArchiveSignals — assets that are not gated by an API privileg
     expect(signals.savedObjectTypesFound?.size).toBe(0);
   });
 
+  it('records ML modules separately from the other saved-object types', async () => {
+    mockTraverseEntries([
+      { path: 'mypackage-1.0.0/kibana/ml_module/my-module.json' },
+      { path: 'mypackage-1.0.0/kibana/dashboard/my-dashboard.json' },
+    ]);
+
+    const signals = await collectArchiveSignals(mockArchiveBuffer, mockContentType);
+
+    expect(signals.hasMlModuleAssets).toBe(true);
+    expect([...(signals.savedObjectTypesFound ?? [])]).toEqual([KibanaSavedObjectType.dashboard]);
+  });
+
   it('ignores unknown asset folders, prototype keys and directory entries', async () => {
     mockTraverseEntries([
       { path: 'mypackage-1.0.0/kibana/not_an_asset_type/file.json' },
@@ -1468,6 +1480,192 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
       });
     });
 
+    describe('ML modules', () => {
+      const mlModuleSignals = { ...emptySignals, hasMlModuleAssets: true };
+
+      it('asks for the ML API privilege, not saved-object write access', async () => {
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({ archiveSignals: mlModuleSignals });
+
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+          kibana: ['api:ml:canCreateJob'],
+        });
+      });
+
+      it('names the missing ML privilege', async () => {
+        const security = makeSecurity(false, ['api:ml:canCreateJob']);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        const error = await check({ archiveSignals: mlModuleSignals }).catch((e) => e);
+
+        expect(error).toBeInstanceOf(FleetUnauthorizedError);
+        expect(error.message).toBe(
+          'Insufficient privileges to upload this package. Missing: Kibana API privilege "ml:canCreateJob" in this space.'
+        );
+      });
+
+      it('asks for the ML privilege once when an ML security rule needs it as well', async () => {
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({
+          archiveSignals: {
+            gatedTypesFound: new Set([KibanaAssetType.securityRule]),
+            hasMlSecurityRules: true,
+            hasMlModuleAssets: true,
+          },
+        });
+
+        const [, payload] = checker(security).atSpaces.mock.calls[0];
+        expect(payload.kibana).toHaveLength(2);
+        expect(payload.kibana).toEqual(
+          expect.arrayContaining(['api:rules-all', 'api:ml:canCreateJob'])
+        );
+      });
+
+      it('gates an upgrade by the ML modules already installed', async () => {
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({
+          archiveSignals: emptySignals,
+          installation: {
+            attributes: {
+              installed_kibana_space_id: mockSpaceId,
+              installed_kibana: [{ id: 'old-module', type: 'ml-module', version: 1 }],
+              additional_spaces_installed_kibana: {},
+            },
+          },
+        });
+
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+          kibana: ['api:ml:canCreateJob'],
+        });
+      });
+
+      it('checks the ML privilege in every space the package is installed in', async () => {
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({
+          archiveSignals: mlModuleSignals,
+          installation: {
+            attributes: {
+              installed_kibana_space_id: mockSpaceId,
+              installed_kibana: [],
+              additional_spaces_installed_kibana: { 'space-a': [] },
+            },
+          },
+        });
+
+        expect(checker(security).atSpaces).toHaveBeenCalledWith(
+          expect.arrayContaining([mockSpaceId, 'space-a']),
+          { kibana: ['api:ml:canCreateJob'] }
+        );
+      });
+
+      it('does not check ML modules when RBAC does not apply or there is no security plugin', async () => {
+        const noRbac = makeSecurity(false, [], { useRbac: false });
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(noRbac);
+        await expect(check({ archiveSignals: mlModuleSignals })).resolves.toEqual([]);
+        expect(noRbac.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(undefined);
+        await expect(check({ archiveSignals: mlModuleSignals })).resolves.toEqual([]);
+      });
+    });
+
+    describe('templates behind a feature flag', () => {
+      const templateSignals = {
+        gatedTypesFound: new Set<KibanaAssetType>(),
+        hasMlSecurityRules: false,
+        savedObjectTypesFound: new Set([
+          KibanaSavedObjectType.sloTemplate,
+          KibanaSavedObjectType.alertingRuleTemplate,
+        ]),
+      };
+
+      it('does not ask for the template types while the installers skip them', async () => {
+        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
+          enableSloTemplates: false,
+          enableAgentStatusAlerting: false,
+        });
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await expect(check({ archiveSignals: templateSignals })).resolves.toEqual([]);
+
+        expect(security.authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+      });
+
+      it('asks for only the template types whose flag is on', async () => {
+        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
+          enableSloTemplates: true,
+          enableAgentStatusAlerting: false,
+        });
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({ archiveSignals: templateSignals });
+
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+          kibana: [
+            'saved_object:slo_template/bulk_create',
+            'saved_object:slo_template/bulk_update',
+            'saved_object:slo_template/bulk_delete',
+          ],
+        });
+      });
+
+      it('asks for both template types once both flags are on', async () => {
+        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
+          enableSloTemplates: true,
+          enableAgentStatusAlerting: true,
+        });
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({ archiveSignals: templateSignals });
+
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+          kibana: expect.arrayContaining([
+            'saved_object:slo_template/bulk_create',
+            'saved_object:alerting_rule_template/bulk_create',
+          ]),
+        });
+      });
+
+      it('still gates the templates of an earlier install, which an upgrade deletes whatever the flags say', async () => {
+        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
+          enableSloTemplates: false,
+          enableAgentStatusAlerting: false,
+        });
+        const security = makeSecurity(true);
+        (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
+
+        await check({
+          archiveSignals: emptySignals,
+          installation: {
+            attributes: {
+              installed_kibana_space_id: mockSpaceId,
+              installed_kibana: [{ id: 'old-slo', type: 'slo_template', version: 1 }],
+              additional_spaces_installed_kibana: {},
+            },
+          },
+        });
+
+        expect(checker(security).atSpaces).toHaveBeenCalledWith([mockSpaceId], {
+          kibana: [
+            'saved_object:slo_template/bulk_create',
+            'saved_object:slo_template/bulk_update',
+            'saved_object:slo_template/bulk_delete',
+          ],
+        });
+      });
+    });
+
     it('ignores installed refs of a type Fleet does not manage', async () => {
       const security = makeSecurity(true);
       (appContextService.getSecurity as jest.Mock).mockReturnValue(security);
@@ -1540,9 +1738,12 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
       await check({ archiveSignals: { ...emptySignals, hasIlmPolicies: true } });
 
-      expect(checker(security).globally).toHaveBeenCalledWith({
+      expect(checker(security).globally).toHaveBeenCalledWith(
+        {
         elasticsearch: { cluster: ['manage_ilm'], index: {} },
-      });
+      },
+        { requireLoginAction: false }
+      );
       expect(checker(security).atSpaces).not.toHaveBeenCalled();
     });
 
@@ -1552,9 +1753,12 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
       await check({ archiveSignals: { ...emptySignals, hasMlModels: true } });
 
-      expect(checker(security).globally).toHaveBeenCalledWith({
+      expect(checker(security).globally).toHaveBeenCalledWith(
+        {
         elasticsearch: { cluster: ['manage_ml'], index: {} },
-      });
+      },
+        { requireLoginAction: false }
+      );
     });
 
     it('rejects with the missing cluster privilege and why it is needed', async () => {
@@ -1629,9 +1833,12 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
         },
       });
 
-      expect(checker(security).globally).toHaveBeenCalledWith({
+      expect(checker(security).globally).toHaveBeenCalledWith(
+        {
         elasticsearch: { cluster: ['manage_ilm', 'manage_ml'], index: {} },
-      });
+      },
+        { requireLoginAction: false }
+      );
     });
 
     it('does not gate package-scoped Elasticsearch assets', async () => {
@@ -1682,7 +1889,8 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
 
         await check({ archiveSignals: viewSignals });
 
-        expect(checker(security).globally).toHaveBeenCalledWith({
+        expect(checker(security).globally).toHaveBeenCalledWith(
+          {
           elasticsearch: {
             cluster: [],
             index: {
@@ -1690,7 +1898,9 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
               other_view: ['create_view', 'delete_view'],
             },
           },
-        });
+        },
+          { requireLoginAction: false }
+        );
       });
 
       it('names the view and the missing index privilege', async () => {
@@ -1750,9 +1960,12 @@ describe('checkUploadPackageAssetPrivileges — saved objects and Elasticsearch 
           },
         });
 
-        expect(checker(security).globally).toHaveBeenCalledWith({
+        expect(checker(security).globally).toHaveBeenCalledWith(
+          {
           elasticsearch: { cluster: [], index: { old_view: ['create_view', 'delete_view'] } },
-        });
+        },
+          { requireLoginAction: false }
+        );
       });
     });
   });

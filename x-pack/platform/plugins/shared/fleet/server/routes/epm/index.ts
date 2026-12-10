@@ -1353,6 +1353,7 @@ The following asset types require the corresponding privilege:
 - \`security_rule\`: the \`rules-all\` Kibana API privilege
 - \`security_rule\` with type \`machine_learning\`: \`rules-all\` and \`ml:canCreateJob\`
 - \`security_ai_prompt\`: the \`elasticAssistant\` Kibana API privilege
+- \`ml_module\`: the \`ml:canCreateJob\` Kibana API privilege
 - Any other Kibana asset, such as dashboards, visualizations, data views, tags and osquery objects: write access to its saved object type
 - \`ilm_policy\`: the \`manage_ilm\` cluster privilege
 - \`ml_model\`: the \`manage_ml\` cluster privilege

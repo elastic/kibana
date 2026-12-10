@@ -50,6 +50,12 @@ const SAVED_OBJECT_WRITE_OPERATIONS = ['bulk_create', 'bulk_update', 'bulk_delet
 
 const KNOWN_SAVED_OBJECT_TYPES = new Set<string>(Object.values(KibanaSavedObjectTypeMapping));
 
+// The ML feature privileges deliberately leave the `ml-module` saved-object type out, so only
+// Saved Objects Management would grant write access to it, and holders of ML: All would be refused.
+// Whoever may set ML modules up (the `ml:canCreateJob` API privilege, part of ML: All) may upload
+// them instead.
+const ML_MODULE_REQUIRED_PRIVILEGE = 'ml:canCreateJob';
+
 // Top-level Elasticsearch assets are written under a name the archive chooses, so the caller must
 // hold the Elasticsearch privilege that would let them write the same asset directly.
 const ILM_CLUSTER_PRIVILEGE = 'manage_ilm';
@@ -70,6 +76,9 @@ export interface ArchiveSignals {
   incomingRuleIds?: string[];
   // Saved-object types of the archive's other Kibana assets (those not gated by an API privilege).
   savedObjectTypesFound?: Set<KibanaSavedObjectType>;
+  // ML modules are a Kibana asset but not checked like the other saved-object types: see
+  // ML_MODULE_REQUIRED_PRIVILEGE.
+  hasMlModuleAssets?: boolean;
   // Top-level Elasticsearch assets, which are written under names taken from the archive.
   hasIlmPolicies?: boolean;
   hasMlModels?: boolean;
@@ -81,6 +90,7 @@ interface SignalAccumulator {
   incomingRuleIds: string[];
   hasMlSecurityRules: boolean;
   savedObjectTypesFound: Set<KibanaSavedObjectType>;
+  hasMlModuleAssets: boolean;
   hasIlmPolicies: boolean;
   hasMlModels: boolean;
   esqlViewNames: string[];
@@ -92,6 +102,7 @@ function createSignalAccumulator(): SignalAccumulator {
     incomingRuleIds: [],
     hasMlSecurityRules: false,
     savedObjectTypesFound: new Set<KibanaSavedObjectType>(),
+    hasMlModuleAssets: false,
     hasIlmPolicies: false,
     hasMlModels: false,
     esqlViewNames: [],
@@ -144,6 +155,10 @@ function collectSignalFromEntry(
   if (parts.service !== 'kibana') return;
   const assetType = parts.type as KibanaAssetType;
   if (!GATED_ASSET_TYPES.has(assetType)) {
+    if (assetType === KibanaAssetType.mlModule) {
+      out.hasMlModuleAssets = true;
+      return;
+    }
     const soType = getSavedObjectTypeForKibanaAsset(parts.type);
     if (soType) out.savedObjectTypesFound.add(soType);
     return;
@@ -303,6 +318,28 @@ function buildInsufficientPrivilegesMessage(missing: Map<string, MissingScope>):
   return `${base}. Missing: ${shown.join('; ')}${hidden > 0 ? `; and ${hidden} more` : ''}.`;
 }
 
+// The Kibana installers skip these templates while their feature flag is off (see
+// kibana/assets/install.ts and install_with_streaming.ts), so such an upload writes nothing of that
+// type. Mirror those guards, so the caller is not asked for write access to objects that will never
+// be installed. Only the archive's own assets are filtered: the refs of an earlier install are
+// still deleted on upgrade, whatever the flags say.
+function filterToInstalledSavedObjectTypes(
+  types: Iterable<KibanaSavedObjectType> | undefined
+): Set<string> {
+  const features = appContextService.getExperimentalFeatures();
+  const installed = new Set<string>();
+  for (const type of types ?? []) {
+    if (type === KibanaSavedObjectType.alertingRuleTemplate && !features.enableAgentStatusAlerting) {
+      continue;
+    }
+    if (type === KibanaSavedObjectType.sloTemplate && !features.enableSloTemplates) {
+      continue;
+    }
+    installed.add(type);
+  }
+  return installed;
+}
+
 export interface CheckUploadPackageAssetPrivilegesOptions {
   request: KibanaRequest;
   archiveSignals: ArchiveSignals;
@@ -356,11 +393,18 @@ export async function checkUploadPackageAssetPrivileges({
   // internal client scoped to that namespace. Fail closed: any read error means assume ML present.
   const spaceData = new Map<
     string,
-    { types: Set<KibanaAssetType>; hasMlRules: boolean; savedObjectTypes: Set<string> }
+    {
+      types: Set<KibanaAssetType>;
+      hasMlRules: boolean;
+      savedObjectTypes: Set<string>;
+      hasMlModules: boolean;
+    }
   >();
+  const incomingSavedObjectTypes = filterToInstalledSavedObjectTypes(signals.savedObjectTypesFound);
   for (const space of destinationSpaces) {
     const types = new Set(signals.gatedTypesFound);
-    const savedObjectTypes = new Set<string>(signals.savedObjectTypesFound);
+    const savedObjectTypes = new Set<string>(incomingSavedObjectTypes);
+    let hasMlModules = Boolean(signals.hasMlModuleAssets);
     const usePrimaryRefs = isStreamingPackage || space === effectivePrimarySpace;
     const refs = installation
       ? usePrimaryRefs
@@ -371,6 +415,8 @@ export async function checkUploadPackageAssetPrivileges({
       const assetType = SO_TYPE_TO_ASSET_TYPE.get(ref.type);
       if (assetType) {
         types.add(assetType);
+      } else if (ref.type === KibanaSavedObjectType.mlModule) {
+        hasMlModules = true;
       } else if (KNOWN_SAVED_OBJECT_TYPES.has(ref.type)) {
         savedObjectTypes.add(ref.type);
       }
@@ -422,13 +468,14 @@ export async function checkUploadPackageAssetPrivileges({
       }
     }
 
-    spaceData.set(space, { types, hasMlRules, savedObjectTypes });
+    spaceData.set(space, { types, hasMlRules, savedObjectTypes, hasMlModules });
   }
 
   const esPrivileges = buildEsPrivileges(collectEsRequirements(signals, installation));
   const anyGated = [...spaceData.values()].some((d) => d.types.size > 0 || d.hasMlRules);
   const anyOtherAssets =
-    esPrivileges !== undefined || [...spaceData.values()].some((d) => d.savedObjectTypes.size > 0);
+    esPrivileges !== undefined ||
+    [...spaceData.values()].some((d) => d.savedObjectTypes.size > 0 || d.hasMlModules);
   if (!anyGated && !anyOtherAssets) {
     return [];
   }
@@ -467,12 +514,19 @@ export async function checkUploadPackageAssetPrivileges({
   // Group spaces with identical required action sets to minimise security API calls.
   // Spaces that need no privileged writes are pre-authorised and skipped.
   const actionGroupMap = new Map<string, { spaces: string[]; actions: string[] }>();
-  for (const [space, { types, hasMlRules, savedObjectTypes }] of spaceData) {
+  for (const [space, { types, hasMlRules, savedObjectTypes, hasMlModules }] of spaceData) {
     const actions = buildRequiredActions(
       { gatedTypesFound: types, hasMlSecurityRules: hasMlRules },
       security
     );
     if (checkOtherAssets) {
+      if (hasMlModules) {
+        // The same privilege an ML security rule asks for: keep it once in the list.
+        const mlAction = security.authz.actions.api.get(ML_MODULE_REQUIRED_PRIVILEGE);
+        if (!actions.includes(mlAction)) {
+          actions.push(mlAction);
+        }
+      }
       for (const savedObjectType of savedObjectTypes) {
         for (const operation of SAVED_OBJECT_WRITE_OPERATIONS) {
           const action = security.authz.actions.savedObject.get(savedObjectType, operation);
@@ -519,7 +573,13 @@ export async function checkUploadPackageAssetPrivileges({
   }
 
   if (checkOtherAssets && esPrivileges) {
-    const esResult = await checker.globally({ elasticsearch: esPrivileges });
+    // Elasticsearch privileges are not scoped to a space, but `globally()` also asks for the Kibana
+    // login action at the global resource by default. A caller whose Fleet privileges are limited
+    // to some spaces would fail that, even with every Elasticsearch privilege, so do not ask for it.
+    const esResult = await checker.globally(
+      { elasticsearch: esPrivileges },
+      { requireLoginAction: false }
+    );
     if (!esResult.hasAllRequested) {
       failed = true;
       for (const { privilege, authorized } of esResult.privileges?.elasticsearch?.cluster ?? []) {
