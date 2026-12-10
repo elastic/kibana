@@ -135,6 +135,8 @@ export const FlakyTestTargetStatsSchema = z.object({
    * absent for the counts over the pipelines judged together.
    */
   pipeline: z.optional(z.string()),
+  /** The run scope these counts are of, for a pipeline judged on its own. */
+  scope: z.optional(z.string()),
   builds: z.number().int(),
   failedBuilds: z.number().int(),
   /** `failedBuilds / builds` on this target. */
