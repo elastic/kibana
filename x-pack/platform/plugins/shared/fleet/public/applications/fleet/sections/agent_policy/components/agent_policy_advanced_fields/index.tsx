@@ -684,7 +684,9 @@ export const AgentPolicyAdvancedOptionsContent: React.FunctionComponent<Props> =
             onChange={(e) => updateAgentPolicy({ inactivity_timeout: parseTimeout(e.target) })}
             // A number input reports value '' for both malformed text and an empty control, so
             // React skips onChange when the user clears the malformed text. onInput always fires.
-            onInput={(e) => updateAgentPolicy({ inactivity_timeout: parseTimeout(e.currentTarget) })}
+            onInput={(e) =>
+              updateAgentPolicy({ inactivity_timeout: parseTimeout(e.currentTarget) })
+            }
             isInvalid={Boolean(touchedFields.inactivity_timeout && validation.inactivity_timeout)}
             onBlur={() => setTouchedFields({ ...touchedFields, inactivity_timeout: true })}
           />
