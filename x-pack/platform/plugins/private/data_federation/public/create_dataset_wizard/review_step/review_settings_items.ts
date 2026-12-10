@@ -13,13 +13,15 @@ import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
 import { getDelimiterDisplayLabel } from '../options_step/csv_tsv/fields/delimiter_select';
-import { getQuoteModeDisplayLabel } from '../options_step/csv_tsv/fields/quote_mode';
 import {
   COLUMN_PREFIX_FIELD_ID,
   ENCODING_FIELD_ID,
   ESCAPE_FIELD_ID,
+  getCsvTsvFieldDefinition,
   getCsvTsvFieldDefinitions,
   getFieldLabel,
+  getFieldValueLabel,
+  MODE_FIELD_ID,
   NULL_VALUE_FIELD_ID,
   QUOTE_FIELD_ID,
   TRIM_SPACES_FIELD_ID,
@@ -88,14 +90,16 @@ const getSettingLabelsByStep = (format: DatasetFormatFormValue) =>
   }) satisfies Record<ReviewStep, ReadonlyArray<{ key: SettingKey; label: string }>>;
 
 /** Values read the same as the option picked in the form. */
-const valueLabelGetters: Partial<Record<SettingKey, (value: string) => string>> = {
+const getValueLabelGetters = (
+  format: DatasetFormatFormValue
+): Partial<Record<SettingKey, (value: string) => string>> => ({
   format: getFormatDisplayLabel,
   delimiter: getDelimiterDisplayLabel,
-  mode: getQuoteModeDisplayLabel,
+  mode: (value) => getFieldValueLabel(getCsvTsvFieldDefinition(format, MODE_FIELD_ID), value),
   partition_detection: getPartitionDetectionDisplayLabel,
   error_mode: getErrorModeDisplayLabel,
   schema_resolution: getSchemaResolutionDisplayLabel,
-};
+});
 
 const formatBoolean = (value: boolean): string =>
   value ? createDatasetWizardStrings.trueLabel : createDatasetWizardStrings.falseLabel;
@@ -114,16 +118,20 @@ const formatText = (value: string): string => {
 
 const CSV_CHARACTER_KEYS: readonly SettingKey[] = ['delimiter', 'quote', 'escape'];
 
-const formatString = (key: SettingKey, value: string): string => {
+const formatString = (format: DatasetFormatFormValue, key: SettingKey, value: string): string => {
   const character = CSV_CHARACTER_KEYS.includes(key) ? decodeCsvCharacterSequence(value) : value;
-  const label = valueLabelGetters[key]?.(character) ?? character;
+  const label = getValueLabelGetters(format)[key]?.(character) ?? character;
   return label === character ? formatText(character) : label;
 };
 
-const formatValue = (key: SettingKey, value: SettingValue): string => {
+const formatValue = (
+  format: DatasetFormatFormValue,
+  key: SettingKey,
+  value: SettingValue
+): string => {
   if (typeof value === 'boolean') return formatBoolean(value);
   if (Array.isArray(value)) return value.map(formatText).join(', ');
-  if (typeof value === 'string') return formatString(key, value);
+  if (typeof value === 'string') return formatString(format, key, value);
   return String(value);
 };
 
@@ -135,7 +143,8 @@ export const getSettingsReviewItems = (
   settings: DatasetSettings | undefined
 ): Record<ReviewStep, ReviewItem[]> => {
   const applied = settings ?? {};
-  const settingLabelsByStep = getSettingLabelsByStep(applied.format ?? '');
+  const format = applied.format ?? '';
+  const settingLabelsByStep = getSettingLabelsByStep(format);
   const toItems = (labels: ReadonlyArray<{ key: SettingKey; label: string }>) =>
     labels.flatMap<ReviewItem>(({ key, label }) => {
       const value = applied[key];
@@ -144,7 +153,7 @@ export const getSettingsReviewItems = (
         {
           key,
           label,
-          value: formatValue(key, value),
+          value: formatValue(format, key, value),
           // Format is a required choice, so it is neither a default nor an override.
           ...(key === 'format' ? {} : { origin: 'custom' as const }),
         },

@@ -21,6 +21,7 @@ import {
   getFieldTestSubj,
   type FieldDefinition,
 } from '../csv_tsv_field_definitions';
+import { FIELD_VALIDATION_RULES } from '../field_validation_rules';
 import { FieldDefinitionFormRow } from './field_definition_form_row';
 
 /**
@@ -41,9 +42,12 @@ export function FieldDefinitionComboBoxRow<T extends string>({
   /** Used instead of the definition's options. */
   options?: ReadonlyArray<EuiComboBoxNoCustomOptionOption<T>>;
 }) {
-  const { field, fieldState, onChange } = useComboBoxSelectionValidity(
-    getFieldFormBinding(definition)
-  );
+  const { validator } = definition;
+  const { field, fieldState, onChange } = useComboBoxSelectionValidity({
+    ...getFieldFormBinding(definition),
+    deps: validator ? FIELD_VALIDATION_RULES[validator]?.deps : undefined,
+  });
+  const testSubj = getFieldTestSubj(definition);
   const { value: fieldValue, onBlur } = field;
   const value = typeof fieldValue === 'string' && isValue(fieldValue) ? fieldValue : '';
   const error = fieldState.error?.message;
@@ -60,11 +64,12 @@ export function FieldDefinitionComboBoxRow<T extends string>({
                 value: option.value,
                 label: getFieldOptionLabel(definition, option),
                 description: getFieldOptionDescription(definition, option),
+                'data-test-subj': `${testSubj}Option-${option.value}`,
               },
             ]
           : []
       ),
-    [definition, isValue, providedOptions]
+    [definition, isValue, providedOptions, testSubj]
   );
 
   return (
@@ -80,7 +85,7 @@ export function FieldDefinitionComboBoxRow<T extends string>({
         isInvalid={isInvalid}
         placeholder={getFieldPlaceholder(definition)}
         aria-label={label}
-        data-test-subj={getFieldTestSubj(definition)}
+        data-test-subj={testSubj}
       />
     </FieldDefinitionFormRow>
   );

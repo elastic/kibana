@@ -28,10 +28,14 @@
   {
     "id": "mode",
     "valueType": "string",
+    "fieldSet": "common",
     "label": "Quote mode",
     "helpText": "{defaultValue} by default",
     "infoText": "How quoting and escaping are handled while reading fields.",
+    "placeholder": "Select quote mode",
     "defaultValue": "plain",
+    "validator": "mode",
+    "restrictToOptions": true,
     "options": [
       {
         "value": "quoted",

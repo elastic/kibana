@@ -61,6 +61,8 @@ export interface FieldDefinition {
   readonly step?: number;
   readonly validator?: FieldValidatorKey;
   readonly options?: readonly FieldOptionDefinition[];
+  /** Whether a string field only accepts its options rather than also custom values. */
+  readonly restrictToOptions?: boolean;
 }
 
 type FieldDefinitionJson = ReadonlyArray<
@@ -99,6 +101,7 @@ const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
+export const MODE_FIELD_ID = 'mode';
 export const HEADER_ROW_FIELD_ID = 'header_row';
 export const SKIP_ROWS_FIELD_ID = 'skip_rows';
 export const NULL_VALUE_FIELD_ID = 'null_value';
@@ -194,6 +197,12 @@ export const getFieldOptionLabel = (
   { value, label }: FieldOptionDefinition
 ): string =>
   label === undefined ? value : translateFieldContent(id, `options.${value}.label`, label);
+
+/** Label of the definition option with the given value, or the value itself when no option matches. */
+export const getFieldValueLabel = (definition: FieldDefinition, value: string): string => {
+  const option = definition.options?.find((candidate) => candidate.value === value);
+  return option ? getFieldOptionLabel(definition, option) : value;
+};
 
 export const getFieldOptionDescription = (
   { id }: FieldDefinition,

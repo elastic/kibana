@@ -692,53 +692,10 @@ export const createDatasetWizardStrings = {
     defaultMessage: 'Quote mode',
   }),
 
-  settingsModePlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModePlaceholder',
-    {
-      defaultMessage: 'Select quote mode',
-    }
-  ),
-
   comboBoxSelectValidOption: i18n.translate(
     'xpack.dataFederation.createDatasetForm.comboBoxSelectValidOption',
     {
       defaultMessage: 'Please select a valid option or clear your entry',
-    }
-  ),
-
-  settingsModeQuoted: i18n.translate('xpack.dataFederation.createDatasetForm.settingsModeQuoted', {
-    defaultMessage: 'Quoted',
-  }),
-
-  settingsModeEscaped: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModeEscaped',
-    {
-      defaultMessage: 'Escaped',
-    }
-  ),
-
-  settingsModePlain: i18n.translate('xpack.dataFederation.createDatasetForm.settingsModePlain', {
-    defaultMessage: 'Plain',
-  }),
-
-  settingsModeQuotedDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModeQuotedDescription',
-    {
-      defaultMessage: 'Fields may be wrapped in quote characters.',
-    }
-  ),
-
-  settingsModeEscapedDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModeEscapedDescription',
-    {
-      defaultMessage: 'Special characters are escaped within fields.',
-    }
-  ),
-
-  settingsModePlainDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsModePlainDescription',
-    {
-      defaultMessage: 'Fields are read without quoting rules.',
     }
   ),
 
@@ -858,12 +815,6 @@ export const createDatasetWizardStrings = {
     {
       defaultMessage:
         'The character that separates fields. If your delimiter is not available, create a custom one.',
-    }
-  ),
-  settingsQuoteModeDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.quoteMode.description',
-    {
-      defaultMessage: 'How quoting and escaping are handled while reading fields.',
     }
   ),
   settingsDatetimeFormatNdjsonDescription: i18n.translate(

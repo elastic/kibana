@@ -11,6 +11,7 @@ import {
   useFormContext,
   type FieldPath,
   type FieldPathValue,
+  type RegisterOptions,
 } from 'react-hook-form';
 
 import type { ComboBoxValidityFlag, CreateDatasetFormValues } from '../create_dataset_form_state';
@@ -33,7 +34,7 @@ export const useComboBoxSelectionValidity = <TName extends FieldPath<CreateDatas
   flag: ComboBoxValidityFlag;
   /** Whether unresolved typed text currently fails validation, e.g. false while the input is disabled. */
   isEnforced?: (values: CreateDatasetFormValues) => boolean;
-  deps?: Array<FieldPath<CreateDatasetFormValues>>;
+  deps?: RegisterOptions<CreateDatasetFormValues>['deps'];
 }) => {
   const { control, clearErrors } = useFormContext<CreateDatasetFormValues>();
   const { field, fieldState } = useController({

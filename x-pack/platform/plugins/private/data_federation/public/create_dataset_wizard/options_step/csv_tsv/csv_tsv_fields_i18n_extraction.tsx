@@ -15,6 +15,55 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const modeFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.mode.label', {
+    defaultMessage: 'Quote mode',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.mode.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.mode.infoText', {
+    defaultMessage: 'How quoting and escaping are handled while reading fields.',
+  }),
+  placeholder: i18n.translate('xpack.dataFederation.createDatasetForm.fields.mode.placeholder', {
+    defaultMessage: 'Select quote mode',
+  }),
+  options: {
+    quoted: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.mode.options.quoted.label',
+      {
+        defaultMessage: 'Quoted',
+      }
+    ),
+    quotedDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.mode.options.quoted.description',
+      { defaultMessage: 'Fields may be wrapped in quote characters.' }
+    ),
+    escaped: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.mode.options.escaped.label',
+      { defaultMessage: 'Escaped' }
+    ),
+    escapedDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.mode.options.escaped.description',
+      { defaultMessage: 'Special characters are escaped within fields.' }
+    ),
+    plain: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.mode.options.plain.label',
+      {
+        defaultMessage: 'Plain',
+      }
+    ),
+    plainDescription: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.mode.options.plain.description',
+      { defaultMessage: 'Fields are read without quoting rules.' }
+    ),
+  },
+};
+
 export const headerRowFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.header_row.label', {
     defaultMessage: 'Header row',

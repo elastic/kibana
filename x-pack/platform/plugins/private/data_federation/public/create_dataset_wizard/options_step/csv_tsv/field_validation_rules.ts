@@ -27,6 +27,7 @@ export const FIELD_VALIDATION_RULES: {
   readonly quote: StringFieldValidationRules;
   readonly escape: StringFieldValidationRules;
   readonly skipRows: StringFieldValidationRules;
+  readonly mode: StringFieldValidationRules;
 } = {
   quote: {
     validate: {
@@ -44,6 +45,9 @@ export const FIELD_VALIDATION_RULES: {
   },
   skipRows: {
     validate: { range: validateSkipRows },
+  },
+  mode: {
+    deps: ['settings.delimiter', 'settings.quote', 'settings.escape'],
   },
 };
 

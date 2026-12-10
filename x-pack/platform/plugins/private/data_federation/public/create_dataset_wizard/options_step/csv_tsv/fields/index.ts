@@ -12,5 +12,5 @@ export * from './field_definition_form_row';
 export * from './field_definition_number_row';
 export * from './field_definition_string_combo_box_row';
 export * from './field_definition_string_row';
+export * from './field_definition_string_select_row';
 export * from './field_definitions';
-export * from './quote_mode';

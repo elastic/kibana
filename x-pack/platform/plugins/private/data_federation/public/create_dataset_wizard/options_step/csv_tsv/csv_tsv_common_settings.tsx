@@ -24,12 +24,10 @@ import { DelimiterSelect } from './fields/delimiter_select';
 import { getCsvTsvFieldDefinitions } from './csv_tsv_field_definitions';
 import { FieldDefinitions } from './fields/field_definitions';
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
-import { useComboBoxSelectionValidity } from '../../components/combo_box_selection_validity';
-import { QuoteMode } from './fields/quote_mode';
 
 export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
-  const { delimiter: defaultDelimiter, mode: defaultMode } = getCsvTsvFormatDefaults(format);
+  const { delimiter: defaultDelimiter } = getCsvTsvFormatDefaults(format);
   const fieldDefinitions = getCsvTsvFieldDefinitions(format).filter(
     ({ fieldSet }) => fieldSet === 'common'
   );
@@ -40,15 +38,6 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
       validate: { format: validateDelimiter, distinct: validateDistinctCsvCharacter('delimiter') },
       deps: ['settings.quote', 'settings.escape'],
     },
-  });
-  const {
-    field: modeField,
-    fieldState: modeState,
-    onChange: onModeChange,
-  } = useComboBoxSelectionValidity({
-    name: 'settings.mode',
-    flag: 'modeIsValid',
-    deps: ['settings.delimiter', 'settings.quote', 'settings.escape'],
   });
   return (
     <div data-test-subj="createDatasetCsvTsvCommonSettings">
@@ -77,32 +66,6 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
           onChange={(next) => delimiterField.onChange(next)}
           onBlur={delimiterField.onBlur}
           defaultValue={defaultDelimiter}
-        />
-      </EuiFormRow>
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsModeLabel}
-            infoText={createDatasetWizardStrings.settingsQuoteModeDescription}
-          />
-        }
-        helpText={
-          <FormattedMessage
-            id="xpack.dataFederation.createDatasetForm.settingsModeHelp"
-            defaultMessage="{defaultValue} by default"
-            values={{ defaultValue: <EuiCode>{defaultMode}</EuiCode> }}
-          />
-        }
-        fullWidth
-        isInvalid={Boolean(modeState.error)}
-        error={modeState.error?.message}
-      >
-        <QuoteMode
-          value={modeField.value}
-          onChange={onModeChange}
-          onBlur={modeField.onBlur}
-          isInvalid={Boolean(modeState.error)}
-          defaultValue={defaultMode}
         />
       </EuiFormRow>
       <FieldDefinitions definitions={fieldDefinitions} />
