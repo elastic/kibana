@@ -79,7 +79,12 @@ describe(' Cleanup old assets', () => {
   });
   it('should remove old assets from 2 versions if none of the policies are using it', async () => {
     mockFindVersions(['0.3.3', '0.3.4']);
-    packagePolicyServiceMock.listIds.mockResolvedValue({ total: 0, items: [], page: 0, perPage: 0 });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 0,
+      items: [],
+      page: 0,
+      perPage: 0,
+    });
     soClient.createPointInTimeFinder = jest.fn().mockResolvedValue({
       close: jest.fn(),
       find: function* asyncGenerator() {
@@ -101,7 +106,12 @@ describe(' Cleanup old assets', () => {
 
   it('should not remove old assets if used by policies', async () => {
     mockFindVersions(['0.3.3']);
-    packagePolicyServiceMock.listIds.mockResolvedValue({ total: 1, items: [], page: 0, perPage: 0 });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 1,
+      items: [],
+      page: 0,
+      perPage: 0,
+    });
 
     await removeOldAssets({ soClient, pkgName: 'apache', currentVersion: '1.0.0' });
 
@@ -110,7 +120,12 @@ describe(' Cleanup old assets', () => {
 
   it('should not remove asset referened by epm-packages', async () => {
     mockFindVersions(['0.3.3']);
-    packagePolicyServiceMock.listIds.mockResolvedValue({ total: 0, items: [], page: 0, perPage: 0 });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 0,
+      items: [],
+      page: 0,
+      perPage: 0,
+    });
     soClient.createPointInTimeFinder = jest.fn().mockResolvedValue({
       close: jest.fn(),
       find: function* asyncGenerator() {
@@ -128,7 +143,12 @@ describe(' Cleanup old assets', () => {
 
   it('should remove old assets from all pages', async () => {
     mockFindVersions(['0.3.3']);
-    packagePolicyServiceMock.listIds.mockResolvedValue({ total: 0, items: [], page: 0, perPage: 0 });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 0,
+      items: [],
+      page: 0,
+      perPage: 0,
+    });
     soClient.createPointInTimeFinder = jest.fn().mockResolvedValue({
       close: jest.fn(),
       find: function* asyncGenerator() {
@@ -156,7 +176,12 @@ describe(' Cleanup old assets', () => {
     const callerClient = savedObjectsClientMock.create();
     callerClient.getCurrentNamespace.mockReturnValue('space-a');
     mockFindVersions(['0.3.3']);
-    packagePolicyServiceMock.listIds.mockResolvedValue({ total: 0, items: [], page: 0, perPage: 0 });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 0,
+      items: [],
+      page: 0,
+      perPage: 0,
+    });
     soClient.createPointInTimeFinder = jest.fn().mockResolvedValue({
       close: jest.fn(),
       find: function* asyncGenerator() {
@@ -175,7 +200,12 @@ describe(' Cleanup old assets', () => {
   });
   it('counts the policies of every space before deleting the shared assets', async () => {
     mockFindVersions(['0.3.3']);
-    packagePolicyServiceMock.listIds.mockResolvedValue({ total: 1, items: [], page: 1, perPage: 1 });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 1,
+      items: [],
+      page: 1,
+      perPage: 1,
+    });
 
     await removeOldAssets({ soClient, pkgName: 'apache', currentVersion: '1.0.0' });
 
@@ -188,7 +218,12 @@ describe(' Cleanup old assets', () => {
 
   it('writes an audit event for each deleted asset', async () => {
     mockFindVersions(['0.3.3']);
-    packagePolicyServiceMock.listIds.mockResolvedValue({ total: 0, items: [], page: 1, perPage: 1 });
+    packagePolicyServiceMock.listIds.mockResolvedValue({
+      total: 0,
+      items: [],
+      page: 1,
+      perPage: 1,
+    });
     soClient.createPointInTimeFinder = jest.fn().mockResolvedValue({
       close: jest.fn(),
       find: function* asyncGenerator() {
