@@ -222,9 +222,10 @@ describe('floor_alert_triage_batch — Investigations', () => {
 
 describe('floor_alert_triage_batch — classify_alerts on-failure', () => {
   const guard = stepByName('guard_classify_succeeded');
-  const byCause = stepByName('release_claims_by_cause');
-  const notFound = stepByName('release_claims_workflow_not_found');
-  const failed = stepByName('release_claims_classify_failed');
+  const handler = guard?.steps?.find(({ name }) => name === 'handle_classify_failure');
+  const notFoundBranch = handler?.steps ?? [];
+  const failedBranch = handler?.else ?? [];
+  const byName = (steps: YamlStep[], name: string) => steps.find((step) => step.name === name);
   // What the engine sets when the analysis workflow is gone (`workflow_execute_step_impl.ts`).
   const NOT_FOUND_ERROR = {
     type: 'Error',
@@ -232,30 +233,25 @@ describe('floor_alert_triage_batch — classify_alerts on-failure', () => {
       'Workflow not found: "system-security-floor-alert-analysis" (referenced by step "classify_alerts" in workflow "system-security-floor-alert-triage-batch")',
   };
   const isNotFound = (error: unknown): unknown =>
-    evalExpr(byCause?.condition as string, { steps: { classify_alerts: { error } } });
+    evalExpr(handler?.condition as string, { steps: { classify_alerts: { error } } });
   const tagsOf = (step?: YamlStep) =>
     (step?.with?.tags ?? {}) as { tags_to_add?: string[]; tags_to_remove?: string[] };
+  const notFound = byName(notFoundBranch, 'release_claims_workflow_not_found');
+  const failed = byName(failedBranch, 'release_claims_classify_failed');
 
-  it('retries once and then reads the error in a guard, because a fallback cannot see it', () => {
+  it('retries twice and then reads the error in a guard, because a fallback cannot see it', () => {
     const onFailure = stepByName('classify_alerts')?.['on-failure'];
     expect(onFailure?.retry?.['max-attempts']).toBe(2);
     expect(onFailure?.continue).toBe(true);
     expect(onFailure?.fallback).toBeUndefined();
   });
 
-  it('fails the run after the warning on every classification error, so nothing runs unclassified', () => {
+  it('guards directly after classify_alerts and routes every error through one handler', () => {
     const topLevel = parsed.steps.map((step) => step.name);
     expect(topLevel.indexOf('guard_classify_succeeded')).toBe(
       topLevel.indexOf('classify_alerts') + 1
     );
-    expect(guard?.steps?.map((step) => step.name)).toEqual([
-      'create_classify_failed_investigation',
-      'attach_classify_failed_alerts',
-      'post_comment_classify_failed',
-      'release_claims_by_cause',
-      'abort_classify_failed',
-    ]);
-    expect(stepByName('abort_classify_failed')?.type).toBe('workflow.fail');
+    expect(guard?.steps?.map((step) => step.name)).toEqual(['handle_classify_failure']);
     expect(
       evalExpr(guard?.condition as string, { steps: { classify_alerts: { error: {} } } })
     ).toBe(false);
@@ -267,10 +263,16 @@ describe('floor_alert_triage_batch — classify_alerts on-failure', () => {
   });
 
   // The window is a rollout that deletes the analysis workflow for a while. Nothing removes
-  // `az:triage_failed`, so tagging then would take the alerts out of triage for good.
-  it('only releases the alerts when the analysis workflow was not found', () => {
+  // `az:triage_failed`, so tagging then would take the alerts out of triage for good. And while
+  // the workflow stays missing every sweep plans the same alerts again, so an Investigation per
+  // batch would have no upper bound; the failed run already records it.
+  it('only releases the alerts, opens no Investigation and fails the run when the workflow was not found', () => {
     expect(isNotFound(NOT_FOUND_ERROR)).toBe(true);
-    expect(byCause?.steps?.map((step) => step.name)).toEqual(['release_claims_workflow_not_found']);
+    expect(notFoundBranch.map((step) => step.name)).toEqual([
+      'release_claims_workflow_not_found',
+      'abort_workflow_not_found',
+    ]);
+    expect(byName(notFoundBranch, 'abort_workflow_not_found')?.type).toBe('workflow.fail');
     expect(tagsOf(notFound).tags_to_add).toEqual([]);
     expect(tagsOf(notFound).tags_to_remove).toEqual([
       'az:triage_pending',
@@ -282,12 +284,22 @@ describe('floor_alert_triage_batch — classify_alerts on-failure', () => {
     ['a failed analysis run', { type: 'Error', message: 'Step "classify" failed: model timeout' }],
     ['a disabled analysis workflow', { type: 'Error', message: 'Workflow "x" is disabled' }],
     ['an error with no message', { type: 'Error' }],
-  ])('still marks the alerts failed for %s', (_, error) => {
-    expect(isNotFound(error)).toBe(false);
-    expect(byCause?.else?.map((step) => step.name)).toEqual(['release_claims_classify_failed']);
-    expect(tagsOf(failed).tags_to_add).toEqual(['az:triage_failed']);
-    expect(tagsOf(failed).tags_to_remove).toEqual(tagsOf(notFound).tags_to_remove);
-  });
+  ])(
+    'still opens an Investigation, marks the alerts failed and fails the run for %s',
+    (_, error) => {
+      expect(isNotFound(error)).toBe(false);
+      expect(failedBranch.map((step) => step.name)).toEqual([
+        'create_classify_failed_investigation',
+        'attach_classify_failed_alerts',
+        'post_comment_classify_failed',
+        'release_claims_classify_failed',
+        'abort_classify_failed',
+      ]);
+      expect(byName(failedBranch, 'abort_classify_failed')?.type).toBe('workflow.fail');
+      expect(tagsOf(failed).tags_to_add).toEqual(['az:triage_failed']);
+      expect(tagsOf(failed).tags_to_remove).toEqual(tagsOf(notFound).tags_to_remove);
+    }
+  );
 });
 
 describe('floor_alert_triage_batch — guard_classification_nonempty', () => {

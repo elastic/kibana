@@ -284,10 +284,13 @@ describe('floor_alert_triage — the scheduled sweep', () => {
       expect((request?.headers as Record<string, string>)['elastic-api-version']).toBe('1');
     });
 
-    it('never fails or delays the sweep', () => {
+    // One failed read would fall back to the default prefix and, in a space with a custom one,
+    // analyse again what the standalone feature already did. `continue` keeps a route that stays gone from ever failing the sweep. The
+    // engine counts `max-attempts` as retries, so 2 is three requests.
+    it('retries a failed read twice, then never fails the sweep', () => {
       const onFailure = stepByName(STEP)['on-failure'];
+      expect(onFailure?.retry).toEqual({ 'max-attempts': 2, delay: '5s' });
       expect(onFailure?.continue).toBe(true);
-      expect(onFailure?.retry).toBeUndefined();
     });
 
     it('is used by the two planner steps and nothing else, and only for the prefix', () => {

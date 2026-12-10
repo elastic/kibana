@@ -182,7 +182,7 @@ steps:
   - name: classify_alerts
     type: workflow.execute
     on-failure:
-      # Bounded: one more attempt. Not a fallback: `error` is empty inside fallback steps, so the
+      # Bounded: two retries (`max-attempts` counts retries, not tries). Not a fallback: `error` is empty inside fallback steps, so the
       # failure handling below reads the error from the step.
       retry:
         max-attempts: 2
@@ -201,62 +201,20 @@ steps:
         connectorIdByFeature: alertzero_efficient
 
   # Every classification error (A8) ends here with a failed run, so nothing below runs without a
-  # classification. `release_claims_by_cause` says which alerts are marked failed.
+  # classification. `handle_classify_failure` says what happens to the alerts and whether an
+  # Investigation is opened.
   - name: guard_classify_succeeded
     type: if
     condition: "${{ steps.classify_alerts.error != blank }}"
     steps:
-      - name: create_classify_failed_investigation
-        type: ai.conversation.create
-        with:
-          template_id: investigation
-          title: "Alert Triage — {{ inputs.rule_name }}"
-          access_control:
-            access_mode: public
-          metadata:
-            status: open
-            description: >-
-              Triage of {{ inputs.alert_ids.size }} alert{% if inputs.alert_ids.size != 1 %}s{% endif %} from rule
-              "{{ inputs.rule_name }}" ({{ inputs.rule_id }}) needs attention.
-            workflow_execution_ids: ["{{ execution.id }}"]
-      - name: attach_classify_failed_alerts
-        type: foreach
-        foreach: "${{ inputs.alert_ids | chunk: 20 | json }}"
-        steps:
-          - name: attach_classify_failed_alert_chunk
-            type: ai.attachment.add
-            on-failure:
-              retry:
-                max-attempts: 3
-                delay: 5s
-              continue: true
-            with:
-              conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
-              type: security.alerts
-              render_inline: false
-              data:
-                alertIds: "${{ foreach.item }}"
-              description: "Alerts of this batch that were not classified"
-
-      - name: post_comment_classify_failed
-        type: ai.conversation.add_user_message
-        on-failure:
-          continue: true
-        with:
-          author_name: "{{ consts.author_name }}"
-          conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
-          message: >-
-            ⚠️ Classification step failed for {{ steps.load_alerts.output.alerts.size }} alert{% if steps.load_alerts.output.alerts.size != 1 %}s{% endif %}.
-            The floor alert analysis workflow failed, or `workflow.execute` threw.
-            Alerts have NOT been tagged or closed.
-
-      # The alerts were never classified: mark them failed so no later sweep retries them
-      # forever, and release the claim in the same update. Not when the analysis workflow was
-      # not found: a rollout can delete it for a while (an older node's startup cleanup removes a
-      # managed workflow it does not know) and the next install puts it back, so those alerts are
-      # only released, and the next sweep plans them again. Matched on the engine's message, which
-      # is the only thing that tells it apart: the error type is a plain `Error`.
-      - name: release_claims_by_cause
+      # The analysis workflow was not found: a rollout can delete it for a while (an older node's
+      # startup cleanup removes a managed workflow it does not know) and the next install puts it
+      # back. Nothing removes `az:triage_failed`, so tagging would take the alerts out of triage
+      # for good: they are only released, and the next sweep plans them again. No Investigation
+      # either: while the workflow stays missing every sweep would open another for the same
+      # alerts, and the failed run already records it. Matched on the engine's message, which is
+      # the only thing that tells it apart: the error type is a plain `Error`.
+      - name: handle_classify_failure
         type: if
         condition: "${{ steps.classify_alerts.error.message contains 'Workflow not found' }}"
         steps:
@@ -271,7 +229,59 @@ steps:
                 tags_to_remove:
                   - "az:triage_pending"
                   - "az:triage_exec:{{ execution.id }}"
+          - name: abort_workflow_not_found
+            type: workflow.fail
+            with:
+              message: >-
+                Alert Triage classification did not run: the floor alert analysis workflow was
+                not found. Alerts were released and not tagged, so the next sweep plans them again.
         else:
+          - name: create_classify_failed_investigation
+            type: ai.conversation.create
+            with:
+              template_id: investigation
+              title: "Alert Triage — {{ inputs.rule_name }}"
+              access_control:
+                access_mode: public
+              metadata:
+                status: open
+                description: >-
+                  Triage of {{ inputs.alert_ids.size }} alert{% if inputs.alert_ids.size != 1 %}s{% endif %} from rule
+                  "{{ inputs.rule_name }}" ({{ inputs.rule_id }}) needs attention.
+                workflow_execution_ids: ["{{ execution.id }}"]
+          - name: attach_classify_failed_alerts
+            type: foreach
+            foreach: "${{ inputs.alert_ids | chunk: 20 | json }}"
+            steps:
+              - name: attach_classify_failed_alert_chunk
+                type: ai.attachment.add
+                on-failure:
+                  retry:
+                    max-attempts: 3
+                    delay: 5s
+                  continue: true
+                with:
+                  conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
+                  type: security.alerts
+                  render_inline: false
+                  data:
+                    alertIds: "${{ foreach.item }}"
+                  description: "Alerts of this batch that were not classified"
+
+          - name: post_comment_classify_failed
+            type: ai.conversation.add_user_message
+            on-failure:
+              continue: true
+            with:
+              author_name: "{{ consts.author_name }}"
+              conversation_id: "{{ steps.create_classify_failed_investigation.output.conversation_id }}"
+              message: >-
+                ⚠️ Classification step failed for {{ steps.load_alerts.output.alerts.size }} alert{% if steps.load_alerts.output.alerts.size != 1 %}s{% endif %}.
+                The floor alert analysis workflow failed, or `workflow.execute` threw.
+                Alerts have NOT been tagged or closed.
+
+          # The alerts were never classified: mark them failed so no later sweep retries them
+          # forever, and release the claim in the same update.
           - name: release_claims_classify_failed
             type: kibana.SetAlertTags
             on-failure:
@@ -285,13 +295,13 @@ steps:
                   - "az:triage_pending"
                   - "az:triage_exec:{{ execution.id }}"
 
-      # Fails the run with the likely causes, after the comment and the tags.
-      - name: abort_classify_failed
-        type: workflow.fail
-        with:
-          message: >-
-            Alert Triage classification failed. The floor alert analysis workflow
-            threw. Alerts were not tagged or closed.
+          # Fails the run with the likely causes, after the comment and the tags.
+          - name: abort_classify_failed
+            type: workflow.fail
+            with:
+              message: >-
+                Alert Triage classification failed. The floor alert analysis workflow
+                threw. Alerts were not tagged or closed.
 
   # ---------------------------------------------------------------------------
   # 5. Compute the FP candidate list: verdicts classified as false_positive

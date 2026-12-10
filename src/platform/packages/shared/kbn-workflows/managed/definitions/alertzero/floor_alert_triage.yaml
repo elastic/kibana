@@ -97,14 +97,21 @@ steps:
   #
   #    Fails open. Any failure (the route is removed, the caller lacks the privilege, a bad
   #    request) leaves the output null, and the planner steps fall back to the default prefix.
-  #    Once the route is gone this logs a step failure on every sweep. It only takes the prefix
-  #    and ignores whether the standalone feature is turned on, so it never stops a sweep.
+  #    Once the route is gone this retries twice, 5 seconds apart, and logs a step failure on every
+  #    sweep. It only takes the prefix and ignores whether the standalone feature is turned on, so
+  #    it never stops a sweep.
   #    `elastic-api-version` is the route's ALERT_ANALYSIS_WORKFLOW_API_VERSION
   #    (security_solution `common/workflows/alert_analysis_workflow.ts`).
   # ---------------------------------------------------------------------------
   - name: read_analysis_tag_prefix
     type: kibana.request
     on-failure:
+      # A blip would otherwise fall back to the default prefix, and in a space with a custom one
+      # the sweep would analyse again what the standalone feature already did. `max-attempts`
+      # counts retries, so this is three requests.
+      retry:
+        max-attempts: 2
+        delay: 5s
       continue: true
     with:
       method: GET
