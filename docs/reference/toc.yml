@@ -116,6 +116,7 @@ toc:
           - file: connectors-kibana/elasticsearch-action-type.md
           - file: connectors-kibana/figma-action-type.md
           - file: connectors-kibana/firecrawl-action-type.md
+          - file: connectors-kibana/forescout-dex-action-type.md
           - file: connectors-kibana/forescout-eyesight-action-type.md
           - file: connectors-kibana/fortigate-action-type.md
           - file: connectors-kibana/gcp-iam-action-type.md
