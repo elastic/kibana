@@ -545,6 +545,26 @@ describe('createRunSettingsService', () => {
       ).rejects.toThrow(RunSettingsWorkflowNotFoundError);
     });
 
+    it('refuses a feedback analysis interval its signal window does not cover', async () => {
+      stored = {
+        ...stored,
+        feedback_analysis: {
+          enabled: true,
+          schedule: { interval: '1h' },
+          signal_time_range: { type: 'relative', from: 'now-1d' },
+        },
+      };
+
+      await expect(
+        create().setWorkflowSchedule({
+          ...params,
+          workflowId: managedWorkflowIdFor('feedback_analysis', 'support', SPACE),
+          interval: '7d',
+        })
+      ).rejects.toThrow(RunSettingsValidationError);
+      expect(feedbackSchedule.reconcile).not.toHaveBeenCalled();
+    });
+
     it('refuses an interval below the floor and a workflow without a schedule', async () => {
       await expect(
         create().setWorkflowSchedule({ ...params, workflowId: 'custom-1', interval: '5m' })

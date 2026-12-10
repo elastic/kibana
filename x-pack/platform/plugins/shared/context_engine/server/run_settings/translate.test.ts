@@ -42,6 +42,52 @@ describe('planRunSettings', () => {
       expect(patch.feedback_analysis).toMatchObject({ schedule: { interval: '12h' } });
     });
 
+    it('leaves feedback analysis alone when it only stores the budget before dreaming is set up', () => {
+      const notSetUp = aiIndexOf({
+        feedback_analysis: { enabled: true, schedule: { interval: '6h' } },
+      });
+
+      const { patch } = planRunSettings(notSetUp, { budget: 'normal' });
+
+      expect(patch).toEqual({ run_automations: { budget: 'normal' } });
+    });
+
+    it('rejects a tier that would stretch the schedule of feedback analysis past its signal window', () => {
+      const shortWindow = {
+        ...configured,
+        feedback_analysis: {
+          enabled: true,
+          schedule: { interval: '1h' },
+          signal_time_range: { type: 'relative' as const, from: 'now-1d' },
+        },
+      };
+
+      expect(() => planRunSettings(shortWindow, { budget: 'light' })).toThrow(
+        RunSettingsValidationError
+      );
+      expect(
+        planRunSettings(shortWindow, { budget: 'normal' }).patch.feedback_analysis
+      ).toBeDefined();
+    });
+
+    it('rejects an Analyze feedback every the signal window does not cover', () => {
+      const shortWindow = {
+        ...configured,
+        feedback_analysis: {
+          enabled: true,
+          signal_time_range: { type: 'relative' as const, from: 'now-2d' },
+        },
+      };
+
+      expect(() =>
+        planRunSettings(shortWindow, { knobs: { analyze_feedback_every: '7d' } })
+      ).toThrow(/signal time range/);
+      expect(
+        planRunSettings(shortWindow, { knobs: { analyze_feedback_every: '24h' } }).patch
+          .feedback_analysis
+      ).toBeDefined();
+    });
+
     it('keeps the Tidy up mode the user chose', () => {
       const { patch } = planRunSettings(configured, { budget: 'light' });
       expect(patch.dreaming?.maintenance).toMatchObject({ enabled: false, mode: 'apply' });

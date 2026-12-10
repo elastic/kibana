@@ -30,6 +30,7 @@ import {
 import {
   validateDreamingInterval,
   validateFeedbackAnalysisInterval,
+  validateSignalWindowCoversInterval,
 } from '../../common/validation';
 import type { RunSettingsIntentPatch } from '../ai_indices/service';
 import { RunSettingsValidationError } from './errors';
@@ -103,17 +104,28 @@ export const overwritesOf = (
   const withDreaming: OverwriteRow[] = dreamingOff
     ? [{ knob: 'dreaming', now: 'Off', after: 'On' }, ...rows]
     : rows;
-  const feedback = aiIndex.feedback_analysis;
-  if (!dreamingSetUp && feedback?.enabled) {
-    return overwritesOfTier(tier, knobValuesOf(aiIndex)).filter(
-      ({ knob }) => knob === 'analyze_feedback_every'
-    );
-  }
   return withDreaming;
 };
 
 const canDreamOf = (dreaming: AiIndexDreamingConfig | undefined): boolean =>
   dreaming !== undefined && dreamingBuildsAnything(dreaming);
+
+/**
+ * The signal window of feedback analysis has to cover its interval, as the feedback analysis API
+ * demands, or signals between runs are never analyzed.
+ */
+export const assertFeedbackWindowCovers = (
+  feedback: AiIndexFeedbackAnalysis | undefined,
+  interval: string
+) => {
+  if (!feedback?.signal_time_range) {
+    return;
+  }
+  const error = validateSignalWindowCoversInterval(interval, feedback.signal_time_range);
+  if (error) {
+    throw new RunSettingsValidationError(error);
+  }
+};
 
 const assertDreamingConfigValid = (dreaming: AiIndexDreamingConfig) => {
   const error = validateDreamingConfig(dreaming);
@@ -145,11 +157,12 @@ export const planRunSettings = (
         link_relationships: TIER_PRESETS[budget].linkRelationships,
       };
     }
-    if (feedback?.enabled) {
-      patch.feedback_analysis = {
-        ...feedback,
-        schedule: { interval: TIER_PRESETS[budget].analyzeFeedbackEvery },
-      };
+    // Before dreaming is set up a tier stores only the budget, so setting dreaming up never moves
+    // another automation.
+    if (dreamingSetUp && feedback?.enabled) {
+      const interval = TIER_PRESETS[budget].analyzeFeedbackEvery;
+      assertFeedbackWindowCovers(feedback, interval);
+      patch.feedback_analysis = { ...feedback, schedule: { interval } };
     }
     return { patch, mode: 'intent', intervalOverrides: {} };
   }
@@ -219,6 +232,7 @@ export const planRunSettings = (
     if (error) {
       throw new RunSettingsValidationError(`Analyze feedback every: ${error}`);
     }
+    assertFeedbackWindowCovers(feedback, knobs.analyze_feedback_every);
     nextFeedback = { ...feedback, schedule: { interval: knobs.analyze_feedback_every } };
     overrides.feedback_analysis = knobs.analyze_feedback_every;
   }

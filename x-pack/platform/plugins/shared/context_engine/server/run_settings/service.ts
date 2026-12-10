@@ -28,7 +28,12 @@ import { buildRunSettings, mixedLearnEveryText } from './build_run_settings';
 import { RunSettingsValidationError, RunSettingsWorkflowNotFoundError } from './errors';
 import { managedKindOfWorkflowId } from './managed_automations';
 import type { RecordCreatedWhilePaused } from './paused_snapshot';
-import { overwritesOf, planRunSettings, type RunSettingsPlan } from './translate';
+import {
+  assertFeedbackWindowCovers,
+  overwritesOf,
+  planRunSettings,
+  type RunSettingsPlan,
+} from './translate';
 import {
   observeWorkflows,
   restrictObservations,
@@ -416,6 +421,7 @@ export const createRunSettingsService = ({
       }
 
       if (kind === 'feedback_analysis') {
+        assertFeedbackWindowCovers(aiIndex.feedback_analysis, interval);
         await getFeedbackAnalysisScheduleService().reconcile({
           aiIndexId,
           spaceId,

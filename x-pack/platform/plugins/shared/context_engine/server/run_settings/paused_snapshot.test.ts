@@ -13,6 +13,8 @@ import { SPACE, aiIndexOf } from './test_helpers';
 
 const request = httpServerMock.createKibanaRequest();
 
+const canUpdateWorkflows = jest.fn();
+
 describe('paused snapshot', () => {
   let stored: ReturnType<typeof aiIndexOf>;
   const aiIndexService = {
@@ -31,6 +33,7 @@ describe('paused snapshot', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    canUpdateWorkflows.mockResolvedValue(true);
     stored = aiIndexOf({ run_automations: { paused: true, snapshot: { old: false } } });
   });
 
@@ -98,6 +101,7 @@ describe('paused snapshot', () => {
       createPausedAutomationsChangeHandler({
         getAiIndexService: () => aiIndexService,
         getWorkflowsManagement: async () => workflowsManagement,
+        canUpdateWorkflows,
       })
     );
 
@@ -126,6 +130,41 @@ describe('paused snapshot', () => {
         SPACE,
         request
       );
+    });
+
+    it('leaves a new automation enabled, and records nothing, when the caller may not update workflows', async () => {
+      canUpdateWorkflows.mockResolvedValue(false);
+      const previous = aiIndexOf();
+      stored = aiIndexOf({
+        run_automations: { paused: true },
+        automations: [{ type: 'workflow', value: 'wf-new' }],
+      });
+
+      await notifier.notify({
+        aiIndexId: 'support',
+        spaceId: SPACE,
+        request,
+        previous,
+        current: stored,
+      });
+
+      expect(canUpdateWorkflows).toHaveBeenCalledWith(request, SPACE);
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
+      expect(stored.run_automations?.snapshot).toBeUndefined();
+    });
+
+    it('does not look at the privilege while the AI index is not paused', async () => {
+      stored = aiIndexOf({ automations: [{ type: 'workflow', value: 'wf-new' }] });
+
+      await notifier.notify({
+        aiIndexId: 'support',
+        spaceId: SPACE,
+        request,
+        previous: aiIndexOf(),
+        current: stored,
+      });
+
+      expect(canUpdateWorkflows).not.toHaveBeenCalled();
     });
   });
 });

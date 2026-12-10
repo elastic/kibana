@@ -325,10 +325,29 @@ export class ContextEnginePlugin implements Plugin<
         recordCreatedWhilePaused
       )
     );
+    const canManageWorkflows = async (
+      request: KibanaRequest,
+      spaceId: string,
+      operation: 'create' | 'update' | 'delete'
+    ) => {
+      const [, { security }] = await coreSetup.getStartServices();
+      if (!security) {
+        return true;
+      }
+      const { hasAllRequested } = await security.authz
+        .checkPrivilegesWithRequest(request)
+        .atSpace(spaceId, {
+          kibana: WorkflowsManagementOperationPrivileges[operation].map((privilege) =>
+            security.authz.actions.api.get(privilege)
+          ),
+        });
+      return hasAllRequested;
+    };
     this.aiIndexChanges.register(
       createPausedAutomationsChangeHandler({
         getAiIndexService,
         getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+        canUpdateWorkflows: (request, spaceId) => canManageWorkflows(request, spaceId, 'update'),
       })
     );
     this.aiIndexChanges.register(
@@ -336,20 +355,7 @@ export class ContextEnginePlugin implements Plugin<
         logger: this.logger.get('source_automations'),
         getAiIndexService,
         getWorkflowsManagement: () => this.workflowsManagementApiPromise,
-        canManageWorkflows: async (request, spaceId, operation) => {
-          const [, { security }] = await coreSetup.getStartServices();
-          if (!security) {
-            return true;
-          }
-          const { hasAllRequested } = await security.authz
-            .checkPrivilegesWithRequest(request)
-            .atSpace(spaceId, {
-              kibana: WorkflowsManagementOperationPrivileges[operation].map((privilege) =>
-                security.authz.actions.api.get(privilege)
-              ),
-            });
-          return hasAllRequested;
-        },
+        canManageWorkflows,
         getScopedEsClient: async (request) => {
           const [coreStart] = await coreSetup.getStartServices();
           return coreStart.elasticsearch.client.asScoped(request).asCurrentUser;

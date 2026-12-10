@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import type { AiIndexChangeHandler } from '../ai_indices/changes';
 import type { AiIndexService } from '../ai_indices/service';
 import { managedKindOfWorkflowId } from './managed_automations';
@@ -20,9 +21,12 @@ export const PAUSED_AUTOMATIONS_CHANGE_HANDLER_ID = 'run_automations_paused_auto
 export const createPausedAutomationsChangeHandler = ({
   getAiIndexService,
   getWorkflowsManagement,
+  canUpdateWorkflows,
 }: {
   getAiIndexService: () => Pick<AiIndexService, 'get' | 'updateRunSettings'>;
   getWorkflowsManagement: () => Promise<HoldWorkflowsApi | undefined>;
+  /** Whether the caller may update workflows, which holding an automation needs. */
+  canUpdateWorkflows: (request: KibanaRequest, spaceId: string) => Promise<boolean>;
 }): AiIndexChangeHandler => ({
   id: PAUSED_AUTOMATIONS_CHANGE_HANDLER_ID,
   fields: ['automations'],
@@ -49,6 +53,7 @@ export const createPausedAutomationsChangeHandler = ({
       spaceId,
       workflowIds: added,
       request,
+      canUpdate: () => canUpdateWorkflows(request, spaceId),
     });
   },
 });

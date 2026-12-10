@@ -1403,9 +1403,15 @@ export const registerAiIndexRoutes = ({
             : await aiIndexService.setDreaming(aiIndexId, spaceId, firstSetup.dreaming);
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
           await notifySaved({ aiIndexId, spaceId, request, previous, saved: ['dreaming'] });
+          // The first setup can also write the Link relationships intent of the stored tier, which
+          // decides which workflows were installed.
           const aiIndexForIds =
             previous !== undefined
-              ? { ...previous, dreaming }
+              ? {
+                  ...previous,
+                  dreaming,
+                  ...(firstSetup.runAutomations && { run_automations: firstSetup.runAutomations }),
+                }
               : await aiIndexService.get(aiIndexId, spaceId);
           const workflowIds = getDreamingScheduleService().getWorkflowIds({
             aiIndex: aiIndexForIds,

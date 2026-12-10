@@ -62,6 +62,7 @@ export const holdNewAutomationsWhilePaused = async ({
   spaceId,
   workflowIds,
   request,
+  canUpdate,
 }: {
   aiIndexService: Pick<AiIndexService, 'get' | 'updateRunSettings'>;
   workflowsManagement: HoldWorkflowsApi | undefined;
@@ -69,12 +70,20 @@ export const holdNewAutomationsWhilePaused = async ({
   spaceId: string;
   workflowIds: readonly string[];
   request: KibanaRequest;
+  /**
+   * Whether the caller may update workflows. Disabling a workflow is an update, so for a caller who
+   * may not, the automation is left as it is and nothing is recorded.
+   */
+  canUpdate?: () => Promise<boolean>;
 }): Promise<string[]> => {
   if (workflowIds.length === 0 || !workflowsManagement) {
     return [];
   }
   const aiIndex = await aiIndexService.get(aiIndexId, spaceId);
   if (aiIndex.run_automations?.paused !== true) {
+    return [];
+  }
+  if (canUpdate && !(await canUpdate())) {
     return [];
   }
   for (const workflowId of workflowIds) {

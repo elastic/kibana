@@ -219,6 +219,11 @@ export const saveWorkflowToAiIndex = async ({
           spaceId,
           workflowIds: [workflowId],
           request,
+          canUpdate: () =>
+            access.assertCanUpdate(workflowId).then(
+              () => true,
+              () => false
+            ),
         });
       } catch (holdError) {
         logger.warn(
