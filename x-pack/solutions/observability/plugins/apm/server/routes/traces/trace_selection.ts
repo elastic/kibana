@@ -112,3 +112,22 @@ export const estimateMeanDuration = (
   }
   return sumBy(stepsInside, ({ share, middle }) => share * middle) / totalShare;
 };
+
+/**
+ * The mean of the durations of a group known to have some inside a selection, which the
+ * ranks alone may not show. A selection holds the durations from its lower bound up to its
+ * upper one, `[from, to)`, while the ranks tell the share in `(from, to]`: durations exactly
+ * on the lower bound have no share. When the ranks are all known and yet tell of none inside,
+ * the durations that are inside are on the bound, the first point.
+ */
+export const estimateSelectedMeanDuration = (
+  points: number[],
+  ranks: Array<number | null>
+): number | undefined => {
+  const mean = estimateMeanDuration(points, ranks);
+  if (mean !== undefined) {
+    return mean;
+  }
+  const areRanksKnown = ranks.length > 0 && ranks.every((rank) => rank !== null);
+  return areRanksKnown ? points[0] : undefined;
+};

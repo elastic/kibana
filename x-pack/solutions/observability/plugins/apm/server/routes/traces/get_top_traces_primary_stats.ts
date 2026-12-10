@@ -32,7 +32,7 @@ import type { APMEventClient } from '../../lib/helpers/create_es_client/create_a
 import { getRootTransactionFilters } from './get_root_transaction_filters';
 import { HDR_SIGNIFICANT_DIGITS } from './get_traces_latency_map';
 import {
-  estimateMeanDuration,
+  estimateSelectedMeanDuration,
   getDurationEstimatePoints,
   getSelectionDocumentFilters,
   getSelectionDurationRange,
@@ -210,7 +210,7 @@ export async function getTopTracesPrimaryStats({
         // Every transaction of the group is inside the selection: its sum is that of the group.
         if (count >= total) return { ...exact, isEstimated: false };
         const avg =
-          estimateMeanDuration(
+          estimateSelectedMeanDuration(
             estimatePoints,
             (bucket.duration_ranks?.values ?? []).map(({ value }) => value)
           ) ?? null;

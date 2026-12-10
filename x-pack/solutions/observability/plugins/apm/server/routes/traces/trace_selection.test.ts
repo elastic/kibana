@@ -8,6 +8,7 @@
 import {
   DURATION_ESTIMATE_STEPS,
   estimateMeanDuration,
+  estimateSelectedMeanDuration,
   getDurationEstimatePoints,
   getSelectionDocumentFilters,
   getSelectionDurationRange,
@@ -145,5 +146,30 @@ describe('estimateMeanDuration', () => {
   it('reads a rank Elasticsearch could not tell as no share', () => {
     const points = getDurationEstimatePoints(1000, 10_000, 2);
     expect(estimateMeanDuration(points, [null, null, null])).toBeUndefined();
+  });
+});
+
+describe('estimateSelectedMeanDuration', () => {
+  const points = getDurationEstimatePoints(1000, 10_000);
+  const rank = (durations: number[]) =>
+    points.map(
+      (point) => (100 * durations.filter((duration) => duration <= point).length) / durations.length
+    );
+
+  it('is the estimate of the ranks when they tell of durations inside', () => {
+    const durations = [2000, 2000, 8000];
+    expect(estimateSelectedMeanDuration(points, rank(durations))).toBe(
+      estimateMeanDuration(points, rank(durations))
+    );
+  });
+
+  it('is the lower bound for durations exactly on it, which the ranks tell no share for', () => {
+    // All on the lower bound: inside `[from, to)`, outside `(from, to]`.
+    expect(estimateSelectedMeanDuration(points, rank([1000, 1000, 1000]))).toBe(points[0]);
+  });
+
+  it('is undefined when Elasticsearch could not tell the ranks', () => {
+    expect(estimateSelectedMeanDuration(points, points.map(() => null))).toBeUndefined();
+    expect(estimateSelectedMeanDuration(points, [])).toBeUndefined();
   });
 });
