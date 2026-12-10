@@ -420,6 +420,9 @@ export class NodesFactory {
         if (!this.dependencies.request) {
           throw new Error('request is not available in dependencies');
         }
+        if (!this.dependencies.executionsIoDataClient) {
+          throw new Error('ExecutionsIoDataClient is not available in dependencies');
+        }
         return new WorkflowExecuteStepImpl({
           node: node as WorkflowExecuteGraphNode | WorkflowExecuteAsyncGraphNode,
           stepExecutionRuntime,
@@ -430,8 +433,7 @@ export class NodesFactory {
           workflowsExecutionEngine: this.dependencies.workflowsExecutionEngine,
           workflowExecutionRepository: this.dependencies.workflowExecutionRepository,
           stepExecutionRepository: this.dependencies.stepExecutionRepository,
-          executionsIoDataClient:
-            this.dependencies.workflowsExecutionEngine.__internalStorage.executionsIoDataClient,
+          executionsIoDataClient: this.dependencies.executionsIoDataClient,
           workflowLogger: stepExecutionRuntime.stepLogger,
           config: this.dependencies.config,
         });
@@ -442,6 +444,9 @@ export class NodesFactory {
         if (!this.dependencies.stepExecutionRepository) {
           throw new Error('StepExecutionRepository is not available in dependencies');
         }
+        if (!this.dependencies.executionsIoDataClient) {
+          throw new Error('ExecutionsIoDataClient is not available in dependencies');
+        }
         if (!this.dependencies.spaceId) {
           throw new Error('spaceId is not available in dependencies');
         }
@@ -451,6 +456,7 @@ export class NodesFactory {
             stepExecutionRuntime,
             workflowExecutionRepository: this.dependencies.workflowExecutionRepository,
             stepExecutionRepository: this.dependencies.stepExecutionRepository,
+            executionsIoDataClient: this.dependencies.executionsIoDataClient,
             workflowGraph: this.workflowGraph,
             workflowExecutionState: this.workflowExecutionState,
             stepIoService: this.stepIoService,
