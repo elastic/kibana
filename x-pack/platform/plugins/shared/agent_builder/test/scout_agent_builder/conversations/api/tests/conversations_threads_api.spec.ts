@@ -123,12 +123,18 @@ apiTest.describe(
         expect(title).toBe('Side question');
         expect(events?.[0].type).toBe(TimelineEventType.threadStarted);
         expect(events?.some(({ type }) => type === TimelineEventType.userMessage)).toBe(false);
-        expect(parentLink).toStrictEqual({ id: parentConversationId, relation: 'thread' });
 
         const parent = await asAdmin.get(CONVERSATION_PATH(parentConversationId), {
           responseType: 'json',
         });
-        const threadCreated = (parent.body as GetConversationResponse).events?.find(
+        const { user: parentOwner, events: parentEvents } = parent.body as GetConversationResponse;
+        expect(parentLink).toStrictEqual({
+          id: parentConversationId,
+          relation: 'thread',
+          user: parentOwner,
+        });
+
+        const threadCreated = parentEvents?.find(
           ({ type, data }) =>
             type === TimelineEventType.threadCreated &&
             (data as { conversation_id: string }).conversation_id === threadId
