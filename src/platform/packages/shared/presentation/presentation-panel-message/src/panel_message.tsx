@@ -86,7 +86,8 @@ const SEVERITY_ICONS: Readonly<
   },
 };
 
-const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsLinkLabel', {
+/** Label of the "View details" link, shared with mappers that render their own. */
+export const VIEW_DETAILS_LABEL = i18n.translate('presentationPanelMessage.viewDetailsLinkLabel', {
   defaultMessage: 'View details',
 });
 
