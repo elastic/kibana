@@ -6,6 +6,7 @@
  */
 
 import type { SavedObjectsClientContract } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import { removeArchiveEntries } from '../archive/storage';
 
@@ -23,7 +24,14 @@ export async function removeOldAssets(options: {
   pkgName: string;
   currentVersion: string;
 }) {
-  const { soClient, pkgName, currentVersion } = options;
+  const { pkgName, currentVersion } = options;
+  // This only deletes assets that nothing references, so it does not depend on the caller's
+  // privileges. Callers such as the agent policy copy route reach it through the request-scoped
+  // client, which does not grant write on the package assets type, so it runs on an internal client
+  // for the same space instead.
+  const soClient = appContextService.getInternalUserSOClientForSpaceId(
+    options.soClient.getCurrentNamespace() ?? DEFAULT_SPACE_ID
+  );
 
   // find all assets of older versions
   const aggs = {

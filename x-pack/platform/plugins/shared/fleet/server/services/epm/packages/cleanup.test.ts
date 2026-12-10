@@ -14,11 +14,13 @@ import { packagePolicyService } from '../../package_policy';
 
 import { removeOldAssets } from './cleanup';
 
+const mockInternalSoClientForSpace = jest.fn();
 jest.mock('../..', () => ({
   appContextService: {
     getLogger: () => ({
       debug: jest.fn(),
     }),
+    getInternalUserSOClientForSpaceId: (spaceId: string) => mockInternalSoClientForSpace(spaceId),
   },
 }));
 
@@ -64,6 +66,8 @@ describe(' Cleanup old assets', () => {
 
   beforeEach(() => {
     soClient = savedObjectsClientMock.create();
+    // The cleanup runs on the internal client; here it is the same mock the test configures.
+    mockInternalSoClientForSpace.mockReset().mockReturnValue(soClient);
     packagePolicyServiceMock.list.mockClear();
     removeArchiveEntriesMock = jest.spyOn(storage, 'removeArchiveEntries') as any;
     removeArchiveEntriesMock.mockClear();
@@ -142,5 +146,26 @@ describe(' Cleanup old assets', () => {
       refs: [{ id: '3', type: 'epm-packages-assets' }],
     });
     expect(removeArchiveEntriesMock).toHaveBeenCalledTimes(2);
+  });
+  it('runs on an internal client for the request space, not the caller client', async () => {
+    const callerClient = savedObjectsClientMock.create();
+    callerClient.getCurrentNamespace.mockReturnValue('space-a');
+    mockFindVersions(['0.3.3']);
+    packagePolicyServiceMock.list.mockResolvedValue({ total: 0, items: [], page: 0, perPage: 0 });
+    soClient.createPointInTimeFinder = jest.fn().mockResolvedValue({
+      close: jest.fn(),
+      find: function* asyncGenerator() {
+        yield { saved_objects: [{ id: '2' }] };
+      },
+    });
+
+    await removeOldAssets({ soClient: callerClient, pkgName: 'apache', currentVersion: '1.0.0' });
+
+    expect(mockInternalSoClientForSpace).toHaveBeenCalledWith('space-a');
+    expect(removeArchiveEntriesMock).toHaveBeenCalledWith({
+      savedObjectsClient: soClient,
+      refs: [{ id: '2', type: 'epm-packages-assets' }],
+    });
+    expect(callerClient.find).not.toHaveBeenCalled();
   });
 });
