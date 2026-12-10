@@ -69,6 +69,9 @@ dependsOn:
   - '@kbn/ui-callout'
   - '@kbn/charts-theme'
   - '@kbn/core-http-browser-mocks'
+  - '@kbn/app-header'
+  - '@kbn/ui-ai-components'
+  - '@kbn/agent-builder-common'
 tags:
   - plugin
   - prod
