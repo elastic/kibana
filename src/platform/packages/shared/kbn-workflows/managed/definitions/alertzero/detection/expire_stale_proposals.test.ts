@@ -158,6 +158,20 @@ describe('expire_stale_proposals', () => {
     }
   });
 
+  // After the best-effort pass, so whatever could be checked was expired first.
+  it.each([
+    ['the proposal list failed', 'list_pending_proposals', true],
+    ['the rule lookup failed', 'find_rules_by_id', true],
+    ['the installed rules lookup failed', 'find_installed_rules', true],
+    ['the package review failed', 'review_prebuilt_rules', true],
+    ['every lookup worked or was skipped', undefined, false],
+  ])('fails the run only when %s', (_, failed, expected) => {
+    const steps = failed ? { [failed]: serverError } : {};
+
+    expect(resolveExpression(step('fail_on_lookup_error').if, { steps })).toBe(expected);
+    expect(expiry.steps.at(-1)?.name).toBe('fail_on_lookup_error');
+  });
+
   describe('batched lookups', () => {
     const filters = async (proposals: unknown[]) => {
       const lookups = withOf('resolve_lookups') as Record<string, string>;
@@ -355,6 +369,25 @@ describe('expire_stale_proposals', () => {
       find_installed_rules: installed,
       review_prebuilt_rules: packaged,
     });
+
+    expect(await render(withOf('resolve_install_reason').reason, context)).toBe(expected);
+  });
+
+  const removed =
+    'The prebuilt rule prebuilt-1 is no longer available to install. It may have been removed from the prebuilt rules package.';
+
+  // Only a type the review never hides proves the rule left the package, as in the action.
+  it.each([
+    ['a removed query rule', 'query', found(), reviewed(), removed],
+    ['a missing machine learning rule', 'machine_learning', found(), reviewed(), ''],
+    ['a missing rule of unknown type', '', found(), reviewed(), ''],
+    ['a missing rule after a failed rule lookup', 'query', serverError, reviewed(), ''],
+    ['a missing rule after a failed review', 'query', found(), serverError, ''],
+  ])('handles an install proposal for %s', async (_, type, installed, packaged, expected) => {
+    const context = loopContext(
+      { ...install, actionInput: { ...install.actionInput, type } },
+      { find_installed_rules: installed, review_prebuilt_rules: packaged }
+    );
 
     expect(await render(withOf('resolve_install_reason').reason, context)).toBe(expected);
   });

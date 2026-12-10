@@ -189,8 +189,9 @@ steps:
                     The rule "{{ rule.name }}" was changed by "{{ rule.updated_by }}" after this proposal was created, so it can't be enabled.
                     {%- endif -%}
 
-          # A rule missing from the review is left alone: it may only be hidden from this
-          # Worker, as machine learning rules are without machine learning privileges.
+          # A rule missing from both lookups is gone from the package only when its recorded
+          # type is one the review never hides; machine learning rules are hidden from a
+          # Worker without machine learning privileges. Same rule as the install action.
           - match: install
             steps:
               - name: resolve_install_reason
@@ -199,10 +200,14 @@ steps:
                   reason: >-
                     {%- assign installed = steps.find_installed_rules.output.data | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first -%}
                     {%- assign packaged = steps.review_prebuilt_rules.output.rules | default: consts.no_rows | where: 'rule_id', foreach.item.actionInput.rule_id | first -%}
+                    {%- assign looked_up = false -%}
+                    {%- if steps.find_installed_rules.error == nil and steps.review_prebuilt_rules.error == nil -%}{%- assign looked_up = true -%}{%- endif -%}
                     {%- if installed != nil -%}
                     The rule "{{ installed.name }}" was installed after this proposal was created.
                     {%- elsif packaged != nil and packaged.version != foreach.item.actionInput.version -%}
                     The rule "{{ packaged.name }}" is now at version {{ packaged.version }}, but this proposal was for version {{ foreach.item.actionInput.version }}.
+                    {%- elsif looked_up and packaged == nil and foreach.item.actionInput.type != blank and foreach.item.actionInput.type != 'machine_learning' -%}
+                    The prebuilt rule {{ foreach.item.actionInput.rule_id }} is no longer available to install. It may have been removed from the prebuilt rules package.
                     {%- endif -%}
 
           - match: tuning
@@ -258,3 +263,18 @@ steps:
             {{ steps.resolve_expiry.output.footer }}{% endif %}
         on-failure:
           continue: true
+
+  # Every step above continues on failure, so whatever could be checked was. A list or
+  # lookup that failed still fails the run, so it doesn't pass for a run with nothing stale.
+  - name: fail_on_lookup_error
+    type: workflow.fail
+    if: >-
+      ${{ steps.list_pending_proposals.error != nil
+        or steps.find_rules_by_id.error != nil
+        or steps.find_installed_rules.error != nil
+        or steps.review_prebuilt_rules.error != nil }}
+    with:
+      message: >-
+        Some pending proposals could not be checked for staleness: the proposal list or a
+        rule lookup failed. Those proposals stay pending until a later run.
+        {{ steps.list_pending_proposals.error.message }}{{ steps.find_rules_by_id.error.message }}{{ steps.find_installed_rules.error.message }}{{ steps.review_prebuilt_rules.error.message }}
