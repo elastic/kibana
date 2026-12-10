@@ -8,6 +8,8 @@
 import { apiTest, getPlaywrightTagsFor } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+// Local servers only: the exact feature set depends on the license and on which plugins the
+// deployment enables, so this assertion does not hold on Cloud.
 apiTest.describe(
   'GET /api/features with trial license',
   { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },

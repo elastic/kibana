@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout';
+import { apiTest, tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
-import { apiTest } from '../fixtures';
 
 apiTest.describe('GET /api/features with global all', { tag: tags.stateful.classic }, () => {
   apiTest('returns the features', async ({ apiClient, requestAuth }) => {
