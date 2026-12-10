@@ -123,7 +123,7 @@ describe('getMobileReleases', () => {
     await run();
 
     client.esql.query.mock.calls.forEach(([{ query }]) =>
-      expect(String(query)).toContain('FROM digital-experience-sessions-mobile-2-*')
+      expect(String(query)).toContain('FROM digital-experience-sessions-mobile-1-*')
     );
     const [{ query, filter }] = requests('stats');
     expect(query).toContain('WHERE app.version IS NOT NULL AND app.version != ""');
@@ -490,7 +490,7 @@ describe('getMobileReleases', () => {
     );
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({
-        index: ['digital-experience-sessions-mobile-2-*'],
+        index: ['digital-experience-sessions-mobile-1-*'],
         aggs: {
           buckets: {
             date_histogram: expect.objectContaining({

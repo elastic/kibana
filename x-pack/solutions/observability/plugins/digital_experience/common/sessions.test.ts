@@ -15,7 +15,16 @@ import {
   toPagePath,
   validateSessionsConcurrency,
   validateSessionsFrequency,
+  MOBILE_CRASH_GROUPS_INDEX_BASE,
+  MOBILE_SESSIONS_INDEX_BASE,
 } from './sessions';
+
+describe('mobile index bases', () => {
+  it('write and read index version 1', () => {
+    expect(MOBILE_SESSIONS_INDEX_BASE).toBe('digital-experience-sessions-mobile-1');
+    expect(MOBILE_CRASH_GROUPS_INDEX_BASE).toBe('digital-experience-sessions-crashes-mobile-1');
+  });
+});
 
 describe('toPagePath', () => {
   it.each(PAGE_PATH_CASES)('labels %p as %p', (raw, page) => {

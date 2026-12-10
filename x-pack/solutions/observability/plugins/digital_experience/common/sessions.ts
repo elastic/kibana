@@ -32,8 +32,11 @@ export const SESSIONS_INDEX_TEMPLATE_NAME = BROWSER_SESSIONS_BASE_NAME;
 export const SESSIONS_TASK_TYPE = 'digital_experience:sessions-summaries';
 export const SESSIONS_TASK_ID = 'digital_experience:sessions-summaries';
 
-/** Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. */
-export const MOBILE_SESSIONS_VERSION = 2;
+/**
+ * Bump when the mobile summary document or its mappings change, as `SESSIONS_VERSION`. Kept at 1
+ * while mobile is behind the feature flag, bump only after release.
+ */
+export const MOBILE_SESSIONS_VERSION = 1;
 const MOBILE_SESSIONS_BASE_NAME = `${SESSIONS_INDEX_PREFIX}mobile`;
 /** The EDOT Android and EDOT iOS session summaries, React Native apps' included. */
 export const MOBILE_SESSIONS_INDEX_BASE = `${MOBILE_SESSIONS_BASE_NAME}-${MOBILE_SESSIONS_VERSION}`;
