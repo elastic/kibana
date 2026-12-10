@@ -425,17 +425,37 @@ Across the `service_account_create`, `service_account_workload_bind`, `service_a
 
 ### Category: process and file
 
+#### Sandbox calls [sandbox-rpc]
+
 ```{applies_to}
 stack: unavailable
 serverless: preview
 ```
 
-#### Types: start, access, creation and change
-
 | **Action** | **Outcome** | **Description** |
 | --- | --- | --- |
 | `sandbox_rpc` | `success` | Sandbox RPC [method] finished with gRPC status OK. Logged once for each call a plugin makes to the sandbox, after it finishes. `event.category` is `process` for `RunCommand` and `file` for the file calls. `event.type` is `start` for `RunCommand`, `access` for `ReadFiles` and `StatFiles`, `creation` for `Mkdirs`, and both `creation` and `change` for `WriteFiles`, which creates a file or overwrites one. Refer to [Trace a sandbox call](#sandbox-rpc-details). |
 | | `failure` | Sandbox RPC [method] finished with gRPC status [status], for example `UNAVAILABLE`. A call that fails without reaching the sandbox, such as a refused connection, is also logged. |
+
+#### Proposal actions [proposal-actions]
+
+```{applies_to}
+stack: preview 9.7+
+serverless: preview
+```
+
+| **Action** | **Outcome** | **Description** |
+| --- | --- | --- |
+| `proposal_action_start` | `unknown` | User is executing action [workflow=x] of proposal [id=x]: an approved proposal's action has started running. `event.category` is `process`. `labels.action_workflow_id` names the action. `labels.decided_by` and `labels.decision_mode` name who approved it and how, when the proposal stores them. Never carries the action input. Refer to [Trace a proposal action](#proposal-action-details). |
+| `proposal_action_end` | `success` | Action [workflow=x] of proposal [id=x] succeeded. Carries the same labels as `proposal_action_start`, plus `labels.action_execution_id` when the run that executed the action is known. |
+| | `failure` | Action [workflow=x] of proposal [id=x] failed. `error.code` is the fixed `proposal_action_failed`; `error.message` is omitted, because the failure the action reported can quote the action input. The error itself stays on the proposal. |
+
+#### Trace a proposal action [proposal-action-details]
+
+A `proposal_action_start` event is written when an approved proposal's action begins, and a `proposal_action_end` event when that action succeeds or fails. Each is written once the write lands, so a write that is refused or conflicts leaves no event. Both carry `kibana.space_id`, the space of the proposal.
+
+* **Who acted:** When a request names a user or a service account, that identity is the event's `user`, as for any audit event. A step's request names nobody, so the event names the stored approver instead, but only when the write comes from the run their approval started: a step of the workflow that gates the proposal, or the resolve run a gateless approval released. A privileged workflow that writes a proposal it does not own does not take the approver's identity, so its event names no user. `labels.decided_by` records who approved the action when the proposal stores an approver.
+* **How the action ended:** `labels.ended_by` is `workflow` when a workflow step ended the action. It is `orphan_settle` when a read found that the run the proposal waited on had ended without settling it: nobody ended the action, so that event is written without a request and names no user.
 
 #### Trace a sandbox call [sandbox-rpc-details]
 
@@ -463,8 +483,8 @@ Audit logs are written in JSON using the [Elastic Common Schema (ECS)](ecs://ref
 | **Field** | **Description** |
 | --- | --- |
 | `event.action` | The action captured by the event.<br>Refer to [Audit events](./kibana-audit-events.md#xpack-security-ecs-audit-logging) for a table of possible actions. |
-| `event.category` | High level category associated with the event.<br>This field is closely related to `event.type`, which is used as a subcategory.<br>Possible values:`database`,`web`,`authentication`,`iam`,`process`,`file`.<br>{applies_to}`stack: unavailable` {applies_to}`serverless: preview` `process` and `file` are only used by `sandbox_rpc` events. |
-| `event.type` | Subcategory associated with the event.<br>This field can be used along with the `event.category` field to enable filtering events down to a level appropriate for single visualization.<br>Possible values:`creation`,`access`,`change`,`deletion`,`start`,`user` |
+| `event.category` | High level category associated with the event.<br>This field is closely related to `event.type`, which is used as a subcategory.<br>Possible values:`database`,`web`,`authentication`,`iam`,`process`,`file`.<br>`process` is used by `sandbox_rpc` events and by `proposal_action_start` and `proposal_action_end` events. `file` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` is only used by `sandbox_rpc` events. |
+| `event.type` | Subcategory associated with the event.<br>This field can be used along with the `event.category` field to enable filtering events down to a level appropriate for single visualization.<br>Possible values:`creation`,`access`,`change`,`deletion`,`start`,`end`,`user` |
 | `event.outcome` | Denotes whether the event represents a success or failure:<br><br>* Any actions that the user is not authorized to perform are logged with outcome:  `failure`<br>* Authorized read operations are only logged after successfully fetching the data from {{es}} with outcome: `success`<br>* Authorized create, update, or delete operations are logged before attempting the operation in {{es}} with outcome: `unknown`, unless the event's own description says otherwise (for example `service_account_create` is logged after the operation)<br><br>Possible values: `success`, `failure`, `unknown`<br> |
 | `event.duration` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` | Duration of the operation the event describes, in nanoseconds. Recorded on `sandbox_rpc` events, where {{kib}} measures it from issuing the call to its result. |
 
