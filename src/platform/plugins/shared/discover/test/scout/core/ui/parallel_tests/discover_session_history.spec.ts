@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
+import { spaceTest as test } from '../../../common/ui/fixtures';
 import { DISCOVER_SESSION_INTERNAL_API_BASE_PATH } from '../../../../../common/constants';
 import { getDiscoverSessionHistoryService } from '../../api/fixtures/change_history';
 import {
@@ -19,36 +19,41 @@ import {
   HISTORY_TEST_TAGS,
 } from '../../api/fixtures/constants';
 
+// the session and its history live in the worker's space
+const spacePrefix = (spaceId: string) => `/s/${spaceId}`;
 const TITLES = ['History v1', 'History v2'];
 
 test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
   let sessionId: string;
 
-  test.beforeEach(async ({ kbnClient, esClient, config, browserAuth }) => {
+  test.beforeEach(async ({ kbnClient, esClient, config, browserAuth, scoutSpace }) => {
     sessionId = createId('discover-history-ui');
 
     // every update of the session is recorded as a version of its history
     for (const title of TITLES) {
       await kbnClient.request({
         method: 'PUT',
-        path: `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${sessionId}`,
+        path: `${spacePrefix(
+          scoutSpace.id
+        )}${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${sessionId}`,
         headers: { ...BASE_HEADERS, 'elastic-api-version': '1' },
         body: buildSession(title),
       });
     }
-    await getDiscoverSessionHistoryService({ esClient, config }).waitForAtLeast(
-      sessionId,
-      TITLES.length
-    );
+    await getDiscoverSessionHistoryService({
+      esClient,
+      config,
+    }).waitForAtLeast(sessionId, TITLES.length, scoutSpace.id);
 
     await browserAuth.loginAsPrivilegedUser();
   });
 
-  test.afterEach(async ({ kbnClient, esClient, config }) => {
+  test.afterEach(async ({ kbnClient, esClient, config, scoutSpace }) => {
     await cleanUpSessions({
       kbnClient,
       history: getDiscoverSessionHistoryService({ esClient, config }),
       sessionIds: [sessionId],
+      space: scoutSpace.id,
     });
   });
 
@@ -56,10 +61,12 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
     page,
     pageObjects,
     kbnClient,
+    scoutSpace,
   }) => {
     const { discover } = pageObjects;
     const modal = page.testSubj.locator('changeHistoryModal');
-    const versions = page.testSubj.locator('changeHistoryListGroupItem');
+    // each version row has a `changeHistoryItem-<id>` test subject
+    const versions = page.locator('[data-test-subj^="changeHistoryItem-"]');
     const preview = page.testSubj.locator('changeHistoryMonacoPreview');
 
     await test.step('lists the versions of the session', async () => {
@@ -89,7 +96,9 @@ test.describe('Discover session history', { tag: HISTORY_TEST_TAGS }, () => {
 
       const { data } = await kbnClient.request<{ data: { title: string } }>({
         method: 'GET',
-        path: `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${sessionId}`,
+        path: `${spacePrefix(
+          scoutSpace.id
+        )}${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/${sessionId}`,
         headers: { ...BASE_HEADERS, 'elastic-api-version': '1' },
       });
       expect(data.data.title).toBe(TITLES[0]);
