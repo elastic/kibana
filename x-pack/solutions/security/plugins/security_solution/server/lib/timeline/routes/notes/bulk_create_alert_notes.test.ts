@@ -52,6 +52,75 @@ describe('bulkCreateAlertNotesRoute', () => {
     ({ context } = requestContextMock.createTools());
     eventBus = { emitNoteCreated: jest.fn() };
     bulkCreateAlertNotesRoute(server.router, eventBus as unknown as SecuritySolutionEventBus);
+    mockReadableAlerts(['a', 'b']);
+  });
+
+  const mockReadableAlerts = (alertIds: string[]) =>
+    context.core.elasticsearch.client.asCurrentUser.search.mockResponse({
+      took: 1,
+      timed_out: false,
+      _shards: { total: 1, successful: 1, failed: 0, skipped: 0 },
+      hits: { hits: alertIds.map((alertId) => ({ _index: 'a', _id: alertId })) },
+    });
+
+  it('creates notes only on alerts the user can read and reports the rest as not found', async () => {
+    mockReadableAlerts(['a']);
+    bulkCreateAlertNotesMock.mockResolvedValue({ created: [createdNote('a')], errors: [] });
+
+    const response = await post({ alert_ids: ['a', 'missing'], note: 'text' });
+
+    expect(response.status).toEqual(200);
+    expect(context.core.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: context.securitySolution.getAppClient().getAlertsIndex(),
+        query: { ids: { values: ['a', 'missing'] } },
+      })
+    );
+    expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ alertIds: ['a'] })
+    );
+    expect(response.body.errors).toEqual([
+      { alert_id: 'missing', message: 'Alert not found', status_code: 404 },
+    ]);
+  });
+
+  it('creates no notes when the user cannot read the alerts index', async () => {
+    context.core.elasticsearch.client.asCurrentUser.search.mockRejectedValue(
+      Object.assign(new Error('security_exception'), { statusCode: 403 })
+    );
+    bulkCreateAlertNotesMock.mockResolvedValue({ created: [], errors: [] });
+
+    const response = await post({ alert_ids: ['a', 'b'], note: 'text' });
+
+    expect(response.status).toEqual(200);
+    expect(bulkCreateAlertNotesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ alertIds: [] })
+    );
+    expect(
+      response.body.errors.map(({ status_code: code }: { status_code: number }) => code)
+    ).toEqual([404, 404]);
+  });
+
+  it('logs a note_create audit event for each created note and each failure', async () => {
+    mockReadableAlerts(['a', 'b']);
+    bulkCreateAlertNotesMock.mockResolvedValue({
+      created: [createdNote('a')],
+      errors: [{ alert_id: 'b', message: 'Forbidden', status_code: 403 }],
+    });
+
+    await post({ alert_ids: ['a', 'b', 'missing'], note: 'text' });
+
+    const auditLogger = context.securitySolution.getAuditLogger();
+    const outcomes = (auditLogger?.log as jest.Mock).mock.calls.map(([event]) => [
+      event.event.action,
+      event.event.outcome,
+      event.message,
+    ]);
+    expect(outcomes).toEqual([
+      ['note_create', 'success', 'User has created note [id=note-a] on alert [id=a]'],
+      ['note_create', 'failure', 'Failed attempt to create a note on alert [id=missing]'],
+      ['note_create', 'failure', 'Failed attempt to create a note on alert [id=b]'],
+    ]);
   });
 
   it('returns created notes and per-alert failures with 200', async () => {
