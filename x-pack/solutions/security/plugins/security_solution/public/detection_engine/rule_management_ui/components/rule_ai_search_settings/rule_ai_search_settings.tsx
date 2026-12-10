@@ -7,9 +7,11 @@
 
 import React from 'react';
 import {
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiFormRow,
   EuiHealth,
-  EuiProgress,
+  EuiLoadingSpinner,
   EuiSpacer,
   EuiSwitch,
   EuiText,
@@ -35,13 +37,19 @@ const RuleAiSearchStatus = ({ status }: { status: GetRuleAiSearchStatusResponse 
     );
   }
   return (
-    <div data-test-subj="ruleAiSearchIndexing">
-      <EuiText size="xs" color="subdued">
-        {i18n.INDEXING}
-      </EuiText>
-      <EuiSpacer size="xs" />
-      <EuiProgress size="xs" color="primary" />
-    </div>
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      responsive={false}
+      data-test-subj="ruleAiSearchIndexing"
+    >
+      <EuiFlexItem grow={false}>
+        <EuiLoadingSpinner size="s" />
+      </EuiFlexItem>
+      <EuiFlexItem grow={false}>
+        <EuiText size="s">{i18n.INDEXING}</EuiText>
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };
 
