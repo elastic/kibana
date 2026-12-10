@@ -10,6 +10,8 @@ import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import {
   AI_INDEX_RUN_SETTINGS_PATH,
+  AI_INDEX_RUN_SETTINGS_PAUSE_PATH,
+  AI_INDEX_RUN_SETTINGS_RESUME_PATH,
   AI_INDEX_RUN_SETTINGS_WORKFLOW_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
@@ -40,6 +42,8 @@ describe('run settings routes', () => {
       put: jest.fn().mockResolvedValue({ budget: 'heavy', warnings: [] }),
       dryRun: jest.fn().mockResolvedValue({ overwrites: [] }),
       setWorkflowSchedule: jest.fn().mockResolvedValue({ budget: 'custom' }),
+      pause: jest.fn().mockResolvedValue({ pause: { paused: true } }),
+      resume: jest.fn().mockResolvedValue({ pause: { paused: false } }),
     } as unknown as jest.Mocked<RunSettingsService>;
     const create = (method: string) => (config: Registered['config'] & { path: string }) => ({
       addVersion: (
@@ -55,7 +59,7 @@ describe('run settings routes', () => {
     });
     registerRunSettingsRoutes({
       router: {
-        versioned: { get: create('GET'), put: create('PUT') },
+        versioned: { get: create('GET'), put: create('PUT'), post: create('POST') },
       } as unknown as IRouter,
       logger: loggingSystemMock.createLogger(),
       getRunSettingsService: () => service,
@@ -79,6 +83,8 @@ describe('run settings routes', () => {
     for (const key of [
       `PUT:${AI_INDEX_RUN_SETTINGS_PATH}`,
       `PUT:${AI_INDEX_RUN_SETTINGS_WORKFLOW_PATH}`,
+      `POST:${AI_INDEX_RUN_SETTINGS_PAUSE_PATH}`,
+      `POST:${AI_INDEX_RUN_SETTINGS_RESUME_PATH}`,
     ]) {
       expect(routes[key].config.security.authz.requiredPrivileges).toEqual([
         apiPrivileges.writeContextEngine,
@@ -116,6 +122,28 @@ describe('run settings routes', () => {
     });
     expect(service.dryRun).toHaveBeenCalledTimes(1);
     expect(response.ok).toHaveBeenLastCalledWith({ body: { overwrites: [] } });
+  });
+
+  it('pauses and resumes as the caller, recording who did it', async () => {
+    const ctx = {
+      core: Promise.resolve({
+        uiSettings: { client: { get: async () => true } },
+        security: { authc: { getCurrentUser: () => ({ username: 'ana' }) } },
+      }),
+    } as never;
+    for (const [key, method] of [
+      [`POST:${AI_INDEX_RUN_SETTINGS_PAUSE_PATH}`, service.pause],
+      [`POST:${AI_INDEX_RUN_SETTINGS_RESUME_PATH}`, service.resume],
+    ] as const) {
+      await routes[key].handler(
+        ctx,
+        httpServerMock.createKibanaRequest({ params: { aiIndexId: 'support' } }),
+        response
+      );
+      expect(method).toHaveBeenCalledWith(
+        expect.objectContaining({ aiIndexId: 'support', userName: 'ana' })
+      );
+    }
   });
 
   it('changes the schedule of one automation', async () => {

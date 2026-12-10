@@ -19,6 +19,8 @@ import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_RUN_SETTINGS_PATH,
+  AI_INDEX_RUN_SETTINGS_PAUSE_PATH,
+  AI_INDEX_RUN_SETTINGS_RESUME_PATH,
   AI_INDEX_RUN_SETTINGS_WORKFLOW_PATH,
 } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
@@ -162,6 +164,56 @@ export const registerRunSettingsRoutes = ({
         }
       })
     );
+
+  const registerSwitch = (
+    path: string,
+    action: 'pause' | 'resume',
+    summary: string,
+    description: string
+  ) =>
+    router.versioned
+      .post({
+        path,
+        security: RUN_SETTINGS_WRITE_SECURITY,
+        access: 'internal',
+        summary,
+        description,
+      })
+      .addVersion(
+        {
+          version: AI_INDEX_INTERNAL_API_VERSION,
+          validate: { request: { params: aiIndexIdParamsSchema } },
+        },
+        withContextEngineFeatureFlag(async (ctx, request, response) => {
+          const { aiIndexId } = request.params;
+          const spaceId = resolveSpaceId(await getSpaces(), request);
+          try {
+            const body = await getRunSettingsService()[action]({
+              aiIndexId,
+              spaceId,
+              request,
+              userName: await userNameOf(ctx),
+              memoryEnabled: await isMemoryEnabled(request),
+            });
+            return response.ok({ body });
+          } catch (error) {
+            return handleRunSettingsError(error, response, logger);
+          }
+        })
+      );
+
+  registerSwitch(
+    AI_INDEX_RUN_SETTINGS_PAUSE_PATH,
+    'pause',
+    'Pause every automation of an AI Index',
+    'Turns Run automations off: disables every automation of the AI Index without uninstalling it and records who paused it.'
+  );
+  registerSwitch(
+    AI_INDEX_RUN_SETTINGS_RESUME_PATH,
+    'resume',
+    'Resume the automations of an AI Index',
+    'Turns Run automations on and restores each automation to what it was before the pause. Automations run as the caller afterwards. On an AI Index that is not paused, enables the automations disabled outside this page.'
+  );
 
   router.versioned
     .put({

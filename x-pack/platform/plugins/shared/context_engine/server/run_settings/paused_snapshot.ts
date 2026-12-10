@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import type { AiIndexService } from '../ai_indices/service';
 
 /**
@@ -38,3 +39,47 @@ export const createPausedSnapshotRecorder =
       };
     });
   };
+
+/** The workflows management calls that hold a new automation back while Run automations is off. */
+export interface HoldWorkflowsApi {
+  updateWorkflow(
+    workflowId: string,
+    workflow: { enabled: boolean },
+    spaceId: string,
+    request: KibanaRequest
+  ): Promise<unknown>;
+}
+
+/**
+ * Disables automations that were just attached to an AI index that is paused, and records them as
+ * on in the pause snapshot so a resume enables them. Does nothing for an AI index that is not
+ * paused. Resolves the ids it held.
+ */
+export const holdNewAutomationsWhilePaused = async ({
+  aiIndexService,
+  workflowsManagement,
+  aiIndexId,
+  spaceId,
+  workflowIds,
+  request,
+}: {
+  aiIndexService: Pick<AiIndexService, 'get' | 'updateRunSettings'>;
+  workflowsManagement: HoldWorkflowsApi | undefined;
+  aiIndexId: string;
+  spaceId: string;
+  workflowIds: readonly string[];
+  request: KibanaRequest;
+}): Promise<string[]> => {
+  if (workflowIds.length === 0 || !workflowsManagement) {
+    return [];
+  }
+  const aiIndex = await aiIndexService.get(aiIndexId, spaceId);
+  if (aiIndex.run_automations?.paused !== true) {
+    return [];
+  }
+  for (const workflowId of workflowIds) {
+    await workflowsManagement.updateWorkflow(workflowId, { enabled: false }, spaceId, request);
+  }
+  await createPausedSnapshotRecorder(() => aiIndexService)({ aiIndexId, spaceId, workflowIds });
+  return [...workflowIds];
+};

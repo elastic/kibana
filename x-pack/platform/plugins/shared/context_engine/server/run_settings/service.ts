@@ -16,6 +16,7 @@ import type {
   PutRunSettingsResponse,
   RunSettingsResponse,
 } from '../../common/http_api/run_settings';
+import type { AiIndexRunAutomations } from '../../common/run_settings_model';
 import { parseIntervalMinutes, validateDreamingInterval } from '../../common/validation';
 import type { AiIndexService } from '../ai_indices/service';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from '../dreaming/schedule';
@@ -46,6 +47,21 @@ export interface RunSettingsService {
   dryRun(
     params: CallParams & { body: PutRunSettingsRequest; memoryEnabled: boolean }
   ): Promise<DryRunRunSettingsResponse>;
+  /**
+   * Turns Run automations off: records who paused and when, snapshots which automations were on,
+   * and disables them. Nothing is uninstalled. Pausing a paused AI index disables what is still on.
+   */
+  pause(
+    params: CallParams & { userName: string; memoryEnabled: boolean }
+  ): Promise<PutRunSettingsResponse>;
+  /**
+   * Turns Run automations on and restores each automation to the state the snapshot holds. On an
+   * AI index that is not paused it enables every automation disabled outside this page ("Resume
+   * all"). Automations run as the caller afterwards.
+   */
+  resume(
+    params: CallParams & { userName: string; memoryEnabled: boolean }
+  ): Promise<PutRunSettingsResponse>;
   /** Changes the interval one automation runs at. Never changes the budget's intent. */
   setWorkflowSchedule(
     params: CallParams & { workflowId: string; interval: string; memoryEnabled: boolean }
@@ -81,6 +97,12 @@ const withScheduledInterval = (yaml: string, minutes: number): string | undefine
   }
   return undefined;
 };
+
+const withoutResume = ({
+  resumed_at: _resumedAt,
+  resumed_by: _resumedBy,
+  ...rest
+}: AiIndexRunAutomations = {}): AiIndexRunAutomations => rest;
 
 export const createRunSettingsService = ({
   logger,
@@ -189,6 +211,45 @@ export const createRunSettingsService = ({
     return warnings.concat(await recordCreated(after, spaceId, created));
   };
 
+  /** Enables or disables workflows as the caller; each failure comes back as a warning. */
+  const setEnabled = async ({
+    workflowIds,
+    enabled,
+    spaceId,
+    request,
+  }: {
+    workflowIds: readonly string[];
+    enabled: boolean;
+    spaceId: string;
+    request: KibanaRequest;
+  }): Promise<string[]> => {
+    const workflowsManagement = await getWorkflowsManagement();
+    if (workflowIds.length === 0) {
+      return [];
+    }
+    if (!workflowsManagement) {
+      return ['Workflows is not available, so no automation was changed.'];
+    }
+    const warnings: string[] = [];
+    for (const workflowId of workflowIds) {
+      try {
+        await workflowsManagement.updateWorkflow(workflowId, { enabled }, spaceId, request);
+      } catch (error) {
+        log.warn(
+          `Could not ${enabled ? 'enable' : 'disable'} '${workflowId}': ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        warnings.push(
+          `Could not ${enabled ? 'enable' : 'disable'} '${workflowId}': ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+    return warnings;
+  };
+
   const recordCreated = async (
     aiIndex: AiIndexItem,
     spaceId: string,
@@ -252,6 +313,67 @@ export const createRunSettingsService = ({
         mode: plan.mode,
         intervalOverrides: plan.intervalOverrides,
         memoryEnabled,
+      });
+      const { response } = await read({ ...params, memoryEnabled });
+      return { ...response, warnings };
+    },
+
+    async pause({ userName, memoryEnabled, ...params }) {
+      const { aiIndexId, spaceId, request } = params;
+      const { aiIndex, observations } = await read({ ...params, memoryEnabled });
+      const alreadyPaused = aiIndex.run_automations?.paused === true;
+      const holdable = observations.filter(({ valid }) => valid);
+      if (!alreadyPaused) {
+        const snapshot = Object.fromEntries(
+          holdable.map(({ workflowId, enabled }) => [workflowId, enabled])
+        );
+        await getAiIndexService().updateRunSettings(aiIndexId, spaceId, ({ run_automations }) => ({
+          run_automations: {
+            ...withoutResume(run_automations),
+            paused: true,
+            paused_at: new Date().toISOString(),
+            paused_by: userName,
+            snapshot,
+          },
+        }));
+      }
+      const warnings = await setEnabled({
+        workflowIds: holdable.filter(({ enabled }) => enabled).map(({ workflowId }) => workflowId),
+        enabled: false,
+        spaceId,
+        request,
+      });
+      const { response } = await read({ ...params, memoryEnabled });
+      return { ...response, warnings };
+    },
+
+    async resume({ userName, memoryEnabled, ...params }) {
+      const { aiIndexId, spaceId, request } = params;
+      const { aiIndex, observations } = await read({ ...params, memoryEnabled });
+      const snapshot = aiIndex.run_automations?.snapshot ?? {};
+      const wasPaused = aiIndex.run_automations?.paused === true;
+      const toEnable = observations.filter(
+        ({ workflowId, valid, enabled }) =>
+          valid && !enabled && (wasPaused ? snapshot[workflowId] === true : true)
+      );
+      if (wasPaused || toEnable.length > 0) {
+        await getAiIndexService().updateRunSettings(aiIndexId, spaceId, ({ run_automations }) => {
+          const { snapshot: _snapshot, ...rest } = run_automations ?? {};
+          return {
+            run_automations: {
+              ...rest,
+              paused: false,
+              resumed_at: new Date().toISOString(),
+              resumed_by: userName,
+            },
+          };
+        });
+      }
+      const warnings = await setEnabled({
+        workflowIds: toEnable.map(({ workflowId }) => workflowId),
+        enabled: true,
+        spaceId,
+        request,
       });
       const { response } = await read({ ...params, memoryEnabled });
       return { ...response, warnings };

@@ -236,6 +236,175 @@ describe('createRunSettingsService', () => {
     });
   });
 
+  describe('pause and resume', () => {
+    const idOf = (kind: Parameters<typeof managedWorkflowIdFor>[0]) =>
+      managedWorkflowIdFor(kind, 'support', SPACE);
+    /** Which workflows are enabled, by id; the mocked workflows read it. */
+    let enabledById: Map<string, boolean>;
+    const disabledIds = () =>
+      workflowsManagement.updateWorkflow.mock.calls
+        .filter(([, update]) => update.enabled === false)
+        .map(([id]) => id);
+    const enabledIds = () =>
+      workflowsManagement.updateWorkflow.mock.calls
+        .filter(([, update]) => update.enabled === true)
+        .map(([id]) => id);
+
+    beforeEach(() => {
+      enabledById = new Map([
+        [idOf('dreaming'), true],
+        [idOf('transcript_dreaming'), true],
+        [idOf('relationships'), true],
+        [idOf('tidy_up'), false],
+        [idOf('feedback_analysis'), true],
+        ['custom-1', true],
+      ]);
+      workflowsManagement.getWorkflow.mockImplementation(async (workflowId: string) => ({
+        name: workflowId,
+        enabled: enabledById.get(workflowId) ?? true,
+        valid: workflowId !== 'broken',
+        definition: { triggers: [{ type: 'scheduled', with: { every: '60m' } }] },
+      }));
+      workflowsManagement.updateWorkflow.mockImplementation(
+        async (workflowId: string, update: { enabled: boolean }) => {
+          enabledById.set(workflowId, update.enabled);
+        }
+      );
+    });
+
+    it('snapshots what is on, records who paused and when, and disables every automation that is on', async () => {
+      const { pause } = await create().pause({ ...params, userName: 'ana' });
+
+      expect(pause).toMatchObject({ paused: true, paused_by: 'ana' });
+      expect(pause.paused_at).toEqual(expect.any(String));
+      expect(stored.run_automations?.snapshot).toEqual({
+        [idOf('dreaming')]: true,
+        [idOf('transcript_dreaming')]: true,
+        [idOf('relationships')]: true,
+        [idOf('tidy_up')]: false,
+        [idOf('feedback_analysis')]: true,
+        'custom-1': true,
+      });
+      expect(disabledIds().sort()).toEqual(
+        [
+          idOf('dreaming'),
+          idOf('transcript_dreaming'),
+          idOf('relationships'),
+          idOf('feedback_analysis'),
+          'custom-1',
+        ].sort()
+      );
+    });
+
+    it('never uninstalls, so the batch workflows stay as they are', async () => {
+      await create().pause({ ...params, userName: 'ana' });
+
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalledWith(
+        expect.stringContaining('batch'),
+        expect.anything(),
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('resumes exactly the automations that were on, as the caller, and records who resumed', async () => {
+      await create().pause({ ...params, userName: 'ana' });
+      workflowsManagement.updateWorkflow.mockClear();
+
+      const {
+        pause,
+        status,
+        paused_automations: pausedAutomations,
+      } = await create().resume({
+        ...params,
+        userName: 'ben',
+      });
+
+      expect(pause).toMatchObject({ paused: false, paused_by: 'ana', resumed_by: 'ben' });
+      // Tidy up was off before the pause, so it stays off and reads as paused from outside.
+      expect(status).toBe('partly_paused');
+      expect(pausedAutomations).toEqual([expect.objectContaining({ kind: 'tidy_up' })]);
+      expect(stored.run_automations?.snapshot).toBeUndefined();
+      expect(enabledIds()).not.toContain(idOf('tidy_up'));
+      expect(enabledIds().sort()).toEqual(
+        [
+          idOf('dreaming'),
+          idOf('transcript_dreaming'),
+          idOf('relationships'),
+          idOf('feedback_analysis'),
+          'custom-1',
+        ].sort()
+      );
+      for (const [, , , callRequest] of workflowsManagement.updateWorkflow.mock.calls) {
+        expect(callRequest).toBe(request);
+      }
+    });
+
+    it('enables an automation created while paused, which the snapshot records as on', async () => {
+      stored = {
+        ...stored,
+        run_automations: {
+          budget: 'normal',
+          paused: true,
+          snapshot: { 'custom-1': true, [idOf('dreaming')]: false },
+        },
+      };
+      enabledById.set('custom-1', false);
+      enabledById.set(idOf('dreaming'), false);
+
+      await create().resume({ ...params, userName: 'ben' });
+
+      expect(enabledIds()).toEqual(['custom-1']);
+    });
+
+    it('never enables an invalid workflow', async () => {
+      stored = {
+        ...stored,
+        automations: [{ type: 'workflow', value: 'broken' }],
+        run_automations: { paused: true, snapshot: { broken: true } },
+      };
+      enabledById.set('broken', false);
+
+      await create().resume({ ...params, userName: 'ben' });
+
+      expect(enabledIds()).not.toContain('broken');
+    });
+
+    it('resumes all: enables what was disabled outside the page, custom included', async () => {
+      enabledById.set(idOf('transcript_dreaming'), false);
+      enabledById.set('custom-1', false);
+
+      const { status } = await create().resume({ ...params, userName: 'ben' });
+
+      expect(status).toBe('active');
+      expect(enabledIds().sort()).toEqual(
+        [idOf('tidy_up'), idOf('transcript_dreaming'), 'custom-1'].sort()
+      );
+    });
+
+    it('reports a workflow it could not change and keeps going', async () => {
+      workflowsManagement.updateWorkflow.mockRejectedValueOnce(new Error('denied'));
+
+      const { warnings } = await create().pause({ ...params, userName: 'ana' });
+
+      expect(warnings).toEqual([expect.stringContaining('denied')]);
+      expect(disabledIds().length).toBeGreaterThan(0);
+    });
+
+    it('disables what is still on when paused again, without replacing the snapshot', async () => {
+      await create().pause({ ...params, userName: 'ana' });
+      const { snapshot } = stored.run_automations!;
+      enabledById.set('custom-1', true);
+      workflowsManagement.updateWorkflow.mockClear();
+
+      await create().pause({ ...params, userName: 'ben' });
+
+      expect(disabledIds()).toEqual(['custom-1']);
+      expect(stored.run_automations?.snapshot).toEqual(snapshot);
+      expect(stored.run_automations?.paused_by).toBe('ana');
+    });
+  });
+
   describe('setWorkflowSchedule', () => {
     it('reschedules one managed automation through the schedule service', async () => {
       await create().setWorkflowSchedule({

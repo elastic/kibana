@@ -7,6 +7,7 @@
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AiIndexService } from '../ai_indices/service';
+import { holdNewAutomationsWhilePaused } from '../run_settings/paused_snapshot';
 import type { DeleteWorkflowsApi } from '../types';
 
 /**
@@ -24,7 +25,7 @@ export interface SaveWorkflowApi extends DeleteWorkflowsApi {
   ): Promise<{ id: string; valid: boolean }>;
   updateWorkflow(
     workflowId: string,
-    workflow: { yaml: string },
+    workflow: { yaml?: string; enabled?: boolean },
     spaceId: string,
     request: KibanaRequest
   ): Promise<{ valid: boolean; validationErrors?: string[] }>;
@@ -209,6 +210,24 @@ export const saveWorkflowToAiIndex = async ({
       type: 'workflow',
       value: workflowId,
     });
+    if (newlyCreated) {
+      try {
+        await holdNewAutomationsWhilePaused({
+          aiIndexService,
+          workflowsManagement,
+          aiIndexId,
+          spaceId,
+          workflowIds: [workflowId],
+          request,
+        });
+      } catch (holdError) {
+        logger.warn(
+          `Could not hold the new automation '${workflowId}' while Run automations is off: ${
+            holdError instanceof Error ? holdError.message : String(holdError)
+          }`
+        );
+      }
+    }
 
     return {
       aiIndexId,

@@ -55,6 +55,7 @@ import { createDreamingChangeHandler } from './dreaming/change_handler';
 import type { DreamingScheduleService, DreamingWorkflowsApi } from './dreaming/schedule';
 import { upgradeManagedWorkflows } from './dreaming/upgrade_managed_workflows';
 import { createDreamingScheduleService } from './dreaming/schedule';
+import { createPausedAutomationsChangeHandler } from './run_settings/paused_automations_change_handler';
 import { createPausedSnapshotRecorder } from './run_settings/paused_snapshot';
 import { createRunSettingsService, type RunSettingsService } from './run_settings/service';
 import { registerRunSettingsRoutes } from './routes/run_settings';
@@ -323,6 +324,12 @@ export class ContextEnginePlugin implements Plugin<
         isDreamingAvailable,
         recordCreatedWhilePaused
       )
+    );
+    this.aiIndexChanges.register(
+      createPausedAutomationsChangeHandler({
+        getAiIndexService,
+        getWorkflowsManagement: () => this.workflowsManagementApiPromise,
+      })
     );
     this.aiIndexChanges.register(
       createSourceAutomationsChangeHandler({
