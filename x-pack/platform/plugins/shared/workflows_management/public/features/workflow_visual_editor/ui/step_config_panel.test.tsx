@@ -316,7 +316,11 @@ describe('StepConfigPanel', () => {
         paramsSchema: z.object({
           short: z.number().describe(SHORT),
           long: z.number().describe(LONG),
-          fixed: z.number().optional().describe(LONG).meta({ templatable: false }),
+          fixed: z
+            .number()
+            .optional()
+            .describe(LONG)
+            .meta({ workflowForm: { templatable: false } }),
         }),
         outputSchema: z.unknown(),
         summary: 'Described',
@@ -1541,7 +1545,7 @@ with:
         hasConnectorId: false,
         paramsSchema: z.object({}),
         configSchema: z.object({
-          source: z.unknown().meta({ language: 'json-liquid', advanced: false }),
+          source: z.unknown().meta({ workflowForm: { language: 'json-liquid', advanced: false } }),
         }),
         outputSchema: z.unknown(),
         summary: 'Parse JSON',
@@ -2771,11 +2775,13 @@ with:
       {
         type: 'data.map',
         hasConnectorId: false,
-        configSchema: z.object({ items: z.unknown().meta({ advanced: false, preferData: true }) }),
+        configSchema: z.object({
+          items: z.unknown().meta({ workflowForm: { advanced: false, preferData: true } }),
+        }),
         paramsSchema: z.object({
           fields: z
             .record(z.string(), z.union([z.string(), z.object({ a: z.string() })]))
-            .meta({ keyValue: true }),
+            .meta({ workflowForm: { keyValue: true } }),
         }),
         outputSchema: z.unknown(),
         summary: 'Map Collection',
