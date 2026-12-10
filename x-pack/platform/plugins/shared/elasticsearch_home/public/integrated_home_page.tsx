@@ -39,7 +39,7 @@ const sectionContentCss = css`
 `;
 
 // The field hangs past the restricted column, which a background on the section
-// cannot do. Painted with `backgrounds.filled.text` so one mask follows color mode.
+// cannot do. Painted with `borderBaseProminent` so one mask follows color mode.
 const dotFieldCss = ({ euiTheme }: UseEuiTheme) => css`
   position: absolute;
   z-index: calc(${euiTheme.levels.content} - 1);
@@ -80,11 +80,6 @@ export const IntegratedHomePage = () => {
         />
         <EuiSpacer size="xxl" />
         <EuiFlexGroup gutterSize="xl" responsive={false} direction="column">
-          {isServerless && (
-            <EuiFlexItem grow={false}>
-              <ProjectBadge />
-            </EuiFlexItem>
-          )}
           <EuiFlexItem grow={false}>
             <IntegratedHomeHeader />
           </EuiFlexItem>
