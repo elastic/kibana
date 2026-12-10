@@ -50,20 +50,38 @@ export interface ReferenceInsertion {
   readonly to: number;
 }
 
+/** Whether `offset` falls between the quotes of a JSON string; only the text before it is read. */
+export const isInsideJsonString = (text: string, offset: number): boolean => {
+  let inside = false;
+  for (let index = 0; index < offset && index < text.length; index++) {
+    if (inside && text[index] === '\\') index++;
+    else if (text[index] === '"') inside = !inside;
+  }
+  return inside;
+};
+
 /**
  * What to write for a picked reference, and over which range. A field that asks for it
  * (`valueFormWhenWhole`) gets the value form when the pick fills the whole field, i.e. nothing
  * but whitespace is left outside `[start, end)`. The engine reads the value form only when the
  * value starts with `${{` and ends with `}}`, so that pick replaces the whole text, whitespace
  * included. Any other pick stays as picked, over `[start, end)`.
+ *
+ * In a JSON field (`json`), a pick outside a string is written as a JSON string holding the value
+ * form: a bare `{{ }}` is not JSON, and the field would stop parsing. Inside a string the pick is
+ * already part of a value, so it stays as picked.
  */
 export const referenceInsertion = (
   picked: string,
   text: string,
   start: number,
   end: number,
-  valueFormWhenWhole: boolean
+  valueFormWhenWhole: boolean,
+  json: boolean = false
 ): ReferenceInsertion => {
+  if (json && !isInsideJsonString(text, start)) {
+    return { token: JSON.stringify(toValueFormToken(picked)), from: start, to: end };
+  }
   const fillsField =
     valueFormWhenWhole && `${text.slice(0, start)}${text.slice(end)}`.trim() === '';
   const valueForm = fillsField ? toValueFormToken(picked) : picked;

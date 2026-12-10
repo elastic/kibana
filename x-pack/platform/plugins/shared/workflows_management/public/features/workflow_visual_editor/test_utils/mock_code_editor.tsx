@@ -64,12 +64,15 @@ export interface MockCodeEditorProps {
   readonly 'aria-label'?: string;
   readonly placeholder?: string;
   readonly editorDidMount?: (editor: Editor) => void;
+  readonly options?: monaco.editor.IStandaloneEditorConstructionOptions;
 }
 
 /** Knobs a test can turn; reset them in `beforeEach` with `resetMockCodeEditor`. */
 export const mockCodeEditorState = {
   /** Column `getTargetAtClientPoint` reports, for drag-and-drop tests. */
   dropColumn: 1,
+  /** The `options` every mock editor was mounted with, in mounting order. */
+  mountedOptions: [] as Array<monaco.editor.IStandaloneEditorConstructionOptions | undefined>,
   /** Every decoration collection drawn on any mounted mock editor, in drawing order. */
   decorations: [] as Array<{
     decorations: readonly monaco.editor.IModelDeltaDecoration[];
@@ -80,6 +83,7 @@ export const mockCodeEditorState = {
 export const resetMockCodeEditor = (): void => {
   mockCodeEditorState.dropColumn = 1;
   mockCodeEditorState.decorations = [];
+  mockCodeEditorState.mountedOptions = [];
 };
 
 const MockCodeEditor = ({
@@ -90,6 +94,7 @@ const MockCodeEditor = ({
   'aria-label': ariaLabel,
   placeholder,
   editorDidMount,
+  options,
 }: MockCodeEditorProps) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   // Like Monaco, an editor tells every listener, and a listener can stop listening.
@@ -97,8 +102,8 @@ const MockCodeEditor = ({
   const blurListeners = useRef(new Set<() => void>());
   const cursorListeners = useRef(new Set<(event: { position: Position }) => void>());
   // Monaco mounts once and keeps the callbacks it was given; the editor reads what is current.
-  const latest = useRef({ value, onChange, editorDidMount });
-  latest.current = { value, onChange, editorDidMount };
+  const latest = useRef({ value, onChange, editorDidMount, options });
+  latest.current = { value, onChange, editorDidMount, options };
 
   useEffect(() => {
     const caretOffset = () => textareaRef.current?.selectionStart ?? latest.current.value.length;
@@ -153,6 +158,7 @@ const MockCodeEditor = ({
     };
     // The one cast: `editorDidMount` is typed with the full editor, the mock implements the
     // `MockCodeEditorApi` subset (checked above), so calling anything else is a test bug.
+    mockCodeEditorState.mountedOptions.push(latest.current.options);
     latest.current.editorDidMount?.(mounted as Editor);
   }, []);
 

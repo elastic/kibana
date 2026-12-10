@@ -59,6 +59,8 @@ export const SINGLE_LINE_EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstruc
   autoIndent: 'none',
   formatOnType: false,
   formatOnPaste: false,
+  // The field around the editor inserts a dropped reference itself: Monaco would insert it again.
+  dropIntoEditor: { enabled: false },
 };
 
 /** Browser text position under a pointer, as a node + offset. */
@@ -157,10 +159,12 @@ export function ReferenceTextInput({
   }, [registerSelection, releaseEditor]);
 
   // The insert button on a field that shows text needs an editor to type into: it asks for one.
+  // A preview has none to offer: it only shows text its editor cannot hold as it is.
   useEffect(() => {
+    if (onEditRequest) return;
     registerEditRequester(() => startEditing({ kind: 'end' }));
     return () => registerEditRequester(null);
-  }, [registerEditRequester, startEditing]);
+  }, [onEditRequest, registerEditRequester, startEditing]);
 
   // Mousedown only keeps focus on the read view; the action runs on click, once the pointer is
   // released. Opening the picker earlier lets the trailing click count as an "outside click"

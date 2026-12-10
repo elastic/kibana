@@ -202,6 +202,24 @@ describe('StepConfigPanel', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('keeps a text with line breaks a preview that opens the expanded editor, so no edit flattens it', () => {
+      const { onFragmentChange } = renderPanel({
+        initialFragment: FRAGMENT.replace('"Hi {{ inputs.user }}"', '"line one\\nline two"'),
+      });
+
+      const writes = onFragmentChange.mock.calls.length;
+
+      const field = screen.getByTestId('workflowStepConfigField-with.message');
+      fireEvent.focusIn(field);
+      expect(field).toHaveAttribute('data-mode', 'read');
+      fireEvent.click(field);
+
+      expect(screen.getByTestId('workflowFieldEditorSubFlyoutTextarea')).toHaveValue(
+        'line one\nline two'
+      );
+      expect(onFragmentChange).toHaveBeenCalledTimes(writes);
+    });
+
     it('keeps a text field a preview: focusing it never mounts the editor', () => {
       renderPanel({ readOnly: true });
 
@@ -1645,10 +1663,10 @@ with:
 
     const body = screen.getByTestId('workflowStepConfigField-with.body');
     expect(body).toHaveAttribute('data-language', 'json');
-    // Pretty JSON collapsed to a single line for display.
-    expect(body).toHaveTextContent('{ "fields": null, "id": "none" }');
+    // Pretty JSON shown on a single line, compact, so the strings in it stay as they are.
+    expect(body).toHaveTextContent('{"fields":null,"id":"none"}');
     expect(activateField('workflowStepConfigField-with.body')).toHaveValue(
-      '{ "fields": null, "id": "none" }'
+      '{"fields":null,"id":"none"}'
     );
 
     fireEvent.click(
