@@ -220,8 +220,23 @@ export const NotificationListItemView = ({
   onOpen,
 }: NotificationListItemProps) => {
   const styles = useStyles();
+  const hasSegments = Boolean(notification.titleSegments?.length);
   const title = (
-    <span css={notification.isRead ? undefined : styles.unreadTitle}>{notification.title}</span>
+    // Rich titles keep unstyled runs at regular weight so the producer's bold runs stand out;
+    // the unread highlight background still marks the row.
+    <span css={notification.isRead || hasSegments ? undefined : styles.unreadTitle}>
+      {hasSegments
+        ? notification.titleSegments?.map((segment, index) =>
+            segment.style === 'bold' ? (
+              <strong key={index} css={styles.sender}>
+                {segment.text}
+              </strong>
+            ) : (
+              <React.Fragment key={index}>{segment.text}</React.Fragment>
+            )
+          )
+        : notification.title}
+    </span>
   );
   const time = (
     <span css={styles.time}>

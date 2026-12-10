@@ -19,7 +19,10 @@ export type NotificationSeverity = 'info' | 'warning' | 'error' | 'critical';
 /** One row in the notification list. The plugin maps API documents onto this shape. */
 export interface NotificationViewItem {
   id: string;
+  /** Plain text, used for accessible labels. */
   title: string;
+  /** Title split into bold and plain runs; falls back to `title` when absent. */
+  titleSegments?: Array<{ text: string; style?: string }>;
   timestamp: string;
   severity: NotificationSeverity;
   isRead: boolean;

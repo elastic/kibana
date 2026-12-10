@@ -7,9 +7,10 @@
 
 import type { Logger } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
-import { SEVERITY } from '@kbn/notification-center-plugin/common';
+import { SEVERITY, bold, richTitleFromParts } from '@kbn/notification-center-plugin/common';
 import type {
   NotificationSender,
+  TitlePart,
   NotificationSubmitInput,
 } from '@kbn/notification-center-plugin/common';
 import type { SubmitNotificationResult } from '@kbn/notification-center-plugin/server';
@@ -21,9 +22,7 @@ import type { User } from '../../common/types/user';
 const MAX_NOTIFICATION_TEXT_LENGTH = 256;
 const MAX_CTA_LINK_LENGTH = 200;
 
-const SECURITY_CASE_PATH_PREFIX = `${OWNER_INFO[SECURITY_SOLUTION_OWNER].appBasePath}${
-  OWNER_INFO[SECURITY_SOLUTION_OWNER].casesBasePath
-}`;
+const SECURITY_CASE_PATH_PREFIX = `${OWNER_INFO[SECURITY_SOLUTION_OWNER].appBasePath}${OWNER_INFO[SECURITY_SOLUTION_OWNER].casesBasePath}`;
 
 type AssigneeNotificationType = 'assignment' | 'unassignment';
 
@@ -53,32 +52,38 @@ const trimmed = (value: string | null | undefined): string | undefined => {
   return next ? next.slice(0, MAX_NOTIFICATION_TEXT_LENGTH) : undefined;
 };
 
-const assignedBySenderTitle = (caseTitle: string): string =>
+/**
+ * Stands in for the case title while the sentence is translated, so translators can reorder it.
+ * `notificationTitle` splits on it afterwards and puts the title back in bold.
+ */
+const CASE_TITLE_TOKEN = '\u0001caseTitle\u0001';
+
+const assignedBySenderTitle = (): string =>
   i18n.translate('xpack.cases.assignmentNotification.assignedBySenderTitle', {
     defaultMessage: 'assigned you to {caseTitle}',
     description:
       'Notification title shown after the sender name. The full sentence reads "{sender} assigned you to {caseTitle}".',
-    values: { caseTitle },
+    values: { caseTitle: CASE_TITLE_TOKEN },
   });
 
-const assignedTitle = (caseTitle: string): string =>
+const assignedTitle = (): string =>
   i18n.translate('xpack.cases.assignmentNotification.assignedTitle', {
     defaultMessage: 'You were assigned to {caseTitle}',
-    values: { caseTitle },
+    values: { caseTitle: CASE_TITLE_TOKEN },
   });
 
-const unassignedBySenderTitle = (caseTitle: string): string =>
+const unassignedBySenderTitle = (): string =>
   i18n.translate('xpack.cases.assignmentNotification.unassignedBySenderTitle', {
     defaultMessage: 'unassigned you from {caseTitle}',
     description:
       'Notification title shown after the sender name. The full sentence reads "{sender} unassigned you from {caseTitle}".',
-    values: { caseTitle },
+    values: { caseTitle: CASE_TITLE_TOKEN },
   });
 
-const unassignedTitle = (caseTitle: string): string =>
+const unassignedTitle = (): string =>
   i18n.translate('xpack.cases.assignmentNotification.unassignedTitle', {
     defaultMessage: 'You were unassigned from {caseTitle}',
-    values: { caseTitle },
+    values: { caseTitle: CASE_TITLE_TOKEN },
   });
 
 const viewCaseLinkText = (): string =>
@@ -119,16 +124,20 @@ const notificationTitle = (
   kind: AssigneeNotificationType,
   caseTitle: string,
   senderName: string | undefined
-): string => {
-  const title =
+) => {
+  const message =
     kind === 'unassignment'
       ? senderName
-        ? unassignedBySenderTitle(caseTitle)
-        : unassignedTitle(caseTitle)
+        ? unassignedBySenderTitle()
+        : unassignedTitle()
       : senderName
-        ? assignedBySenderTitle(caseTitle)
-        : assignedTitle(caseTitle);
-  return title.slice(0, MAX_NOTIFICATION_TEXT_LENGTH);
+      ? assignedBySenderTitle()
+      : assignedTitle();
+  // The case name is bold; the rest of the translated sentence stays plain.
+  const parts: TitlePart[] = message
+    .split(CASE_TITLE_TOKEN)
+    .flatMap((text, index) => (index === 0 ? [text] : [bold(caseTitle), text]));
+  return richTitleFromParts(parts, MAX_NOTIFICATION_TEXT_LENGTH);
 };
 
 /** Timeseries event segment. Colons are reserved for the notification id. */
@@ -166,7 +175,7 @@ const submitAssigneeChangeNotification = async <T extends AssigneeNotificationTy
     await submitter.submit({
       event,
       epochMs: Date.now(),
-      title: notificationTitle(kind, caseTitle, sender?.name),
+      ...notificationTitle(kind, caseTitle, sender?.name),
       severity: SEVERITY.info,
       profile_uid: profileUid,
       space_ids: [spaceId],

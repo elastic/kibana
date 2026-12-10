@@ -151,6 +151,17 @@ The structure of the notification document is defined in [`common/`](./common):
   `.kibana-notifications` data stream. We use Zod because the shape is shared across
   server and browser code. The body is a `title` only.
 
+### Emphasis in titles
+
+`title` is always plain text. To bold part of it, build the title with `richTitle`, which also
+emits `title_segments` (styled runs that must join to exactly `title`):
+
+```ts
+submit({ ...richTitle`assigned you to a security case ${bold(caseName)}`, sender, ... });
+```
+
+Unknown styles render as plain text, so new styles can be added without breaking old clients.
+
 ### Sender
 
 `sender` is optional: `{ id, name? }`. It records who produced the notification and is

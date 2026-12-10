@@ -60,6 +60,7 @@ const toViewItem = (
   return {
     id: notification.notification_id,
     title: notification.title,
+    titleSegments: notification.title_segments,
     timestamp: notification['@timestamp'],
     severity: notification.severity,
     isRead: notification.isRead !== false,

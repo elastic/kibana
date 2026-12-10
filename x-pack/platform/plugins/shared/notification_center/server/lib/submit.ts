@@ -125,6 +125,7 @@ export class NotificationSubmitService {
   ): Promise<SubmitNotificationResult> {
     const {
       title,
+      title_segments: titleSegments,
       severity,
       cta,
       profile_uid: profileUid,
@@ -151,6 +152,7 @@ export class NotificationSubmitService {
         namespace,
         type,
         title,
+        ...(titleSegments && { title_segments: titleSegments }),
         severity,
         cta,
         ...(eventTimestamp && { event_timestamp: eventTimestamp }),

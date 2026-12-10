@@ -12,6 +12,7 @@ import {
   isRegisteredNotificationRef,
 } from './notification_registry_utils';
 import type { Severity } from './types';
+import { TITLE_SEGMENT_STYLES } from './rich_title';
 
 /**
  * Visibility window per severity tier, in days.
@@ -65,6 +66,16 @@ export const notificationSenderSchema = lazySchema(() =>
       id: z.string().min(1).max(256),
       /** Display name captured at send time. */
       name: z.string().min(1).max(256).optional(),
+    })
+    .strict()
+);
+
+/** A run of title text; `style` is optional so unstyled runs stay compact. */
+export const titleSegmentSchema = lazySchema(() =>
+  z
+    .object({
+      text: z.string().min(1).max(256),
+      style: z.enum(TITLE_SEGMENT_STYLES).optional(),
     })
     .strict()
 );
@@ -181,7 +192,10 @@ const notificationObject = lazySchema(() =>
       namespace: z.enum(NOTIFICATION_NAMESPACES),
       /** Registry type within `namespace`, e.g. `modelStatus` */
       type: z.string().min(1).max(64),
+      /** Plain-text title. Always complete; search, email and accessible labels read this. */
       title: z.string().min(1).max(256),
+      /** Optional styled runs of `title`. Their text must join to exactly `title`. */
+      title_segments: z.array(titleSegmentSchema).min(1).max(32).optional(),
       severity: z.enum(SEVERITIES).default('info'),
       cta: ctaSchema.optional(),
       /** Who produced this notification. */
@@ -211,30 +225,50 @@ const notificationObject = lazySchema(() =>
  * The assembled write payload, validated before append.
  * The `(namespace, type)` pair must be registered in the NOTIFICATION_REGISTRY.
  */
-export const notificationWriteSchema = notificationObject.superRefine((value, ctx) => {
-  if (!isRegisteredNotificationRef(value.namespace, value.type)) {
-    ctx.addIssue({
-      code: 'custom',
-      path: ['type'],
-      message: `type "${value.type}" is not registered under namespace "${value.namespace}"`,
-    });
-  }
-});
+export const notificationWriteSchema = lazySchema(() =>
+  notificationObject.superRefine((value, ctx) => {
+    if (value.title_segments && value.title_segments.map((s) => s.text).join('') !== value.title) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['title_segments'],
+        message: 'title_segments must join to exactly the title',
+      });
+    }
+    if (!isRegisteredNotificationRef(value.namespace, value.type)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['type'],
+        message: `type "${value.type}" is not registered under namespace "${value.namespace}"`,
+      });
+    }
+  })
+);
 
 /**
  * Shape of a notification stored in the NC data stream.
  * `loose()` ensures reads don't fail for outdated documents.
  */
-export const notificationReadSchema = notificationObject
-  .extend({
-    /** Ingest time, stamped on write by NC — never producer-supplied. */
-    '@timestamp': isoDateTime(),
-    namespace: z.string().min(1).max(64),
-    type: z.string().min(1).max(64),
-    // Catch unknown severity tiers that may be added in the future
-    severity: z.enum(SEVERITIES).default('info').catch('info'),
-  })
-  .loose();
+export const notificationReadSchema = lazySchema(() =>
+  notificationObject
+    .extend({
+      /** Ingest time, stamped on write by NC — never producer-supplied. */
+      '@timestamp': isoDateTime(),
+      namespace: z.string().min(1).max(64),
+      type: z.string().min(1).max(64),
+      // Catch unknown severity tiers that may be added in the future
+      severity: z.enum(SEVERITIES).default('info').catch('info'),
+      // Styles added in the future degrade to plain text instead of failing the read
+      title_segments: z
+        .array(
+          z.object({
+            text: z.string(),
+            style: z.enum(TITLE_SEGMENT_STYLES).optional().catch(undefined),
+          })
+        )
+        .optional(),
+    })
+    .loose()
+);
 
 /**
  * Read-path query params. Used primarily at the HTTP GET route boundary.

@@ -20,6 +20,7 @@ import type {
   NotificationTypeName,
   NotificationKindOf,
 } from './notification_registry_utils';
+import type { TitleSegment } from './rich_title';
 import type { StateNotificationIdParts, TimeseriesNotificationIdParts } from './notification_id';
 
 /** A stored notification (read contract); the shape the app programs against. */
@@ -53,6 +54,8 @@ export interface NotificationSender {
  */
 export interface NotificationContent {
   title: string;
+  /** Styled runs of `title` (must join to it). Build both with `richTitle`. */
+  title_segments?: TitleSegment[];
   /** Defaults to `info`; reference the exported `SEVERITY` members. */
   severity?: Severity;
   cta?: Cta;

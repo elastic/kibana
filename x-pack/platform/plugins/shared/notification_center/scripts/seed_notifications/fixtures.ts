@@ -20,7 +20,10 @@ import {
   isRegisteredNotificationRef,
   NOTIFICATION_TYPES,
 } from '../../common/notification_registry_utils';
+import { bold, richTitle } from '../../common/rich_title';
 import type { Cta, Notification, Severity } from '../../common/types';
+
+type RichTitle = ReturnType<typeof richTitle>;
 
 const SECOND = 1000;
 
@@ -53,7 +56,12 @@ const modelStatus = (fixture: StateFixture): Notification => {
   const { entity, state, title, severity, age, cta, sender } = fixture;
   return {
     '@timestamp': ago(age),
-    notification_id: buildStateNotificationId({ namespace, type, entity, state }),
+    notification_id: buildStateNotificationId({
+      namespace,
+      type,
+      entity,
+      state,
+    }),
     namespace,
     type,
     title,
@@ -63,6 +71,7 @@ const modelStatus = (fixture: StateFixture): Notification => {
   };
 };
 
+const SECURITY_CASE_NAME = 'dec-1-incident';
 const SECURITY_CASE_ID = '88097810-f706-41d2-aaae-120afff2ff17';
 const TEST_USER_UID = 'u_EWATCHX9oIEsmcXj8aA1FkcaY3DE-XEpsiGTjrR2PmM_0';
 const NOTIFIED_PETE_UID = 'u_AbFGoTkJdUSTvej5vxWddBwcnj8kWFzxj9CvK1Yymus_0';
@@ -73,12 +82,12 @@ type CaseNotificationType = 'assignment' | 'unassignment' | 'mention';
 /**
  * One document addressed to several users: `profile_uid` is a keyword, so each recipient's `term`
  * filter matches it. The row renders `<sender> <title>`, so the title is a phrase that follows
- * the sender's name. `test_user` has an uploaded profile image, which the avatar should show.
+ * the sender's name, with the case name in bold. `test_user` has an uploaded profile image, which the avatar should show.
  */
 const caseEvent = (
   type: CaseNotificationType,
   event: string,
-  title: string,
+  title: RichTitle,
   age: number
 ): Notification => {
   const { namespace } = NOTIFICATION_TYPES.cases[type];
@@ -94,11 +103,14 @@ const caseEvent = (
     event_timestamp: new Date(epochMs).toISOString(),
     namespace,
     type,
-    title,
+    ...title,
     severity: SEVERITY.info,
     sender: { id: TEST_USER_UID, name: 'Test User' },
     profile_uid: [NOTIFIED_PETE_UID, NOTIFIED_USER_UID],
-    cta: { link: `/app/security/cases/${SECURITY_CASE_ID}`, linkText: 'View case' },
+    cta: {
+      link: `/app/security/cases/${SECURITY_CASE_ID}`,
+      linkText: 'View case',
+    },
   };
 };
 
@@ -158,9 +170,24 @@ const REGISTERED_FIXTURES: Notification[] = [
     severity: SEVERITY.warning,
     age: 10 * SECOND,
   }),
-  caseEvent('assignment', 'caseAssigned', 'added you to a security case', 12 * SECOND),
-  caseEvent('unassignment', 'caseUnassigned', 'unassigned you from a security case', 14 * SECOND),
-  caseEvent('mention', 'caseMentioned', 'mentioned you in a security case', 16 * SECOND),
+  caseEvent(
+    'assignment',
+    'caseAssigned',
+    richTitle`assigned you to a security case ${bold(SECURITY_CASE_NAME)}`,
+    12 * SECOND
+  ),
+  caseEvent(
+    'unassignment',
+    'caseUnassigned',
+    richTitle`unassigned you from a security case ${bold(SECURITY_CASE_NAME)}`,
+    14 * SECOND
+  ),
+  caseEvent(
+    'mention',
+    'caseMentioned',
+    richTitle`mentioned you in a security case ${bold(SECURITY_CASE_NAME)}`,
+    16 * SECOND
+  ),
 ];
 
 /**
@@ -211,7 +238,10 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     type: 'reportStatus',
     title: 'Your PDF report is ready',
     severity: SEVERITY.info,
-    cta: { link: '/app/management/insightsAndAlerting/reporting', linkText: 'Download report' },
+    cta: {
+      link: '/app/management/insightsAndAlerting/reporting',
+      linkText: 'Download report',
+    },
   },
   {
     '@timestamp': ago(24 * SECOND),
@@ -223,7 +253,7 @@ const UNREGISTERED_FIXTURES: Notification[] = [
     }),
     namespace: 'cases',
     type: 'caseInvite',
-    title: 'invited you to case dec-1-incident',
+    ...richTitle`invited you to case ${bold(SECURITY_CASE_NAME)}`,
     severity: SEVERITY.info,
     sender: { id: 'admin', name: 'Admin User' },
     cta: {

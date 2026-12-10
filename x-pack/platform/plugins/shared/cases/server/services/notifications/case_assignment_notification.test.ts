@@ -56,6 +56,10 @@ describe('submitCaseAssignmentNotification', () => {
       event: theCase.id,
       epochMs: new Date(ASSIGNED_AT).getTime(),
       title: `assigned you to ${theCase.attributes.title}`,
+      title_segments: [
+        { text: 'assigned you to ' },
+        { text: theCase.attributes.title, style: 'bold' },
+      ],
       severity: 'info',
       profile_uid: ['u_one', 'u_two'],
       space_ids: ['security'],
@@ -93,6 +97,10 @@ describe('submitCaseAssignmentNotification', () => {
     expect(submitter.submit).toHaveBeenCalledWith(
       expect.objectContaining({
         title: `assigned you to ${theCase.attributes.title}`,
+        title_segments: [
+          { text: 'assigned you to ' },
+          { text: theCase.attributes.title, style: 'bold' },
+        ],
         sender: { id: 'casey', name: 'casey' },
       })
     );
@@ -110,6 +118,10 @@ describe('submitCaseAssignmentNotification', () => {
     expect(submitter.submit).toHaveBeenCalledWith(
       expect.objectContaining({
         title: `You were assigned to ${theCase.attributes.title}`,
+        title_segments: [
+          { text: 'You were assigned to ' },
+          { text: theCase.attributes.title, style: 'bold' },
+        ],
       })
     );
     expect(submitter.submit.mock.calls[0][0].sender).toBeUndefined();
@@ -229,6 +241,10 @@ describe('submitCaseUnassignmentNotification', () => {
       event: theCase.id,
       epochMs: new Date(ASSIGNED_AT).getTime(),
       title: `unassigned you from ${theCase.attributes.title}`,
+      title_segments: [
+        { text: 'unassigned you from ' },
+        { text: theCase.attributes.title, style: 'bold' },
+      ],
       severity: 'info',
       profile_uid: ['u_one'],
       space_ids: ['security'],
@@ -284,6 +300,10 @@ describe('AssigneeNotificationService', () => {
         profile_uid: ['u_one'],
         sender: { id: 'u_assigner', name: 'Casey Analyst' },
         title: `assigned you to ${theCase.attributes.title}`,
+        title_segments: [
+          { text: 'assigned you to ' },
+          { text: theCase.attributes.title, style: 'bold' },
+        ],
         cta: { link: `/app/security/cases/${theCase.id}`, linkText: 'View case' },
       })
     );
@@ -314,6 +334,10 @@ describe('AssigneeNotificationService', () => {
         profile_uid: ['u_one'],
         sender: { id: 'u_assigner', name: 'Casey Analyst' },
         title: `unassigned you from ${theCase.attributes.title}`,
+        title_segments: [
+          { text: 'unassigned you from ' },
+          { text: theCase.attributes.title, style: 'bold' },
+        ],
         cta: { link: `/app/security/cases/${theCase.id}`, linkText: 'View case' },
       })
     );
