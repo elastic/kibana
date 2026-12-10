@@ -9,7 +9,8 @@ import { describeArtifactListPageItemScoped } from '../fixtures/artifact_list_it
 import { getArtifactTabCase } from '../fixtures/artifact_tabs_test_data';
 
 // The agnostic `endpoint_trusted_apps` list is also written by
-// `trusted_apps_policy_tab.spec.ts`, which may run on another worker at the
-// same time. This suite never wipes the list: it creates uniquely named,
-// per-policy items, deletes only those, and mocks the empty states.
+// `trusted_apps_policy_tab.spec.ts` and `trusted_apps_conditions.spec.ts`,
+// which may run on another worker at the same time. This suite never wipes
+// the list: it creates uniquely named, per-policy items, deletes only those,
+// and mocks the empty states.
 describeArtifactListPageItemScoped(getArtifactTabCase('trustedApps'));
