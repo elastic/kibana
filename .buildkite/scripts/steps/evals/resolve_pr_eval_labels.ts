@@ -11,33 +11,10 @@
 // when no suite should run. Logs go to stderr.
 //
 // The labels are read live, not from the GITHUB_PR_LABELS snapshot taken when the PR build started,
-// so a decision label added while CI runs still takes effect. A gated suite whose verdict from an
-// earlier PR commit can be reused (no decision path changed since) gets `evals:skip-<id>` instead
-// of re-running.
+// so a decision label added while CI runs still takes effect.
 
-import {
-  getForwardablePrLabels,
-  getRunnableEvalSuites,
-  shouldRunEvals,
-} from '../../../pipelines/evals/eval_pipeline.ts';
-import type { VerdictLookup } from '../../../pipelines/evals/evals_gate_rules.ts';
-import {
-  EVALS_SKIP_LABEL_PREFIX,
-  findReusableVerdict,
-  toVerdict,
-} from '../../../pipelines/evals/evals_gate_rules.ts';
-import {
-  getChangedFilesBetween,
-  getCommitStatus,
-  getLivePrLabels,
-  getPrCommitShas,
-} from '#pipeline-utils';
-
-const verdictLookup: VerdictLookup = {
-  listPullRequestCommitShas: getPrCommitShas,
-  getVerdict: async (sha, context) => toVerdict(sha, await getCommitStatus(sha, context)),
-  listFilesBetween: getChangedFilesBetween,
-};
+import { getForwardablePrLabels, shouldRunEvals } from '../../../pipelines/evals/eval_pipeline.ts';
+import { getLivePrLabels } from '#pipeline-utils';
 
 const readLabels = async (): Promise<string> => {
   try {
@@ -49,29 +26,7 @@ const readLabels = async (): Promise<string> => {
 };
 
 const main = async (): Promise<void> => {
-  const labels = getForwardablePrLabels(await readLabels())
-    .split(',')
-    .filter(Boolean);
-  const headSha = process.env.BUILDKITE_COMMIT ?? '';
-
-  const gatedSuites = getRunnableEvalSuites(labels.join(',')).filter(
-    ({ regressionGate }) => regressionGate
-  );
-  for (const suite of gatedSuites) {
-    try {
-      const verdict = await findReusableVerdict({ lookup: verdictLookup, headSha, suite });
-      if (verdict) {
-        console.error(
-          `Reusing the ${suite.id} verdict from ${verdict.sha}: no decision path changed since.`
-        );
-        labels.push(`${EVALS_SKIP_LABEL_PREFIX}${suite.id}`);
-      }
-    } catch (error) {
-      console.error(`Could not look up an earlier ${suite.id} verdict; running it.`, error);
-    }
-  }
-
-  const forwarded = labels.join(',');
+  const forwarded = getForwardablePrLabels(await readLabels());
   process.stdout.write(shouldRunEvals(forwarded) ? forwarded : '');
 };
 

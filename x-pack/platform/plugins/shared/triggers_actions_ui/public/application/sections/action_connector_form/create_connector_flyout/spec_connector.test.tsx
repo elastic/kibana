@@ -301,7 +301,7 @@ describe('spec connector with API fetch', () => {
 
       expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledWith(
         '/internal/actions/connector_types/spec-connector-test/spec',
-        expect.objectContaining({ query: { spec_version: '1' } })
+        expect.objectContaining({ query: { version: '1' } })
       );
 
       await waitFor(() => {
@@ -348,7 +348,7 @@ describe('spec connector with API fetch', () => {
 
       expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledWith(
         '/internal/actions/connector_types/spec-connector-test/spec',
-        expect.objectContaining({ query: { spec_version: '1' } })
+        expect.objectContaining({ query: { version: '1' } })
       );
 
       await waitFor(() => {
@@ -377,7 +377,7 @@ describe('spec connector with API fetch', () => {
 
       const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
       expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
-      expect(getOptions).not.toHaveProperty(['query', 'spec_version']);
+      expect(getOptions).not.toHaveProperty(['query', 'version']);
 
       await waitFor(() => {
         expect(appMockRenderer.coreStart.http.post).toHaveBeenCalledTimes(1);

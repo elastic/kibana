@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { forbidden } from '@hapi/boom';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
@@ -40,7 +41,10 @@ export const assertCanManageInvestigationQuotas = async (params: {
 }): Promise<void> => {
   if (!(await canManageInvestigationQuotas(params))) {
     throw forbidden(
-      'Managing investigation limits requires nightshift manage and nightshift configure in all spaces'
+      i18n.translate('xpack.nightshiftInvestigations.quotas.managePrivilegesRequired', {
+        defaultMessage:
+          'Managing investigation limits requires nightshift manage and nightshift configure in all spaces',
+      })
     );
   }
 };

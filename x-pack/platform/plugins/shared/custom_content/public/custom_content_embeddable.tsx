@@ -13,6 +13,7 @@ import type {
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import type { HasInspectorAdapters } from '@kbn/inspector-plugin/public';
 import type {
+  FetchContext,
   HasTypeDisplayName,
   HasEditCapabilities,
   PublishesDataSources,
@@ -45,7 +46,9 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
+  filter,
   finalize,
+  firstValueFrom,
   from,
   map,
   merge,
@@ -93,6 +96,19 @@ import type { CustomContentEmbeddableState } from '../server';
 // One source per dataset, whose identity is the whole dataset (index pattern, project routing and time
 // field), not just the index. Two queries on one index can resolve different time fields, and the one
 // that has a time field is what makes the dashboard offer its time picker.
+/** The range a panel shows: the dashboard's time slice when one is set, as the other panels do. */
+const toPanelTimeRange = ({
+  timeRange,
+  timeslice,
+}: Pick<FetchContext, 'timeRange' | 'timeslice'>): TimeRange | undefined =>
+  timeslice
+    ? {
+        from: new Date(timeslice[0]).toISOString(),
+        to: new Date(timeslice[1]).toISOString(),
+        mode: 'absolute',
+      }
+    : timeRange;
+
 const resolveEsqlSources = async (
   queries: readonly string[],
   http: HttpStart,
@@ -154,11 +170,12 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
 > = {
   type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
   buildEmbeddable: async ({ initialState, finalizeApi, parentApi, uuid }) => {
-    const { core, search, agentBuilder } = getServices();
+    const { core, search, nowProvider, agentBuilder } = getServices();
     const rendererServices: CustomContentRendererServices = {
       http: core.http,
       uiSettings: core.uiSettings,
       search,
+      getNow: () => nowProvider.get(),
     };
     // The panel's own container is outside the sandboxed iframe, so its height is readable.
     // Captured when the panel is sent to chat so the preview there starts at the size the
@@ -216,10 +233,13 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const approximationApplied$ = new BehaviorSubject<boolean | undefined>(undefined);
     const isApproximate$ = new BehaviorSubject<boolean>(false);
     const projectRouting$ = new BehaviorSubject<ProjectRouting | undefined>(undefined);
+    const searchSessionId$ = new BehaviorSubject<string | undefined>(undefined);
     const query$ = new BehaviorSubject<Query | AggregateQuery | undefined>(undefined);
     const filters$ = new BehaviorSubject<Filter[] | undefined>(undefined);
     const esqlVariables$ = new BehaviorSubject<ESQLControlVariable[] | undefined>(undefined);
     const isFetchContextReady$ = new BehaviorSubject<boolean>(false);
+    // The chat gets the panel's controls and filters, which the dashboard publishes only once loaded.
+    const whenFetchContextReady = () => firstValueFrom(isFetchContextReady$.pipe(filter(Boolean)));
     // The range the panel actually renders with: fetch$ resolves the panel's own override over the
     // dashboard's. Seeded from the parent for the first render.
     const effectiveTimeRange$ = new BehaviorSubject<TimeRange | undefined>(
@@ -300,7 +320,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
       onEdit: async ({ isNewPanel = false, returnFocus } = {}) => {
         getTelemetry().trackEditFlyoutOpened({
           isNewPanel,
-          hasTemplate: Boolean(template$.getValue()),
+          hasTemplate: Boolean(template$.getValue()?.trim()),
           hasEsqlQuery: esqlQueries$.getValue().length > 0,
           esqlQueryCount: esqlQueries$.getValue().length,
         });
@@ -324,13 +344,14 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               closeFlyout();
             };
 
-            const handleGenerateWithChatFromFlyout = (
+            const handleGenerateWithChatFromFlyout = async (
               draftTemplate: string,
               newEsqlQueries: string[]
             ) => {
               if (!agentBuilder) return;
               hasSaved = true;
               closeFlyout();
+              await whenFetchContextReady();
               agentBuilder.openChat({
                 newConversation: true,
                 ...createChatGeneratingCallbacks(),
@@ -439,10 +460,11 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
     const fetchSubscription = fetch$(api).subscribe((ctx) => {
       isApproximate$.next(ctx.isApproximate);
       projectRouting$.next(ctx.projectRouting);
+      searchSessionId$.next(ctx.searchSessionId);
       query$.next(ctx.query);
       filters$.next(ctx.filters);
       esqlVariables$.next(ctx.esqlVariables);
-      effectiveTimeRange$.next(ctx.timeRange);
+      effectiveTimeRange$.next(toPanelTimeRange(ctx));
       if (ctx.isReload) {
         reloadCount$.next(reloadCount$.getValue() + 1);
       } else {
@@ -472,6 +494,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           panelTitle,
           isApproximate,
           projectRouting,
+          searchSessionId,
           query,
           filters,
           esqlVariables,
@@ -487,6 +510,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           titleManager.api.title$,
           isApproximate$,
           projectRouting$,
+          searchSessionId$,
           query$,
           filters$,
           esqlVariables$,
@@ -569,7 +593,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           }
         }, []);
 
-        const handleGenerateWithChat = useCallback(() => {
+        const handleGenerateWithChat = useCallback(async () => {
           if (!agentBuilder) return;
           getTelemetry().trackGenerateWithChatClicked({
             triggerSource: 'empty_panel',
@@ -577,6 +601,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
           });
           isRetained = true;
           if (tracksOverlays(parentApi)) parentApi.clearOverlays();
+          await whenFetchContextReady();
           agentBuilder.openChat({
             newConversation: true,
             ...createChatGeneratingCallbacks(),
@@ -608,6 +633,7 @@ export const customContentEmbeddableFactory: EmbeddablePublicDefinition<
               savedTemplate={savedTemplate}
               isApproximate={isApproximate}
               projectRouting={projectRouting}
+              searchSessionId={searchSessionId}
               query={query}
               filters={filters}
               esqlVariables={esqlVariables}

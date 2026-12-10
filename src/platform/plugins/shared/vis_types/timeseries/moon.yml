@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/data-views-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/visualizations-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/i18n'
   - '@kbn/field-formats-plugin'
@@ -62,6 +61,7 @@ dependsOn:
   - '@kbn/chart-icons'
   - '@kbn/visualizations-components'
   - '@kbn/palettes-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

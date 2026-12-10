@@ -1402,7 +1402,7 @@ Updates the details of an existing monitored privileged user by their document I
     });
   },
   /**
-   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist.
+   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist. Optionally also sets its rule-based data sources in the same request
    */
   async updateWatchlist<TResponseType extends ScoutResponseType = 'json'>(
     props: UpdateWatchlistProps,
@@ -1423,6 +1423,9 @@ Updates the details of an existing monitored privileged user by their document I
       responseType: options.responseType ?? 'json',
     });
   },
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   async updateWatchlistEntitySource<TResponseType extends ScoutResponseType = 'json'>(
     props: UpdateWatchlistEntitySourceProps,
     options: ScoutApiRequestOptions<TResponseType> = {}

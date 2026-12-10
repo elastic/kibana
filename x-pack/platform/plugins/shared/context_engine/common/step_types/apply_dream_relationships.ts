@@ -108,6 +108,7 @@ export const applyDreamRelationshipsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: applyDreamRelationshipsInputSchema,
   outputSchema: applyDreamRelationshipsOutputSchema,
   documentation: {

@@ -43,6 +43,15 @@ const values: ContextEngineTranscriptDreamingBatchWorkflowTemplateValues = {
 const render = () => parse(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW.yamlTemplate(values));
 
 describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
+  it('sets the step size and Liquid limits itself rather than taking the engine defaults', () => {
+    expect(render().settings).toEqual(
+      expect.objectContaining({
+        'max-step-size': '10mb',
+        liquid: { parseLimit: 150000, renderLimit: 2000, memoryLimit: 30000000 },
+      })
+    );
+  });
+
   it('builds as an execution graph, as the workflow engine runs it', () => {
     expect(() => convertToWorkflowGraph(render())).not.toThrow();
   });
@@ -63,9 +72,10 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
       {
         type: 'manual',
         inputs: expect.objectContaining({
-          required: ['memories'],
+          required: ['turns'],
           properties: expect.objectContaining({
-            memories: expect.objectContaining({ type: 'array' }),
+            turns: expect.objectContaining({ type: 'array' }),
+            batch_tokens: expect.objectContaining({ type: 'number' }),
             dry_run: expect.objectContaining({ type: 'boolean' }),
           }),
         }),
@@ -73,10 +83,11 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
     ]);
   });
 
-  it('extracts from the rounds it is given alone and applies the changes citing them, building no relationships', () => {
+  it('loads its turns, extracts from them alone and applies the changes citing them, building no relationships', () => {
     const { steps } = render();
 
     expect(steps.map(({ name }: Step) => name)).toEqual([
+      'load',
       'extract',
       'apply_changes',
       'batch_output',
@@ -84,9 +95,14 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
     expect(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW.yamlTemplate(values)).not.toMatch(
       /relationship/i
     );
+    expect(findStep(steps, 'load').with).toEqual({
+      ai_index_id: '{{ consts.ai_index_id }}',
+      turns: '${{ inputs.turns }}',
+      batch_tokens: '${{ inputs.batch_tokens }}',
+    });
     expect(findStep(steps, 'apply_changes').with).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
-      memories: '${{ inputs.memories }}',
+      memories: '${{ steps.load.output.memories }}',
       changes: '${{ steps.extract.output.content }}',
       dry_run: '${{ inputs.dry_run == true }}',
     });
@@ -133,7 +149,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
 
     const rendered = createWorkflowLiquidEngine().parseAndRenderSync(prompt, {
       consts: render().consts,
-      inputs: { memories: [round] },
+      steps: { load: { output: { memories: [round] } } },
     });
 
     expect(rendered).toContain(

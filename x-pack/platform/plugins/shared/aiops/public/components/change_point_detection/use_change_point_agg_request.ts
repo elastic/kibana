@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { isDefined } from '@kbn/ml-is-defined';
 import type { MappingRuntimeFields, SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import { METRIC_TYPE } from '@kbn/analytics';
+import { useCancellableSearch } from '@kbn/ml-cancellable-search';
 import type { RequestCancellationManager } from '@kbn/ml-cancellable-search';
 import { useReload } from '../../hooks/use_reload';
 import { useAiopsAppContext } from '../../hooks/use_aiops_app_context';
@@ -21,7 +22,6 @@ import type {
 } from './change_point_detection_context';
 import { useChangePointDetectionControlsContext } from './change_point_detection_context';
 import { useDataSource } from '../../hooks/use_data_source';
-import { useCancellableSearch } from '../../hooks/use_cancellable_search';
 import {
   type ChangePointType,
   COMPOSITE_AGG_SIZE,
@@ -124,6 +124,7 @@ export function useChangePointResults(
   requestCancellationManager?: RequestCancellationManager
 ) {
   const {
+    data,
     notifications: { toasts },
     usageCollection,
     embeddingOrigin,
@@ -151,7 +152,7 @@ export function useChangePointResults(
     );
   }, [splitFieldCardinality]);
 
-  const { runRequest, cancelRequest } = useCancellableSearch(requestCancellationManager);
+  const { runRequest, cancelRequest } = useCancellableSearch(data, requestCancellationManager);
 
   const reset = useCallback(() => {
     cancelRequest();

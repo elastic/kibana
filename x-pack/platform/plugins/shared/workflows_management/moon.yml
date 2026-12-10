@@ -30,6 +30,7 @@ dependsOn:
   - '@kbn/esql-server-utils'
   - '@kbn/kibana-react-plugin'
   - '@kbn/i18n'
+  - '@kbn/inbound-rate-limiter'
   - '@kbn/i18n-react'
   - '@kbn/shared-ux-ai-components'
   - '@kbn/core-chrome-browser'
@@ -41,6 +42,9 @@ dependsOn:
   - '@kbn/navigation-plugin'
   - '@kbn/config-schema'
   - '@kbn/workflows'
+  - '@kbn/secrets'
+  - '@kbn/secrets-plugin'
+  - '@kbn/secrets-ui'
   - '@kbn/workflows-library'
   - '@kbn/human-readable-id'
   - '@kbn/dag-layout'
@@ -151,11 +155,14 @@ dependsOn:
   - '@kbn/recently-accessed'
   - '@kbn/crypto-browser'
   - '@kbn/usage-collection-plugin'
+  - '@kbn/tooling-log'
 tags:
   - plugin
   - prod
   - group-platform
   - shared
+  - actions-registry-publisher
+  - workflows-extensions-registry-publisher
   - jest-unit-tests
   - jest-integration-tests
   - scout-tests
@@ -166,6 +173,7 @@ fileGroups:
     - public/**/*
     - server/**/*
     - test/**/*
+    - scripts/**/*
     - .storybook/**/*.ts
     - .storybook/**/*.tsx
     - server/**/*.json

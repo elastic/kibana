@@ -1,0 +1,233 @@
+{
+  "sha1": "1ce644aa10a7c070a0f603a9bdf95e669132e7d4",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "e36294ce69657a8-0e5b64dd09bc652",
+      "title": "Discover session change history through the internal routes records the signed-in user as the actor",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history_internal.spec.ts",
+        "line": 48,
+        "column": 81
+      }
+    },
+    {
+      "id": "e36294ce69657a8-7981cd640fceea5",
+      "title": "Discover session change history through the internal routes keeps an explicit inline data view ID in the recorded snapshot",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history_internal.spec.ts",
+        "line": 86,
+        "column": 16
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-9bd57d925624dc5",
+      "title": "Discover session change history records create and update events and advances the stored sequence",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 44,
+        "column": 5
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-8a665538a0fa87a",
+      "title": "Discover session change history does not consume a sequence for an update that changes nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 73,
+        "column": 9
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-fd076c153d979e9",
+      "title": "Discover session change history records a delete event and continues the sequence when the ID is recreated",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 99,
+        "column": 14
+      }
+    },
+    {
+      "id": "db83cb3e9b9c6d6-3bb8a0fe40dc9cd",
+      "title": "Discover session change history scopes events and the recreated sequence to the space of the session",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_change_history.spec.ts",
+        "line": 125,
+        "column": 9
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-9cb6eef255a350d",
+      "title": "Discover session change history routes lists the versions newest first and flags the current one",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 80,
+        "column": 21
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-0181e14f3ab3158",
+      "title": "Discover session change history routes paginates the list",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 107,
+        "column": 14
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-d87bf325253ae41",
+      "title": "Discover session change history routes rejects invalid pagination",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 129,
+        "column": 7
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-f8b1b3c4bf6dbd4",
+      "title": "Discover session change history routes returns 404 for a session that does not exist",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 144,
+        "column": 14
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-34dec0e7c9d7435",
+      "title": "Discover session change history routes returns the snapshot of a version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 151,
+        "column": 23
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-b1cb578b1c8bd21",
+      "title": "Discover session change history routes returns 404 for an unknown version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 184,
+        "column": 19
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-4b7bf8dca005db9",
+      "title": "Discover session change history routes restores a version as a new update",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 195,
+        "column": 57
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-f436137d78ea9b1",
+      "title": "Discover session change history routes returns 404 when restoring an unknown version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 237,
+        "column": 7
+      }
+    },
+    {
+      "id": "41b71a81ddb6ccc-bf0d2bc884310eb",
+      "title": "Discover session change history routes does not let a read-only user restore a version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/discover/test/scout/core/api/tests/discover_session_history_routes.spec.ts",
+        "line": 250,
+        "column": 58
+      }
+    }
+  ]
+}

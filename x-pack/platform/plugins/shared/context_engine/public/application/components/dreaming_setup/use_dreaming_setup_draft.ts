@@ -45,7 +45,7 @@ export const useDreamingSetupDraft = (): DreamingSetupDraft => {
   const [pickedId, setPickedId] = useState<string>();
   const [editedSummary, setSummary] = useState<string>();
   const [edited, setEdited] = useState<{ id: string; draft: DreamingConfigDraft }>();
-  const selectedId = pickedId ?? templates[0]?.id;
+  const selectedId = pickedId;
   const isCustom = selectedId === CUSTOM_TEMPLATE_ID;
   const selected = isCustom ? undefined : templates.find(({ id }) => id === selectedId);
 

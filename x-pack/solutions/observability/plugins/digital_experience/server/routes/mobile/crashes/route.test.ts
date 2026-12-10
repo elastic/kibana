@@ -6,7 +6,12 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
+import { OTEL_LOGS_INDEX } from '../../../../common/otel_data';
+import {
+  MOBILE_CRASH_GROUPS_READ_PATTERN,
+  MOBILE_SESSIONS_READ_PATTERN,
+} from '../../../../common/sessions';
 import type {
   MobileCrashGroup,
   MobileCrashGroupDetailResponse,
@@ -32,6 +37,7 @@ const GROUP: MobileCrashGroup = {
   fingerprint: 'npe',
   type: 'java.lang.NullPointerException',
   message: 'TrackRecorder is null',
+  topFrame: null,
   users: 3,
   events: 4,
   sessions: 3,
@@ -60,6 +66,7 @@ const runHandler = (query: Record<string, string> = { start: START, end: END }) 
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
 };
 
@@ -119,20 +126,65 @@ describe('mobile crash groups route', () => {
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
+        // No task manager, so how far back the summaries go is unknown
+        summariesFrom: null,
       })
     );
   });
 
-  it("reports partial values when the user can't read every OTel logs and traces index", async () => {
-    jest.mocked(hasPartialReadAccess).mockResolvedValue(true);
+  it('groups the freezes when asked, with every picker of the freezes too', async () => {
+    await runHandler({ start: START, end: END, kind: 'freezes' });
+
+    [getCrashGroups, getCrashReleases, getCrashFilterOptions].forEach((get) =>
+      expect(jest.mocked(get)).toHaveBeenCalledWith(expect.objectContaining({ kind: 'freezes' }))
+    );
+  });
+
+  it('takes crashes or freezes only', () => {
+    const schema = mobileCrashesRouteRepository[MOBILE_CRASH_GROUPS_ENDPOINT].params as unknown as {
+      shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
+    };
+    const isValid = (query: Record<string, string>) =>
+      schema.shape.query.safeParse({ start: START, end: END, ...query }).success;
+
+    expect(isValid({})).toBe(true);
+    expect(isValid({ kind: 'crashes' })).toBe(true);
+    expect(isValid({ kind: 'freezes' })).toBe(true);
+    expect(isValid({ kind: 'errors' })).toBe(false);
+    expect(isValid({ start: END, end: START, kind: 'freezes' })).toBe(false);
+  });
+
+  it("reports partial values and no new group when the user can't read a summaries index", async () => {
+    jest
+      .mocked(hasPartialReadAccess)
+      .mockImplementation(async ({ getIndices }) =>
+        (await getIndices()).includes(MOBILE_CRASH_GROUPS_READ_PATTERN)
+      );
 
     const response = await runHandler();
 
-    // The newest release, which marks groups new, also comes from spans.
     expect(response.isPartial).toBe(true);
-    await expect(
-      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    // An unreadable summaries index could hide a group's older releases, so none is new.
+    expect(response.crashGroups).toEqual([{ ...GROUP, newInRelease: null }]);
+    const indices = await Promise.all(
+      jest.mocked(hasPartialReadAccess).mock.calls.map(([{ getIndices }]) => getIndices())
+    );
+    expect(indices).toStrictEqual([
+      [MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN],
+      [OTEL_LOGS_INDEX],
+    ]);
+  });
+
+  it("reports partial values but keeps the new groups when the user can't read the logs only", async () => {
+    jest
+      .mocked(hasPartialReadAccess)
+      .mockImplementation(async ({ getIndices }) => (await getIndices()).includes(OTEL_LOGS_INDEX));
+
+    const response = await runHandler();
+
+    // The logs only hold the groups' messages and frames.
+    expect(response.isPartial).toBe(true);
+    expect(response.crashGroups).toEqual([GROUP]);
   });
 });
 
@@ -171,17 +223,6 @@ describe('mobile crash group route', () => {
         end: Date.parse(END),
       })
     );
-    expect(jest.mocked(getCrashGroup).mock.calls[0][0].crashType).toBeUndefined();
-  });
-
-  it("passes the group's type when the app knows it, an empty one as none", async () => {
-    await runDetailHandler('npe', { crashType: 'java.lang.NullPointerException' });
-    await runDetailHandler('npe', { crashType: '' });
-
-    expect(jest.mocked(getCrashGroup).mock.calls.map(([{ crashType }]) => crashType)).toEqual([
-      'java.lang.NullPointerException',
-      null,
-    ]);
   });
 
   it("reports partial values when the user can't read every logs and traces index", async () => {
@@ -192,7 +233,25 @@ describe('mobile crash group route', () => {
     expect(response.isPartial).toBe(true);
     await expect(
       jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
-    ).resolves.toStrictEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    ).resolves.toStrictEqual([
+      MOBILE_CRASH_GROUPS_READ_PATTERN,
+      'logs-*.otel-*',
+      'traces-*.otel-*',
+    ]);
+  });
+
+  it("reads a freeze group's detail when asked, and takes crashes or freezes only", async () => {
+    await runDetailHandler('anr', { kind: 'freezes' });
+
+    expect(jest.mocked(getCrashGroup)).toHaveBeenCalledWith(
+      expect.objectContaining({ fingerprint: 'anr', kind: 'freezes' })
+    );
+    const schema = mobileCrashesRouteRepository[MOBILE_CRASH_GROUP_ENDPOINT].params as unknown as {
+      shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
+    };
+    expect(schema.shape.query.safeParse({ start: START, end: END, kind: 'errors' }).success).toBe(
+      false
+    );
   });
 
   it('bounds the fingerprint', () => {
@@ -205,17 +264,5 @@ describe('mobile crash group route', () => {
     expect(isValid('a'.repeat(64))).toBe(true);
     expect(isValid('')).toBe(false);
     expect(isValid('a'.repeat(257))).toBe(false);
-  });
-
-  it('bounds the crash type', () => {
-    const schema = mobileCrashesRouteRepository[MOBILE_CRASH_GROUP_ENDPOINT].params as unknown as {
-      shape: { query: { safeParse: (query: unknown) => { success: boolean } } };
-    };
-    const isValid = (crashType: string) =>
-      schema.shape.query.safeParse({ start: START, end: END, crashType }).success;
-
-    expect(isValid('')).toBe(true);
-    expect(isValid('a'.repeat(1024))).toBe(true);
-    expect(isValid('a'.repeat(1025))).toBe(false);
   });
 });
