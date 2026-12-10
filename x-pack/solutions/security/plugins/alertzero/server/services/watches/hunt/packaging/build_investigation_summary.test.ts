@@ -89,6 +89,20 @@ describe('buildInvestigationSummary', () => {
     expect(summary).not.toContain('Not searched');
   });
 
+  it('lists a match apart from a search that did not run when a confirmed hit left both', () => {
+    const unsearched = dedupeCoverageGaps([
+      { reason: 'index_not_searched', detail: 'logs-hidden-*' },
+      { reason: 'unlinked_to_report', detail: 'matched 2 rows', technique_id: 'T1543.002' },
+    ]);
+    const summary = buildInvestigationSummary({ state: state(), decided, unsearched });
+    expect(summary).toContain(
+      '1 gap left part of the report unsearched and 1 match could not be tied to the report; the report is retired without a full search.'
+    );
+    expect(summary).toContain('Not searched: logs-hidden-* (index not searched)');
+    expect(summary).toContain('Not tied to the report: T1543.002');
+    expect(summary).not.toContain('matched events not tied to the report');
+  });
+
   it('cuts a long gap list at an item boundary and counts the rest', () => {
     const unsearched = dedupeCoverageGaps(
       Array.from({ length: 60 }, (_value, index) => ({
@@ -342,6 +356,28 @@ describe('buildCleanInvestigationSummary', () => {
         },
       })
     ).toContain('T1110.003 (inconclusive)');
+  });
+
+  it('keeps the row count of a behavior whose match was not tied to the report', () => {
+    expect(
+      buildCleanInvestigationSummary({
+        inputs: {
+          behaviors: [
+            {
+              technique_id: 'T1543.002',
+              confidence: 0.9,
+              validated_esql: 'FROM logs-* | LIMIT 5',
+              execution: {
+                executed: true,
+                row_count: 12,
+                hit: false,
+                inconclusive_reason: 'unlinked_to_report',
+              },
+            },
+          ],
+        },
+      })
+    ).toContain('T1543.002 (12 rows, not tied to the report)');
   });
 
   it('states a clean outcome', () => {

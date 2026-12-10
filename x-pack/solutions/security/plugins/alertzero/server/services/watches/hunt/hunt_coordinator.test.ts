@@ -1927,6 +1927,46 @@ describe('huntCoordinator', () => {
     );
   });
 
+  it('does not count a match it could not tie to the report as a part of the hunt that did not run', async () => {
+    const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
+    mockT2.mockResolvedValueOnce({
+      status: 'behaviors_proposed',
+      behaviors: [{ technique_id: 'T1078.004' }],
+      indexed_behaviors: [],
+      has_hit: false,
+      incomplete: [
+        {
+          reason: 'unlinked_to_report',
+          technique_id: 'T1543.002',
+          detail: 'T1543.002 matched 2 rows',
+        },
+        {
+          reason: 'generation_budget',
+          technique_id: 'T1059',
+          detail: 'budget reached before T1059',
+        },
+      ],
+      next_step: 'partial',
+    });
+
+    const result = await huntCoordinator(
+      { esClient, reportsEsClient: esClient },
+      allTiers({} as ScopedModel),
+      logger,
+      {
+        spaceId: 'default',
+        indexPatterns: INDEX_PATTERNS,
+        trigger: 'scheduled',
+        run_id: 'run-mixed-gaps',
+        text: 'report text',
+      }
+    );
+
+    expect(result.next_step).toContain(
+      'Behaviors proposed, but 1 part(s) of this hunt did not run and 1 match(es) could not be tied to the report: '
+    );
+  });
+
   it('surfaces a budget-truncated Behavior Hunt as retryable, without failing the run', async () => {
     const { huntBehavior: mockT2 } = jest.requireMock('./tier2/hunt_behavior');
     mockT2.mockResolvedValueOnce({

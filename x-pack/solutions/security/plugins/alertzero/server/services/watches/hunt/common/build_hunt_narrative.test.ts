@@ -663,9 +663,17 @@ describe('buildHuntNarrative', () => {
       const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
 
       expect(narrative).toContain(
-        '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They are final for this report, so a later sweep does not repeat them.\n- The query for T1543.002 matched 2 rows in the hunt window.'
+        '**Matched, but not tied to this report.** These queries ran and matched rows. Nothing links the rows to the report, so they are not counted as a hit, and this run does not say whether they are benign. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- The query for T1543.002 matched 2 rows in the hunt window.'
       );
       expect(narrative).not.toContain('unlinked to report:');
+    });
+
+    it('does not say no behavior matched next to one that matched rows', () => {
+      const narrative = buildHuntNarrative(unlinkedOnly(), ctx);
+
+      expect(narrative).toContain(
+        '1 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 1 whose matches nothing ties to this report.'
+      );
     });
 
     it('leaves a confirmed hit without a coverage warning', () => {
