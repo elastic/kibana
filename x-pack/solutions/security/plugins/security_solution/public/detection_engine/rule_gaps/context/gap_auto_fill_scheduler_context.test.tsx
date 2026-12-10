@@ -144,7 +144,11 @@ describe('GapAutoFillSchedulerProvider', () => {
     mockUseGetGapAutoFillScheduler.mockReturnValue({ ...query, isFetching: true });
     rerender();
     // A failure settles the query too
-    mockUseGetGapAutoFillScheduler.mockReturnValue({ ...query, isFetching: false, error: fetchError(500) });
+    mockUseGetGapAutoFillScheduler.mockReturnValue({
+      ...query,
+      isFetching: false,
+      error: fetchError(500),
+    });
     rerender();
     expect(result.current.schedulerSettleCount).toBe(countAtStart + 2);
   });
