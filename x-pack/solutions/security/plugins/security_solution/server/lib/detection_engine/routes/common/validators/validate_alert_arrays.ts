@@ -6,7 +6,7 @@
  */
 
 import type { AlertTags, AlertAssignees } from '../../../../../../common/api/detection_engine';
-import { MAX_ASSIGNEES_PER_OPERATION } from '../../../../../../common/workflows/triggers';
+import { MAX_ASSIGNEES_PER_REQUEST } from '../../../../../../common/api/detection_engine';
 import * as i18n from '../../signals/translations';
 
 export const validateAlertTagsArrays = (tags: AlertTags, ids: string[]) => {
@@ -31,10 +31,10 @@ export const validateAlertTagsArrays = (tags: AlertTags, ids: string[]) => {
 export const validateAlertAssigneesCount = (assignees: AlertAssignees): string | undefined => {
   const { add: assigneesToAdd, remove: assigneesToRemove } = assignees;
   if (
-    assigneesToAdd.length > MAX_ASSIGNEES_PER_OPERATION ||
-    assigneesToRemove.length > MAX_ASSIGNEES_PER_OPERATION
+    assigneesToAdd.length > MAX_ASSIGNEES_PER_REQUEST ||
+    assigneesToRemove.length > MAX_ASSIGNEES_PER_REQUEST
   ) {
-    return i18n.ALERT_ASSIGNEES_COUNT_VALIDATION_ERROR(MAX_ASSIGNEES_PER_OPERATION);
+    return i18n.ALERT_ASSIGNEES_COUNT_VALIDATION_ERROR(MAX_ASSIGNEES_PER_REQUEST);
   }
 };
 

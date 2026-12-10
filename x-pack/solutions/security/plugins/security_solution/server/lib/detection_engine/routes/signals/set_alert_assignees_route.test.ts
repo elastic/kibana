@@ -19,6 +19,7 @@ import {
   MAX_ASSIGNEE_UID_LENGTH,
   MAX_ASSIGNEES_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
+import { MAX_ASSIGNEES_PER_REQUEST } from '../../../../../common/api/detection_engine';
 
 const openAlertsQuery = {
   bool: { filter: [{ term: { 'kibana.alert.workflow_status': 'open' } }] },
@@ -123,7 +124,7 @@ describe('setAlertAssigneesRoute', () => {
         method: 'post',
         path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
         body: getSetAlertAssigneesRequestMock(
-          userIds(MAX_ASSIGNEES_PER_OPERATION + 1),
+          userIds(MAX_ASSIGNEES_PER_REQUEST + 1),
           [],
           ['alert-id']
         ),
@@ -247,7 +248,7 @@ describe('setAlertAssigneesRoute', () => {
       const response = await server.inject(
         postQuery(
           getQueryRequestBody({
-            assignees: { add: userIds(MAX_ASSIGNEES_PER_OPERATION + 1), remove: [] },
+            assignees: { add: userIds(MAX_ASSIGNEES_PER_REQUEST + 1), remove: [] },
           })
         ),
         requestContextMock.convertContext(context)
