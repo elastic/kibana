@@ -189,6 +189,34 @@ describe('IacKeyCheckCallout', () => {
       expect(screen.queryByText('CloudFormation stack update required')).not.toBeInTheDocument();
     });
 
+    it('says it is waiting for the report while the launched stack has not reported', () => {
+      renderWithIntl(
+        <IacKeyCheckCallout {...baseProps} result={mismatch} updateLaunched isWaitingForReport />
+      );
+
+      expect(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT)
+      ).toHaveTextContent('Waiting for CloudFormation to report the updated stack');
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.REPORT_UNWATCHED)
+      ).not.toBeInTheDocument();
+    });
+
+    it('says a late report still counts once the wait for it has ended', () => {
+      renderWithIntl(
+        <IacKeyCheckCallout {...baseProps} result={mismatch} updateLaunched isReportUnwatched />
+      );
+
+      expect(
+        screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.REPORT_UNWATCHED)
+      ).toHaveTextContent(
+        'No longer waiting for CloudFormation to report. An update applied later is still recorded on this identity when the stack reports it.'
+      );
+      expect(
+        screen.queryByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.WAITING_FOR_REPORT)
+      ).not.toBeInTheDocument();
+    });
+
     it('keeps the Update button available to relaunch', async () => {
       const onUpdateStack = jest.fn();
       renderWithIntl(

@@ -30,12 +30,17 @@ export const PROVISIONING_CALLBACK_POLL_TIMEOUT_MS = 10 * 60 * 1000;
 /** How much longer to wait each time the deadline finds the stack's report still being applied. */
 export const PROVISIONING_CALLBACK_RECEIVING_GRACE_MS = 60 * 1000;
 
-/** `receiving`: the stack has reported and the server is creating the identity. */
+/**
+ * `receiving`: the stack has reported and the server is creating the identity. `unwatched`: the
+ * poll ended at its deadline but the record was left live (see `retireAtDeadline`), so the stack
+ * can still report to it; nothing here will see that report.
+ */
 export type ProvisioningCallbackClientStatus =
   | 'idle'
   | 'pending'
   | 'receiving'
   | 'received'
+  | 'unwatched'
   | 'expired'
   | 'error';
 
@@ -159,12 +164,21 @@ export const useProvisioningCallback = ({
   enabled,
   provider,
   surface,
+  retireAtDeadline = true,
 }: {
   enabled: boolean;
   /** The cloud the deployment is launched in; the record is created for it. */
   provider: CloudProvider;
   /** Telemetry only: the UI surface the launch comes from. */
   surface?: IacCallbackLaunchSurface;
+  /**
+   * Retire the record when the poll reaches its deadline (default). A record whose report makes
+   * an identity must go then: nobody would be watching for that identity. A record whose report
+   * only updates an identity the user already has can be left live until it expires, so a stack
+   * update applied after the deadline is still recorded; pass false, and the status turns
+   * `unwatched` at the deadline instead. `cancel` and a later `start` still retire it.
+   */
+  retireAtDeadline?: boolean;
 }): UseProvisioningCallbackResult => {
   const { analytics } = useStartServices();
   // The server decides whether the stack could call back: `server.publicBaseUrl` must be set and
@@ -261,16 +275,22 @@ export const useProvisioningCallback = ({
 
   const startPolling = useCallback(
     (id: string, expiresAt: string) => {
-      let deadline = Math.min(
-        new Date(expiresAt).getTime(),
-        Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS
-      );
+      const expiresAtMs = new Date(expiresAt).getTime();
+      let deadline = Math.min(expiresAtMs, Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS);
       let isRetiring = false;
       timerRef.current = setInterval(async () => {
         if (activeIdRef.current !== id) {
           return;
         }
         if (Date.now() > deadline) {
+          if (!retireAtDeadline && Date.now() <= expiresAtMs) {
+            // The wait is over but the record stays live: a report that arrives before it expires
+            // is still applied by the server. The id is kept for a cancel or a relaunch to retire.
+            stopPolling();
+            setStatus('unwatched');
+            endWait(id, 'unwatched');
+            return;
+          }
           // The wait is over. Retire the record so a late report cannot create an identity the
           // form no longer watches, and so a manual Create does not have to.
           if (isRetiring) {
@@ -332,7 +352,7 @@ export const useProvisioningCallback = ({
         }
       }, PROVISIONING_CALLBACK_POLL_INTERVAL_MS);
     },
-    [retire, stopPolling, endWait]
+    [retire, retireAtDeadline, stopPolling, endWait]
   );
 
   const cancel = useCallback(

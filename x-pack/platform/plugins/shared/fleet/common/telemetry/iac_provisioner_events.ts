@@ -575,6 +575,8 @@ export const IAC_PROVISIONER_CALLBACK_IDENTITY_CREATED_EVENT: EventTypeOpts<IacC
  * vanished. 'cancelled_*': the form retired the record: at the user's request, because a later
  * render failed (the stack could never report), or to create the identity by hand.
  * 'superseded': a later Launch replaced it. 'unmounted': the form went away while waiting.
+ * 'unwatched': the poll deadline passed but the record was left live for a stack update's late
+ * report, which the server applies on its own.
  */
 export type IacCallbackWaitOutcome =
   | 'received'
@@ -584,7 +586,8 @@ export type IacCallbackWaitOutcome =
   | 'cancelled_template_error'
   | 'cancelled_for_manual_create'
   | 'superseded'
-  | 'unmounted';
+  | 'unmounted'
+  | 'unwatched';
 
 export interface IacCallbackWaitEndedFields {
   callbackId: string;
