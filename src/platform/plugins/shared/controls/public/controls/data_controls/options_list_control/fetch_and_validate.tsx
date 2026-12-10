@@ -65,6 +65,13 @@ export function fetchAndValidate$({
   const requestCache = new OptionsListFetchCache();
   let abortController: AbortController | undefined;
 
+  const cancelRequests = () => {
+    if (abortController) {
+      abortController.abort();
+      abortController = undefined;
+    }
+  };
+
   const suggestions$ = combineLatest({
     dataSources: api.dataSources$,
     field: api.field$,
@@ -155,7 +162,12 @@ export function fetchAndValidate$({
           const result = await requestCache.runFetchRequest(built.body, newAbortController.signal);
           if ('error' in result) {
             const err = (result as OptionsListFailureResponse).error;
-            return { error: err === 'aborted' ? new Error('Request aborted') : err };
+            if (err === 'aborted') {
+              const abortError = new Error('Request aborted');
+              abortError.name = 'AbortError';
+              return { error: abortError };
+            }
+            return { error: err };
           }
           return result;
         } catch (error) {
@@ -169,20 +181,12 @@ export function fetchAndValidate$({
     // Unsubscribing, as the control does when it unmounts, does not stop the async fetch above,
     // so abort its request: the route then cancels the search it started.
     finalize(() => {
-      if (abortController) {
-        abortController.abort();
-        abortController = undefined;
-      }
+      cancelRequests();
     })
   );
 
   return {
     suggestions$,
-    cancelRequests: () => {
-      if (abortController) {
-        abortController.abort();
-        abortController = undefined;
-      }
-    },
+    cancelRequests,
   };
 }

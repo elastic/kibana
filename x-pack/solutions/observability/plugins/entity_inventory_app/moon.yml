@@ -45,6 +45,7 @@ dependsOn:
   - '@kbn/rison'
   - '@kbn/kibana-utils-plugin'
   - '@kbn/react-query'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

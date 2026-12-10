@@ -18,7 +18,7 @@ import React, {
   useCallback,
 } from 'react';
 import type { ProjectRouting } from '@kbn/es-query';
-import { useCreateStore, type ActionsFromReducers } from './store';
+import { useCreateStore, type ActionsFromReducers } from '@kbn/shared-ux-utility';
 import { createStoreReducers } from './reducers';
 import { type ProjectPickerState } from './reducers';
 import { projectPickerDerivatives } from './derivatives';

@@ -8,7 +8,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import React from 'react';
 import { listKiTestAiIndex, renderListKiWithProviders } from './test_helpers';
-import { ListKiPanel } from './list_ki_panel';
+import { KnowledgeDocumentsPanel } from '../knowledge_documents_panel';
 import { LIST_KI_SEARCH_DEBOUNCE_MS } from './list_ki_search_box';
 
 const mockUseListKiGroups = jest.fn();
@@ -60,7 +60,7 @@ describe('ListKiFiltersRow', () => {
   });
 
   it('renders search, status and sort, and no Type button (the tiles replace it)', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
 
     expect(screen.getByTestId('contextListKiSearchBox')).toHaveAttribute(
       'placeholder',
@@ -72,7 +72,7 @@ describe('ListKiFiltersRow', () => {
   });
 
   it('requests expired documents for the Expired status', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     fireEvent.change(screen.getByTestId('contextListKiStatusFilter'), {
       target: { value: 'expired' },
     });
@@ -84,7 +84,7 @@ describe('ListKiFiltersRow', () => {
   });
 
   it('requests recently updated first by default and title order for Title A to Z', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
       expect.objectContaining({ sort: 'updated' })
     );
@@ -100,7 +100,7 @@ describe('ListKiFiltersRow', () => {
   });
 
   it('requests every status for All statuses', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     fireEvent.change(screen.getByTestId('contextListKiStatusFilter'), {
       target: { value: 'all' },
     });
@@ -112,14 +112,14 @@ describe('ListKiFiltersRow', () => {
   });
 
   it('requests the 5 biggest types with 50 rows each, active KIs by default', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     expect(mockUseListKiGroups).toHaveBeenLastCalledWith(
       expect.objectContaining({ status: ['active'], maxGroups: 5, previewSize: 50 })
     );
   });
 
   it('submits search on Enter', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     const searchBox = screen.getByTestId('contextListKiSearchBox');
     fireEvent.change(searchBox, { target: { value: 'refund' } });
     fireEvent.keyDown(searchBox, { key: 'Enter', code: 'Enter' });
@@ -131,7 +131,7 @@ describe('ListKiFiltersRow', () => {
   it('searches after a short pause while typing', () => {
     jest.useFakeTimers();
     try {
-      renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+      renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
       fireEvent.change(screen.getByTestId('contextListKiSearchBox'), {
         target: { value: 'refund' },
       });

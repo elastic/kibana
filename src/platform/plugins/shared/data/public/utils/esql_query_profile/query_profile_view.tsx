@@ -18,6 +18,7 @@ import {
   EuiTab,
   EuiTabs,
   EuiText,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import type { ApplicationStart, HttpStart } from '@kbn/core/public';
@@ -40,13 +41,14 @@ import {
 import type { QueryHeat } from './by_command/map_operators_to_commands';
 import { listEsqlInspectorRequests } from './esql_inspector_requests';
 import { loadEsqlQueryProfile } from './profile/load_esql_query_profile';
+import { JsonTab } from './json/json_tab';
 import { ProfileSummary } from './profile_summary';
 import { readRequestQuery } from './shared/json_helpers';
 import { FasterQuerySuggestion } from './suggestion/faster_query_suggestion';
 import { useHasEnterpriseLicense } from './suggestion/use_has_enterprise_license';
 import { TimelineTab } from './timeline/timeline_tab';
 
-type TabId = 'timeline' | 'byCommand';
+type TabId = 'timeline' | 'byCommand' | 'json';
 
 /** The query of a logged request, or nothing when it has none or an empty one. */
 const readQuery = (request: Request | undefined): string | undefined =>
@@ -241,28 +243,31 @@ const ProfileDetails = ({
   editor?: EditorTarget;
   onTabChange: (tab: TabId) => void;
 }) => {
-  if (!view.hasTimeline && !showByCommand) {
-    return (
-      <>
-        <EuiSpacer size="m" />
-        <EuiText size="s" color="subdued">
-          <p>
-            <FormattedMessage
-              id="data.inspector.queryProfile.noTimelineDescription"
-              defaultMessage="This profile did not include timing for individual drivers."
-            />
-          </p>
-        </EuiText>
-      </>
-    );
-  }
+  // The tabs share one panel, which shows the tab that is open and is named after it.
+  const panelId = useGeneratedHtmlId({ prefix: 'esqlQueryProfilePanel' });
+  const tabId = (tab: TabId) => `${panelId}-${tab}`;
 
   return (
     <>
       <EuiSpacer size="m" />
+      {view.hasTimeline || showByCommand ? null : (
+        <>
+          <EuiText size="s" color="subdued">
+            <p>
+              <FormattedMessage
+                id="data.inspector.queryProfile.noTimelineDescription"
+                defaultMessage="This profile did not include timing for individual drivers."
+              />
+            </p>
+          </EuiText>
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiTabs size="s" bottomBorder>
         {view.hasTimeline ? (
           <EuiTab
+            id={tabId('timeline')}
+            aria-controls={panelId}
             isSelected={activeTab === 'timeline'}
             onClick={() => onTabChange('timeline')}
             data-test-subj="esqlQueryProfileTimelineTab"
@@ -274,6 +279,8 @@ const ProfileDetails = ({
         ) : null}
         {showByCommand ? (
           <EuiTab
+            id={tabId('byCommand')}
+            aria-controls={panelId}
             isSelected={activeTab === 'byCommand'}
             onClick={() => onTabChange('byCommand')}
             data-test-subj="esqlQueryProfileByCommandTab"
@@ -283,13 +290,28 @@ const ProfileDetails = ({
             })}
           </EuiTab>
         ) : null}
+        <EuiTab
+          id={tabId('json')}
+          aria-controls={panelId}
+          isSelected={activeTab === 'json'}
+          onClick={() => onTabChange('json')}
+          data-test-subj="esqlQueryProfileJsonTab"
+        >
+          {i18n.translate('data.inspector.queryProfile.jsonTabLabel', {
+            defaultMessage: 'JSON',
+          })}
+        </EuiTab>
       </EuiTabs>
       <EuiSpacer size="m" />
-      {activeTab === 'byCommand' && heat ? (
-        <ByCommandTab heat={heat} editor={editor} />
-      ) : view.hasTimeline ? (
-        <TimelineTab key={requestId} view={view} />
-      ) : null}
+      <div role="tabpanel" id={panelId} aria-labelledby={tabId(activeTab)}>
+        {activeTab === 'json' ? (
+          <JsonTab profile={view.rawProfile} />
+        ) : activeTab === 'byCommand' && heat ? (
+          <ByCommandTab heat={heat} editor={editor} />
+        ) : view.hasTimeline ? (
+          <TimelineTab key={requestId} view={view} />
+        ) : null}
+      </div>
     </>
   );
 };
@@ -380,8 +402,14 @@ export const QueryProfileView = ({
     }
   }, [editorId, editor, heat, hasRequestChanged, query, shownQuery]);
   const showByCommand = hasCommandBreakdown(heat);
-  const activeTab =
-    showByCommand && (tab === 'byCommand' || !view?.hasTimeline) ? 'byCommand' : 'timeline';
+  // The JSON is the only tab left when the profile has neither a timeline nor a breakdown.
+  const hasOnlyJson = Boolean(view) && !view?.hasTimeline && !showByCommand;
+  const activeTab: TabId =
+    tab === 'json' || hasOnlyJson
+      ? 'json'
+      : showByCommand && (tab === 'byCommand' || !view?.hasTimeline)
+        ? 'byCommand'
+        : 'timeline';
 
   return (
     <div data-test-subj="esqlQueryProfile">

@@ -8,13 +8,17 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { coreMock, httpServerMock, securityServiceMock } from '@kbn/core/server/mocks';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type {
+  ConcreteTaskInstance,
+  TaskManagerStartContract,
+} from '@kbn/task-manager-plugin/server';
 import { TaskAlreadyRunningError, TaskPriority, TaskStatus } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { type EsWorkflowExecution, ExecutionStatus } from '@kbn/workflows';
 import { WORKFLOW_RESUME_TASK_TYPE } from './types';
 import type { ResumeWorkflowExecutionParams } from './types';
 import {
+  buildChildFastResumeContext,
   getTaskPriority,
   getWorkflowGlobalTimeoutResumeTaskId,
   getWorkflowImmediateResumeTaskId,
@@ -47,6 +51,26 @@ describe('getTaskPriority', () => {
     expect(getTaskPriority({})).toBe(TaskPriority.Standard);
     expect(getTaskPriority(undefined)).toBe(TaskPriority.Standard);
     expect(getTaskPriority(null)).toBe(TaskPriority.Standard);
+  });
+
+  it('returns UserInteractive for a fast-resume chain until its deadline', () => {
+    const now = Date.now();
+    expect(getTaskPriority({ fastResumeUntil: now + 1_000 })).toBe(TaskPriority.UserInteractive);
+    expect(getTaskPriority({ fastResumeUntil: now - 1 })).toBe(TaskPriority.Standard);
+    expect(getTaskPriority({ fastResumeUntil: String(now + 1_000) })).toBe(TaskPriority.Standard);
+  });
+});
+
+describe('buildChildFastResumeContext', () => {
+  it('passes an unexpired deadline on unchanged', () => {
+    const fastResumeUntil = Date.now() + 1_000;
+    expect(buildChildFastResumeContext({ fastResumeUntil })).toEqual({ fastResumeUntil });
+  });
+
+  it('passes nothing on once the deadline has passed or when there is none', () => {
+    expect(buildChildFastResumeContext({ fastResumeUntil: Date.now() - 1 })).toEqual({});
+    expect(buildChildFastResumeContext({})).toEqual({});
+    expect(buildChildFastResumeContext(undefined)).toEqual({});
   });
 });
 
@@ -961,6 +985,25 @@ describe('WorkflowTaskManager', () => {
       });
     });
 
+    it('requests an immediate claim when waking the immediate resume task of a fast resume', async () => {
+      const executionId = 'exec-and-run-fast';
+      const stableId = getWorkflowImmediateResumeTaskId(executionId);
+      mockTaskManager.ensureScheduled.mockResolvedValue({ id: stableId } as any);
+
+      await workflowTaskManager.scheduleAndRunImmediateResume({
+        executionId,
+        spaceId: 'default',
+        fakeRequest,
+        isUserInteractive: true,
+        requestImmediateClaim: true,
+      });
+
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith(stableId, {
+        priority: TaskPriority.UserInteractive,
+        requestImmediateClaim: true,
+      });
+    });
+
     it('asks ensureScheduled to replace the parked runner key on approval', async () => {
       const executionId = 'exec-and-run-rekey';
       const stableId = getWorkflowImmediateResumeTaskId(executionId);
@@ -1077,6 +1120,22 @@ describe('WorkflowTaskManager', () => {
       );
     });
 
+    it('requests an immediate claim for the fallback wake of a fast resume', async () => {
+      mockTaskManager.runSoon.mockRejectedValueOnce(new TaskAlreadyRunningError('runner'));
+
+      await workflowTaskManager.scheduleAndRunImmediateResume({
+        ...params,
+        fakeRequest,
+        isUserInteractive: true,
+        requestImmediateClaim: true,
+      });
+
+      expect(mockTaskManager.runSoon).toHaveBeenLastCalledWith(
+        getWorkflowWakeTaskId(params.executionId),
+        { priority: TaskPriority.UserInteractive, requestImmediateClaim: true }
+      );
+    });
+
     it('allows the persisted request to wake the runner after its previous claim finishes', async () => {
       mockTaskManager.runSoon.mockRejectedValueOnce(new TaskAlreadyRunningError('runner'));
       expect(await workflowTaskManager.tryRunImmediateResume(params)).toBe(false);
@@ -1173,16 +1232,46 @@ describe('WorkflowTaskManager', () => {
       }
     );
 
-    it('reports failure when every external wake-up update conflicts', async () => {
-      mockTaskManager.runSoon.mockResolvedValue({
-        id: 'resume-task',
-        forced: false,
-        conflict: true,
+    describe('when every external wake-up update conflicts', () => {
+      beforeEach(() => {
+        mockTaskManager.runSoon.mockResolvedValue({
+          id: 'resume-task',
+          forced: false,
+          conflict: true,
+        });
       });
-      await expect(workflowTaskManager.runExistingResumeTask('exec')).rejects.toMatchObject({
-        output: { statusCode: 409 },
+
+      it('reports failure when the wake task is not due', async () => {
+        mockTaskManager.get.mockResolvedValue({
+          status: TaskStatus.Idle,
+          runAt: new Date(Date.now() + 60 * 60 * 1000),
+        } as ConcreteTaskInstance);
+        await expect(workflowTaskManager.runExistingResumeTask('exec')).rejects.toMatchObject({
+          output: { statusCode: 409 },
+        });
+        expect(mockTaskManager.runSoon).toHaveBeenCalledTimes(3);
+        expect(mockTaskManager.get).toHaveBeenCalledWith(getWorkflowWakeTaskId('exec'));
       });
-      expect(mockTaskManager.runSoon).toHaveBeenCalledTimes(3);
+
+      it('accepts the wake-up when a concurrent caller already made the wake task due', async () => {
+        mockTaskManager.get.mockResolvedValue({
+          status: TaskStatus.Idle,
+          runAt: new Date(),
+        } as ConcreteTaskInstance);
+        await expect(workflowTaskManager.runExistingResumeTask('exec')).resolves.toBeUndefined();
+        expect(mockTaskManager.runSoon).toHaveBeenCalledTimes(3);
+      });
+
+      it.each([TaskStatus.Claiming, TaskStatus.Running])(
+        'accepts the wake-up when the wake task is %s',
+        async (status) => {
+          mockTaskManager.get.mockResolvedValue({
+            status,
+            runAt: new Date(Date.now() + 60 * 60 * 1000),
+          } as ConcreteTaskInstance);
+          await expect(workflowTaskManager.runExistingResumeTask('exec')).resolves.toBeUndefined();
+        }
+      );
     });
 
     it('accepts an approval while the retained authenticated wake task is claimed', async () => {
@@ -1204,6 +1293,25 @@ describe('WorkflowTaskManager', () => {
       await workflowTaskManager.runExistingResumeTask('exec');
       expect(mockTaskManager.runSoon).toHaveBeenLastCalledWith('next-deadline');
       expect(mockTaskManager.schedule).not.toHaveBeenCalled();
+    });
+
+    it('requests an interactive immediate claim on every fallback when asked to', async () => {
+      mockTaskManager.runSoon.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'wake')
+      );
+      mockTaskManager.runSoon.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'global')
+      );
+      mockTaskManager.fetch.mockResolvedValue({ docs: [{ id: 'next-deadline' }] } as never);
+
+      await workflowTaskManager.runExistingResumeTask('exec', { requestImmediateClaim: true });
+
+      const nudge = { priority: TaskPriority.UserInteractive, requestImmediateClaim: true };
+      expect(mockTaskManager.runSoon.mock.calls).toEqual([
+        [getWorkflowWakeTaskId('exec'), nudge],
+        [getWorkflowGlobalTimeoutResumeTaskId('exec'), nudge],
+        ['next-deadline', nudge],
+      ]);
     });
 
     it('does not report a successful wake-up when no authenticated task remains', async () => {
@@ -1414,6 +1522,30 @@ describe('WorkflowTaskManager', () => {
           },
         },
       });
+    });
+
+    it('ignores an idle task claimed before it is woken', async () => {
+      mockTaskManager.fetch.mockResolvedValue({
+        docs: [{ id: 'claimed-task' }, { id: 'idle-task' }],
+      } as any);
+      mockTaskManager.runSoon
+        .mockRejectedValueOnce(new TaskAlreadyRunningError('claimed-task'))
+        .mockResolvedValueOnce({ id: 'idle-task' } as any);
+
+      await expect(
+        workflowTaskManager.forceRunIdleTasks(workflowExecutionId)
+      ).resolves.toBeUndefined();
+
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith('idle-task');
+    });
+
+    it('rethrows other wake failures', async () => {
+      mockTaskManager.fetch.mockResolvedValue({ docs: [{ id: 'idle-task' }] } as any);
+      mockTaskManager.runSoon.mockRejectedValueOnce(new Error('TM unavailable'));
+
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).rejects.toThrow(
+        'TM unavailable'
+      );
     });
 
     it('should not schedule when no idle tasks and no spaceId options', async () => {

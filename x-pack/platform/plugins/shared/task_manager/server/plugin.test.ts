@@ -69,6 +69,7 @@ const pluginInitializerContextParams = {
     interval: 10000,
   },
   execution_control: {
+    paused_task_ids: [],
     poll_interval: 5000,
   },
   kibanas_per_partition: 2,
@@ -170,6 +171,25 @@ describe('TaskManagerPlugin', () => {
       expect((logger.warn as jest.Mock).mock.calls.length).toBe(1);
       expect((logger.warn as jest.Mock).mock.calls[0][0]).toBe(
         'Disabling authentication for background task utilization API'
+      );
+    });
+
+    test('it logs a warning when `execution_control.paused_task_ids` is configured', async () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>({
+        ...pluginInitializerContextParams,
+        execution_control: {
+          ...pluginInitializerContextParams.execution_control,
+          paused_task_ids: ['held-1', 'held-2'],
+        },
+      });
+      pluginInitializerContext.node.roles.backgroundTasks = false;
+
+      const logger = pluginInitializerContext.logger.get();
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+      expect((logger.warn as jest.Mock).mock.calls.length).toBe(1);
+      expect((logger.warn as jest.Mock).mock.calls[0][0]).toBe(
+        'Task claiming is paused by configuration for 2 task(s) (xpack.task_manager.execution_control.paused_task_ids): held-1, held-2'
       );
     });
   });

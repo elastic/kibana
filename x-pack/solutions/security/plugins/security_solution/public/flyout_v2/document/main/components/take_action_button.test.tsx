@@ -92,10 +92,14 @@ jest.mock('../hooks/use_explore_actions', () => ({
   useExploreActions: (...args: unknown[]) => mockUseExploreActions(...args),
 }));
 
+const mockAddExceptionFlyoutWrapper = jest.fn();
 jest.mock(
   '../../../../detections/components/alerts_table/timeline_actions/alert_context_menu',
   () => ({
-    AddExceptionFlyoutWrapper: () => <div data-test-subj="addExceptionFlyoutWrapper" />,
+    AddExceptionFlyoutWrapper: (props: unknown) => {
+      mockAddExceptionFlyoutWrapper(props);
+      return <div data-test-subj="addExceptionFlyoutWrapper" />;
+    },
   })
 );
 
@@ -132,12 +136,16 @@ jest.mock('../../../../common/lib/kibana', () => ({
   }),
 }));
 
+const mockOsqueryFlyout = jest.fn();
 jest.mock('../../../../detections/components/osquery/osquery_flyout', () => ({
-  OsqueryFlyout: ({ agentId, onClose }: { agentId: string; onClose: () => void }) => (
-    <button type="button" data-test-subj="osqueryFlyoutMock" onClick={onClose}>
-      {`osquery-mock-${agentId}`}
-    </button>
-  ),
+  OsqueryFlyout: (props: { agentId: string; onClose: () => void }) => {
+    mockOsqueryFlyout(props);
+    return (
+      <button type="button" data-test-subj="osqueryFlyoutMock" onClick={props.onClose}>
+        {`osquery-mock-${props.agentId}`}
+      </button>
+    );
+  },
 }));
 
 const mockUseAddToCaseActions = useAddToCaseActions as jest.Mock;
@@ -250,6 +258,17 @@ describe('<TakeActionButton />', () => {
     fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
 
     expect(document.querySelector('[data-test-subj="takeActionPanelMenu"]')).toBeInTheDocument();
+  });
+
+  it('should cap the popover panel height and let it scroll so no items are clipped on short viewports (e.g. 400% zoom)', () => {
+    const { getByTestId } = renderTakeActionButton();
+
+    fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+
+    // The menu is taller than a short viewport; without a bounded, scrollable panel the first
+    // items are positioned above the viewport top and cannot be reached (WCAG 1.4.10 Reflow).
+    const panel = document.querySelector('[data-popover-panel]') as HTMLElement;
+    expect(panel).toHaveStyle({ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' });
   });
 
   it('renders explicitly ordered document actions with icons and separators', () => {
@@ -1145,4 +1164,127 @@ describe('<TakeActionButton />', () => {
       expect(mockReportActionClicked).not.toHaveBeenCalled();
     });
   });
+
+  describe('Osquery flyout default values', () => {
+    const openOsquery = (eventKind: string) => {
+      mockIsOsqueryAvailable.mockReturnValue(true);
+      const { getByTestId, getByText } = renderTakeActionButton({
+        ...defaultProps,
+        hit: createMockHit({ 'event.kind': eventKind, 'agent.id': 'agent-1' }),
+      });
+      fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+      fireEvent.click(getByText('Run Osquery'));
+    };
+
+    it('scopes the query to the alert id for alert documents', () => {
+      openOsquery('signal');
+      expect(mockOsqueryFlyout).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          agentId: 'agent-1',
+          defaultValues: { alertIds: ['test-id'] },
+          ecsData: mockEcsData,
+        })
+      );
+    });
+
+    it('passes no default values for non-alert documents', () => {
+      openOsquery('event');
+      expect(mockOsqueryFlyout).toHaveBeenLastCalledWith(
+        expect.objectContaining({ agentId: 'agent-1', defaultValues: undefined })
+      );
+    });
+  });
+
+  describe('Add exception flyout', () => {
+    const openExceptionFlyout = (type?: string) => {
+      const utils = renderTakeActionButton();
+      const { onAddExceptionTypeClick } = mockUseAlertExceptionActions.mock.calls[0][0];
+      act(() => {
+        onAddExceptionTypeClick(type);
+      });
+      return utils;
+    };
+    const lastWrapperProps = () => {
+      const { calls } = mockAddExceptionFlyoutWrapper.mock;
+      return calls[calls.length - 1][0];
+    };
+
+    it('is not rendered by default', () => {
+      const { queryByTestId } = renderTakeActionButton();
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+    });
+
+    it('opens with the requested exception list type', () => {
+      const { getByTestId } = openExceptionFlyout('endpoint');
+
+      expect(getByTestId('addExceptionFlyoutWrapper')).toBeInTheDocument();
+      expect(lastWrapperProps()).toEqual(
+        expect.objectContaining({ hit: defaultProps.hit, exceptionListType: 'endpoint' })
+      );
+    });
+
+    it('opens with a null exception list type when none is provided', () => {
+      openExceptionFlyout();
+      expect(lastWrapperProps().exceptionListType).toBeNull();
+    });
+
+    it('closes on cancel without refreshing the alert', () => {
+      const { queryByTestId } = openExceptionFlyout('detection');
+
+      act(() => {
+        lastWrapperProps().onCancel(false);
+      });
+
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+      expect(mockOnAlertUpdated).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the alert was closed', true, false],
+      ['alerts were bulk closed', false, true],
+    ])('refreshes the alert and closes on confirm when %s', (_, didClose, didBulkClose) => {
+      const { queryByTestId } = openExceptionFlyout('detection');
+
+      act(() => {
+        lastWrapperProps().onConfirm(true, didClose, didBulkClose);
+      });
+
+      expect(mockOnAlertUpdated).toHaveBeenCalledTimes(1);
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+    });
+
+    it('closes on confirm without refreshing when no alert was closed', () => {
+      const { queryByTestId } = openExceptionFlyout('detection');
+
+      act(() => {
+        lastWrapperProps().onConfirm(true, false, false);
+      });
+
+      expect(mockOnAlertUpdated).not.toHaveBeenCalled();
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ['remote', 'remote-cluster:logs-endpoint', true],
+    ['local', 'logs-endpoint', false],
+  ])(
+    'reads the %s index from the flattened _index when the raw hit has none',
+    (_, index, disabled) => {
+      const hit = {
+        id: 'test-id',
+        raw: { _id: 'test-id' },
+        flattened: { 'event.kind': 'event', _index: index },
+        isAnchor: false,
+      } as unknown as DataTableRecord;
+
+      const { getByTestId } = renderTakeActionButton({ ...defaultProps, hit });
+
+      // A remote event in the Security app with no timeline items has nothing to act on, while a
+      // local event still offers "Add note".
+      expect(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID).hasAttribute('disabled')).toBe(
+        disabled
+      );
+    }
+  );
 });
