@@ -19,11 +19,14 @@
     "test/scout_automatic_import/**/*",
     "test/scout_fi_agentless/**/*",
     "test/scout_iac_provisioner/**/*",
-    "test/scout_fleet_real_agent/**/*"
+    "test/scout_fleet_real_agent/**/*",
+    "test/scout_fleet_add_integration_modal/**/*"
   ],
   "kbn_references": [
     "@kbn/core",
     "@kbn/tracing-utils",
+    "@kbn/shared-ux-utility",
+    "@kbn/react-kibana-context-styled",
     // add references to other TypeScript projects the plugin depends on
 
     // requiredPlugins from ./kibana.json
@@ -43,7 +46,6 @@
     "@kbn/kibana-react-plugin",
     "@kbn/es-ui-shared-plugin",
     "@kbn/logs-shared-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/unified-search-plugin",
     "@kbn/storybook",
     "@kbn/share-plugin",
@@ -152,6 +154,8 @@
     "@kbn/elastic-agent-condition-language",
     "@kbn/app-header",
     "@kbn/core-http-browser",
-    "@kbn/core-feature-flags-server"
+    "@kbn/core-feature-flags-server",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ]
 }

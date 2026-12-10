@@ -1,5 +1,5 @@
 {
-  "sha1": "27e723610062de88a1e08a562e6bac2c0d1d125f",
+  "sha1": "2ca8c45ae5c5cbfeb915bfb0ea0667dff20463e7",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -60,8 +60,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_access_control.spec.ts",
-        "line": 62,
-        "column": 17
+        "line": 70,
+        "column": 20
       }
     },
     {
@@ -74,8 +74,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_access_control.spec.ts",
-        "line": 123,
-        "column": 27
+        "line": 129,
+        "column": 7
       }
     },
     {
@@ -88,8 +88,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_access_control.spec.ts",
-        "line": 123,
-        "column": 27
+        "line": 129,
+        "column": 7
       }
     },
     {
@@ -387,28 +387,28 @@
     {
       "id": "2b217a37de97646-773061bd6f9afcd",
       "title": "Event autocomplete should be dynamic based on triggers manual trigger: event.* should only suggest spaceId",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_editor_event_autocomplete.spec.ts",
-        "line": 27,
+        "line": 28,
         "column": 58
       }
     },
     {
       "id": "2b217a37de97646-e10677c4ab18791",
       "title": "Event autocomplete should be dynamic based on triggers alert trigger: event.* should suggest alerts, rule, params, and spaceId",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_editor_event_autocomplete.spec.ts",
-        "line": 38,
+        "line": 39,
         "column": 29
       }
     },
@@ -736,6 +736,20 @@
         "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_execution/test_run.spec.ts",
         "line": 146,
         "column": 26
+      }
+    },
+    {
+      "id": "1a9913ff9d7ad32-27113666693670d",
+      "title": "Workflow execution - Debugger UI runs workflow in debug mode with mocked step output, pauses at breakpoint, and continues to completion",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/workflows_management/test/scout/ui/parallel_tests/workflow_execution/workflow_debugger.spec.ts",
+        "line": 40,
+        "column": 66
       }
     },
     {

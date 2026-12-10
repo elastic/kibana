@@ -9,13 +9,20 @@ import { SERVICE_NAME } from '@kbn/apm-types';
 import { withSpan } from '@kbn/apm-utils';
 import { termsQuery } from '@kbn/es-query';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
+import { crashFreeShareOf } from '../../../../common/mobile/crash_rate';
 import { MOBILE_FIELDS, RESULT_COLUMNS } from '../../../../common/mobile/fields';
-import { runEsql, timeFilter } from '../../../lib/esql';
+import { getPreviousPeriod } from '../../../../common/mobile/kpis';
+import { mobileTimeFilter, runEsql } from '../../../lib/esql';
 import { toEnvironments } from '../../../lib/mobile/rows';
 import type { EnvironmentRow } from '../../../lib/mobile/rows';
 import { MOBILE_SEARCH_SPAN_NAME } from '../constants';
 import type { SourceApplications } from '../types';
-import { applicationsQuery, environmentsQuery, latestReleasesQuery } from './queries';
+import {
+  applicationsQuery,
+  environmentsQuery,
+  latestReleasesQuery,
+  previousApplicationsCrashQuery,
+} from './queries';
 import { toApplication } from './to_application';
 import type { MobileApplicationRow } from './to_application';
 
@@ -24,6 +31,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 interface LatestReleaseRow {
   [MOBILE_FIELDS.serviceName]: string;
   [RESULT_COLUMNS.latestRelease]: string | null;
+}
+
+interface PreviousCrashRow {
+  [MOBILE_FIELDS.serviceName]: string;
+  [RESULT_COLUMNS.sessions]?: number;
+  [RESULT_COLUMNS.crashedSessions]?: number;
 }
 
 export interface GetMobileApplicationsParams {
@@ -44,47 +57,76 @@ const searchMobileApplications = async ({
     runEsql<MobileApplicationRow>(
       esClient,
       'get_mobile_applications',
-      applicationsQuery(),
-      timeFilter(start, end, environment)
+      applicationsQuery({ start, end }),
+      mobileTimeFilter(start, end, environment)
     ),
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_environments',
-      environmentsQuery(),
-      timeFilter(start, end, undefined)
+      environmentsQuery({ start, end }),
+      mobileTimeFilter(start, end, undefined)
     ),
   ]);
 
-  // Only for the listed applications, so each gets its latest release whatever the cap; that of
-  // the last 24 hours of the range.
+  // Only for the listed applications, so each gets its latest release and previous crash-free share
+  // whatever the cap; the latest release is that of the last 24 hours of the range.
   const serviceNames = applicationRows.map((row) => row[MOBILE_FIELDS.serviceName]);
-  const releaseRows =
+  const previous = getPreviousPeriod(start, end);
+  const serviceTerms = termsQuery(SERVICE_NAME, serviceNames);
+  const latestReleaseRange = { start: Math.max(start, end - DAY_MS), end };
+  const [releaseRows, previousRows] =
     serviceNames.length > 0
-      ? await runEsql<LatestReleaseRow>(
-          esClient,
-          'get_mobile_latest_releases',
-          latestReleasesQuery(),
-          {
-            bool: {
-              filter: [
-                timeFilter(Math.max(start, end - DAY_MS), end, environment),
-                ...termsQuery(SERVICE_NAME, serviceNames),
-              ],
-            },
-          }
-        )
-      : [];
+      ? await Promise.all([
+          runEsql<LatestReleaseRow>(
+            esClient,
+            'get_mobile_latest_releases',
+            latestReleasesQuery(latestReleaseRange),
+            {
+              bool: {
+                filter: [
+                  mobileTimeFilter(latestReleaseRange.start, latestReleaseRange.end, environment),
+                  ...serviceTerms,
+                ],
+              },
+            }
+          ),
+          runEsql<PreviousCrashRow>(
+            esClient,
+            'get_mobile_applications_previous_crashes',
+            previousApplicationsCrashQuery(previous),
+            {
+              bool: {
+                filter: [
+                  mobileTimeFilter(previous.start, previous.end, environment),
+                  ...serviceTerms,
+                ],
+              },
+            }
+          ),
+        ])
+      : [[], []];
   const latestByApplication = new Map(
     releaseRows.map((row) => [
       row[MOBILE_FIELDS.serviceName],
       row[RESULT_COLUMNS.latestRelease] ?? null,
     ])
   );
+  const previousCrashFreeByApplication = new Map(
+    previousRows.map((row) => [
+      row[MOBILE_FIELDS.serviceName],
+      crashFreeShareOf(row[RESULT_COLUMNS.sessions] ?? 0, row[RESULT_COLUMNS.crashedSessions] ?? 0),
+    ])
+  );
 
   return {
-    applications: applicationRows.map((row) =>
-      toApplication(row, latestByApplication.get(row[MOBILE_FIELDS.serviceName]) ?? null)
-    ),
+    applications: applicationRows.map((row) => {
+      const serviceName = row[MOBILE_FIELDS.serviceName];
+      return toApplication(
+        row,
+        latestByApplication.get(serviceName) ?? null,
+        previousCrashFreeByApplication.get(serviceName) ?? null
+      );
+    }),
     environments: toEnvironments(environmentRows),
   };
 };

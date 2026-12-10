@@ -144,6 +144,44 @@ The default settings should be sufficient for most users, but if needed, the fol
 - **preventInitialBackfill**: A boolean preventing the backfill of the entire lookback window defined on the SLO. Useful for performance reason.
 - **syncField**: The field to use for syncing the source data with the transform. Default to the sli timestampField. It is highly recommended to use an `event.ingested` or similar field.
 
+## SLI retention
+
+SLI retention deletes the SLI data older than a retention period. It is a global SLO setting, shared by every space, and is **disabled by default**. It requires a platinum license.
+
+### Setting the retention period
+
+- **Global SLO settings**: the **Global** tab of the SLO settings page, or `PUT /api/observability/slo_settings/global` with `{ "sliRetention": { "enabled": true, "periodDays": 365 } }`. Requires SLO `All` on all spaces and the `delete_index` privilege on `.slo-observability.sli-*`.
+- **`kibana.yml` override**: `xpack.slo.sliRetention: { enabled: true, periodDays: 365 }`. When set, it takes precedence over the stored setting. The API and the UI still save a value, but it only takes effect once the override is removed: removing the override can then enable deletion or shorten the retention period. Set the same value on every Kibana node: the task applies the value of the node it runs on.
+
+The retention period is a number of days between 180 and 3650, 365 by default.
+
+### What gets deleted
+
+The `slo:sli-retention-task` task runs once a day as the `kibana_system` user. On each run, it checks the license and reads the effective setting (the `kibana.yml` override, else the stored setting, else the default), and does nothing when the license is below platinum or SLI retention is disabled.
+
+When enabled, it deletes the dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose whole period ends before `now - retention period`. The index name does not tell its rounding, so the period end is conservative:
+
+- an index dated on the 1st of a month may hold the whole month: its period ends at the start of the next month;
+- any other index may hold a week: its period ends 7 days after its date.
+
+Whole indices are deleted, never single documents. The base SLI indices, the summary, temporary summary and composite summary indices, and the health data stream are never deleted.
+
+> [!WARNING]
+> The next daily run after SLI retention is enabled, or after the retention period is decreased, deletes the data older than the retention period. This includes removing a `kibana.yml` override that hid a stored setting. Deleted SLI data cannot be recovered.
+
+## Empty SLI index cleanup
+
+The `slo:sli-empty-index-cleanup-task` task deletes the SLI indices that hold no document and can no longer receive any. It runs once a day as the `kibana_system` user, is **enabled by default**, and requires a platinum license, checked on each run. It is independent of SLI retention.
+
+Set `xpack.slo.sliEmptyIndexCleanupTaskEnabled: false` in `kibana.yml` to disable it: the task is then unscheduled.
+
+On each run, it reads the documents count of every open SLI index and deletes the empty dated SLI indices (`.slo-observability.sli-v3.x.YYYY-MM-DD`) of every `v3.x` resources version whose period ends more than 91 days ago (the longest SLO time window and transform backfill, 90 days, plus one day). The period end is the same conservative one as for SLI retention.
+
+It never deletes an index that holds documents, a closed index, an index whose health is not green or yellow, a base SLI index (`.slo-observability.sli-v3.x`, of any resources version), nor the summary, temporary summary and composite summary indices or the health data stream.
+
+> [!NOTE]
+> The documents count leaves out the documents not refreshed yet, and a search-idle shard can go a long time without a refresh. A transform backfill that writes into an empty index before its next refresh, or between the stats read and the deletion, loses those documents. This is unlikely for indices more than 91 days old, and a reset of the SLO recomputes them.
+
 ## Example
 
 ### Availability

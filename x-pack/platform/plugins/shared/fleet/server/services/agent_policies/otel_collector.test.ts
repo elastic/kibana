@@ -3928,6 +3928,73 @@ describe('generateOtelcolConfig', () => {
         expect(exporter).not.toHaveProperty('headers');
         expect(exporter).not.toHaveProperty('auth');
       });
+
+      describe('Azure', () => {
+        const extensionId = `azure_auth/${otlpOutputId}`;
+        const generateAzureConfig = (output: Partial<Output>) =>
+          generateOtelcolConfig({
+            inputs: [otelInput1],
+            dataOutput: {
+              ...baseOtlpOutput,
+              otlp_exporter: { endpoint: otlpEndpoint, protocol: otlpProtocol.HttpProtobuf },
+              ...output,
+            } as Output,
+          });
+
+        it('wires the service principal extension into the exporter and the service', () => {
+          const result = generateAzureConfig({
+            auth: {
+              type: 'azure',
+              azure_auth_method: 'service_principal',
+              tenant_id: 'tenant',
+              client_id: 'client',
+              scopes: ['https://monitor.azure.com/.default'],
+            },
+            secrets: { auth: { azure_client_secret: { id: 'secret-id' } } },
+          } as Partial<Output>);
+
+          expect(result.extensions).toEqual({
+            [extensionId]: {
+              service_principal: {
+                tenant_id: 'tenant',
+                client_id: 'client',
+                client_secret: '$co.elastic.secret{secret-id}',
+              },
+              scopes: ['https://monitor.azure.com/.default'],
+            },
+          });
+          expect(result.service?.extensions).toEqual([extensionId]);
+          const exporter = result.exporters?.[`otlphttp/${otlpOutputId}`] as Record<string, any>;
+          expect(exporter.auth).toEqual({ authenticator: extensionId });
+          expect(exporter).not.toHaveProperty('headers');
+        });
+
+        it('wires the system-assigned managed identity extension', () => {
+          const result = generateAzureConfig({
+            auth: { type: 'azure', azure_auth_method: 'managed_identity' },
+          } as Partial<Output>);
+
+          expect(result.extensions).toEqual({ [extensionId]: { managed_identity: {} } });
+          expect(result.service?.extensions).toEqual([extensionId]);
+          expect(
+            (result.exporters?.[`otlphttp/${otlpOutputId}`] as Record<string, any>).auth
+          ).toEqual({ authenticator: extensionId });
+        });
+
+        it('does not wire a service principal without a stored client secret', () => {
+          const result = generateAzureConfig({
+            auth: {
+              type: 'azure',
+              azure_auth_method: 'service_principal',
+              tenant_id: 'tenant',
+              client_id: 'client',
+            },
+          } as Partial<Output>);
+
+          expect(result.extensions).toBeUndefined();
+          expect(result.exporters?.[`otlphttp/${otlpOutputId}`]).not.toHaveProperty('auth');
+        });
+      });
     });
 
     it('generates otlp/<id> exporter for gRPC protocol', () => {
@@ -4044,6 +4111,53 @@ describe('generateOtelcolConfig', () => {
       const exporter = result.exporters?.[`otlp/${otlpOutputId}`];
 
       expect(exporter?.secrets).toEqual({ tls: { key_pem: tlsSecret } });
+    });
+  });
+
+  describe('standalone', () => {
+    const inputs: FullAgentPolicyInput[] = [otelInput1];
+
+    it('should add an encoded API key placeholder to the elasticsearch exporter', () => {
+      const result = generateOtelcolConfig({ inputs, dataOutput: defaultOutput, standalone: true });
+
+      expect(result.exporters?.['elasticsearch/default']).toMatchObject({
+        api_key: '${ENCODED_API_KEY}',
+      });
+    });
+
+    it('should keep an api_key set in otel_exporter_config_yaml', () => {
+      const result = generateOtelcolConfig({
+        inputs,
+        dataOutput: { ...defaultOutput, otel_exporter_config_yaml: 'api_key: from-yaml' },
+        standalone: true,
+      });
+
+      expect(result.exporters?.['elasticsearch/default']).toMatchObject({
+        api_key: 'from-yaml',
+      });
+    });
+
+    it('should not add the placeholder for managed policies', () => {
+      const result = generateOtelcolConfig({ inputs, dataOutput: defaultOutput });
+
+      expect(result.exporters?.['elasticsearch/default']).not.toHaveProperty('api_key');
+    });
+
+    it('should not add the placeholder for remote elasticsearch outputs', () => {
+      const result = generateOtelcolConfig({
+        inputs,
+        dataOutput: {
+          ...defaultOutput,
+          id: 'remote-output',
+          name: 'remote-output',
+          is_default: false,
+          type: outputType.RemoteElasticsearch,
+          hosts: ['https://remote-es.example.com:9200'],
+        },
+        standalone: true,
+      });
+
+      expect(result.exporters?.['elasticsearch/remote-output']).not.toHaveProperty('api_key');
     });
   });
 });

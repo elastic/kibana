@@ -7,7 +7,7 @@
 
 import { errors as esErrors } from '@elastic/elasticsearch';
 import { forbidden } from '@hapi/boom';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createDigitalExperienceServerRoute } from './create_digital_experience_server_route';
 
 const ENDPOINT = 'GET /internal/digital_experience/test';

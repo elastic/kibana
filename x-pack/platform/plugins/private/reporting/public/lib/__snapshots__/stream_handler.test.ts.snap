@@ -4,19 +4,23 @@ exports[`stream handler findChangedStatusJobs finds changed status jobs 1`] = `
 Object {
   "completed": Array [
     Object {
+      "attempts": undefined,
       "csvContainsFormulas": false,
       "errorCode": undefined,
       "id": "job-source-mock1",
       "jobtype": undefined,
+      "maxAttempts": undefined,
       "maxSizeReached": false,
       "status": "completed",
       "title": "specimen",
     },
     Object {
+      "attempts": undefined,
       "csvContainsFormulas": true,
       "errorCode": undefined,
       "id": "job-source-mock4",
       "jobtype": undefined,
+      "maxAttempts": undefined,
       "maxSizeReached": false,
       "status": "completed",
       "title": "specimen",
@@ -24,10 +28,12 @@ Object {
   ],
   "failed": Array [
     Object {
+      "attempts": undefined,
       "csvContainsFormulas": false,
       "errorCode": undefined,
       "id": "job-source-mock2",
       "jobtype": undefined,
+      "maxAttempts": undefined,
       "maxSizeReached": false,
       "status": "failed",
       "title": "specimen",
@@ -106,6 +112,59 @@ Array [
             size="m"
           >
             this is the failed report error
+          </EuiCallOut>
+          <EuiSpacer />
+          <p>
+            <Memo(MemoizedFormattedMessage)
+              defaultMessage="Go to {path} for details."
+              id="xpack.reporting.publicNotifier.error.checkManagement"
+              values={
+                Object {
+                  "path": <a
+                    href="/#management"
+                  >
+                    <Memo(MemoizedFormattedMessage)
+                      defaultMessage="Stack Management > Kibana > Reporting"
+                      id="xpack.reporting.publicNotifier.error.reportingSectionUrlLinkLabel"
+                    />
+                  </a>,
+                }
+              }
+            />
+          </p>
+        </React.Fragment>,
+      },
+      "title": MountPoint {
+        "reactNode": <Memo(MemoizedFormattedMessage)
+          defaultMessage="Cannot create {reportType} report for ''{reportObjectTitle}''."
+          id="xpack.reporting.publicNotifier.error.couldNotCreateReportTitle"
+          values={
+            Object {
+              "reportObjectTitle": "Yas 7",
+              "reportType": "yas",
+            }
+          }
+        />,
+      },
+    },
+  ],
+]
+`;
+
+exports[`stream handler showNotifications show failed job toast explaining why the report was not retried 1`] = `
+Array [
+  Array [
+    Object {
+      "data-test-subj": "completeReportFailure",
+      "iconType": undefined,
+      "text": MountPoint {
+        "reactNode": <React.Fragment>
+          <EuiCallOut
+            color="danger"
+            data-test-errorText="this is the failed report error"
+            size="m"
+          >
+            Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report. The report was not retried automatically because it would likely fail again.
           </EuiCallOut>
           <EuiSpacer />
           <p>

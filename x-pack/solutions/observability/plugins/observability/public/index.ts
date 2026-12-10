@@ -134,6 +134,7 @@ export type {
 } from './components/alerts_table/types';
 
 export { createObservabilityEpisodeActions } from './episode_actions/create_observability_episode_actions';
+export { OBSERVABILITY_DISCOVER_LINK_RESOLVERS } from './discover_link_resolvers';
 export type {
   ObservabilityEpisodeActionsCases,
   ObservabilityEpisodeActionsDeps,

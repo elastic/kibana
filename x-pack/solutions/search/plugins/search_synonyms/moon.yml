@@ -30,7 +30,6 @@ dependsOn:
   - '@kbn/doc-links'
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/core-http-server'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/logging'
   - '@kbn/analytics'
   - '@kbn/usage-collection-plugin'
@@ -41,17 +40,21 @@ dependsOn:
   - '@kbn/react-query'
   - '@kbn/app-header'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-common'
+  - '@kbn/scout-search'
 tags:
   - plugin
   - prod
   - group-search
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - __mocks__/**/*
     - common/**/*
     - public/**/*
     - server/**/*
+    - test/scout/**/*
     - '!target/**/*'
 tasks: {}

@@ -359,6 +359,21 @@ export class DiscoverPage extends DiscoverApp {
     return download;
   }
 
+  /** Imports a session from the Open flyout using the given "Export JSON" content and waits for it to load. */
+  async importSessionFromJson(session: object) {
+    await this.clickAppMenuItem('discoverOpenButton');
+    await this.page.testSubj.waitForSelector('loadSearchForm', { state: 'visible' });
+    await this.page.testSubj.click('importDiscoverSessionBtn');
+    await this.page.testSubj.locator('importDiscoverSessionJsonFilePicker').setInputFiles({
+      name: 'session.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(session)),
+    });
+    // The button stays disabled until the file has been validated on the server; click() waits for it.
+    await this.page.testSubj.click('importDiscoverSessionJsonImportButton');
+    await this.waitUntilTabIsLoaded();
+  }
+
   /**
    * Returns the trimmed display name of the currently selected data view.
    */

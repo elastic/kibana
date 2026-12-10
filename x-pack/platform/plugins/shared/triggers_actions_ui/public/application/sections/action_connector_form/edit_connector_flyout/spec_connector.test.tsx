@@ -135,7 +135,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
       expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
-      expect(getOptions.query).toEqual({ spec_version: expectedVersion });
+      expect(getOptions.query).toEqual({ version: expectedVersion });
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1);
@@ -195,7 +195,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
       expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
-      expect(getOptions).not.toHaveProperty(['query', 'spec_version']);
+      expect(getOptions).not.toHaveProperty(['query', 'version']);
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1);
@@ -259,7 +259,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(get.mock.calls[0][0]).toBe(specPath);
-      expect(get.mock.calls[0][1]).not.toHaveProperty(['query', 'spec_version']);
+      expect(get.mock.calls[0][1]).not.toHaveProperty(['query', 'version']);
       expect(put.mock.calls[0][0]).toBe(updatePath);
       expect(JSON.parse(put.mock.calls[0][1].body)).not.toHaveProperty('spec_version');
       expect(onConnectorUpdated).toHaveBeenCalledWith(expect.objectContaining({ specVersion }));
@@ -267,7 +267,7 @@ describe('spec connector edit flyout Test tab', () => {
       await waitFor(() => {
         expect(get).toHaveBeenCalledWith(
           specPath,
-          expect.objectContaining({ query: { spec_version: specVersion } })
+          expect.objectContaining({ query: { version: specVersion } })
         );
       });
 
@@ -331,7 +331,7 @@ describe('spec connector edit flyout Test tab', () => {
 
       const [getPath, getOptions] = (appMockRenderer.coreStart.http.get as jest.Mock).mock.calls[0];
       expect(getPath).toBe('/internal/actions/connector_types/spec-connector-test/spec');
-      expect(getOptions).not.toHaveProperty(['query', 'spec_version']);
+      expect(getOptions).not.toHaveProperty(['query', 'version']);
 
       await waitFor(() => expect(onConnectorUpdated).toHaveBeenCalledTimes(1));
       expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledTimes(1);
@@ -361,7 +361,7 @@ describe('spec connector edit flyout Test tab', () => {
       expect(await screen.findByTestId('test-connector-form')).toBeInTheDocument();
       expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledWith(
         '/internal/actions/connector_types/spec-connector-test/spec',
-        expect.objectContaining({ query: { spec_version: '2.1' } })
+        expect.objectContaining({ query: { version: '2.1' } })
       );
     });
   });
@@ -496,6 +496,64 @@ describe('spec connector edit flyout Test tab', () => {
 
     expect(await screen.findByTestId('test-connector-form')).toBeInTheDocument();
     expect(appMockRenderer.coreStart.http.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides the Actions selector when hiddenSections includes actions and preserves selectedActions on save', async () => {
+    const specWithActions = {
+      ...mockSpecResponse(true),
+      actions: [
+        { name: '_test', description: 'Test connection', scope: 'read' },
+        { name: 'search', description: 'Run search', scope: 'read' },
+      ],
+    };
+    const connectorWithSelectedActions = createMockActionConnector({
+      ...specConnector,
+      config: { authType: 'api_key_header', selectedActions: ['_test'] },
+    });
+
+    appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue(specWithActions);
+    appMockRenderer.coreStart.http.put = jest.fn().mockResolvedValue({
+      id: connectorWithSelectedActions.id,
+      name: 'Renamed connector',
+      connector_type_id: connectorWithSelectedActions.actionTypeId,
+      config: { authType: 'api_key_header', selectedActions: ['_test'] },
+      is_preconfigured: false,
+      is_deprecated: false,
+      is_missing_secrets: false,
+      is_system_action: false,
+    });
+
+    appMockRenderer.render(
+      <EditConnectorFlyout
+        actionTypeRegistry={actionTypeRegistry}
+        connector={connectorWithSelectedActions}
+        onClose={onClose}
+        onConnectorUpdated={onConnectorUpdated}
+        hiddenSections={['actions']}
+      />
+    );
+
+    const nameInput = await screen.findByTestId('nameInput');
+    expect(screen.queryByTestId('connectorActionSelectorMode')).not.toBeInTheDocument();
+
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, 'Renamed connector');
+    await userEvent.type(await screen.findByTestId('generator-field-secrets-apiKey'), 'my-api-key');
+    await userEvent.click(screen.getByTestId('edit-connector-flyout-save-btn'));
+
+    await waitFor(() =>
+      expect(appMockRenderer.coreStart.http.put).toHaveBeenCalledWith(
+        `/api/actions/connector/${connectorWithSelectedActions.id}`,
+        expect.objectContaining({
+          body: expect.any(String),
+        })
+      )
+    );
+    const savedBody = JSON.parse(
+      (appMockRenderer.coreStart.http.put as jest.Mock).mock.calls[0][1].body
+    );
+    expect(savedBody.name).toBe('Renamed connector');
+    expect(savedBody.config.selectedActions).toEqual(['_test']);
   });
 });
 
