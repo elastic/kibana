@@ -65,6 +65,27 @@ describe('getSearchedTechniqueIds', () => {
     ).toEqual([]);
   });
 
+  it('counts a match not tied to the report as searched when the run ran out of budget, so the next run starts with what never ran', () => {
+    expect(
+      getSearchedTechniqueIds({
+        behaviors: [
+          behavior('T1001', {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+          behavior('T1002', {
+            executed: false,
+            row_count: 0,
+            hit: false,
+            inconclusive_reason: 'generation_budget',
+          }),
+        ],
+      })
+    ).toEqual(['T1001']);
+  });
+
   it('leaves out an executed behavior whose inconclusive result a retry could change', () => {
     expect(
       getSearchedTechniqueIds({

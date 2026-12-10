@@ -946,6 +946,21 @@ describe('esqlHuntsExtractedIoc', () => {
   ])('accepts a filter on a whole indicator: %s', (query) => {
     expect(esqlHuntsExtractedIoc(query, { iocValues })).toBe(true);
   });
+
+  it.each([
+    'FROM logs-* | WHERE process.command_line LIKE "*curl https://cdn.evil-example.net/update/setup.exe*"',
+    'FROM logs-* | WHERE process.command_line LIKE "*nslookup evil-example.org*"',
+    'FROM logs-* | WHERE process.command_line == "ping -c 1 evil-example.org"',
+  ])('accepts a whole indicator with fixed text around it: %s', (query) => {
+    expect(esqlHuntsExtractedIoc(query, { iocValues })).toBe(true);
+  });
+
+  it.each([
+    'FROM logs-* | WHERE dns.question.name == "notevil-example.org"',
+    'FROM logs-* | WHERE dns.question.name LIKE "*evil-example.organic*"',
+  ])('does not find an indicator inside a longer word: %s', (query) => {
+    expect(esqlHuntsExtractedIoc(query, { iocValues })).toBe(false);
+  });
 });
 
 describe('UNGROUNDED_QUERY_FIXTURES', () => {

@@ -703,6 +703,42 @@ describe('huntForThreat', () => {
     ]);
   });
 
+  it('takes the indicator count from the indicator matches when a listed host or user shows none', async () => {
+    const esClient = buildEsClient({
+      hits: { total: { value: 12 }, hits: [] },
+      aggregations: {
+        per_index: { buckets: [] },
+        // A shard that left the asset out of its top terms holds its only indicator match.
+        affected_hosts: {
+          buckets: [{ key: 'web-host', doc_count: 9, indicator_matches: { doc_count: 0 } }],
+        },
+        affected_users: {
+          buckets: [{ key: 'alice', doc_count: 7, indicator_matches: { doc_count: 1 } }],
+        },
+        indicator_assets: {
+          doc_count: 3,
+          hosts: { buckets: [{ key: 'web-host', doc_count: 2 }] },
+          users: {
+            buckets: [{ key: 'alice', doc_count: 3, non_human_identity: { doc_count: 0 } }],
+          },
+        },
+      },
+    });
+
+    const result = await huntForThreat(esClient, {
+      scope,
+      iocs: [{ type: 'ip', value: '10.0.0.1' }],
+      techniques: ['T1543.002'],
+    });
+
+    expect(result.affected_assets.hosts).toEqual([
+      { name: 'web-host', hit_count: 9, indicator_hit_count: 2 },
+    ]);
+    expect(result.affected_assets.users).toEqual([
+      { name: 'alice', hit_count: 7, indicator_hit_count: 3 },
+    ]);
+  });
+
   it('asks for the hosts and users of indicator matches apart from the busiest ones', async () => {
     const esClient = buildEsClient(emptySearchResponse);
 

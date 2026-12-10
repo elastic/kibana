@@ -44,6 +44,31 @@ describe('getPendingTechniqueIds', () => {
     ).toEqual(['T1001']);
   });
 
+  it('carries the technique that lost the budget and not the unlinked match beside it', () => {
+    expect(
+      getPendingTechniqueIds({
+        behaviors: [
+          behavior('T1001', {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          }),
+          behavior('T1002', {
+            executed: false,
+            row_count: 0,
+            hit: false,
+            inconclusive_reason: 'generation_budget',
+          }),
+        ],
+        incomplete: [
+          { reason: 'unlinked_to_report', detail: 'matched 3 rows', technique_id: 'T1001' },
+          { reason: 'generation_budget', detail: 'over budget', technique_id: 'T1002' },
+        ],
+      })
+    ).toEqual(['T1002']);
+  });
+
   it('leaves out a technique whose gap a retry would reproduce', () => {
     expect(
       getPendingTechniqueIds({
