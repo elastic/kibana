@@ -151,6 +151,20 @@ describe('workflow execution settings', () => {
       expect(patch['max-step-size']).toBe('5mb');
     });
 
+    it('does not hold the queue fields against another strategy, whose form hides them', () => {
+      const patch = executionSettingsPatch(
+        draftWith({ concurrencyStrategy: 'drop', queueSize: 'abc', queueTtl: 'soon' })
+      );
+
+      expect(patch.concurrency).toEqual({ strategy: 'drop' });
+    });
+
+    it('still holds the queue fields against the queue strategy', () => {
+      expect(
+        executionSettingsPatch(draftWith({ concurrencyStrategy: 'queue', queueSize: 'abc' }))
+      ).not.toHaveProperty('concurrency');
+    });
+
     it('leaves the whole concurrency out while one of its fields is not valid', () => {
       expect(executionSettingsPatch(draftWith({ concurrencyMax: '0' }))).not.toHaveProperty(
         'concurrency'
@@ -207,6 +221,19 @@ describe('workflow execution settings', () => {
       expect(
         parse(writeExecutionSettings(yaml, { concurrency: { strategy: 'drop' } })).settings
       ).toEqual({ concurrency: { strategy: 'drop' } });
+    });
+
+    it.each([
+      ['a workflow with no settings', BASE],
+      ['an empty settings', `${BASE}settings:\n`],
+    ])('writes a setting to %s, whatever else the patch removes', (_name, yaml) => {
+      const next = writeExecutionSettings(yaml, {
+        timeout: null,
+        'max-step-size': '10mb',
+        concurrency: null,
+      });
+
+      expect(parse(next).settings).toEqual({ 'max-step-size': '10mb' });
     });
 
     it('returns the same text for an empty patch and for text that is not YAML', () => {
