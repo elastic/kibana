@@ -8,9 +8,10 @@
  */
 
 import { useCallback } from 'react';
+import useAsync from 'react-use/lib/useAsync';
+import { firstValueFrom } from 'rxjs';
 import { i18n } from '@kbn/i18n';
-import { isOfAggregateQueryType } from '@kbn/es-query';
-import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
+import { getLensESQLQuery, LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import type { UnifiedHistogramChartProps } from '@kbn/unified-histogram';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
@@ -18,6 +19,8 @@ import { useCurrentDataView } from '../../state_management/redux';
 
 // the agent builder visualization attachment, which renders a Lens API config inline in the chat
 const VISUALIZATION_ATTACHMENT_TYPE = 'visualization';
+const QUERY_MAX_LENGTH = 2048;
+const ESQL_MAX_LENGTH = 4096;
 
 const ADD_TO_CHAT_LABEL = i18n.translate('discover.chart.addToChatButton', {
   defaultMessage: 'Add to chat',
@@ -28,34 +31,46 @@ const ADD_TO_CHAT_LABEL = i18n.translate('discover.chart.addToChatButton', {
  * query, so the agent can edit it; a data view chart is a read-only copy.
  */
 export const useAddChartToChatActions = (): UnifiedHistogramChartProps['getAdditionalActions'] => {
-  const { agentBuilder } = useDiscoverServices();
+  const { agentBuilder, capabilities } = useDiscoverServices();
   const dataView = useCurrentDataView();
+  const { value: canAddToChat = false } = useAsync(async () => {
+    if (!agentBuilder || capabilities.agentBuilder?.show !== true) {
+      return false;
+    }
+    const { hasRequiredLicense, hasLlmConnector } = await agentBuilder.getAgentBuilderAccess();
+    return hasRequiredLicense && hasLlmConnector;
+  }, [agentBuilder, capabilities]);
 
   return useCallback<NonNullable<UnifiedHistogramChartProps['getAdditionalActions']>>(
-    ({ isEsql, attributes, query, relativeTimeRange }) => {
-      if (!agentBuilder) {
+    ({ attributes, relativeTimeRange }) => {
+      if (!agentBuilder || !canAddToChat) {
         return [];
       }
-      const onClick = () => {
+      const onClick = async () => {
         // the histogram title is a generated placeholder, so the copy is labelled by its data view
         const { title, ...visualization } = new LensConfigBuilder().toAPIFormat(
           attributes as LensAttributes
         );
-        const esql = isEsql && isOfAggregateQueryType(query) ? query.esql : undefined;
+        const esql = getLensESQLQuery(visualization)?.slice(0, ESQL_MAX_LENGTH);
         const attachment = {
           type: VISUALIZATION_ATTACHMENT_TYPE,
           data: {
             renderer: 'lens',
-            query:
+            query: (
               esql ??
-              `Built on the data view ${dataView.id} (index pattern: ${dataView.getIndexPattern()})`,
+              `Built on the data view ${dataView.id} (index pattern: ${dataView.getIndexPattern()})`
+            ).slice(0, QUERY_MAX_LENGTH),
             visualization: { ...visualization, title: dataView.getName() },
             chart_type: visualization.type,
             ...(esql && { esql }),
             time_range: { from: relativeTimeRange.from, to: relativeTimeRange.to },
           },
         };
-        agentBuilder.openChat({ sessionTag: 'discover', attachments: [attachment] });
+        if (await firstValueFrom(agentBuilder.events.ui.activeConversation$)) {
+          agentBuilder.addAttachment(attachment);
+        } else {
+          agentBuilder.openChat({ attachments: [attachment] });
+        }
       };
       return [
         {
@@ -67,6 +82,6 @@ export const useAddChartToChatActions = (): UnifiedHistogramChartProps['getAddit
         },
       ];
     },
-    [agentBuilder, dataView]
+    [agentBuilder, canAddToChat, dataView]
   );
 };

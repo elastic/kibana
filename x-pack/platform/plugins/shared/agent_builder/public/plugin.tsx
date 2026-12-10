@@ -236,8 +236,7 @@ export class AgentBuilderPlugin implements Plugin<
 
     const openSidebarInternal = (options?: OpenSidebarInternalOptions) => {
       const { conversationId, ...openOptions } = options ?? {};
-      const config =
-        Object.keys(openOptions).length > 0 ? openOptions : this.conversationActiveConfig;
+      const config = { ...this.conversationActiveConfig, ...openOptions };
 
       if (conversationId) {
         const storageKey = storageKeys.getLastConversationKey(config.sessionTag, config.agentId);

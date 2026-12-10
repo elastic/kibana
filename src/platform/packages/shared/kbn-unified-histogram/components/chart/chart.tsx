@@ -19,7 +19,7 @@ import type {
   LensEmbeddableOutput,
   TypedLensByValueInput,
 } from '@kbn/lens-plugin/public';
-import type { AggregateQuery, Query, TimeRange } from '@kbn/es-query';
+import type { TimeRange } from '@kbn/es-query';
 import type { Datatable, DefaultInspectorAdapters } from '@kbn/expressions-plugin/common';
 import type { DataViewField } from '@kbn/data-views-plugin/public';
 import { apiPublishesEsql } from '@kbn/presentation-publishing';
@@ -57,10 +57,8 @@ import { ChartSectionTemplate } from './chart_section_template';
 
 /** What the chart shows, for consumers adding their own toolbar actions. */
 export interface UnifiedHistogramChartActionContext {
-  isEsql: boolean;
   /** The Lens attributes without their embedded ES|QL result tables. */
   attributes: TypedLensByValueInput['attributes'];
-  query: Query | AggregateQuery;
   relativeTimeRange: TimeRange;
 }
 
@@ -364,9 +362,7 @@ export function UnifiedHistogramChart({
   if (getAdditionalActions && visContext?.attributes) {
     actions.push(
       ...getAdditionalActions({
-        isEsql,
         attributes: removeTablesFromLensAttributes(visContext.attributes).attributes,
-        query,
         relativeTimeRange,
       })
     );

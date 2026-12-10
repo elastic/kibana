@@ -55,6 +55,7 @@ export type {
 
 export {
   isLensESQLConfig,
+  getLensESQLQuery,
   isLensDSLConfig,
   isLensAPIFormat,
   isLensLegacyFormat,

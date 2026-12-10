@@ -110,7 +110,7 @@ export interface EmbeddableConversationProps {
    * it has none. Pass already-translated strings.
    *
    * Like the rest of this config, they are kept until `clearChatConfig` is called, and `openChat`
-   * options replace them.
+   * options override them field by field.
    *
    * Example: `[{ label: 'Top errors', prompt: 'What are the top errors in the last hour?' }]`
    */

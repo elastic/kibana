@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { firstValueFrom } from 'rxjs';
 import { i18n } from '@kbn/i18n';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
@@ -16,9 +17,12 @@ import {
 } from '@kbn/agent-builder-visualizations-common';
 import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
-import { isOfAggregateQueryType } from '@kbn/es-query';
 import { isLensApi, type LensApi } from '@kbn/lens-plugin/public';
-import { LensConfigBuilder, type LensAttributes } from '@kbn/lens-embeddable-utils';
+import {
+  getLensESQLQuery,
+  LensConfigBuilder,
+  type LensAttributes,
+} from '@kbn/lens-embeddable-utils';
 import {
   apiHasParentApi,
   apiPublishesDataSources,
@@ -31,9 +35,13 @@ import type { UiActionsActionDefinition as ActionDefinition } from '@kbn/ui-acti
 export const PANEL_ADD_TO_CHAT_PATHWAY = 'panel';
 const TITLE_MAX_LENGTH = 512;
 const QUERY_MAX_LENGTH = 2048;
+const ESQL_MAX_LENGTH = 4096;
 
 export interface AddToChatActionDeps {
-  agentBuilder: Pick<AgentBuilderPluginStart, 'openChat' | 'getAgentBuilderAccess'>;
+  agentBuilder: Pick<
+    AgentBuilderPluginStart,
+    'openChat' | 'addAttachment' | 'getAgentBuilderAccess' | 'events'
+  >;
   dashboardAppApi$: DashboardStart['dashboardAppClientApi$'];
   analytics: AnalyticsServiceStart;
 }
@@ -55,7 +63,7 @@ const describeDataViews = (embeddable: LensApi): string => {
   return dataViews.length
     ? `Built on the data views ${dataViews
         .map((dataView) => `${dataView.id} (index pattern: ${dataView.getIndexPattern()})`)
-        .join(', ')}`.slice(0, QUERY_MAX_LENGTH)
+        .join(', ')}`
     : '';
 };
 
@@ -64,13 +72,12 @@ const buildLensCopy = (
 ): AttachmentInput<typeof VISUALIZATION_ATTACHMENT_TYPE, VisualizationAttachmentData> => {
   const attributes = embeddable.getFullAttributes() as LensAttributes;
   const { title, ...visualization } = new LensConfigBuilder().toAPIFormat(attributes);
-  const { query } = attributes.state;
-  const esql = isOfAggregateQueryType(query) && 'esql' in query ? query.esql : undefined;
+  const esql = getLensESQLQuery(visualization)?.slice(0, ESQL_MAX_LENGTH);
   return {
     type: VISUALIZATION_ATTACHMENT_TYPE,
     data: {
       renderer: 'lens',
-      query: esql ?? describeDataViews(embeddable),
+      query: (esql ?? describeDataViews(embeddable)).slice(0, QUERY_MAX_LENGTH),
       visualization: {
         ...visualization,
         title: (getTitle(embeddable) || title || '').slice(0, TITLE_MAX_LENGTH),
@@ -113,7 +120,12 @@ export const createAddToChatAction = ({
       if (!isLensApi(embeddable) || !(await canAddToChat(embeddable))) {
         return;
       }
-      agentBuilder.openChat({ attachments: [buildLensCopy(embeddable)] });
+      const attachment = buildLensCopy(embeddable);
+      if (await firstValueFrom(agentBuilder.events.ui.activeConversation$)) {
+        agentBuilder.addAttachment(attachment);
+      } else {
+        agentBuilder.openChat({ attachments: [attachment] });
+      }
       try {
         analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.AddToChatClicked, {
           pathway: PANEL_ADD_TO_CHAT_PATHWAY,
