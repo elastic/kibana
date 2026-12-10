@@ -84,7 +84,9 @@ export const findRulesSchema = z
       .max(MAX_STRING_LENGTH)
       .optional()
       .describe(
-        'MITRE technique ID, e.g. "T1059", "T1059.001" (ATT&CK) or "AML.T0044", "AML.T0024.002" (ATLAS).'
+        'MITRE technique ID, e.g. "T1059", "T1059.001" (ATT&CK Enterprise), "T0813" (ATT&CK for ICS) or "AML.T0044", "AML.T0024.002" (ATLAS). ' +
+          'ATLAS ids are prefixed "AML." and ICS ids mostly use a distinct T0xxx range, but a few ICS ids (T1691-T1695, T1701) have the same shape as Enterprise ids. ' +
+          'The match is by id only and cannot be limited to one framework, so those ids can match rules from either.'
       ),
     mitreTactic: z
       .string()
@@ -92,8 +94,8 @@ export const findRulesSchema = z
       .max(MAX_STRING_LENGTH)
       .optional()
       .describe(
-        'MITRE tactic, either ID (e.g. "TA0001" for ATT&CK or "AML.TA0000" for ATLAS) or display name (e.g. "Initial Access"). ' +
-          'Display-name queries match both ATT&CK and ATLAS (they share several tactic names); use an ID to target one framework. ' +
+        'MITRE tactic, either ID (e.g. "TA0001" for ATT&CK Enterprise, "TA0108" for ATT&CK for ICS or "AML.TA0000" for ATLAS) or display name (e.g. "Initial Access"). ' +
+          'Display-name queries match every framework with that tactic name (ATT&CK Enterprise, ATT&CK for ICS and ATLAS share several); use an ID to target one framework. ' +
           'Queries the structured `threat.tactic` field so it finds rules whose tactic is in ' +
           'rule metadata even when no "Tactic: X" tag is present. Prefer over tags for tactic queries.'
       ),

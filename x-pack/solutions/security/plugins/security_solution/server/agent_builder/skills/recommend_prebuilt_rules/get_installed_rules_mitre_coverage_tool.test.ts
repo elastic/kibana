@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { THREAT_FRAMEWORK_NAME } from '@kbn/security-mitre-attack-common';
 import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
 import {
   createToolHandlerContext,
@@ -72,10 +73,10 @@ const createMockDeps = () => {
 };
 
 describe('buildMitreCoverageFromRules', () => {
-  it('ignores ICS entries and does not count ICS-only rules as mapped', () => {
+  it('counts ICS entries tagged with the ICS framework and ICS-only rules as mapped', () => {
     const icsEntry = {
       ...mitre('TA0107', 'Inhibit Response Function'),
-      framework: 'MITRE ATT&CK ICS',
+      framework: THREAT_FRAMEWORK_NAME.ics,
     };
     const result = buildMitreCoverageFromRules(
       rules(
@@ -85,9 +86,38 @@ describe('buildMitreCoverageFromRules', () => {
       )
     );
 
-    expect(result.total_with_mitre_mapping).toBe(2);
-    expect(result.tactics.map(({ id }) => id)).toEqual(['TA0001']);
-    expect(result.tactics[0].count).toBe(2);
+    expect(result.total_with_mitre_mapping).toBe(3);
+    expect(result.tactics).toEqual([
+      expect.objectContaining({ id: 'TA0001', count: 2, framework: 'MITRE ATT&CK' }),
+      expect.objectContaining({ id: 'TA0107', count: 2, framework: THREAT_FRAMEWORK_NAME.ics }),
+    ]);
+  });
+
+  it('keeps ICS and Enterprise entries with the same id separate, tagged by framework', () => {
+    const entry = (framework: string) => ({
+      framework,
+      tactic: { id: 'TA0001', name: framework, reference: 'https://x' },
+      technique: [{ id: 'T1691', name: framework, reference: 'https://x' }],
+    });
+    const result = buildMitreCoverageFromRules(
+      rules(
+        rule([entry('MITRE ATT&CK')]),
+        rule([entry(THREAT_FRAMEWORK_NAME.ics)]),
+        rule([entry(THREAT_FRAMEWORK_NAME.ics)])
+      )
+    );
+
+    expect(result.total_with_mitre_mapping).toBe(3);
+    expect(result.techniques).toEqual([
+      {
+        id: 'T1691',
+        name: THREAT_FRAMEWORK_NAME.ics,
+        count: 2,
+        framework: THREAT_FRAMEWORK_NAME.ics,
+      },
+      { id: 'T1691', name: 'MITRE ATT&CK', count: 1, framework: 'MITRE ATT&CK' },
+    ]);
+    expect(result.tactics).toHaveLength(2);
   });
 
   it('keeps each technique paired with its own name (regression: the flattened-agg bug)', () => {
