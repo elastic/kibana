@@ -12,6 +12,7 @@ import type {
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
+  ConversationWithoutRounds,
   CurrentUser,
   EventActor,
   Thread,
@@ -62,9 +63,7 @@ export const threadCreatedEvent = (
 });
 
 /** Refuses an operation a thread does not support. */
-export const assertIsNotThread = (
-  conversation: Pick<Conversation, 'id' | 'parent_conversation'>
-): void => {
+export const assertIsNotThread = (conversation: ConversationWithoutRounds): void => {
   if (isThread(conversation)) {
     throw createBadRequestError(
       `Conversation ${conversation.id} is a thread: this operation is not supported on threads`
@@ -86,7 +85,7 @@ export const buildThreadsOfParentConversationsFilter = (
   { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
 ];
 
-/** Leaves threads out of a read whose filter cannot see their parent, which decides their access. */
+/** Matches every conversation except threads. */
 export const excludeThreadsFilter: QueryDslQueryContainer = {
   bool: {
     must_not: [{ term: { 'parent_conversation.relation': ConversationParentRelation.thread } }],
