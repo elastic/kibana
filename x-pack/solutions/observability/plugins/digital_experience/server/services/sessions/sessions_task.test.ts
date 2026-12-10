@@ -741,9 +741,9 @@ describe('registerSessionsTask', () => {
     expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
   });
 
-  it('counts each companion’s summary query in the task’s cost', () => {
-    // Two batches at once, each with the sessions' query and the crash groups'.
-    expect(setup(MOBILE_SESSIONS_PLATFORM).definition.cost).toBe(TaskCost.Large);
+  // The crash groups are a few rows a batch, written page by page: measured, they add no memory.
+  it('costs the mobile task as the browser one, whatever its companions', () => {
+    expect(setup(MOBILE_SESSIONS_PLATFORM).definition.cost).toBe(TaskCost.Normal);
     expect(setup().definition.cost).toBe(TaskCost.Normal);
   });
 
@@ -754,14 +754,6 @@ describe('registerSessionsTask', () => {
     [4, TaskCost.Large],
   ])('costs Task Manager more as the summary queries run %s at a time', (concurrency, cost) => {
     expect(taskCostOf(concurrency)).toBe(cost);
-  });
-
-  it.each([
-    [1, TaskCost.Normal],
-    [2, TaskCost.Large],
-    [4, TaskCost.ExtraLarge],
-  ])('costs a batch with two queries as twice the queries at %s at a time', (concurrency, cost) => {
-    expect(taskCostOf(concurrency, 2)).toBe(cost);
   });
 
   it('validates the state of version 1 and keeps it as it is', () => {

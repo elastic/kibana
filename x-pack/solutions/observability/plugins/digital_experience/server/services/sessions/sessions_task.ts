@@ -454,13 +454,13 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
 
 /**
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
- * memory covers a window's ids and the summary queries in flight, `queriesPerBatch` per batch (the
- * sessions' and each companion's). With one query a batch, a concurrency of one or the default of
- * two is an ordinary task, and three or the maximum of four a large one. A task type's cost is
- * fixed at registration, so it follows kibana.yml's concurrency rather than one saved in the app.
+ * memory covers a window's ids and the summary queries in flight. A concurrency of one or the
+ * default of two is an ordinary task, and three or the maximum of four a large one. A companion's
+ * rows are few and written page by page, so they add no cost. A task type's cost is fixed at
+ * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
-export const taskCostOf = (concurrency: number, queriesPerBatch: number = 1): TaskCost => {
-  const mb = MB_FOR_SESSION_IDS + concurrency * queriesPerBatch * MB_PER_SUMMARY_QUERY;
+export const taskCostOf = (concurrency: number): TaskCost => {
+  const mb = MB_FOR_SESSION_IDS + concurrency * MB_PER_SUMMARY_QUERY;
   return TASK_COST_MB.find(([, budget]) => mb <= budget)?.[0] ?? TaskCost.ExtraLarge;
 };
 
@@ -496,7 +496,7 @@ export const registerSessionsTask = ({
       // A run starts no window after 45s and stops one after 4m; this only stops one stuck on a
       // query.
       timeout: '5m',
-      cost: taskCostOf(configuredConcurrency, 1 + platform.companions.length),
+      cost: taskCostOf(configuredConcurrency),
       stateSchemaByVersion: { 1: { schema: stateSchema, up: (state) => state } },
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {

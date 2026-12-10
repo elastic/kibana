@@ -1386,9 +1386,10 @@ xpack.digital_experience.sessions:
   and a worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
   budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
   starts: `Normal` for one or the default two and `Large` for three or four, which Task Manager
-  budgets about 50 and 100 MB for. A platform with companions runs one query more per companion in
-  each batch, and its cost counts them: the mobile task, with its crash groups, is `Large` at the
-  default two and `ExtraLarge` (about 250 MB) at four. A value saved in the app leaves the cost as it is, so one higher
+  budgets about 50 and 100 MB for. A companion's query adds no cost: the mobile crash groups are a
+  few rows a batch, written page by page, and measured the mobile task's live heap stayed about
+  the same with them (8.7 MB against 11.3 MB without, at the default two; about 40 MB in the worst
+  case). A value saved in the app leaves the cost as it is, so one higher
   than kibana.yml's runs over the task's budget. Four is the maximum.
 
 #### Session summaries settings
