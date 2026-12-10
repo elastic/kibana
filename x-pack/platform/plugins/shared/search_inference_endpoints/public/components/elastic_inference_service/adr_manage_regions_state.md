@@ -69,8 +69,9 @@ Values computed on every render:
 Save is disabled when:
 
 - the modal is loading, saving or deleting, or
-- a custom policy is on and the selection is empty, or
-- a custom policy is on, the policy is not new, and the active selection has not changed.
+- **Use custom region policy** is off and there is no saved policy, so there is nothing to save or remove. This is how the modal opens when no policy exists, or
+- **Use custom region policy** is on and the selection is empty, or
+- **Use custom region policy** is on, a saved policy exists, and the active selection has not changed.
 
 ### 3. Saving or removing the policy
 
