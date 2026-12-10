@@ -10,7 +10,7 @@
 import React from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { EuiButton, EuiEmptyPrompt, EuiIcon, EuiLink } from '@elastic/eui';
-import type { IconColor, IconType } from '@elastic/eui';
+import type { IconColor, IconType, UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -94,12 +94,15 @@ const getActionLinkProps = ({ href, onClick }: PanelMessageAction) =>
   href && onClick ? getLinkClickProps({ href, onClick }) : { href, onClick };
 
 const styles = {
-  wrapper: css({
-    display: 'flex',
-    width: '100%',
-    height: '100%',
-    overflow: 'auto',
-  }),
+  // Adds to the prompt's 8px padding so the sides get 24px without making short panels taller.
+  wrapper: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      display: 'flex',
+      width: '100%',
+      height: '100%',
+      overflow: 'auto',
+      paddingInline: euiTheme.size.base,
+    }),
 };
 
 /** Shared message for dashboard panel states, such as errors, warnings and expected empty states. */
