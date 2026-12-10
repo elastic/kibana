@@ -250,7 +250,9 @@ describe('Custom Query Alerts', () => {
       'were not queried between this rule execution and the last execution'
     );
     expect(mockedStatusLogger.warn).toHaveBeenCalledWith(gapNoticeMatcher);
-    expect(mockedStatusLogger.error).not.toHaveBeenCalledWith(gapNoticeMatcher, expect.anything());
+    // The run must complete without any error, or the execution would be failed regardless of
+    // how the notice is logged.
+    expect(mockedStatusLogger.error).not.toHaveBeenCalled();
   });
 
   it('logs the gap notice as a warning for the saved query rule type', async () => {
@@ -282,7 +284,9 @@ describe('Custom Query Alerts', () => {
       'were not queried between this rule execution and the last execution'
     );
     expect(mockedStatusLogger.warn).toHaveBeenCalledWith(gapNoticeMatcher);
-    expect(mockedStatusLogger.error).not.toHaveBeenCalledWith(gapNoticeMatcher, expect.anything());
+    // The run must complete without any error, or the execution would be failed regardless of
+    // how the notice is logged.
+    expect(mockedStatusLogger.error).not.toHaveBeenCalled();
   });
 
   it('sends an alert when events are found and logs a warning when hasTimestampFields throws an error', async () => {

@@ -222,6 +222,8 @@ describe('eql rule type gap notice', () => {
       'were not queried between this rule execution and the last execution'
     );
     expect(mockedStatusLogger.warn).toHaveBeenCalledWith(gapNoticeMatcher);
-    expect(mockedStatusLogger.error).not.toHaveBeenCalledWith(gapNoticeMatcher, expect.anything());
+    // The run must complete without any error, or the execution would be failed regardless of
+    // how the notice is logged.
+    expect(mockedStatusLogger.error).not.toHaveBeenCalled();
   });
 });
