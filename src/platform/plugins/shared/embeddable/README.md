@@ -373,3 +373,28 @@ read**. The stored saved object is not changed until it is saved with the migrat
   again. Migrate directly to the final type instead of registering a chain (`A → B` and `B → C`).
 - **Lookup**: containers get `getReplacementPanel` from `embeddableStart.getTransforms(type)`, with the
   type's other transforms.
+
+### By-reference panel replacements in the Dashboard app (server)
+
+A server embeddable definition can replace a by-reference panel when the Dashboard app reads a
+dashboard, and store a different panel in place of one of its own when the Dashboard app saves it.
+Use this when the replacement needs a saved object the panel references, and when the replacement
+panel must never be stored.
+
+- **`loadReplacementPanel(config, { savedObjectsClient })`** on the source type's server
+  definition is async and receives one panel's config, as the source type's `transformOut` returns it,
+  and the saved objects client of the user reading the dashboard. Return `{ type, config }` to
+  replace the panel, or `undefined` to keep it. Only Dashboard app reads call it, after transforming
+  the dashboard out, for every panel including those in sections, all at once. If it throws, the panel
+  is kept and a warning is logged. The replacement isn't validated against its type's schema, so
+  build it from what you have just loaded. The public read, search and other callers of the dashboard
+  transforms don't call it, so it adds async work only to Dashboard app reads.
+- **`getPanelToSave(config)`** on the target type's server definition is synchronous and returns the
+  `{ type, config }` to store in place of a panel of this type, or `undefined` to store it unchanged.
+  Dashboard app creates and updates call it before validating the panel, then validate and transform
+  the returned panel as its own type. It reverses `loadReplacementPanel`, so the replacement is
+  never stored. Public routes validate panels against their schemas first, so they reject a
+  replacement config that the target type's schema doesn't accept.
+- The panel id and grid stay the same in both directions. Dashboard never reads the panel's config.
+- **Lookup**: containers get both from `embeddableStart.getTransforms(type)`, with the type's other
+  transforms.

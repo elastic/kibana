@@ -10,6 +10,7 @@
 import type { ZodObjectType } from '@kbn/zod';
 import type { Reference } from '@kbn/content-management-utils';
 import type { MaybePromise } from '@kbn/utility-types';
+import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { StateComparators } from '@kbn/presentation-publishing';
 import type { DrilldownTransforms } from '../../common';
 import type { GetDrilldownsSchemaFnType } from '../drilldowns/types';
@@ -104,5 +105,35 @@ export type EmbeddableServerDefinition<
    * config, which the replacement type's schema validates, or `undefined` to leave the panel unchanged.
    * Throwing drops the panel with a warning.
    */
-  getReplacementPanel?: (state: EmbeddableState) => { type: string; config: object } | undefined;
+  getReplacementPanel?: (state: EmbeddableState) => PanelReplacement | undefined;
+
+  /**
+   * Returns the panel that replaces a by-reference panel of this type when the Dashboard app reads a
+   * dashboard, or `undefined` to keep the panel. Receives the EmbeddableState that transformOut
+   * returns, and the requesting user's saved objects client to load what the replacement needs.
+   * The replacement isn't validated against its type's schema. Throwing keeps the panel with a warning.
+   */
+  loadReplacementPanel?: (
+    state: EmbeddableState,
+    context: LoadReplacementPanelContext
+  ) => Promise<PanelReplacement | undefined>;
+
+  /**
+   * Returns the panel to store in place of a panel of this type when the Dashboard app saves a
+   * dashboard, or `undefined` to store it unchanged. It runs before schema validation, so it can
+   * reverse a `loadReplacementPanel` replacement; the returned panel is validated and transformed
+   * as its own type.
+   */
+  getPanelToSave?: (state: EmbeddableState) => PanelReplacement | undefined;
 };
+
+/** A panel's type and its config in API form. */
+export interface PanelReplacement {
+  type: string;
+  config: object;
+}
+
+export interface LoadReplacementPanelContext {
+  /** The saved objects client of the user reading the dashboard. */
+  savedObjectsClient: SavedObjectsClientContract;
+}

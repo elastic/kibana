@@ -20,8 +20,13 @@ export type {
   GenericSchemaConfig,
   SchemaConfig,
 } from './types';
-export type { PaletteConfig } from './utils';
-export { getStopsWithColorsFromRanges } from './utils';
+export type { LegacyReferenceState, PaletteConfig } from './utils';
+export {
+  getLegacyReferencePanelToSave,
+  getStopsWithColorsFromRanges,
+  isLegacyReferenceState,
+  toLegacyReferenceState,
+} from './utils';
 export type { Arguments, ExpressionFunctionVisDimension } from './expression_functions';
 export { range, visDimension } from './expression_functions';
 export type {

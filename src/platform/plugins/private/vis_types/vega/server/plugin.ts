@@ -18,6 +18,7 @@ import type {
 import type { UsageCounter } from '@kbn/usage-collection-plugin/server';
 import { VEGA_EMBEDDABLE_TYPE, VEGA_VIS_NAME } from '@kbn/vega-constants';
 import { getLegacyVegaReplacementPanel } from '@kbn/vega-utils';
+import { getLegacyReferencePanelToSave } from '@kbn/visualizations-plugin/common';
 import type {
   VisTypeVegaPluginSetupDependencies,
   VisTypeVegaPluginSetup,
@@ -50,6 +51,9 @@ export class VisTypeVegaPlugin implements Plugin<VisTypeVegaPluginSetup, VisType
       title: 'Vega',
       getTransforms: (drilldownTransforms) => getTransforms(drilldownTransforms, this.logger),
       getSchema: (getDrilldownsSchema) => getVegaEmbeddableSchema(getDrilldownsSchema),
+      // Registered whether or not vega.legacyPanelReplacement is on, so a legacy-referencing Vega
+      // panel still held in the browser after the flag is turned off is stored as `legacy_vis`.
+      getPanelToSave: getLegacyReferencePanelToSave,
     });
 
     core.savedObjects.registerType(vegaLibraryItemSavedObjectType);

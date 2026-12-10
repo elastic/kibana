@@ -8,6 +8,8 @@
  */
 
 import { z } from '@kbn/zod';
+import type { PanelReplacement } from '@kbn/embeddable-plugin/server';
+import * as kibanaServices from '../../../kibana_services';
 import { transformPanelsIn } from './transform_panels_in';
 
 jest.mock('uuid', () => ({
@@ -158,5 +160,98 @@ describe('transformPanelsIn', () => {
         }
       `);
     });
+  });
+});
+
+describe('transformPanelsIn with a panel to save', () => {
+  const grid = { h: 15, w: 24, x: 0, y: 0 };
+  const sourceSchema = z.object({ content: z.string() }).strict();
+  const targetSchema = z.object({ stored: z.string() }).strict();
+  const getPanelToSave = jest.fn((config: { legacy_id?: string }): PanelReplacement | undefined =>
+    config.legacy_id ? { type: 'target', config: { stored: config.legacy_id } } : undefined
+  );
+  const registry: Record<string, object> = {
+    source: { schema: sourceSchema, getPanelToSave },
+    target: {
+      schema: targetSchema,
+      transformIn: ({ stored }: { stored: string }) => ({
+        state: { storedRef: 'ref' },
+        references: [{ name: 'ref', type: 'target-so', id: stored }],
+      }),
+    },
+  };
+
+  beforeAll(() => {
+    Object.assign(kibanaServices, {
+      embeddableService: { getTransforms: (type: string) => registry[type] },
+    });
+  });
+
+  beforeEach(() => getPanelToSave.mockClear());
+
+  it('stores the panel to save in place of the panel, before validating it, with the same id and grid', () => {
+    const { panelsJSON, references } = transformPanelsIn(
+      [{ type: 'source', id: 'panel-1', grid, config: { legacy_id: 'so-1' } }],
+      true
+    );
+
+    expect(JSON.parse(panelsJSON)).toEqual([
+      {
+        type: 'target',
+        panelIndex: 'panel-1',
+        gridData: { ...grid, i: 'panel-1' },
+        embeddableConfig: { storedRef: 'ref' },
+      },
+    ]);
+    expect(references).toEqual([{ name: 'panel-1:ref', type: 'target-so', id: 'so-1' }]);
+  });
+
+  it('stores the panel to save of a panel in a section in that section', () => {
+    const { panelsJSON } = transformPanelsIn(
+      [
+        {
+          id: 'section-1',
+          title: 'Section',
+          collapsed: false,
+          grid: { y: 0 },
+          panels: [{ type: 'source', id: 'panel-1', grid, config: { legacy_id: 'so-1' } }],
+        },
+      ],
+      true
+    );
+
+    expect(JSON.parse(panelsJSON)[0]).toMatchObject({
+      type: 'target',
+      gridData: { sectionId: 'section-1', i: 'panel-1' },
+    });
+  });
+
+  it('validates the panel to save with its own type schema', () => {
+    getPanelToSave.mockReturnValueOnce({ type: 'target', config: { stored: 1 } });
+
+    expect(() =>
+      transformPanelsIn(
+        [{ type: 'source', id: 'panel-1', grid, config: { legacy_id: 'so-1' } }],
+        true
+      )
+    ).toThrow('Unable to transform 1 panels');
+  });
+
+  it('stores the panel unchanged when there is no panel to save', () => {
+    const { panelsJSON } = transformPanelsIn(
+      [{ type: 'source', id: 'panel-1', grid, config: { content: 'text' } }],
+      true
+    );
+
+    expect(JSON.parse(panelsJSON)[0]).toMatchObject({
+      type: 'source',
+      embeddableConfig: { content: 'text' },
+    });
+  });
+
+  it('does not ask for a panel to save outside Dashboard app requests', () => {
+    transformPanelsIn([{ type: 'source', id: 'panel-1', grid, config: { content: 'text' } }]);
+
+    expect(getPanelToSave).not.toHaveBeenCalled();
   });
 });

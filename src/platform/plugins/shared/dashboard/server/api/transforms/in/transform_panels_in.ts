@@ -84,15 +84,21 @@ function transformPanelIn(
   storedPanel: SavedDashboardPanel;
   references: SavedObjectReference[];
 } {
-  const { id, grid, config, ...restPanel } = panel;
+  const { id, grid, type: panelType, config: panelConfig, ...restPanel } = panel;
   const idx = id ?? uuidv4();
+
+  // The panel's type may store a different panel in its place, such as the panel that a
+  // Dashboard app read replaced. Ask before validating, then validate and transform the panel to save
+  // as its own type.
+  const panelToSave = isDashboardAppRequest
+    ? embeddableService?.getTransforms(panelType)?.getPanelToSave?.(panelConfig)
+    : undefined;
+  const { type, config } = panelToSave ?? { type: panelType, config: panelConfig };
 
   // Temporary escape hatch for lens as code
   // TODO remove when lens as code transforms are ready for production
   const transformType =
-    panel.type === LENS_EMBEDDABLE_TYPE && isDashboardAppRequest
-      ? 'lens-dashboard-app'
-      : panel.type;
+    type === LENS_EMBEDDABLE_TYPE && isDashboardAppRequest ? 'lens-dashboard-app' : type;
   const transforms = embeddableService?.getTransforms(transformType);
 
   // Dashboard application routes do not validate panel.config at route level
@@ -121,6 +127,7 @@ function transformPanelIn(
   return {
     storedPanel: {
       ...restPanel,
+      type,
       embeddableConfig: transformedPanelConfig as SavedDashboardPanel['embeddableConfig'],
       panelIndex: idx,
       gridData: {

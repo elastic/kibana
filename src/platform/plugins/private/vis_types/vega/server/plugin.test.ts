@@ -91,6 +91,56 @@ describe('VisTypeVegaPlugin (server)', () => {
     expect(schema!.parse({ ref_id: 'library-item', query })).toEqual({ ref_id: 'library-item' });
   });
 
+  describe('the panel to save', () => {
+    const panelSettings = {
+      title: 'Panel title',
+      description: 'Panel description',
+      hide_title: true,
+      time_range: { from: 'now-7d', to: 'now' },
+      drilldowns: [{ label: 'Go to discover', trigger: 'on_apply_filter', type: 'discover' }],
+    };
+    const legacyUiState = { vis: { legendOpen: false } };
+
+    const getPanelToSave = (embeddable: ReturnType<typeof setupPlugin>['embeddable']) =>
+      embeddable.registerEmbeddableServerDefinition.mock.calls[0][1].getPanelToSave;
+
+    test.each([false, true])(
+      'stores a legacy-referencing Vega panel as the by-reference legacy_vis panel (flag on: %s)',
+      (legacyVegaPanelReplacementEnabled) => {
+        const { embeddable } = setupPlugin({ legacyVegaPanelReplacementEnabled });
+
+        expect(
+          getPanelToSave(embeddable)({
+            ...panelSettings,
+            legacy_ref_id: 'legacy-vis',
+            legacy_ui_state: legacyUiState,
+          })
+        ).toEqual({
+          type: 'legacy_vis',
+          config: { ...panelSettings, savedObjectId: 'legacy-vis', uiState: legacyUiState },
+        });
+      }
+    );
+
+    test('stores a legacy-referencing Vega panel without a legacy uiState without one', () => {
+      const { embeddable } = setupPlugin();
+
+      expect(getPanelToSave(embeddable)({ legacy_ref_id: 'legacy-vis' })).toEqual({
+        type: 'legacy_vis',
+        config: { savedObjectId: 'legacy-vis' },
+      });
+    });
+
+    test('stores other Vega panels unchanged', () => {
+      const { embeddable } = setupPlugin();
+
+      expect(getPanelToSave(embeddable)({ ref_id: 'library-item' })).toBeUndefined();
+      expect(
+        getPanelToSave(embeddable)({ ...panelSettings, spec: { format: 'hjson', value: '{}' } })
+      ).toBeUndefined();
+    });
+  });
+
   describe('legacy Vega panel replacement', () => {
     const args = {
       savedVis: {

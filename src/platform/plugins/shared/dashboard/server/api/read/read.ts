@@ -14,6 +14,7 @@ import { DASHBOARD_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import type { DashboardSavedObjectAttributes } from '../../dashboard_saved_object';
 import type { getDashboardStateSchema } from '../dashboard_state_schemas';
 import { getDashboardCRUResponseBody } from '../get_cru_response_body';
+import { replacePanelsOnRead } from './replace_panels_on_read';
 import type { DashboardReadResponseBody } from './types';
 
 export async function read(
@@ -47,14 +48,25 @@ export async function read(
     resolveHeaders['kbn-resolve-purpose'] = alias_purpose;
   }
 
-  return {
-    body: getDashboardCRUResponseBody(
-      savedObject,
-      'read',
-      strictValidationSchema,
-      isDashboardAppRequest,
-      serverTiming
-    ),
-    resolveHeaders,
-  };
+  const body = getDashboardCRUResponseBody(
+    savedObject,
+    'read',
+    strictValidationSchema,
+    isDashboardAppRequest,
+    serverTiming
+  );
+
+  // Only the Dashboard app read replaces panels with what their types load, so the public read
+  // returns panels as they are stored.
+  const { panels } = body.data;
+  if (isDashboardAppRequest && panels?.length) {
+    const timer = serverTiming?.start('replace-panels-on-read');
+    try {
+      body.data.panels = await replacePanelsOnRead(panels, savedObjectsClient);
+    } finally {
+      timer?.end();
+    }
+  }
+
+  return { body, resolveHeaders };
 }

@@ -1,5 +1,5 @@
 {
-  "sha1": "a0c228796c0159030f2f991dfe2d74b9365a7606",
+  "sha1": "79f246025a68cd3c2c0b495dbaeedd5ed3408310",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -482,6 +482,58 @@
         "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/search_vega.spec.ts",
         "line": 109,
         "column": 5
+      }
+    },
+    {
+      "id": "e52e17c72c8ca72-900980420202263",
+      "title": "dashboards - store a legacy-referencing Vega panel should store it as the by-reference legacy Vega panel with the flag off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/store_legacy_referencing_vega_panel.spec.ts",
+        "line": 114,
+        "column": 9
+      }
+    },
+    {
+      "id": "e52e17c72c8ca72-0657bfbe30af4d4",
+      "title": "dashboards - store a legacy-referencing Vega panel should store it as the by-reference legacy Vega panel when creating a dashboard",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/store_legacy_referencing_vega_panel.spec.ts",
+        "line": 120,
+        "column": 32
+      }
+    },
+    {
+      "id": "e52e17c72c8ca72-6120c62c30f22b6",
+      "title": "dashboards - store a legacy-referencing Vega panel should store it as the by-reference legacy Vega panel with the flag on",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/store_legacy_referencing_vega_panel.spec.ts",
+        "line": 139,
+        "column": 16
+      }
+    },
+    {
+      "id": "e52e17c72c8ca72-96a70b02ef99ea8",
+      "title": "dashboards - store a legacy-referencing Vega panel should reject it through the public dashboard route",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/private/vis_types/vega/test/scout/api/tests/store_legacy_referencing_vega_panel.spec.ts",
+        "line": 157,
+        "column": 9
       }
     },
     {
