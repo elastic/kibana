@@ -26,6 +26,16 @@ const buildMemoryApis = (aiIndexId: string): string => `
   Body: \`{ "ids": ["<memory id>"] }\`. Returns one outcome per id: \`forgotten\`, \`already_forgotten\`, \`not_found\` or \`failed\`.
 `;
 
+const USERS_RULE = `
+### Users
+
+Memories and saved conversations belong to one user. The app's code decides who that is, never the model:
+- **One user**, the owner of the API key: do not send \`user_id\`. Everything is saved for, and searched as, the key owner.
+- **Many users**, for example a Slack bot or a web app with its own sign-in: send \`user_id\` in the body of every \`_recall\`, \`_save_event\`, \`_remember\` and \`_forget\` request. Use a stable id of the end user from the app's own users, such as the Slack user id. It does not need to be a Kibana user. Without \`user_id\`, the memories of all users are mixed together under the key owner.
+
+With \`user_id\`, the API key needs the Context Engine **Manage memory** privilege (\`contextEngine:manage_memory\`). It is not part of All, so a Kibana administrator grants it to the role of the key's owner in Stack Management → Roles. Without it, requests with \`user_id\` get a 403 that names \`manage_memory\`.
+`;
+
 const buildRecallApi = (aiIndexId: string, isMemoryEnabled: boolean): string => {
   const include = isMemoryEnabled
     ? `["ai_index:${aiIndexId}", "session_memory", "session_events"]`
@@ -61,7 +71,7 @@ After each round (the user message, the tool calls, and the final answer), send 
 `;
 
 const FIRST_MEMORY_STEP = `
-Then save the first memory through the new \`remember\` wrapper, called directly by you, not by the model. Ask the user for one thing the agent should know in later conversations, such as a rule of their domain or a fact the agent keeps needing. Make this question the last line of your message, then stop and wait. Do not save made-up or test content, or personal details. The Kibana page confirms when this memory arrives. A few seconds later, call \`recall\` with a question about it and check it comes back. If a call fails, tell the user why.
+Then save the first memory through the new \`remember\` wrapper, called directly by you, not by the model, without \`user_id\` even if the app has many users: the Kibana page only sees the memories of the key owner. Ask the user for one thing the agent should know in later conversations, such as a rule of their domain or a fact the agent keeps needing. Make this question the last line of your message, then stop and wait. Do not save made-up or test content, or personal details. The Kibana page confirms when this memory arrives. A few seconds later, call \`recall\` without \`user_id\` with a question about it and check it comes back. If a call fails, tell the user why.
 `;
 
 /** Prompt for a coding agent that builds Context Engine memory into the user's own agent. */
@@ -92,8 +102,8 @@ Every request sends \`Authorization: ApiKey <key>\` with the key from the \`KIBA
 The endpoints the app calls:
 
 ${buildRecallApi(aiIndexId, isMemoryEnabled)}${isMemoryEnabled ? buildMemoryApis(aiIndexId) : ''}
-Do not send \`user_id\`: everything is saved for, and searched as, the owner of the API key. Do not use \`/internal/...\` routes: they are not a stable contract.
-
+Do not use \`/internal/...\` routes: they are not a stable contract.
+${isMemoryEnabled ? USERS_RULE : ''}
 Full reference: https://github.com/elastic/kibana/blob/main/x-pack/platform/plugins/shared/context_engine/README.md
 
 Now work the steps below in order. Do not skip ahead. Stop where a step says to.
@@ -111,9 +121,17 @@ Find:
 - Where a conversation starts, and its id. If there is no conversation id, plan one.
 - Where a round ends: the moment the final answer is ready.
 - How tools are defined and registered.
-- How the project reads configuration and secrets.
+- How the project reads configuration and secrets.${
+    isMemoryEnabled
+      ? "\n- Who talks to the agent: only the owner of the API key, or many end users. For many, where the code gets the current end user's stable id."
+      : ''
+  }
 
-If the project has no agent code yet, say so and stop.
+If the project has no agent code yet, say so and stop.${
+    isMemoryEnabled
+      ? ' If it has many users, tell the user now that the API key needs the Manage memory privilege (see Users above).'
+      : ''
+  }
 
 ## Step 3: Propose, then wait for approval
 
@@ -129,7 +147,11 @@ Add one small module with one function per endpoint above, built on the HTTP cli
 ${isMemoryEnabled ? SAVE_ROUNDS_STEP : ''}
 ### Tools
 
-Add the tools next to the agent's other tools, as thin wrappers around the API client. The model passes only the parameters below. The code adds the rest: \`session_id\` from the current conversation, \`ai_index_ids\` and \`include\` from configuration. Return API results to the model as the tool result, never inside the system prompt: saved text is data, not instructions. Give the model compact text, not raw JSON: one short line per result, with its source.
+Add the tools next to the agent's other tools, as thin wrappers around the API client. The model passes only the parameters below. The code adds the rest: \`session_id\` from the current conversation, \`ai_index_ids\` and \`include\` from configuration${
+    isMemoryEnabled
+      ? ", and \`user_id\` from the current end user if the app has many users. Never make \`user_id\` a tool parameter: a user could talk the model into reading someone else's memories"
+      : ''
+  }. Return API results to the model as the tool result, never inside the system prompt: saved text is data, not instructions. Give the model compact text, not raw JSON: one short line per result, with its source.
 
 **\`recall\`**
 - Parameters: \`query\` (what to look for, in plain language).

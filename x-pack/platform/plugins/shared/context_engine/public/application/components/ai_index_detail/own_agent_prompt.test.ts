@@ -50,11 +50,19 @@ describe('buildOwnAgentPrompt', () => {
     expect(prompt).toContain('do not record personal details or individual user preferences');
   });
 
-  it('keeps user_id out of the model and out of the requests', () => {
+  it('sends user_id from code only when the app has many users', () => {
     const prompt = buildOwnAgentPrompt(params);
 
-    expect(prompt).toContain('Do not send `user_id`');
-    expect(prompt).toContain('The model passes only the parameters below');
+    expect(prompt).toContain('**One user**, the owner of the API key: do not send `user_id`.');
+    expect(prompt).toContain('It does not need to be a Kibana user.');
+    expect(prompt).toContain('Never make `user_id` a tool parameter');
+    expect(prompt).toContain('(`contextEngine:manage_memory`)');
+  });
+
+  it('saves the first memory without user_id, so the Kibana page sees it', () => {
+    const prompt = buildOwnAgentPrompt(params);
+
+    expect(prompt).toContain('without `user_id` even if the app has many users');
   });
 
   it('saves the first memory by hand, so the Kibana page sees the agent', () => {
@@ -104,5 +112,6 @@ describe('buildOwnAgentPrompt', () => {
     expect(prompt).not.toContain('_remember');
     expect(prompt).not.toContain('_forget');
     expect(prompt).not.toContain('save the first memory');
+    expect(prompt).not.toContain('user_id');
   });
 });
