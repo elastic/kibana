@@ -15,7 +15,7 @@ import {
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
-import { KbnWarningCallout } from '@kbn/ui-callout';
+import { KbnSuccessCallout, KbnWarningCallout } from '@kbn/ui-callout';
 
 import type { VerifyCloudConnectorIacKeyResponse } from '../../../../common/types/rest_spec/cloud_connector';
 import { CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS } from '../../../../common/services/cloud_connectors/test_subjects';
@@ -54,6 +54,32 @@ export interface IacKeyCheckCalloutProps {
    */
   isReportUnwatched?: boolean;
 }
+
+/** Shown in place of the check's callout once the updated stack has reported and the template now covers the selection. */
+export const IacKeyCheckUpdatedCallout: React.FC<{ integrationCount?: number }> = ({
+  integrationCount = 1,
+}) => (
+  <KbnSuccessCallout
+    title={
+      <FormattedMessage
+        id="xpack.fleet.cloudConnector.iacCheck.updatedTitle"
+        defaultMessage="CloudFormation stack updated"
+      />
+    }
+    size="m"
+    announceOnMount
+    data-test-subj={CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATED_CALLOUT}
+    text={
+      <p>
+        <FormattedMessage
+          id="xpack.fleet.cloudConnector.iacCheck.updatedBody"
+          defaultMessage="This identity's IAM role now grants what {count, plural, one {this integration} other {these integrations}} needs."
+          values={{ count: integrationCount }}
+        />
+      </p>
+    }
+  />
+);
 
 /** Renders null when the IAC key matches or there is no actionable reason. */
 export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({

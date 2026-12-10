@@ -13,7 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS } from '../../../../common/services/cloud_connectors/test_subjects';
 import type { VerifyCloudConnectorIacKeyResponse } from '../../../../common/types/rest_spec/cloud_connector';
 
-import { IacKeyCheckCallout } from './iac_key_check_callout';
+import { IacKeyCheckCallout, IacKeyCheckUpdatedCallout } from './iac_key_check_callout';
 
 const renderWithIntl = (element: React.ReactElement) =>
   render(<I18nProvider>{element}</I18nProvider>);
@@ -264,6 +264,23 @@ describe('IacKeyCheckCallout', () => {
         screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATE_STACK_BUTTON)
       );
       expect(onUpdateStack).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('updated state', () => {
+    it('says the stack was updated and what the role now grants, counting the integrations', () => {
+      const { rerender } = renderWithIntl(<IacKeyCheckUpdatedCallout />);
+
+      const callout = screen.getByTestId(CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS.UPDATED_CALLOUT);
+      expect(callout).toHaveTextContent('CloudFormation stack updated');
+      expect(callout).toHaveTextContent('now grants what this integration needs');
+
+      rerender(
+        <I18nProvider>
+          <IacKeyCheckUpdatedCallout integrationCount={3} />
+        </I18nProvider>
+      );
+      expect(callout).toHaveTextContent('now grants what these integrations need');
     });
   });
 

@@ -32,7 +32,7 @@ import {
 import type { CloudSetupForCloudConnector } from '../types';
 import { AWS_PROVIDER } from '../constants';
 
-import { IacKeyCheckCallout } from './iac_key_check_callout';
+import { IacKeyCheckCallout, IacKeyCheckUpdatedCallout } from './iac_key_check_callout';
 
 /** Template details of a rendered template, in the shape the connector API stores it. */
 export interface IacRenderedTemplate {
@@ -281,12 +281,17 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   }, [callbackStatus, templateGenerationError, cancelCallback]);
 
   // Once the stack has reported, the template it runs is on record: fetch the verdict again so
-  // the callout clears on what is stored, and let the identity lists pick the change up.
+  // the callout settles on what is stored, and let the identity lists pick the change up. The
+  // check remembers the report: a verdict that matches because of it keeps a callout in place,
+  // in a success state, for whoever looked away while CloudFormation ran, since the toast is
+  // gone in seconds. The host keys the check by identity and set, so either change forgets it.
+  const [hasReported, setHasReported] = useState(false);
   useEffect(() => {
     if (!callbackReported || handledReportIdRef.current === callbackReported.id) {
       return;
     }
     handledReportIdRef.current = callbackReported.id;
+    setHasReported(true);
     queryClient.invalidateQueries([VERIFY_IAC_KEY_QUERY_KEY]);
     queryClient.invalidateQueries(['get-cloud-connectors']);
     queryClient.invalidateQueries(['cloud-connector-usage', callbackReported.id]);
@@ -377,7 +382,11 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
 
   const shown = data ?? pendingPlaceholder;
   if (!shown || shown.matches) {
-    return null;
+    // A verdict that matched from the start says nothing happened; one that matches after the
+    // stack reported is the update landing, and stays on screen.
+    return hasReported && data?.matches ? (
+      <IacKeyCheckUpdatedCallout integrationCount={integrations.length} />
+    ) : null;
   }
 
   return (
