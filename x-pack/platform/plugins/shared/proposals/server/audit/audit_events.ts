@@ -35,6 +35,7 @@ const deciderLabels = ({
 
 export interface ProposalActionStartAuditEventParams {
   proposalId: string;
+  spaceId: string;
   actionWorkflowId: string;
   decidedBy?: string | null;
   decisionMode?: string;
@@ -42,11 +43,12 @@ export interface ProposalActionStartAuditEventParams {
 
 /**
  * Audits an approved proposal's action starting. Outcome is `unknown` because
- * the action has not run yet; core adds the caller, the space and the request id.
+ * the action has not run yet; core adds the caller and the request id.
  * Never carries the action input.
  */
 export const proposalActionStartAuditEvent = ({
   proposalId,
+  spaceId,
   actionWorkflowId,
   decidedBy,
   decisionMode,
@@ -59,6 +61,7 @@ export const proposalActionStartAuditEvent = ({
     outcome: 'unknown',
   },
   kibana: {
+    space_id: spaceId,
     saved_object: { type: PROPOSAL_SAVED_OBJECT_TYPE, id: proposalId },
   },
   labels: {
@@ -69,6 +72,7 @@ export const proposalActionStartAuditEvent = ({
 
 export interface ProposalActionEndAuditEventParams {
   proposalId: string;
+  spaceId: string;
   actionWorkflowId: string;
   status: 'succeeded' | 'failed';
   /** The execution that ran the action, when the writer could resolve it. */
@@ -87,6 +91,7 @@ export interface ProposalActionEndAuditEventParams {
  */
 export const proposalActionEndAuditEvent = ({
   proposalId,
+  spaceId,
   actionWorkflowId,
   status,
   actionExecutionId,
@@ -106,6 +111,7 @@ export const proposalActionEndAuditEvent = ({
       outcome: failed ? 'failure' : 'success',
     },
     kibana: {
+      space_id: spaceId,
       saved_object: { type: PROPOSAL_SAVED_OBJECT_TYPE, id: proposalId },
     },
     labels: {
@@ -127,6 +133,7 @@ const eventForStatus = (
   if (proposal.status === 'executing') {
     return proposalActionStartAuditEvent({
       proposalId: proposal.id,
+      spaceId: proposal.spaceId,
       actionWorkflowId,
       decidedBy: proposal.decidedBy?.username,
       decisionMode: proposal.decisionMode,
@@ -136,6 +143,7 @@ const eventForStatus = (
   if (proposal.status === 'succeeded' || proposal.status === 'failed') {
     return proposalActionEndAuditEvent({
       proposalId: proposal.id,
+      spaceId: proposal.spaceId,
       actionWorkflowId,
       status: proposal.status,
       actionExecutionId: proposal.actionExecutionId,
@@ -153,31 +161,37 @@ const eventForStatus = (
  * is none to audit. Takes the status before and after the write, because only a
  * change counts: a settled action may be written `failed` a second time, and
  * that is not a second end.
+ *
+ * A step runs under a fake request that names no user, and core keeps an
+ * event's own user only when its request names none, so the event names the
+ * approver a write acts for. `actsForDecider` says whether it does, which only
+ * the writer knows: a privileged workflow may write a record it does not own,
+ * and the approver did not take that step. A settle a read triggered is
+ * nobody's act and names no one, even when passed as acting for the approver.
  */
 export const proposalActionAuditEvent = ({
   previousStatus,
   proposal,
   endedBy,
+  actsForDecider = false,
 }: {
   previousStatus: ProposalStatus;
   proposal: Proposal;
   endedBy: ProposalActionEndedBy;
+  actsForDecider?: boolean;
 }): AuditEvent | undefined => {
-  const { actionWorkflowId } = proposal;
+  const { actionWorkflowId, decidedBy } = proposal;
   if (!actionWorkflowId || previousStatus === proposal.status) {
     return undefined;
   }
   const event = eventForStatus(proposal, actionWorkflowId, endedBy);
-  // A step runs under a fake request that names no user, and core keeps the
-  // event's own user only then, so the approver the run acts for is named here.
-  // A settle a read triggered is nobody's act and names no one.
-  const { decidedBy } = proposal;
-  return event && endedBy === ProposalActionEndedBy.STEP && decidedBy?.username
+  const approver = actsForDecider && endedBy === ProposalActionEndedBy.STEP ? decidedBy : undefined;
+  return event && approver?.username
     ? {
         ...event,
         user: {
-          name: decidedBy.username,
-          ...(decidedBy.profileUid ? { id: decidedBy.profileUid } : {}),
+          name: approver.username,
+          ...(approver.profileUid ? { id: approver.profileUid } : {}),
         },
       }
     : event;

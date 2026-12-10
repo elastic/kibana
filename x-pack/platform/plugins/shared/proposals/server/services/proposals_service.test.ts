@@ -2044,7 +2044,7 @@ describe('ProposalsService', () => {
               type: ['start'],
               outcome: 'unknown',
             },
-            kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+            kibana: { space_id: SPACE_ID, saved_object: { type: 'proposal', id: 'proposal-1' } },
             labels: {
               action_workflow_id: ACTION_WORKFLOW_ID,
               decided_by: 'analyst',
@@ -2053,6 +2053,78 @@ describe('ProposalsService', () => {
             error: undefined,
           },
         ]);
+      });
+
+      /** The caller the audit of an action is written for: the gate run that owns the record. */
+      const owningGate = { ...CALLER, executionId: EXECUTION_ID };
+
+      it.each([
+        ['a start', { id: 'proposal-1', status: 'executing' } as const],
+        ['an end', { id: 'proposal-1', status: 'succeeded' } as const],
+      ])(
+        'attributes %s by the owning gate run to the approver, whose request the run carries',
+        async (_, params) => {
+          const storage = createStorage(
+            approved({ status: params.status === 'executing' ? 'pending' : 'executing' })
+          );
+          const audit = createAudit();
+          const { service } = createService(storage, undefined, audit);
+
+          await service.update(params, SPACE_ID, owningGate);
+
+          // The step runs under a request that names nobody, so the approver is
+          // the user core keeps. Whoever approved the action started this run.
+          expect(audit.events()).toHaveLength(1);
+          expect(audit.events()[0]).toMatchObject({
+            event: {
+              action:
+                params.status === 'executing' ? 'proposal_action_start' : 'proposal_action_end',
+            },
+            user: { name: 'analyst', id: 'analyst-uid' },
+          });
+        }
+      );
+
+      it('attributes an end by a privileged workflow that does not own the record to no user', async () => {
+        const storage = createStorage(approved());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        // `gate-exec` does not gate the proposal, `exec-1` does. The write is
+        // allowed — it holds the privilege — but the approver did not cause it,
+        // so it must not land in the approver's trail.
+        await service.update({ id: 'proposal-1', status: 'succeeded' }, SPACE_ID, CALLER);
+
+        expect(audit.asScoped).toHaveBeenCalledWith(request);
+        expect(audit.events()).toHaveLength(1);
+        expect(audit.events()[0]).toMatchObject({
+          event: { action: 'proposal_action_end', outcome: 'success' },
+          labels: { decided_by: 'analyst' },
+        });
+        expect(audit.events()[0].user).toBeUndefined();
+      });
+
+      it('attributes a start by a privileged workflow that does not own the record to no user', async () => {
+        const storage = createStorage(baseDocument());
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        // An undecided record, approved by a workflow that is not its gate.
+        await service.update(
+          {
+            id: 'proposal-1',
+            decision: 'approved',
+            status: 'executing',
+            decidedBy: analyst('analyst'),
+            decisionMode: 'manual',
+          },
+          SPACE_ID,
+          CALLER
+        );
+
+        expect(audit.events()).toHaveLength(1);
+        expect(audit.events()[0]).toMatchObject({ event: { action: 'proposal_action_start' } });
+        expect(audit.events()[0].user).toBeUndefined();
       });
 
       it('audits the end of a succeeded action, naming the run that executed it', async () => {
@@ -2081,7 +2153,7 @@ describe('ProposalsService', () => {
               type: ['end'],
               outcome: 'success',
             },
-            kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+            kibana: { space_id: SPACE_ID, saved_object: { type: 'proposal', id: 'proposal-1' } },
             labels: {
               action_workflow_id: ACTION_WORKFLOW_ID,
               action_execution_id: 'action-exec',
@@ -2115,7 +2187,7 @@ describe('ProposalsService', () => {
               type: ['end'],
               outcome: 'failure',
             },
-            kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+            kibana: { space_id: SPACE_ID, saved_object: { type: 'proposal', id: 'proposal-1' } },
             labels: {
               action_workflow_id: ACTION_WORKFLOW_ID,
               ended_by: 'workflow',
@@ -2151,6 +2223,10 @@ describe('ProposalsService', () => {
             labels: { ended_by: 'workflow', decided_by: 'analyst', decision_mode: 'manual' },
           },
         ]);
+        expect(audit.events()[0]).toMatchObject({
+          // The gate run the approver's decision released still acts for them.
+          user: { name: 'analyst', id: 'analyst-uid' },
+        });
       });
 
       it('audits nothing for an update that records no action to start or end', async () => {
@@ -4753,6 +4829,8 @@ describe('ProposalsService', () => {
       expect(audit.withoutRequest.log).toHaveBeenCalledTimes(1);
       expect(audit.events()[0]).toMatchObject({
         event: { action: 'proposal_action_end', outcome: 'failure' },
+        // No request scopes this write, so the event has to carry the space itself.
+        kibana: { space_id: SPACE_ID },
         labels: {
           action_workflow_id: 'system-alertzero-action-create-rule',
           ended_by: 'orphan_settle',
@@ -4762,6 +4840,7 @@ describe('ProposalsService', () => {
         },
         error: { code: 'proposal_action_failed' },
       });
+      expect(audit.events()[0].user).toBeUndefined();
     });
 
     it('should audit nothing when a read settles a proposal that runs no action', async () => {
@@ -6453,9 +6532,65 @@ describe('ProposalsService — gateless proposals', () => {
               ended_by: 'workflow',
               decided_by: 'analyst',
             },
+            // The run the approver's release started acts for them.
+            user: { name: 'analyst', id: 'analyst-uid' },
           },
         ]);
         expect(audit.asScoped).toHaveBeenCalledWith(request);
+      });
+
+      it('audits the start of an action the resolve run began, as the approver', async () => {
+        const storage = createStorage(approvedAction({ status: 'pending' }));
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        await service.update({ id: 'proposal-1', status: 'executing' }, SPACE_ID, RESOLVE_CALLER);
+
+        expect(audit.events()).toMatchObject([
+          {
+            event: { action: 'proposal_action_start' },
+            labels: { decided_by: 'analyst' },
+            user: { name: 'analyst', id: 'analyst-uid' },
+          },
+        ]);
+      });
+
+      it('audits the start of an action once, as the approver, when the write lands only on the retry', async () => {
+        const released = approvedAction({
+          status: 'pending',
+          resolveExecutionId: undefined,
+        });
+        const storage = createStorage(released);
+        storage.search
+          // The first load, then the reload after the conflict: only the run record landed.
+          .mockResolvedValueOnce({ hits: { hits: [searchHit(released)], total: { value: 1 } } })
+          .mockResolvedValueOnce({
+            hits: {
+              hits: [{ ...searchHit({ ...released, resolveExecutionId: 'exec-2' }), _seq_no: 8 }],
+              total: { value: 1 },
+            },
+          });
+        storage.index.mockRejectedValueOnce(
+          Object.assign(new Error('version conflict'), { statusCode: 409 })
+        );
+        const audit = createAudit();
+        const { service } = createService(storage, undefined, audit);
+
+        const updated = await service.update(
+          { id: 'proposal-1', status: 'executing' },
+          SPACE_ID,
+          RESOLVE_CALLER
+        );
+
+        expect(updated.status).toBe('executing');
+        expect(storage.index).toHaveBeenCalledTimes(2);
+        // Only the write that landed counts, and it acts for the approver.
+        expect(audit.events()).toMatchObject([
+          {
+            event: { action: 'proposal_action_start' },
+            user: { name: 'analyst', id: 'analyst-uid' },
+          },
+        ]);
       });
     });
   });

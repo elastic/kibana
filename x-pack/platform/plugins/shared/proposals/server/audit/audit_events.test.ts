@@ -45,11 +45,16 @@ const executing = (overrides: Partial<Proposal> = {}) =>
   });
 
 /** The event of the write that moved an action proposal to `status`. */
-const transition = (status: Partial<Proposal>, previousStatus: ProposalStatus = 'pending') =>
+const transition = (
+  status: Partial<Proposal>,
+  previousStatus: ProposalStatus = 'pending',
+  actsForDecider = false
+) =>
   proposalActionAuditEvent({
     previousStatus,
     proposal: executing(status),
     endedBy: ProposalActionEndedBy.STEP,
+    actsForDecider,
   });
 
 describe('proposal action audit events', () => {
@@ -58,6 +63,7 @@ describe('proposal action audit events', () => {
       expect(
         proposalActionStartAuditEvent({
           proposalId: 'proposal-1',
+          spaceId: 'space-a',
           actionWorkflowId: ACTION_WORKFLOW_ID,
           decidedBy: 'analyst',
           decisionMode: 'manual',
@@ -70,7 +76,7 @@ describe('proposal action audit events', () => {
           type: ['start'],
           outcome: 'unknown',
         },
-        kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+        kibana: { space_id: 'space-a', saved_object: { type: 'proposal', id: 'proposal-1' } },
         labels: {
           action_workflow_id: ACTION_WORKFLOW_ID,
           decided_by: 'analyst',
@@ -82,6 +88,7 @@ describe('proposal action audit events', () => {
     it('omits the decider labels rather than writing empty ones', () => {
       const event = proposalActionStartAuditEvent({
         proposalId: 'proposal-1',
+        spaceId: 'space-a',
         actionWorkflowId: ACTION_WORKFLOW_ID,
         decidedBy: null,
       });
@@ -94,6 +101,7 @@ describe('proposal action audit events', () => {
     it('is a success event naming the execution that ran', () => {
       const event = proposalActionEndAuditEvent({
         proposalId: 'proposal-1',
+        spaceId: 'space-a',
         actionWorkflowId: ACTION_WORKFLOW_ID,
         status: 'succeeded',
         actionExecutionId: 'action-exec-1',
@@ -110,7 +118,7 @@ describe('proposal action audit events', () => {
           type: ['end'],
           outcome: 'success',
         },
-        kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+        kibana: { space_id: 'space-a', saved_object: { type: 'proposal', id: 'proposal-1' } },
         labels: {
           action_workflow_id: ACTION_WORKFLOW_ID,
           action_execution_id: 'action-exec-1',
@@ -126,6 +134,7 @@ describe('proposal action audit events', () => {
       expect(
         proposalActionEndAuditEvent({
           proposalId: 'proposal-1',
+          spaceId: 'space-a',
           actionWorkflowId: ACTION_WORKFLOW_ID,
           status: 'failed',
           endedBy: ProposalActionEndedBy.ORPHAN_SETTLE,
@@ -138,7 +147,7 @@ describe('proposal action audit events', () => {
           type: ['end'],
           outcome: 'failure',
         },
-        kibana: { saved_object: { type: 'proposal', id: 'proposal-1' } },
+        kibana: { space_id: 'space-a', saved_object: { type: 'proposal', id: 'proposal-1' } },
         labels: {
           action_workflow_id: ACTION_WORKFLOW_ID,
           ended_by: 'orphan_settle',
@@ -195,7 +204,7 @@ describe('proposal action audit events', () => {
       ['start', { status: 'executing' }, 'pending'],
       ['end', { status: 'succeeded' }, 'executing'],
     ])(
-      'names the approver as the user of a %s a step wrote, since its request names nobody',
+      'names the approver as the user of a %s a step wrote for the approver, since its request names nobody',
       (_, status, previousStatus) => {
         const event = proposalActionAuditEvent({
           previousStatus,
@@ -204,17 +213,44 @@ describe('proposal action audit events', () => {
             decidedBy: { username: 'analyst', fullName: null, email: null, profileUid: 'uid-1' },
           }),
           endedBy: ProposalActionEndedBy.STEP,
+          actsForDecider: true,
         });
 
         expect(event?.user).toEqual({ name: 'analyst', id: 'uid-1' });
       }
     );
 
+    it.each<[string, Partial<Proposal>, ProposalStatus]>([
+      ['start', { status: 'executing' }, 'pending'],
+      ['end', { status: 'succeeded' }, 'executing'],
+    ])(
+      'names no user on a %s a step wrote for somebody else, though the record has an approver',
+      (_, status, previousStatus) => {
+        // A privileged workflow may write a record it does not own: the approver
+        // did not take that step, so the event must not say they did.
+        const event = transition(status, previousStatus);
+
+        expect(event).toBeDefined();
+        expect(event?.user).toBeUndefined();
+        // The label still says who approved the action.
+        expect(event?.labels).toMatchObject({ decided_by: 'analyst' });
+      }
+    );
+
+    it('names the approver only when the write acts for them, whichever the transition', () => {
+      expect(transition({ status: 'succeeded' }, 'executing', true)?.user).toMatchObject({
+        name: 'analyst',
+      });
+      expect(transition({ status: 'succeeded' }, 'executing', false)?.user).toBeUndefined();
+    });
+
     it('names no user on the end a read settled, since the reader did not end the action', () => {
       const event = proposalActionAuditEvent({
         previousStatus: 'executing',
         proposal: executing({ status: 'failed' }),
         endedBy: ProposalActionEndedBy.ORPHAN_SETTLE,
+        // Even a caller that claims to act for the approver cannot make a read's settle theirs.
+        actsForDecider: true,
       });
 
       expect(event?.user).toBeUndefined();
@@ -313,6 +349,20 @@ describe('proposal action audit events', () => {
 
     it.each(events)('%s names the proposal as the saved object it is about', (_, event) => {
       expect(event?.kibana?.saved_object).toEqual({ type: 'proposal', id: 'proposal-1' });
+    });
+
+    it.each(events)('%s names the space the proposal lives in', (_, event) => {
+      expect(event?.kibana?.space_id).toBe('space-a');
+    });
+
+    it('names the space on an end the orphan settle wrote, which core cannot add without a request', () => {
+      const event = proposalActionAuditEvent({
+        previousStatus: 'executing',
+        proposal: executing({ status: 'failed', spaceId: 'space-b' }),
+        endedBy: ProposalActionEndedBy.ORPHAN_SETTLE,
+      });
+
+      expect(event?.kibana?.space_id).toBe('space-b');
     });
 
     it.each(events)('%s classifies as a process event', (_, event) => {

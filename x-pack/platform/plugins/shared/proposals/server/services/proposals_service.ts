@@ -107,11 +107,18 @@ type WriteVersion = Pick<StoredProposal, 'seqNo' | 'primaryTerm'>;
 
 /**
  * How the audit event of an action that a write started or ended is attributed:
- * which kind of write it was, and whose request it ran under.
+ * which kind of write it was, whose request it ran under, and whether the
+ * writer acts for whoever approved the action.
  */
 interface ProposalActionAuditAttribution {
   endedBy: ProposalActionEndedBy;
   request?: KibanaRequest;
+  /**
+   * The writer is the run the approver's decision started or released, so the
+   * event may name the approver as its user. Off unless a writer says so: the
+   * stored approver did not necessarily cause every write to their record.
+   */
+  actsForDecider?: boolean;
 }
 
 /**
@@ -1136,11 +1143,10 @@ export class ProposalsService {
     // workflow that holds the privilege, as a Worker expiring proposals it raised
     // earlier does; without it, only to its own gate.
     const isGateless = isGatelessProposal(stored.proposal);
-    if (
-      isGateless
-        ? !isOwningResolveRun(stored.proposal, caller)
-        : unprivileged && stored.proposal.workflowExecutionId !== caller.executionId
-    ) {
+    const actsForDecider = isGateless
+      ? isOwningResolveRun(stored.proposal, caller)
+      : stored.proposal.workflowExecutionId === caller.executionId;
+    if (isGateless ? !actsForDecider : unprivileged && !actsForDecider) {
       throw new ProposalConflictError(
         `Proposal [${params.id}] is not owned by this workflow execution, so it cannot update it`
       );
@@ -1164,7 +1170,7 @@ export class ProposalsService {
     try {
       return await this.applyUpdate(stored, update, {
         refresh,
-        auditAs: { endedBy: ProposalActionEndedBy.STEP, request: caller.request },
+        auditAs: { endedBy: ProposalActionEndedBy.STEP, actsForDecider, request: caller.request },
       });
     } catch (error) {
       if (
@@ -1179,15 +1185,17 @@ export class ProposalsService {
       // re-applied to the record it produced, provided it recorded this run;
       // any other change still conflicts.
       const current = await this.loadNewerThan(params.id, spaceId, stored);
-      if (
-        !isOnlyResolveExecutionRecorded(stored.proposal, current.proposal) ||
-        !isOwningResolveRun(current.proposal, caller)
-      ) {
+      const stillOwned = isOwningResolveRun(current.proposal, caller);
+      if (!isOnlyResolveExecutionRecorded(stored.proposal, current.proposal) || !stillOwned) {
         throw error;
       }
       return this.applyUpdate(current, update, {
         refresh,
-        auditAs: { endedBy: ProposalActionEndedBy.STEP, request: caller.request },
+        auditAs: {
+          endedBy: ProposalActionEndedBy.STEP,
+          actsForDecider: stillOwned,
+          request: caller.request,
+        },
       });
     }
   }
@@ -1355,6 +1363,7 @@ export class ProposalsService {
         previousStatus: previous.status,
         proposal: stripRanks(updated),
         endedBy: auditAs.endedBy,
+        actsForDecider: auditAs.actsForDecider,
       });
       if (event) {
         // A workflow runs as whoever triggered it, so a step's write is theirs. A
