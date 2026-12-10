@@ -82,36 +82,54 @@ describe('resolveNodeCollisions', () => {
     expect(resolveNodeCollisions(nodes, new Set(['gone']))).toBe(nodes);
   });
 
-  it('pushes two nodes apart along the axis they overlap less on, each by half', () => {
-    // Overlap with the gap: 26 px on x, 56 px on y. The node dropped far away makes the area resolve.
-    const nodes = [createNode('a', 0, 0), createNode('b', 90, 10), createNode('dropped', 500, 500)];
+  it('pushes two nodes apart along the line between their centres, each by half', () => {
+    // The centres are 58 px apart on x and 20 px on y. They are clear on x, with the gap, once that
+    // doubles to 116 x 40 px. The node dropped far away makes the area resolve.
+    const nodes = [createNode('a', 0, 0), createNode('b', 58, 20), createNode('dropped', 500, 500)];
 
     const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
-    expect(getPosition(result, 'a')).toEqual({ x: -13, y: 0 });
-    expect(getPosition(result, 'b')).toEqual({ x: 103, y: 10 });
+    expect(getPosition(result, 'a')).toEqual({ x: -29, y: -10 });
+    expect(getPosition(result, 'b')).toEqual({ x: 87, y: 30 });
   });
 
-  it('pushes along y when the nodes overlap less on y', () => {
-    // Overlap with the gap: 96 px on x, 26 px on y
-    const nodes = [createNode('a', 0, 0), createNode('b', 20, 40), createNode('dropped', 500, 500)];
+  it('keeps the dropped node where it is and pushes the other one the whole way', () => {
+    const nodes = [createNode('a', 0, 0), createNode('b', 58, 20)];
+
+    const droppedFirst = resolveNodeCollisions(nodes, new Set(['a']));
+    expect(droppedFirst[0]).toBe(nodes[0]);
+    expect(getPosition(droppedFirst, 'b')).toEqual({ x: 116, y: 40 });
+
+    const droppedSecond = resolveNodeCollisions(nodes, new Set(['b']));
+    expect(droppedSecond[1]).toBe(nodes[1]);
+    expect(getPosition(droppedSecond, 'a')).toEqual({ x: -58, y: -20 });
+  });
+
+  it('clears the axis that needs less of the line between the centres', () => {
+    // The centres are 20 px apart on x and 33 px on y: doubling that clears y, with the gap
+    const nodes = [createNode('dropped', 0, 0), createNode('b', 20, 33)];
+
+    const result = resolveNodeCollisions(nodes, new Set(['dropped']));
+
+    expect(getPosition(result, 'b')).toEqual({ x: 40, y: 66 });
+  });
+
+  it('pushes straight along an axis when the centres are level on the other', () => {
+    const nodes = [createNode('a', 0, 0), createNode('b', 0, 40), createNode('dropped', 500, 500)];
 
     const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
     expect(getPosition(result, 'a')).toEqual({ x: 0, y: -13 });
-    expect(getPosition(result, 'b')).toEqual({ x: 20, y: 53 });
+    expect(getPosition(result, 'b')).toEqual({ x: 0, y: 53 });
   });
 
-  it('keeps the dropped node where it is and pushes the other one by the whole overlap', () => {
-    const nodes = [createNode('a', 0, 0), createNode('b', 90, 10)];
+  it('pushes a node with the same centre as the dropped one along the axis they overlap less on', () => {
+    // Overlap with the gap: 116 px on x, 66 px on y
+    const nodes = [createNode('dropped', 0, 0), createNode('b', 0, 0)];
 
-    const droppedFirst = resolveNodeCollisions(nodes, new Set(['a']));
-    expect(droppedFirst[0]).toBe(nodes[0]);
-    expect(getPosition(droppedFirst, 'b')).toEqual({ x: 116, y: 10 });
+    const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
-    const droppedSecond = resolveNodeCollisions(nodes, new Set(['b']));
-    expect(droppedSecond[1]).toBe(nodes[1]);
-    expect(getPosition(droppedSecond, 'a')).toEqual({ x: -26, y: 0 });
+    expect(getPosition(result, 'b')).toEqual({ x: 0, y: 66 });
   });
 
   it('keeps dropped nodes where they are, even on top of each other', () => {
@@ -167,11 +185,11 @@ describe('resolveNodeCollisions', () => {
   });
 
   it('uses the gap from the options', () => {
-    const nodes = [createNode('a', 0, 0), createNode('b', 90, 10)];
+    const nodes = [createNode('a', 0, 0), createNode('b', 70, 20)];
 
     const result = resolveNodeCollisions(nodes, new Set(['a']), { gap: 40 });
 
-    expect(getPosition(result, 'b')).toEqual({ x: 140, y: 10 });
+    expect(getPosition(result, 'b')).toEqual({ x: 140, y: 40 });
   });
 
   it('leaves out hidden nodes', () => {
@@ -196,12 +214,12 @@ describe('resolveNodeCollisions', () => {
   it('uses the size set on a node that is not measured yet', () => {
     const nodes = [
       createNode('a', 0, 0),
-      createNode('b', 90, 10, { measured: undefined, width: 100, height: 50 }),
+      createNode('b', 58, 20, { measured: undefined, width: 100, height: 50 }),
     ];
 
     const result = resolveNodeCollisions(nodes, new Set(['a']));
 
-    expect(getPosition(result, 'b')).toEqual({ x: 116, y: 10 });
+    expect(getPosition(result, 'b')).toEqual({ x: 116, y: 40 });
   });
 
   describe('open groups', () => {
@@ -212,14 +230,15 @@ describe('resolveNodeCollisions', () => {
     it('pushes the box of an open group as one rectangle, with its members in it', () => {
       const nodes = [
         createNode('dropped', 0, 0),
-        createBox('box', 80, 0, BOX_WIDTH, BOX_HEIGHT),
+        createBox('box', 40, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('member', 'box', GROUP_BOX_PADDING, INNER_MIN_Y),
       ];
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
-      // Overlap with the gap: 36 px on x, 66 px on y
-      expect(getPosition(result, 'box')).toEqual({ x: 116, y: 0 });
+      // The centres are 190 px apart on x and 125 px on y. With the gap, the box is clear on x once it
+      // moves 76 px right, which takes it 50 px down.
+      expect(getPosition(result, 'box')).toEqual({ x: 116, y: 50 });
       expect(result[2]).toBe(nodes[2]);
     });
 
@@ -238,18 +257,19 @@ describe('resolveNodeCollisions', () => {
       const nodes = [
         createBox('box', 0, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('dropped', 'box', 100, 100),
-        createMember('member', 'box', 190, 110),
+        createMember('member', 'box', 158, 120),
       ];
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
       expect(result[0]).toBe(nodes[0]);
       expect(result[1]).toBe(nodes[1]);
-      expect(getPosition(result, 'member')).toEqual({ x: 216, y: 110 });
+      expect(getPosition(result, 'member')).toEqual({ x: 216, y: 140 });
     });
 
     it('pushes a member that a side of the box stops along the other axis', () => {
-      // Overlap with the gap: 46 px on x, 56 px on y. Along x the member would go past the side.
+      // Overlap with the gap: 46 px on x, 56 px on y. Along the line between the centres, the member
+      // would go past the side: from where it was, it goes down instead.
       const nodes = [
         createBox('box', 0, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('dropped', 'box', 200, 90),
@@ -317,19 +337,19 @@ describe('resolveNodeCollisions', () => {
     });
 
     it('moves the other member of a pushed pair the whole way when a wall stops one of them', () => {
-      // Neither member of the pair was dropped: the one under the header cannot move up, so the
-      // other moves down by the whole overlap of 58 px.
+      // Neither member of the pair was dropped: the one in the top left corner cannot move up or
+      // left, so the other moves the whole way, 76 px right and 38 px down.
       const nodes = [
         createBox('box', 0, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('a', 'box', GROUP_BOX_PADDING, INNER_MIN_Y),
-        createMember('b', 'box', 60, 80),
+        createMember('b', 'box', 64, 92),
         createMember('dropped', 'box', 270, 220),
       ];
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
       expect(result[1]).toBe(nodes[1]);
-      expect(getPosition(result, 'b')).toEqual({ x: 60, y: 138 });
+      expect(getPosition(result, 'b')).toEqual({ x: 140, y: 130 });
       expect(result[3]).toBe(nodes[3]);
     });
 
@@ -349,7 +369,7 @@ describe('resolveNodeCollisions', () => {
     it('only resolves the top level when a node at the top level is dropped', () => {
       const nodes = [
         createNode('dropped', 0, 0),
-        createNode('top', 90, 10),
+        createNode('top', 58, 20),
         createBox('box', 1000, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('first', 'box', 100, 100),
         createMember('second', 'box', 190, 110),
@@ -357,7 +377,7 @@ describe('resolveNodeCollisions', () => {
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
-      expect(getPosition(result, 'top')).toEqual({ x: 116, y: 10 });
+      expect(getPosition(result, 'top')).toEqual({ x: 116, y: 40 });
       expect(result[3]).toBe(nodes[3]);
       expect(result[4]).toBe(nodes[4]);
     });
@@ -368,7 +388,7 @@ describe('resolveNodeCollisions', () => {
         createNode('b', 90, 10),
         createBox('box', 1000, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('dropped', 'box', 100, 100),
-        createMember('member', 'box', 190, 110),
+        createMember('member', 'box', 158, 120),
         createBox('other', 1000, 500, BOX_WIDTH, BOX_HEIGHT),
         createMember('third', 'other', 100, 100),
         createMember('fourth', 'other', 190, 110),
@@ -376,7 +396,7 @@ describe('resolveNodeCollisions', () => {
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped']));
 
-      expect(getPosition(result, 'member')).toEqual({ x: 216, y: 110 });
+      expect(getPosition(result, 'member')).toEqual({ x: 216, y: 140 });
       for (const index of [0, 1, 2, 3, 5, 6, 7]) {
         expect(result[index]).toBe(nodes[index]);
       }
@@ -385,16 +405,16 @@ describe('resolveNodeCollisions', () => {
     it('resolves every area that holds a dropped node', () => {
       const nodes = [
         createNode('dropped', 0, 0),
-        createNode('top', 90, 10),
+        createNode('top', 58, 20),
         createBox('box', 1000, 0, BOX_WIDTH, BOX_HEIGHT),
         createMember('droppedMember', 'box', 100, 100),
-        createMember('member', 'box', 190, 110),
+        createMember('member', 'box', 158, 120),
       ];
 
       const result = resolveNodeCollisions(nodes, new Set(['dropped', 'droppedMember']));
 
-      expect(getPosition(result, 'top')).toEqual({ x: 116, y: 10 });
-      expect(getPosition(result, 'member')).toEqual({ x: 216, y: 110 });
+      expect(getPosition(result, 'top')).toEqual({ x: 116, y: 40 });
+      expect(getPosition(result, 'member')).toEqual({ x: 216, y: 140 });
     });
 
     it('leaves out the members of a hidden box', () => {

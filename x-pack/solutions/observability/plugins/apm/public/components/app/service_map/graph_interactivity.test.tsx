@@ -209,7 +209,7 @@ describe('ServiceMapGraph interactivity', () => {
     const dropped = { ...createMockNode('service-1', 'Service One'), measured };
     const overlapped = {
       ...createMockNode('service-2', 'Service Two'),
-      position: { x: 190, y: 110 },
+      position: { x: 158, y: 120 },
       measured,
     };
 
@@ -240,10 +240,10 @@ describe('ServiceMapGraph interactivity', () => {
 
       act(() => getDragHandler('onNodeDragStop')({}, dropped, [dropped]));
 
-      // Pushed right, 16 px clear of the dropped node
+      // Pushed away along the line between the centres, until it is 16 px clear of the dropped node
       expect(mockSlideNodes).toHaveBeenCalledTimes(1);
       expect(mockSlideNodes).toHaveBeenCalledWith(
-        new Map([['service-2', { from: { x: 190, y: 110 }, to: { x: 216, y: 110 } }]])
+        new Map([['service-2', { from: { x: 158, y: 120 }, to: { x: 216, y: 140 } }]])
       );
     });
 

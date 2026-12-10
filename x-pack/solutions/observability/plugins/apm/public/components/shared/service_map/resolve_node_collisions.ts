@@ -48,6 +48,7 @@ interface Bounds {
   maxY: number;
 }
 
+const AXES: readonly Axis[] = ['x', 'y'];
 const SIZE_BY_AXIS = { x: 'width', y: 'height' } as const;
 
 /** Size React Flow measured, or the size set on the node, such as that of an open group's box. */
@@ -120,28 +121,61 @@ function moveBy(box: Box, axis: Axis, delta: number, bounds: Bounds | undefined)
 }
 
 /**
- * Pushes the two boxes apart along the axis, away from each other, by their overlap. A pinned box
- * does not move, and what a wall stops one box from moving, the other moves.
+ * How far the second box has to move away from the first, with the first staying where it is, to
+ * keep the gap: along the line between their centres, until they are clear on one axis.
  */
-function pushApart(
-  first: Box,
-  second: Box,
-  axis: Axis,
-  gap: number,
-  bounds: Bounds | undefined
-): void {
-  const amount = getOverlap(first, second, axis, gap);
-  // Away from each other; boxes at the same place on the axis move the second one forward.
-  const direction = getCenterDistance(first, second, axis) >= 0 ? 1 : -1;
-  const [firstShare, secondShare] = getShares(first, second);
-  const firstMoved =
-    firstShare > 0 ? moveBy(first, axis, -direction * amount * firstShare, bounds) : 0;
-  const secondMoved =
-    secondShare > 0 ? moveBy(second, axis, direction * (amount - firstMoved), bounds) : 0;
-  const rest = amount - firstMoved - secondMoved;
-  if (firstShare > 0 && rest > 0) {
-    moveBy(first, axis, -direction * rest, bounds);
+function getPush(first: Box, second: Box, gap: number): XYPosition {
+  const distanceX = getCenterDistance(first, second, 'x');
+  const distanceY = getCenterDistance(first, second, 'y');
+  const overlapX = getOverlap(first, second, 'x', gap);
+  const overlapY = getOverlap(first, second, 'y', gap);
+  // Boxes with the same centre have no line between them: the second moves forward on the axis they
+  // overlap less on.
+  if (distanceX === 0 && distanceY === 0) {
+    return overlapX < overlapY ? { x: overlapX, y: 0 } : { x: 0, y: overlapY };
   }
+  // The centres move apart by `scale` times their distance, which clears the axis that needs less.
+  const scale = Math.min(
+    distanceX === 0 ? Infinity : overlapX / Math.abs(distanceX),
+    distanceY === 0 ? Infinity : overlapY / Math.abs(distanceY)
+  );
+  return { x: distanceX * scale, y: distanceY * scale };
+}
+
+/**
+ * Pushes the two boxes apart along the line between their centres, away from each other, until they
+ * keep the gap. A pinned box does not move, and what a wall stops one box from moving on an axis, the
+ * other moves.
+ */
+function pushApart(first: Box, second: Box, gap: number, bounds: Bounds | undefined): void {
+  const push = getPush(first, second, gap);
+  const [firstShare, secondShare] = getShares(first, second);
+  for (const axis of AXES) {
+    const amount = Math.abs(push[axis]);
+    if (amount === 0) {
+      continue;
+    }
+    const direction = Math.sign(push[axis]);
+    const firstMoved =
+      firstShare > 0 ? moveBy(first, axis, -direction * amount * firstShare, bounds) : 0;
+    const secondMoved =
+      secondShare > 0 ? moveBy(second, axis, direction * (amount - firstMoved), bounds) : 0;
+    const rest = amount - firstMoved - secondMoved;
+    if (firstShare > 0 && rest > 0) {
+      moveBy(first, axis, -direction * rest, bounds);
+    }
+  }
+}
+
+/** Keeps where the boxes are now, and returns a function that puts them back there. */
+function savePositions(boxes: readonly Box[]): () => void {
+  const positions = boxes.map(({ x, y }) => ({ x, y }));
+  return () => {
+    boxes.forEach((box, index) => {
+      box.x = positions[index].x;
+      box.y = positions[index].y;
+    });
+  };
 }
 
 function fitsInBounds(box: Box, axis: Axis, position: number, bounds: Bounds): boolean {
@@ -183,42 +217,41 @@ function moveClearOf(
 }
 
 /**
- * Separates two boxes inside an open group's box. Pushing straight apart can run into a wall: then
- * a box next to a dropped one goes the shortest way that fits, past the dropped box if it has to,
- * and two boxes that were not dropped try the other axis, then the same as a dropped and a pushed
- * one. When nothing fits, such as in a full box, they are pushed as far as the walls let them.
+ * Separates two boxes inside an open group's box. Pushing them apart can run into a wall: then, from
+ * where they were, the box that is not pinned (the second one when neither is) goes the shortest way
+ * along one axis that fits, past the other box if it has to. When nothing fits, such as in a full
+ * box, they are pushed as far as the walls let them.
  */
 function separateWithinBounds(
   first: Box,
   second: Box,
-  axis: Axis,
   bounds: Bounds,
   options: Required<ResolveNodeCollisionsOptions>
 ): void {
   const { gap } = options;
-  const otherAxis: Axis = axis === 'x' ? 'y' : 'x';
-  // Both first and second can't be pinned at the same time, such case is dropped in `resolveCollisionsInArea` before calling this function.
-  const isPairPinned = first.isPinned || second.isPinned;
-  if (isPairPinned) {
-    const [fixed, mover] = first.isPinned ? [first, second] : [second, first];
-    if (moveClearOf(mover, fixed, [axis, otherAxis], gap, bounds)) {
-      return;
-    }
+  const restoreStart = savePositions([first, second]);
+  pushApart(first, second, gap, bounds);
+  if (!isOverlapping(first, second, options)) {
+    return;
   }
 
-  pushApart(first, second, axis, gap, bounds);
-  if (isOverlapping(first, second, options)) {
-    pushApart(first, second, otherAxis, gap, bounds);
-  }
-  if (!isPairPinned && isOverlapping(first, second, options)) {
-    moveClearOf(second, first, [axis, otherAxis], gap, bounds);
+  const restorePushed = savePositions([first, second]);
+  restoreStart();
+  // Both first and second can't be pinned at the same time, such case is dropped in `resolveCollisionsInArea` before calling this function.
+  const [fixed, mover] = second.isPinned ? [second, first] : [first, second];
+  const axes: readonly [Axis, Axis] =
+    getOverlap(fixed, mover, 'x', gap) < getOverlap(fixed, mover, 'y', gap)
+      ? ['x', 'y']
+      : ['y', 'x'];
+  if (!moveClearOf(mover, fixed, axes, gap, bounds)) {
+    restorePushed();
   }
 }
 
 /**
- * Pushes overlapping boxes apart, in place: each pair along the axis it overlaps less on, which is
- * the shorter way out, and again until none overlap or `maxIterations` passes are done. Inside
- * `bounds`, a box that a wall stops goes another way; see `separateWithinBounds`.
+ * Pushes overlapping boxes apart, in place: each pair along the line between their centres, and
+ * again until none overlap or `maxIterations` passes are done. Inside `bounds`, a box that a wall
+ * stops goes another way; see `separateWithinBounds`.
  */
 function resolveCollisionsInArea(
   boxes: Box[],
@@ -249,11 +282,10 @@ function resolveCollisionsInArea(
         }
 
         hasPushed = true;
-        const axis: Axis = overlapX < overlapY ? 'x' : 'y';
         if (bounds) {
-          separateWithinBounds(first, second, axis, bounds, options);
+          separateWithinBounds(first, second, bounds, options);
         } else {
-          pushApart(first, second, axis, gap, bounds);
+          pushApart(first, second, gap, bounds);
         }
       }
     }
@@ -276,15 +308,17 @@ function getGroupBoxInnerBounds({ width, height }: { width: number; height: numb
 
 /**
  * Pushes the nodes that overlap apart, so that each has `gap` px of space around it, and returns the
- * nodes with their new positions; `nodes` itself when none had to move. Dropped nodes stay where
- * they are and only the others move.
+ * nodes with their new positions; `nodes` itself when none had to move. Each overlapping pair moves
+ * apart along the line between their centres. Dropped nodes stay where they are and only the others
+ * move.
  *
  * Each area is resolved on its own, and only an area that holds a dropped node: the top level, where
  * the box of an open group is one rectangle that takes its members with it, and the inside of each
  * open group. Overlaps in the other areas are left as they are, so nothing moves away from the drop.
  * A member is only compared with the members of its own box, and one that is pushed stays inside the
- * box, below its header: when a wall is in the way, it goes the shortest way that fits, past the
- * dropped member if it has to. A dropped member can stay where it is, the header included.
+ * box, below its header: when a wall is in the way, it goes the shortest way along one axis that
+ * fits, past the dropped member if it has to. A dropped member can stay where it is, the header
+ * included.
  *
  * Hidden nodes and nodes React Flow has not measured yet are left out.
  */
