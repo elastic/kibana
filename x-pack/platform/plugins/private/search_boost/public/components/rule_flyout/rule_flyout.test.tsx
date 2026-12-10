@@ -559,7 +559,7 @@ describe('RuleFlyout', () => {
 
       expect(onCreateProfile).toHaveBeenCalledWith({
         type: undefined,
-        isTypeFixed: false,
+        isRuleTypeLocked: false,
         ruleName: undefined,
       });
       await waitFor(() =>
@@ -580,7 +580,7 @@ describe('RuleFlyout', () => {
 
       expect(onCreateProfile).toHaveBeenCalledWith({
         type: 'data_streams',
-        isTypeFixed: false,
+        isRuleTypeLocked: false,
         ruleName: 'clickstream',
       });
     });
@@ -699,7 +699,7 @@ describe('RuleFlyout', () => {
       await userEvent.click(screen.getByTestId('searchBoostRuleFlyoutCreateProfile'));
       expect(onCreateProfile).toHaveBeenCalledWith({
         type: 'indices',
-        isTypeFixed: true,
+        isRuleTypeLocked: true,
         ruleName: 'storefront-catalogs',
       });
     });
@@ -712,7 +712,7 @@ describe('RuleFlyout', () => {
 
       expect(onCreateProfile).toHaveBeenCalledWith({
         type: 'indices',
-        isTypeFixed: true,
+        isRuleTypeLocked: true,
         ruleName: 'storefront-archive',
       });
     });

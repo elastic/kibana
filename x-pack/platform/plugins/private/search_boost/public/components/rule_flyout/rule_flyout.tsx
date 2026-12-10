@@ -68,11 +68,11 @@ import {
 export type { BoostRuleInput } from '../../../common/types';
 
 /** What the rule flyout knows when "Create profile" is clicked. */
-export interface CreateProfileRequest {
+export interface CreateProfileForRuleContext {
   /** The type of the rule's selected profile, which the new profile starts with. */
   type?: BoostProfileType;
   /** Set when the rule can't switch types, so the new profile can't either. */
-  isTypeFixed: boolean;
+  isRuleTypeLocked: boolean;
   /** The rule's name, left out while a new rule has none. */
   ruleName?: string;
 }
@@ -96,7 +96,7 @@ export interface RuleFlyoutProps {
    * Opens the profile form. Resolves with the name of the profile it creates, which then gets
    * selected, and focus returns to the "Create profile" link.
    */
-  onCreateProfile: (request: CreateProfileRequest) => Promise<string | undefined>;
+  onCreateProfile: (context: CreateProfileForRuleContext) => Promise<string | undefined>;
   onSave: (rule: BoostRuleInput) => void;
   onClose: () => void;
 }
@@ -242,7 +242,7 @@ export const RuleFlyoutContent = ({
     const ruleName = rule?.name ?? nameField.value.trim();
     const createdProfileName = await onCreateProfile({
       type: lockedType ?? type,
-      isTypeFixed: lockedType !== undefined,
+      isRuleTypeLocked: lockedType !== undefined,
       ruleName: ruleName || undefined,
     });
     if (createdProfileName) {

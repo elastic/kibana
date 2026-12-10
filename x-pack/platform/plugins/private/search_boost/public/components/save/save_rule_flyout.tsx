@@ -18,14 +18,14 @@ import {
   SAVE_AND_USE_IN_RULE_BUTTON_LABEL,
   getCreateForRuleTitle,
 } from '../profile_flyout/translations';
-import type { BoostRuleInput, CreateProfileRequest } from '../rule_flyout/rule_flyout';
+import type { BoostRuleInput, CreateProfileForRuleContext } from '../rule_flyout/rule_flyout';
 import { RuleFlyoutContent } from '../rule_flyout/rule_flyout';
 import { CREATE_TITLE, getEditTitle } from '../rule_flyout/translations';
 import { FlyoutLoadState } from './flyout_load_state';
 import { useProfileSave, useRuleSave } from './use_save';
 
 interface ProfileForm {
-  request: CreateProfileRequest;
+  context: CreateProfileForRuleContext;
   /** Answers the rule form with the name of the profile created, if any. */
   resolve: (profileName: string | undefined) => void;
 }
@@ -63,8 +63,8 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
   const { data: targets } = targetsQuery;
   const { data: limits } = limitsQuery;
 
-  const openProfileForm = (request: CreateProfileRequest) =>
-    new Promise<string | undefined>((resolve) => setProfileForm({ request, resolve }));
+  const openProfileForm = (context: CreateProfileForRuleContext) =>
+    new Promise<string | undefined>((resolve) => setProfileForm({ context, resolve }));
 
   const closeProfileForm = (profileName?: string) => {
     profileForm?.resolve(profileName);
@@ -112,9 +112,9 @@ export const SaveRuleFlyout = ({ rule, initialProfileName, onClose }: SaveRuleFl
           {profileForm ? (
             <ProfileFlyoutContent
               titleId={profileTitleId}
-              title={getCreateForRuleTitle(profileForm.request.ruleName)}
-              type={profileForm.request.type}
-              isTypeFixed={profileForm.request.isTypeFixed}
+              title={getCreateForRuleTitle(profileForm.context.ruleName)}
+              type={profileForm.context.type}
+              isTypeFixed={profileForm.context.isRuleTypeLocked}
               limits={limits}
               saveButtons={[
                 {
