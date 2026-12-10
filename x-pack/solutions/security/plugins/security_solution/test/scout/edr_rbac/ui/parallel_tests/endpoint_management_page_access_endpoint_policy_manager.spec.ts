@@ -13,12 +13,15 @@ const GRANTED_PREFIXES: readonly string[] = ['endpoint_list_', 'policy_managemen
 const grantedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
   GRANTED_PREFIXES.includes(privilegePrefix)
 );
-/**
- * The other artifact list pages are checked for this role by the `edr_artifacts` WRITE flows
- * (`describeArtifactListPage` and `describeArtifactListPageItemScoped`); Trusted devices has none.
- */
-const writableArtifactAreas = ENDPOINT_MANAGEMENT_AREAS.filter(
-  ({ privilegePrefix }) => privilegePrefix === 'trusted_devices_'
+const WRITABLE_ARTIFACT_PREFIXES: readonly string[] = [
+  'trusted_applications_',
+  'trusted_devices_',
+  'event_filters_',
+  'blocklist_',
+  'host_isolation_exceptions_',
+];
+const writableArtifactAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
+  WRITABLE_ARTIFACT_PREFIXES.includes(privilegePrefix)
 );
 const deniedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(
   ({ privilegePrefix }) => privilegePrefix === 'actions_log_management_'
