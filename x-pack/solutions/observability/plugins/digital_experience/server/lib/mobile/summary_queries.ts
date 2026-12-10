@@ -268,31 +268,36 @@ const CARRIED_FIELDS = [
 /**
  * Each crash group summary of `source` with its crashes in `range` only: its `count`, `first_time`
  * and `last_time` are theirs, so a range that ends between two crashes of a session counts one.
- * Only the summaries the range cuts through are expanded; the others keep their stored count, which
- * also counts crashes of the same millisecond that `times` holds once.
+ * A `FORK` branch keeps the summaries inside the range as stored, one row per summary, which also
+ * counts crashes of the same millisecond that `times` holds once; only the other branch expands the
+ * summaries the range cuts through.
  */
-const withCrashesIn = (source: ComposerQuery, { start, end }: CrashRange): ComposerQuery =>
-  source.pipe`EVAL whole = first_time >= TO_DATETIME(${{
+const withCrashesIn = (source: ComposerQuery, { start, end }: CrashRange): ComposerQuery => {
+  const columns = [
+    '`session.id`',
+    '`service.name`',
+    'fingerprint',
+    'kind',
+    'count',
+    'first_time',
+    'last_time',
+    ...CARRIED_FIELDS,
+  ].join(', ');
+  return source.pipe`EVAL whole = first_time >= TO_DATETIME(${{
     crashes_from: new Date(start).toISOString(),
   }}) AND last_time < TO_DATETIME(${{ crashes_to: new Date(end).toISOString() }})`
-    .pipe('EVAL times = CASE(whole, MV_MIN(times), times)')
-    .pipe('MV_EXPAND times')
-    .pipe('WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to)')
     .pipe(
-      `STATS ${[
+      `FORK (WHERE whole | EVAL count = TO_LONG(count) | KEEP ${columns}) (WHERE NOT whole | MV_EXPAND times | WHERE times >= TO_DATETIME(?crashes_from) AND times < TO_DATETIME(?crashes_to) | STATS ${[
         'expanded = COUNT(*)',
-        'stored_count = MAX(count)',
-        'is_whole = MAX(whole)',
         'first_time = MIN(times)',
         'range_last = MAX(times)',
-        'stored_last = MAX(last_time)',
         ...CARRIED_FIELDS.map((field) => `${field} = LAST(${field}, times)`),
-      ].join(', ')} BY \`session.id\`, \`service.name\`, fingerprint, kind`
+      ].join(
+        ', '
+      )} BY \`session.id\`, \`service.name\`, fingerprint, kind | EVAL count = expanded, last_time = range_last | KEEP ${columns})`
     )
-    .pipe(
-      'EVAL count = CASE(is_whole, TO_LONG(stored_count), expanded), last_time = CASE(is_whole, stored_last, range_last)'
-    )
-    .pipe('DROP expanded, stored_count, is_whole, range_last, stored_last');
+    .pipe('DROP _fork');
+};
 
 /**
  * One row per crash group, the most affected users first: a device stuck in a crash loop inflates

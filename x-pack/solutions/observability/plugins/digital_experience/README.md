@@ -1253,8 +1253,10 @@ before the crash, each read for one session located through the summaries.
   `mobileCrashGroupsScopeQuery` filters the crash's own `release` and `os.name`, `kind` (`crashes`
   are `crash`, `freezes` are `anr` and `hang`) and groups with a crash in range (`times` in
   `[start, end)`). The queries then keep each group's crashes in the range only (`withCrashesIn`:
-  `MV_EXPAND times`, filtered, and summed back per summary), so a range that ends between two
-  crashes of a session counts, dates and breaks down only the one in it. The latest crash record
+  `FORK`: the summaries inside the range keep their stored `count` and dates, and only those the
+  range cuts through are expanded with `MV_EXPAND times`, filtered, and summed back per summary),
+  so a range that ends between two crashes of a session counts, dates and breaks down only the one
+  in it. The latest crash record
   is the newest at or before the group's last crash in the range, never a newer one no summary
   has yet.
 - **Crash groups:** the Crashes tab's list groups the crash group summaries by `fingerprint`

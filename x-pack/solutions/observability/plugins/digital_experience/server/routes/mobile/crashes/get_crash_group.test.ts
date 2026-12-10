@@ -39,7 +39,7 @@ const isSummaryQuery = (query: string) => query.includes(MOBILE_CRASH_GROUPS_REA
 const isLatestSummary = (query: string) =>
   isSummaryQuery(query) && query.includes('last_time DESC');
 const isBreakdown = (query: string) => isSummaryQuery(query) && query.includes('BY value =');
-const isEvents = (query: string) => query.includes('FORK');
+const isEvents = (query: string) => query.includes('FORK') && !isSummaryQuery(query);
 const isLatestCrash = (query: string) =>
   !isSummaryQuery(query) && !isEvents(query) && query.includes('LIMIT 1');
 

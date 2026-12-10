@@ -317,9 +317,7 @@ describe('getCrashGroups', () => {
     expect(query).toContain(
       'EVAL whole = (first_time >= TO_DATETIME(?crashes_from) AND last_time < TO_DATETIME(?crashes_to))'
     );
-    expect(query).toContain('EVAL times = CASE(whole, MV_MIN(times), times)');
-    expect(query).toContain('count = CASE(is_whole, TO_LONG(stored_count), expanded)');
-    expect(query).toContain('last_time = CASE(is_whole, stored_last, range_last)');
+    expect(query).toContain('FORK (WHERE whole');
     expect(params).toEqual(
       expect.arrayContaining([
         { crashes_from: new Date(START).toISOString() },
