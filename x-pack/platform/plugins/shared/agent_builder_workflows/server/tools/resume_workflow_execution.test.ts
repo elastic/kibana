@@ -8,7 +8,7 @@
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
-import { ExecutionStatus } from '@kbn/workflows';
+import { ExecutionStatus, WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { AgentExecutionMode, platformCoreTools } from '@kbn/agent-builder-common';
 import { ConfirmationStatus } from '@kbn/agent-builder-common/agents/prompts';
 import { resumeWorkflowExecutionTool } from './resume_workflow_execution';
@@ -24,8 +24,28 @@ describe('resumeWorkflowExecutionTool', () => {
   const createWorkflowsManagement = () => ({
     management: {
       resumeWorkflowExecution: jest.fn().mockResolvedValue(undefined),
-      getWorkflowExecution: jest.fn(),
+      getWorkflowExecution: jest.fn().mockResolvedValue(null),
+      getStepExecution: jest.fn().mockResolvedValue(null),
     },
+  });
+
+  const createWaitingExecution = (stepExecutionId = 's-1') => ({
+    id: 'exec-1',
+    status: ExecutionStatus.WAITING_FOR_INPUT,
+    startedAt: '2026-01-01T00:00:00Z',
+    workflowDefinition: {
+      name: 'Approval workflow',
+      steps: [
+        {
+          name: 'approval',
+          type: 'waitForApproval',
+          with: { message: 'Approve {{ steps.assess.output.message }}?' },
+        },
+      ],
+    },
+    stepExecutions: [
+      { id: stepExecutionId, stepId: 'approval', status: ExecutionStatus.WAITING_FOR_INPUT },
+    ],
   });
 
   const getSecurity = () => undefined;
@@ -94,6 +114,8 @@ describe('resumeWorkflowExecutionTool', () => {
         kibana: ['api:workflowsManagement:execute'],
       });
       expect(getExecutionState).not.toHaveBeenCalled();
+      expect(wm.management.getWorkflowExecution).not.toHaveBeenCalled();
+      expect(wm.management.getStepExecution).not.toHaveBeenCalled();
       if (canExecute) {
         expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({
@@ -239,25 +261,185 @@ describe('resumeWorkflowExecutionTool', () => {
   });
 
   describe('confirmation', () => {
-    it('always asks in a conversation and shows the workflow question and the input', async () => {
+    it('keeps definition text and skips the saved message read for waitForInput', async () => {
       const wm = createWorkflowsManagement();
-      const tool = resumeWorkflowExecutionTool({ workflowsManagement: wm as any, getSecurity });
-      getExecutionState.mockResolvedValue({
-        execution_id: 'exec-1',
-        status: ExecutionStatus.WAITING_FOR_INPUT,
-        waiting_input: { step_execution_id: 's-1', message: 'Approve the purge?' },
+      const execution = createWaitingExecution();
+      execution.workflowDefinition.steps[0].type = 'waitForInput';
+      wm.management.getWorkflowExecution.mockResolvedValue(execution);
+      wm.management.getStepExecution.mockResolvedValue({
+        input: { message: 'Saved input message' },
+      });
+      const tool = resumeWorkflowExecutionTool({
+        workflowsManagement: wm as unknown as WorkflowsServerPluginSetup,
+        getSecurity,
       });
       const context = buildInteractiveContext();
 
-      const result = (await tool.handler(
+      await tool.handler(
         { executionId: 'exec-1', input: { approved: true } },
-        context as any
-      )) as any;
+        context as unknown as Parameters<typeof tool.handler>[1]
+      );
 
+      expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining(
+            '**The workflow asks:** Approve {{ steps.assess.output.message }}?'
+          ),
+        })
+      );
+      const prompt = context.prompts.askForConfirmation.mock.calls[0][0];
+      expect(prompt.message).toContain('"approved": true');
+      expect(prompt.message).not.toContain('Saved input message');
+      expect(wm.management.getStepExecution).not.toHaveBeenCalled();
       expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
-      expect(result.prompt.message).toContain('Approve the purge?');
-      expect(result.prompt.message).toContain('"approved": true');
     });
+
+    it('shows a saved table-first approval message without an opt-in in its own block and keeps the input preview', async () => {
+      const wm = createWorkflowsManagement();
+      wm.management.getWorkflowExecution.mockResolvedValue(createWaitingExecution());
+      const message =
+        '| Setting | From | To |\n| --- | --- | --- |\n| Protection | detect | prevent |';
+      wm.management.getStepExecution.mockResolvedValue({ input: { message } });
+      const tool = resumeWorkflowExecutionTool({
+        workflowsManagement: wm as unknown as WorkflowsServerPluginSetup,
+        getSecurity,
+      });
+      const context = buildInteractiveContext();
+
+      await tool.handler(
+        { executionId: 'exec-1', input: { approved: true } },
+        context as unknown as Parameters<typeof tool.handler>[1]
+      );
+
+      expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining(`**The workflow asks:** \n\n${message}`),
+        })
+      );
+      const prompt = context.prompts.askForConfirmation.mock.calls[0][0];
+      expect(prompt.message).toContain('**The agent will send:**');
+      expect(prompt.message).toContain('"approved": true');
+      expect(prompt.message).not.toContain('{{ steps.assess.output.message }}');
+      expect(wm.management.getStepExecution).toHaveBeenCalledTimes(1);
+      expect(wm.management.getStepExecution).toHaveBeenCalledWith(
+        { executionId: 'exec-1', id: 's-1' },
+        'default',
+        context.request
+      );
+      expect(wm.management.getWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(wm.management.resumeWorkflowExecution).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['read failure', () => Promise.reject(new Error('read failed'))],
+      ['missing step', () => Promise.resolve(null)],
+      ['missing message', () => Promise.resolve({ input: {} })],
+    ] as const)(
+      'keeps definition text and the paused binding after %s',
+      async (_name, readStep) => {
+        const wm = createWorkflowsManagement();
+        wm.management.getWorkflowExecution.mockResolvedValue(createWaitingExecution('s-2'));
+        wm.management.getStepExecution.mockImplementation(readStep);
+        const tool = resumeWorkflowExecutionTool({
+          workflowsManagement: wm as unknown as WorkflowsServerPluginSetup,
+          getSecurity,
+        });
+        const context = buildInteractiveContext();
+        await tool.handler(
+          { executionId: 'exec-1', input: { approved: true } },
+          context as unknown as Parameters<typeof tool.handler>[1]
+        );
+        expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: platformCoreTools.resumeWorkflowExecution + '.tc-1.s-2',
+            message: expect.stringContaining('Approve {{ steps.assess.output.message }}?'),
+          })
+        );
+        context.prompts.checkConfirmationStatus.mockReturnValue({
+          status: ConfirmationStatus.accepted,
+        });
+        await tool.handler(
+          { executionId: 'exec-1', input: { approved: true } },
+          context as unknown as Parameters<typeof tool.handler>[1]
+        );
+        expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+          'exec-1',
+          'default',
+          { approved: true },
+          context.request,
+          { channel: 'agent_builder', stepExecutionId: 's-2' }
+        );
+        expect(wm.management.getStepExecution).toHaveBeenCalledTimes(2);
+      }
+    );
+
+    it.each([false, true])(
+      'reads managed saved approval data only with managed execution read access (%s)',
+      async (canReadManaged) => {
+        const wm = createWorkflowsManagement();
+        wm.management.getWorkflowExecution.mockResolvedValue({
+          ...createWaitingExecution(),
+          managed: true,
+        });
+        wm.management.getStepExecution.mockResolvedValue({ input: { message: 'Saved approval' } });
+        const atSpace = jest.fn(async (_spaceId, { kibana }: { kibana: string[] }) => ({
+          hasAllRequested:
+            canReadManaged || !kibana.includes('api:workflowsManagement:managed:readExecution'),
+        }));
+        const security = {
+          authz: {
+            actions: { api: { get: (action: string) => 'api:' + action } },
+            checkPrivilegesWithRequest: jest.fn().mockReturnValue({ atSpace }),
+          },
+        } as unknown as SecurityPluginStart;
+        const tool = resumeWorkflowExecutionTool({
+          workflowsManagement: wm as unknown as WorkflowsServerPluginSetup,
+          getSecurity: () => security,
+        });
+        const context = buildInteractiveContext();
+        await tool.handler(
+          { executionId: 'exec-1', input: { approved: true } },
+          context as unknown as Parameters<typeof tool.handler>[1]
+        );
+
+        expect(atSpace).toHaveBeenCalledWith('default', {
+          kibana: WorkflowsManagementOperationPrivileges.readManagedExecution.map(
+            (action) => 'api:' + action
+          ),
+        });
+        expect(context.prompts.askForConfirmation).toHaveBeenCalledWith(
+          expect.objectContaining({
+            id: platformCoreTools.resumeWorkflowExecution + '.tc-1.s-1',
+            message: expect.stringContaining(
+              canReadManaged ? 'Saved approval' : 'Approve {{ steps.assess.output.message }}?'
+            ),
+          })
+        );
+        if (canReadManaged) {
+          expect(wm.management.getStepExecution).toHaveBeenCalledWith(
+            { executionId: 'exec-1', id: 's-1' },
+            'default',
+            context.request
+          );
+        } else {
+          expect(wm.management.getStepExecution).not.toHaveBeenCalled();
+        }
+        context.prompts.checkConfirmationStatus.mockReturnValue({
+          status: ConfirmationStatus.accepted,
+        });
+        await tool.handler(
+          { executionId: 'exec-1', input: { approved: true } },
+          context as unknown as Parameters<typeof tool.handler>[1]
+        );
+        expect(wm.management.resumeWorkflowExecution).toHaveBeenCalledWith(
+          'exec-1',
+          'default',
+          { approved: true },
+          context.request,
+          { channel: 'agent_builder', stepExecutionId: 's-1' }
+        );
+      }
+    );
 
     it('resumes after the user accepts', async () => {
       const wm = createWorkflowsManagement();
@@ -275,11 +457,7 @@ describe('resumeWorkflowExecutionTool', () => {
     it('binds the answer to the paused step and resumes that step', async () => {
       const wm = createWorkflowsManagement();
       const tool = resumeWorkflowExecutionTool({ workflowsManagement: wm as any, getSecurity });
-      getExecutionState.mockResolvedValue({
-        execution_id: 'exec-1',
-        status: ExecutionStatus.WAITING_FOR_INPUT,
-        waiting_input: { step_execution_id: 's-2' },
-      });
+      wm.management.getWorkflowExecution.mockResolvedValue(createWaitingExecution('s-2'));
       const context = buildInteractiveContext(ConfirmationStatus.accepted);
 
       await tool.handler({ executionId: 'exec-1', input: { approved: true } }, context as any);
@@ -295,7 +473,12 @@ describe('resumeWorkflowExecutionTool', () => {
         context.request,
         { channel: 'agent_builder', stepExecutionId: 's-2' }
       );
-      expect(getExecutionState).toHaveBeenCalledTimes(2);
+      expect(wm.management.getWorkflowExecution).toHaveBeenCalledTimes(1);
+      expect(wm.management.getWorkflowExecution).toHaveBeenCalledWith('exec-1', 'default', {
+        includeOutput: true,
+        request: context.request,
+      });
+      expect(getExecutionState).toHaveBeenCalledTimes(1);
     });
 
     it('does not resume after the user declines', async () => {

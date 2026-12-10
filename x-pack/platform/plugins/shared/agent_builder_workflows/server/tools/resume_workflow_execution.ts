@@ -6,6 +6,10 @@
  */
 
 import { z } from '@kbn/zod/v4';
+import {
+  getStepByNameFromNestedSteps,
+  WorkflowsManagementOperationPrivileges,
+} from '@kbn/workflows';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
@@ -15,6 +19,7 @@ import { i18n } from '@kbn/i18n';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import {
   getExecutionState,
+  toWorkflowExecutionState,
   hasWorkflowExecutePrivilege,
   hasWorkflowExecutionReadPrivilege,
 } from '@kbn/agent-builder-tools-base/workflows';
@@ -46,7 +51,11 @@ const buildConfirmationMessage = (input: Record<string, unknown>, waitingMessage
   return lines.join('\n');
 };
 
-type WaitingInput = NonNullable<Awaited<ReturnType<typeof getExecutionState>>>['waiting_input'];
+type WaitingInput =
+  | (NonNullable<NonNullable<Awaited<ReturnType<typeof getExecutionState>>>['waiting_input']> & {
+      messageIsRendered?: true;
+    })
+  | undefined;
 
 /** Loads the paused step once, so the prompt and the resume name the same step. */
 const createWaitingInputLoader = ({
@@ -71,8 +80,53 @@ const createWaitingInputLoader = ({
         ) {
           return undefined;
         }
-        const execution = await getExecutionState({ executionId, spaceId, workflowApi, request });
-        return execution?.waiting_input;
+        const execution = await workflowApi.getWorkflowExecution(executionId, spaceId, {
+          includeOutput: true,
+          request,
+        });
+        if (!execution) {
+          return undefined;
+        }
+        const context = toWorkflowExecutionState(execution, executionId).waiting_input;
+        if (!context) {
+          return undefined;
+        }
+        const waitingStep = execution.stepExecutions.find(
+          (step) => step.id === context.step_execution_id
+        );
+        const step = waitingStep
+          ? getStepByNameFromNestedSteps(execution.workflowDefinition.steps, waitingStep.stepId)
+          : null;
+        if (step?.type !== 'waitForApproval') {
+          return context;
+        }
+        const security = getSecurity();
+        if (execution.managed === true && security) {
+          const kibana = WorkflowsManagementOperationPrivileges.readManagedExecution.map((action) =>
+            security.authz.actions.api.get(action)
+          );
+          const { hasAllRequested } = await security.authz
+            .checkPrivilegesWithRequest(request)
+            .atSpace(spaceId, { kibana })
+            .catch(() => ({ hasAllRequested: false }));
+          if (!hasAllRequested) {
+            return context;
+          }
+        }
+        const stepExecution = await workflowApi
+          .getStepExecution({ executionId, id: context.step_execution_id }, spaceId, request)
+          .catch(() => null);
+        const savedInput = stepExecution?.input;
+        if (
+          savedInput &&
+          typeof savedInput === 'object' &&
+          !Array.isArray(savedInput) &&
+          typeof savedInput.message === 'string' &&
+          savedInput.message.length > 0
+        ) {
+          return { ...context, message: savedInput.message, messageIsRendered: true };
+        }
+        return context;
       } catch {
         // The dialog still shows the input, and the resume finds the paused step itself.
         return undefined;
@@ -102,21 +156,27 @@ const confirmResume = ({
     declinedMessage: 'The user declined to resume this workflow execution. Do not retry it.',
     // An answer confirms one paused step; a new pause asks again.
     getPromptKey: async () => (await loadWaitingInput())?.step_execution_id,
-    getPrompt: async () => ({
-      title: i18n.translate('workflows.agentBuilder.resumeExecution.confirmation.title', {
-        defaultMessage: 'Resume the paused workflow?',
-      }),
-      message: buildConfirmationMessage(input, (await loadWaitingInput())?.message),
-      confirm_text: i18n.translate(
-        'workflows.agentBuilder.resumeExecution.confirmation.confirmText',
-        { defaultMessage: 'Resume' }
-      ),
-      cancel_text: i18n.translate(
-        'workflows.agentBuilder.resumeExecution.confirmation.cancelText',
-        { defaultMessage: 'Cancel' }
-      ),
-      color: 'warning',
-    }),
+    getPrompt: async () => {
+      const waitingInput = await loadWaitingInput();
+      const waitingMessage = waitingInput?.messageIsRendered
+        ? `\n\n${waitingInput.message}`
+        : waitingInput?.message;
+      return {
+        title: i18n.translate('workflows.agentBuilder.resumeExecution.confirmation.title', {
+          defaultMessage: 'Resume the paused workflow?',
+        }),
+        message: buildConfirmationMessage(input, waitingMessage),
+        confirm_text: i18n.translate(
+          'workflows.agentBuilder.resumeExecution.confirmation.confirmText',
+          { defaultMessage: 'Resume' }
+        ),
+        cancel_text: i18n.translate(
+          'workflows.agentBuilder.resumeExecution.confirmation.cancelText',
+          { defaultMessage: 'Cancel' }
+        ),
+        color: 'warning',
+      };
+    },
   });
 
 const resumeWorkflowExecutionSchema = z.object({
