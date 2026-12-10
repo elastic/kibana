@@ -10,10 +10,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
 import { sharedBulk } from '../../lib/bulk/shared_bulk';
 import { getExecutionsByIds } from '../../lib/get_executions_by_ids';
-import {
-  attachExecutionIoIdsToHits,
-  withExecutionIoIds,
-} from '../../lib/with_execution_io_ids';
+import { attachExecutionIoIdsToHits, withExecutionIoIds } from '../../lib/with_execution_io_ids';
 import type {
   BulkRequestOptions,
   BulkResponse,
