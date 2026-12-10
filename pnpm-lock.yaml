@@ -411,17 +411,17 @@ importers:
         specifier: 4.47.0
         version: 4.47.0
       '@elastic/eui':
-        specifier: 124.0.0
-        version: 124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
+        specifier: 124.0.0-snapshot.1796911930745
+        version: 124.0.0-snapshot.1796911930745(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
       '@elastic/eui-illustrations':
-        specifier: 1.1.0
-        version: 1.1.0
+        specifier: 1.1.0-snapshot.1796911930745
+        version: 1.1.0-snapshot.1796911930745
       '@elastic/eui-theme-borealis':
-        specifier: 8.4.0
-        version: 8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+        specifier: 8.4.0-snapshot.1796911930745
+        version: 8.4.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/eui-theme-common':
-        specifier: 10.3.0
-        version: 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+        specifier: 10.3.0-snapshot.1796911930745
+        version: 10.3.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/filesaver':
         specifier: 1.1.2
         version: 1.1.2
@@ -5275,11 +5275,11 @@ importers:
         specifier: 6.0.2
         version: 6.0.2(@babel/core@7.29.7(supports-color@10.2.2))(@babel/preset-env@7.29.7(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(babel-loader@9.2.1(@babel/core@7.29.7(supports-color@10.2.2))(webpack@5.96.1))(supports-color@10.2.2)(webpack@5.96.1)
       '@elastic/eslint-plugin-eui':
-        specifier: 4.0.0
-        version: 4.0.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
+        specifier: 4.0.0-snapshot.1796911930745
+        version: 4.0.0-snapshot.1796911930745(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
       '@elastic/eui-test-helpers':
-        specifier: 2.6.0
-        version: 2.6.0(@playwright/test@1.65.2)
+        specifier: 2.6.0-snapshot.1796911930745
+        version: 2.6.0-snapshot.1796911930745(@playwright/test@1.65.2)
       '@elastic/makelogs':
         specifier: 6.1.1
         version: 6.1.1
@@ -11354,8 +11354,8 @@ packages:
     resolution: {integrity: sha512-lPnpDtPb60cIb2SRSjlxeGbrYcOJQuSDdvcRlA279OMYseU+zBcHhNsNqdph3GqvMhrt/AWRjR3fu1hbLkHdIg==}
     engines: {node: '>=24'}
 
-  '@elastic/eslint-plugin-eui@4.0.0':
-    resolution: {integrity: sha512-SSYLv4l57YoRXgufdk9ZwVNYCR79ZgkH2h8DiGtmQSp85JHuD16o+5hbIaHb2hAHjgIpLrN57Uo3lK5Jn6Fu8Q==}
+  '@elastic/eslint-plugin-eui@4.0.0-snapshot.1796911930745':
+    resolution: {integrity: sha512-c3ghQ2qg/nbYuOsEJo+M904/P3bjEJvagOJfCCHBTOE/NYRCAjGZOkom4TbRDahYBCpQbiGpfoChVgHqGhnl+w==}
     peerDependencies:
       eslint: ^8.57.0 || ^9.0.0
       typescript: 6.0.3
@@ -11384,33 +11384,33 @@ packages:
   '@elastic/esql@4.47.0':
     resolution: {integrity: sha512-4zkr2rSF+6VtmjcAyUEMJ4d87b9tLQobBOLFz0A/lN6KYZuQNSoWePhgEpS3js2WanmvIkwyP8bAnjNmhnYYfg==}
 
-  '@elastic/eui-illustrations@1.1.0':
-    resolution: {integrity: sha512-xqOf5dcFmB0WylGy7w2aTJfHMIOjGxW1xops2WkxsfWEpqSFz4r0y4QCpGW+zEhRBVemWcB/lr3S+GoFqm+AFQ==}
+  '@elastic/eui-illustrations@1.1.0-snapshot.1796911930745':
+    resolution: {integrity: sha512-di1TRggJgt6661CSTMTKMHEsGXr/hs5Pgi3cksMoojwUgGBVCTRkyq52wIthyJSwPe0wef0QizyPkEjWuFEm/w==}
 
-  '@elastic/eui-test-helpers@2.6.0':
-    resolution: {integrity: sha512-bO1HXwQWYujJDtcsg0KToHXnbZ/a1dz4vBTE8Z3lBZqHgvVA7VwEqcjTNCDSAYMZzN8Ft34E/8bDOI5AFajOpg==}
+  '@elastic/eui-test-helpers@2.6.0-snapshot.1796911930745':
+    resolution: {integrity: sha512-H3plI0fQMCjd0mOuG2lQ2+Z/zWaIe47HGV8Yl52kBCO9g3LZXQX23U1jCaEyTmI2q95kzNIC0emFP5RYracV4A==}
     peerDependencies:
       '@playwright/test': ^1.50.0
     peerDependenciesMeta:
       '@playwright/test':
         optional: true
 
-  '@elastic/eui-theme-borealis@8.4.0':
-    resolution: {integrity: sha512-6PWQxV0dhZBOvrIikomPBRcrJ0+f7m6GnKyAT/77qMij8m84pNofuz3QERgkMVVfGlAKdzTCn4dy6zUl5uSG4Q==}
+  '@elastic/eui-theme-borealis@8.4.0-snapshot.1796911930745':
+    resolution: {integrity: sha512-0Ms9HqrC7qQTWT5TDEGNsjpgve8jNGwFv2xjdmr5U0Yn5mcPre6jTpF8+83SWXQ8d74WYSlR3ayoAkd7g2OVEA==}
 
-  '@elastic/eui-theme-common@10.3.0':
-    resolution: {integrity: sha512-jUdvVTmLrT4O4n3gRaECUnP8vi4Hvihc90IuEh3Ytvcxpq9b3HGiNw3WgWaBAw9+tKV0zynGFTQlPdtlOKHuMg==}
+  '@elastic/eui-theme-common@10.3.0-snapshot.1796911930745':
+    resolution: {integrity: sha512-LCZ9SBMXlPst015wFqWTpeHMlKeCmZLFVfbXbs7jLmFSwnVnFsNmbH1XEZsVxScByiV6vaU8ST7meFe3AXE/jQ==}
     peerDependencies:
       '@emotion/react': 11.x
       react: ^17.0 || ^18.0
       react-dom: ^17.0 || ^18.0
 
-  '@elastic/eui@124.0.0':
-    resolution: {integrity: sha512-H4xRlvqQuE/0ot9bEekfRwJw/tVjldiFTb9x43/CBqqSg12qsKj7/L8ylLcyzsopEbU9Xoh6QfM3nxzEaYRENg==}
+  '@elastic/eui@124.0.0-snapshot.1796911930745':
+    resolution: {integrity: sha512-Gp0L857rHXt2DseR5iys5cLsTg8KhRw9YLIQMYfmEBoP4BRwhXYdI14bIxMoLj/GSR50yEaJTCyRUGStfiN0PA==}
     engines: {node: 16.x || 18.x || >=20.x}
     peerDependencies:
       '@elastic/datemath': ^5.0.2
-      '@elastic/eui-theme-borealis': 8.4.0
+      '@elastic/eui-theme-borealis': 8.4.0-snapshot.1796911930745
       '@emotion/css': 11.x
       '@emotion/react': 11.x
       '@types/react': 18.2.79
@@ -27046,7 +27046,7 @@ snapshots:
       semver: 7.8.5
       topojson-client: 3.1.0
 
-  '@elastic/eslint-plugin-eui@4.0.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)':
+  '@elastic/eslint-plugin-eui@4.0.0-snapshot.1796911930745(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)':
     dependencies:
       '@typescript-eslint/typescript-estree': 8.73.0(supports-color@10.2.2)(typescript@6.0.3)
       '@typescript-eslint/utils': 8.73.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
@@ -27112,22 +27112,22 @@ snapshots:
       tree-dump: 1.1.0(tslib@2.8.1)
       tslib: 2.8.1
 
-  '@elastic/eui-illustrations@1.1.0': {}
+  '@elastic/eui-illustrations@1.1.0-snapshot.1796911930745': {}
 
-  '@elastic/eui-test-helpers@2.6.0(@playwright/test@1.65.2)':
+  '@elastic/eui-test-helpers@2.6.0-snapshot.1796911930745(@playwright/test@1.65.2)':
     optionalDependencies:
       '@playwright/test': 1.65.2
 
-  '@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
+  '@elastic/eui-theme-borealis@8.4.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
     dependencies:
-      '@elastic/eui-theme-common': 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@elastic/eui-theme-common': 10.3.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       chroma-js: 2.4.2
     transitivePeerDependencies:
       - '@emotion/react'
       - react
       - react-dom
 
-  '@elastic/eui-theme-common@10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
+  '@elastic/eui-theme-common@10.3.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2)
       '@types/lodash': 4.17.20
@@ -27136,11 +27136,11 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  '@elastic/eui@124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
+  '@elastic/eui@124.0.0-snapshot.1796911930745(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
     dependencies:
       '@elastic/datemath': 5.0.3(moment@2.31.0)
-      '@elastic/eui-theme-borealis': 8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
-      '@elastic/eui-theme-common': 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@elastic/eui-theme-borealis': 8.4.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@elastic/eui-theme-common': 10.3.0-snapshot.1796911930745(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/prismjs-esql': 4.28.0
       '@emotion/css': 11.13.5(supports-color@10.2.2)
       '@emotion/react': 11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2)
