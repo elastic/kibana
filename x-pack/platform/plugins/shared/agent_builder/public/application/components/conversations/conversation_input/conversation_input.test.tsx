@@ -8,7 +8,7 @@
 import React from 'react';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { AGENT_BUILDER_EVENT_TYPES, CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { ConversationInput } from './conversation_input';
 import { useConversationStream } from '../../../hooks/use_conversation_stream';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
@@ -1387,16 +1387,20 @@ describe('ConversationInput', () => {
       expect(handlePasteBinary).not.toHaveBeenCalled();
     });
 
-    it('shows a toast when a pasted file type is not supported', () => {
+    it('shows a toast and reports the type when a pasted file type is not supported', () => {
       renderInput(<ConversationInput />);
 
       mockMessageEditorProps.onUnsupportedFile?.(
-        new File([new Uint8Array(4)], 'report.docx', { type: '' })
+        new File([new Uint8Array(4)], 'report.zip', { type: 'application/zip' })
       );
 
       expect(addErrorToast).toHaveBeenCalledWith({
         title: 'This file type is not supported.',
-        text: 'report.docx',
+        text: 'report.zip',
+      });
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+        reason: 'invalid_type',
+        mime_type: 'application/zip',
       });
     });
 
@@ -1640,6 +1644,10 @@ describe('ConversationInput', () => {
       expect(addErrorToast).toHaveBeenCalledWith({
         title: 'This file type is not supported.',
         text: 'report.docx',
+      });
+      expect(mockReportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+        reason: 'invalid_type',
+        mime_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       });
     });
 

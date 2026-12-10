@@ -7,6 +7,7 @@
 
 import { useCallback, useMemo, useRef } from 'react';
 import type { ToastInput } from '@kbn/core/public';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   AttachmentType,
   isSupportedBinaryMimeType,
@@ -27,6 +28,7 @@ import { useImageUpload } from './use_image_upload';
 import { useBinaryUpload } from './use_binary_upload';
 import { useTextFileUpload } from './use_text_file_upload';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
+import { useKibana } from '../../../hooks/use_kibana';
 import { useSupportedBinaryTypes } from '../../../hooks/use_supported_binary_types';
 
 export interface UseAttachmentUploadsParams {
@@ -53,6 +55,7 @@ export const useAttachmentUploads = ({
   messageEditorController,
 }: UseAttachmentUploadsParams) => {
   const { attachments, removeAttachments } = useConversationContext();
+  const { services } = useKibana();
 
   const {
     uploadingNames,
@@ -189,8 +192,15 @@ export const useAttachmentUploads = ({
   );
 
   const handleUnsupportedFile = useCallback(
-    (file: File) => showUnsupportedFileToast(addErrorToast, file),
-    [addErrorToast]
+    (file: File) => {
+      showUnsupportedFileToast(addErrorToast, file);
+      // The image event also counts the other file types, so one query shows what users try to attach.
+      services.analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+        reason: 'invalid_type',
+        mime_type: file.type,
+      });
+    },
+    [addErrorToast, services.analytics]
   );
 
   return {
