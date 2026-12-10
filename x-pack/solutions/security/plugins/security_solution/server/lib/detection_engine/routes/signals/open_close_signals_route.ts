@@ -40,9 +40,9 @@ import {
 import { validateClosingReason } from '../common/validators/validate_closing_reason';
 import {
   buildRuntimeMappingsFromFieldTypes,
-  mergeBulkCloseRuntimeMappings,
+  mergeAlertQueryRuntimeMappings,
   MAX_RUNTIME_FIELDS_PER_REQUEST,
-} from './bulk_close_runtime_mappings';
+} from './alert_query_runtime_mappings';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
   prefetchAllPreviousStatusesByIds,
@@ -221,7 +221,7 @@ export const setSignalsStatusRoute = (
             //     caller's Painless script is preserved and ES evaluates it at query time rather
             //     than falling back to a _source read.
             // Passthrough entries win on key collision (they carry real semantics).
-            const runtimeMappings = mergeBulkCloseRuntimeMappings(
+            const runtimeMappings = mergeAlertQueryRuntimeMappings(
               buildRuntimeMappingsFromFieldTypes(runtimeFields),
               passthroughRuntimeMappings
             );

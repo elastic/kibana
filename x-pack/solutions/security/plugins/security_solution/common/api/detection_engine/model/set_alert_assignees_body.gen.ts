@@ -18,6 +18,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { isNonEmptyString } from '@kbn/zod-helpers/v4';
 
 import { AlertIds } from '../../model/alert.gen';
+import { RuntimeFieldMapping } from '../signals/set_signal_status/set_signals_status_route.gen';
 
 export const AlertAssignees = lazySchema(() =>
   z.object({
@@ -54,6 +55,19 @@ export const SetAlertAssigneesByQuery = lazySchema(() =>
       .catchall(z.unknown())
       .describe(
         'An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it.'
+      ),
+    /**
+      * Use this field when the query uses a field that the alerts index does not map, for example a data view runtime field with a Painless script.
+Kibana sends `type`, `script.source` and `format` to Elasticsearch as `runtime_mappings` on the assignees query. Elasticsearch runs the script at query time.
+If the entry has a script, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert. The update continues.
+A request can have a maximum of 100 field names. Kibana rejects a request with more.
+      */
+    runtime_mappings: z
+      .object({})
+      .catchall(RuntimeFieldMapping)
+      .optional()
+      .describe(
+        'Use this field when the query uses a field that the alerts index does not map, for example a data view runtime field with a Painless script.\nKibana sends `type`, `script.source` and `format` to Elasticsearch as `runtime_mappings` on the assignees query. Elasticsearch runs the script at query time.\nIf the entry has a script, Kibana sets `on_script_error` to `continue`. If the script fails on one alert, the field has no value for that alert. The update continues.\nA request can have a maximum of 100 field names. Kibana rejects a request with more.'
       ),
     /**
      * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.

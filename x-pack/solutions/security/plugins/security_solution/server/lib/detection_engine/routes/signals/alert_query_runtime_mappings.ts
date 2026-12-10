@@ -13,11 +13,12 @@ import type {
 } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
 
 /**
- * The subset of `MappingRuntimeFields` accepted on the bulk-close route via
- * `runtime_mappings`. Keyed by field name; values carry only the properties the
- * route schema validates (`type`, `script.source`, `format`).
+ * The subset of `MappingRuntimeFields` that a route accepts in
+ * `runtime_mappings`. The alert status route and the alert assignees route use
+ * this type. The key is the field name. The value has only the properties that
+ * the route schema validates: `type`, `script.source` and `format`.
  */
-export type BulkCloseRuntimeMappings = Record<string, RuntimeFieldMapping>;
+export type AlertQueryRuntimeMappings = Record<string, RuntimeFieldMapping>;
 
 /**
  * Upper bound on `runtime_fields` entries accepted per request. Each entry
@@ -40,7 +41,7 @@ export const MAX_RUNTIME_FIELDS_PER_REQUEST = 100;
  * because the value in `_source` doesn't match the declared runtime type —
  * e.g. a string where the caller declared `long`), it should treat that
  * document as having no value rather than failing the whole search. Without
- * this, one badly-typed alert would abort the entire bulk close.
+ * this, one alert with an incorrect type stops the full `_update_by_query`.
  *
  * TODO: `on_script_error` isn't yet declared on `MappingRuntimeField` in
  * `@elastic/elasticsearch`'s generated TS types — we widen the return
@@ -78,11 +79,11 @@ export const buildSourceReadingRuntimeField = (
 });
 
 /**
- * Build a `runtime_mappings` object from the caller-provided field-name →
- * type map for attachment to the bulk-close `_update_by_query`. Each entry
- * becomes a `_source`-reading runtime field of the given type, so the
- * close query can reference fields that aren't natively mapped on the
- * alerts index but are present on each alert's `_source`.
+ * Build a `runtime_mappings` object from the field-name to type map that the
+ * caller sends. The route adds the result to the `_update_by_query`. Each entry
+ * becomes a runtime field of the given type that reads `_source`. The query can
+ * then use a field that the alerts index does not map but each alert has in
+ * `_source`.
  *
  * Returns `undefined` for an empty/missing input so callers can pass the
  * result straight to ES without an empty `runtime_mappings: {}`.
@@ -124,9 +125,9 @@ export const buildRuntimeMappingsFromFieldTypes = (
  * Returns `undefined` when both inputs are empty/missing so callers can
  * pass the result straight to ES without an empty `runtime_mappings: {}`.
  */
-export const mergeBulkCloseRuntimeMappings = (
+export const mergeAlertQueryRuntimeMappings = (
   synthesized: estypes.MappingRuntimeFields | undefined,
-  passthrough: BulkCloseRuntimeMappings | undefined
+  passthrough: AlertQueryRuntimeMappings | undefined
 ): estypes.MappingRuntimeFields | undefined => {
   const passthroughEntries = passthrough ? Object.entries(passthrough) : [];
   const passthroughMapped: estypes.MappingRuntimeFields = Object.fromEntries(

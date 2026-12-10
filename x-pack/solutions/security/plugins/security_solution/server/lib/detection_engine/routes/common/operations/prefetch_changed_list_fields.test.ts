@@ -213,6 +213,29 @@ describe('prefetchChangedListFieldIdsByQuery', () => {
     esClient = context.core.elasticsearch.client.asCurrentUser;
   });
 
+  it('reads the same runtime fields as the update', async () => {
+    // The update also uses the mappings. If only one request uses them, the search and the
+    // update match different alerts. The event then reports an alert that did not change.
+    const runtimeMappings = { 'threat.score': { type: 'long' as const } };
+    esClient.search.mockResolvedValue(sourceHits([]));
+
+    await prefetchChangedListFieldIdsByQuery(
+      esClient,
+      'my-index',
+      query,
+      FIELD,
+      ['user'],
+      [],
+      ['user'],
+      [],
+      runtimeMappings
+    );
+
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({ runtime_mappings: runtimeMappings })
+    );
+  });
+
   it('narrows the search to the alerts the update would change', async () => {
     // Encoding WHY: the search reads only the first MAX_ALERTS_PER_TRIGGER hits. Alerts that
     // already carry the assignee can fill that window, which hides a change the update made past
