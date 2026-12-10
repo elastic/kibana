@@ -872,19 +872,12 @@ class ConversationClientImpl implements ConversationClient {
       access: 'converse',
     });
 
-    const conversation = toResponseConversation({
+    return toResponseConversation({
       document,
       user: this.getUser(),
       resolveTemplate: getTemplate,
       authorizingConversation,
     });
-
-    if (!conversation.permissions.feedback) {
-      const { feedback: _feedback, ...conversationWithoutFeedback } = conversation;
-      return conversationWithoutFeedback;
-    }
-
-    return conversation;
   }
 
   async getWithVersion(conversationId: string): Promise<ConversationWithVersion> {

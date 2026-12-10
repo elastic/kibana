@@ -356,6 +356,18 @@ const withPermissions = <T extends ConversationWithoutRounds>({
   };
 };
 
+const withoutFeedback = <T extends ConversationWithoutRoundsWithPermissions>(
+  conversation: T
+): Omit<T, 'feedback'> => {
+  if (conversation.permissions.feedback) {
+    return conversation;
+  }
+
+  const { feedback: _feedback, ...conversationWithoutFeedback } = conversation;
+
+  return conversationWithoutFeedback;
+};
+
 /**
  * Read-path round-trip verification. When on, a conversation's rounds are replaced by
  * `eventsToRounds(roundsToEvents(...))` so every test suite that reads a conversation asserts the
@@ -423,7 +435,7 @@ export const toResponseConversation = ({
 }): ConversationWithPermissions => {
   const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
 
-  return withPermissions({ conversation, user, authorizingConversation });
+  return withoutFeedback(withPermissions({ conversation, user, authorizingConversation }));
 };
 
 export const toResponseConversationWithoutRounds = ({
@@ -444,7 +456,7 @@ export const toResponseConversationWithoutRounds = ({
     resolveTemplate
   );
 
-  return withPermissions({ conversation, user });
+  return withoutFeedback(withPermissions({ conversation, user }));
 };
 
 interface ConversationListEsResponse {
