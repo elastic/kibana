@@ -181,6 +181,7 @@ const mockDefaultLatestWorkflowExecution = (): LatestWorkflowExecution => ({
   unavailableWorkflowIds: [],
   isRunning: false,
   activeExecutionId: undefined,
+  activeWorkflowId: undefined,
   isError: false,
   isLoading: false,
 });

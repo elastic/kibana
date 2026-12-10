@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
@@ -21,6 +22,11 @@ jest.mock('../../../../hooks/use_ai_index_dreaming');
 jest.mock('../../../../hooks/use_save_dreaming_config');
 jest.mock('../../../../hooks/use_run_settings');
 jest.mock('../../../../hooks/use_run_settings_actions');
+const mockCapabilities = jest.fn();
+jest.mock('@kbn/workflows-ui', () => ({
+  ...jest.requireActual('@kbn/workflows-ui'),
+  useWorkflowsCapabilities: () => mockCapabilities(),
+}));
 
 const { useDreamingTemplates } = jest.requireMock('../../../../hooks/use_dreaming_templates');
 const { useAiIndexDreaming } = jest.requireMock('../../../../hooks/use_ai_index_dreaming');
@@ -100,6 +106,7 @@ const progress: SetupWizardProgress = {
 describe('dreamingStep', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockCapabilities.mockReturnValue(createMockWorkflowsCapabilities());
     useDreamingTemplates.mockReturnValue({
       templates: [SUPPORT, LEGAL],
       isLoading: false,
@@ -239,6 +246,24 @@ describe('dreamingStep', () => {
 
       expect(saved).toBe(false);
       expect(mockSaveConfig).not.toHaveBeenCalled();
+    });
+
+    it('sets dreaming up on its defaults, without storing a budget, without the Workflows update privilege', async () => {
+      mockCapabilities.mockReturnValue({
+        ...createMockWorkflowsCapabilities(),
+        canUpdateWorkflow: false,
+      });
+      const layout = renderStep();
+
+      expect(screen.getByTestId('contextSetupWizardDreamingBudget')).toBeDisabled();
+      expect(screen.getByText(/Workflows update privilege/)).toBeInTheDocument();
+      await pickStartingPoint('legal_assistant');
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+      const saved = await (layout.onContinue as jest.Mock).mock.calls[0][0]();
+
+      expect(saved).toBe(true);
+      expect(mockSaveRunSettings).not.toHaveBeenCalled();
+      expect(mockSaveConfig).toHaveBeenCalled();
     });
 
     it('stores only the budget when only the budget changed', async () => {

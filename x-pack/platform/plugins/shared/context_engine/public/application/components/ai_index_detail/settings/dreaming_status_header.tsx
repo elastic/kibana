@@ -180,10 +180,13 @@ export const DreamingStatusHeader = ({
     application.getUrlForApp(WORKFLOWS_APP_ID, {
       path: getWorkflowExecutionPath(workflowId, executionId),
     });
+  // The run in progress belongs to whichever automation it is: dreaming, transcript dreaming or
+  // relationships.
   const runningHref =
-    latest.activeExecutionId && workflowIds[0]
-      ? runHref(workflowIds[0], latest.activeExecutionId)
+    latest.activeExecutionId && latest.activeWorkflowId
+      ? runHref(latest.activeWorkflowId, latest.activeExecutionId)
       : undefined;
+  const isHistoryUnavailable = executions.length === 0 && latest.unavailableWorkflowIds.length > 0;
 
   const lastStarted = executions
     .map(({ execution }) => execution.startedAt)
@@ -309,6 +312,10 @@ export const DreamingStatusHeader = ({
             >
               {lastStarted ? (
                 <FormattedRelative value={new Date(lastStarted)} />
+              ) : isHistoryUnavailable ? (
+                i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.stat.unavailable', {
+                  defaultMessage: 'Status unavailable',
+                })
               ) : (
                 i18n.translate('xpack.contextEngine.aiIndexDetail.dreaming.stat.neverRun', {
                   defaultMessage: 'Never run',

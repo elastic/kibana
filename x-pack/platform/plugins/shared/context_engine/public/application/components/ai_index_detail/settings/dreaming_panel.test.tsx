@@ -97,6 +97,7 @@ const idle: LatestWorkflowExecution = {
   unavailableWorkflowIds: [],
   isRunning: false,
   activeExecutionId: undefined,
+  activeWorkflowId: undefined,
   isError: false,
   isLoading: false,
 };
@@ -188,13 +189,50 @@ describe('DreamingPanel', () => {
     });
 
     it('shows Running with a link to the run', () => {
-      mockLatest.mockReturnValue({ ...idle, isRunning: true, activeExecutionId: 'exec-1' });
+      mockLatest.mockReturnValue({
+        ...idle,
+        isRunning: true,
+        activeExecutionId: 'exec-1',
+        activeWorkflowId: 'wf-dreaming',
+      });
       renderPanel(factsOnly);
 
       expect(screen.getByTestId('contextAiIndexDreamingStatusBadge')).toHaveTextContent('Running');
       expect(screen.getByTestId('contextAiIndexDreamingViewRun')).toHaveAttribute(
         'href',
         expect.stringContaining('exec-1')
+      );
+    });
+
+    it('links View run to the workflow the run in progress belongs to', () => {
+      mockLatest.mockReturnValue({
+        ...idle,
+        isRunning: true,
+        activeExecutionId: 'exec-7',
+        activeWorkflowId: 'wf-transcripts',
+      });
+      renderPanel(factsOnly);
+
+      const href = screen.getByTestId('contextAiIndexDreamingViewRun').getAttribute('href');
+      expect(href).toContain('wf-transcripts');
+      expect(href).toContain('exec-7');
+      expect(href).not.toContain('wf-dreaming');
+    });
+
+    it('says the status is unavailable, not Never run, when the history could not be read', () => {
+      mockLatest.mockReturnValue({
+        ...idle,
+        executions: [],
+        unavailableWorkflowIds: ['wf-dreaming', 'wf-transcripts'],
+        isError: true,
+      });
+      renderPanel(factsOnly);
+
+      expect(screen.getByTestId('contextAiIndexDreamingLastRun')).toHaveTextContent(
+        'Status unavailable'
+      );
+      expect(screen.getByTestId('contextAiIndexDreamingLastRun')).not.toHaveTextContent(
+        'Never run'
       );
     });
 

@@ -44,6 +44,8 @@ interface SaveBarContextValue {
   removeSection: (id: string) => void;
   /** The id of the section whose save failed, until it is saved or discarded. */
   failedSectionId: string | undefined;
+  /** Whether the bar is saving, so a section can hold its controls still. */
+  isSaving: boolean;
 }
 
 const SaveBarContext = createContext<SaveBarContextValue | undefined>(undefined);
@@ -120,8 +122,8 @@ export const SettingsSaveBarProvider = ({ children }: { children: ReactNode }) =
   };
 
   const value = useMemo(
-    () => ({ setSection, removeSection, failedSectionId }),
-    [setSection, removeSection, failedSectionId]
+    () => ({ setSection, removeSection, failedSectionId, isSaving }),
+    [setSection, removeSection, failedSectionId, isSaving]
   );
 
   return (
@@ -195,5 +197,5 @@ export const useSaveBarSection = (section: SaveBarSection) => {
   }, [setSection, id, order, dirtyCount, canSave, save, discard]);
   useEffect(() => () => removeSection?.(id), [removeSection, id]);
 
-  return { isFailed: context?.failedSectionId === id };
+  return { isFailed: context?.failedSectionId === id, isSaving: context?.isSaving === true };
 };

@@ -24,6 +24,7 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getRouterLinkProps } from '@kbn/router-utils';
+import { useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import React, { useState } from 'react';
 import type { AiIndexDreamingConfig } from '../../../../../../common/dreaming';
@@ -109,6 +110,9 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
   const editor = useDreamingContentEditor(aiIndex.id, dreaming, { isSetUp });
   const { runSettings } = useRunSettings(aiIndex.id);
   const { save: saveRunSettings } = useRunSettingsActions(aiIndex.id);
+  // Storing the budget changes workflows, which needs the Workflows update privilege. Without it,
+  // dreaming still sets up, on its defaults.
+  const { canUpdateWorkflow } = useWorkflowsCapabilities();
   const [pickedTier, setPickedTier] = useState<BudgetTier>();
   const customizeId = useGeneratedHtmlId({ prefix: 'contextSetupWizardDreamingTypes' });
   const [isSaveStarted, setIsSaveStarted] = useState(false);
@@ -117,7 +121,7 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
   const savedTier: BudgetTier | undefined =
     savedBudget === 'custom' ? runSettings?.based_on : savedBudget;
   const tier: BudgetTier = pickedTier ?? savedTier ?? 'normal';
-  const isTierChanged = pickedTier !== undefined && pickedTier !== savedBudget;
+  const isTierChanged = canUpdateWorkflow && pickedTier !== undefined && pickedTier !== savedBudget;
   const hasContent = editor.dirtyCount > 0;
   const hasChanges = hasContent || isTierChanged;
   const types = typesOfDraft(editor.draft);
@@ -151,7 +155,7 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
   const save = async (): Promise<boolean> => {
     setIsSaveStarted(true);
     // Before dreaming is set up the budget is stored first, so the first save lands on it.
-    const needsBudget = isTierChanged || (!isSetUp && hasContent);
+    const needsBudget = canUpdateWorkflow && (isTierChanged || (!isSetUp && hasContent));
     const storeBudget = async () =>
       !needsBudget || (await saveRunSettings({ budget: tier })) !== undefined;
     const storeContent = async () => !hasContent || (await editor.save());
@@ -264,10 +268,17 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
         label={i18n.translate('xpack.contextEngine.setupWizard.dreaming.budget', {
           defaultMessage: 'Budget',
         })}
-        helpText={i18n.translate('xpack.contextEngine.setupWizard.dreaming.budgetHelp', {
-          defaultMessage:
-            'Applies to every managed automation of this AI index. More options in Settings > Effort and cost.',
-        })}
+        helpText={
+          canUpdateWorkflow
+            ? i18n.translate('xpack.contextEngine.setupWizard.dreaming.budgetHelp', {
+                defaultMessage:
+                  'Applies to every managed automation of this AI index. More options in Settings > Effort and cost.',
+              })
+            : i18n.translate('xpack.contextEngine.setupWizard.dreaming.budgetNoAccess', {
+                defaultMessage:
+                  'You need the Workflows update privilege to set the budget. Dreaming will start on its default schedule.',
+              })
+        }
       >
         <EuiRange
           fullWidth
@@ -280,7 +291,7 @@ const DreamingForm = ({ aiIndex, layout, dreaming, isSetUp }: DreamingFormProps)
           })}
           ticks={BUDGET_TIERS.map((value, index) => ({ label: tierLabels[value], value: index }))}
           value={BUDGET_TIERS.indexOf(tier)}
-          disabled={layout.isBusy}
+          disabled={layout.isBusy || !canUpdateWorkflow}
           onChange={(event) =>
             setPickedTier(BUDGET_TIERS[Number(event.currentTarget.value)] ?? 'normal')
           }

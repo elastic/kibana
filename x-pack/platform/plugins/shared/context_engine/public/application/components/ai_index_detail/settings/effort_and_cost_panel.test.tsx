@@ -33,8 +33,8 @@ jest.mock('../../../hooks/use_ai_index_spend', () => ({
 }));
 
 const mockFailedRuns = jest.fn();
-jest.mock('../../../hooks/use_failed_automation_runs', () => ({
-  useFailedAutomationRuns: () => mockFailedRuns(),
+jest.mock('../../../hooks/use_failed_runs_count', () => ({
+  useFailedRunsCount: () => mockFailedRuns(),
 }));
 
 const renderPanel = (runSettings: RunSettingsResponse = normalRunSettings()) =>
@@ -62,7 +62,7 @@ describe('EffortAndCostPanel', () => {
       isLoading: false,
       error: undefined,
     });
-    mockFailedRuns.mockReturnValue([]);
+    mockFailedRuns.mockReturnValue({ count: 0, isIncomplete: false });
     mockActions.save.mockResolvedValue({ budget: 'heavy' });
     mockActions.dryRun.mockResolvedValue({ overwrites: [] });
     mockActions.pause.mockResolvedValue({});
@@ -121,11 +121,15 @@ describe('EffortAndCostPanel', () => {
     });
 
     it('counts the automations whose latest run failed', () => {
-      mockFailedRuns.mockReturnValue([
-        { workflowId: 'a', execution: { startedAt: new Date().toISOString() } },
-      ]);
+      mockFailedRuns.mockReturnValue({ count: 4, isIncomplete: false });
       renderPanel();
-      expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('1');
+      expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('4');
+    });
+
+    it('shows a dash, not zero, when the runs could not be read', () => {
+      mockFailedRuns.mockReturnValue({ count: 0, isIncomplete: true });
+      renderPanel();
+      expect(screen.getByTestId('contextRunSettingsStatFailed')).toHaveTextContent('-');
     });
   });
 
@@ -234,6 +238,28 @@ describe('EffortAndCostPanel', () => {
       );
     });
 
+    it('holds the budget and the settings still while a save is under way', async () => {
+      let finish: (value: unknown) => void = () => {};
+      mockActions.save.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      renderPanel();
+      chooseBudget(3);
+      await screen.findByTestId('contextRunSettingsKnobs');
+      await userEvent.selectOptions(screen.getByTestId('contextRunSettingsLearnEvery'), '6h');
+
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('contextRunSettingsBudgetRange')).toBeDisabled()
+      );
+      expect(screen.getByTestId('contextRunSettingsLearnEvery')).toBeDisabled();
+      expect(screen.getByTestId('contextRunSettingsResetToTier')).toBeDisabled();
+
+      finish({ budget: 'custom' });
+      await waitFor(() =>
+        expect(screen.queryByTestId('contextAiIndexSettingsSaveBar')).not.toBeInTheDocument()
+      );
+    });
+
     it('makes the budget Custom as soon as a setting changes, based on the tier', async () => {
       renderPanel();
 
@@ -251,6 +277,49 @@ describe('EffortAndCostPanel', () => {
           based_on: 'normal',
           knobs: { learn_every: '6h' },
         })
+      );
+    });
+
+    it('starts Custom from the tier picked and not saved, with its values', async () => {
+      renderPanel(
+        normalRunSettings({
+          budget: 'light',
+          knobs: {
+            ...normalRunSettings().knobs,
+            learn_every: { value: '48h', available: 'available' },
+            link_relationships: { value: false, available: 'available' },
+            tidy_up: {
+              value: { enabled: false, every: '24h', mode: 'report' },
+              available: 'available',
+            },
+            analyze_feedback_every: { value: '7d', available: 'available' },
+          },
+        })
+      );
+
+      chooseBudget(2);
+      await waitFor(() =>
+        expect(screen.getByTestId('contextRunSettingsBudgetBadge')).toHaveTextContent('Heavy')
+      );
+      chooseBudget(3);
+
+      await screen.findByTestId('contextRunSettingsKnobs');
+      expect(screen.getByTestId('contextRunSettingsBudgetBadge')).toHaveTextContent(
+        'Custom (based on Heavy)'
+      );
+      expect(screen.getByTestId('contextRunSettingsLearnEvery')).toHaveValue('6h');
+      expect(screen.getByTestId('contextRunSettingsTidyUpSwitch')).toBeChecked();
+      expect(screen.getByTestId('contextRunSettingsLinkSwitch')).toBeChecked();
+      expect(screen.getByTestId('contextRunSettingsFeedbackEvery')).toHaveValue('12h');
+      await userEvent.click(screen.getByTestId('contextAiIndexSettingsSaveBarSave'));
+      await waitFor(() =>
+        expect(mockActions.save).toHaveBeenCalledWith(
+          expect.objectContaining({
+            budget: 'custom',
+            based_on: 'heavy',
+            knobs: expect.objectContaining({ learn_every: '6h', link_relationships: true }),
+          })
+        )
       );
     });
 

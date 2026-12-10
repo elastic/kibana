@@ -69,6 +69,30 @@ interface Edits {
 
 const NO_EDITS: Edits = { knobs: {} };
 
+/** What a tier writes to the settings that can be changed now, as edits. */
+const presetKnobs = (
+  tier: BudgetTier,
+  saved: RunSettingsResponse['knobs']
+): PutRunSettingsKnobs => {
+  const preset = TIER_PRESETS[tier];
+  const canSet = (knob: keyof RunSettingsResponse['knobs']) =>
+    saved[knob].available === 'available';
+  return {
+    ...(canSet('dreaming') && !saved.dreaming.value && { dreaming: true }),
+    ...(canSet('learn_every') && { learn_every: preset.learnEvery }),
+    ...(canSet('link_relationships') && { link_relationships: preset.linkRelationships }),
+    ...(canSet('tidy_up') && {
+      tidy_up: {
+        enabled: preset.tidyUp.enabled,
+        ...(preset.tidyUp.every !== undefined && { every: preset.tidyUp.every }),
+      },
+    }),
+    ...(canSet('analyze_feedback_every') && {
+      analyze_feedback_every: preset.analyzeFeedbackEvery,
+    }),
+  };
+};
+
 const hasKnobEdits = (knobs: PutRunSettingsKnobs): boolean => Object.keys(knobs).length > 0;
 
 const mergeTidyUp = (
@@ -128,7 +152,13 @@ export const useRunSettingsDraft = (
     async (target: Budget) => {
       if (target === 'custom') {
         if (budget !== 'custom') {
-          setEdits({ customChosen: true, basedOn: edits.tier ?? savedTier, knobs: {} });
+          // A tier picked and not saved is what Custom starts from, so the settings show its
+          // values and not the saved ones.
+          setEdits({
+            customChosen: true,
+            basedOn: edits.tier ?? savedTier,
+            knobs: edits.tier ? presetKnobs(edits.tier, saved) : {},
+          });
         }
         return;
       }
@@ -164,7 +194,7 @@ export const useRunSettingsDraft = (
       }
       setPendingSwitch({ tier: target, overwrites });
     },
-    [applyTier, budget, dryRun, edits.knobs, edits.tier, knobs, savedTier]
+    [applyTier, budget, dryRun, edits.knobs, edits.tier, knobs, saved, savedTier]
   );
 
   const setKnobs = useCallback(

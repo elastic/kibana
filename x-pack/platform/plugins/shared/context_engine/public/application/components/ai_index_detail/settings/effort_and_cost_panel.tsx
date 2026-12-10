@@ -39,7 +39,7 @@ import {
 } from '../../../../../common/run_settings_model';
 import { parseIntervalMinutes } from '../../../../../common/validation';
 import { useAiIndexSpend } from '../../../hooks/use_ai_index_spend';
-import { useFailedAutomationRuns } from '../../../hooks/use_failed_automation_runs';
+import { useFailedRunsCount } from '../../../hooks/use_failed_runs_count';
 import { useRunSettingsActions } from '../../../hooks/use_run_settings_actions';
 import { formatUsd } from '../../../utils/spend';
 import { AUTOMATIONS_PANEL_ID, goToAutomations } from '../automations_panel_id';
@@ -530,17 +530,13 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
   const draft = useRunSettingsDraft(aiIndexId, runSettings);
   const { save, pause, resume, isBusy } = useRunSettingsActions(aiIndexId);
   const { spend } = useAiIndexSpend(aiIndexId);
-  const failedRuns = useFailedAutomationRuns(
+  const failedRuns = useFailedRunsCount(
     runSettings.workflows.filter(({ valid }) => valid).map(({ workflow_id: id }) => id)
-  ).filter(
-    ({ execution }) =>
-      execution.startedAt === undefined ||
-      Date.now() - new Date(execution.startedAt).getTime() < 24 * 60 * 60 * 1000
   );
   const { pause: pauseState, status, counts } = runSettings;
   const switchId = useGeneratedHtmlId({ prefix: 'contextRunSettingsSwitch' });
 
-  const { isFailed } = useSaveBarSection({
+  const { isFailed, isSaving } = useSaveBarSection({
     id: 'run_settings',
     order: 2,
     dirtyCount: draft.dirtyCount,
@@ -646,7 +642,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
           label={i18n.translate('xpack.contextEngine.runSettings.stat.failed', {
             defaultMessage: 'Failed runs (24h)',
           })}
-          value={String(failedRuns.length)}
+          value={failedRuns.isIncomplete && failedRuns.count === 0 ? '-' : String(failedRuns.count)}
         />
       </EuiFlexGroup>
       {isFailed && (
@@ -744,7 +740,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
             value: index,
           }))}
           value={budgetTickIndex}
-          disabled={draft.isCheckingSwitch}
+          disabled={draft.isCheckingSwitch || isSaving}
           onChange={(event) =>
             draft.chooseBudget(BUDGET_TICKS[Number(event.currentTarget.value)] ?? 'normal')
           }
@@ -770,6 +766,7 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
             <EuiFlexItem grow={false}>
               <EuiButtonEmpty
                 size="xs"
+                isDisabled={isSaving}
                 onClick={() => draft.chooseBudget(draft.basedOn ?? 'normal')}
                 data-test-subj="contextRunSettingsResetToTier"
               >
@@ -813,7 +810,11 @@ export const EffortAndCostPanel = ({ aiIndexId, runSettings }: EffortAndCostPane
         {draft.budget !== 'custom' ? (
           <TierCard tier={draft.budget} runSettings={runSettings} />
         ) : (
-          <Knobs runSettings={runSettings} draft={draft} isDisabled={draft.isCheckingSwitch} />
+          <Knobs
+            runSettings={runSettings}
+            draft={draft}
+            isDisabled={draft.isCheckingSwitch || isSaving}
+          />
         )}
         <EuiSpacer size="m" />
         <KbnInfoCallout
