@@ -32,46 +32,53 @@ export const getObservableTypeSettingsTelemetryData = async ({
   let customFieldsAdded = 0;
   const disabledCounts = new Map<string, DisabledDefaultFieldRow>();
 
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const res = await savedObjectsClient.find<ConfigurationFields>({
-      page,
-      perPage: PER_PAGE,
-      type: CASE_CONFIGURE_SAVED_OBJECT,
-      namespaces: ['*'],
-      fields: ['owner', 'observableTypes', 'observableTypeSettings'],
-    });
+  // A point in time keeps the page order stable, so no document repeats or is skipped.
+  const finder = savedObjectsClient.createPointInTimeFinder<ConfigurationFields>({
+    type: CASE_CONFIGURE_SAVED_OBJECT,
+    perPage: PER_PAGE,
+    namespaces: ['*'],
+    fields: ['owner', 'observableTypes', 'observableTypeSettings'],
+  });
 
-    for (const { attributes } of res.saved_objects) {
-      const { owner, observableTypes = [], observableTypeSettings = [] } = attributes;
+  try {
+    let page = 0;
 
-      if (owner === SECURITY_SOLUTION_OWNER && observableTypeSettings.length > 0) {
-        configurationsWithSettings++;
-        const customTypeKeys = new Set(observableTypes.map(({ key }) => key));
+    for await (const { saved_objects: savedObjects } of finder.find()) {
+      for (const { attributes } of savedObjects) {
+        const { owner, observableTypes = [], observableTypeSettings = [] } = attributes;
 
-        for (const { key, paths = [] } of observableTypeSettings) {
-          // Keys of custom types are free text, so a key such as `constructor` must not read the prototype.
-          if (Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key)) {
-            const defaultPaths = new Set(DEFAULT_OBSERVABLE_TYPES[key].paths.map((p) => p.path));
+        if (owner === SECURITY_SOLUTION_OWNER && observableTypeSettings.length > 0) {
+          configurationsWithSettings++;
+          const customTypeKeys = new Set(observableTypes.map(({ key }) => key));
 
-            for (const { path, enabled } of paths) {
-              if (!defaultPaths.has(path)) {
-                customFieldsAdded++;
-              } else if (!enabled) {
-                const id = `${key}\n${path}`;
-                const row = disabledCounts.get(id) ?? { typeKey: key, path, count: 0 };
-                disabledCounts.set(id, { ...row, count: row.count + 1 });
+          for (const { key, paths = [] } of observableTypeSettings) {
+            // Keys of custom types are free text, so a key such as `constructor` must not read the prototype.
+            if (Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key)) {
+              const defaultPaths = new Set(DEFAULT_OBSERVABLE_TYPES[key].paths.map((p) => p.path));
+
+              for (const { path, enabled } of paths) {
+                if (!defaultPaths.has(path)) {
+                  customFieldsAdded++;
+                } else if (!enabled) {
+                  const id = `${key}\n${path}`;
+                  const row = disabledCounts.get(id) ?? { typeKey: key, path, count: 0 };
+                  disabledCounts.set(id, { ...row, count: row.count + 1 });
+                }
               }
+            } else if (customTypeKeys.has(key)) {
+              customFieldsAdded += paths.length;
             }
-          } else if (customTypeKeys.has(key)) {
-            customFieldsAdded += paths.length;
           }
         }
       }
-    }
 
-    if (res.saved_objects.length < PER_PAGE) {
-      break;
+      page++;
+      if (page >= MAX_PAGES) {
+        break;
+      }
     }
+  } finally {
+    await finder.close();
   }
 
   const disabledDefaultFields = [...disabledCounts.values()]

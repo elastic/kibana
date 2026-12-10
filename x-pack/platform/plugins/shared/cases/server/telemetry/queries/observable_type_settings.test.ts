@@ -19,21 +19,26 @@ describe('getObservableTypeSettingsTelemetryData', () => {
   const logger = loggingSystemMock.createLogger();
   const repository = savedObjectsRepositoryMock.create();
   const savedObjectsClient = new TelemetrySavedObjectsClient(repository);
+  const pit = { id: 'pit-id' };
 
   const toPage = (configurations: Attributes[]) => ({
     total: configurations.length,
     per_page: 1000,
     page: 1,
+    pit_id: pit.id,
     saved_objects: configurations.map((attributes, index) => ({
       id: `${index}`,
       type: 'cases-configure',
       references: [],
       score: 0,
+      sort: [`${index}`],
       attributes,
     })),
   });
 
   const collect = (...pages: Attributes[][]) => {
+    repository.openPointInTimeForType.mockResolvedValue(pit);
+    repository.closePointInTime.mockResolvedValue({ succeeded: true, num_freed: 1 });
     pages.forEach((page) => repository.find.mockResolvedValueOnce(toPage(page)));
     return getObservableTypeSettingsTelemetryData({ savedObjectsClient, logger });
   };
@@ -41,7 +46,9 @@ describe('getObservableTypeSettingsTelemetryData', () => {
   const sec = (attributes: Attributes) => ({ owner: 'securitySolution', ...attributes });
 
   beforeEach(() => {
-    jest.resetAllMocks();
+    // The point in time finder mock of the repository must keep its implementation.
+    jest.clearAllMocks();
+    repository.find.mockReset();
   });
 
   it('returns zeros when no configuration has settings', async () => {
@@ -182,16 +189,35 @@ describe('getObservableTypeSettingsTelemetryData', () => {
     );
   });
 
-  it('reads every page until a page is not full', async () => {
+  it('reads every page of one point in time until a page is not full and closes it', async () => {
     const settings = { observableTypeSettings: [{ key: HOSTNAME, paths: [] }] };
     const fullPage = Array.from({ length: 1000 }, () => sec(settings));
 
     const res = await collect(fullPage, [sec(settings)]);
 
+    expect(repository.openPointInTimeForType).toHaveBeenCalledTimes(1);
     expect(repository.find).toHaveBeenCalledTimes(2);
     expect(repository.find).toHaveBeenLastCalledWith(
-      expect.objectContaining({ page: 2, perPage: 1000, namespaces: ['*'] })
+      expect.objectContaining({
+        perPage: 1000,
+        namespaces: ['*'],
+        pit: { id: pit.id, keepAlive: expect.any(String) },
+        searchAfter: ['999'],
+      }),
+      undefined
     );
+    expect(repository.closePointInTime.mock.calls[0][0]).toBe(pit.id);
     expect(res.configurationsWithSettings).toBe(1001);
+  });
+
+  it('stops after 10 pages and closes the point in time', async () => {
+    const settings = { observableTypeSettings: [{ key: HOSTNAME, paths: [] }] };
+    const fullPage = Array.from({ length: 1000 }, () => sec(settings));
+
+    const res = await collect(...Array.from({ length: 11 }, () => fullPage));
+
+    expect(repository.find).toHaveBeenCalledTimes(10);
+    expect(repository.closePointInTime).toHaveBeenCalledTimes(1);
+    expect(res.configurationsWithSettings).toBe(10000);
   });
 });
