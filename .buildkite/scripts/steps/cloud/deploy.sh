@@ -24,7 +24,9 @@ case "$KIBANA_MEMORY_SIZE" in
     ;;
 esac
 
-ES_ZONE_COUNT=${ES_ZONE_COUNT:-1}
+# PleXus proof of concept: two zones, so two hot nodes and a tiebreaker, the shape of the performance
+# clusters the graph jobs are compared with.
+ES_ZONE_COUNT=${ES_ZONE_COUNT:-2}
 case "$ES_ZONE_COUNT" in
   1|2|3)
     echo "--- Elasticsearch zone count: ${ES_ZONE_COUNT}"
@@ -35,14 +37,16 @@ case "$ES_ZONE_COUNT" in
     ;;
 esac
 
-# PleXus proof of concept: room for a test graph of a few million entities.
-ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-8192}
+# PleXus proof of concept: a 64 GB hot node in each zone, for test graphs of 10 million entities
+# read beside ingest. The size is per zone. An update applies it to a deployment that already
+# exists, which moves its data to the new nodes.
+ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-65536}
 case "$ES_HOT_TIER_MEMORY_SIZE" in
-  1024|2048|4096|8192|16384|32768)
+  1024|2048|4096|8192|16384|32768|65536)
     echo "--- Elasticsearch hot tier memory size: ${ES_HOT_TIER_MEMORY_SIZE}MB"
     ;;
   *)
-    echo "Error: ES_HOT_TIER_MEMORY_SIZE must be one of: 1024, 2048, 4096, 8192, 16384, 32768. Got: $ES_HOT_TIER_MEMORY_SIZE"
+    echo "Error: ES_HOT_TIER_MEMORY_SIZE must be one of: 1024, 2048, 4096, 8192, 16384, 32768, 65536. Got: $ES_HOT_TIER_MEMORY_SIZE"
     exit 1
     ;;
 esac

@@ -215,19 +215,12 @@ export const configSchema = schema.object({
       runRecord: schema.boolean({ defaultValue: false }),
     }),
     /**
-     * The graph daily job: A2 to A8 on the space's whole graph, held in Kibana's memory. Each setting
-     * takes effect when Kibana restarts.
+     * The graph daily job: A2 to A8 on the space's whole graph. Each setting here takes effect when
+     * Kibana restarts. Whether the job leaves the graph in Elasticsearch or holds it in Kibana's
+     * memory is not here: it is an advanced setting of each space
+     * (`securitySolution:graphDailyJobMode`), read at the start of each run.
      */
     graphDailyJob: schema.object({
-      /**
-       * How the job reads the graph. `passes` leaves it in Elasticsearch: it walks back from the
-       * crown jewels hop by hop for A2, A3 and A7, and reads every entity's relationship arrays
-       * again on each pass for A4, A5, A6 and A8. `memory` reads the whole graph into Kibana's
-       * memory once and runs every algorithm there.
-       */
-      mode: schema.oneOf([schema.literal('passes'), schema.literal('memory')], {
-        defaultValue: 'passes',
-      }),
       /**
        * Requests to Elasticsearch the daily job keeps open at once: searches while it reads the graph
        * (each read is cut into this many slices), then bulk requests while it writes results.

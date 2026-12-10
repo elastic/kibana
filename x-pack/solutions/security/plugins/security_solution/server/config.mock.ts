@@ -50,7 +50,6 @@ export const createMockConfig = (): ConfigType => {
         runRecord: false,
       },
       graphDailyJob: {
-        mode: 'passes',
         requestsInFlight: 1,
         maxEntities: 10_000_000,
         maxRelationshipsRead: 100_000_000,

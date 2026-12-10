@@ -18,7 +18,12 @@ import {
   sharedPasses,
 } from '@kbn/graph-algorithms';
 import type { DailyStep, SharedPassesStep } from '@kbn/graph-algorithms';
+import {
+  GRAPH_DAILY_JOB_MODE_SETTING,
+  type GraphDailyJobMode,
+} from '../../../../../common/entity_analytics/graph_daily_job/constants';
 import type { ConfigType } from '../../../../config';
+import { buildNamespacedInternalSavedObjectsClientUnsafe } from '../../utils/internal_saved_objects_client';
 import {
   readRelationshipsFormat,
   toEdgeReader,
@@ -75,6 +80,18 @@ const STEP_FIELDS: Readonly<Record<DailyStep, string>> = {
 
 const round = (seconds: number): number => Math.round(seconds * 1000) / 1000;
 const secondsSince = (from: number): number => (performance.now() - from) / 1000;
+
+/** The space's choice of mode, read at the start of each run: no restart is needed to change it. */
+export const readGraphDailyJobMode = async (
+  getStartServices: StartServicesAccessor,
+  namespace: string
+): Promise<GraphDailyJobMode> => {
+  const [coreStart] = await getStartServices();
+  const uiSettings = coreStart.uiSettings.asScopedToClient(
+    buildNamespacedInternalSavedObjectsClientUnsafe({ coreStart, namespace })
+  );
+  return uiSettings.get<GraphDailyJobMode>(GRAPH_DAILY_JOB_MODE_SETTING);
+};
 
 /** The whole graph read into memory once, and A2 to A8 run on it there. */
 const computeInMemory = async ({
@@ -253,8 +270,9 @@ const computeInPasses = async ({
 /**
  * The graph daily job: A2 to A8 on the space's graph (the walks back from every crown jewel, their
  * choke points, the fixes that cut the most attack paths, risk propagation, clustering, peer
- * groups and connected components), every result written once. The mode setting says whether the
- * graph is left in Elasticsearch and read pass by pass, or read whole into memory. Either way, a
+ * groups and connected components), every result written once. The space's mode setting says
+ * whether the graph is left in Elasticsearch and read pass by pass, or read whole into memory, so
+ * one task serves a Kibana shared with other work and a Kibana kept for this job. Either way, a
  * space with more entities than maxEntities, or a read of more than maxRelationshipsRead
  * relationships, computes and writes nothing.
  */
@@ -263,8 +281,11 @@ export const createGraphDailyJobMaintainer =
   async (maintainer) => {
     const { status, signal, logger, esClient } = maintainer;
     const { namespace } = status.metadata;
-    const { mode, requestsInFlight } = config;
-    const relationshipsFormat = await readRelationshipsFormat(getStartServices, namespace);
+    const { requestsInFlight } = config;
+    const [mode, relationshipsFormat] = await Promise.all([
+      readGraphDailyJobMode(getStartServices, namespace),
+      readRelationshipsFormat(getStartServices, namespace),
+    ]);
     const run = { runId: uuidv4(), timestamp: new Date().toISOString() };
     const startedAt = performance.now();
     logger.info(
