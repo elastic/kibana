@@ -17,6 +17,7 @@ import {
   touchedCriticalFiles,
 } from '../../affected-packages/index.ts';
 import type { MoonTestSelection } from '../../affected-packages/moon_test_tasks.ts';
+import { expandJestImplicitConsumers } from './jest_implicit_consumers.ts';
 
 /**
  * The shared inputs both per-variant filters need: which packages the PR
@@ -52,23 +53,30 @@ export async function resolveSelectiveTestingContext(
     return null;
   }
 
-  console.log('Filtering Jest unit/integration tests for affected packages:', affectedPackages);
   const prChangedFiles = listChangedFiles({ mergeBase, commit: 'HEAD' });
-  return { affectedPackages, prChangedFiles };
+  const expandedAffectedPackages = expandJestImplicitConsumers(affectedPackages, prChangedFiles);
+  console.log(
+    'Filtering Jest unit/integration tests for affected packages:',
+    expandedAffectedPackages
+  );
+  return { affectedPackages: expandedAffectedPackages, prChangedFiles };
 }
+
+/** Lazily queries Moon so critical-file runs, which ignore the selection, skip the query. */
+export type MoonSelectionQuery = () => MoonTestSelection;
 
 /** Select Jest unit configs from affected packages and compare Moon selection. */
 export function filterJestUnitConfigsByAffected(
   jestUnitConfigs: string[],
   context: SelectiveTestingContext,
-  moonSelection?: MoonTestSelection
+  queryMoonSelection?: MoonSelectionQuery
 ): string[] {
   return filterByAffected({
     label: 'unit',
     configs: jestUnitConfigs,
     criticalFiles: CRITICAL_FILES_JEST_UNIT_TESTS,
     context,
-    moonSelection,
+    queryMoonSelection,
   });
 }
 
@@ -76,14 +84,14 @@ export function filterJestUnitConfigsByAffected(
 export function filterJestIntegrationConfigsByAffected(
   jestIntegrationConfigs: string[],
   context: SelectiveTestingContext,
-  moonSelection?: MoonTestSelection
+  queryMoonSelection?: MoonSelectionQuery
 ): string[] {
   const packageSelected = filterByAffected({
     label: 'integration',
     configs: jestIntegrationConfigs,
     criticalFiles: CRITICAL_FILES_JEST_INTEGRATION_TESTS,
     context,
-    moonSelection,
+    queryMoonSelection,
   });
   const selected = new Set([...packageSelected, ...ALWAYS_RUN_JEST_INTEGRATION_CONFIGS]);
   return jestIntegrationConfigs.filter((config) => selected.has(config));
@@ -94,9 +102,9 @@ function filterByAffected(args: {
   configs: string[];
   criticalFiles: string[];
   context: SelectiveTestingContext;
-  moonSelection?: MoonTestSelection;
+  queryMoonSelection?: MoonSelectionQuery;
 }): string[] {
-  const { label, configs, criticalFiles, context, moonSelection } = args;
+  const { label, configs, criticalFiles, context, queryMoonSelection } = args;
 
   if (touchedCriticalFiles(context.prChangedFiles, criticalFiles)) {
     console.log(`Not filtering Jest ${label} tests because critical files changed`);
@@ -104,26 +112,55 @@ function filterByAffected(args: {
   }
 
   const packageSelected = filterFilesByPackages(configs, context.affectedPackages);
-  if (moonSelection) {
-    logMoonSelection(label, configs, packageSelected, moonSelection);
+  if (queryMoonSelection) {
+    compareMoonSelection(label, configs, packageSelected, queryMoonSelection);
   }
   console.log(`Filtering Jest ${label} tests: ${configs.length} -> ${packageSelected.length}`);
   return packageSelected;
 }
 
-function logMoonSelection(
+function compareMoonSelection(
   label: 'unit' | 'integration',
   configs: string[],
   packageSelected: string[],
-  { modeledConfigs, affectedConfigs }: MoonTestSelection
+  queryMoonSelection: MoonSelectionQuery
 ): void {
+  let selection: MoonTestSelection;
+  try {
+    selection = queryMoonSelection();
+  } catch (error) {
+    console.error(`Moon Jest ${label} comparison failed; using package selection`, error);
+    return;
+  }
+
+  const { modeledConfigs, affectedConfigs } = selection;
   const packageSet = new Set(packageSelected);
-  const moonSelected = configs.filter((config) => affectedConfigs.has(config));
+  const moonSelected = configs.filter((config) => affectedConfigs.has(baseConfigPath(config)));
   const moonOnly = moonSelected.filter((config) => !packageSet.has(config));
   const packageOnly = packageSelected.filter(
-    (config) => modeledConfigs.has(config) && !affectedConfigs.has(config)
+    (config) =>
+      modeledConfigs.has(baseConfigPath(config)) && !affectedConfigs.has(baseConfigPath(config))
   );
+  const unmodeled = packageSelected.filter((config) => !modeledConfigs.has(baseConfigPath(config)));
   console.log(
     `Moon Jest ${label} shadow selection: ${moonSelected.length} selected, ${moonOnly.length} Moon-only, ${packageOnly.length} package-only`
   );
+  if (moonOnly.length || packageOnly.length || unmodeled.length) {
+    // One JSON line with full, shard-collapsed paths so mismatches can be analyzed from logs alone.
+    console.log(
+      `Moon Jest ${label} shadow diff: ${JSON.stringify({
+        moonOnly: uniqueBasePaths(moonOnly),
+        packageOnly: uniqueBasePaths(packageOnly),
+        unmodeled: uniqueBasePaths(unmodeled),
+      })}`
+    );
+  }
+}
+
+const uniqueBasePaths = (configs: string[]): string[] =>
+  [...new Set(configs.map(baseConfigPath))].sort();
+
+function baseConfigPath(config: string): string {
+  const idx = config.indexOf('||shard=');
+  return idx === -1 ? config : config.slice(0, idx);
 }

@@ -160,6 +160,7 @@ import {
   validateNoTraversalInCompiledIds,
   validateNoTraversalInIdOverrides,
 } from './package_policies/validate_no_traversal_ids';
+import { getDataStreamAllowedIndexPrivileges } from './agent_policies/data_stream_index_privileges';
 
 export type InputsOverride = Partial<NewPackagePolicyInput> & {
   vars?: Array<NewPackagePolicyInput['vars'] & { name: string }>;
@@ -2667,15 +2668,7 @@ export function _applyIndexPrivileges(
     return streamOut;
   }
 
-  const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = new Set([
-    'auto_configure',
-    'create_doc',
-    'maintenance',
-    'monitor',
-    'read',
-    ...(isServerless ? [] : ['read_cross_cluster']),
-  ]);
+  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = getDataStreamAllowedIndexPrivileges();
   const [valid, invalid] = partition(indexPrivileges, (permission) =>
     DATA_STREAM_ALLOWED_INDEX_PRIVILEGES.has(permission)
   );

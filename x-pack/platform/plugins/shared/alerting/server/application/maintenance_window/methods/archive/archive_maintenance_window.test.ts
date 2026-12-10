@@ -195,4 +195,52 @@ describe('MaintenanceWindowClient - archive', () => {
       { version: '123' }
     );
   });
+
+  it('should keep a single event when unarchiving a one-time maintenance window without freq', async () => {
+    jest.useFakeTimers().setSystemTime(new Date(firstTimestamp));
+    const rRule = {
+      tzid: 'UTC',
+      dtstart: '2023-02-26T00:00:00.000Z',
+    };
+    const events = [{ gte: '2023-02-26T00:00:00.000Z', lte: '2023-02-26T01:00:00.000Z' }];
+
+    const mockMaintenanceWindow = getMockMaintenanceWindow({
+      expirationDate: moment(new Date()).tz('UTC').add(1, 'year').toISOString(),
+    });
+
+    savedObjectsClient.get.mockResolvedValueOnce({
+      attributes: {
+        ...mockMaintenanceWindow,
+        rRule,
+        events,
+        expirationDate: new Date().toISOString(),
+      },
+      version: '123',
+      id: 'test-id',
+    } as unknown as SavedObject);
+
+    savedObjectsClient.update.mockResolvedValueOnce({
+      attributes: {
+        ...mockMaintenanceWindow,
+        ...updatedMetadata,
+        rRule,
+        events,
+      },
+    } as unknown as SavedObjectsUpdateResponse);
+
+    // Move to some time in the future
+    jest.useFakeTimers().setSystemTime(new Date(secondTimestamp));
+    await archiveMaintenanceWindow(mockContext, { id: 'test-id', archive: false });
+
+    expect(savedObjectsClient.update).toHaveBeenLastCalledWith(
+      MAINTENANCE_WINDOW_SAVED_OBJECT_TYPE,
+      'test-id',
+      expect.objectContaining({
+        rRule,
+        events,
+        expirationDate: moment.utc().add(1, 'year').toISOString(),
+      }),
+      { version: '123' }
+    );
+  });
 });
