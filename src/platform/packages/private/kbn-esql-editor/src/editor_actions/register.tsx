@@ -7,8 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { useMemo, useRef } from 'react';
-import type { EsqlEditorActions } from './editor_actions_context';
-import { useEsqlEditorActionsRegistration } from './editor_actions_context';
+import type { EsqlEditorActions } from './context';
+import { useEsqlEditorActionsRegistration } from './context';
 
 /**
  * Any subset of {@link EsqlEditorActions}. Unset fields fall back to safe defaults
