@@ -136,7 +136,7 @@ On pull request builds, Jest unit and integration configs are narrowed to affect
 
 ### Moon test tasks
 
-`regenerate_moon_projects` tags projects containing Jest, Jest integration, or Scout configs. One inherited task per runner and project exposes its config paths through Moon's `@files` token in `moon query tasks`. The selection helper maps changes inside a test suite to its config and treats shared source or upstream changes as affecting all configs in the project. CI compares that list with its current selection and retains its existing per-config sharding. Moon projects cannot be nested, so each config has one owning project.
+`regenerate_moon_projects` tags projects containing Jest, Jest integration, or Scout configs. Inherited tasks expose config paths through Moon's `@files` token in `moon query tasks`, and CI reads configs from every task carrying a runner tag. Scout configs are split into UI and API tasks by Scout's category directories. The selection helper maps changes inside a Scout test suite to its config and treats shared source or upstream changes as affecting all configs of an affected task. CI compares that list with its current selection and retains its existing per-config sharding. Moon projects cannot be nested, so each config has one owning project.
 
 Jest integration and Scout config tasks are no-ops that expose configs to Moon queries. CI retains the deployment target and shard scheduling for Scout.
 
@@ -147,6 +147,8 @@ Merge-queue builds select Jest unit tests affected by changes since the group's 
 ### Always-run integration configs
 
 Some integration suites boot a full Kibana and snapshot a *global registry* (rule-type params, connector types, task types, …) populated at runtime by downstream publishers that sit **upstream** of the suite's own package. `includeDownstream` expansion never reaches them, so a publisher-only change can silently skip the snapshot. Configs listed in `ALWAYS_RUN_JEST_INTEGRATION_CONFIGS` (`const.ts`) are re-added after affected-filtering so they run on every PR regardless of the graph. Keep the list tiny — it is a deliberate escape hatch.
+
+Moon models these edges declaratively instead: the `registry-checks` project depends on every plugin tagged as a registry publisher (see `.moon/README.md`). The Actions connector registry suite is modeled there; until Moon selection is authoritative, the always-run list stays in place.
 
 ## Scout selective testing: Moon comparison
 

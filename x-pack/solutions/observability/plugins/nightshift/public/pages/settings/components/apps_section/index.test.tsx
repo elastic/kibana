@@ -9,10 +9,10 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { SlackChannelBinding } from '@kbn/significant-events-plugin/common';
+import type { SlackChannelBinding } from '@kbn/elastic-apps-common';
 import {
   useAvailableChannels,
-  useBindChannel,
+  useBindChannels,
   useUnbindChannel,
   useUnbindChannels,
 } from '../../../../data/relay_apps/use_relay_app_bindings';
@@ -23,7 +23,7 @@ jest.mock('../../../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../../../data/relay_apps/use_relay_app_bindings'),
   useAvailableChannels: jest.fn(),
   useAllRelayAppBindings: () => mockUseAllRelayAppBindings(),
-  useBindChannel: jest.fn(),
+  useBindChannels: jest.fn(),
   useUnbindChannel: jest.fn(),
   useUnbindChannels: jest.fn(),
 }));
@@ -45,7 +45,7 @@ jest.mock('./use_relay_app_connection', () => ({
 const mockUseAvailableChannels = useAvailableChannels as jest.MockedFunction<
   typeof useAvailableChannels
 >;
-const mockUseBindChannel = useBindChannel as jest.MockedFunction<typeof useBindChannel>;
+const mockUseBindChannels = useBindChannels as jest.MockedFunction<typeof useBindChannels>;
 const mockUseUnbindChannel = useUnbindChannel as jest.MockedFunction<typeof useUnbindChannel>;
 const mockUseUnbindChannels = useUnbindChannels as jest.MockedFunction<typeof useUnbindChannels>;
 
@@ -53,7 +53,21 @@ const mockUseUnbindChannels = useUnbindChannels as jest.MockedFunction<typeof us
 // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
 const { SlackChannelsSection } = require('.');
 
-const bindChannel = jest.fn().mockResolvedValue(undefined);
+const bindChannels = jest.fn().mockResolvedValue([]);
+const refetchChannels = jest.fn();
+
+const availableChannels = (
+  channels: Array<{ channel: string; displayName: string }>,
+  isTruncated = false
+) =>
+  mockUseAvailableChannels.mockReturnValue({
+    channels,
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    isTruncated,
+    refetch: refetchChannels,
+  });
 const unbindChannel = jest.fn().mockResolvedValue(undefined);
 const unbindChannels = jest.fn().mockResolvedValue([]);
 
@@ -77,11 +91,7 @@ function makeBindings(bindings: SlackChannelBinding[]) {
     isError: false,
     isComplete: true,
   });
-  mockUseBindChannel.mockReturnValue({
-    bind: bindChannel,
-    isLoading: false,
-    clearFailure: jest.fn(),
-  });
+  mockUseBindChannels.mockReturnValue({ bindAll: bindChannels, isLoading: false });
   mockUseUnbindChannel.mockReturnValue({ unbind: unbindChannel, isLoading: false });
   mockUseUnbindChannels.mockReturnValue({ unbindAll: unbindChannels, isLoading: false });
 }
@@ -120,12 +130,7 @@ const enterChannel = (input: HTMLElement, value: string) => {
 describe('SlackChannelsSection', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseAvailableChannels.mockReturnValue({
-      channels: [],
-      isLoading: false,
-      isError: false,
-      isTruncated: false,
-    });
+    availableChannels([]);
     mockUseRelayAppConnection.mockReturnValue(connected());
     mockUseFetchAutomations.mockReturnValue({ data: undefined });
     makeBindings([]);
@@ -307,7 +312,8 @@ describe('SlackChannelsSection', () => {
     }
   );
 
-  it('connects a channel from the modal by entering an id', async () => {
+  it('connects a pasted channel id as a padlock chip, by its id only', async () => {
+    availableChannels([{ channel: 'C0ALERTS01', displayName: 'alerts' }]);
     setup();
 
     const input = await openConnectChannel();
@@ -316,11 +322,22 @@ describe('SlackChannelsSection', () => {
     // Empty input keeps the button disabled.
     expect(bindBtn).toBeDisabled();
 
+    fireEvent.click(input);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
     enterChannel(input, '  C0123456789  ');
-    expect(bindBtn).toBeEnabled();
+    // An open list would cover Connect.
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    const chip = screen.getByTestId('euiComboBoxPill');
+    expect(chip).toHaveTextContent('Private channelC0123456789');
+    // Click telemetry collects the remove button's aria-label.
+    expect(within(chip).getByRole('button')).toHaveAttribute(
+      'aria-label',
+      'Remove channel 1 from selection'
+    );
+    expect(bindBtn).toHaveTextContent('Connect (1)');
 
     fireEvent.click(bindBtn);
-    expect(bindChannel).toHaveBeenCalledWith('C0123456789');
+    expect(bindChannels).toHaveBeenCalledWith([{ channelId: 'C0123456789', label: 'C0123456789' }]);
 
     await waitFor(() =>
       expect(screen.queryByTestId('streamsSlackAppConnectChannelModal')).not.toBeInTheDocument()
@@ -334,36 +351,130 @@ describe('SlackChannelsSection', () => {
     fireEvent.change(input, { target: { value: 'C0123456789' } });
 
     fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
-    expect(bindChannel).toHaveBeenCalledWith('C0123456789');
+    expect(bindChannels).toHaveBeenCalledWith([{ channelId: 'C0123456789', label: 'C0123456789' }]);
   });
 
-  it('connects a channel picked from the available channels', async () => {
-    mockUseAvailableChannels.mockReturnValue({
-      channels: [
-        { channel: 'C0456', displayName: 'alerts' },
-        { channel: 'C0789', displayName: 'ops' },
-      ],
-      isLoading: false,
-      isError: false,
-      isTruncated: false,
-    });
+  it('connects picked and pasted channels together, naming a pasted public channel', async () => {
+    availableChannels([
+      { channel: 'C0ALERTS01', displayName: 'alerts' },
+      { channel: 'C0OPS00001', displayName: 'ops' },
+    ]);
     setup();
 
     const input = await openConnectChannel();
     fireEvent.click(input);
     fireEvent.click(await screen.findByRole('option', { name: '#alerts' }));
+    enterChannel(input, 'C0OPS00001');
+    enterChannel(input, 'G0123456789');
 
     fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
-    expect(bindChannel).toHaveBeenCalledWith('C0456');
+    expect(bindChannels).toHaveBeenCalledWith([
+      { channelId: 'C0ALERTS01', label: '#alerts' },
+      { channelId: 'C0OPS00001', label: '#ops' },
+      { channelId: 'G0123456789', label: 'G0123456789' },
+    ]);
   });
 
-  it('does not bind the previous channel while a replacement is being typed', async () => {
-    mockUseAvailableChannels.mockReturnValue({
-      channels: [{ channel: 'C0456', displayName: 'alerts' }],
-      isLoading: false,
-      isError: false,
-      isTruncated: false,
-    });
+  it('keeps only the failed channels selected and explains each reason', async () => {
+    availableChannels([
+      { channel: 'C0ALERTS01', displayName: 'alerts' },
+      { channel: 'C0OPS00001', displayName: 'ops' },
+    ]);
+    bindChannels.mockResolvedValueOnce([
+      {
+        channelId: 'C0OPS00001',
+        label: '#ops',
+        failure: { reason: 'not_a_member', message: 'ignored' },
+      },
+      {
+        channelId: 'G0123456789',
+        label: 'G0123456789',
+        failure: { reason: 'private_channel_access_required', message: 'ignored' },
+      },
+    ]);
+    const { rerenderSection } = setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'C0ALERTS01');
+    enterChannel(input, 'C0OPS00001');
+    enterChannel(input, 'G0123456789');
+    fireEvent.click(screen.getByTestId('streamsSlackAppBindChannelButton'));
+
+    const failure = await screen.findByTestId('streamsSlackAppBindFailure');
+    expect(failure).toHaveTextContent('2 channels couldn’t be connected');
+    expect(failure).toHaveTextContent('#ops: Invite @Elastic to the channel');
+    expect(failure).toHaveTextContent('G0123456789: Private channels need private channel access');
+    expect(screen.getByTestId('streamsSlackAppConnectChannelModal')).toBeInTheDocument();
+    expect(screen.getAllByTestId('euiComboBoxPill').map(({ textContent }) => textContent)).toEqual([
+      '#ops',
+      expect.stringContaining('G0123456789'),
+    ]);
+    expect(screen.getByTestId('streamsSlackAppBindChannelButton')).toHaveTextContent('Connect (2)');
+
+    // The bindings still lack #alerts here, as after a failed refetch.
+    fireEvent.click(input);
+    expect(screen.queryByRole('option', { name: '#alerts' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove channel 2 from selection' }));
+    expect(screen.getByTestId('streamsSlackAppBindFailure')).toHaveTextContent(
+      'Invite @Elastic to the channel'
+    );
+
+    // A fresh list wins, here one where #alerts was disconnected elsewhere in the meantime.
+    makeBindings([]);
+    rerenderSection();
+    fireEvent.click(input);
+    expect(screen.getByRole('option', { name: '#alerts' })).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: 'C0NEW00001' } });
+    expect(screen.queryByTestId('streamsSlackAppBindFailure')).not.toBeInTheDocument();
+  });
+
+  it('reopens the list when the still-focused field is clicked after Enter', async () => {
+    availableChannels([{ channel: 'C0ALERTS01', displayName: 'alerts' }]);
+    setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'C0123456789');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+    fireEvent.click(input);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('rejects a pasted id that is already connected without counting it', async () => {
+    makeBindings([{ channel: 'C0OPS00999', displayName: 'ops', status: 'bound_to_self' }]);
+    setup();
+
+    const input = await openConnectChannel();
+    enterChannel(input, 'G0123456789');
+    enterChannel(input, 'C0OPS00999');
+
+    expect(screen.getByTestId('streamsSlackAppChannelInputHelp')).toHaveTextContent(
+      'already connected'
+    );
+    expect(screen.getAllByTestId('euiComboBoxPill')).toHaveLength(1);
+    expect(screen.queryByText(/Connect channel ID|match any options/)).not.toBeInTheDocument();
+    const bindBtn = screen.getByTestId('streamsSlackAppBindChannelButton');
+    expect(bindBtn).toBeDisabled();
+    expect(bindBtn).toHaveTextContent('Connect (1)');
+  });
+
+  it('reopens the list on focus after leaving the field turned a typed id into a chip', async () => {
+    availableChannels([{ channel: 'C0ALERTS01', displayName: 'alerts' }]);
+    setup();
+
+    const input = await openConnectChannel();
+    fireEvent.change(input, { target: { value: 'C0123456789' } });
+    fireEvent.blur(input);
+    expect(screen.getByTestId('euiComboBoxPill')).toHaveTextContent('C0123456789');
+
+    fireEvent.focus(input);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('does not bind while text that is no channel is being typed', async () => {
+    availableChannels([{ channel: 'C0456', displayName: 'alerts' }]);
     setup();
 
     const input = await openConnectChannel();
@@ -375,16 +486,11 @@ describe('SlackChannelsSection', () => {
     fireEvent.change(input, { target: { value: '#nomatch' } });
     expect(bindBtn).toBeDisabled();
     expect(screen.getByText(/Enter a channel ID such as/)).toBeInTheDocument();
-    expect(screen.queryByText(/Lists public channels/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Search public channels/)).not.toBeInTheDocument();
   });
 
   it('does not flag a name search that matches an available channel', async () => {
-    mockUseAvailableChannels.mockReturnValue({
-      channels: [{ channel: 'C0456', displayName: 'alerts' }],
-      isLoading: false,
-      isError: false,
-      isTruncated: false,
-    });
+    availableChannels([{ channel: 'C0456', displayName: 'alerts' }]);
     setup();
 
     const input = await openConnectChannel();
@@ -395,18 +501,32 @@ describe('SlackChannelsSection', () => {
     );
   });
 
-  it('hints at entering an id when the available channels were cut short', async () => {
-    mockUseAvailableChannels.mockReturnValue({
-      channels: [],
-      isLoading: false,
-      isError: false,
-      isTruncated: true,
-    });
+  it('hints at pasting an id when the list was cut short, and refreshes it', async () => {
+    availableChannels([], true);
     setup();
 
     await openConnectChannel();
     expect(screen.getByTestId('streamsSlackAppChannelInputHelp')).toHaveTextContent(
       'Not seeing your channel?'
+    );
+    fireEvent.click(screen.getByTestId('streamsSlackAppRefreshAvailableChannels'));
+    expect(refetchChannels).toHaveBeenCalled();
+  });
+
+  it('says the channel list could not load, so a failed refresh is not mistaken for no news', async () => {
+    mockUseAvailableChannels.mockReturnValue({
+      channels: [{ channel: 'C0ALERTS01', displayName: 'alerts' }],
+      isLoading: false,
+      isFetching: false,
+      isError: true,
+      isTruncated: false,
+      refetch: refetchChannels,
+    });
+    setup();
+
+    await openConnectChannel();
+    expect(screen.getByTestId('streamsSlackAppChannelInputHelp')).toHaveTextContent(
+      'Couldn’t load the channel list'
     );
   });
 
@@ -567,35 +687,6 @@ describe('SlackChannelsSection', () => {
     );
   });
 
-  it('keeps the Bind button disabled for input that is not a channel id or link', async () => {
-    setup();
-
-    const input = await openConnectChannel();
-    enterChannel(input, '#general');
-
-    expect(screen.getByTestId('streamsSlackAppBindChannelButton')).toBeDisabled();
-    expect(screen.getByTestId('streamsSlackAppChannelInputHelp')).toHaveTextContent(
-      'Enter a channel ID'
-    );
-  });
-
-  it('does not offer a one-click reconnect when private channel access is missing', async () => {
-    mockUseBindChannel.mockReturnValue({
-      bind: bindChannel,
-      isLoading: false,
-      clearFailure: jest.fn(),
-      failure: { reason: 'private_channel_access_required', message: 'ignored' },
-    });
-    setup();
-
-    await openConnectChannel();
-    expect(await screen.findByTestId('streamsSlackAppBindFailure')).toHaveTextContent(
-      'disconnect the workspace and connect it again'
-    );
-    expect(screen.queryByTestId('streamsSlackAppBindFailureReconnect')).not.toBeInTheDocument();
-    expect(screen.getByTestId('streamsSlackAppBindFailureRetry')).toBeInTheDocument();
-  });
-
   it('shows a private channel as an accessible lock icon with its id and no name', async () => {
     makeBindings([{ channel: 'G0123456789', visibility: 'private', status: 'bound_to_self' }]);
     setup();
@@ -677,8 +768,7 @@ describe('SlackChannelsSection', () => {
     setup();
 
     const alerts = await screen.findByRole('checkbox', { name: 'Select row 1' });
-    // Stricter than click telemetry on purpose: no channel ID or name in any attribute of the
-    // checkbox or its ancestors, including ones the collector drops (title, value, href).
+    // Click telemetry collects the attributes of the clicked element and all its ancestors.
     for (const checkbox of screen.getAllByRole('checkbox')) {
       const attributes: string[] = [];
       for (let node: Element | null = checkbox; node; node = node.parentElement) {

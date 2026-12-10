@@ -258,6 +258,10 @@ describe('UserMessageText', () => {
   });
 
   describe('badges', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
     it('renders a command badge from serialized format', () => {
       renderWithProvider(<UserMessageText text="[/Summarize](skill://skill-1)" />);
 
@@ -342,7 +346,9 @@ describe('UserMessageText', () => {
     it.each([
       ['an image', '[photo.png](image://photo.png)', 'photo.png'],
       ['a text file', '[notes.md](text://notes.md)', 'notes.md'],
-    ])('shows no tooltip on a short name of %s', async (_label, text, name) => {
+    ])('shows no tooltip when the name of %s fits', async (_label, text, name) => {
+      jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
+      jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
       renderWithProvider(<UserMessageText text={text} />);
 
       await userEvent.hover(screen.getByText(name));
@@ -355,13 +361,18 @@ describe('UserMessageText', () => {
       ['an image', 'image', 'a-very-long-screenshot-name.png'],
       ['a text file', 'text', 'a-very-long-meeting-notes-file.md'],
       ['a PDF', 'binary', 'a-very-long-invoice-file-name.pdf'],
-    ])('shows the full name in a tooltip on a long name of %s', async (_label, scheme, name) => {
-      renderWithProvider(<UserMessageText text={`[${name}](${scheme}://${name})`} />);
+    ])(
+      'shows the full name in a tooltip when the name of %s is cut',
+      async (_label, scheme, name) => {
+        jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+        jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+        renderWithProvider(<UserMessageText text={`[${name}](${scheme}://${name})`} />);
 
-      await userEvent.hover(screen.getByText(name));
+        await userEvent.hover(screen.getByText(name));
 
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
-    });
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(name);
+      }
+    );
 
     it('renders image badge alongside plain text', () => {
       renderWithProvider(

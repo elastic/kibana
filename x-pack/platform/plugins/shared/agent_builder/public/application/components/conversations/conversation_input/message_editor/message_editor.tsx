@@ -30,6 +30,7 @@ import {
   syncChipsUploadingState,
   ATTACHMENT_PLACEHOLDER_ATTRIBUTE,
 } from './attachment_placeholder';
+import { AttachmentPlaceholderTooltip } from './attachment_placeholder_tooltip';
 import { useAttachmentPlaceholderStyles } from './use_editor_styles';
 import { getSelectionRange } from './utils';
 import { handleEditorPaste } from './paste_handler';
@@ -265,6 +266,7 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
           }
         }}
       />
+      <AttachmentPlaceholderTooltip editorRef={ref} />
     </CommandMenuContainer>
   );
 };

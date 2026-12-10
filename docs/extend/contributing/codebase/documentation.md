@@ -33,7 +33,7 @@ docs-builder serve
 
 ## REST APIs
 
-REST APIs are documented via OpenAPI Spec (OAS) generated directly from the route registration code. Define your route schemas with `@kbn/config-schema` or `@kbn/zod`, and the generated OAS will flow through `scripts/capture_oas_snapshot.js` into the published bundles at [elastic.co/docs/api/doc/kibana](https://www.elastic.co/docs/api/doc/kibana/) (ESS) and [elastic.co/docs/api/doc/serverless](https://www.elastic.co/docs/api/doc/serverless/) (Serverless).
+REST APIs are documented via OpenAPI Spec (OAS) generated directly from the route registration code. Define your route schemas with `@kbn/config-schema` or `@kbn/zod`, and the generated OAS will flow through `scripts/capture_oas_snapshot.js` into the published bundles at [elastic.co/docs/api/kibana](https://www.elastic.co/docs/api/kibana/) (ESS) and [elastic.co/docs/api/kibana-serverless](https://www.elastic.co/docs/api/kibana-serverless/) (Serverless).
 
 Start here:
 

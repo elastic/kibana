@@ -112,6 +112,7 @@ dependsOn:
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/es-types'
   - '@kbn/logging-mocks'
+  - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/alerting-types'
   - '@kbn/response-ops-alerts-table'
   - '@kbn/response-ops-alerts-apis'
@@ -167,7 +168,6 @@ dependsOn:
   - '@kbn/cps'
   - '@kbn/cps-utils'
   - '@kbn/expressions-plugin'
-  - '@kbn/ingest-hub-plugin'
   - '@kbn/core-spaces-common'
   - '@kbn/app-header'
   - '@kbn/core-chrome-app-menu-components'
@@ -189,6 +189,7 @@ tags:
   - group-observability
   - private
   - jest-unit-tests
+  - jest-integration-tests
   - scout-tests
 fileGroups:
   src:

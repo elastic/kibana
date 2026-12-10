@@ -63,9 +63,12 @@ function RoutingDiagnosticsIcon({
   );
 }
 
+// Between EUI's thin (1px) and thick (2px) borders.
+const ROUTING_SEPARATOR_WIDTH = '1.5px';
+
 const getRoutingRowStyle = (euiTheme: UseEuiTheme['euiTheme']) => css`
   padding-left: ${euiTheme.size.xs};
-  border-top: 2px solid ${euiTheme.border.color};
+  border-top: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
   &:first-child {
     border-top: 0;
   }
@@ -186,7 +189,7 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
             grow={false}
             css={css`
               padding: ${euiTheme.size.m};
-              border-right: 2px solid ${euiTheme.border.color};
+              border-right: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
             `}
           >
             <EuiFlexGroup
@@ -199,6 +202,7 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
                 <EuiIcon
                   type="branch"
                   size="m"
+                  color="primary"
                   aria-hidden={true}
                   css={css`
                     transform: translateZ(0) rotate(90deg);

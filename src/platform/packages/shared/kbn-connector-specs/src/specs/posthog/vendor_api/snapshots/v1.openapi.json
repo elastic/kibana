@@ -3998,6 +3998,15 @@
         ],
         "type": "string"
       },
+      "AnnotationsStyle": {
+        "enum": [
+          "markers",
+          "lines",
+          "hover"
+        ],
+        "title": "AnnotationsStyle",
+        "type": "string"
+      },
       "AssigneeTypeEnum": {
         "enum": [
           "user",
@@ -5841,6 +5850,18 @@
       "BookActivityMatrixCell": {
         "additionalProperties": false,
         "properties": {
+          "agentUsers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Agentusers"
+          },
           "column": {
             "title": "Column",
             "type": "string"
@@ -5852,6 +5873,18 @@
           "series": {
             "title": "Series",
             "type": "string"
+          },
+          "uiUsers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Uiusers"
           },
           "users": {
             "title": "Users",
@@ -6768,6 +6801,18 @@
             },
             "title": "Actions",
             "type": "array"
+          },
+          "agentCalls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Agentcalls"
           },
           "column": {
             "title": "Column",
@@ -9307,6 +9352,18 @@
             "title": "Schema Map",
             "type": "object"
           },
+          "use_in_recommendations": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Use In Recommendations"
+          },
           "version": {
             "anyOf": [
               {
@@ -9713,6 +9770,18 @@
             },
             "title": "Schema Map",
             "type": "object"
+          },
+          "use_in_recommendations": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Use In Recommendations"
           },
           "version": {
             "anyOf": [
@@ -10150,6 +10219,18 @@
             "title": "Timestamp Field",
             "type": "string"
           },
+          "use_in_recommendations": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Use In Recommendations"
+          },
           "version": {
             "anyOf": [
               {
@@ -10188,6 +10269,17 @@
           "p99_count_per_actor"
         ],
         "title": "CountPerActorMathType",
+        "type": "string"
+      },
+      "CreationContextEnum": {
+        "enum": [
+          "feature_flags",
+          "experiments",
+          "surveys",
+          "early_access_features",
+          "web_experiments",
+          "product_tours"
+        ],
         "type": "string"
       },
       "CurrencyCode": {
@@ -17367,10 +17459,37 @@
             "format": "uuid",
             "type": "string"
           },
+          "latest_release": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ErrorTrackingIssueReleaseRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolved_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedUntilEnum"
+              },
+              {
+                "$ref": "#/components/schemas/NullEnum"
+              }
             ]
           },
           "severity": {
@@ -17400,7 +17519,10 @@
           "external_issues",
           "first_seen",
           "id",
+          "latest_release",
           "name",
+          "resolved_at",
+          "resolved_until",
           "severity",
           "status"
         ],
@@ -17500,6 +17622,31 @@
         "title": "ErrorTrackingIssueRelease",
         "type": "object"
       },
+      "ErrorTrackingIssueReleaseRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "project",
+          "version"
+        ],
+        "type": "object"
+      },
       "ErrorTrackingIssueSeverity": {
         "enum": [
           "low",
@@ -17534,6 +17681,17 @@
       "ErrorTrackingIssueTag": {
         "additionalProperties": false,
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorTrackingIssueTagColor"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -17567,6 +17725,20 @@
         "title": "ErrorTrackingIssueTag",
         "type": "object"
       },
+      "ErrorTrackingIssueTagColor": {
+        "enum": [
+          "blue",
+          "teal",
+          "green",
+          "yellow",
+          "orange",
+          "red",
+          "pink",
+          "purple"
+        ],
+        "title": "ErrorTrackingIssueTagColor",
+        "type": "string"
+      },
       "ErrorTrackingIssueTagFilter": {
         "additionalProperties": false,
         "properties": {
@@ -17588,6 +17760,16 @@
       },
       "ErrorTrackingIssueTagRead": {
         "properties": {
+          "color": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssueTagColorEnum"
+              },
+              {
+                "$ref": "#/components/schemas/NullEnum"
+              }
+            ]
+          },
           "description": {
             "type": "string"
           },
@@ -17602,11 +17784,49 @@
           }
         },
         "required": [
+          "color",
           "description",
           "key",
           "label",
           "source"
         ],
+        "type": "object"
+      },
+      "ErrorTrackingIssueTagsFilter": {
+        "additionalProperties": false,
+        "properties": {
+          "has": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Has"
+          },
+          "hasNot": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Hasnot"
+          }
+        },
+        "title": "ErrorTrackingIssueTagsFilter",
         "type": "object"
       },
       "ErrorTrackingIssueWritableStatusEnum": {
@@ -17964,6 +18184,17 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/ErrorTrackingIssueTagFilter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "issueTags": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorTrackingIssueTagsFilter"
               },
               {
                 "type": "null"
@@ -21924,6 +22155,19 @@
       "ExperimentExposureHealthCheck": {
         "additionalProperties": false,
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "As Of"
+          },
           "description": {
             "anyOf": [
               {
@@ -22013,7 +22257,10 @@
           "bias_risk_multiple_excluded",
           "multiple_variants_share",
           "test_account_filter_removes_exposures",
-          "unserved_variant_exposures"
+          "unserved_variant_exposures",
+          "events_billing_limit",
+          "feature_flags_billing_limit",
+          "exposure_rows_left_out"
         ],
         "title": "ExperimentExposureHealthCheckKey",
         "type": "string"
@@ -22180,7 +22427,8 @@
           "edit_exposure_criteria",
           "adjust_distribution",
           "use_first_seen_variant",
-          "move_start_date"
+          "move_start_date",
+          "show_setup_code"
         ],
         "title": "ExperimentExposureHealthFindingActionKind",
         "type": "string"
@@ -22192,7 +22440,10 @@
           "bias_risk_multiple_excluded",
           "multiple_variants_share",
           "test_account_filter_removes_exposures",
-          "unserved_variant_exposures"
+          "unserved_variant_exposures",
+          "events_billing_limit",
+          "feature_flags_billing_limit",
+          "exposure_rows_left_out"
         ],
         "title": "ExperimentExposureHealthFindingCode",
         "type": "string"
@@ -22244,7 +22495,10 @@
           "exposed_without_test_account_filter_count",
           "kept_by_test_account_filter_percentage",
           "unserved_exposed_count",
-          "unserved_exposed_percentage"
+          "unserved_exposed_percentage",
+          "left_out_row_count",
+          "unknown_variant_row_count",
+          "empty_id_row_count"
         ],
         "title": "ExperimentExposureHealthValueKey",
         "type": "string"
@@ -22495,6 +22749,17 @@
             "default": "ExperimentExposureQuery",
             "title": "Kind",
             "type": "string"
+          },
+          "rows_left_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentWarehouseNativeRowsLeftOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "sample_ratio_mismatch": {
             "anyOf": [
@@ -23601,6 +23866,17 @@
             "default": "ExperimentQuery",
             "title": "Kind",
             "type": "string"
+          },
+          "rows_left_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentWarehouseNativeRowsLeftOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "variant_results": {
             "anyOf": [
@@ -24856,6 +25132,67 @@
         "title": "ExperimentWarehouseNativeNode",
         "type": "object"
       },
+      "ExperimentWarehouseNativeRowsLeftOut": {
+        "additionalProperties": false,
+        "properties": {
+          "empty_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Empty Id"
+          },
+          "exposed_without_rows": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exposed Without Rows"
+          },
+          "unknown_variant_rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unknown Variant Rows"
+          },
+          "unknown_variants": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Unknown Variants"
+          }
+        },
+        "title": "ExperimentWarehouseNativeRowsLeftOut",
+        "type": "object"
+      },
       "ExperimentWarehouseNativeUnitBinding": {
         "additionalProperties": false,
         "properties": {
@@ -24961,7 +25298,7 @@
           "creation_context": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/FeatureFlagCreationContextEnum"
+                "$ref": "#/components/schemas/CreationContextEnum"
               }
             ],
             "writeOnly": true
@@ -25138,6 +25475,12 @@
               "null"
             ]
           },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "properties": {
             "items": {
               "$ref": "#/components/schemas/FeatureFlagFilterPropertySchema"
@@ -25157,19 +25500,15 @@
         },
         "type": "object"
       },
-      "FeatureFlagCreationContextEnum": {
-        "enum": [
-          "feature_flags",
-          "experiments",
-          "surveys",
-          "early_access_features",
-          "web_experiments",
-          "product_tours"
-        ],
-        "type": "string"
-      },
       "FeatureFlagExperimentSetMetadata": {
         "properties": {
+          "feature_flag_rule_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "id": {
             "type": "integer"
           },
@@ -25181,6 +25520,7 @@
           }
         },
         "required": [
+          "feature_flag_rule_id",
           "id",
           "is_running",
           "name"
@@ -31027,6 +31367,19 @@
             "title": "Kind",
             "type": "string"
           },
+          "limit": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Limit"
+          },
           "modifiers": {
             "anyOf": [
               {
@@ -31488,6 +31841,18 @@
             ],
             "default": null,
             "title": "S3Tableuseinvalidcolumns"
+          },
+          "sessionFilterGlobalJoin": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sessionfilterglobaljoin"
           },
           "sessionIdPushdown": {
             "anyOf": [
@@ -33241,6 +33606,7 @@
           "google-pubsub",
           "google-cloud-service-account",
           "google-cloud-storage",
+          "google-admob",
           "google-ads",
           "google-analytics",
           "google-calendar",
@@ -33277,10 +33643,12 @@
           "apple-ads",
           "postgresql",
           "aws-s3",
+          "aws-warehouse-sources",
           "aws-redshift",
           "s3-compatible",
           "snowflake",
           "motherduck",
+          "notion",
           "youtube-analytics",
           "twitter-ads"
         ],
@@ -33318,6 +33686,19 @@
           "year"
         ],
         "title": "IntervalType",
+        "type": "string"
+      },
+      "IssueTagColorEnum": {
+        "enum": [
+          "blue",
+          "teal",
+          "green",
+          "yellow",
+          "orange",
+          "red",
+          "pink",
+          "purple"
+        ],
         "type": "string"
       },
       "Key10": {
@@ -36346,6 +36727,10 @@
           "protocolVersion",
           "tool",
           "errorType",
+          "toolShare",
+          "harness",
+          "errorTypeShare",
+          "user",
           "labUsers",
           "namedModelUsers",
           "reliability"
@@ -36710,12 +37095,24 @@
             "title": "Intent",
             "type": "string"
           },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
           "person_properties": {
             "title": "Person Properties",
             "type": "string"
           },
           "session_id": {
             "title": "Session Id",
+            "type": "string"
+          },
+          "suggested_improvement": {
+            "title": "Suggested Improvement",
             "type": "string"
           },
           "timestamp": {
@@ -36727,8 +37124,11 @@
           "distinct_id",
           "harness",
           "intent",
+          "model",
+          "outcome",
           "person_properties",
           "session_id",
+          "suggested_improvement",
           "timestamp"
         ],
         "title": "MCPMissingCapabilitiesItem",
@@ -36800,6 +37200,46 @@
             ],
             "default": null,
             "title": "Offset"
+          },
+          "outcomes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Outcomes"
+          },
+          "properties": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EventPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionPropertyFilter"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Properties"
           },
           "response": {
             "anyOf": [
@@ -40716,6 +41156,18 @@
             "default": null,
             "title": "Filtertestaccounts"
           },
+          "includeTotals": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Includetotals"
+          },
           "interval": {
             "anyOf": [
               {
@@ -40779,6 +41231,18 @@
               }
             ],
             "default": null
+          },
+          "search": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Search"
           },
           "tags": {
             "anyOf": [
@@ -40912,6 +41376,17 @@
             "default": null,
             "title": "Timings"
           },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MCPToolQualityTotals"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "used_data_warehouse_sources": {
             "anyOf": [
               {
@@ -40974,9 +41449,77 @@
         "title": "MCPToolQualityDailyStatsQueryResponse",
         "type": "object"
       },
+      "MCPToolQualityRowBucket": {
+        "additionalProperties": false,
+        "properties": {
+          "bucket": {
+            "title": "Bucket",
+            "type": "string"
+          },
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "p95_duration_ms": {
+            "title": "P95 Duration Ms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bucket",
+          "calls",
+          "errors",
+          "p95_duration_ms"
+        ],
+        "title": "MCPToolQualityRowBucket",
+        "type": "object"
+      },
       "MCPToolQualityRowItem": {
         "additionalProperties": false,
         "properties": {
+          "buckets": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MCPToolQualityRowBucket"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Buckets"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Category"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Description"
+          },
           "error_rate_pct": {
             "title": "Error Rate Pct",
             "type": "number"
@@ -41110,6 +41653,29 @@
             ],
             "default": null,
             "title": "Filtertestaccounts"
+          },
+          "includeBuckets": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Includebuckets"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntervalType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "kind": {
             "const": "MCPToolQualityRowsQuery",
@@ -41441,6 +42007,69 @@
         ],
         "title": "MCPToolQualitySortDirection",
         "type": "string"
+      },
+      "MCPToolQualityTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "errors": {
+            "title": "Errors",
+            "type": "integer"
+          },
+          "p50": {
+            "title": "P50",
+            "type": "number"
+          },
+          "p95": {
+            "title": "P95",
+            "type": "number"
+          },
+          "previous_calls": {
+            "title": "Previous Calls",
+            "type": "integer"
+          },
+          "previous_errors": {
+            "title": "Previous Errors",
+            "type": "integer"
+          },
+          "previous_p50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous P50"
+          },
+          "previous_p95": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Previous P95"
+          }
+        },
+        "required": [
+          "calls",
+          "errors",
+          "p50",
+          "p95",
+          "previous_calls",
+          "previous_errors",
+          "previous_p50"
+        ],
+        "title": "MCPToolQualityTotals",
+        "type": "object"
       },
       "MCPToolSampleIntentItem": {
         "additionalProperties": false,
@@ -44282,6 +44911,17 @@
             "default": null,
             "title": "Currency"
           },
+          "detectedChange": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarketingAnalyticsRecommendationDetectedChange"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "identity": {
             "$ref": "#/components/schemas/MarketingAnalyticsRecommendationIdentity"
           },
@@ -44451,6 +45091,15 @@
         "title": "MarketingAnalyticsRecommendationCpaBenchmarkSource",
         "type": "string"
       },
+      "MarketingAnalyticsRecommendationDetectedChange": {
+        "enum": [
+          "negative_keyword",
+          "brand_negative",
+          "keyword_added"
+        ],
+        "title": "MarketingAnalyticsRecommendationDetectedChange",
+        "type": "string"
+      },
       "MarketingAnalyticsRecommendationIdentity": {
         "additionalProperties": false,
         "properties": {
@@ -44560,7 +45209,8 @@
           "keyword_gap",
           "spend_without_conversions",
           "striking_distance",
-          "keyword_tracking"
+          "keyword_tracking",
+          "conversion_mismatch"
         ],
         "title": "MarketingAnalyticsRecommendationRule",
         "type": "string"
@@ -44615,6 +45265,35 @@
         "title": "MarketingAnalyticsRecommendationStep",
         "type": "object"
       },
+      "MarketingAnalyticsRecommendationsConversionSource": {
+        "additionalProperties": false,
+        "properties": {
+          "goalNames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Goalnames",
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MarketingAnalyticsRecommendationsConversionSourceKind"
+          }
+        },
+        "required": [
+          "goalNames",
+          "kind"
+        ],
+        "title": "MarketingAnalyticsRecommendationsConversionSource",
+        "type": "object"
+      },
+      "MarketingAnalyticsRecommendationsConversionSourceKind": {
+        "enum": [
+          "posthog",
+          "google_ads"
+        ],
+        "title": "MarketingAnalyticsRecommendationsConversionSourceKind",
+        "type": "string"
+      },
       "MarketingAnalyticsRecommendationsDataGap": {
         "additionalProperties": false,
         "properties": {
@@ -44648,7 +45327,12 @@
       "MarketingAnalyticsRecommendationsDataGapKind": {
         "enum": [
           "conversion_action_tables_not_synced",
-          "performance_max_search_terms_count_primary_conversions"
+          "performance_max_search_terms_count_primary_conversions",
+          "posthog_conversions_not_ready",
+          "posthog_conversion_goals_unusable",
+          "posthog_campaigns_unmatched",
+          "posthog_conversions_failed",
+          "hidden_search_spend"
         ],
         "title": "MarketingAnalyticsRecommendationsDataGapKind",
         "type": "string"
@@ -44767,6 +45451,17 @@
       "MarketingAnalyticsRecommendationsQueryResponse": {
         "additionalProperties": false,
         "properties": {
+          "conversionSource": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarketingAnalyticsRecommendationsConversionSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "dataGaps": {
             "anyOf": [
               {
@@ -44942,6 +45637,18 @@
       "MarketingAnalyticsRecommendationsSource": {
         "additionalProperties": false,
         "properties": {
+          "adGroupTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Adgrouptable"
+          },
           "adTable": {
             "anyOf": [
               {
@@ -45013,6 +45720,18 @@
             ],
             "default": null,
             "title": "Customertable"
+          },
+          "keywordTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keywordtable"
           },
           "performanceMaxSearchTermTable": {
             "anyOf": [
@@ -49276,6 +49995,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "resolved_until": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResolvedUntilEnum"
+              },
+              {
+                "$ref": "#/components/schemas/NullEnum"
+              }
             ]
           },
           "severity": {
@@ -55226,6 +55955,17 @@
             "default": null,
             "title": "Timings"
           },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MCPToolQualityTotals"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "used_data_warehouse_sources": {
             "anyOf": [
               {
@@ -58319,6 +59059,17 @@
             "title": "Kind",
             "type": "string"
           },
+          "rows_left_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentWarehouseNativeRowsLeftOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "variant_results": {
             "anyOf": [
               {
@@ -58625,6 +59376,17 @@
             "default": "ExperimentExposureQuery",
             "title": "Kind",
             "type": "string"
+          },
+          "rows_left_out": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentWarehouseNativeRowsLeftOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "sample_ratio_mismatch": {
             "anyOf": [
@@ -62435,6 +63197,17 @@
       "QueryResponseAlternative39": {
         "additionalProperties": false,
         "properties": {
+          "conversionSource": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MarketingAnalyticsRecommendationsConversionSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "dataGaps": {
             "anyOf": [
               {
@@ -74086,7 +74859,10 @@
         "enum": [
           "no_event_filter",
           "no_start_date",
-          "persons_join"
+          "persons_join",
+          "repeated_cte_expansion",
+          "cross_join_equality",
+          "date_arrays_before_breakdown_limit"
         ],
         "title": "QueryScanFindingKind",
         "type": "string"
@@ -75409,6 +76185,13 @@
         ],
         "title": "ResolvedDateRangeResponse",
         "type": "object"
+      },
+      "ResolvedUntilEnum": {
+        "enum": [
+          "next_occurrence",
+          "new_release"
+        ],
+        "type": "string"
       },
       "Response": {
         "additionalProperties": false,
@@ -85904,6 +86687,20 @@
             ],
             "default": null
           },
+          "eventsLimit": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Eventslimit"
+          },
           "includeSentiment": {
             "anyOf": [
               {
@@ -88175,6 +88972,17 @@
             ],
             "default": null
           },
+          "annotationsStyle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnnotationsStyle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "markers"
+          },
           "breakdown_histogram_bin_count": {
             "anyOf": [
               {
@@ -89667,6 +90475,14 @@
               }
             ]
           },
+          "type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserTypeEnum"
+              }
+            ],
+            "readOnly": true
+          },
           "uuid": {
             "format": "uuid",
             "readOnly": true,
@@ -89677,6 +90493,7 @@
           "email",
           "hedgehog_config",
           "id",
+          "type",
           "uuid"
         ],
         "type": "object"
@@ -89739,6 +90556,17 @@
             "default": null,
             "title": "Role At Organization"
           },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserTypeEnumApi"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "uuid": {
             "title": "Uuid",
             "type": "string"
@@ -89753,6 +90581,21 @@
         ],
         "title": "UserBasicType",
         "type": "object"
+      },
+      "UserTypeEnum": {
+        "enum": [
+          "human",
+          "service_account"
+        ],
+        "type": "string"
+      },
+      "UserTypeEnumApi": {
+        "enum": [
+          "human",
+          "service_account"
+        ],
+        "title": "UserTypeEnumApi",
+        "type": "string"
       },
       "ValueDisplay": {
         "enum": [
@@ -90864,6 +91707,18 @@
             ],
             "default": null,
             "title": "Usedimensionaltables"
+          },
+          "useDimensionalTopKPaths": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Usedimensionaltopkpaths"
           }
         },
         "title": "WebAnalyticsQueryModifiers",
@@ -95694,6 +96549,19 @@
           "metric": {
             "$ref": "#/components/schemas/WebVitalsMetric"
           },
+          "minSamples": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Minsamples"
+          },
           "modifiers": {
             "anyOf": [
               {
@@ -96101,6 +96969,18 @@
       "WebVitalsPathBreakdownResultItem": {
         "additionalProperties": false,
         "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Count"
+          },
           "path": {
             "title": "Path",
             "type": "string"

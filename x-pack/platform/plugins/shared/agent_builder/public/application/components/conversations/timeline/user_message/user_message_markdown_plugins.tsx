@@ -8,7 +8,6 @@
 import React, { useMemo } from 'react';
 import {
   EuiToolTip,
-  EuiIcon,
   getDefaultEuiMarkdownParsingPlugins,
   getDefaultEuiMarkdownProcessingPlugins,
 } from '@elastic/eui';
@@ -23,12 +22,11 @@ import {
   createConversationMarkdownComponents,
   esqlLanguagePlugin,
 } from '../response/markdown_plugins';
+import { AttachmentBadge } from './attachment_badge';
 import {
   useUserMessageTextStyles,
   type UserMessageTextStyles,
 } from './use_user_message_text_styles';
-
-const BADGE_NAME_TOOLTIP_MIN_LENGTH = 20;
 
 // Badges are markdown links, e.g. `[/Summarize](skill://skill-1)`. EUI's parser drops links that
 // are not http(s)/mailto, so badge schemes must be allow-listed.
@@ -113,30 +111,13 @@ export const useUserMessageMarkdownPlugins = ({
 
         if (parsed && isPlaceholderKind(parsed.scheme)) {
           const name = decodeBadgeName(parsed.path);
-          const badge = (
-            <span
-              css={styles.attachmentBadgeWrapper}
-              tabIndex={0}
-              onMouseEnter={onHoverAttachment ? () => onHoverAttachment(name) : undefined}
-              onMouseLeave={onHoverAttachment ? () => onHoverAttachment(null) : undefined}
-            >
-              <EuiIcon
-                type={parsed.scheme === 'image' ? 'image' : 'document'}
-                size="s"
-                aria-hidden={true}
-              />
-              <span className="attachment-badge-label" css={styles.attachmentBadgeInner}>
-                {name}
-              </span>
-            </span>
-          );
-          // The badge cuts long names, so only those need a tooltip with the full name.
-          return name.length > BADGE_NAME_TOOLTIP_MIN_LENGTH ? (
-            <EuiToolTip content={name} disableScreenReaderOutput>
-              {badge}
-            </EuiToolTip>
-          ) : (
-            badge
+          return (
+            <AttachmentBadge
+              name={name}
+              iconType={parsed.scheme === 'image' ? 'image' : 'document'}
+              styles={styles}
+              onHoverAttachment={onHoverAttachment}
+            />
           );
         }
 

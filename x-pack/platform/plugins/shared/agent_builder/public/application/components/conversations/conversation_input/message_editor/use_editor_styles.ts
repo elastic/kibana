@@ -9,6 +9,7 @@ import { css } from '@emotion/react';
 import { euiTextTruncate, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import {
   ATTACHMENT_PLACEHOLDER_ATTRIBUTE,
+  ATTACHMENT_PLACEHOLDER_LABEL_CLASS_NAME,
   ATTACHMENT_PLACEHOLDER_ICON_ATTRIBUTE,
   ATTACHMENT_PLACEHOLDER_REMOVE_ATTRIBUTE,
 } from './attachment_placeholder';
@@ -20,7 +21,7 @@ import {
 /** Returns CSS for the attachment placeholder chip inside the contenteditable editor. */
 export const useAttachmentPlaceholderStyles = () => {
   const { euiTheme } = useEuiTheme();
-  const xsFontStyles = useEuiFontSize('m');
+  const labelFontStyles = useEuiFontSize('s');
   return css`
     [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] {
       display: inline-flex;
@@ -64,11 +65,11 @@ export const useAttachmentPlaceholderStyles = () => {
     [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]:hover > [${ATTACHMENT_PLACEHOLDER_REMOVE_ATTRIBUTE}] {
       display: inline-flex;
     }
-    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > .attachment-placeholder-label {
+    [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > .${ATTACHMENT_PLACEHOLDER_LABEL_CLASS_NAME} {
       min-width: 0;
       ${euiTextTruncate('100%')}
       color: ${euiTheme.colors.textPrimary};
-      ${xsFontStyles}
+      ${labelFontStyles}
       font-weight: ${euiTheme.font.weight.regular};
     }
     [${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}] > .attachment-placeholder-progress-track {

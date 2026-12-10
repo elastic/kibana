@@ -10,6 +10,7 @@ import { insertNodeAtCursor, insertSpaceAfter, placeCursorAfter } from './utils'
 export const ATTACHMENT_PLACEHOLDER_ATTRIBUTE = 'data-attachment-placeholder';
 export const ATTACHMENT_PLACEHOLDER_ICON_ATTRIBUTE = 'data-attachment-placeholder-icon';
 export const ATTACHMENT_PLACEHOLDER_REMOVE_ATTRIBUTE = 'data-attachment-placeholder-remove';
+export const ATTACHMENT_PLACEHOLDER_LABEL_CLASS_NAME = 'attachment-placeholder-label';
 
 export const PLACEHOLDER_KIND_ATTRIBUTE = 'data-placeholder-kind';
 
@@ -97,7 +98,7 @@ export const createAttachmentPlaceholderElement = (
   span.appendChild(createCrossIconSvg());
 
   const labelSpan = document.createElement('span');
-  labelSpan.className = 'attachment-placeholder-label';
+  labelSpan.className = ATTACHMENT_PLACEHOLDER_LABEL_CLASS_NAME;
   labelSpan.textContent = label;
   span.appendChild(labelSpan);
 
@@ -147,6 +148,21 @@ export const getPlaceholderNamesFromElement = (
   el: HTMLElement,
   kind: PlaceholderKind = 'image'
 ): string[] => getChipsOfKind(el, kind).map((chip) => chip.dataset.placeholderName ?? '');
+
+export interface AttachmentPlaceholderTooltipTarget {
+  name: string;
+  rect: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
+}
+
+export const getTruncatedPlaceholderTarget = (
+  chip: HTMLElement
+): AttachmentPlaceholderTooltipTarget | null => {
+  const name = chip.dataset.placeholderName;
+  const label = chip.querySelector<HTMLElement>(`.${ATTACHMENT_PLACEHOLDER_LABEL_CLASS_NAME}`);
+  if (!name || !label || label.scrollWidth <= label.clientWidth) return null;
+  const { left, top, width, height } = chip.getBoundingClientRect();
+  return { name, rect: { left, top, width, height } };
+};
 
 export const removePlaceholderByName = (
   el: HTMLElement,

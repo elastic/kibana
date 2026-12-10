@@ -10,6 +10,7 @@ import {
   type BinaryAttachmentData,
   isSupportedBinaryMimeType,
   MAX_BINARY_TEXT_LENGTH,
+  SUPPORTED_IMAGE_MIME_TYPES,
   type SupportedBinaryMimeType,
   type TextAttachmentData,
 } from '@kbn/agent-builder-common/attachments';
@@ -65,6 +66,17 @@ export const getFileMimeType = ({
   const extension = getExtension(name);
   if (extension === undefined) return isFileMimeType(type) ? type : undefined;
   return MIME_TYPE_BY_EXTENSION.get(extension);
+};
+
+/**
+ * The `accept` value of the file picker: images and the file types the server can read. Extensions
+ * are listed too, because the system may give a file such as `.md` no type.
+ */
+export const getFilePickerAccept = (acceptedFileMimeTypes: readonly FileMimeType[]): string => {
+  const extensions = Array.from(MIME_TYPE_BY_EXTENSION)
+    .filter(([, mimeType]) => acceptedFileMimeTypes.includes(mimeType))
+    .map(([extension]) => `.${extension}`);
+  return [...SUPPORTED_IMAGE_MIME_TYPES, ...acceptedFileMimeTypes, ...extensions].join(',');
 };
 
 export const getFileAttachmentKind = (mimeType: FileMimeType): 'binary' | 'text' =>

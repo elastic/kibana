@@ -8,6 +8,7 @@
 import {
   setPlaceholderAttachmentIdByName,
   createAttachmentPlaceholderElement,
+  getTruncatedPlaceholderTarget,
   isElementAttachmentPlaceholder,
   getPlaceholderNamesFromElement,
   removePlaceholderByName,
@@ -224,5 +225,33 @@ describe('isPlaceholderKind', () => {
 
   it.each(['skill', 'text_file', '', null, undefined])('rejects %p', (value) => {
     expect(isPlaceholderKind(value)).toBe(false);
+  });
+});
+
+describe('getTruncatedPlaceholderTarget', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('returns the name and position of a chip whose label is truncated', () => {
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(200);
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    const chip = createAttachmentPlaceholderElement('a-very-long-quarterly-report.pdf', 'binary');
+    jest
+      .spyOn(chip, 'getBoundingClientRect')
+      .mockReturnValue({ left: 10, top: 20, width: 100, height: 20 } as DOMRect);
+
+    expect(getTruncatedPlaceholderTarget(chip)).toEqual({
+      name: 'a-very-long-quarterly-report.pdf',
+      rect: { left: 10, top: 20, width: 100, height: 20 },
+    });
+  });
+
+  it('returns null when the label fits', () => {
+    jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100);
+    const chip = createAttachmentPlaceholderElement('photo.png');
+
+    expect(getTruncatedPlaceholderTarget(chip)).toBeNull();
   });
 });

@@ -38,11 +38,15 @@ import { describeError } from './lib/helpers/errors';
 import { MANAGED_WORKFLOW_OWNER } from './lib/report/scheduled_reports_service';
 import { registerDigitalExperienceFeature } from './register_feature';
 import { getGlobalDigitalExperienceServerRouteRepository } from './routes/get_global_digital_experience_route_repository';
+import { sessionsSettingsSavedObjectType } from './saved_objects';
 import { savedViewSavedObjectType } from './saved_objects/saved_view';
 import { SESSIONS_PLATFORMS } from './services/sessions/sessions_platforms';
 import { createSessionsSetUpBackoff } from './services/sessions/sessions_set_up_backoff';
+import { createSessionsSettingsGetter } from './services/sessions/sessions_settings';
+import { registerSessionsRetentionTask } from './services/sessions/sessions_retention_task';
 import { registerSessionsTask } from './services/sessions/sessions_task';
 import { getScorecardReportStepDefinition } from './step_types/get_scorecard_report_step';
+import { renderScorecardPdfStepDefinition } from './step_types/render_scorecard_pdf_step';
 
 interface DigitalExperienceSetupDeps {
   features: FeaturesPluginSetup;
@@ -80,6 +84,8 @@ export class Plugin implements PluginType<
 > {
   private readonly logger: Logger;
   private readonly config: DigitalExperienceConfig;
+  /** Set at start, for the retention task: it reads the summaries tasks before deleting. */
+  private taskManagerStart?: TaskManagerStartContract;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.logger = initializerContext.logger.get();
@@ -90,6 +96,7 @@ export class Plugin implements PluginType<
     registerDigitalExperienceFeature(plugins.features);
     // Always registered, not behind a setting, so the saved objects check sees the type.
     core.savedObjects.registerType(savedViewSavedObjectType);
+    core.savedObjects.registerType(sessionsSettingsSavedObjectType);
     // A short URL names its locator, and the server looks it up to create one.
     plugins.share.url.locators.create(new DigitalExperienceLocatorDefinition());
 
@@ -100,6 +107,7 @@ export class Plugin implements PluginType<
         return pluginsStart.security?.authz;
       })
     );
+    plugins.workflowsExtensions?.registerStepDefinition(renderScorecardPdfStepDefinition());
 
     const { taskManager, encryptedSavedObjects } = plugins;
     const canEncrypt = encryptedSavedObjects?.canEncrypt === true;
@@ -107,6 +115,13 @@ export class Plugin implements PluginType<
       // Task Manager stores the summaries task's API key encrypted.
       taskManager.registerCanEncryptedSavedObjects(encryptedSavedObjects.canEncrypt);
     }
+
+    // kibana.yml's settings are the defaults; the ones saved in the app win.
+    const getSessionsSettings = createSessionsSettingsGetter({
+      core,
+      defaults: this.config.sessions,
+      logger: this.logger,
+    });
 
     const { buildFlavor } = this.initializerContext.env.packageInfo;
     registerRoutes({
@@ -117,7 +132,8 @@ export class Plugin implements PluginType<
         plugins: { apmDataAccess: plugins.apmDataAccess },
         isServerless: buildFlavor === 'serverless',
         isUxEnabled: plugins.ux !== undefined,
-        sessionsSettings: this.config.sessions,
+        sessionsSettingsDefaults: this.config.sessions,
+        getSessionsSettings,
         sessionsSetUpBackoff: createSessionsSetUpBackoff(),
         getSessionsServices: async () => {
           const [, pluginsStart] = await core.getStartServices();
@@ -149,19 +165,30 @@ export class Plugin implements PluginType<
     });
 
     if (taskManager) {
+      // Every platform's task runs with the same settings.
       SESSIONS_PLATFORMS.forEach((platform) =>
         registerSessionsTask({
           platform,
           core,
           logger: this.logger,
           taskManager,
-          settings: this.config.sessions,
+          configuredConcurrency: this.config.sessions.concurrency,
+          getSettings: getSessionsSettings,
         })
       );
+      // One for every platform: deleting is the same work whichever built the week.
+      registerSessionsRetentionTask({
+        core,
+        logger: this.logger,
+        taskManager,
+        getSettings: getSessionsSettings,
+        getTaskManager: () => this.taskManagerStart,
+      });
     }
   }
 
   public start(_core: CoreStart, plugins: DigitalExperienceStartDeps) {
+    this.taskManagerStart = plugins.taskManager;
     if (plugins.workflowsExtensions) {
       // Signals startup completion so Workflows runs auto-upgrades for dynamic report instances.
       void plugins.workflowsExtensions

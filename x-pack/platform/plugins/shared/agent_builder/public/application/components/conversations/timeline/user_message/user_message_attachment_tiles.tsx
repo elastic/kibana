@@ -6,12 +6,18 @@
  */
 
 import React, { useState } from 'react';
+import { css } from '@emotion/react';
 import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import { FileAttachmentPill } from '../../conversation_input/file_attachment_pill';
 import { ThumbnailAttachmentPill } from '../../conversation_input/thumbnail_attachment_pill';
 import type { UserMessageFile } from './use_user_message_files';
 import type { UserMessageThumbnail } from './use_user_message_thumbnails';
 import { ImagePreviewModal } from './image_preview_modal';
+
+// Design asks for 10px between the tiles and the message text; no EUI size token matches.
+const bottomSpacingStyles = css`
+  margin-block-end: 10px;
+`;
 
 export interface UserMessageAttachmentTilesProps {
   thumbnails: UserMessageThumbnail[];
@@ -39,7 +45,7 @@ export const UserMessageAttachmentTiles: React.FC<UserMessageAttachmentTilesProp
   ].sort((a, b) => a.order - b.order);
 
   return (
-    <EuiFlexItem grow={false}>
+    <EuiFlexItem grow={false} css={bottomSpacingStyles}>
       <EuiFlexGroup direction="row" wrap responsive={false} gutterSize="s">
         {tiles.map((tile) => (
           <EuiFlexItem grow={false} key={tile.key}>

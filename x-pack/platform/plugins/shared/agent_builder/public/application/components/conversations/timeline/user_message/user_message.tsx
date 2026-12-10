@@ -141,7 +141,7 @@ export const UserMessage = ({
                 hasBorder={false}
                 aria-label={labels.userMessage}
               >
-                <EuiFlexGroup direction="column" gutterSize="s">
+                <EuiFlexGroup direction="column" gutterSize="none">
                   <UserMessageAttachmentTiles
                     thumbnails={thumbnails}
                     files={files}

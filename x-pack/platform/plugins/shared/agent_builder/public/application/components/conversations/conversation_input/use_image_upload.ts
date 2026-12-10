@@ -64,7 +64,8 @@ export const useImageUpload = ({
             : []
         )
       );
-      // The refs show earlier images of the same paste, before the state updates.
+      // Also include in-flight names so several files added at once don't collide. The controllers
+      // are registered synchronously, unlike the state of uploadingNames.
       for (const n of uploadControllers.current.keys()) existingImageNames.add(n);
 
       if (
