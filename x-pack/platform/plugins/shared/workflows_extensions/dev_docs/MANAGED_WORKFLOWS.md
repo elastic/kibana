@@ -746,7 +746,7 @@ export const MY_ENTRY_WORKFLOW: ManagedWorkflowDefinition = {
 - The engine reads the flag from the registry at execution time, by the installed document's `originManagedWorkflowId`, so a change to it takes effect without a reinstall.
 - Only the entry point needs it. Its run is managed, so the managed workflows it calls resolve as they always do. Keep the set small: each one is callable by every user's workflow.
 - The run executes as the caller. An unmanaged parent cannot delegate a service account, so a step with `run-as-mode: inherit` fails. Branch on `execution.effectiveIdentity` to forward with `inherit` only when the run has an identity to pass on.
-- The Workflows editor suggests and validates it in unmanaged workflows, for users who can read managed workflows. The install stores the `selector:workflow_execute` visibility context on the document, and the editor lists workflows by it. Like any visibility change, it reaches installed documents only when they are reinstalled, so bump the definition `version` when you add the flag to a definition that is already installed.
+- The Workflows editor suggests and validates it in unmanaged workflows, for users who can read managed workflows. The install stores the `selector:workflow_execute` visibility context on the document, and the editor lists workflows by it. `workflow_execute` is a computed selector (`COMPUTED_MANAGED_WORKFLOW_SELECTORS`): it always comes from the flag, and a definition cannot declare it in `visibility`. Like any visibility change, it reaches installed documents only when they are reinstalled, so bump the definition `version` when you add the flag to a definition that is already installed.
 
 ## 12) Global workflows: user-facing behavior
 

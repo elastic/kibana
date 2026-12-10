@@ -13,19 +13,24 @@ export interface ManagedWorkflowManagement {
   enablement: 'enforced' | 'restorable';
 }
 
-export const MANAGED_WORKFLOW_SELECTORS = ['rule_action', 'watch', 'workflow_execute'] as const;
+export const MANAGED_WORKFLOW_SELECTORS = ['rule_action', 'watch'] as const;
+/** Derived by the platform from a definition, never declared in its `visibility`. */
+export const COMPUTED_MANAGED_WORKFLOW_SELECTORS = ['workflow_execute'] as const;
 export const MANAGED_WORKFLOW_SOLUTIONS = ['security'] as const;
 
 export type ManagedWorkflowSelector = (typeof MANAGED_WORKFLOW_SELECTORS)[number];
+export type ComputedManagedWorkflowSelector = (typeof COMPUTED_MANAGED_WORKFLOW_SELECTORS)[number];
 export type ManagedWorkflowSolution = (typeof MANAGED_WORKFLOW_SOLUTIONS)[number];
-export type ManagedWorkflowSelectorVisibilityContext = `selector:${ManagedWorkflowSelector}`;
+export type ManagedWorkflowSelectorVisibilityContext = `selector:${
+  | ManagedWorkflowSelector
+  | ComputedManagedWorkflowSelector}`;
 export type ManagedWorkflowSolutionVisibilityContext = `solution:${ManagedWorkflowSolution}`;
 export type ManagedWorkflowVisibilityContext =
   | ManagedWorkflowSelectorVisibilityContext
   | ManagedWorkflowSolutionVisibilityContext;
 
 export const getManagedWorkflowSelectorVisibilityContext = <
-  TSelector extends ManagedWorkflowSelector,
+  TSelector extends ManagedWorkflowSelector | ComputedManagedWorkflowSelector,
 >(
   selector: TSelector
 ): `selector:${TSelector}` => `selector:${selector}`;
