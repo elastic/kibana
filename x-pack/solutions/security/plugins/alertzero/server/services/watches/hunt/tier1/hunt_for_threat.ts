@@ -705,17 +705,23 @@ export const huntForThreat = async (
     }
   }
   // An asset that matched an indicator but is not among the busiest is added here. Its indicator
-  // matches are the only hits counted for it.
-  const listedHosts = new Set(hosts.map(({ name }) => name));
+  // matches are the only hits counted for it. A listed asset takes the higher of its two counts,
+  // because its own count misses a shard that left it out of its top terms.
+  const withIndicatorCount = (assets: AffectedAsset[], name: string, count: number): boolean => {
+    const listed = assets.find((asset) => asset.name === name);
+    if (listed && count > (listed.indicator_hit_count ?? 0)) {
+      listed.indicator_hit_count = count;
+    }
+    return listed !== undefined;
+  };
   for (const { key, doc_count: count } of aggs?.indicator_assets?.hosts?.buckets ?? []) {
-    if (!listedHosts.has(key)) {
+    if (!withIndicatorCount(hosts, key, count)) {
       hosts.push({ name: key, hit_count: count, indicator_hit_count: count });
     }
   }
-  const listedIdentities = new Set([...users, ...services].map(({ name }) => name));
   for (const bucket of aggs?.indicator_assets?.users?.buckets ?? []) {
     const { key, doc_count: count } = bucket;
-    if (!listedIdentities.has(key)) {
+    if (!withIndicatorCount(users, key, count) && !withIndicatorCount(services, key, count)) {
       const isService =
         classifyIdentityType(count, bucket.non_human_identity?.doc_count) === 'service';
       (isService ? services : users).push({
