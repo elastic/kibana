@@ -1193,6 +1193,37 @@ describe('AuthenticationService', () => {
           expect(reauthenticate).not.toHaveBeenCalled();
         });
 
+        it('retries when UIAM ends the deprecated second factor before the token expires', async () => {
+          serviceAccounts.backend.reauthenticateFakeRequest.mockResolvedValue({
+            authorization: 'Bearer essu_fresh_token',
+          });
+          const request = httpServerMock.createFakeKibanaRequest({
+            headers: { authorization: 'Bearer essu_stale_token' },
+          });
+          const error = new errors.ResponseError(
+            securityMock.createApiResponse({
+              statusCode: 401,
+              body: {
+                error: {
+                  type: 'security_exception',
+                  reason: 'failed to authenticate cloud access token [0xBF708D]',
+                  caused_by: { authentication_error_code: '0xBF708D' },
+                },
+              },
+            })
+          ) as UnauthorizedError;
+
+          await unauthorizedErrorHandler({ error, request }, mockUnauthorizedErrorToolkit);
+
+          expect(serviceAccounts.backend.reauthenticateFakeRequest).toHaveBeenCalledTimes(1);
+          expect(serviceAccounts.backend.reauthenticateFakeRequest).toHaveBeenCalledWith(request);
+          expect(mockUnauthorizedErrorToolkit.retry).toHaveBeenCalledWith({
+            authHeaders: { authorization: 'Bearer essu_fresh_token' },
+          });
+          expect(mockUnauthorizedErrorToolkit.notHandled).not.toHaveBeenCalled();
+          expect(reauthenticate).not.toHaveBeenCalled();
+        });
+
         it('does not handle the error when the request is not service-account-bound', async () => {
           serviceAccounts.backend.reauthenticateFakeRequest.mockResolvedValue(null);
           const request = httpServerMock.createFakeKibanaRequest({

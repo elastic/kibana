@@ -46,7 +46,7 @@ import {
   InvestigationQuotaDeniedError,
   InvestigationUnavailableError,
 } from './errors';
-import { NightshiftInvestigationsClient } from './investigations_client';
+import { ALERT_RECOVERED_FOLLOW_UP, NightshiftInvestigationsClient } from './investigations_client';
 jest.mock('../lib/install_investigation_agent', () => ({
   installInvestigationAgent: jest.fn().mockResolvedValue(undefined),
 }));
@@ -73,6 +73,7 @@ const startFromApi = (client: NightshiftInvestigationsClient, request: StartInve
 const mockManagement = {
   getWorkflowExecution: jest.fn(),
   getWorkflowExecutions: jest.fn(),
+  getChildWorkflowExecutions: jest.fn(),
   getWorkflow: jest.fn(),
   runWorkflow: jest.fn(),
 };
@@ -2167,6 +2168,173 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
     expect(conversations.create).not.toHaveBeenCalled();
   });
 
+  describe('getUnsuccessfulRun() of a space entry point', () => {
+    const execution = (
+      id: string,
+      workflow: { workflowId: string; originManagedWorkflowId?: string },
+      status: ExecutionStatus,
+      error?: { type: string; message: string }
+    ) => ({
+      id,
+      ...workflow,
+      spaceId: SPACE_ID,
+      effectiveIdentity: INVESTIGATOR_IDENTITY,
+      status,
+      error: error ?? null,
+      context: { inputs: { investigation_id: 'inv-1' } },
+    });
+    const entryPoint = (status: ExecutionStatus, error?: { type: string; message: string }) =>
+      execution(
+        'parent-1',
+        {
+          workflowId: BOUND_WORKFLOW_ID,
+          originManagedWorkflowId: NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+        },
+        status,
+        error
+      );
+    const investigation = (status: ExecutionStatus, parentId = 'parent-1') => ({
+      ...execution('child-1', { workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID }, status),
+      context: {
+        inputs: { investigation_id: 'inv-1' },
+        parentWorkflowInvocation: 'sync',
+        parentWorkflowExecutionId: parentId,
+      },
+    });
+    const withRun = (
+      parent: ReturnType<typeof entryPoint>,
+      child?: ReturnType<typeof investigation>
+    ) => {
+      mockManagement.getWorkflow.mockResolvedValue({ definition: BOUND_DEFINITION });
+      mockManagement.getChildWorkflowExecutions.mockResolvedValue(
+        child ? [{ executionId: child.id, workflowId: child.workflowId, status: child.status }] : []
+      );
+      mockManagement.getWorkflowExecution.mockImplementation(async (id: string) =>
+        id === parent.id ? parent : child
+      );
+    };
+
+    it.each([
+      [
+        'its step timeout that cancelled the investigation',
+        entryPoint(ExecutionStatus.FAILED, {
+          type: 'TimeoutError',
+          message: 'Step execution exceeded the configured timeout of 10s.',
+        }),
+        investigation(ExecutionStatus.CANCELLED),
+        { execution: 'child-1', cause: 'parent-1' },
+      ],
+      [
+        'its cancellation, by the cancelled investigation',
+        entryPoint(ExecutionStatus.CANCELLED),
+        investigation(ExecutionStatus.CANCELLED),
+        { execution: 'child-1', cause: 'child-1' },
+      ],
+      [
+        'a cancelled investigation, rather than the failure it caused',
+        entryPoint(ExecutionStatus.FAILED, {
+          type: 'Error',
+          message: 'Sub-workflow execution cancelled: Cancelled by user',
+        }),
+        investigation(ExecutionStatus.CANCELLED),
+        { execution: 'child-1', cause: 'child-1' },
+      ],
+      [
+        'a failed investigation, by its own error',
+        entryPoint(ExecutionStatus.FAILED),
+        investigation(ExecutionStatus.FAILED),
+        { execution: 'child-1', cause: 'child-1' },
+      ],
+      [
+        'a failure before the investigation started, by itself',
+        entryPoint(ExecutionStatus.FAILED),
+        undefined,
+        { execution: 'parent-1', cause: 'parent-1' },
+      ],
+      [
+        'nothing once the investigation completed',
+        entryPoint(ExecutionStatus.FAILED),
+        investigation(ExecutionStatus.COMPLETED),
+        undefined,
+      ],
+    ])('reports %s', async (_, parent, child, expected) => {
+      withRun(parent, child);
+      const run = await makeClient().getUnsuccessfulRun('parent-1');
+      expect(run && { execution: run.execution.id, cause: run.cause.id }).toEqual(expected);
+    });
+
+    it('leaves the investigation to the entry point waiting on it, but not to the Slack thread workflow', async () => {
+      withRun(entryPoint(ExecutionStatus.CANCELLED), investigation(ExecutionStatus.CANCELLED));
+      const run = await makeClient().getUnsuccessfulRun('child-1');
+      expect(run && { execution: run.execution.id, cause: run.cause.id }).toEqual({
+        execution: 'child-1',
+        cause: 'child-1',
+      });
+
+      const slackThreadRun = execution(
+        'slack-1',
+        { workflowId: 'system-nightshift-slack-thread-bound-default' },
+        ExecutionStatus.COMPLETED
+      );
+      const slackInvestigation = investigation(ExecutionStatus.CANCELLED, 'slack-1');
+      mockManagement.getWorkflowExecution.mockImplementation(async (id: string) =>
+        id === slackThreadRun.id ? slackThreadRun : slackInvestigation
+      );
+      const slackRun = await makeClient().getUnsuccessfulRun('child-1');
+      expect(slackRun && { execution: slackRun.execution.id, cause: slackRun.cause.id }).toEqual({
+        execution: 'child-1',
+        cause: 'child-1',
+      });
+    });
+
+    it('links a child delivery receipt to the entry point recorded by the automation', async () => {
+      const startedAt = '2026-11-25T10:00:00.000Z';
+      const parent = { ...entryPoint(ExecutionStatus.COMPLETED), startedAt };
+      const child = investigation(ExecutionStatus.COMPLETED);
+      const automationInvestigation = {
+        ...child,
+        context: {
+          ...child.context,
+          inputs: {
+            ...child.context.inputs,
+            context: { nightshift_automation_id: 'automation-1' },
+          },
+        },
+      };
+      withRun(parent, automationInvestigation);
+
+      await expect(makeClient().getAutomationInvestigationRun('inv-1', 'child-1')).resolves.toEqual(
+        {
+          automationId: 'automation-1',
+          investigationExecutionId: 'parent-1',
+          startedAt,
+        }
+      );
+    });
+
+    it('reports the entry point when its investigation can no longer be read', async () => {
+      const parent = entryPoint(ExecutionStatus.FAILED);
+      withRun(parent, investigation(ExecutionStatus.FAILED));
+      mockManagement.getWorkflowExecution.mockImplementation(async (id: string) =>
+        id === parent.id ? parent : undefined
+      );
+      const run = await makeClient().getUnsuccessfulRun('parent-1');
+      expect(run && { execution: run.execution.id, cause: run.cause.id }).toEqual({
+        execution: 'parent-1',
+        cause: 'parent-1',
+      });
+    });
+
+    it('retries a run whose investigation is still stopping', async () => {
+      withRun(entryPoint(ExecutionStatus.CANCELLED), investigation(ExecutionStatus.RUNNING));
+      const error = await makeClient()
+        .getUnsuccessfulRun('parent-1')
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(error).not.toBeInstanceOf(InvestigationNotFoundError);
+    });
+  });
+
   it('defers an older lifecycle outcome to a newer queued follow-up', async () => {
     withExecution({ status: ExecutionStatus.FAILED });
     const execution = await mockManagement.getWorkflowExecution();
@@ -2296,6 +2464,113 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       });
     }
   );
+
+  describe('getNotCreatedNoticeContext', () => {
+    const notificationDestinations = [
+      { type: 'slack', connector_id: 'slack-1', params: { channel: '#alerts' } },
+    ];
+
+    it('returns the validated destinations when no conversation exists or existed', async () => {
+      withExecution({
+        status: ExecutionStatus.FAILED,
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+        },
+      });
+      withConversations();
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).resolves.toEqual({
+        workflowId: NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
+        notificationDestinations,
+      });
+    });
+
+    it('treats a failed conversation lookup as no conversation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-1', notificationDestinations } });
+      conversations.bulkGet.mockRejectedValueOnce(new Error('Conversations unavailable'));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+      expect(mockLogger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Conversations unavailable')
+      );
+    });
+
+    it('returns undefined when the conversation exists', async () => {
+      withExecution();
+      withConversations(makeConversation({ id: 'inv-1' }));
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+    });
+
+    it('returns the context for a started run whose conversation was never created', async () => {
+      // A start records `is_follow_up: false` before it tries to create the conversation.
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          subjects,
+          notificationDestinations,
+          context: { is_follow_up: false },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toMatchObject({ notificationDestinations });
+    });
+
+    it('returns undefined for an alert recovery round', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations,
+          context: { follow_up: ALERT_RECOVERED_FOLLOW_UP },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('returns undefined for a follow-up round whose conversation is gone', async () => {
+      withExecution({
+        inputs: {
+          investigation_id: 'inv-1',
+          notificationDestinations: [
+            {
+              type: 'slack',
+              connector_id: 'slack-1',
+              params: { channel: '#alerts', thread_ts: '1700000000.000100' },
+            },
+          ],
+          context: { is_follow_up: true },
+        },
+      });
+      withConversations();
+
+      await expect(
+        makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')
+      ).resolves.toBeUndefined();
+      expect(conversations.bulkGet).not.toHaveBeenCalled();
+    });
+
+    it('rejects a run that does not name the investigation', async () => {
+      withExecution({ inputs: { investigation_id: 'inv-other', notificationDestinations } });
+
+      await expect(makeClient().getNotCreatedNoticeContext('inv-1', 'exec-1')).rejects.toThrow(
+        InvestigationNotFoundError
+      );
+    });
+  });
 
   it('materializes an early failure and allows failed-run replay', async () => {
     withExecution({ status: ExecutionStatus.FAILED });

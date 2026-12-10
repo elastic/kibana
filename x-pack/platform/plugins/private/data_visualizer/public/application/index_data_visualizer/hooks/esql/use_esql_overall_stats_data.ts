@@ -22,12 +22,12 @@ import type { TimeBucketsInterval } from '@kbn/ml-time-buckets';
 import { getESQLWithSafeLimit, appendToESQLQuery } from '@kbn/esql-utils';
 import { isDefined } from '@kbn/ml-is-defined';
 import { ESQL_SAFE_LIMIT } from '@kbn/unified-field-list/src/constants';
+import { getSupportedFieldType } from '@kbn/file-upload-common';
 import { OMIT_FIELDS } from '../../../../../common/constants';
 import type {
   DataStatsFetchProgress,
   DocumentCountStats,
 } from '../../../../../common/types/field_stats';
-import { getSupportedFieldType } from '../../../common/components/fields_stats_grid/get_field_names';
 import { useDataVisualizerKibana } from '../../../kibana_context';
 import { getInitialProgress, getReducer } from '../../progress_utils';
 import { getSafeESQLName, isESQLQuery } from '../../search_strategy/requests/esql_utils';
@@ -342,7 +342,7 @@ export const useESQLOverallStatsData = (
         }
 
         const columnInfo = columnsResp?.rawResponse
-          ? columnsResp.rawResponse.all_columns ?? columnsResp.rawResponse.columns
+          ? (columnsResp.rawResponse.all_columns ?? columnsResp.rawResponse.columns)
           : [];
 
         const populatedColumns = new Set(columnsResp?.rawResponse.columns.map((c) => c.name));
@@ -366,7 +366,7 @@ export const useESQLOverallStatsData = (
           timeFields.length > 0
             ? timeFields.find((f) => f.name === '@timestamp')
               ? '@timestamp'
-              : dataViewTimeField ?? timeFields[0].name
+              : (dataViewTimeField ?? timeFields[0].name)
             : undefined;
 
         setTableData({ columns, timeFieldName });
@@ -503,12 +503,15 @@ export const useESQLOverallStatsData = (
             error: undefined,
           });
 
-          const columnsWithExamples = columnInfo.reduce((hashmap, curr, idx) => {
-            if (curr.type === 'text' || curr.type === 'geo_point' || curr.type === 'geo_shape') {
-              hashmap[curr.name] = idx;
-            }
-            return hashmap;
-          }, {} as Record<string, number>);
+          const columnsWithExamples = columnInfo.reduce(
+            (hashmap, curr, idx) => {
+              if (curr.type === 'text' || curr.type === 'geo_point' || curr.type === 'geo_shape') {
+                hashmap[curr.name] = idx;
+              }
+              return hashmap;
+            },
+            {} as Record<string, number>
+          );
 
           const exampleDocs = Object.entries(columnsWithExamples).map(([fieldName, idx]) => {
             const examples = [...new Set(columnsResp?.rawResponse?.values.map((row) => row[idx]))]

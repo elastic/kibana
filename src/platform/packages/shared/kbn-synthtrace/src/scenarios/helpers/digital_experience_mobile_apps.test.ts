@@ -8,7 +8,16 @@
  */
 
 import {
+  ATTR_ERROR_DURATION,
+  ATTR_ERROR_KIND,
+  ATTR_ERROR_THRESHOLD,
+  ATTR_SCREEN_NAME,
+  ATTR_START_TYPE,
+  ERROR_KIND_ANR,
+  ERROR_KIND_HANG,
   EVENT_APP_START,
+  START_TYPE_COLD,
+  START_TYPE_WARM,
   EVENT_SESSION_START,
   SPAN_SCREEN_LOAD,
   edotReactNative,
@@ -440,7 +449,7 @@ describe('digital experience mobile apps', () => {
       });
     });
 
-    it('only writes the proposed signals for the native apps', () => {
+    it('only writes the proposed signals for the native apps, but the app starts for all', () => {
       const nativeDocs = collectNative();
       const eventNames = new Set(logsOf(nativeDocs).map(({ event_name: eventName }) => eventName));
       expect(eventNames).toContain(EVENT_SESSION_START);
@@ -449,6 +458,13 @@ describe('digital experience mobile apps', () => {
       const json = JSON.stringify(docs);
       expect(json).not.toContain(EVENT_SESSION_START);
       expect(json).not.toContain(SPAN_SCREEN_LOAD);
+      // EDOT React Native gets the app starts from the native SDKs it runs on
+      const startTypes = new Set(
+        logsOf(docs)
+          .filter(({ event_name: eventName }) => eventName === EVENT_APP_START)
+          .map(({ attributes }) => attributes?.[ATTR_START_TYPE])
+      );
+      expect([...startTypes].sort()).toEqual([START_TYPE_COLD, START_TYPE_WARM]);
     });
 
     it('writes every session that starts in the run, from its start, the long ones included', () => {
@@ -511,6 +527,68 @@ describe('digital experience mobile apps', () => {
 
       expect(early.length).toBeGreaterThan(0);
       early.forEach(({ sessionId }) => expect(ended).toContain(sessionId));
+    });
+
+    describe('freezes', () => {
+      let freezes: OtelLogDocument[];
+      beforeAll(() => {
+        // Real freeze rates are too low for half an hour to show every template
+        const apps = DIGITAL_EXPERIENCE_NATIVE_APPS.map((nativeApp) => ({
+          ...nativeApp,
+          versions: nativeApp.versions.map((version) => ({
+            ...version,
+            health: { ...version.health, anrRate: 0.05, hangRate: 0.05 },
+          })),
+        }));
+        freezes = logsOf(
+          generateEdotNativeSessions(range, {
+            environment: 'test',
+            from: FROM,
+            scale: 1,
+            platform: 'both',
+            seed: 'digital-experience-native-test',
+            apps,
+          }).flatMap((generator) =>
+            Array.from(generator).flatMap((event): EdotReactNativeDocument[] => event.serialize())
+          )
+        ).filter(({ attributes }) =>
+          [ERROR_KIND_ANR, ERROR_KIND_HANG].includes(String(attributes?.[ATTR_ERROR_KIND]))
+        );
+      });
+      const ofApp = (serviceName: string) =>
+        freezes.filter((doc) => serviceOf(doc) === serviceName);
+
+      it("freezes past each app's threshold", () => {
+        const thresholds = (serviceName: string) =>
+          new Set(ofApp(serviceName).map(({ attributes }) => attributes?.[ATTR_ERROR_THRESHOLD]));
+        expect([...thresholds('trailmap-android')]).toEqual([5_000]);
+        expect([...thresholds('ride-ios')]).toEqual([250]);
+        freezes.forEach(({ attributes }) => {
+          expect(Number(attributes?.[ATTR_ERROR_DURATION])).toBeGreaterThan(
+            Number(attributes?.[ATTR_ERROR_THRESHOLD])
+          );
+        });
+      });
+
+      it("freezes in the newest version's new place only there, on its screen", () => {
+        const inNewPlace = (serviceName: string, frame: string) =>
+          ofApp(serviceName).filter(({ attributes }) =>
+            String(attributes?.['exception.stacktrace']).includes(frame)
+          );
+        const versionOf = (doc: OtelLogDocument) => doc.resource?.attributes?.['service.version'];
+        const trackRecorder = inNewPlace('trailmap-android', 'TrackRecorder.flush');
+        const pricingCache = inNewPlace('ride-ios', 'PricingCache.recompute');
+        expect(trackRecorder.length).toBeGreaterThan(0);
+        expect(pricingCache.length).toBeGreaterThan(0);
+        trackRecorder.forEach((doc) => {
+          expect(versionOf(doc)).toBe('4.2.0');
+          expect(doc.attributes?.[ATTR_SCREEN_NAME]).toBe('TrailDetail');
+        });
+        pricingCache.forEach((doc) => {
+          expect(versionOf(doc)).toBe('8.5.0');
+          expect(doc.attributes?.[ATTR_SCREEN_NAME]).toBe('Quote');
+        });
+      });
     });
 
     it('generates the apps it is given as native apps', () => {

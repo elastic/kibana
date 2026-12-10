@@ -6,6 +6,7 @@
  */
 
 import React, { memo } from 'react';
+import { css } from '@emotion/react';
 import { EuiFlexGroup, EuiFlexItem, EuiText } from '@elastic/eui';
 import type { FieldSpec } from '@kbn/data-plugin/common';
 import type { DataTableRecord } from '@kbn/discover-utils';
@@ -14,7 +15,7 @@ import type { EventFieldsData } from '../../../common/components/event_details/t
 import { OverflowField } from '../../../common/components/tables/helpers';
 import { FormattedFieldValue } from '../../../timelines/components/timeline/body/renderers/formatted_field';
 import { MESSAGE_FIELD_NAME } from '../../../timelines/components/timeline/body/renderers/constants';
-import { isFlyoutLink } from '../../../flyout/shared/utils/link_utils';
+import { isFlyoutLink } from '../utils/link_utils';
 import type { OpenFlyoutLinkRenderer } from './open_flyout_link';
 
 export interface FieldValueCellProps {
@@ -79,7 +80,15 @@ export const TableFieldValueCell = memo(
     const isLink = isFlyoutLink({ field: data.field, ruleId, scopeId });
 
     return (
-      <EuiFlexGroup data-test-subj={`event-field-${data.field}`} direction="column" gutterSize="xs">
+      <EuiFlexGroup
+        data-test-subj={`event-field-${data.field}`}
+        direction="column"
+        gutterSize="xs"
+        // keep leading/trailing whitespace of the value visible and selectable
+        css={css`
+          white-space: pre-wrap;
+        `}
+      >
         {values.map((value, i) => {
           if (fieldFromBrowserField == null) {
             return (

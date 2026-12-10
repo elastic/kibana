@@ -23,6 +23,8 @@ import type { ReturnUsePushToService } from '../use_push_to_service';
 import { usePushToService } from '../use_push_to_service';
 import { ConnectorTypes } from '../../../common';
 import { coreMock } from '@kbn/core/public/mocks';
+import '@elastic/eui';
+import { monaco } from '@kbn/code-editor';
 
 jest.mock('../../common/lib/kibana', () => {
   const original = jest.requireActual('../../common/lib/kibana');
@@ -34,6 +36,10 @@ jest.mock('../../common/lib/kibana', () => {
     },
   };
 });
+
+// The connector fields render EUI and a JSON editor. Load EUI and Monaco with the test file rather
+// than inside the first tests that render them, where loading counts against the test's timeout.
+void monaco;
 
 const onSubmit = jest.fn();
 const caseConnectors = getCaseConnectorsMockResponse();

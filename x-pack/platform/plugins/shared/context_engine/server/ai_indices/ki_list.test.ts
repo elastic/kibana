@@ -9,9 +9,11 @@ import { errors } from '@elastic/elasticsearch';
 import type { EsqlEsqlResult } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { MAX_KI_TYPE_COUNTS } from '../../common/constants';
 import {
   getKiGroups,
   getKiHistogram,
+  getKiTypeCounts,
   getKis,
   kiHistogramDays,
   latestRevisionPipeline,
@@ -1253,6 +1255,178 @@ describe('getKiGroups', () => {
     expect(queryText(0)).toContain('| LIMIT 2');
     expect(queryText(1)).toContain('| SORT _score DESC, title_sort ASC NULLS LAST, id ASC');
     expect(queryText(1)).toContain('| LIMIT 1');
+  });
+});
+
+describe('getKiTypeCounts', () => {
+  const query = jest.fn();
+  const esClient = { esql: { query } } as unknown as ElasticsearchClient;
+  const queryText = (call: number) => query.mock.calls[call + 1][0].query as string;
+  const queryCall = (call: number) => query.mock.calls[call + 1][0];
+  const OPTIONS = { dest: INDEX_DEST };
+
+  const typeCountsResponse = (rows: Array<[string, number]>) => ({
+    columns: [{ name: 'type' }, { name: 'count' }],
+    values: rows,
+  });
+
+  beforeEach(() => {
+    query.mockReset();
+    query.mockResolvedValueOnce(probeResponse(ALL_FIELDS));
+  });
+
+  it('counts all groupable types when no patterns are given, without params', async () => {
+    query.mockResolvedValueOnce(
+      typeCountsResponse([
+        ['faq', 4],
+        ['policy', 2],
+      ])
+    );
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).resolves.toEqual({
+      types: [
+        { type: 'faq', count: 4 },
+        { type: 'policy', count: 2 },
+      ],
+      truncated: false,
+    });
+
+    expect(queryText(0)).not.toContain('type LIKE');
+    expect(queryCall(0).params).toBeUndefined();
+    expect(queryText(0)).toContain(`LIMIT ${MAX_KI_TYPE_COUNTS + 1}`);
+  });
+
+  it('filters with LIKE params for multiple type patterns', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, { ...OPTIONS, types: ['fact.*', 'entity.*'] });
+
+    expect(queryText(0)).toContain('WHERE type LIKE (?typePattern0, ?typePattern1)');
+    expect(queryText(0)).not.toContain('fact.*');
+    expect(queryText(0)).not.toContain('entity.*');
+    expect(queryCall(0).params).toEqual([{ typePattern0: 'fact.*' }, { typePattern1: 'entity.*' }]);
+  });
+
+  it('uses a single LIKE param for one pattern', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, { ...OPTIONS, types: ['faq'] });
+
+    expect(queryText(0)).toContain('WHERE type LIKE (?typePattern0)');
+    expect(queryCall(0).params).toEqual([{ typePattern0: 'faq' }]);
+  });
+
+  it('binds patterns as params and keeps them out of the query text', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, { ...OPTIONS, types: ['a?b" OR true OR type LIKE "*'] });
+
+    expect(queryCall(0).params).toEqual([{ typePattern0: 'a?b" OR true OR type LIKE "*' }]);
+    expect(queryText(0)).not.toContain('OR true');
+  });
+
+  it('sets truncated when more than MAX_KI_TYPE_COUNTS distinct types match', async () => {
+    const rows = Array.from(
+      { length: MAX_KI_TYPE_COUNTS + 1 },
+      (_, i) => [`type-${i}`, 1] as [string, number]
+    );
+    query.mockResolvedValueOnce(typeCountsResponse(rows));
+
+    const result = await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(result.truncated).toBe(true);
+    expect(result.types).toHaveLength(MAX_KI_TYPE_COUNTS);
+    expect(result.types[0]).toEqual({ type: 'type-0', count: 1 });
+    expect(result.types[MAX_KI_TYPE_COUNTS - 1]).toEqual({
+      type: `type-${MAX_KI_TYPE_COUNTS - 1}`,
+      count: 1,
+    });
+  });
+
+  it('returns an empty result when the backing store does not exist', async () => {
+    query.mockReset();
+    query.mockRejectedValueOnce(unknownIndexError());
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).resolves.toEqual({
+      types: [],
+      truncated: false,
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not truncate at exactly MAX_KI_TYPE_COUNTS distinct types', async () => {
+    const rows = Array.from(
+      { length: MAX_KI_TYPE_COUNTS },
+      (_, i) => [`type-${i}`, 1] as [string, number]
+    );
+    query.mockResolvedValueOnce(typeCountsResponse(rows));
+
+    const result = await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(result.truncated).toBe(false);
+    expect(result.types).toHaveLength(MAX_KI_TYPE_COUNTS);
+  });
+
+  it('requests exact results from ES|QL', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(queryCall(0).allow_partial_results).toBe(false);
+  });
+
+  it('aggregates groupable types sorted by count', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, OPTIONS);
+
+    expect(queryText(0)).toContain('type IS NOT NULL AND BYTE_LENGTH(type) <= 256');
+    expect(queryText(0)).toContain('STATS count = COUNT(*) BY type');
+    expect(queryText(0)).toContain('SORT count DESC, type ASC');
+  });
+
+  it('drops rows whose type or count is not a string and number', async () => {
+    query.mockResolvedValueOnce({
+      columns: [{ name: 'type' }, { name: 'count' }],
+      values: [
+        ['valid', 1],
+        [123, 2],
+        ['other', 'nope'],
+        ['good', 3],
+      ],
+    });
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).resolves.toEqual({
+      types: [
+        { type: 'valid', count: 1 },
+        { type: 'good', count: 3 },
+      ],
+      truncated: false,
+    });
+  });
+
+  it('rethrows probe failures other than a missing index', async () => {
+    query.mockReset();
+    const cause = new Error('boom');
+    query.mockRejectedValueOnce(cause);
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).rejects.toBe(cause);
+  });
+
+  it('rethrows when the type-counts query fails', async () => {
+    const cause = new Error('esql failed');
+    query.mockRejectedValueOnce(cause);
+
+    await expect(getKiTypeCounts(esClient, OPTIONS)).rejects.toBe(cause);
+  });
+
+  it('treats an empty types list like no pattern filter', async () => {
+    query.mockResolvedValueOnce(typeCountsResponse([]));
+
+    await getKiTypeCounts(esClient, { ...OPTIONS, types: [] });
+
+    expect(queryText(0)).not.toContain('type LIKE');
+    expect(queryCall(0).params).toBeUndefined();
   });
 });
 

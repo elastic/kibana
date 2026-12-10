@@ -29,6 +29,15 @@ const shardedSuites = suites.filter((suite) => (suite.shards?.length ?? 0) > 0);
 // front keeps the id and the key identical, with no transform to reason about.
 const STEP_KEY_SAFE_ID = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/;
 
+// A shard split across agents, `<base>-<index>-of-<count>`: every slice runs the same spec files
+// and the suite picks its part of the examples from the id.
+const SLICE_SHARD_ID = /^(.+)-(\d+)-of-(\d+)$/;
+
+const isOneShardSliced = (shardIds: string[]): boolean => {
+  const bases = new Set(shardIds.map((id) => SLICE_SHARD_ID.exec(id)?.[1]));
+  return bases.size === 1 && !bases.has(undefined);
+};
+
 describe('evals.suites.json shards', () => {
   it('gives every shard an id that survives step-key slugification, unique within its suite', () => {
     const problems: string[] = [];
@@ -85,7 +94,7 @@ describe('evals.suites.json shards', () => {
     expect(problems).toEqual([]);
   });
 
-  it('never lists the same spec file in two shards of a suite', () => {
+  it('never lists the same spec file in two shards of a suite, except slices of one shard', () => {
     const problems = shardedSuites.flatMap(({ id: suiteId, shards = [] }) => {
       const owners = new Map<string, string[]>();
 
@@ -96,8 +105,98 @@ describe('evals.suites.json shards', () => {
       }
 
       return [...owners]
-        .filter(([, shardIds]) => shardIds.length > 1)
+        .filter(([, shardIds]) => shardIds.length > 1 && !isOneShardSliced(shardIds))
         .map(([specFile, shardIds]) => `${suiteId}: "${specFile}" is in [${shardIds.join(', ')}]`);
+    });
+
+    expect(problems).toEqual([]);
+  });
+
+  it('gives fanoutConcurrency and shardStepTimeoutInMinutes a positive integer when set', () => {
+    // run_suite.sh writes them into the fanout YAML as is, so a bad value only fails at upload.
+    const problems = suites.flatMap((suite) =>
+      (['fanoutConcurrency', 'shardStepTimeoutInMinutes'] as const)
+        .filter((field) => {
+          const value = suite[field];
+          return value !== undefined && (!Number.isInteger(value) || value < 1);
+        })
+        .map((field) => `${suite.id}: ${field} is ${suite[field]}`)
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  it('gives concurrency groups names that are already step-key safe', () => {
+    // run_suite.sh slugifies the name into the group key, so `a b` and `a-b` would share a queue.
+    const problems = suites.flatMap(({ id, concurrencyGroups = {} }) =>
+      Object.keys(concurrencyGroups)
+        .filter((group) => !STEP_KEY_SAFE_ID.test(group))
+        .map((group) => `${id}: concurrency group "${group}" is not lowercase [a-z0-9_-]`)
+    );
+
+    expect(problems).toEqual([]);
+  });
+
+  it('gives every slice of a shard the same spec files', () => {
+    // A slice that lists other specs would leave part of the sliced specs' examples unrun.
+    const problems = shardedSuites.flatMap(({ id: suiteId, shards = [] }) => {
+      const specsByBase = new Map<string, Set<string>>();
+      for (const { id, specFiles = [] } of shards) {
+        const base = SLICE_SHARD_ID.exec(id)?.[1];
+        if (!base) continue;
+        specsByBase.set(
+          base,
+          (specsByBase.get(base) ?? new Set()).add([...specFiles].sort().join(' '))
+        );
+      }
+      return [...specsByBase]
+        .filter(([, specLists]) => specLists.size > 1)
+        .map(([base]) => `${suiteId}: slices of "${base}" list different spec files`);
+    });
+
+    expect(problems).toEqual([]);
+  });
+
+  it('only names concurrency groups the suite defines, each with a positive limit', () => {
+    // Every suite, not only sharded ones: a step that runs the whole suite takes its tightest group.
+    const problems = suites.flatMap(({ id: suiteId, shards = [], concurrencyGroups = {} }) => [
+      ...Object.entries(concurrencyGroups)
+        .filter(([, limit]) => !Number.isInteger(limit) || limit < 1)
+        .map(([group, limit]) => `${suiteId}: concurrency group "${group}" has limit ${limit}`),
+      ...shards
+        .filter(
+          ({ concurrencyGroup }) => concurrencyGroup && !(concurrencyGroup in concurrencyGroups)
+        )
+        .map(
+          ({ id, concurrencyGroup }) =>
+            `${suiteId}: shard "${id}" names undefined concurrency group "${concurrencyGroup}"`
+        ),
+    ]);
+
+    expect(problems).toEqual([]);
+  });
+
+  it('numbers the slices of a shard 1 to count, each once', () => {
+    const problems = shardedSuites.flatMap(({ id: suiteId, shards = [] }) => {
+      const slicesByBase = new Map<string, Array<{ index: number; count: number }>>();
+      for (const { id } of shards) {
+        const match = SLICE_SHARD_ID.exec(id);
+        if (!match) continue;
+        const [, base, index, count] = match;
+        slicesByBase.set(base, [
+          ...(slicesByBase.get(base) ?? []),
+          { index: Number(index), count: Number(count) },
+        ]);
+      }
+      return [...slicesByBase].flatMap(([base, slices]) => {
+        const [{ count }] = slices;
+        const indices = slices.map(({ index }) => index).sort((left, right) => left - right);
+        const expected = Array.from({ length: count }, (_, position) => position + 1);
+        return slices.every((slice) => slice.count === count) &&
+          indices.join(',') === expected.join(',')
+          ? []
+          : [`${suiteId}: slices of "${base}" are not 1-of-${count} through ${count}-of-${count}`];
+      });
     });
 
     expect(problems).toEqual([]);
@@ -210,6 +309,42 @@ describe('evals.suites.json evals decision', () => {
     expect(problems).toEqual([]);
   });
 
+  it('never hides a prompt behind an exclude', () => {
+    // Suites include whole plugins and exclude the folders that don't change agent behaviour, so a
+    // new folder is gated by default. An exclude is the one way a prompt can slip out, so none may
+    // cover a prompt file, except test artefacts, docs and online eval judge prompts, which aren't
+    // agent prompts. Plain `.md` is exempt because the agent's prompts are `.md.text`.
+    const isPromptFile = (file: string): boolean =>
+      file.endsWith('.text') ||
+      /prompt/i.test(Path.basename(file)) ||
+      file.includes('/instructions/');
+    const isExemptPromptFile = (file: string): boolean =>
+      /\.test\.tsx?$/.test(file) ||
+      /\.(snap|md)$/.test(file) ||
+      /\.mock\.ts$/.test(file) ||
+      /\/(__snapshots__|__fixtures__|test)\//.test(file) ||
+      file.includes('/online_evals/') ||
+      Path.basename(file).includes('online_evals');
+
+    const problems = decisionSuites.flatMap(({ id, requireDecisionOnPaths }) => {
+      const { include = [], exclude = [] } = requireDecisionOnPaths ?? {};
+      return getTrackedFiles()
+        .filter(
+          (file) =>
+            isPromptFile(file) &&
+            !isExemptPromptFile(file) &&
+            include.some((glob) => Path.matchesGlob(file, glob))
+        )
+        .flatMap((file) =>
+          exclude
+            .filter((glob) => Path.matchesGlob(file, glob))
+            .map((glob) => `${id}: exclude "${glob}" hides the prompt file ${file}`)
+        );
+    });
+
+    expect(problems).toEqual([]);
+  });
+
   it('lists include globs that each match a tracked file', () => {
     // A glob that matches nothing (e.g. after a directory move) silently stops requiring a decision.
     const trackedFiles = getTrackedFiles();
@@ -272,6 +407,20 @@ describe('evals.suites.json evals decision', () => {
 
     expect(problems).toEqual([]);
   });
+
+  it('rejects a suite carrying both regressionGate and the pinned report', () => {
+    // Two rule engines on one suite compute two verdicts over the same results that can
+    // disagree in one PR comment. The report runs for any pinnedBaseline suite (with or
+    // without regressionReportGates overrides) and is a temporary path until it folds
+    // into regressionGate: https://github.com/elastic/search-team/issues/17503
+    const problems = suites
+      .filter(
+        (suite) => suite.regressionGate && (suite.pinnedBaseline || suite.regressionReportGates)
+      )
+      .map(({ id }) => `${id}: regressionGate and the pinned report are mutually exclusive`);
+
+    expect(problems).toEqual([]);
+  });
 });
 
 describe('Nightshift CI coverage', () => {
@@ -281,10 +430,30 @@ describe('Nightshift CI coverage', () => {
     expect(suite?.shards?.map(({ id }) => id)).toEqual([
       'customer0-golden',
       'customer0-connector-probes',
-      'orcabench',
+      'orcabench-1-of-5',
+      'orcabench-2-of-5',
+      'orcabench-3-of-5',
+      'orcabench-4-of-5',
+      'orcabench-5-of-5',
       'reinforcement',
     ]);
-    const files = suite?.shards?.flatMap(({ specFiles }) => specFiles) ?? [];
+    // Every shard of one model can run at once, and the shards that run 16 sandbox investigations
+    // each are capped together across builds, so overlapping PR runs can't overload the pool.
+    const shardsByGroup = new Map<string | undefined, number>();
+    for (const { concurrencyGroup } of suite?.shards ?? []) {
+      shardsByGroup.set(concurrencyGroup, (shardsByGroup.get(concurrencyGroup) ?? 0) + 1);
+    }
+    for (const [group, count] of shardsByGroup) {
+      const limit = group ? suite?.concurrencyGroups?.[group] : suite?.fanoutConcurrency;
+      expect(limit).toBeGreaterThanOrEqual(count);
+    }
+    expect(
+      suite?.shards
+        ?.filter(({ concurrencyGroup }) => concurrencyGroup === 'sandbox-heavy')
+        .map(({ id }) => id)
+    ).toEqual(['customer0-golden', 'customer0-connector-probes']);
+    expect(suite?.concurrencyGroups).toEqual({ 'sandbox-heavy': 2 });
+    const files = [...new Set(suite?.shards?.flatMap(({ specFiles }) => specFiles) ?? [])];
     expect(files).toEqual([
       'evals/investigation/stored.spec.ts',
       'evals/connector_probe/stored.spec.ts',
@@ -296,6 +465,19 @@ describe('Nightshift CI coverage', () => {
     if (!configPath) throw new Error('Nightshift config is missing');
     const suiteRoot = Path.dirname(Path.resolve(__dirname, '../../..', configPath));
     for (const file of files) expect(Fs.existsSync(Path.join(suiteRoot, file))).toBe(true);
+  });
+
+  it('gates golden goal_pass for the production model, the one the daily run baselines', () => {
+    const suite = suites.find(({ id }) => id === 'nightshift-investigations');
+    // daily_evals.yml runs Sonnet 5.5 on main; the gate compares against that baseline.
+    expect(suite?.defaultModelGroups).toEqual(['eis/anthropic-claude-5.5-sonnet']);
+    expect(suite?.regressionGate).toEqual({
+      dataset: 'ns-investigation-golden-2710',
+      evaluator: 'goal_pass',
+      minAbsoluteDrop: 0.1,
+      alpha: 0.05,
+      maxBaselineAgeDays: 3,
+    });
   });
 
   it('runs the writeup eval alone, with a default model, when a PR carries its label', () => {

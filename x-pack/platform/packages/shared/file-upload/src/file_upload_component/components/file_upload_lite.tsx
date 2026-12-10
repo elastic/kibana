@@ -55,7 +55,7 @@ export const FileDataVisualizerLite: FC<Props> = ({
           capabilities: application.capabilities,
         },
         autoAddInference ?? null,
-        autoCreateDataView,
+        autoCreateDataView ?? false,
         true,
         existingIndex ?? null,
         indexSettings,
