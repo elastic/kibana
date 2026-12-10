@@ -24314,7 +24314,6 @@
     "xpack.cases.observableTypes.description": "Fügen Sie Observable-Typen für eine angepasste Fallzusammenarbeit hinzu.",
     "xpack.cases.observableTypes.fieldLabel": "Beobachtbare Typbezeichnung",
     "xpack.cases.observableTypes.maxObservableTypesLimit": "Maximale Anzahl von {maxObservableTypesLimit} beobachtbaren Typen erreicht.",
-    "xpack.cases.observableTypes.noObservableTypes": "Sie haben noch keine beobachtbaren Typen",
     "xpack.cases.observableTypes.options.Delete": "Löschen",
     "xpack.cases.observableTypes.requiredField": "{fieldName} ist erforderlich.",
     "xpack.cases.observableTypes.title": "Beobachtbare Typen",
