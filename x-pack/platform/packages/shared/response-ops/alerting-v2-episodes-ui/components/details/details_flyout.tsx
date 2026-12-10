@@ -153,6 +153,11 @@ export interface AlertEpisodeDetailsFlyoutProps {
   actions?: EpisodeAction[];
   getRuleDetailsHref: (ruleId: string) => string;
   getEpisodeDetailsHref: (episodeId: string) => string;
+  /**
+   * Opens "View details" in a new browser tab. For hosts that show the flyout over their own page,
+   * such as a chart, so the page and the flyout stay as they are.
+   */
+  openDetailsInNewTab?: boolean;
 }
 
 /**
@@ -168,6 +173,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
   actions,
   getRuleDetailsHref,
   getEpisodeDetailsHref,
+  openDetailsInNewTab,
 }: AlertEpisodeDetailsFlyoutProps) => {
   const invalidateEpisodeQueries = useInvalidateEpisodeQueries();
 
@@ -239,9 +245,10 @@ export const AlertEpisodeDetailsFlyoutContent = ({
         actions: menuActions,
         episodes,
         viewDetailsHref,
+        openViewDetailsInNewTab: openDetailsInNewTab,
         onSuccess: invalidateEpisodeQueries,
       }),
-    [menuActions, episodes, viewDetailsHref, invalidateEpisodeQueries]
+    [menuActions, episodes, viewDetailsHref, openDetailsInNewTab, invalidateEpisodeQueries]
   );
 
   const { openStackedFlyout, selectedTabId: tab, setSelectedTabId } = useAlertDetailsFrame();

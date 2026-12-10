@@ -35,6 +35,8 @@ export interface BuildEpisodeMenuPanelsParams {
   episodes: AlertEpisode[];
   /** Full episode details page href, rendered as the first menu item when present. */
   viewDetailsHref?: string | null;
+  /** Opens the details page in a new browser tab, for hosts that keep the flyout on their page. */
+  openViewDetailsInNewTab?: boolean;
   onSuccess?: () => void;
 }
 
@@ -47,6 +49,7 @@ export const buildEpisodeMenuPanels = ({
   actions,
   episodes,
   viewDetailsHref,
+  openViewDetailsInNewTab = false,
   onSuccess,
 }: BuildEpisodeMenuPanelsParams): FlyoutFooterMenuPanel[] => {
   const [navigationActions, nonNavigationActions] = partition(
@@ -98,6 +101,8 @@ export const buildEpisodeMenuPanels = ({
           name: i18n.FLYOUT_VIEW_DETAILS,
           icon: 'eye',
           href: viewDetailsHref,
+          // EUI marks a new-tab item with its own external icon on the right
+          ...(openViewDetailsInNewTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
           'data-test-subj': 'alertingV2EpisodeTakeAction-viewDetails',
         },
       ]

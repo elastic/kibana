@@ -7,6 +7,7 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom';
+import type { Subscription } from 'rxjs';
 import type { CoreStart } from '@kbn/core/public';
 import { PluginStart } from '@kbn/core-di';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -27,8 +28,11 @@ export interface EpisodeDetailsFlyoutLinks {
 }
 
 let container: HTMLElement | undefined;
+let navigationSubscription: Subscription | undefined;
 
 const close = (): void => {
+  navigationSubscription?.unsubscribe();
+  navigationSubscription = undefined;
   if (container) {
     ReactDOM.unmountComponentAtNode(container);
     container.remove();
@@ -86,6 +90,14 @@ export const openEpisodeDetailsFlyout = (
 
   container = document.createElement('div');
   document.body.appendChild(container);
+  // The flyout lives outside any app, so leaving the page does not unmount it: it closes when a
+  // link in it navigates this tab (its "View details" opens a new tab instead, keeping it up).
+  const openedAt = window.location.href;
+  navigationSubscription = coreStart.application.currentLocation$.subscribe(() => {
+    if (window.location.href !== openedAt) {
+      close();
+    }
+  });
   ReactDOM.render(
     coreStart.rendering.addContext(
       <KibanaContextProvider services={contextServices}>
@@ -97,6 +109,8 @@ export const openEpisodeDetailsFlyout = (
             services={services}
             getEpisodeDetailsHref={getEpisodeDetailsHref}
             getRuleDetailsHref={getRuleDetailsHref}
+            // The chart stays as it is: the episode page opens next to it
+            openDetailsInNewTab
           />
         </QueryClientProvider>
       </KibanaContextProvider>
