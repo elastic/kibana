@@ -146,30 +146,9 @@ export default ({ getService }: FtrProviderContext) => {
         });
       });
 
-      it('should give errors when the query is nested too deeply', async () => {
-        let deepQuery: Record<string, unknown> = {};
-        for (let depth = 0; depth < 10; depth++) {
-          deepQuery = { bool: deepQuery };
-        }
-
-        const { body } = await supertest
-          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
-          .set('kbn-xsrf', 'true')
-          .send(
-            setAlertAssignees({
-              assigneesToAdd: ['user-1'],
-              assigneesToRemove: [],
-              query: deepQuery,
-            })
-          )
-          .expect(400);
-
-        expect(body.message).to.contain('nested deeper than the limit');
-      });
-
       it('should give a client error when the query is not valid Elasticsearch query DSL', async () => {
-        // Encoding WHY: the route accepts any object as `query`. A malformed query must fail as a
-        // 400 and must not update any alert.
+        // The route accepts any object as `query`. A malformed query must fail as a 400 and must
+        // not update any alert.
         const { body } = await supertest
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
           .set('kbn-xsrf', 'true')
@@ -185,20 +164,44 @@ export default ({ getService }: FtrProviderContext) => {
         expect(body.message).to.contain('failed to parse');
       });
 
-      it('should give errors when the query is too large', async () => {
-        const { body } = await supertest
+      it('should accept a query that is larger than the old size limit', async () => {
+        // The route had a 64 KiB limit on the query. The status route never had one, so the limit
+        // only made this route stricter. `server.maxPayload` and Elasticsearch restrain the
+        // request now.
+        const manyTerms = Array.from({ length: 8000 }, (_, index) => `host-${index}`);
+
+        await supertest
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
           .set('kbn-xsrf', 'true')
           .send(
             setAlertAssignees({
               assigneesToAdd: ['user-1'],
               assigneesToRemove: [],
-              query: { match: { 'host.name': 'x'.repeat(64 * 1024) } },
+              query: { bool: { filter: [{ terms: { 'host.name': manyTerms } }] } },
+            })
+          )
+          .expect(200);
+      });
+
+      it('should give errors when a list holds more than the maximum number of assignees', async () => {
+        const tooManyAssignees = Array.from({ length: 101 }, (_, index) => `user-${index}`);
+
+        const { body } = await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send(
+            setAlertAssignees({
+              assigneesToAdd: tooManyAssignees,
+              assigneesToRemove: [],
+              query,
             })
           )
           .expect(400);
 
-        expect(body.message).to.contain('larger than the limit');
+        expect(body).to.eql({
+          message: 'A request can add or remove at most 100 assignees.',
+          status_code: 400,
+        });
       });
     });
 
