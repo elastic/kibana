@@ -4,7 +4,7 @@ requestBody:
       examples:
         recallRequestExample:
           summary: "Recall from an AI index"
-          description: "Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format. `user_id` is left out, so it defaults to the caller"
+          description: "Example request that recalls what the `ops-memory` AI index knows about a question, in the default `yaml` format. `user_id` is left out, so the request recalls for the caller's own user profile"
           value:
             query: What caused the checkout-service latency alert?
             include:
