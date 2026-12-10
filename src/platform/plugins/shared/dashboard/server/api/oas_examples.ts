@@ -1226,7 +1226,7 @@ const dashboardReadResponseExamples = {
   getDashboardWithWarningsResponse: {
     summary: 'Get a dashboard with unsupported panels',
     description:
-      'A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you send this response back with PUT, the dashboard loses them. Panels in this example are trimmed for readability.\n',
+      'A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you use this `data` as the body of a PUT request, the dashboard loses them. To keep the example short, it shows only one of the dashboard's other panels.\n',
     value: {
       id: 'edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b',
       data: {
