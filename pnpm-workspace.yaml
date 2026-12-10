@@ -86,7 +86,7 @@ overrides:
   'baseline-browser-mapping': '2.9.14'
   'cheerio': '1.0.0-rc.12'
   'chokidar': '3.5.3'
-  'dompurify': '3.4.17'
+  'dompurify': '3.5.1'
   'elastic-apm-node>@opentelemetry/api': '1.10.0'
   'esbuild': '0.28.1'
   'flatted': '3.4.2'
