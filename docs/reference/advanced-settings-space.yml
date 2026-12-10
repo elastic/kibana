@@ -1522,7 +1522,8 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          observability: preview
+          serverless:
+            observability: preview
 
       - setting: "observability:enableAwsLambdaMetrics"
         id: observability-enable-aws-lambda-metrics
@@ -1941,8 +1942,8 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          elasticsearch: ga
           serverless:
+            elasticsearch: ga
             vectordb: ga
 
       - setting: "courier:setRequestPreference"
@@ -2696,8 +2697,8 @@ groups:
           ece: ga
           eck: ga
           self: ga
-          elasticsearch: ga
           serverless:
+            elasticsearch: ga
             vectordb: ga
 
   - group: Workflows
