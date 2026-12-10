@@ -139,6 +139,25 @@ describe('rewriteStepReferences', () => {
     expect(rewriteStepReferences(yaml, 'a', 'c')).toBe(yaml);
   });
 
+  it('writes the file back in the list indentation and flow spacing it was written in', () => {
+    const yaml = [
+      'steps:',
+      '- name: a',
+      '  type: console',
+      '  with:',
+      '    tags: [x, y]',
+      '- name: b',
+      '  type: console',
+      '  with:',
+      '    message: "{{ steps.a.output }}"',
+      '',
+    ].join('\n');
+
+    expect(rewriteStepReferences(yaml, 'a', 'c')).toBe(
+      yaml.replace('steps.a.output', 'steps.c.output')
+    );
+  });
+
   it('returns the input when the YAML cannot be read', () => {
     expect(rewriteStepReferences('steps: [', 'a', 'c')).toBe('steps: [');
   });
