@@ -277,9 +277,7 @@ describe('AttributeFilter', () => {
 
       await userEvent.type(SEARCH(), 'zzz');
 
-      await waitFor(() =>
-        expect(screen.queryByTestId(`${FILTER}Hint`)).not.toBeInTheDocument()
-      );
+      await waitFor(() => expect(screen.queryByTestId(`${FILTER}Hint`)).not.toBeInTheDocument());
       await waitFor(() => expect(screen.getByTestId(FILTER)).toHaveTextContent('0'));
     });
 

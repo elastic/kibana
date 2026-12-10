@@ -366,10 +366,7 @@ describe('listAttributeValues', () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
       answerByPattern(esClient, { [KUBELET]: { values: ['eu-1', 'eu-2', 'eu-3'] } });
 
-      const response = await listAttributeValues(
-        dependencies,
-        request({ search: 'eu', limit: 2 })
-      );
+      const response = await listAttributeValues(dependencies, request({ search: 'eu', limit: 2 }));
 
       expect(response.values).toEqual(['eu-1', 'eu-2']);
       expect(response.truncated).toBe(true);

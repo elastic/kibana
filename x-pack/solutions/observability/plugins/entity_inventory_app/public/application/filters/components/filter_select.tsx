@@ -138,7 +138,7 @@ export function FilterSelect({
   const selectedLabel = selected[0] && getOptionLabel(options, selected[0]);
   const buttonLabel = singleSelection ? selectedLabel || allLabel || label : label;
   const isMultiSelect = !singleSelection;
-  const badgeCount = badge === undefined ? options.length : badge ?? undefined;
+  const badgeCount = badge === undefined ? options.length : (badge ?? undefined);
   const showBadge = isMultiSelect && !isLoading;
   const badgeText = showBadge && typeof badgeCount === 'string' ? badgeCount : undefined;
   const hasSelection = selected.length > 0;

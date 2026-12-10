@@ -114,9 +114,7 @@ describe('withPerformanceRecording', () => {
     const { client, recorder, instrumented } = setup({ enabled: true });
     const options = { signal: new AbortController().signal };
 
-    await expect(instrumented.getFilterValues(VALUES_BODY, options)).resolves.toBe(
-      VALUES_RESPONSE
-    );
+    await expect(instrumented.getFilterValues(VALUES_BODY, options)).resolves.toBe(VALUES_RESPONSE);
 
     expect(client.getFilterValues).toHaveBeenCalledWith(VALUES_BODY, options);
     expect(recorder.getCalls()).toEqual([

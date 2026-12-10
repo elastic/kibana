@@ -421,8 +421,7 @@ describe('useAttributeValues', () => {
   });
 
   describe('with a search', () => {
-    const complete = () =>
-      mockGetFilterValues.mockResolvedValue(response(['linux', 'windows']));
+    const complete = () => mockGetFilterValues.mockResolvedValue(response(['linux', 'windows']));
 
     const cut = () =>
       mockGetFilterValues.mockImplementation(async (body: { search?: string }) =>
