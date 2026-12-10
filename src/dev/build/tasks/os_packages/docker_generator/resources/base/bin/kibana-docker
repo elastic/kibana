@@ -497,6 +497,11 @@ kibana_vars=(
     serverless
 )
 
+# Images built from pull requests serve their assets from a separate path on the CDN.
+if [[ -n "${SERVER_CDN_URL:-}" && -n "${KBN_CDN_PATH_PREFIX:-}" ]]; then
+  SERVER_CDN_URL="${SERVER_CDN_URL%/}/${KBN_CDN_PATH_PREFIX}"
+fi
+
 longopts=''
 for kibana_var in ${kibana_vars[*]}; do
     # 'elasticsearch.hosts' -> 'ELASTICSEARCH_HOSTS'

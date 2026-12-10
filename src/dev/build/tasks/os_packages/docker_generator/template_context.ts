@@ -30,6 +30,7 @@ export interface TemplateContext {
   baseImageName: string;
   cloud?: boolean;
   serverless?: boolean;
+  cdnPathPrefix?: string;
   metricbeatTarball?: string;
   filebeatTarball?: string;
   ironbank?: boolean;
