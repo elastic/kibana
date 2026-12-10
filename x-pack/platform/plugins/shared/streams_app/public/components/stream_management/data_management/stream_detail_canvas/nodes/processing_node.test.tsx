@@ -41,6 +41,10 @@ jest.mock('../state_management', () => ({
   useCanvasUnitDefinition: () => mockUnit,
 }));
 
+jest.mock('../activity/use_is_new_component', () => ({
+  useIsNewComponent: () => false,
+}));
+
 const PIPELINE_NODE_DATA: ProcessingNodeData = {
   ref: { kind: 'pipeline', pipelineId: 'main' },
   title: 'Parse and enrich',

@@ -20,7 +20,7 @@ import {
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
-import { NEW_COMPONENT_KIND } from '../activity/use_is_new_component';
+import { NEW_COMPONENT_KIND } from '../activity/new_components';
 import { DestinationNodeStats } from './destination_node_stats';
 
 // The sparklines are charts, which need the services of the page, and have tests of their own.
@@ -45,7 +45,6 @@ jest.mock('../../../../unit_stats/unit_health/unit_health_provider', () => ({
 }));
 
 jest.mock('../activity/use_is_new_component', () => ({
-  ...jest.requireActual('../activity/use_is_new_component'),
   useIsNewComponent: (kind: string, key: string) => mockUseIsNewComponent(kind, key),
 }));
 
