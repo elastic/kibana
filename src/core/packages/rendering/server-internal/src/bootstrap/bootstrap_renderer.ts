@@ -31,8 +31,11 @@ export type BootstrapRendererFactory = (factoryOptions: FactoryOptions) => Boots
 export type BootstrapRenderer = (options: RenderedOptions) => Promise<RendererResult>;
 
 interface FactoryOptions {
-  /** Can be a URL, in the case of a CDN, or a base path if serving from Kibana */
-  baseHref: string;
+  /**
+   * Returns a URL, in the case of a CDN, or a base path if serving from Kibana.
+   * It's resolved on every render because whether the CDN is used can change at runtime.
+   */
+  getBaseHref: () => string;
   packageInfo: PackageInfo;
   uiPlugins: UiPlugins;
   auth: HttpAuth;
@@ -93,7 +96,7 @@ export const getChunkFilenamesForPlugins = (
 
 export const bootstrapRendererFactory: BootstrapRendererFactory = ({
   packageInfo,
-  baseHref,
+  getBaseHref,
   uiPlugins,
   auth,
   userSettingsService,
@@ -168,7 +171,7 @@ export const bootstrapRendererFactory: BootstrapRendererFactory = ({
 
     const colorMode = darkMode === false ? 'light' : darkMode === true ? 'dark' : 'system';
     const themeTagName = themeName;
-    const bundlesHref = getBundlesHref(baseHref);
+    const bundlesHref = getBundlesHref(getBaseHref());
 
     const bundlePaths = getPluginsBundlePaths({
       uiPlugins,

@@ -11,6 +11,12 @@ import { StaticAssets, type StaticAssetsParams } from './static_assets';
 import { BasePath } from '../base_path_service';
 import { CdnConfig } from '../cdn_config';
 
+const createCdnEnabledStaticAssets = (params: StaticAssetsParams) => {
+  const staticAssets = new StaticAssets(params);
+  staticAssets.setCdnEnabled(true);
+  return staticAssets;
+};
+
 describe('StaticAssets', () => {
   let basePath: BasePath;
   let cdnConfig: CdnConfig;
@@ -31,7 +37,7 @@ describe('StaticAssets', () => {
 
     it('provides the correct HREF given a CDN is configured', () => {
       args.cdnConfig = CdnConfig.from({ url: 'https://cdn.example.com/test' });
-      staticAssets = new StaticAssets(args);
+      staticAssets = createCdnEnabledStaticAssets(args);
       expect(staticAssets.getHrefBase()).toEqual('https://cdn.example.com/test');
     });
   });
@@ -44,14 +50,60 @@ describe('StaticAssets', () => {
 
     it('returns true when the CDN is configured', () => {
       args.cdnConfig = CdnConfig.from({ url: 'https://cdn.example.com/test' });
-      staticAssets = new StaticAssets(args);
+      staticAssets = createCdnEnabledStaticAssets(args);
       expect(staticAssets.isUsingCdn()).toBe(true);
     });
 
     it('returns false when CDN config contains "null" URL', () => {
       args.cdnConfig = CdnConfig.from({ url: null });
+      staticAssets = createCdnEnabledStaticAssets(args);
+      expect(staticAssets.isUsingCdn()).toBe(false);
+    });
+
+    it('returns false when the CDN is configured but not enabled yet', () => {
+      args.cdnConfig = CdnConfig.from({ url: 'https://cdn.example.com/test' });
       staticAssets = new StaticAssets(args);
       expect(staticAssets.isUsingCdn()).toBe(false);
+    });
+  });
+
+  describe('#setCdnEnabled()', () => {
+    beforeEach(() => {
+      args.cdnConfig = CdnConfig.from({ url: 'https://cdn.example.com/test' });
+      args.shaDigest = 'beef';
+      staticAssets = new StaticAssets(args);
+    });
+
+    it('serves the assets from the Kibana server when the CDN is disabled', () => {
+      staticAssets.setCdnEnabled(false);
+      expect(staticAssets.isUsingCdn()).toBe(false);
+      expect(staticAssets.getHrefBase()).toEqual('/base-path/beef');
+      expect(staticAssets.getPluginAssetHref('foo', 'img.gif')).toEqual(
+        '/base-path/beef/plugins/foo/assets/img.gif'
+      );
+      expect(staticAssets.prependPublicUrl('/bundles')).toEqual('/base-path/beef/bundles');
+    });
+
+    it('switches between the CDN and the Kibana server at runtime', () => {
+      staticAssets.setCdnEnabled(true);
+      expect(staticAssets.getHrefBase()).toEqual('https://cdn.example.com/test/beef');
+      expect(staticAssets.prependPublicUrl('/bundles')).toEqual(
+        'https://cdn.example.com/test/beef/bundles'
+      );
+
+      staticAssets.setCdnEnabled(false);
+      expect(staticAssets.getHrefBase()).toEqual('/base-path/beef');
+
+      staticAssets.setCdnEnabled(true);
+      expect(staticAssets.getHrefBase()).toEqual('https://cdn.example.com/test/beef');
+    });
+
+    it('keeps the server paths unchanged regardless of the CDN', () => {
+      staticAssets.setCdnEnabled(true);
+      expect(staticAssets.prependServerPath('/bundles')).toEqual('/beef/bundles');
+      expect(staticAssets.getPluginServerPath('foo', 'img.gif')).toEqual(
+        '/beef/plugins/foo/assets/img.gif'
+      );
     });
   });
 
@@ -65,7 +117,7 @@ describe('StaticAssets', () => {
 
     it('returns the expected value when CDN is configured', () => {
       args.cdnConfig = CdnConfig.from({ url: 'https://cdn.example.com/test' });
-      staticAssets = new StaticAssets(args);
+      staticAssets = createCdnEnabledStaticAssets(args);
       expect(staticAssets.getPluginAssetHref('bar', 'path/to/img.gif')).toEqual(
         'https://cdn.example.com/test/plugins/bar/assets/path/to/img.gif'
       );
@@ -79,7 +131,7 @@ describe('StaticAssets', () => {
     });
     it('removes leading and trailing slash from the assetPath when CDN is configured', () => {
       args.cdnConfig = CdnConfig.from({ url: 'https://cdn.example.com/test' });
-      staticAssets = new StaticAssets(args);
+      staticAssets = createCdnEnabledStaticAssets(args);
       expect(staticAssets.getPluginAssetHref('dolly', '/path/for/something.svg/')).toEqual(
         'https://cdn.example.com/test/plugins/dolly/assets/path/for/something.svg'
       );
@@ -105,7 +157,7 @@ describe('StaticAssets', () => {
       ])('suffixes the digest to the CDNs path value (%s)', (url, expectedHref, shaDigest) => {
         args.shaDigest = shaDigest ?? 'beef';
         args.cdnConfig = CdnConfig.from({ url });
-        staticAssets = new StaticAssets(args);
+        staticAssets = createCdnEnabledStaticAssets(args);
         expect(staticAssets.getHrefBase()).toEqual(expectedHref);
       });
     });
@@ -138,7 +190,7 @@ describe('StaticAssets', () => {
   describe('#prependPublicUrl()', () => {
     it('with a CDN it appends as expected', () => {
       args.cdnConfig = CdnConfig.from({ url: 'http://cdn.example.com/cool?123=true' });
-      staticAssets = new StaticAssets(args);
+      staticAssets = createCdnEnabledStaticAssets(args);
       expect(staticAssets.prependPublicUrl('beans')).toEqual(
         'http://cdn.example.com/cool/beans?123=true'
       );
