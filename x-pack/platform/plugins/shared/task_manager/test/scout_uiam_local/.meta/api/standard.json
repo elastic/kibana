@@ -1,9 +1,48 @@
 {
-  "sha1": "96d31d0b70aeb9ab734321760e86fdbbb9b7da14",
+  "sha1": "f252249dd6e988b6b80ff0a7a733534ee37a51a3",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "8e7e3361a67881a-115b08441476669",
+      "title": "[NON-MKI] Task Manager API key invalidation invalidates the ES and UIAM API keys of a removed task",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
+        "line": 172,
+        "column": 13
+      }
+    },
+    {
+      "id": "8e7e3361a67881a-5f3bf79f1483bf8",
+      "title": "[NON-MKI] Task Manager API key invalidation invalidates the API keys queued behind a UIAM API key that was queued without being decrypted",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
+        "line": 182,
+        "column": 47
+      }
+    },
+    {
+      "id": "8e7e3361a67881a-2599970bb1b8b35",
+      "title": "[NON-MKI] Task Manager API key invalidation invalidates the API keys queued behind a pending invalidation that cannot be decrypted",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/api_key_invalidation.spec.ts",
+        "line": 214,
+        "column": 16
+      }
+    },
     {
       "id": "628631388260336-046d32467ea5d20",
       "title": "Task Manager bulkSchedule API keys invalidates only the keys granted for a task omitted during local preparation",
@@ -28,8 +67,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/bulk_schedule_api_keys.spec.ts",
-        "line": 145,
-        "column": 25
+        "line": 150,
+        "column": 16
       }
     },
     {
@@ -42,8 +81,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/task_manager/test/scout_uiam_local/api/tests/bulk_schedule_api_keys.spec.ts",
-        "line": 222,
-        "column": 26
+        "line": 233,
+        "column": 39
       }
     },
     {
