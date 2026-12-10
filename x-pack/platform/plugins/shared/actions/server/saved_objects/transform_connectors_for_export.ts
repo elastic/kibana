@@ -18,7 +18,12 @@ export function transformConnectorsForExport(
     const connector = c as SavedObject<RawAction>;
     return transformConnectorForExport(
       connector,
-      actionTypeRegistry.get(connector.attributes.actionTypeId),
+      connector.attributes.specVersion !== undefined
+        ? actionTypeRegistry.get(
+            connector.attributes.actionTypeId,
+            connector.attributes.specVersion
+          )
+        : actionTypeRegistry.get(connector.attributes.actionTypeId),
       actionTypeRegistry.getUtils()
     );
   });

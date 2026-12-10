@@ -10,8 +10,6 @@ export { createAcceptAllCatalogVerifier } from './catalog_verifier';
 export { parseCatalogManifest } from './parse_catalog_manifest';
 export { syncConnectorCatalog } from './sync_connector_catalog';
 export { loadCatalogConnectorTypes } from './load_catalog_connector_types';
-export { createVersionedConnectorType } from './versioned_connector_type';
-export type { BuiltSpecVersion, VersionedConnectorType } from './versioned_connector_type';
 export { startConnectorCatalog } from './start_connector_catalog';
 export type { ConnectorCatalogHandle } from './start_connector_catalog';
 export { buildTypeFromStoredSpec } from './build_type_from_stored_spec';

@@ -498,20 +498,7 @@ export class ActionExecutor {
             throw createTaskRunError(e, TaskErrorSource.FRAMEWORK);
           }
         }
-        const actionType = actionTypeRegistry.get(actionTypeId);
         const configurationUtilities = actionTypeRegistry.getUtils();
-
-        if (!actionType.executor) {
-          throw new Error(
-            `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
-          );
-        }
-
-        if (!actionType.validate.params) {
-          throw new Error(
-            `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
-          );
-        }
 
         if (span) {
           span.name = `${executeLabel} ${actionTypeId}`;
@@ -576,19 +563,34 @@ export class ActionExecutor {
 
         eventLogger.logEvent(startEvent);
 
-        let specVersionFields: { specVersion?: string } = {};
+        let actionType: ActionType;
+        let executor: NonNullable<ActionType['executor']>;
         let validatedParams: Record<string, unknown>;
         let validatedConfig: Record<string, unknown>;
         let validatedSecrets: Record<string, unknown>;
         try {
-          ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
-          // Only types with `specVersions` get a version. Other types see no change.
-          specVersionFields = resolveSpecVersionFields({
+          actionType = resolveActionTypeForExecution({
             actionId,
-            actionType,
+            actionTypeId,
             pin: rawAction.specVersion,
+            actionTypeRegistry,
             kibanaVersion: this.actionExecutorContext!.kibanaVersion,
           });
+
+          if (!actionType.executor) {
+            throw new Error(
+              `Connector type "${actionTypeId}" does not have an execute function and cannot be executed.`
+            );
+          }
+
+          if (!actionType.validate.params) {
+            throw new Error(
+              `Connector type "${actionTypeId}" does not have a params validator and cannot be executed.`
+            );
+          }
+
+          executor = actionType.executor;
+          ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
           const validationResult = validateAction(
             {
               actionId,
@@ -598,7 +600,7 @@ export class ActionExecutor {
               secrets,
               taskInfo,
             },
-            { configurationUtilities, ...specVersionFields }
+            { configurationUtilities }
           );
           validatedParams = validationResult.validatedParams;
           validatedConfig = validationResult.validatedConfig;
@@ -646,7 +648,7 @@ export class ActionExecutor {
             await checkCanExecuteFn(actionTypeId);
           }
 
-          rawResult = await actionType.executor({
+          rawResult = await executor({
             actionId,
             services,
             params: validatedParams,
@@ -664,7 +666,6 @@ export class ActionExecutor {
             authMode,
             profileUid,
             connectorVersion: isInMemory ? IN_MEMORY_CONNECTOR_REVISION : connectorVersion,
-            ...specVersionFields,
           });
 
           if (rawResult && rawResult.status === 'error') {
@@ -946,36 +947,36 @@ function actionErrorToMessage(result: ActionTypeExecutorRawResult<unknown>): str
 }
 
 /**
- * Asks a type with `specVersions` which version this connector runs. Other types get no version.
+ * Fetches the action type for the connector's pinned spec version (or newest 1.y without a pin).
  * An unavailable version becomes an error result: a retry helps only when the version is not
  * loaded yet. The text is in `message` because the task runner keeps only the message.
  */
-function resolveSpecVersionFields({
+function resolveActionTypeForExecution({
   actionId,
-  actionType,
+  actionTypeId,
   pin,
+  actionTypeRegistry,
   kibanaVersion,
 }: {
   actionId: string;
-  actionType: ActionType;
+  actionTypeId: string;
   pin: string | undefined;
+  actionTypeRegistry: ActionTypeRegistryContract;
   kibanaVersion: string;
-}): { specVersion?: string } {
-  if (!actionType.specVersions) {
-    return {};
-  }
-
+}): ActionType {
   try {
-    return { specVersion: actionType.specVersions.resolveExecutionVersion(pin) };
+    return pin !== undefined
+      ? actionTypeRegistry.get(actionTypeId, pin)
+      : actionTypeRegistry.get(actionTypeId);
   } catch (err) {
     if (!(err instanceof SpecVersionUnavailableError)) {
       throw err;
     }
-    const { reason, specVersion, actionTypeId } = err;
+    const { reason, specVersion, actionTypeId: failedTypeId } = err;
     const isNotLoaded = reason === 'not_loaded';
     const message = isNotLoaded
-      ? `Spec version "${specVersion}" of connector type "${actionTypeId}" is not loaded on this node. Retry the execution.`
-      : `Spec version "${specVersion}" of connector type "${actionTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
+      ? `Spec version "${specVersion}" of connector type "${failedTypeId}" is not loaded on this node. Retry the execution.`
+      : `Spec version "${specVersion}" of connector type "${failedTypeId}" could not be built by Kibana ${kibanaVersion}. The execution will not be retried.`;
     throw new ActionExecutionError(message, ActionExecutionErrorReason.SpecVersion, {
       actionId,
       status: 'error',

@@ -3190,139 +3190,85 @@ describe('execute() - outbound actions off', () => {
 });
 
 describe('execute() - spec version dispatch', () => {
-  const buildVersionedType = (resolveExecutionVersion: jest.Mock) => {
-    const resolveSchema = jest.fn(() => z.object({}).passthrough());
-    const customValidator = jest.fn();
-    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
-    const versionedType: ConnectorType = {
-      ...connectorType,
-      validate: {
-        config: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
-        secrets: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
-        params: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
-      },
-      executor,
-      specVersions: {
-        getLatestVersions: jest.fn(),
-        resolveExecutionVersion,
-      },
-    };
-    return { versionedType, resolveSchema, customValidator, executor };
-  };
-
   const savedObjectWithPin = (specVersion?: string) => ({
     ...connectorSavedObject,
     attributes: { ...connectorSavedObject.attributes, ...(specVersion ? { specVersion } : {}) },
   });
 
-  test('passes the pin to resolveSchema, customValidator and the executor', async () => {
-    const resolveExecutionVersion = jest.fn((pin?: string) => pin as string);
-    const { versionedType, resolveSchema, customValidator, executor } =
-      buildVersionedType(resolveExecutionVersion);
-    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-      savedObjectWithPin('1.0')
-    );
-    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
-
-    await actionExecutor.execute(executeParams);
-
-    expect(resolveExecutionVersion).toHaveBeenCalledTimes(1);
-    expect(resolveExecutionVersion).toHaveBeenCalledWith('1.0');
-    expect(resolveSchema).toHaveBeenCalledTimes(3);
-    for (const [validatorServices] of resolveSchema.mock.calls as unknown as Array<
-      [{ specVersion?: string }]
-    >) {
-      expect(validatorServices.specVersion).toBe('1.0');
-    }
-    expect(customValidator).toHaveBeenCalledTimes(3);
-    for (const [, validatorServices] of customValidator.mock.calls) {
-      expect(validatorServices).toEqual(expect.objectContaining({ specVersion: '1.0' }));
-    }
-    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.0' }));
-  });
-
-  test('uses the version returned by resolveExecutionVersion when there is no pin', async () => {
-    const resolveExecutionVersion = jest.fn().mockReturnValue('1.3');
-    const { versionedType, resolveSchema, executor } = buildVersionedType(resolveExecutionVersion);
-    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
-      savedObjectWithPin()
-    );
-    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
-
-    await actionExecutor.execute(executeParams);
-
-    expect(resolveExecutionVersion).toHaveBeenCalledWith(undefined);
-    expect(resolveSchema).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
-    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
-  });
-
-  test('an in-memory connector without a pin uses the no-pin path', async () => {
-    const resolveExecutionVersion = jest.fn().mockReturnValue('1.3');
-    const { versionedType, executor } = buildVersionedType(resolveExecutionVersion);
-    connectorTypeRegistry.get.mockReturnValueOnce(versionedType);
-
-    await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
-
-    expect(resolveExecutionVersion).toHaveBeenCalledWith(undefined);
-    expect(executor).toHaveBeenCalledWith(expect.objectContaining({ specVersion: '1.3' }));
-  });
-
-  test('a type without specVersions gets no specVersion key', async () => {
-    const resolveSchema = jest.fn(() => z.object({}).passthrough());
+  test('passes the connector pin to actionTypeRegistry.get and runs that version', async () => {
     const customValidator = jest.fn();
     const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
-    const plainType: ConnectorType = {
+    const pinnedType: ConnectorType = {
       ...connectorType,
+      globalAuthHeaders: { 'x-version': '1.0' },
       validate: {
-        config: { schema: z.object({}).passthrough(), resolveSchema, customValidator },
-        secrets: { schema: z.object({}).passthrough() },
-        params: { schema: z.object({}).passthrough() },
+        config: { schema: z.object({}).passthrough(), customValidator },
+        secrets: { schema: z.object({}).passthrough(), customValidator },
+        params: { schema: z.object({}).passthrough(), customValidator },
       },
       executor,
     };
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
       savedObjectWithPin('1.0')
     );
-    connectorTypeRegistry.get.mockReturnValueOnce(plainType);
+    connectorTypeRegistry.get.mockReturnValueOnce(pinnedType);
 
     await actionExecutor.execute(executeParams);
 
-    expect(executor.mock.calls[0][0]).not.toHaveProperty('specVersion');
-    expect(customValidator).toHaveBeenCalledTimes(1);
-    expect(customValidator.mock.calls[0][1]).not.toHaveProperty('specVersion');
+    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', '1.0');
+    expect(customValidator).toHaveBeenCalledTimes(3);
+    expect(executor).toHaveBeenCalledWith(
+      expect.objectContaining({ globalAuthHeaders: { 'x-version': '1.0' } })
+    );
+  });
+
+  test('omits the version argument when the connector has no pin', async () => {
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+      savedObjectWithPin()
+    );
+    connectorTypeRegistry.get.mockReturnValueOnce({ ...connectorType, executor });
+
+    await actionExecutor.execute(executeParams);
+
+    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+    expect(executor).toHaveBeenCalledTimes(1);
+  });
+
+  test('an in-memory connector without a pin uses the no-pin path', async () => {
+    const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
+    connectorTypeRegistry.get.mockReturnValueOnce({
+      ...connectorType,
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+      },
+      executor,
+    });
+
+    await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
+
+    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+    expect(executor).toHaveBeenCalledTimes(1);
   });
 
   describe('when the version is unavailable', () => {
-    const buildUnavailableType = (reason: 'not_loaded' | 'cannot_build') => {
-      const resolveSchema = jest.fn(() => z.object({}).passthrough());
-      const executor = jest.fn();
-      const { versionedType } = buildVersionedType(
-        jest.fn(() => {
-          throw new SpecVersionUnavailableError({
-            reason,
-            actionTypeId: 'test',
-            specVersion: '1.4',
-          });
-        })
-      );
-      const unavailableType: ConnectorType = {
-        ...versionedType,
-        validate: {
-          config: { schema: z.object({}).passthrough(), resolveSchema },
-          secrets: { schema: z.object({}).passthrough(), resolveSchema },
-          params: { schema: z.object({}).passthrough(), resolveSchema },
-        },
-        executor,
-      };
-      return { unavailableType, resolveSchema, executor };
+    const mockUnavailableGet = (reason: 'not_loaded' | 'cannot_build') => {
+      connectorTypeRegistry.get.mockImplementationOnce(() => {
+        throw new SpecVersionUnavailableError({
+          reason,
+          actionTypeId: 'test',
+          specVersion: '1.4',
+        });
+      });
     };
 
     test('not_loaded returns a retryable error that names the version', async () => {
-      const { unavailableType, resolveSchema, executor } = buildUnavailableType('not_loaded');
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin('1.4')
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(unavailableType);
+      mockUnavailableGet('not_loaded');
 
       const result = await actionExecutor.execute(executeParams);
 
@@ -3334,8 +3280,6 @@ describe('execute() - spec version dispatch', () => {
         message: expect.stringContaining('"1.4"'),
       });
       expect(result.message).toMatch(/retry/i);
-      expect(executor).not.toHaveBeenCalled();
-      expect(resolveSchema).not.toHaveBeenCalled();
       expect(eventLogger.logEvent).toHaveBeenCalledTimes(2);
       expect(eventLogger.logEvent).toHaveBeenNthCalledWith(
         1,
@@ -3351,11 +3295,10 @@ describe('execute() - spec version dispatch', () => {
     });
 
     test('cannot_build returns a non-retryable error with the version and the Kibana version', async () => {
-      const { unavailableType, resolveSchema, executor } = buildUnavailableType('cannot_build');
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin('1.4')
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(unavailableType);
+      mockUnavailableGet('cannot_build');
 
       const result = await actionExecutor.execute(executeParams);
 
@@ -3367,16 +3310,13 @@ describe('execute() - spec version dispatch', () => {
         message: expect.stringContaining('"1.4"'),
       });
       expect(result.message).toContain(KIBANA_VERSION);
-      expect(executor).not.toHaveBeenCalled();
-      expect(resolveSchema).not.toHaveBeenCalled();
     });
 
     test('records the metric with errorType other', async () => {
-      const { unavailableType } = buildUnavailableType('not_loaded');
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin('1.4')
       );
-      connectorTypeRegistry.get.mockReturnValueOnce(unavailableType);
+      mockUnavailableGet('not_loaded');
 
       const addSpy = jest.spyOn(connectorExecuteCounter, 'add').mockImplementation(() => {});
 

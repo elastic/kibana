@@ -52,6 +52,7 @@ export async function getConnectorAuth(
 
   let actionTypeId: string | undefined;
   let authMode: AuthMode | undefined;
+  let specVersion: string | undefined;
   let config: Record<string, unknown> = {};
 
   try {
@@ -71,6 +72,7 @@ export async function getConnectorAuth(
 
       actionTypeId = attributes.actionTypeId;
       authMode = attributes.authMode;
+      specVersion = attributes.specVersion;
       config = attributes.config ?? {};
     }
   } catch (err) {
@@ -78,7 +80,10 @@ export async function getConnectorAuth(
     throw err;
   }
 
-  const actionType = actionTypeRegistry.get(actionTypeId!);
+  const actionType =
+    specVersion !== undefined
+      ? actionTypeRegistry.get(actionTypeId!, specVersion)
+      : actionTypeRegistry.get(actionTypeId!);
   onActionType?.(actionType, actionTypeId!);
 
   await authorization.ensureAuthorized({
