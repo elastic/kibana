@@ -11,6 +11,7 @@ import type {
   AlertCounts,
   AlertCountsError,
   AttributeValuesResponse,
+  DetailsResponse,
   GetTypesResponse,
   InventoryRow,
   InventoryType,
@@ -24,6 +25,7 @@ import type {
   UnavailableColumn,
   UnsupportedMetric,
 } from '../../common';
+import { InventoryRequestError } from '../inventory/errors/inventory_request_error';
 import { InventoryTypeDefinitionError } from '../inventory/errors/inventory_type_definition_error';
 import { InventoryTypeNotFoundError } from '../inventory/errors/inventory_type_not_found_error';
 import {
@@ -32,6 +34,7 @@ import {
   executeEsql,
   fillColumns,
   interpretPlanResult,
+  mergeMetricSeries,
   mergeRows,
   orderRows,
   planRowLimit,
@@ -43,18 +46,23 @@ import {
 import type { EsqlQueryResult, EsqlStats, PlanResult, ProbeResult } from '../inventory/executor';
 import {
   buildColumns,
+  DETAILS_ROW_LIMIT,
   ENTITY_ID_COLUMN,
+  generateDetailsQueries,
   generateListQueries,
   getDynamicBlock,
+  hasComputableMetrics,
   planSources,
   resolveIdentityPlan,
 } from '../inventory/generator';
 import type { GeneratedQuery, IdentityPlan, OutputColumn, QueryPlan } from '../inventory/generator';
 import { listSkippedMetricsOnPlan } from '../inventory/generator/metrics/utils';
 import type { ListAttributeValuesRequest, ListRequest } from '../inventory/types';
+import type { DetailsRequest } from '../inventory/types';
 import { alertCountLimitReason, partialAlertCountsReason } from '../inventory/reasons';
 import {
   ALERT_COUNT_COLUMN,
+  IN_MAINTENANCE_COUNT_COLUMN,
   buildClassicAlertCountQuery,
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
@@ -74,6 +82,28 @@ interface ListPlan {
   /** Wall time of the concurrent probes, in fractional milliseconds. */
   probesMs: number;
 }
+
+/** One details query and the plan it was generated from. */
+interface PlannedDetailsQuery {
+  plan: QueryPlan;
+  query: GeneratedQuery;
+}
+
+/** Everything the details queries are generated from. */
+interface DetailsPlan {
+  /** The probe of each distinct source pattern, in source order. */
+  probes: Map<string, ProbeResult>;
+  /** Every plan of a source whose probe did not fail, in plan order. */
+  probedPlans: QueryPlan[];
+  /** The queries to run, in plan order: one per probed plan with a computable metric. */
+  plannedQueries: PlannedDetailsQuery[];
+  columns: OutputColumn[];
+  /** Wall time of the concurrent probes, in fractional milliseconds. */
+  probesMs: number;
+}
+
+/** How many time buckets each details query asks `TBUCKET` for across the window. */
+const DETAILS_BUCKET_COUNT = 100;
 
 type ExecutionStats = Omit<QueryExecutionStats, 'isPartial'>;
 
@@ -164,6 +194,43 @@ const toResponseColumns = (columns: OutputColumn[]): InventoryTypeColumn[] =>
 
 const unsupportedMetricsForPlans = (plans: QueryPlan[]): UnsupportedMetric[] =>
   plans.flatMap((plan) => listSkippedMetricsOnPlan(plan));
+
+/** Throws `InventoryRequestError` when the entities cannot be turned into a details query. */
+const assertDetailsEntities = (
+  type: string,
+  identity: IdentityPlan,
+  entities: DetailsRequest['entities']
+): void => {
+  const { groupingFields, compositions, rawIdentityColumns } = identity;
+  if (entities.length === 0) {
+    throw new InventoryRequestError(
+      `At least one entity is required to get the details of type "${type}"`
+    );
+  }
+  if (rawIdentityColumns.size > 0) {
+    throw new InventoryRequestError(
+      `Details are not available for type "${type}": its identity is the computed entity.id, so a list row carries no raw identity value`
+    );
+  }
+  const identityFields = new Set(groupingFields);
+  entities.forEach((entity, position) => {
+    const unknownField = Object.keys(entity).find((field) => !identityFields.has(field));
+    if (unknownField !== undefined) {
+      throw new InventoryRequestError(
+        `"${unknownField}" is not an identity field of type "${type}"`
+      );
+    }
+    // An entity missing a field of every composition contradicts the presence filter and matches nothing.
+    const fillsComposition = compositions.some((fields) =>
+      fields.every((field) => Object.hasOwn(entity, field) && entity[field] !== null)
+    );
+    if (!fillsComposition) {
+      throw new InventoryRequestError(
+        `The entity at position ${position} does not have a non-null value for every field of any identity of type "${type}"`
+      );
+    }
+  });
+};
 
 // Keeps the entries of `byEntityId` whose entity id is the `entity.id` of one of the returned rows.
 const restrictToRows = <T>(
@@ -297,9 +364,79 @@ export class InventoryService {
       },
       unavailableColumns,
       unsupportedMetrics: unsupportedMetricsForPlans(plans),
+      // Both maps are cut to the returned rows. `inMaintenanceByEntityId` stays a subset of
+      // `byEntityId`: its entries are the alerts of the same entities that are in a maintenance
+      // window.
       ...(alerts
-        ? { alertCounts: { ...alerts, byEntityId: restrictToRows(alerts.byEntityId, rows) } }
+        ? {
+            alertCounts: {
+              ...alerts,
+              byEntityId: restrictToRows(alerts.byEntityId, rows),
+              inMaintenanceByEntityId: restrictToRows(alerts.inMaintenanceByEntityId, rows),
+            },
+          }
         : {}),
+    };
+  };
+
+  /** Returns the metric series of the requested entities, merged across the type's sources. */
+  details = async ({
+    type,
+    window,
+    entities,
+    signal,
+  }: DetailsRequest): Promise<DetailsResponse> => {
+    const startedAtMs = performance.now();
+    const definition = await this.getDynamicDefinition(type);
+    const definedAtMs = performance.now();
+    const { probes, probedPlans, plannedQueries, columns, probesMs } = await this.planDetails(
+      definition,
+      window,
+      entities,
+      signal
+    );
+    const plannedAtMs = performance.now();
+
+    const outcomes = await Promise.allSettled(
+      plannedQueries.map(({ query }) => executeEsql(this.esClient, query, { signal }))
+    );
+    const queriedAtMs = performance.now();
+
+    const results = outcomes.flatMap((outcome, position): PlanResult[] => {
+      if (outcome.status === 'rejected') {
+        return [];
+      }
+      const { columns: resultColumns, rows } = outcome.value;
+      return [{ plan: plannedQueries[position].plan, columns: resultColumns, rows }];
+    });
+    const { timeseries } = mergeMetricSeries(results, columns);
+    const truncated = outcomes.some(
+      (outcome) =>
+        outcome.status === 'fulfilled' && outcome.value.stats.rowCount >= DETAILS_ROW_LIMIT
+    );
+    const processedAtMs = performance.now();
+
+    return {
+      timeseries,
+      truncated,
+      queries: outcomes.map((outcome, position) => {
+        const { plan, query } = plannedQueries[position];
+        const error: SourceError | null =
+          outcome.status === 'rejected'
+            ? { kind: 'failed', ...toErrorDetail(outcome.reason) }
+            : null;
+        return toQueryDiagnostic(plan, query, outcome, error);
+      }),
+      probes: [...probes].map(([indexPattern, probe]) => toProbeDiagnostic(indexPattern, probe)),
+      timings: {
+        definitionMs: definedAtMs - startedAtMs,
+        planningMs: plannedAtMs - definedAtMs,
+        probesMs,
+        queriesMs: queriedAtMs - plannedAtMs,
+        processingMs: processedAtMs - queriedAtMs,
+        totalMs: processedAtMs - startedAtMs,
+      },
+      unsupportedMetrics: unsupportedMetricsForPlans(probedPlans),
     };
   };
 
@@ -307,6 +444,12 @@ export class InventoryService {
    * Counts the active classic alerts of every entity of the definition's type with one query. A
    * definition whose identity cannot be read from an alert, or a query that fails, is reported in
    * `errors` and leaves the counts empty; nothing here fails the request.
+   *
+   * `byEntityId` counts every active alert, including the ones in a maintenance window, as the
+   * other Kibana alert counts do. `inMaintenanceByEntityId` counts the part of those alerts that is
+   * in a maintenance window. It is a subset of `byEntityId`, not a second bucket, so the two must
+   * not be added: the active alerts outside a window are
+   * `byEntityId[id] - (inMaintenanceByEntityId[id] ?? 0)`.
    */
   private countClassicAlerts = async (
     definition: RegisteredEntityDefinition,
@@ -323,6 +466,7 @@ export class InventoryService {
       }
       return {
         byEntityId: {},
+        inMaintenanceByEntityId: {},
         query: null,
         errors: [
           {
@@ -341,6 +485,7 @@ export class InventoryService {
       const detail = toErrorDetail(outcome.reason);
       return {
         byEntityId: {},
+        inMaintenanceByEntityId: {},
         query: toQueryDiagnostic(queryPlan, query, outcome, { kind: 'failed', ...detail }),
         errors: [{ indexPattern: CLASSIC_ALERT_INDICES, kind: 'failed', ...detail }],
       };
@@ -365,14 +510,24 @@ export class InventoryService {
         reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS),
       });
     }
-    const byEntityId = Object.fromEntries(
-      rows.flatMap((row) => {
-        const entityId = row[ENTITY_ID_COLUMN];
-        const count = row[ALERT_COUNT_COLUMN];
-        return typeof entityId === 'string' && typeof count === 'number' ? [[entityId, count]] : [];
-      })
-    );
-    return { byEntityId, query: diagnostic, errors };
+    const byEntityId: Record<string, number> = {};
+    const inMaintenanceByEntityId: Record<string, number> = {};
+    for (const row of rows) {
+      const entityId = row[ENTITY_ID_COLUMN];
+      const count = row[ALERT_COUNT_COLUMN];
+      if (typeof entityId !== 'string' || typeof count !== 'number') {
+        continue;
+      }
+      // `count` is every active alert of the entity; `inMaintenance` is how many of those are in a
+      // maintenance window. It is part of `count`, never added to it, and an entity with none is
+      // left out of the second map.
+      byEntityId[entityId] = count;
+      const inMaintenance = row[IN_MAINTENANCE_COUNT_COLUMN];
+      if (typeof inMaintenance === 'number' && inMaintenance > 0) {
+        inMaintenanceByEntityId[entityId] = inMaintenance;
+      }
+    }
+    return { byEntityId, inMaintenanceByEntityId, query: diagnostic, errors };
   };
 
   /** Lists the values a dropdown can offer for an attribute; see `listAttributeValues`. */
@@ -475,6 +630,66 @@ export class InventoryService {
         identity,
         columns,
         queries: runnable.map(({ query }) => query),
+        probesMs,
+      };
+    } catch (error) {
+      if (error.name !== 'InventoryDefinitionError') {
+        throw error;
+      }
+      const definitionError = new InventoryTypeDefinitionError(definition.type, error.message);
+      this.logger.error(definitionError.message);
+      throw definitionError;
+    }
+  };
+
+  /** Returns the probes, the plans of every source whose probe did not fail and their details queries. */
+  private planDetails = async (
+    definition: RegisteredEntityDefinition,
+    window: DetailsRequest['window'],
+    entities: DetailsRequest['entities'],
+    signal: AbortSignal | undefined
+  ): Promise<DetailsPlan> => {
+    try {
+      const { sources } = getDynamicBlock(definition);
+      const identity = resolveIdentityPlan(definition);
+      assertDetailsEntities(definition.type, identity, entities);
+
+      const probesStartedAtMs = performance.now();
+      const probes = await probeSources(
+        this.esClient,
+        sources.map(({ indexPattern }) => indexPattern),
+        { signal }
+      );
+      const probesMs = performance.now() - probesStartedAtMs;
+      const failedPatterns = new Set(
+        [...probes].flatMap(([indexPattern, { failed }]) => (failed ? [indexPattern] : []))
+      );
+
+      const allPlans = planSources(
+        definition,
+        sources.map(({ indexPattern }) => {
+          const probe = probes.get(indexPattern);
+          return { hasTimeSeries: probe !== undefined && !probe.failed && probe.hasTimeSeries };
+        })
+      );
+      const columns = buildColumns(definition, allPlans, identity);
+      const computablePlans = allPlans.filter(hasComputableMetrics);
+      // Every plan passed has a computable metric, so `computableQueries[position]` is `computablePlans[position]`'s query.
+      const computableQueries = generateDetailsQueries(
+        definition,
+        computablePlans,
+        window,
+        entities,
+        DETAILS_BUCKET_COUNT
+      );
+      const plannedQueries = computablePlans.flatMap((plan, position) =>
+        failedPatterns.has(plan.indexPattern) ? [] : [{ plan, query: computableQueries[position] }]
+      );
+      return {
+        probes,
+        probedPlans: allPlans.filter(({ indexPattern }) => !failedPatterns.has(indexPattern)),
+        plannedQueries,
+        columns,
         probesMs,
       };
     } catch (error) {

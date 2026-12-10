@@ -197,6 +197,8 @@ export interface IdentitySourceFields {
   requiresOneOf: string[];
   /** All field names used in EUID composition, deduplicated. */
   identitySourceFields: string[];
+  /** Other document fields the EUID evaluation reads; disjoint from `identitySourceFields`. */
+  evaluationSourceFields: string[];
 }
 
 export type { NonEcsTimelineDataRow } from './domain/euid/non_ecs_timeline_data';

@@ -873,6 +873,22 @@ export const BOOST_TIMELINE_TITLE = i18n.translate('xpack.searchBoost.details.ti
   defaultMessage: 'Boost phase timeline',
 });
 
+export const RULE_PERIOD_SIZES_CAPTION = i18n.translate(
+  'xpack.searchBoost.details.rulePeriodSizesCaption',
+  {
+    defaultMessage:
+      'How much data is in each phase appears once this rule applies to a data stream.',
+  }
+);
+
+export const PROFILE_PERIOD_SIZES_CAPTION = i18n.translate(
+  'xpack.searchBoost.details.profilePeriodSizesCaption',
+  {
+    defaultMessage:
+      'How much data is in each phase appears once a boost rule applies this profile to a data stream.',
+  }
+);
+
 export const NOT_FOUND_BODY = i18n.translate('xpack.searchBoost.details.notFoundBody', {
   defaultMessage: 'It may have been deleted, or the link may be wrong.',
 });

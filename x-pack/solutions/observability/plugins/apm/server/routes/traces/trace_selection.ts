@@ -6,6 +6,7 @@
  */
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import { sumBy } from 'lodash';
 import { termQuery } from '@kbn/observability-plugin/server';
 import { EVENT_OUTCOME } from '../../../common/es_fields/apm';
 import { EventOutcome } from '../../../common/event_outcome';
@@ -45,12 +46,12 @@ export const getSelectionDocumentFilters = (
   const window = getSelectionWindow(range, selection);
   const gte = window.start > range.start ? window.start : undefined;
   const lt = window.end < range.end ? window.end : undefined;
-  return [
-    ...(gte !== undefined || lt !== undefined
+  const windowFilter: QueryDslQueryContainer[] =
+    gte !== undefined || lt !== undefined
       ? [{ range: { '@timestamp': { gte, lt, format: 'epoch_millis' } } }]
-      : []),
-    ...(selection.failedOnly ? termQuery(EVENT_OUTCOME, EventOutcome.failure) : []),
-  ];
+      : [];
+  const failedFilter = selection.failedOnly ? termQuery(EVENT_OUTCOME, EventOutcome.failure) : [];
+  return [...windowFilter, ...failedFilter];
 };
 
 /** The duration range of a selection, if it has one: `from` inclusive, `to` exclusive. */
@@ -75,10 +76,13 @@ export const getDurationEstimatePoints = (
 ): number[] => {
   const low = Math.max(from, 1);
   const high = Math.max(to, low);
-  if (high === low) return [low];
-  const ratio = Math.pow(high / low, 1 / steps);
+  if (high === low) {
+    return [low];
+  }
+  const ratio = (high / low) ** (1 / steps);
+  // The last point is `high` itself, not `low * ratio ** steps`, which may drift from it.
   return Array.from({ length: steps + 1 }, (_, step) =>
-    step === steps ? high : low * Math.pow(ratio, step)
+    step === steps ? high : low * ratio ** step
   );
 };
 
@@ -94,14 +98,17 @@ export const estimateMeanDuration = (
   points: number[],
   ranks: Array<number | null>
 ): number | undefined => {
-  let weight = 0;
-  let weighted = 0;
-  for (let step = 0; step + 1 < points.length; step++) {
-    const share = (ranks[step + 1] ?? 0) - (ranks[step] ?? 0);
-    if (share > 0) {
-      weight += share;
-      weighted += share * Math.sqrt(points[step] * points[step + 1]);
-    }
+  const stepsInside = points
+    .slice(0, -1)
+    .map((lower, step) => ({
+      share: (ranks[step + 1] ?? 0) - (ranks[step] ?? 0),
+      middle: Math.sqrt(lower * points[step + 1]),
+    }))
+    .filter(({ share }) => share > 0);
+
+  const totalShare = sumBy(stepsInside, 'share');
+  if (totalShare === 0) {
+    return undefined;
   }
-  return weight > 0 ? weighted / weight : undefined;
+  return sumBy(stepsInside, ({ share, middle }) => share * middle) / totalShare;
 };
