@@ -772,6 +772,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         plugins.workflowsExtensions.registerStepDefinition(
           decisionTreeReinforceStepDefinition({
             getAgentBuilder: () => this.agentBuilder,
+            getSandboxStart: getGatedSandboxStart,
             getSavedObjects: () => this.savedObjects,
             getUiSettings: () => this.uiSettings,
             isEnabled: () => this.decisionTreesEnabled,
@@ -867,6 +868,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             this.logger.get('purge')
           ),
           getAlertOutcomeServices: () => alertOutcomeServices,
+          getSandboxStart: getGatedSandboxStart,
         },
         core,
         logger: this.logger,

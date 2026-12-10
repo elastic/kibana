@@ -434,7 +434,7 @@ serverless: preview
 
 | **Action** | **Outcome** | **Description** |
 | --- | --- | --- |
-| `sandbox_rpc` | `success` | Sandbox RPC [method] finished with gRPC status OK. Logged once for each call a plugin makes to the sandbox, after it finishes. `event.category` is `process` for `RunCommand` and `file` for the file calls. `event.type` is `start` for `RunCommand`, `access` for `ReadFiles` and `StatFiles`, `creation` for `Mkdirs`, and both `creation` and `change` for `WriteFiles`, which creates a file or overwrites one. Refer to [Trace a sandbox call](#sandbox-rpc-details). |
+| `sandbox_rpc` | `success` | Sandbox RPC [method] finished with gRPC status OK. Logged once for each call a plugin makes to the sandbox, after it finishes. `event.category` is `process` for `RunCommand` and `FinishSession`, and `file` for the file calls. `event.type` is `start` for `RunCommand`, `deletion` for `FinishSession`, `access` for `ReadFiles` and `StatFiles`, `creation` for `Mkdirs`, and both `creation` and `change` for `WriteFiles`, which creates a file or overwrites one. Refer to [Trace a sandbox call](#sandbox-rpc-details). |
 | | `failure` | Sandbox RPC [method] finished with gRPC status [status], for example `UNAVAILABLE`. A call that fails without reaching the sandbox, such as a refused connection, is also logged. |
 
 #### Trace a sandbox call [sandbox-rpc-details]
@@ -494,7 +494,7 @@ Audit logs are written in JSON using the [Elastic Common Schema (ECS)](ecs://ref
 | `kibana.workload.id` | ID of the workload. |
 | `kibana.workload.execution_id` | ID of the run of the workload, when the plugin executing it supplied one. Recorded on `service_account_assume` events and in their message as `[executionId=…]`. |
 | `kibana.sandbox_caller.plugin_id` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` | ID of the plugin that issued the sandbox RPC.<br>Example: `nightshiftInvestigations` |
-| `kibana.sandbox_caller.type` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` | Type of the caller that issued the sandbox RPC.<br>Example: `tool`, `workflow_step` or `findings_recorder` |
+| `kibana.sandbox_caller.type` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` | Type of the caller that issued the sandbox RPC.<br>Example: `tool`, `workflow_step`, `findings_recorder`, or `api` |
 | `kibana.sandbox_caller.id` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` | ID of the caller: the tool ID for a `tool`, the step type for a `workflow_step`. |
 | `kibana.sandbox_caller.execution_id` {applies_to}`stack: unavailable` {applies_to}`serverless: preview` | ID of the run of the caller, when it has one: the tool call ID for a `tool`, the workflow run ID for a `workflow_step`. |
 | `kibana.authentication_provider` | Name of the authentication provider associated with the event.<br>Example: `my-saml-provider` |

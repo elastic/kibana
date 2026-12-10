@@ -91,6 +91,10 @@ describe('runConnectorProbe', () => {
       ],
     });
     expect(output.execution_error).toBeUndefined();
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/internal/nightshift/sandbox/sessions/conversation-1/_finish',
+      { method: 'POST', body: JSON.stringify({ reason: 'eval' }) }
+    );
   });
 
   it('records a stream that ends without a completed round as an execution error', async () => {

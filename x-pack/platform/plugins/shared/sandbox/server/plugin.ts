@@ -170,8 +170,18 @@ export class SandboxPlugin implements Plugin<
       const conversationId = `${spaceId}__${sessionId}`;
       let session = sessions.get(cacheKey);
       if (!session) {
-        session = new SandboxSessionImpl(conversationId, apiClient, logger.get('session'));
-        sessions.set(cacheKey, session);
+        const created = new SandboxSessionImpl(
+          conversationId,
+          apiClient,
+          logger.get('session'),
+          () => {
+            if (sessions.get(cacheKey) === created) {
+              sessions.delete(cacheKey);
+            }
+          }
+        );
+        sessions.set(cacheKey, created);
+        session = created;
       }
       return session;
     };

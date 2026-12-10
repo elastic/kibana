@@ -9,6 +9,7 @@ import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AuditLogger, CoreAuditService } from '@kbn/core-security-server';
 import type {
   FileMetadata,
+  FinishSessionResult,
   ReadFileResult,
   RunCommandParams,
   RunCommandResult,
@@ -52,6 +53,11 @@ export type SandboxCaller =
   | {
       /** The pass over an investigation's workspace that proposes its findings. */
       type: 'findings_recorder';
+    }
+  | {
+      /** An internal HTTP route in this plugin, for example releasing a sandbox session. */
+      type: 'api';
+      route: string;
     };
 
 /**
@@ -73,6 +79,7 @@ export interface AuditedSandboxSession {
   writeFiles(files: Array<{ path: string; content: Buffer }>): Promise<WriteFileResult[]>;
   mkdirs(paths: string[]): Promise<boolean[]>;
   statFiles(paths: string[]): Promise<FileMetadata[]>;
+  finish(reason?: string): Promise<FinishSessionResult>;
 }
 
 /** The sandbox start contract of this plugin: every session it hands out is audited. */
@@ -89,17 +96,18 @@ export interface NightshiftSandboxStart {
   ): AuditedSandboxSession;
 }
 
-/** Process-level RPCs run commands; the others move files. */
+/** Process-level RPCs run commands or tear down the sandbox; the others move files. */
 const category = (method: string): 'process' | 'file' =>
-  method.endsWith('/RunCommand') ? 'process' : 'file';
+  method.endsWith('/RunCommand') || method.endsWith('/FinishSession') ? 'process' : 'file';
 
 /**
  * The ECS types of the operation, so a query for file writes (`creation` or `change`) finds the
  * sandbox writes. `WriteFiles` carries both: it creates the file or overwrites one, and only the
  * sandbox knows which.
  */
-const types = (method: string): Array<'start' | 'access' | 'creation' | 'change'> => {
+const types = (method: string): Array<'start' | 'deletion' | 'access' | 'creation' | 'change'> => {
   if (method.endsWith('/RunCommand')) return ['start'];
+  if (method.endsWith('/FinishSession')) return ['deletion'];
   if (method.endsWith('/WriteFiles')) return ['creation', 'change'];
   if (method.endsWith('/Mkdirs')) return ['creation'];
   return ['access'];
@@ -140,7 +148,9 @@ const auditEvent = (rpc: SandboxRpcInfo, caller: SandboxCaller, spaceId?: string
                 id: caller.stepType,
                 ...(caller.workflowExecutionId ? { execution_id: caller.workflowExecutionId } : {}),
               }
-            : { plugin_id: PLUGIN_ID, type: 'findings_recorder', id: 'final_pass' },
+            : caller.type === 'api'
+              ? { plugin_id: PLUGIN_ID, type: 'api', id: caller.route }
+              : { plugin_id: PLUGIN_ID, type: 'findings_recorder', id: 'final_pass' },
     },
     ...(caller.type === 'workflow_step' ? { labels: { step_id: caller.stepId } } : {}),
     sandbox: {
@@ -221,6 +231,7 @@ export const auditedSandboxSession = ({
     writeFiles: (files) => audited(() => session.writeFiles(files)),
     mkdirs: (paths) => audited(() => session.mkdirs(paths)),
     statFiles: (paths) => audited(() => session.statFiles(paths)),
+    finish: (reason) => audited(() => session.finish(reason)),
   };
 };
 

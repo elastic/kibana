@@ -13,6 +13,7 @@ import type { EvalConnector } from '@kbn/evals';
 import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
 import { NIGHTSHIFT_ASSISTANT_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
 import { httpResponseIntoObservable } from '@kbn/sse-utils-client';
+import { releaseEvalSandbox } from '../investigation/release_sandbox';
 import { extractToolCallTrajectory } from '../investigation/tool_call_trajectory';
 import type { ConnectorProbeExample, ConnectorProbeTaskOutput } from './types';
 
@@ -54,6 +55,7 @@ export const runConnectorProbe = async (
     metadata: { case_id: caseId },
   } = example;
   const started = Date.now();
+  let conversationId: string | undefined;
   try {
     const events = await converse(
       fetch,
@@ -63,12 +65,12 @@ export const runConnectorProbe = async (
         input: question,
       })
     );
-    const round = events.find(({ type }) => type === ChatEventType.roundComplete)?.data?.round;
-    if (!round) throw new Error('The converse stream ended without a round_complete event');
-    const conversationId = events.find(
+    conversationId = events.find(
       ({ type }) =>
         type === ChatEventType.conversationCreated || type === ChatEventType.conversationUpdated
     )?.data?.conversation_id;
+    const round = events.find(({ type }) => type === ChatEventType.roundComplete)?.data?.round;
+    if (!round) throw new Error('The converse stream ended without a round_complete event');
     const traceIds = typeof round.trace_id === 'string' ? [round.trace_id] : (round.trace_id ?? []);
     return {
       case_id: caseId,
@@ -90,5 +92,7 @@ export const runConnectorProbe = async (
       tool_call_trajectory: [],
       execution_error: error instanceof Error ? error.message : String(error),
     };
+  } finally {
+    await releaseEvalSandbox(fetch, conversationId);
   }
 };
