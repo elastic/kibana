@@ -107,6 +107,8 @@ export const DIGITAL_EXPERIENCE_EBT_ACTIONS = {
   CANCEL_SCHEDULED_REPORT: 'cancelScheduledReport',
   /** The user navigates to Stack Management Connectors to configure email delivery. */
   OPEN_CONNECTORS: 'openConnectors',
+  /** The user starts creating a connector to deliver a scheduled report through. */
+  CREATE_CONNECTOR: 'createConnector',
 } as const;
 
 /*
@@ -201,6 +203,7 @@ export const REPORTS_EBT_ELEMENTS = {
   SCHEDULED_REPORTS_REFRESH: 'reportsScheduledReportsRefresh',
   SCHEDULED_REPORT_CONNECTORS_RETRY: 'reportsScheduledReportConnectorsRetry',
   SCHEDULED_REPORT_CONNECTORS_OPEN: 'reportsScheduledReportConnectorsOpen',
+  SCHEDULED_REPORT_CONNECTOR_CREATE: 'reportsScheduledReportConnectorCreate',
   SCHEDULED_REPORT_CONNECTORS_REFRESH: 'reportsScheduledReportConnectorsRefresh',
   SCHEDULED_REPORT_CANCEL: 'reportsScheduledReportCancel',
   SCHEDULED_REPORT_SAVE: 'reportsScheduledReportSave',
@@ -209,6 +212,8 @@ export const REPORTS_EBT_ELEMENTS = {
 export const NETWORK_EBT_ELEMENTS = {
   RETRY: 'networkRetry',
   RENDER_BLOCKING_FILTER: 'networkRenderBlockingFilter',
+  TRACE_LINK: 'networkTraceLink',
+  TRACE_DISCOVER_LINK: 'networkTraceDiscoverLink',
 } as const;
 
 export const SESSIONS_EBT_ELEMENTS = {
@@ -227,6 +232,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   REPLAY_FILTER: 'sessionsReplayFilter',
   PLAY_REPLAY_BUTTON: 'sessionsPlayReplayButton',
   RAIL_PLAY_REPLAY_BUTTON: 'sessionsRailPlayReplayButton',
+  WITHOUT_USER_FILTER: 'sessionsWithoutUserFilter',
   FRUSTRATION_TARGET_FILTER: 'sessionsFrustrationTargetFilter',
   FRUSTRATION_PAGE_FILTER: 'sessionsFrustrationPageFilter',
   DURATION_FILTER: 'sessionsDurationFilter',
@@ -246,6 +252,7 @@ export const SESSIONS_EBT_ELEMENTS = {
   ACTIVITY_ROW: 'sessionActivityRow',
   ACTIVITY_SHOW_ALL: 'sessionActivityShowAll',
   TRACE_LINK: 'sessionTraceLink',
+  TRACE_DISCOVER_LINK: 'sessionTraceDiscoverLink',
   RAIL_SESSION: 'sessionsRailSession',
   RAIL_HIDE: 'sessionsRailHide',
   RAIL_EDIT_FILTERS: 'sessionsRailEditFilters',

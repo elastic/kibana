@@ -33,6 +33,7 @@ export {
 export { fleetCypressSteps } from './steps/fleet_cypress.ts';
 export { kbnHandlebars } from './steps/kbn_handlebars.ts';
 export { localCheck } from './steps/local_check.ts';
+export { mergeQueueEnv, mergeQueueSteps, spoofStatusChecks } from './steps/merge_queue.ts';
 export { postBuildSteps } from './steps/post_build.ts';
 export { promptChanges } from './steps/prompt_changes.ts';
 export { renovateValidation } from './steps/renovate.ts';

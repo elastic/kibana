@@ -91,9 +91,10 @@ export const LIQUID_FILTERS = [
   },
   {
     name: 'date',
-    description: 'Formats a date',
+    description:
+      'Formats a date. An optional second argument sets the timezone (an IANA name such as "Europe/Rome"); it defaults to the server timezone',
     insertText: 'date: "${1:%Y-%m-%d}"',
-    example: '{{ "now" | date: "%Y-%m-%d" }} => "2024-01-15"',
+    example: '{{ "now" | date: "%Y-%m-%d %H:%M", "Europe/Rome" }} => "2024-01-15 13:00"',
   },
   {
     name: 'date_to_long_string',
