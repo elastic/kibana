@@ -58,10 +58,11 @@ export type BasicLoginHeaderTokenAuthSchema = z.infer<typeof authSchema>;
  * Username and password exchanged for a session token that the server returns in a response
  * header, for appliances such as Cisco Secure Firewall Management Center.
  *
- * Before the first request of an execution, the server implementation posts to `loginPath` on the
- * origin of that request with HTTP Basic authentication, reads the token from the `tokenHeader`
- * response header, and sends it in the same header on every request. The spec sets `loginPath` and
- * `tokenHeader` in its auth `defaults` (both fields are hidden). Optional PEM CA / verification
+ * The framework posts to `loginPath` on the origin of the connector's requests with HTTP Basic
+ * authentication, reads the token from the `tokenHeader` response header and keeps it in the
+ * connector token store, so all executions of the connector share one session. The server
+ * implementation sends the token in the same header on every request. The spec sets `loginPath`
+ * and `tokenHeader` in its auth `defaults` (both fields are hidden). Optional PEM CA / verification
  * mode cover self-signed appliances.
  */
 export const BasicLoginHeaderTokenAuth: AuthTypeDefinition = {
