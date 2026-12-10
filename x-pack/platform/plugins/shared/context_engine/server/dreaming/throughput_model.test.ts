@@ -216,18 +216,41 @@ describe('modelTraceDreamingThroughput', () => {
     expect(result.peakTokensPerMinute).toBeLessThan(15 * 50_000);
   });
 
-  it('never counts more than the tokens of the pages that start in the minute', () => {
+  it('bounds a partly packed page by batch_tokens per started batch and by the page', () => {
+    const at = (concurrency: number) =>
+      modelTraceDreamingThroughput({
+        ...defaults,
+        concurrency,
+        batches: 15,
+        pageTokens: 528_000,
+        batchLatencySeconds: 24,
+        waveOverheadSeconds: 6,
+      }).peakTokensPerMinute;
+    // 8 batches start in the minute at 4: 8 x 50k, below the page.
+    expect(at(4)).toBe(400_000);
+    expect(at(8)).toBe(528_000);
+  });
+
+  it('models an empty read as one batch rather than dividing by zero', () => {
+    const result = modelTraceDreamingThroughput({ ...defaults, batches: 0, pageTokens: 0 });
+    expect(result.batchesPerPage).toBe(1);
+    expect(Number.isFinite(result.pageSeconds)).toBe(true);
+    expect(Number.isFinite(result.sustainedTokensPerMinute)).toBe(true);
+  });
+
+  it('does not understate a batch of up to batch_tokens in an uneven page', () => {
+    // A 75k page of 50k and 25k batches: the first request alone sends 50k.
     const result = modelTraceDreamingThroughput({
       ...defaults,
-      concurrency: 4,
-      batches: 15,
-      pageTokens: 528_000,
-      batchLatencySeconds: 24,
-      waveOverheadSeconds: 6,
+      concurrency: 1,
+      batches: 2,
+      pageTokens: 75_000,
+      batchLatencySeconds: 90,
+      connectorTokensPerMinute: 40_000,
     });
-    // 8 of the 15 batches start in the minute, a share of the one page.
-    expect(result.peakTokensPerMinute).toBeCloseTo((528_000 * 8) / 15);
-    expect(result.peakTokensPerMinute).toBeLessThanOrEqual(528_000);
+    expect(result.peakTokensPerMinute).toBe(50_000);
+    expect(result.withinConnectorRate).toBe(false);
+    expect(result.maxConcurrencyWithinRate).toBe(0);
   });
 
   it('does not count the page that starts at the minute', () => {

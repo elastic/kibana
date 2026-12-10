@@ -76,7 +76,9 @@ export interface TraceDreamingThroughput {
   /**
    * Input tokens the batches submit within the first minute of a run: each batch sends its input
    * when it starts, so this is not spread over the batch latency. The waves that start within the
-   * minute add to it, and so do the next pages when a page takes less than a minute.
+   * minute add to it, and so do the next pages when a page takes less than a minute. An upper
+   * bound: every batch that starts counts as `batchTokens`, and a page counts for at most its own
+   * tokens.
    */
   peakTokensPerMinute: number;
   /** Input tokens per minute averaged over the whole run. */
@@ -117,7 +119,7 @@ export const modelTraceDreamingThroughput = ({
   const timeoutSeconds = runTimeoutMinutes * 60;
 
   const batchesPerPage = Math.min(
-    batches ?? Math.ceil(pageTokens / batchTokens),
+    Math.max(1, batches ?? Math.ceil(pageTokens / batchTokens)),
     MAX_SESSION_TRANSCRIPTS_BATCHES
   );
   const waveSeconds = batchLatencySeconds + waveOverheadSeconds;
@@ -144,19 +146,21 @@ export const modelTraceDreamingThroughput = ({
   const batchesInFlight = Math.min(effectiveConcurrency, batchesPerPage);
   // Every batch that starts in the first minute of a run sends its input then: the waves of the
   // first page, and the pages that follow at once when a page takes less than a minute.
-  // A page that does not fill its batches holds fewer tokens than `batches x batchTokens`.
-  const tokensPerBatch = tokensPerPage / batchesPerPage;
+  // The sizes of the batches are not known, so a started batch counts as `batchTokens`, an upper
+  // bound, and a page never counts for more than the tokens it holds.
   const peakFor = (inFlight: number) => {
     const { waves, seconds, pages } = shapeFor(inFlight);
-    let started = 0;
+    let tokens = 0;
     for (let page = 0; page < pages; page++) {
+      let started = 0;
       for (let wave = 0; wave < waves; wave++) {
         if (page * seconds + wave * waveSeconds < 60) {
           started += Math.min(inFlight, batchesPerPage - wave * inFlight);
         }
       }
+      tokens += Math.min(started * batchTokens, tokensPerPage);
     }
-    return started * tokensPerBatch;
+    return tokens;
   };
   const peakTokensPerMinute = peakFor(effectiveConcurrency);
   const maxConcurrencyWithin = (rate: number) => {

@@ -646,7 +646,10 @@ peak tokens / min = batch tokens x the batches that start in the first 60s of a 
   of 12 batches (600k tokens) is all submitted in the first minute at concurrency 6 or more (8
   batches, 400k, at 4); its 60s page makes the next page start after the minute. A quick page counts
   several times: pages of 3 batches of 50k that take 10s put 6 pages, 900k tokens, in the first
-  minute. A connector that averages its limit over a longer window sees less, so this is the
+  minute. The figure is an upper bound: it counts every batch that starts as `batch_tokens` (an uneven
+  page has smaller ones), a page for at most its own tokens, and it spaces the waves by the batch
+  latency you give, so give a fast batch for the bound (batches that end sooner start the next ones
+  sooner). A connector that averages its limit over a longer window sees less, so this is the
   conservative reading.
 - Batches are filled with whole sessions up to `batch_tokens`, so a page can hold more batches than
   `max_tokens / batch_tokens`, up to the 100 a read may return.
@@ -732,7 +735,10 @@ batches of 50k tokens submits:
 | 8 | 12 | 600k |
 | 12 (10 in flight) | 12 | 600k |
 
-The measured page of 15 batches of 35k tokens submitted about 280k at 4 and the whole 528k at 8 and above.
+The model's figure is an upper bound that counts every started batch as `batch_tokens`. The measured
+page of 15 batches had batches of about 35k tokens, so the first minute at concurrency 4 held about
+280k tokens against the 400k bound, and at 8 and above the whole 528k, which the bound also gives
+because a page counts for at most its own tokens.
 So 8 is not a gentler default than 12 for a connector with a low limit. A connector that accepts
 fewer input tokens per minute than the page needs a lower concurrency, or a smaller `max_tokens`:
 `maxConcurrencyWithinRate` solves it for a known rate. The default of 8 comes from EIS, where no limit
