@@ -6,12 +6,15 @@
  */
 
 import React from 'react';
-import { EuiPanel, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import { EuiHorizontalRule, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { Controller, useFormContext } from 'react-hook-form';
 import { useIsContextEngineEnabled } from '../../../../hooks/use_is_context_engine_enabled';
 import { labels } from '../../../../utils/i18n';
 import { AiIndicesFields, useAiIndices } from '../../ai_indices/ai_indices_fields';
+import { FlyoutSection, subheadingDescriptionStyles } from './flyout_section';
 import type { EditDetailsFormData } from './types';
+
+const { editDetails: flyoutLabels } = labels.agentOverview;
 
 interface AiIndicesSectionProps {
   agentId: string;
@@ -36,13 +39,18 @@ const AiIndicesSectionContent: React.FC<AiIndicesSectionProps> = ({ agentId }) =
 
   return (
     <>
-      <EuiSpacer size="m" />
-      <EuiPanel hasBorder paddingSize="l" data-test-subj="editDetailsAiIndicesSection">
+      <EuiHorizontalRule margin="xl" />
+      <FlyoutSection
+        title={flyoutLabels.contextTitle}
+        description={flyoutLabels.contextDescription}
+        data-test-subj="editDetailsAiIndicesSection"
+      >
         <EuiTitle size="xxs">
-          <h4>{labels.aiIndices.sectionTitle}</h4>
+          <h4>{flyoutLabels.aiIndicesTitle}</h4>
         </EuiTitle>
-        <EuiText size="xs" color="subdued">
-          {labels.aiIndices.sectionDescription} {labels.aiIndices.notAffectedByElasticCapabilities}
+        <EuiSpacer size="xs" />
+        <EuiText size="s" color="subdued" component="p" css={subheadingDescriptionStyles}>
+          {flyoutLabels.aiIndicesDescription}
         </EuiText>
         <EuiSpacer size="s" />
         <Controller
@@ -61,7 +69,7 @@ const AiIndicesSectionContent: React.FC<AiIndicesSectionProps> = ({ agentId }) =
             />
           )}
         />
-      </EuiPanel>
+      </FlyoutSection>
     </>
   );
 };
