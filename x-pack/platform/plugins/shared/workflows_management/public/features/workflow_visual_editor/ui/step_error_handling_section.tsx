@@ -17,6 +17,7 @@ import {
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { isMap, parseDocument, type YAMLMap } from 'yaml';
 import { i18n } from '@kbn/i18n';
+import { isValidDuration } from '@kbn/workflows/common/utils/duration/duration';
 import { isRecord } from '@kbn/workflows-yaml';
 
 export interface FallbackStepChip {
@@ -35,6 +36,7 @@ export interface StepErrorHandlingSectionProps {
 }
 
 const DEFAULT_MAX_ATTEMPTS = 3;
+// What turning retry on writes. A retry without a `delay` waits for nothing, so it shows no delay.
 const DEFAULT_DELAY = '5s';
 
 const readOnFailure = (
@@ -53,7 +55,7 @@ const readOnFailure = (
     return {
       retryEnabled: false,
       maxAttempts: DEFAULT_MAX_ATTEMPTS,
-      delay: DEFAULT_DELAY,
+      delay: '',
       retryCondition: '',
       continueOnFailure: false,
       fallbacks: [],
@@ -80,7 +82,7 @@ const readOnFailure = (
       typeof retry?.['max-attempts'] === 'number' && retry['max-attempts'] > 0
         ? retry['max-attempts']
         : DEFAULT_MAX_ATTEMPTS,
-    delay: typeof retry?.delay === 'string' && retry.delay.length > 0 ? retry.delay : DEFAULT_DELAY,
+    delay: typeof retry?.delay === 'string' ? retry.delay : '',
     retryCondition: typeof retry?.condition === 'string' ? retry.condition : '',
     continueOnFailure: js.continue === true,
     fallbacks,
@@ -137,6 +139,7 @@ export function StepErrorHandlingSection({
   const state = useMemo(() => readOnFailure(onFailureValue), [onFailureValue]);
   const maxAttemptsText = useTypedText(String(state.maxAttempts));
   const delayText = useTypedText(state.delay);
+  const delayInvalid = delayText.typed.trim() !== '' && !isValidDuration(delayText.typed.trim());
   const conditionText = useTypedText(state.retryCondition);
 
   const setRetryEnabled = useCallback(
@@ -175,14 +178,16 @@ export function StepErrorHandlingSection({
     [fragment, indent, onFragmentChange]
   );
 
+  /** `undefined` removes the delay. */
   const setDelay = useCallback(
-    (value: string) => {
+    (value: string | undefined) => {
       onFragmentChange(
         mutateOnFailure(fragment, indent, (onFailure) => {
           if (!isMap(onFailure)) return;
           const retry = onFailure.get('retry');
           if (!isMap(retry)) return;
-          retry.set('delay', value);
+          if (value === undefined) retry.delete('delay');
+          else retry.set('delay', value);
         })
       );
     },
@@ -308,14 +313,26 @@ export function StepErrorHandlingSection({
                 })}
                 display="rowCompressed"
                 fullWidth
+                isInvalid={delayInvalid}
+                error={i18n.translate('workflows.stepConfigPanel.errorHandling.delayInvalid', {
+                  defaultMessage: 'Use a duration such as 30s, 5m or 1h30m.',
+                })}
               >
                 <EuiFieldText
                   compressed
                   fullWidth
+                  isInvalid={delayInvalid}
                   value={delayText.typed}
+                  placeholder={i18n.translate(
+                    'workflows.stepConfigPanel.errorHandling.delayPlaceholder',
+                    { defaultMessage: 'No delay' }
+                  )}
                   onChange={(e) => {
-                    delayText.setTyped(e.target.value);
-                    if (e.target.value.trim() !== '') setDelay(e.target.value);
+                    const text = e.target.value;
+                    delayText.setTyped(text);
+                    // Only a duration, or nothing, is a delay the engine accepts.
+                    if (text.trim() === '') setDelay(undefined);
+                    else if (isValidDuration(text.trim())) setDelay(text.trim());
                   }}
                   onBlur={delayText.restore}
                   data-test-subj="workflowStepConfigErrorDelay"

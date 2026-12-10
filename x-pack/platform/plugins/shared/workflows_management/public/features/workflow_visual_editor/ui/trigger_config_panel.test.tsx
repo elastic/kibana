@@ -153,6 +153,52 @@ describe('TriggerConfigPanel', () => {
     expect(onFragmentChange).not.toHaveBeenCalled();
   });
 
+  describe('YAML that parses but cannot be read as data', () => {
+    const UNRESOLVED_ALIAS = 'type: manual\nwith:\n  foo: *nope\n';
+
+    it('shows the invalid state, not a crash, when the panel opens on it', () => {
+      const { onFragmentChange } = renderPanel({ initialFragment: UNRESOLVED_ALIAS });
+
+      expect(screen.getByTestId('workflowTriggerConfigPanelInvalid')).toHaveTextContent(
+        /Unresolved alias/
+      );
+      expect(onFragmentChange).not.toHaveBeenCalled();
+    });
+
+    it('does not apply it when it is typed in the YAML tab', () => {
+      const { onFragmentChange } = renderPanel();
+      onFragmentChange.mockClear();
+      fireEvent.click(screen.getByTestId('workflowTriggerConfigPanelView-yaml'));
+
+      fireEvent.change(screen.getByTestId('workflowTriggerConfigPanelYaml'), {
+        target: { value: UNRESOLVED_ALIAS },
+      });
+
+      expect(onFragmentChange).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('inputs the builder cannot edit', () => {
+    const UNSUPPORTED =
+      'type: manual\ninputs:\n  properties:\n    a:\n      anyOf:\n        - type: string\n        - type: number\n';
+
+    it('shows the properties of the schema once an edit makes it editable in the form', () => {
+      const { lastFragment } = renderPanel({ initialFragment: UNSUPPORTED });
+
+      fireEvent.change(screen.getByTestId('workflowTriggerConfigPanelInputsSchema'), {
+        target: { value: 'properties:\n  a:\n    type: string\n  b:\n    type: number\n' },
+      });
+
+      const names = screen.getAllByTestId(/^workflowTriggerConfigInput-name-/);
+      expect(names.map((name) => (name as HTMLInputElement).value)).toEqual(['a', 'b']);
+
+      // The next edit in the form starts from those properties, not from an empty list.
+      fireEvent.click(screen.getByTestId('workflowTriggerConfigInput-add'));
+      expect(lastFragment()).toContain('a:');
+      expect(lastFragment()).toContain('b:');
+    });
+  });
+
   describe('the default value of a manual input', () => {
     const WITH_DEFAULT =
       'type: manual\ninputs:\n  properties:\n    mode:\n      type: string\n      default: fast\n';
