@@ -127,8 +127,8 @@ export interface PanelEditGold {
   vegaMark?: string;
   /**
    * The columns of a data table the prompt asks to decorate (`apply_color_to`), by exact name;
-   * every other column stays plain, and any other panel kind fails. Dashboard Chart Styling leaves
-   * the panel's table decorations to this check.
+   * every other column stays plain, and any other panel kind fails. For a seed panel named by id,
+   * Dashboard Chart Styling leaves its table decorations to this check.
    */
   decoratedTableColumns?: readonly string[];
 }

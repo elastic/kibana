@@ -27,7 +27,7 @@ Chart presentation is checked on each panel's Lens Config API config, against th
   - xy legends sit outside at the bottom with `visibility` set, because unset hides the legend
   - pie panels leave `legend` to Lens
   - metrics color the value, never the background, and set a primary metric's `apply_color_to` only together with its `color`
-  - tables decorate at most one column (`apply_color_to`), never a column the query groups by (`BY`), and never without a `color` or with `auto`, which leave the colors to Lens's defaults. The prompt may ask for any of these, so a table whose `panelEdits` gold lists `decoratedTableColumns` is left to Dashboard Panel Edits
+  - tables decorate at most one column (`apply_color_to`), never a column the query groups by (`BY`), and never without a `color` or with `auto`, which leave the colors to Lens's defaults. The prompt may ask for any of these, so a seeded table whose `panelEdits` gold names it by id and lists `decoratedTableColumns` is left to Dashboard Panel Edits
 - **Dashboard Color & Format** (`CODE`), checks:
   - no legacy palettes (`eui_amsterdam`, `kibana_v7_legacy`, `elastic_brand_2023`)
   - no static series or slice colors on charts that should use the default palette (reference lines and annotations may keep theirs, and so may a panel whose `panelEdits` gold asks for a color)
