@@ -1029,6 +1029,14 @@ describe('Agent policy', () => {
     });
 
     it('writes the preconfiguration deletion record with the internal client, scoped to the caller space', async () => {
+      esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      (getAgentsByKuery as jest.Mock).mockResolvedValue({
+        agents: [],
+        total: 0,
+        page: 1,
+        perPage: 10,
+      });
+      mockedPackagePolicyService.findAllForAgentPolicy.mockResolvedValue([]);
       const preconfiguredSoClient = getSavedObjectMock({
         revision: 1,
         name: 'Test',
@@ -1067,11 +1075,20 @@ describe('Agent policy', () => {
     });
 
     it('does not write a deletion record for a non-preconfigured policy', async () => {
+      esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      (getAgentsByKuery as jest.Mock).mockResolvedValue({
+        agents: [],
+        total: 0,
+        page: 1,
+        perPage: 10,
+      });
+      mockedPackagePolicyService.findAllForAgentPolicy.mockResolvedValue([]);
       const internalSoClient = savedObjectsClientMock.create();
       mockedAppContextService.getInternalUserSOClientForSpaceId.mockReturnValue(internalSoClient);
 
-      // Default mock policy has no is_preconfigured flag.
-      await agentPolicyService.delete(soClient, esClient, 'mocked');
+      // This policy has no is_preconfigured flag.
+      const regularSoClient = getSavedObjectMock({ revision: 1, name: 'Test' });
+      await agentPolicyService.delete(regularSoClient, esClient, 'mocked');
 
       expect(internalSoClient.create).not.toHaveBeenCalledWith(
         PRECONFIGURATION_DELETION_RECORD_SAVED_OBJECT_TYPE,

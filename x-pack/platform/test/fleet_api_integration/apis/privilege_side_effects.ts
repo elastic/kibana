@@ -48,6 +48,8 @@ export default function (providerContext: FtrProviderContext) {
       // the assets itself and the test would pass without the fix.
       const user = testUsers.fleet_agent_policies_all_only;
 
+      // A new custom integration always starts at this version.
+      const CUSTOM_INTEGRATION_INITIAL_VERSION = '1.0.0';
       const integrationName = `privileges-copy-${uuidv4().slice(0, 8)}`;
       const leftoverAssetId = `leftover-asset-${uuidv4()}`;
       let basePolicyId: string;
@@ -68,8 +70,6 @@ export default function (providerContext: FtrProviderContext) {
             datasets: [{ type: 'logs', name: integrationName }],
           })
           .expect(200);
-        const { body: pkgRes } = await supertest.get(`/api/fleet/epm/packages/${integrationName}`);
-        const version: string = pkgRes.item.version;
 
         const createPolicy = async (name: string) => {
           const { body } = await supertest
@@ -92,7 +92,11 @@ export default function (providerContext: FtrProviderContext) {
             policy_ids: [basePolicyId, otherPolicyId],
             enabled: true,
             inputs: [],
-            package: { name: integrationName, title: integrationName, version },
+            package: {
+              name: integrationName,
+              title: integrationName,
+              version: CUSTOM_INTEGRATION_INITIAL_VERSION,
+            },
           })
           .expect(200);
         packagePolicyId = packagePolicyRes.item.id;
@@ -129,9 +133,8 @@ export default function (providerContext: FtrProviderContext) {
             await del('/api/fleet/agent_policies/delete', { agentPolicyId });
           }
         }
-        const { body } = await supertest.get(`/api/fleet/epm/packages/${integrationName}`);
         await supertest
-          .delete(`/api/fleet/epm/packages/${integrationName}/${body.item?.version}`)
+          .delete(`/api/fleet/epm/packages/${integrationName}/${CUSTOM_INTEGRATION_INITIAL_VERSION}`)
           .set('kbn-xsrf', 'xxxx')
           .send({ force: true })
           .catch(() => {});
