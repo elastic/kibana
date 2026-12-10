@@ -9,8 +9,6 @@
 
 import type { PanelMessageProps } from '../panel_message';
 
-const PRESENTATION_PANEL_ERROR_BRAND = Symbol.for('kbn.presentationPanelError');
-
 /**
  * Escape hatch for an embeddable that needs its own panel message
  *
@@ -18,7 +16,6 @@ const PRESENTATION_PANEL_ERROR_BRAND = Symbol.for('kbn.presentationPanelError');
  * use this only when the message depends on something the shared mappers cannot know
  */
 export class PresentationPanelError extends Error {
-  public readonly [PRESENTATION_PANEL_ERROR_BRAND] = true;
   public readonly panelMessage: PanelMessageProps;
 
   /** Pass the original error as `cause` so the panel can still offer "View details". */
@@ -29,7 +26,3 @@ export class PresentationPanelError extends Error {
     Object.setPrototypeOf(this, new.target.prototype);
   }
 }
-
-/** Checks a brand instead of `instanceof`, so it still matches when the package is loaded twice */
-export const isPresentationPanelError = (error: unknown): error is PresentationPanelError =>
-  typeof error === 'object' && error !== null && PRESENTATION_PANEL_ERROR_BRAND in error;

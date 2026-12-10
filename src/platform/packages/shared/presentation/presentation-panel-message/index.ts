@@ -13,8 +13,5 @@ export type {
   PanelMessageProps,
   PanelMessageSeverity,
 } from './src/panel_message';
-export {
-  PresentationPanelError,
-  isPresentationPanelError,
-} from './src/errors/presentation_panel_error';
+export { PresentationPanelError } from './src/errors/presentation_panel_error';
 export { resolvePanelMessage } from './src/resolve_panel_message';

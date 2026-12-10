@@ -11,7 +11,7 @@ import type { PanelMessageProps } from './panel_message';
 import type { PanelMessageMapper } from './mappers/types';
 import { mapUnknownIndex } from './mappers/unknown_index_mapper';
 import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
-import { isPresentationPanelError } from './errors/presentation_panel_error';
+import { PresentationPanelError } from './errors/presentation_panel_error';
 
 /** Checked in order: the first mapper that recognizes the error wins. */
 const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
@@ -26,7 +26,7 @@ const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
  * 3. `undefined`, so the caller keeps its existing error rendering
  */
 export const resolvePanelMessage = (error: Error): PanelMessageProps | undefined => {
-  if (isPresentationPanelError(error)) return error.panelMessage;
+  if (error instanceof PresentationPanelError) return error.panelMessage;
 
   for (const mapper of PANEL_MESSAGE_MAPPERS) {
     const panelMessage = mapper(error);

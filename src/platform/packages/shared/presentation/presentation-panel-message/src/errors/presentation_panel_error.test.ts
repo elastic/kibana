@@ -8,7 +8,7 @@
  */
 
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
-import { PresentationPanelError, isPresentationPanelError } from './presentation_panel_error';
+import { PresentationPanelError } from './presentation_panel_error';
 import { resolvePanelMessage } from '../resolve_panel_message';
 
 const panelMessage = { severity: 'warning', title: 'Custom title', body: 'Custom body' } as const;
@@ -22,10 +22,8 @@ describe('PresentationPanelError', () => {
     expect(error.cause).toBe(cause);
   });
 
-  test('isPresentationPanelError only matches PresentationPanelError', () => {
-    expect(isPresentationPanelError(new PresentationPanelError(panelMessage))).toBe(true);
-    expect(isPresentationPanelError(new Error('nope'))).toBe(false);
-    expect(isPresentationPanelError(undefined)).toBe(false);
+  test('resolvePanelMessage ignores errors that are not a PresentationPanelError', () => {
+    expect(resolvePanelMessage(new Error('nope'))).toBeUndefined();
   });
 
   test("resolvePanelMessage returns the error's own message before the mappers", () => {

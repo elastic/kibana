@@ -363,7 +363,7 @@ export interface UserMessage {
   longMessage: string | React.ReactNode | ((closePopover?: () => void) => React.ReactNode);
   fixableInEditor: boolean;
   displayLocations: UserMessageDisplayLocation[];
-  /** The error behind the message: a blocking message publishes it as is, to keep its type and details. */
+  /** The error behind the message: a blocking message publishes it as is, to keep its type and details */
   error?: Error;
 }
 
