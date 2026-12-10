@@ -20,6 +20,7 @@ import { useCaseViewParams } from '../../common/navigation';
 import type { UserActionTreeProps } from './types';
 import { useUserActionsHandler } from './use_user_actions_handler';
 import { NEW_COMMENT_ID } from './constants';
+import { MAX_USER_ACTIONS_PER_PAGE } from '../../../common/constants';
 import { hasActiveUserActivityFilter } from '../user_actions_activity_bar/utils';
 import { UserActionsList } from './user_actions_list';
 import { useUserActionsPagination } from './hooks/use_user_actions_pagination';
@@ -46,10 +47,20 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     data: caseData,
     statusActionButton,
     attachActionButton,
-    userActivityQueryParams,
+    userActivityQueryParams: activityParams,
     userActionsStats,
+    onShowAllActivities,
   } = props;
   const { detailName: caseId } = useCaseViewParams();
+
+  // A filtered or searched feed shows every match, so it loads the same way as "show all".
+  const userActivityQueryParams = useMemo(
+    () =>
+      hasActiveUserActivityFilter(activityParams)
+        ? { ...activityParams, perPage: MAX_USER_ACTIONS_PER_PAGE, showAll: true }
+        : activityParams,
+    [activityParams]
+  );
 
   const { data: caseConnectors = {} } = useGetCaseConnectors(caseData.id);
   const { data: caseUsers } = useGetCaseUsers(caseData.id);
@@ -208,6 +219,8 @@ export const UserActions = React.memo((props: UserActionsProps) => {
           commentRefs={commentRefs}
           handleManageQuote={handleManageQuote}
           actionsHandler={actionsHandler}
+          hasHiddenActivities={Boolean(hasNextPage)}
+          onShowAllActivities={onShowAllActivities}
         />
       </EuiFlexItem>
     </EuiSkeletonText>

@@ -6,18 +6,19 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import type { EuiCommentProps } from '@elastic/eui';
 
 import type { CurrentUserProfile } from '../../types';
+import type { EuiCommentPropsWithActionId } from '../types';
 import { UserToolTip } from '../../user_profiles/user_tooltip';
 import { Username } from '../../user_profiles/username';
 import { CaseUserAvatar } from '../../user_profiles/user_avatar';
+import { ADD_COMMENT_ACTION_ID } from '../constants';
 import { ShowMoreActivities } from '../show_more_activities';
 import * as i18n from '../translations';
 
 interface UseCommentsListArgs {
-  builtInfiniteActions: EuiCommentProps[];
-  builtLastPageActions: EuiCommentProps[];
+  builtInfiniteActions: EuiCommentPropsWithActionId[];
+  builtLastPageActions: EuiCommentPropsWithActionId[];
   hasNextPage: boolean | undefined;
   remainingActionCount: number;
   fetchNextPage: (() => void) | undefined;
@@ -37,18 +38,19 @@ export const useCommentsList = ({
   shouldShowCommentEditor,
   currentUserProfile,
   commentEditor,
-}: UseCommentsListArgs): EuiCommentProps[] => {
+}: UseCommentsListArgs): EuiCommentPropsWithActionId[] => {
   const handleShowMore = useCallback(() => {
     if (fetchNextPage) {
       fetchNextPage();
     }
   }, [fetchNextPage]);
 
-  return useMemo<EuiCommentProps[]>(() => {
-    const items: EuiCommentProps[] = [...builtInfiniteActions];
+  return useMemo<EuiCommentPropsWithActionId[]>(() => {
+    const items: EuiCommentPropsWithActionId[] = [...builtInfiniteActions];
 
     if (hasNextPage) {
       items.push({
+        actionId: 'show-more-activities',
         username: '',
         'data-test-subj': 'cases-show-more-user-actions-wrapper',
         timelineAvatar: 'listBullet',
@@ -69,6 +71,7 @@ export const useCommentsList = ({
 
     if (shouldShowCommentEditor) {
       items.push({
+        actionId: ADD_COMMENT_ACTION_ID,
         username: (
           <UserToolTip userInfo={currentUserProfile}>
             <Username userInfo={currentUserProfile} />

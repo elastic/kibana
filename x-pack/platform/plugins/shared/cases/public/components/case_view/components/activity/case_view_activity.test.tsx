@@ -16,7 +16,11 @@ import {
   getCaseUsersMockResponse,
   getUserAction,
 } from '../../../../containers/mock';
-import { noUpdateCasesPermissions, renderWithTestingProviders } from '../../../../common/mock';
+import {
+  mockVirtualizedListLayout,
+  noUpdateCasesPermissions,
+  renderWithTestingProviders,
+} from '../../../../common/mock';
 import { CaseViewActivity } from './case_view_activity';
 import type { CaseUI } from '../../../../../common';
 import type { CaseViewProps } from '../../types';
@@ -173,12 +177,19 @@ describe('Case View Page activity tab (redesign)', () => {
     Object.defineProperty(window, 'getComputedStyle', originalGetComputedStyle);
   });
 
+  let restoreLayout: () => void;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    restoreLayout = mockVirtualizedListLayout();
 
     localStorage.clear();
 
     useGetCaseUsersMock.mockReturnValue({ isLoading: false, data: caseUsers });
+  });
+
+  afterEach(() => {
+    restoreLayout();
   });
 
   it('should render the activity content and main components', async () => {
@@ -291,6 +302,9 @@ describe('Case View Page activity tab (redesign)', () => {
   });
 
   describe('filter activity', () => {
+    // A filtered feed loads every match as one list, with no separately fetched last page.
+    const allMatches = { perPage: 100, showAll: true };
+
     beforeEach(() => {
       jest.clearAllMocks();
       useFindCaseUserActionsMock.mockReturnValue(defaultUseFindCaseUserActions);
@@ -327,10 +341,6 @@ describe('Case View Page activity tab (redesign)', () => {
     it('should call user action hooks correctly when filtering for comments', async () => {
       renderWithTestingProviders(<CaseViewActivity {...caseProps} />);
 
-      const lastPageForComment = Math.ceil(
-        userActionsStats.totalComments / userActivityQueryParams.perPage
-      );
-
       await userEvent.click(await screen.findByTestId('user-actions-filter-bar-type-button'));
       await userEvent.click(
         await screen.findByTestId('user-actions-filter-bar-type-option-comments')
@@ -339,22 +349,18 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useGetCaseUserActionsStatsMock).toHaveBeenCalledWith(caseData.id);
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, type: 'user' },
+        { ...userActivityQueryParams, ...allMatches, type: 'user' },
         true
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, type: 'user', page: lastPageForComment },
+        { ...userActivityQueryParams, ...allMatches, type: 'user' },
         false
       );
     });
 
     it('should call user action hooks correctly when filtering for history', async () => {
       renderWithTestingProviders(<CaseViewActivity {...caseProps} />);
-
-      const lastPageForHistory = Math.ceil(
-        userActionsStats.totalOtherActions / userActivityQueryParams.perPage
-      );
 
       await userEvent.click(await screen.findByTestId('user-actions-filter-bar-type-button'));
       await userEvent.click(
@@ -364,13 +370,13 @@ describe('Case View Page activity tab (redesign)', () => {
       expect(useGetCaseUserActionsStatsMock).toHaveBeenCalledWith(caseData.id);
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, type: 'action' },
+        { ...userActivityQueryParams, ...allMatches, type: 'action' },
         true
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, type: 'action', page: lastPageForHistory },
-        true
+        { ...userActivityQueryParams, ...allMatches, type: 'action' },
+        false
       );
     });
 
@@ -384,16 +390,75 @@ describe('Case View Page activity tab (redesign)', () => {
         await screen.findByTestId(`user-actions-filter-bar-author-option-${author}`)
       );
 
-      // Filtering (like searching) collapses pagination into a single
-      // infinite query that fetches every page, including the last.
       expect(useInfiniteFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, authors: [author] },
+        { ...userActivityQueryParams, ...allMatches, authors: [author] },
         true
       );
       expect(useFindCaseUserActionsMock).toHaveBeenCalledWith(
         caseData.id,
-        { ...userActivityQueryParams, authors: [author] },
+        { ...userActivityQueryParams, ...allMatches, authors: [author] },
+        false
+      );
+    });
+  });
+
+  describe('Expand all', () => {
+    const renderWithHiddenActivities = (hasNextPage: boolean) => {
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        ...defaultInfiniteUseFindCaseUserActions,
+        hasNextPage,
+        fetchNextPage: jest.fn(),
+      });
+
+      renderWithTestingProviders(<CaseViewActivity {...caseProps} />, {
+        wrapperProps: { license: platinumLicense },
+      });
+    };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      useFindCaseUserActionsMock.mockReturnValue(defaultUseFindCaseUserActions);
+      useGetCaseUserActionsStatsMock.mockReturnValue({ data: userActionsStats, isLoading: false });
+    });
+
+    afterEach(() => {
+      useInfiniteFindCaseUserActionsMock.mockReturnValue(defaultInfiniteUseFindCaseUserActions);
+    });
+
+    it('is disabled when every activity is loaded and expanded', async () => {
+      renderWithHiddenActivities(false);
+
+      await screen.findByTestId('user-actions-list');
+      await waitFor(() =>
+        expect(screen.getByTestId('case-user-actions-expand-all')).toBeDisabled()
+      );
+    });
+
+    it('is enabled while activities are hidden behind "show more"', async () => {
+      renderWithHiddenActivities(true);
+
+      await screen.findByTestId('user-actions-list');
+      await waitFor(() => expect(screen.getByTestId('case-user-actions-expand-all')).toBeEnabled());
+    });
+
+    it('asks for every activity as one list when clicked', async () => {
+      renderWithHiddenActivities(true);
+
+      await screen.findByTestId('user-actions-list');
+      await userEvent.click(screen.getByTestId('case-user-actions-expand-all'));
+
+      await waitFor(() =>
+        expect(useInfiniteFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+          caseData.id,
+          expect.objectContaining({ showAll: true, perPage: 100 }),
+          true
+        )
+      );
+      // No separately fetched last page in this mode.
+      expect(useFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+        caseData.id,
+        expect.objectContaining({ showAll: true }),
         false
       );
     });

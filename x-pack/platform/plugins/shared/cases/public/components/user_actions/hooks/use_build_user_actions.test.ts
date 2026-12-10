@@ -73,8 +73,37 @@ describe('useBuildUserActions', () => {
     );
 
     expect(result.current).toHaveLength(1);
-    expect(result.current[0]).toEqual(mockBuiltComment);
+    expect(result.current[0]).toEqual({
+      ...mockBuiltComment,
+      actionId: `${commentAction.id}-0`,
+      linkId: commentAction.commentId,
+    });
     expect(builderMapMock.comment).toHaveBeenCalled();
+  });
+
+  it('links a created comment by its comment id and other rows by their user action id', () => {
+    const created = getUserAction(UserActionTypes.comment, 'create', {
+      id: 'create-action',
+      commentId: 'comment-id',
+    });
+    const edited = getUserAction(UserActionTypes.comment, 'update', {
+      id: 'update-action',
+      commentId: 'comment-id',
+    });
+    const title = getUserAction(UserActionTypes.title, 'update', { id: 'title-action' });
+
+    builderMapMock.comment.mockReturnValue({ build: () => [{ username: 'elastic' }] });
+    builderMapMock.title.mockReturnValue({ build: () => [{ username: 'elastic' }] });
+
+    const { result } = renderHook(() =>
+      useBuildUserActions({ ...defaultArgs, caseUserActions: [created, edited, title] })
+    );
+
+    expect(result.current.map(({ linkId }) => linkId)).toEqual([
+      'comment-id',
+      'update-action',
+      'title-action',
+    ]);
   });
 
   it('accumulates results from multiple user actions', () => {

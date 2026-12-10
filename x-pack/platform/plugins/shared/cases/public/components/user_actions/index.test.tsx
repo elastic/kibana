@@ -6,10 +6,11 @@
  */
 
 import React from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { UserActions } from '.';
-import { basicCase } from '../../containers/mock';
+import { basicCase, basicCommentUnified, getUserAction } from '../../containers/mock';
 import { getCaseConnectorsMockResponse } from '../../common/mock/connectors';
 import { casesConfigurationsMock } from '../../containers/configure/mock';
 import { useInfiniteFindCaseUserActions } from '../../containers/use_infinite_find_case_user_actions';
@@ -18,7 +19,9 @@ import { useGetCaseConnectors } from '../../containers/use_get_case_connectors';
 import { useGetCaseUsers } from '../../containers/use_get_case_users';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
 import { useGetCurrentUserProfile } from '../../containers/user_profiles/use_get_current_user_profile';
-import { renderWithTestingProviders } from '../../common/mock';
+import { mockVirtualizedListLayout, renderWithTestingProviders } from '../../common/mock';
+import { UnifiedAttachmentTypeRegistry } from '../../client/attachment_framework/unified_attachment_registry';
+import { getCommentAttachmentType } from '../attachments/comment';
 import type { CaseUserActionsStats } from '../../containers/types';
 import type { UserActivityParams } from '../user_actions_activity_bar/types';
 
@@ -66,11 +69,19 @@ const defaultProps = {
   statusActionButton: null,
   attachActionButton: null,
   onUpdateField: jest.fn(),
+  onShowAllActivities: jest.fn(),
 };
 
 describe('UserActions (redesign)', () => {
+  let restoreLayout: () => void;
+
+  afterEach(() => {
+    restoreLayout();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
+    restoreLayout = mockVirtualizedListLayout();
     useGetCaseConnectorsMock.mockReturnValue({ data: getCaseConnectorsMockResponse() });
     useGetCaseUsersMock.mockReturnValue({ data: undefined });
     useGetCaseConfigurationMock.mockReturnValue({ data: casesConfigurationsMock });
@@ -245,6 +256,162 @@ describe('UserActions (redesign)', () => {
       );
 
       expect(screen.queryByTestId('user-actions-no-search-results')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('filters', () => {
+    const filters: Array<[string, Partial<UserActivityParams>]> = [
+      ['a search', { search: 'foo' }],
+      ['an author filter', { authors: ['elastic'] }],
+      ['a source filter', { sources: ['none'] }],
+      ['a type filter', { type: 'user' }],
+    ];
+
+    it.each(filters)('asks for every match as one list with %s', (_, filter) => {
+      renderWithTestingProviders(
+        <UserActions
+          {...defaultProps}
+          userActivityQueryParams={{ ...userActivityQueryParams, ...filter }}
+        />
+      );
+
+      expect(useInfiniteFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+        basicCase.id,
+        expect.objectContaining({ ...filter, showAll: true, perPage: 100 }),
+        true
+      );
+    });
+
+    it('does not fetch a separate last page with a type filter', () => {
+      renderWithTestingProviders(
+        <UserActions
+          {...defaultProps}
+          userActionsStats={{ ...userActionsStats, total: 50, totalCommentCreations: 30 }}
+          userActivityQueryParams={{ ...userActivityQueryParams, type: 'user' }}
+        />
+      );
+
+      expect(useFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+        basicCase.id,
+        expect.objectContaining({ type: 'user' }),
+        false
+      );
+    });
+
+    it('keeps the default pages without a filter', () => {
+      renderWithTestingProviders(<UserActions {...defaultProps} />);
+
+      expect(useInfiniteFindCaseUserActionsMock).toHaveBeenLastCalledWith(
+        basicCase.id,
+        userActivityQueryParams,
+        true
+      );
+    });
+  });
+
+  describe('collapse state', () => {
+    const buildComment = (id: string, content: string) => ({
+      userAction: getUserAction('comment', 'create', { id: `action-${id}`, commentId: id }),
+      attachment: { ...basicCommentUnified, id, data: { content } },
+    });
+
+    const firstOld = buildComment('old-1', 'First old comment');
+    const secondOld = buildComment('old-2', 'Second old comment');
+    const thirdOld = buildComment('old-3', 'Third old comment');
+    const latest = buildComment('latest', 'Latest comment');
+
+    const buildPage = (comments: Array<ReturnType<typeof buildComment>>) => ({
+      userActions: comments.map(({ userAction }) => userAction),
+      latestAttachments: comments.map(({ attachment }) => attachment),
+      total: 4,
+    });
+
+    const getRow = (text: string): HTMLElement => {
+      const row = screen
+        .getAllByRole('listitem')
+        .find((item) => within(item).queryByText(text) != null);
+      if (row == null) {
+        throw new Error(`No feed row contains "${text}"`);
+      }
+      return row;
+    };
+
+    const getToggle = (text: string) =>
+      within(getRow(text)).getByTestId(/^case-user-action-collapse-/);
+
+    it('keeps an activity collapsed when "Show more" loads activities above it', async () => {
+      useFindCaseUserActionsMock.mockReturnValue({ data: buildPage([latest]), isLoading: false });
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [buildPage([firstOld])] },
+        isLoading: false,
+        hasNextPage: true,
+        fetchNextPage: jest.fn(),
+        isFetchingNextPage: false,
+      });
+
+      // The default test registry is empty, and an unregistered comment type renders no row.
+      const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
+      unifiedAttachmentTypeRegistry.register(getCommentAttachmentType());
+
+      const { rerender } = renderWithTestingProviders(<UserActions {...defaultProps} />, {
+        wrapperProps: { unifiedAttachmentTypeRegistry },
+      });
+
+      await screen.findByText('Latest comment');
+      await userEvent.click(getToggle('Latest comment'));
+      expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
+
+      // What "Show more" does: a second page arrives and is placed above the last page.
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [buildPage([firstOld]), buildPage([secondOld, thirdOld])] },
+        isLoading: false,
+        hasNextPage: false,
+        fetchNextPage: jest.fn(),
+        isFetchingNextPage: false,
+      });
+      rerender(<UserActions {...defaultProps} userActionsStats={{ ...userActionsStats }} />);
+
+      expect(await screen.findByText('Third old comment')).toBeInTheDocument();
+      expect(getToggle('Latest comment')).toHaveAttribute('aria-expanded', 'false');
+      expect(getToggle('First old comment')).toHaveAttribute('aria-expanded', 'true');
+      expect(getToggle('Second old comment')).toHaveAttribute('aria-expanded', 'true');
+      expect(getToggle('Third old comment')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('keeps the row element and keyboard focus of an activity when "Show more" loads activities above it', async () => {
+      useFindCaseUserActionsMock.mockReturnValue({ data: buildPage([latest]), isLoading: false });
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [buildPage([firstOld])] },
+        isLoading: false,
+        hasNextPage: true,
+        fetchNextPage: jest.fn(),
+        isFetchingNextPage: false,
+      });
+
+      const unifiedAttachmentTypeRegistry = new UnifiedAttachmentTypeRegistry();
+      unifiedAttachmentTypeRegistry.register(getCommentAttachmentType());
+
+      const { rerender } = renderWithTestingProviders(<UserActions {...defaultProps} />, {
+        wrapperProps: { unifiedAttachmentTypeRegistry },
+      });
+
+      await screen.findByText('Latest comment');
+      const latestRowBefore = getRow('Latest comment');
+      act(() => getToggle('Latest comment').focus());
+      expect(getToggle('Latest comment')).toHaveFocus();
+
+      useInfiniteFindCaseUserActionsMock.mockReturnValue({
+        data: { pages: [buildPage([firstOld]), buildPage([secondOld, thirdOld])] },
+        isLoading: false,
+        hasNextPage: false,
+        fetchNextPage: jest.fn(),
+        isFetchingNextPage: false,
+      });
+      rerender(<UserActions {...defaultProps} userActionsStats={{ ...userActionsStats }} />);
+
+      expect(await screen.findByText('Third old comment')).toBeInTheDocument();
+      expect(getToggle('Latest comment')).toHaveFocus();
+      expect(getRow('Latest comment')).toBe(latestRowBefore);
     });
   });
 });

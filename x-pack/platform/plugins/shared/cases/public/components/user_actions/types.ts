@@ -35,6 +35,7 @@ export interface UserActionTreeProps {
   attachActionButton?: JSX.Element | null;
   userActivityQueryParams: UserActivityParams;
   userActionsStats: CaseUserActionsStats;
+  onShowAllActivities: () => void;
 }
 
 type UnsupportedUserActionTypes = (typeof UNSUPPORTED_ACTION_TYPES)[number];
@@ -69,6 +70,12 @@ export interface UserActionBuilderArgs {
 
 export type UserActionBuilder = (args: UserActionBuilderArgs) => {
   build: () => EuiCommentProps[];
+};
+
+export type EuiCommentPropsWithActionId = EuiCommentProps & {
+  actionId: string;
+  /** The id that a link to this row carries: the copy link, a deep-link URL, "move to reference". */
+  linkId?: string;
 };
 
 export type UserActionBuilderMap = Record<SupportedUserActionTypes, UserActionBuilder>;

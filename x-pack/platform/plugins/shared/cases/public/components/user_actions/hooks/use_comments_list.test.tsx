@@ -7,17 +7,19 @@
 
 import React from 'react';
 import { renderHook } from '@testing-library/react';
-import type { EuiCommentProps } from '@elastic/eui';
 
+import type { EuiCommentPropsWithActionId } from '../types';
 import { useCommentsList } from './use_comments_list';
 
 describe('useCommentsList', () => {
-  const infiniteAction: EuiCommentProps = {
+  const infiniteAction: EuiCommentPropsWithActionId = {
+    actionId: 'infinite-action-0',
     username: 'user1',
     children: <div>{'Infinite action'}</div>,
   };
 
-  const lastPageAction: EuiCommentProps = {
+  const lastPageAction: EuiCommentPropsWithActionId = {
+    actionId: 'last-page-action-0',
     username: 'user2',
     children: <div>{'Last page action'}</div>,
   };

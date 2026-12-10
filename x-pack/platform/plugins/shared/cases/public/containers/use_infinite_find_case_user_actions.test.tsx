@@ -277,6 +277,50 @@ describe('UseInfiniteFindCaseUserActions', () => {
     expect(result.current.hasNextPage).toBe(false);
   });
 
+  it('fetches through the last page as well when showAll is set', async () => {
+    const spy = jest
+      .spyOn(api, 'findCaseUserActions')
+      .mockImplementation(async (_caseId, requestParams) => ({
+        ...findCaseUserActionsResponse,
+        total: 250,
+        perPage: requestParams.perPage,
+        page: requestParams.page,
+      }));
+
+    const { result } = renderHook(
+      () =>
+        useInfiniteFindCaseUserActions(
+          basicCase.id,
+          { ...params, perPage: 100, showAll: true },
+          isEnabled
+        ),
+      { wrapper: TestProviders }
+    );
+
+    // total: 250, perPage: 100 => 3 total pages
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.hasNextPage).toBe(true);
+
+    act(() => {
+      result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
+    // With showAll, page 2 isn't treated as the last fetchable page.
+    expect(result.current.hasNextPage).toBe(true);
+
+    act(() => {
+      result.current.fetchNextPage();
+    });
+    await waitFor(() => expect(result.current.data?.pages).toHaveLength(3));
+
+    expect(spy).toHaveBeenCalledWith(
+      basicCase.id,
+      expect.objectContaining({ page: 3, perPage: 100 }),
+      expect.any(AbortSignal)
+    );
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
   it('returns hasNextPage correctly', async () => {
     jest.spyOn(api, 'findCaseUserActions').mockRejectedValue(initialData);
 

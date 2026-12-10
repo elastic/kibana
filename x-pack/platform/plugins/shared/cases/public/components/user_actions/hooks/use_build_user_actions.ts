@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from 'react';
-import type { EuiCommentProps, EuiThemeComputed } from '@elastic/eui';
+import type { EuiThemeComputed } from '@elastic/eui';
 import type { UserProfileWithAvatar } from '@kbn/user-profile-components';
 
 import type {
@@ -20,6 +20,8 @@ import type { CurrentUserProfile } from '../../types';
 import type { UnifiedAttachmentTypeRegistry } from '../../../client/attachment_framework/unified_attachment_registry';
 import type { RelatedRemovalOptions } from '../../../client/attachment_framework/types';
 import type { CasesPermissions } from '../../../../common/ui/types';
+import type { EuiCommentPropsWithActionId } from '../types';
+import { UserActionActions, UserActionTypes } from '../../../../common/types/domain';
 import { isUserActionTypeSupported } from '../helpers';
 import { builderMap } from '../builder';
 
@@ -63,44 +65,58 @@ export const useBuildUserActions = ({
   euiTheme,
   handleOutlineComment,
   handleDeleteComment,
-}: UseBuildUserActionsArgs): EuiCommentProps[] => {
+}: UseBuildUserActionsArgs): EuiCommentPropsWithActionId[] => {
   return useMemo(() => {
     if (!caseUserActions) {
       return [];
     }
 
-    return caseUserActions.reduce<EuiCommentProps[]>((userActions, userAction, index) => {
-      if (!isUserActionTypeSupported(userAction.type)) {
-        return userActions;
-      }
+    return caseUserActions.reduce<EuiCommentPropsWithActionId[]>(
+      (userActions, userAction, index) => {
+        if (!isUserActionTypeSupported(userAction.type)) {
+          return userActions;
+        }
 
-      const builder = builderMap[userAction.type];
+        const builder = builderMap[userAction.type];
 
-      if (builder == null) {
-        return userActions;
-      }
+        if (builder == null) {
+          return userActions;
+        }
 
-      const userActionBuilder = builder({
-        appId,
-        caseData,
-        casesConfiguration,
-        caseConnectors,
-        unifiedAttachmentTypeRegistry,
-        permissions,
-        userAction,
-        userProfiles,
-        currentUserProfile,
-        attachments,
-        index,
-        manageMarkdownEditIds,
-        selectedOutlineCommentId,
-        loadingCommentIds,
-        euiTheme,
-        handleOutlineComment,
-        handleDeleteComment,
-      });
-      return [...userActions, ...userActionBuilder.build()];
-    }, []);
+        const userActionBuilder = builder({
+          appId,
+          caseData,
+          casesConfiguration,
+          caseConnectors,
+          unifiedAttachmentTypeRegistry,
+          permissions,
+          userAction,
+          userProfiles,
+          currentUserProfile,
+          attachments,
+          index,
+          manageMarkdownEditIds,
+          selectedOutlineCommentId,
+          loadingCommentIds,
+          euiTheme,
+          handleOutlineComment,
+          handleDeleteComment,
+        });
+        // A created comment is linked by the comment's id, every other row by its user action's id.
+        const linkId =
+          userAction.type === UserActionTypes.comment &&
+          userAction.action === UserActionActions.create
+            ? (userAction.commentId ?? userAction.id)
+            : userAction.id;
+        const rows = userActionBuilder.build().map((row, rowIndex) => ({
+          ...row,
+          actionId: `${userAction.id}-${rowIndex}`,
+          linkId,
+        }));
+        return [...userActions, ...rows];
+      },
+      []
+    );
   }, [
     caseUserActions,
     appId,

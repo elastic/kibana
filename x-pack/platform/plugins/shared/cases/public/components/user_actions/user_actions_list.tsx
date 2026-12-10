@@ -5,16 +5,20 @@
  * 2.0.
  */
 
-import type { EuiCommentProps, EuiThemeComputed } from '@elastic/eui';
+import type { EuiThemeComputed } from '@elastic/eui';
 import {
   EuiButtonIcon,
-  EuiCommentList,
   EuiFlexGroup,
   EuiFlexItem,
   EuiToolTip,
   useEuiTheme,
+  EuiComment,
+  EuiTimeline,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import type { Range } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
+import { getScrollContainer } from '@kbn/core-chrome-layout';
 
 import React, { useMemo } from 'react';
 
@@ -24,11 +28,14 @@ import type { CaseUI } from '../../containers/types';
 import type { AddCommentRefObject } from '../add_comment';
 import type { UserActionMarkdownRefObject } from './markdown_form';
 import type { UseUserActionsHandler } from './use_user_actions_handler';
+import type { EuiCommentPropsWithActionId } from './types';
 import { useCasesContext } from '../cases_context/use_cases_context';
 import { CommentRenderingProvider } from './comment/comment_rendering_context';
 import { useHighlightLinkedComment } from './hooks/use_highlight_linked_comment';
+import { useScrollMargin } from './hooks/use_scroll_margin';
 import { CollapsedActivityPreview } from './collapsed_activity_preview';
 import { useRegisterActivityCollapseControls } from './activity_collapse_context';
+import { ADD_COMMENT_ACTION_ID, MAX_FULLY_RENDERED_ACTIVITIES } from './constants';
 import * as i18n from './translations';
 
 const getCommentListCss = (euiTheme: EuiThemeComputed<{}>) => css`
@@ -84,7 +91,7 @@ const getCommentListCss = (euiTheme: EuiThemeComputed<{}>) => css`
 `;
 
 export interface UserActionListProps {
-  comments: EuiCommentProps[];
+  comments: EuiCommentPropsWithActionId[];
   commentRefs: React.MutableRefObject<
     Record<string, AddCommentRefObject | UserActionMarkdownRefObject | null | undefined>
   >;
@@ -92,6 +99,8 @@ export interface UserActionListProps {
   caseData: CaseUI;
   userProfiles: Map<string, UserProfileWithAvatar>;
   actionsHandler: UseUserActionsHandler;
+  hasHiddenActivities: boolean;
+  onShowAllActivities: () => void;
 }
 
 export const UserActionsList = React.memo(
@@ -102,6 +111,8 @@ export const UserActionsList = React.memo(
     commentRefs,
     handleManageQuote,
     actionsHandler,
+    hasHiddenActivities,
+    onShowAllActivities,
   }: UserActionListProps) => {
     const { owner } = useCasesContext();
     const { euiTheme } = useEuiTheme();
@@ -119,7 +130,12 @@ export const UserActionsList = React.memo(
       handleDeleteComment,
     } = actionsHandler;
 
-    useHighlightLinkedComment(handleOutlineComment);
+    useHighlightLinkedComment({
+      comments,
+      hasHiddenActivities,
+      handleOutlineComment,
+      onShowAllActivities,
+    });
 
     const toggleComment = React.useCallback((commentId: string) => {
       setCollapsedCommentIds((currentCollapsedCommentIds) => {
@@ -139,11 +155,11 @@ export const UserActionsList = React.memo(
     const collapsibleCommentIds = useMemo(
       () =>
         new Set(
-          comments.flatMap((comment, index) =>
+          comments.flatMap((comment) =>
             comment.children != null &&
             comment.className !== 'isEdit' &&
             comment.className !== 'showMoreActivities'
-              ? [`activity-${index}`]
+              ? [`activity-${comment.actionId}`]
               : []
           )
         ),
@@ -152,16 +168,17 @@ export const UserActionsList = React.memo(
 
     const collapsibleComments = useMemo(
       () =>
-        comments.map((comment, index) => {
-          const commentId = `activity-${index}`;
+        comments.map(({ actionId, linkId, ...comment }, index) => {
+          const commentId = `activity-${actionId}`;
           if (!collapsibleCommentIds.has(commentId)) {
-            return comment;
+            return { commentId, ...comment };
           }
 
           const isCollapsed = collapsedCommentIds.has(commentId);
           const toggleLabel = isCollapsed ? i18n.EXPAND_ACTIVITY : i18n.COLLAPSE_ACTIVITY;
 
           return {
+            commentId,
             ...comment,
             // The toggle belongs beside the other per-activity controls in the header, not inside
             // the body: in the body it occupied a column of its own, pushed the content sideways,
@@ -204,18 +221,25 @@ export const UserActionsList = React.memo(
     const allCollapsed =
       hasCollapsibleComments &&
       [...collapsibleCommentIds].every((id) => collapsedCommentIds.has(id));
-    const allExpanded = [...collapsibleCommentIds].every((id) => !collapsedCommentIds.has(id));
+    const allExpanded =
+      !hasHiddenActivities &&
+      [...collapsibleCommentIds].every((id) => !collapsedCommentIds.has(id));
 
     const collapseAll = React.useCallback(
       () => setCollapsedCommentIds(new Set(collapsibleCommentIds)),
       [collapsibleCommentIds]
     );
-    const expandAll = React.useCallback(() => setCollapsedCommentIds(new Set()), []);
+    const expandAll = React.useCallback(() => {
+      setCollapsedCommentIds(new Set());
+      if (hasHiddenActivities) {
+        onShowAllActivities();
+      }
+    }, [hasHiddenActivities, onShowAllActivities]);
 
     // Published rather than rendered here: the pair belongs directly under the filter row, which is
     // where the attachments tab puts it. See ActivityCollapseControls.
     useRegisterActivityCollapseControls('feed', {
-      canCollapse: hasCollapsibleComments,
+      canCollapse: hasCollapsibleComments || hasHiddenActivities,
       allCollapsed,
       allExpanded,
       collapseAll,
@@ -253,13 +277,84 @@ export const UserActionsList = React.memo(
       ]
     );
 
+    const commentEditorIndex = useMemo(
+      () => comments.findIndex(({ actionId }) => actionId === ADD_COMMENT_ACTION_ID),
+      [comments]
+    );
+    // Quoting writes into the comment editor, so its row stays mounted when it is out of view.
+    const rangeExtractor = React.useCallback(
+      (range: Range) => {
+        const indexes = defaultRangeExtractor(range);
+        return commentEditorIndex < 0 || indexes.includes(commentEditorIndex)
+          ? indexes
+          : [...indexes, commentEditorIndex].sort((a, b) => a - b);
+      },
+      [commentEditorIndex]
+    );
+
+    // A short feed mounts every row, so the browser's find-in-page reaches all of them.
+    const overscan =
+      collapsibleComments.length <= MAX_FULLY_RENDERED_ACTIVITIES ? collapsibleComments.length : 5;
+
+    const listRef = React.useRef<HTMLDivElement>(null);
+    const scrollMargin = useScrollMargin(listRef);
+    const rowVirtualizer = useVirtualizer({
+      count: collapsibleComments.length,
+      rangeExtractor,
+      getScrollElement: getScrollContainer, // the page scrolls, not the list
+      scrollMargin,
+      estimateSize: () => 200, // guess of size
+      overscan, // the number of items to render above and below the visible area
+      gap: 24, // spacing between items in the virtualized list
+      scrollPaddingStart: 120, // room for the sticky case header above a row that is scrolled to
+    });
+
+    const outlinedIndex = comments.findIndex(({ linkId }) => linkId === selectedOutlineCommentId);
+    // The outlined row can be out of view and so not in the DOM; only the virtualizer can reach it.
+    React.useEffect(() => {
+      if (outlinedIndex >= 0) {
+        rowVirtualizer.scrollToIndex(outlinedIndex, { align: 'start' });
+      }
+    }, [outlinedIndex, rowVirtualizer]);
+
+    // EuiComment does not forward a ref, so the rows are found by their data-index attribute.
+    React.useLayoutEffect(() => {
+      listRef.current
+        ?.querySelectorAll<HTMLLIElement>('ol > li[data-index]')
+        .forEach((row) => rowVirtualizer.measureElement(row));
+    });
+
+    const commentsList = rowVirtualizer.getVirtualItems().map((virtualRow) => {
+      const { commentId, ...comment } = collapsibleComments[virtualRow.index];
+      return (
+        <EuiComment
+          key={commentId}
+          {...comment}
+          data-index={virtualRow.index}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            // Row positions count from the top of the page content; the list starts scrollMargin lower.
+            transform: `translateY(${virtualRow.start - scrollMargin}px)`,
+          }}
+        />
+      );
+    });
+
     return (
       <CommentRenderingProvider value={commentRenderingContext}>
-        <EuiCommentList
-          css={getCommentListCss(euiTheme)}
-          comments={collapsibleComments}
-          data-test-subj="user-actions-list"
-        />
+        <div ref={listRef}>
+          <EuiTimeline
+            css={getCommentListCss(euiTheme)}
+            data-test-subj="user-actions-list"
+            gutterSize="l"
+            style={{ height: `${rowVirtualizer.getTotalSize()}px`, position: 'relative' }}
+          >
+            {commentsList}
+          </EuiTimeline>
+        </div>
       </CommentRenderingProvider>
     );
   }
