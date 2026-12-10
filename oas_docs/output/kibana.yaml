@@ -31525,10 +31525,11 @@ paths:
         settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
         feature; the `Trigger manual rule runs` privilege is not required.
 
-        The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and
-        number of retries are managed by the Security Solution: they cannot be set and are written
-        back to their Security Solution values on every request. A request that sends only those
-        fields sets no parameter and is rejected with `400`.
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+        scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+        of retries are managed by the Security Solution and are written back to their Security
+        Solution values on every request; sending them, or any other property, including the
+        read-only fields of a `GET` response, is rejected with `400`.
 
         A request whose write is overtaken by a concurrent request returns `409` instead of the other
         request's state; retrieve the scheduler and retry.
@@ -31552,6 +31553,7 @@ paths:
                 value:
                   enabled: false
             schema:
+              additionalProperties: false
               type: object
               properties:
                 enabled:
@@ -31568,6 +31570,7 @@ paths:
                   maxLength: 100
                   type: string
                 schedule:
+                  additionalProperties: false
                   description: How often the scheduler looks for gaps to fill.
                   type: object
                   properties:
@@ -31575,6 +31578,8 @@ paths:
                       description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
                       maxLength: 100
                       type: string
+                  required:
+                    - interval
         required: true
       responses:
         '200':
@@ -31620,7 +31625,7 @@ paths:
                 $ref: '#/components/schemas/Security_Detections_API_GapAutoFillScheduler'
           description: Indicates a successful call.
         '400':
-          description: The request body is invalid, for example it sets no parameter, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
+          description: The request body is invalid, for example it sets no parameter or an unknown property, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
         '403':
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         '404':
@@ -31659,9 +31664,11 @@ paths:
         settings` privilege, under `Rule management settings` of the Security `Rules and Exceptions`
         feature; the `Trigger manual rule runs` privilege is not required.
 
-        The scheduler's id, name, scope, rule types, maximum number of outstanding backfills and
-        number of retries are managed by the Security Solution: they cannot be set, are ignored when
-        sent, and are written back to their Security Solution values on every request.
+        Only `enabled`, `schedule`, `gap_fill_range` and `excluded_reasons` can be sent. The
+        scheduler's id, name, scope, rule types, maximum number of outstanding backfills and number
+        of retries are managed by the Security Solution and are written to their Security Solution
+        values on every request; sending them, or any other property, including the read-only
+        fields of a `GET` response, is rejected with `400`.
 
         A request whose write is overtaken by a concurrent request returns `409` instead of the other
         request's state; retrieve the scheduler and retry.
@@ -31692,6 +31699,7 @@ paths:
                 value:
                   enabled: true
             schema:
+              additionalProperties: false
               type: object
               properties:
                 enabled:
@@ -31708,6 +31716,7 @@ paths:
                   maxLength: 100
                   type: string
                 schedule:
+                  additionalProperties: false
                   description: How often the scheduler looks for gaps to fill. `2m` when omitted.
                   type: object
                   properties:
@@ -31715,6 +31724,8 @@ paths:
                       description: Interval between scheduler runs, for example `2m` or `1h`. Must be at least one minute and at most 90 days.
                       maxLength: 100
                       type: string
+                  required:
+                    - interval
               required:
                 - enabled
         required: true
@@ -31762,7 +31773,7 @@ paths:
                 $ref: '#/components/schemas/Security_Detections_API_GapAutoFillScheduler'
           description: Indicates a successful call.
         '400':
-          description: The request body is invalid, for example a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
+          description: The request body is invalid, for example an unknown property, a schedule interval under one minute or over 90 days, or a gap fill range that is not in the past or looks back further than 90 days.
         '403':
           description: The deployment does not meet the license or product tier requirement, or the user lacks the required privilege.
         '409':
