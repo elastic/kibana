@@ -157,6 +157,7 @@ async function waitForExecution(workflowsApi: WorkflowsApiService, executionId: 
 interface AwaitedExecutionResult {
   executionId: string;
   status: string;
+  output?: unknown;
   error?: { message: string };
 }
 
@@ -272,6 +273,12 @@ spaceTest.describe('Workflow composition', { tag: tags.deploymentAgnostic }, () 
         childWorkflowId
       );
       expect(results.every(({ status }) => status === ExecutionStatus.COMPLETED)).toBe(true);
+      // Child has no workflow.output; join must hydrate each last-step console message from IO.
+      expect(results.map(({ output }) => output)).toStrictEqual([
+        'Health check passed for api-gateway',
+        'Health check passed for payments-service',
+        'Health check passed for auth-service',
+      ]);
     }
   );
 
