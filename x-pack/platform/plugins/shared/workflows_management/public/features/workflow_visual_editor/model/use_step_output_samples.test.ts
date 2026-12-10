@@ -101,6 +101,43 @@ describe('useStepOutputSamples', () => {
     expect(mockGetExecution).toHaveBeenCalledWith('exec-1', { includeOutput: true });
   });
 
+  describe('does not fetch again what it already has', () => {
+    it('keeps the output of a finished run it was given, when the picker opens again', async () => {
+      mockGetExecution.mockResolvedValue(
+        execution([stepExecution({ output: { value: 'fresh' } })])
+      );
+      const params = {
+        workflowId: 'wf-1',
+        stepNames: ['a'],
+        treeRuns: [{ executionId: 'exec-1', stepId: 'a' }],
+      };
+
+      const first = renderSamples(params);
+      await waitFor(() => expect(first.result.current.byStep.a.output).toEqual({ value: 'fresh' }));
+      first.unmount();
+      const second = renderSamples(params);
+
+      await waitFor(() =>
+        expect(second.result.current.byStep.a.output).toEqual({ value: 'fresh' })
+      );
+      expect(mockGetExecution).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a step's newest run from the history, when the picker opens again", async () => {
+      const first = renderSamples({ workflowId: 'wf-1', stepNames: ['a'] });
+      await waitFor(() =>
+        expect(first.result.current.byStep.a.output).toEqual({ value: 'from-history' })
+      );
+      first.unmount();
+      const second = renderSamples({ workflowId: 'wf-1', stepNames: ['a'] });
+
+      await waitFor(() =>
+        expect(second.result.current.byStep.a.output).toEqual({ value: 'from-history' })
+      );
+      expect(mockGetWorkflowStepExecutions).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('falls back to the history for steps a full run did not reach', async () => {
     mockGetExecution.mockResolvedValue(execution([stepExecution({ stepId: 'a' })]));
 

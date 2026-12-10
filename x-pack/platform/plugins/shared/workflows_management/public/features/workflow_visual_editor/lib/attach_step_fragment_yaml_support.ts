@@ -47,6 +47,12 @@ export interface StepFragmentYamlSupportInputs {
   readonly validationContext: WorkflowYamlValidationContext;
 }
 
+/** What a validation run is about: the shadow document and the YAML document parsed from it. */
+interface ResolvedFragmentTarget {
+  readonly virtual: StepFragmentVirtualYaml;
+  readonly yamlDocument: NonNullable<ComputedData['yamlDocument']>;
+}
+
 export interface StepFragmentYamlSupportHandle {
   /** Re-runs validation against the latest `getInputs()` snapshot. */
   readonly revalidate: () => void;
@@ -93,12 +99,31 @@ export const attachStepFragmentYamlSupport = (
   let lastVirtualYaml: string | undefined;
   let lastComputed: ComputedData | undefined;
   let abortController: AbortController | undefined;
+  /** The custom results of the last finished validation, with the target they were run on. */
+  let lastCustom:
+    | { readonly results: YamlValidationResult[]; readonly target: ResolvedFragmentTarget }
+    | undefined;
+  /** The step's range for the last workflow text, so a keystroke in the fragment does not re-parse the workflow. */
+  let lastRange:
+    | {
+        readonly workflowYaml: string;
+        readonly stepName: string;
+        readonly range: readonly [number, number] | undefined;
+      }
+    | undefined;
+
+  const getRange = (workflowYaml: string, stepName: string) => {
+    if (lastRange?.workflowYaml !== workflowYaml || lastRange.stepName !== stepName) {
+      lastRange = { workflowYaml, stepName, range: getStepSourceRange(workflowYaml, stepName) };
+    }
+    return lastRange.range;
+  };
 
   /** Memoized on the virtual YAML text: only re-parses/re-computes when it actually changed. */
   const resolveTarget = (): StepFragmentTarget | undefined => {
     const { workflowYaml, stepName } = getInputs();
     if (!stepName) return undefined;
-    const stepRange = getStepSourceRange(workflowYaml, stepName);
+    const stepRange = getRange(workflowYaml, stepName);
     if (!stepRange) return undefined;
     const virtual = buildStepFragmentVirtualYaml(workflowYaml, stepRange, fragmentModel.getValue());
     if (virtual.yaml !== lastVirtualYaml || !lastComputed) {
@@ -124,8 +149,23 @@ export const attachStepFragmentYamlSupport = (
     monaco.editor.setModelMarkers(fragmentModel, BATCHED_CUSTOM_MARKER_OWNER, markers);
   };
 
+  /** The custom results beside the schema markers monaco-yaml has published for the shadow model so far. */
+  const publishWithSchemaMarkers = (
+    customResults: YamlValidationResult[],
+    { virtual, yamlDocument }: ResolvedFragmentTarget
+  ): void => {
+    const schemaResults = collectYamlSchemaValidationResults(
+      shadowModel,
+      yamlDocument,
+      getInputs().workflowZodSchema
+    );
+    const merged = mergeWorkflowYamlValidationResults(customResults, schemaResults);
+    publish(filterHighlightableValidationResults(merged), virtual);
+  };
+
   const runValidation = async (): Promise<void> => {
     abortController?.abort();
+    lastCustom = undefined;
     const target = resolveTarget();
     if (!target) {
       monaco.editor.setModelMarkers(fragmentModel, BATCHED_CUSTOM_MARKER_OWNER, []);
@@ -139,7 +179,7 @@ export const attachStepFragmentYamlSupport = (
 
     const controller = new AbortController();
     abortController = controller;
-    const { workflowZodSchema, validationContext } = getInputs();
+    const { validationContext } = getInputs();
 
     try {
       const customResults = await collectFullWorkflowYamlValidationResults({
@@ -155,13 +195,9 @@ export const attachStepFragmentYamlSupport = (
       });
       if (controller.signal.aborted || isDisposed) return;
 
-      const schemaResults = collectYamlSchemaValidationResults(
-        shadowModel,
-        computed.yamlDocument,
-        workflowZodSchema
-      );
-      const merged = mergeWorkflowYamlValidationResults(customResults, schemaResults);
-      publish(filterHighlightableValidationResults(merged), virtual);
+      const resolved = { virtual, yamlDocument: computed.yamlDocument };
+      lastCustom = { results: customResults, target: resolved };
+      publishWithSchemaMarkers(customResults, resolved);
     } catch {
       if (!controller.signal.aborted && !isDisposed) {
         publish([], virtual);
@@ -174,11 +210,14 @@ export const attachStepFragmentYamlSupport = (
   const contentListener = fragmentModel.onDidChangeContent(() => debouncedValidate());
   // monaco-yaml's own ('yaml'-owner) schema markers for the shadow model arrive
   // asynchronously from its worker, after `runValidation` has already read an
-  // empty set — re-run once they land so schema errors still show up.
+  // empty set. Read them again beside the custom results of that run, which do not
+  // depend on them; while a run is under way it reads them itself when it ends.
   const markersListener = monaco.editor.onDidChangeMarkers((uris) => {
-    if (uris.some((uri) => uri.toString() === shadowModel.uri.toString())) {
-      void runValidation();
+    if (!uris.some((uri) => uri.toString() === shadowModel.uri.toString())) return;
+    if (isDisposed || !lastCustom || lastCustom.target.virtual.yaml !== shadowModel.getValue()) {
+      return;
     }
+    publishWithSchemaMarkers(lastCustom.results, lastCustom.target);
   });
 
   void runValidation();
