@@ -48,7 +48,7 @@ export const latestReleasesQuery = (indices: MobileSummaryIndices): ComposerQuer
 
 /** Every environment of the mobile applications, for the picker. */
 export const environmentsQuery = (indices: MobileSummaryIndices): ComposerQuery =>
-  mobileEnvironmentsQuery(indices);
+  mobileEnvironmentsQuery(mobileSessionSummaries(indices));
 
 /** Sessions and crashed sessions per application, for the previous-period comparison. */
 export const previousApplicationsCrashQuery = (indices: MobileSummaryIndices): ComposerQuery =>

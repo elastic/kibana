@@ -45,6 +45,8 @@ import { runEsql } from '../esql';
 import { environmentFilter } from '../helpers/environment';
 
 const ENVIRONMENT_FIELD = 'environment';
+/** The metadata field that names the index of a summary, and so its cluster. */
+export const SUMMARY_INDEX_FIELD = '_index';
 
 const rangeMs = (field: string, range: estypes.QueryDslRangeQuery) => ({
   range: { [field]: range },
@@ -194,8 +196,8 @@ export const MAX_RELEASE_ROWS = 1000;
  * summaries are set up or for a user who can't read them, has no columns, so its fields read as
  * null instead of failing the query: it answers as an empty index.
  */
-const summariesOf = (pattern: string): ComposerQuery =>
-  esql.from(pattern.split(',')).addSetCommand('unmapped_fields', 'nullify');
+const summariesOf = (pattern: string, metadataFields: string[] = []): ComposerQuery =>
+  esql.from(pattern.split(','), metadataFields).addSetCommand('unmapped_fields', 'nullify');
 
 /**
  * The summaries the mobile views read: the index expressions of this cluster and the remote ones
@@ -230,10 +232,7 @@ export const mobileOsNamesQuery = (indices: MobileSummaryIndices): ComposerQuery
     .pipe(`LIMIT ${OS_NAME_ROWS}`);
 
 /** The summaries of `source` per environment, aliased as the column `toEnvironments` reads. */
-export const mobileEnvironmentsQuery = (
-  indices: MobileSummaryIndices,
-  source: ComposerQuery = mobileSessionSummaries(indices)
-): ComposerQuery =>
+export const mobileEnvironmentsQuery = (source: ComposerQuery): ComposerQuery =>
   source
     .pipe(`STATS ${col('docs')} = COUNT(*) BY \`${MOBILE_FIELDS.environment}\` = environment`)
     .pipe(`SORT ${col('docs')} DESC`)
@@ -253,10 +252,11 @@ export const mobileLatestReleasesQuery = (
     esql.exp`start_time`
   ).pipe(`LIMIT ${limit}`);
 
-/** The crash group summaries, to pipe a query onto. */
-export const mobileCrashGroupSummaries = ({
-  mobileCrashGroups,
-}: MobileSummaryIndices): ComposerQuery => summariesOf(mobileCrashGroups);
+/** The crash group summaries, to pipe a query onto, with `metadataFields` of their documents. */
+export const mobileCrashGroupSummaries = (
+  { mobileCrashGroups }: MobileSummaryIndices,
+  metadataFields: string[] = []
+): ComposerQuery => summariesOf(mobileCrashGroups, metadataFields);
 
 /** When the crashes a crash group query counts happened: `[start, end)`, in milliseconds. */
 export interface CrashRange {
@@ -367,10 +367,11 @@ const BREAKDOWN_FIELDS: Readonly<Record<CrashBreakdownName, string>> = {
 const withFingerprint = (
   indices: MobileSummaryIndices,
   fingerprint: string,
-  range: CrashRange
+  range: CrashRange,
+  metadataFields: string[] = []
 ): ComposerQuery =>
   withCrashesIn(
-    mobileCrashGroupSummaries(indices)
+    mobileCrashGroupSummaries(indices, metadataFields)
       .pipe`WHERE ${resultColumn('fingerprint')} == ${{ fingerprint }}`,
     range
   );
@@ -396,17 +397,20 @@ export const mobileCrashGroupBreakdownQuery = (
     .pipe(`SORT ${col('count')} DESC, ${col('value')}`)
     .pipe(`LIMIT ${CRASH_BREAKDOWN_TOP + 1}`);
 
-/** The session and time of a group's latest crash, from its crash group summaries. */
+/**
+ * The session and time of a group's latest crash, from its crash group summaries, with the index
+ * of the summary: its cluster is the one the session lives on, where its events are read.
+ */
 export const mobileLatestCrashGroupSummaryQuery = (
   indices: MobileSummaryIndices,
   fingerprint: string,
   range: CrashRange
 ): ComposerQuery =>
-  withFingerprint(indices, fingerprint, range)
+  withFingerprint(indices, fingerprint, range, [SUMMARY_INDEX_FIELD])
     .pipe('SORT last_time DESC')
     .pipe('LIMIT 1')
     .pipe(`EVAL ${col('sessionId')} = \`session.id\`, ${col('lastSeen')} = last_time`)
-    .pipe(`KEEP ${col('sessionId')}, ${col('lastSeen')}`);
+    .pipe(`KEEP ${col('sessionId')}, ${col('lastSeen')}, ${SUMMARY_INDEX_FIELD}`);
 
 /** The crashes per release that crashed, most first (then the higher release). */
 export const mobileCrashReleasesQuery = (

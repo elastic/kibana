@@ -141,7 +141,7 @@ const kpisRoute = createDigitalExperienceServerRoute({
         context,
         request,
         logger,
-        // Remote clusters' indices are dropped by the check, which can only resolve this cluster's.
+        // The check covers this cluster's patterns only: the internal user can't resolve remote ones.
         indices: [MOBILE_SESSIONS_READ_PATTERN],
       }),
     ]);

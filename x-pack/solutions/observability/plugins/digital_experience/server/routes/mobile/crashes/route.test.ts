@@ -49,7 +49,10 @@ const GROUP: MobileCrashGroup = {
 const esClient = { esql: { query: jest.fn() } };
 const internalEsClient = { indices: { resolveIndex: jest.fn() } };
 
-const runHandler = (query: Record<string, string> = { start: START, end: END }) => {
+const runHandler = (
+  query: Record<string, string> = { start: START, end: END },
+  savedObjects?: { client: { get: jest.Mock } }
+) => {
   const handler = mobileCrashesRouteRepository[MOBILE_CRASH_GROUPS_ENDPOINT].handler as unknown as (
     resources: unknown
   ) => Promise<MobileCrashGroupsResponse>;
@@ -59,6 +62,7 @@ const runHandler = (query: Record<string, string> = { start: START, end: END }) 
       core: Promise.resolve({
         elasticsearch: { client: { asCurrentUser: esClient, asInternalUser: internalEsClient } },
         featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+        ...(savedObjects ? { savedObjects } : {}),
       }),
     },
     request: { events: { aborted$: NEVER } },
@@ -131,6 +135,32 @@ describe('mobile crash groups route', () => {
         summariesFrom: null,
       })
     );
+  });
+
+  it('reads the summaries of the remote clusters the space searches, and checks the access to this cluster only', async () => {
+    const get = jest.fn().mockResolvedValue({
+      attributes: { useAllRemoteClusters: true, selectedRemoteClusters: [] },
+    });
+
+    await runHandler({ start: START, end: END }, { client: { get } });
+
+    for (const read of [getCrashGroups, getCrashReleases, getCrashFilterOptions]) {
+      expect(jest.mocked(read)).toHaveBeenCalledWith(
+        expect.objectContaining({
+          indices: expect.objectContaining({
+            mobileCrashGroups: `${MOBILE_CRASH_GROUPS_READ_PATTERN},*:${MOBILE_CRASH_GROUPS_READ_PATTERN}`,
+            logs: 'logs-*.otel-*,*:logs-*.otel-*',
+          }),
+        })
+      );
+    }
+    // No comparison with the previous period is read with remote clusters.
+    expect(jest.mocked(getCrashGroups)).toHaveBeenCalledWith(
+      expect.objectContaining({ summariesFrom: null })
+    );
+    await expect(
+      jest.mocked(hasPartialReadAccess).mock.calls[0][0].getIndices()
+    ).resolves.toStrictEqual([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]);
   });
 
   it('groups the freezes when asked, with every picker of the freezes too', async () => {

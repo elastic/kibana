@@ -5,8 +5,14 @@
  * 2.0.
  */
 
+import { NEVER } from 'rxjs';
 import { coreMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { SETTINGS_GET_ENDPOINT, SETTINGS_SAVE_ENDPOINT, settingsRouteRepository } from './route';
+import {
+  SETTINGS_CLUSTERS_STATUS_ENDPOINT,
+  SETTINGS_GET_ENDPOINT,
+  SETTINGS_SAVE_ENDPOINT,
+  settingsRouteRepository,
+} from './route';
 
 type Endpoint = keyof typeof settingsRouteRepository;
 
@@ -23,6 +29,7 @@ const runHandler = (
     saved,
     canManage = true,
     hasSecurity = true,
+    remoteInfoFails = false,
     isCrossProjectSearch = false,
   }: {
     params?: Record<string, unknown>;
@@ -31,6 +38,8 @@ const runHandler = (
     canManage?: boolean;
     /** Whether requests are privilege-checked: without security `authzResult` is not set. */
     hasSecurity?: boolean;
+    /** `_remote/info` can't be read. */
+    remoteInfoFails?: boolean;
     isCrossProjectSearch?: boolean;
   }
 ) => {
@@ -40,18 +49,40 @@ const runHandler = (
   coreContext.savedObjects.client.create.mockImplementation(
     async (_type, attributes) => ({ attributes }) as never
   );
-  coreContext.elasticsearch.client.asInternalUser.cluster.remoteInfo.mockResolvedValue(
-    REMOTE_INFO as never
-  );
+  if (remoteInfoFails) {
+    coreContext.elasticsearch.client.asInternalUser.cluster.remoteInfo.mockRejectedValue(
+      new Error('boom')
+    );
+  } else {
+    coreContext.elasticsearch.client.asInternalUser.cluster.remoteInfo.mockResolvedValue(
+      REMOTE_INFO as never
+    );
+  }
+  // The probe as the user: every cluster answers, but `us-east`, which fails for this user.
+  coreContext.elasticsearch.client.asCurrentUser.search.mockResolvedValue({
+    _clusters: {
+      details: {
+        'eu-west': { status: 'successful', _shards: { total: 1 } },
+        'us-east': { status: 'failed', _shards: { total: 0 } },
+        'ap-south': { status: 'successful', _shards: { total: 1 } },
+      },
+    },
+  } as never);
   const handler = settingsRouteRepository[endpoint].handler as unknown as (
     resources: unknown
-  ) => Promise<{ remoteClusters: Array<{ name: string }> }>;
+  ) => Promise<{
+    remoteClusters?: Array<{ name: string }>;
+    clusters: Array<{ name: string; isConnected: boolean }>;
+  }>;
   return {
     coreContext,
     result: handler({
       params,
       context: { core: Promise.resolve(coreContext) },
-      request: hasSecurity ? { authzResult: { manage_digital_experience: canManage } } : {},
+      request: {
+        events: { aborted$: NEVER },
+        ...(hasSecurity ? { authzResult: { manage_digital_experience: canManage } } : {}),
+      },
       logger: loggingSystemMock.createLogger(),
       isCrossProjectSearch: () => isCrossProjectSearch,
       getCpsScopedClient: async () => coreContext.elasticsearch.client,
@@ -59,8 +90,8 @@ const runHandler = (
   };
 };
 
-const names = (response: { remoteClusters: Array<{ name: string }> }) =>
-  response.remoteClusters.map(({ name }) => name);
+const names = (response: { remoteClusters?: Array<{ name: string }> }) =>
+  (response.remoteClusters ?? []).map(({ name }) => name);
 
 const bodySchemaOf = () =>
   (
@@ -103,6 +134,49 @@ describe('GET /internal/digital_experience/settings', () => {
     });
 
     expect(names(await result)).toEqual([]);
+  });
+});
+
+describe('GET /internal/digital_experience/settings without the remote clusters', () => {
+  it('leaves them out when they can not be read, as unknown and not as none', async () => {
+    const { result } = runHandler(SETTINGS_GET_ENDPOINT, {
+      saved: { useAllRemoteClusters: false, selectedRemoteClusters: ['eu-west'] },
+      remoteInfoFails: true,
+    });
+
+    expect((await result).remoteClusters).toBeUndefined();
+  });
+});
+
+describe('GET /internal/digital_experience/settings/clusters', () => {
+  const all = { useAllRemoteClusters: true, selectedRemoteClusters: [] as string[] };
+  const statusOf = async (options: { canManage: boolean; saved: typeof all }) =>
+    (await runHandler(SETTINGS_CLUSTERS_STATUS_ENDPOINT, options).result).clusters.map(
+      ({ name, isConnected }) => `${name}:${isConnected}`
+    );
+
+  it('names every remote cluster for who can change the settings, the ones they cannot search too', async () => {
+    expect(await statusOf({ canManage: true, saved: all })).toEqual([
+      'eu-west:true',
+      'us-east:false',
+      'ap-south:true',
+    ]);
+  });
+
+  it('names only the clusters the own search reached for who only reads, with every cluster searched', async () => {
+    expect(await statusOf({ canManage: false, saved: all })).toEqual([
+      'eu-west:true',
+      'ap-south:true',
+    ]);
+  });
+
+  it('names the selected clusters to who only reads, whether or not they can be searched', async () => {
+    expect(
+      await statusOf({
+        canManage: false,
+        saved: { useAllRemoteClusters: false, selectedRemoteClusters: ['eu-west', 'us-east'] },
+      })
+    ).toEqual(['eu-west:true', 'us-east:false']);
   });
 });
 

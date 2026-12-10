@@ -564,6 +564,16 @@ const loadSummary = async (
   const [hit] = summaryResponse.hits.hits;
   const doc = hit?._source;
   if (!hit || !doc) {
+    // A cluster the search skipped (`skip_unavailable`) answers with no hit, which would read as
+    // "not found": the session may live there, so it is a failed read the page can retry.
+    const unreachableClusters = Object.entries(summaryResponse._clusters?.details ?? {})
+      .filter(([, { status }]) => status === 'skipped' || status === 'failed')
+      .map(([name]) => name);
+    if (unreachableClusters.length > 0) {
+      throw new Error(
+        `The session summary search skipped or failed on the clusters: ${unreachableClusters.join(', ')}`
+      );
+    }
     return null;
   }
   const session = toSessionSummary(doc, hit._index);

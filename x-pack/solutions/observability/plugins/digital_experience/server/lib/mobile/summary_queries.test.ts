@@ -23,6 +23,7 @@ import {
   mobileKpiQuery,
   mobileOsNamesQuery,
   mobileReleasesQuery,
+  mobileSessionSummaries,
   mobileSummariesScopeQuery,
   mobileSummaryFreezeStats,
   mobileSummaryKpiStats,
@@ -183,7 +184,7 @@ describe('mobile summaries queries', () => {
     ['KPIs', mobileKpiQuery(LOCAL_INDICES)],
     ['releases', mobileReleasesQuery(LOCAL_INDICES)],
     ['OS names', mobileOsNamesQuery(LOCAL_INDICES)],
-    ['environments', mobileEnvironmentsQuery(LOCAL_INDICES)],
+    ['environments', mobileEnvironmentsQuery(mobileSessionSummaries(LOCAL_INDICES))],
     ['crash rate series', mobileCrashRateSeriesQuery(LOCAL_INDICES, { value: 300, unit: 's' })],
   ])('reads the %s from the session summaries, their unmapped fields as null', (_name, query) => {
     expect(query.toRequest().query).toMatch(

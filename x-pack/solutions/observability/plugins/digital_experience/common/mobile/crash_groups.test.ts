@@ -8,13 +8,14 @@
 import {
   CRASH_DELAY_MS,
   crashEventsInDiscoverRange,
+  crashGroupLabelsQuery,
   sessionCrashEvents,
   withCrashFingerprint,
   withCrashGroup,
   withLatestCrash,
   withStoredCrashGroup,
 } from './crash_groups';
-import { LOCAL_INDICES } from '../indices';
+import { LOCAL_INDICES, resolveIndices } from '../indices';
 
 const SESSION = { serviceName: 'ride-ios', sessionId: 'abc-session' };
 
@@ -99,6 +100,26 @@ describe('sessionCrashEvents', () => {
     expect(sessionCrashEvents(SESSION, LOCAL_INDICES, 'freezes').print('basic')).toContain(
       '| WHERE TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang") | EVAL crash_time = @timestamp |'
     );
+  });
+});
+
+describe('crash queries with remote clusters searched', () => {
+  const remote = resolveIndices(['eu-west']);
+
+  it("reads one session's crashes from the logs of the clusters it is given", () => {
+    expect(sessionCrashEvents(SESSION, remote).toRequest().query).toContain(
+      'FROM logs-*.otel-*, eu-west:logs-*.otel-*'
+    );
+  });
+
+  it("reads the groups' messages from the logs of the clusters it is given", () => {
+    const { query } = crashGroupLabelsQuery({
+      indices: remote,
+      serviceName: 'shop',
+      groups: [{ fingerprint: 'abc', sessionId: 'abc-session', lastTime: 1_000 }],
+    }).toRequest();
+
+    expect(query).toContain('FROM logs-*.otel-*, eu-west:logs-*.otel-*');
   });
 });
 

@@ -254,7 +254,7 @@ export const getCrashFilterOptions = async ({
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_crash_environments',
-      mobileEnvironmentsQuery(indices, mobileCrashGroupSummaries(indices)),
+      mobileEnvironmentsQuery(mobileCrashGroupSummaries(indices)),
       mobileCrashGroupsScopeQuery(scope)
     ),
   ]);

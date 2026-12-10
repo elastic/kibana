@@ -13,7 +13,7 @@ import {
   esqlResponse,
 } from '../../../lib/create_digital_experience_traced_es_client.test_helpers';
 import { getCrashGroup } from './get_crash_group';
-import { LOCAL_INDICES } from '../../../../common/indices';
+import { LOCAL_INDICES, resolveIndices } from '../../../../common/indices';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -108,6 +108,70 @@ describe('getCrashGroup', () => {
       end: END,
       kind,
     });
+
+  describe('with remote clusters searched', () => {
+    const REMOTE = resolveIndices(['eu-west', 'us-east']);
+    const rawQueries = (requests: ReturnType<typeof setup>['requests']) =>
+      requests()
+        .map(({ query }) => query as string)
+        .filter((query) => query.includes('logs-*.otel-*'));
+
+    it("reads the group's summaries on every cluster, and the crash and its events on the cluster of its summary alone", async () => {
+      const { esClient, requests } = setup({
+        latestSummary: [
+          {
+            ...LATEST_SUMMARY,
+            _index: 'eu-west:digital-experience-sessions-crashes-mobile-2-2026.12',
+          },
+        ],
+      });
+
+      await getCrashGroup({
+        esClient,
+        indices: REMOTE,
+        filters: { serviceName: 'ride-ios', osName: 'iOS' },
+        fingerprint: FINGERPRINT,
+        start: START,
+        end: END,
+      });
+
+      const summaries = requests().filter(({ query }) =>
+        (query as string).includes(MOBILE_CRASH_GROUPS_READ_PATTERN)
+      );
+      expect(summaries.length).toBeGreaterThan(0);
+      summaries.forEach(({ query }) =>
+        expect(query).toContain(
+          `${MOBILE_CRASH_GROUPS_READ_PATTERN}, eu-west:${MOBILE_CRASH_GROUPS_READ_PATTERN}, us-east:${MOBILE_CRASH_GROUPS_READ_PATTERN}`
+        )
+      );
+      const raw = rawQueries(requests);
+      expect(raw.length).toBeGreaterThan(0);
+      raw.forEach((query) => {
+        expect(query).toContain('eu-west:logs-*.otel-*');
+        expect(query).not.toContain('us-east:');
+        expect(query).not.toMatch(/FROM logs-\*\.otel-\*/);
+      });
+    });
+
+    it("reads a crash of this cluster's own from this cluster alone", async () => {
+      const { esClient, requests } = setup({
+        latestSummary: [
+          { ...LATEST_SUMMARY, _index: 'digital-experience-sessions-crashes-mobile-2-2026.12' },
+        ],
+      });
+
+      await getCrashGroup({
+        esClient,
+        indices: REMOTE,
+        filters: { serviceName: 'ride-ios', osName: 'iOS' },
+        fingerprint: FINGERPRINT,
+        start: START,
+        end: END,
+      });
+
+      rawQueries(requests).forEach((query) => expect(query).not.toContain('eu-west:'));
+    });
+  });
 
   it("returns the breakdowns from the group's summaries, the latest crash and its session's events", async () => {
     const { esClient, requests } = setup({}, (query) =>

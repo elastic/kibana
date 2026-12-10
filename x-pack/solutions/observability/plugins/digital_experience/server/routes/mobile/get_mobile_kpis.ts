@@ -19,6 +19,7 @@ import {
   mobileKpiQuery,
   mobileOsNamesQuery,
   mobileReleasesQuery,
+  mobileSessionSummaries,
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
   type MobileSummaryIndices,
@@ -124,7 +125,7 @@ export const getMobileKpis = async ({
     runEsql<EnvironmentRow>(
       esClient,
       'get_mobile_application_environments',
-      mobileEnvironmentsQuery(indices),
+      mobileEnvironmentsQuery(mobileSessionSummaries(indices)),
       mobileSummariesScopeQuery(scope)
     ),
   ]);

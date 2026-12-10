@@ -333,8 +333,8 @@ in the picker. Nothing is searched but this cluster until a space chooses.
 cluster (`logs-*.otel-*,eu-west:logs-*.otel-*`, or `*:` for all). Routes get them from
 `getIndices(context.core)` (`toApplicationSearch` fills them for the application tabs), and the
 browser from `useIndices()`, which reads the same settings and applies the same rule, so a Lens
-panel, a Discover link and a route read the same indices. A selection is narrowed to the clusters
-this cluster still has before it is searched, because an alias that does not exist fails the whole
+panel, a Discover link and a route read the same indices (the mobile views' Discover links
+read this cluster alone). A selection is narrowed to the clusters this cluster still has before it is searched, because an alias that does not exist fails the whole
 search (a wildcard that matches none does not). It is not narrowed to the connected ones:
 Elasticsearch connects to a remote cluster when a search first needs it, and again after the
 connection drops, so an idle cluster reads as not connected in `_remote/info` until it is searched.
@@ -343,23 +343,26 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   `-eu-west:logs-rum.replay.otel-*` names the cluster, as a local exclusion does not remove the
   remote copy.
 - **Session summaries** are built by each cluster's own task (see [Sessions](#sessions)), which only
-  reads its own raw events, and the views read `digital-experience-sessions-*` on every selected
-  cluster. A remote cluster needs Kibana with sessions turned on to have any.
+  reads its own raw events, and the views read the browser and mobile summaries on every selected
+  cluster. A remote cluster needs Kibana with sessions turned on to have any. Under cross-project
+  search the Sessions tab lists the linked projects' sessions with none built in this project.
 - **Session detail and replay.** A session lives on one cluster. The summary is looked up across the
   selected clusters, the `_index` of the hit (`eu-west:digital-experience-sessions-browser-1-…`)
   names the cluster that owns it, and the session's events are read from that cluster only, the
   Discover link and the replay records too, so another cluster being down does not make a session
-  partial. A session of this cluster's own reads this cluster alone.
+  partial. A session of this cluster's own reads this cluster alone. A lookup that finds no summary
+  while a cluster was skipped fails, to be retried, and is not reported as "not found".
 - **Links to the remote Kibana.** The summaries carry `kibana_url`, the public base URL of the
   Kibana that built them (`server.publicBaseUrl`; left out when it is not set), so the header of a
   session of another cluster has an "Open in <cluster>" item. The field was added without a
   `SESSIONS_VERSION` bump, as sessions have not shipped, so a summary has it once its session gets
   new events or the index is rebuilt. Older summaries have none, and their sessions have no such
-  item until then. The link opens the default space of that Kibana: the summary does not carry
-  the space the feature is used in over there. It is mapped only once the index template is put again, which the task does
-  when it rebuilds for a new version or finds the template missing, not when a new week's index is
-  created: until then it lives in `_source` alone. The session detail and list read it from
-  `_source`, so the missing mapping costs nothing, but an ES|QL read would find nothing.
+  item until then. The link opens the default space of that Kibana: the summary does not carry the
+  space the feature is used in over there. The field is mapped only once the index template is put
+  again, which the task does when it rebuilds for a new version or finds the template missing, not
+  when a new week's index is created: until then it lives in `_source` alone. The session detail
+  and list read it from `_source`, so the missing mapping costs nothing, but an ES|QL read would
+  find nothing.
 - **Overview and usage read the events while remote clusters are searched.** Their summaries fast
   path rests on how far this cluster's summaries task reaches, which says nothing of a remote
   cluster's progress or retention (a remote with one day of retention would make the combined
@@ -370,11 +373,12 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
   remote clusters as that space's Reports tab, and under CPS the projects the space routes to.
 - **Mobile applications.** Their views and the mobile rows of the Applications list read the mobile
   session summaries and crash group summaries of every selected cluster, of this version only, so
-  a remote cluster on another summaries version shows nothing until it is rebuilt. The crash
-  messages and frames, and the events before a crash, are read from the selected clusters' logs by
-  session id. With remote clusters searched there is no comparison with the previous period and no
-  "New in" tag on a crash group: the summaries task's progress, which they rest on, says nothing of
-  a remote cluster's.
+  a remote cluster on another summaries version shows nothing until it is rebuilt. The messages and
+  frames of the crash groups listed are read from the selected clusters' logs by session id; a
+  group's detail reads its latest crash and the events before it from the cluster that owns that
+  crash alone, as the session detail does. With remote clusters or cross-project search there is no
+  comparison with the previous period and no "New in" tag on a crash group: the summaries task's
+  progress, which they rest on, says nothing of a remote cluster's.
 - **Left on this cluster:** the summaries task and its source checks, the ingest estimate, the
   Discover links of the mobile views, and the backend spans counted for a request or session,
   which are read from the indices APM is configured with, so a request found on a remote cluster
@@ -382,7 +386,11 @@ connection drops, so an idle cluster reads as not connected in `_remote/info` un
 - **Who sees the cluster names.** The remote clusters are read as the internal user, which sees
   them without the `monitor` privilege. Only users who can change the settings (the manage
   privilege) are given the full list to pick from; users who only read are given the clusters
-  selected, which the views search anyway, and none when every cluster is searched.
+  selected, which the views search anyway, and none when every cluster is searched. The status of
+  the clusters follows the same rule: with every cluster searched, users who only read see only
+  the clusters their own search reached. Whether a cluster has session summaries is read from
+  the browser summaries' pattern, so a remote on another mobile summaries version still reads as
+  having them.
 - **Privileges.** Users need what the docs name for cross-cluster search on each remote cluster:
   `read` on `logs-*.otel-*`, `traces-*.otel-*` and `digital-experience-sessions-*` as a remote index
   privilege (`remote_indices`) of their role.

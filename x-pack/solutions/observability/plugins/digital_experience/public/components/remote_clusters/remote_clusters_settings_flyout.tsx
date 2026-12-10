@@ -81,7 +81,7 @@ function RemoteClustersSettingsForm({
   onSaved: (settings: RemoteClustersSettings) => void;
 }) {
   const apiClient = useApiClient();
-  const { settings, remoteClusters } = loaded;
+  const { settings, remoteClusters = [] } = loaded;
   const [draft, setDraft] = useState<RemoteClustersSettings>(settings);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<Error>();

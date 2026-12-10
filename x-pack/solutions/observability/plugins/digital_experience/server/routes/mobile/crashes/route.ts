@@ -68,7 +68,7 @@ const listRoute = createDigitalExperienceServerRoute({
         getCrashGroups({ ...search, summariesFrom }),
         getCrashReleases(search),
         getCrashFilterOptions(search),
-        // Remote clusters' indices are dropped by the check, which can only resolve this cluster's.
+        // The check covers this cluster's patterns only: the internal user can't resolve remote ones.
         isPartialRead([MOBILE_SESSIONS_READ_PATTERN, MOBILE_CRASH_GROUPS_READ_PATTERN]),
         // The groups' messages and frames are read from the logs.
         isPartialRead([OTEL_LOGS_INDEX]),

@@ -342,6 +342,27 @@ describe('SessionsTab', () => {
       expect(screen.getByTestId('digitalExperienceSessionsRemoteOnly')).toBeInTheDocument();
     });
 
+    it('lists the sessions of the linked projects under cross-project search, with none built here', async () => {
+      respondWith({ sessionsStatus: { ...notSetUp(), canEnable: true, autoEnable: false } });
+      const respond = mockFetch.getMockImplementation();
+      mockFetch.mockImplementation(async (endpoint: string, ...rest: unknown[]) => {
+        if (endpoint === SETTINGS_ENDPOINT) {
+          return {
+            settings: { useAllRemoteClusters: false, selectedRemoteClusters: [] },
+            remoteClusters: [],
+            isCrossProjectSearch: true,
+          };
+        }
+        return respond?.(endpoint, ...rest);
+      });
+      renderTab();
+
+      expect(await screen.findByTestId('digitalExperienceSessionsRemoteOnly')).toHaveTextContent(
+        'linked projects'
+      );
+      expect(screen.queryByTestId('digitalExperienceSessionsNotEnabled')).not.toBeInTheDocument();
+    });
+
     it('asks for sessions to be set up when no remote cluster is known to have them', async () => {
       respondWith({
         sessionsStatus: notSetUp(),

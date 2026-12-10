@@ -149,8 +149,11 @@ export const LOCAL_INDICES: DigitalExperienceIndices = resolveIndices();
 /** What the settings route answers: the saved settings, and the remote clusters to choose from. */
 export interface RemoteClustersSettingsResponse {
   settings: RemoteClustersSettings;
-  /** The remote clusters of this cluster, with whether each is connected now. */
-  remoteClusters: RemoteCluster[];
+  /**
+   * The remote clusters of this cluster, with whether each is connected now; left out when they
+   * can't be read, which resolves the selection as every selected cluster being there.
+   */
+  remoteClusters?: RemoteCluster[];
   /**
    * Whether cross-project search is on: the projects of the space are searched by routing, so the
    * settings choose nothing.

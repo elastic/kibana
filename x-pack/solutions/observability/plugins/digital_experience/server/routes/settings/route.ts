@@ -34,12 +34,12 @@ export const SETTINGS_SAVE_ENDPOINT = 'PUT /internal/digital_experience/settings
 
 const OPTIONS = { access: 'internal' } as const;
 
-/** Reading the settings needs the app's read privilege; changing them, its manage one. */
+/**
+ * Reading the settings needs the app's read privilege; changing them, its manage one. The manage
+ * privilege is checked besides when reading, to show the remote clusters only to who can change
+ * the settings, and is not required.
+ */
 const READ_SECURITY = {
-  authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read] },
-};
-/** Reading the settings shows the remote clusters to pick from only to who can change them. */
-const READ_SECURITY_WITH_CLUSTERS = {
   authz: {
     requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.read],
     extendedPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage],
@@ -52,7 +52,7 @@ const WRITE_SECURITY = {
 const getRoute = createDigitalExperienceServerRoute({
   endpoint: SETTINGS_GET_ENDPOINT,
   options: OPTIONS,
-  security: READ_SECURITY_WITH_CLUSTERS,
+  security: READ_SECURITY,
   handler: async ({
     context,
     request,
@@ -72,7 +72,9 @@ const getRoute = createDigitalExperienceServerRoute({
     const selected = new Set(settings.selectedRemoteClusters);
     return {
       settings,
-      remoteClusters: (remoteClusters ?? []).filter(
+      // Left out when `_remote/info` can't be read, so the browser resolves the selection as the
+      // server does, with every selected cluster searched, and not as if there were none.
+      remoteClusters: remoteClusters?.filter(
         ({ name }) => canManage || (!settings.useAllRemoteClusters && selected.has(name))
       ),
       isCrossProjectSearch: isCrossProjectSearch(),
@@ -114,7 +116,7 @@ const saveRoute = createDigitalExperienceServerRoute({
     ]);
     return {
       settings,
-      remoteClusters: remoteClusters ?? [],
+      remoteClusters,
       isCrossProjectSearch: isCrossProjectSearch(),
     };
   },
@@ -140,13 +142,21 @@ const clustersStatusRoute = createDigitalExperienceServerRoute({
       getRemoteClustersSettings(savedObjects.client),
       getRemoteClusters(elasticsearch.client.asInternalUser, logger),
     ]);
+    const clusters = await getRemoteClustersStatus({
+      esClient: elasticsearch.client.asCurrentUser,
+      clusters: clustersOfSettings(settings, remoteClusters ?? []),
+      logger,
+      signal: getRequestAbortedSignal(request.events.aborted$),
+    });
+    // With every remote cluster searched, the names come from `_remote/info`, which the internal
+    // user reads without the `monitor` privilege: users who only read are told the clusters their
+    // own search reached, not those they can't search or that are down.
+    const canManage = request.authzResult?.[DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] !== false;
     return {
-      clusters: await getRemoteClustersStatus({
-        esClient: elasticsearch.client.asCurrentUser,
-        clusters: clustersOfSettings(settings, remoteClusters ?? []),
-        logger,
-        signal: getRequestAbortedSignal(request.events.aborted$),
-      }),
+      clusters:
+        canManage || !settings.useAllRemoteClusters
+          ? clusters
+          : clusters.filter(({ isConnected }) => isConnected),
     };
   },
 });

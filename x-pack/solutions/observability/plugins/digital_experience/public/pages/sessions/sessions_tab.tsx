@@ -34,6 +34,7 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useFormatters } from '../../hooks/use_formatters';
 import { useTimeRange } from '../../hooks/use_time_range';
 import { useClustersWithSummaries } from '../../hooks/use_clusters_with_summaries';
+import { useIndices } from '../../hooks/use_indices';
 import { useRemoteClustersStatusState } from '../../hooks/use_remote_clusters_status';
 import { useVisibleColumns } from '../../hooks/use_visible_columns';
 import { EDOT_BROWSER_DOCS_URL } from '../../utils/doc_links';
@@ -340,6 +341,10 @@ export function SessionsTab({
   const { clusters: remoteStatus, isLoading: isRemoteStatusLoading } =
     useRemoteClustersStatusState();
   const clustersWithSummaries = useClustersWithSummaries(remoteStatus);
+  // Under cross-project search the linked projects' summaries are read by routing, and there is no
+  // list of clusters to ask which have them: the list can't be told empty before it is read.
+  const { isCrossProjectSearch, isLoading: isIndicesLoading } = useIndices();
+  const readsOtherSummaries = clustersWithSummaries.length > 0 || isCrossProjectSearch;
   const canManage = status?.canManage === true;
   const enableProps = {
     canEnable: status?.canEnable === true,
@@ -368,10 +373,10 @@ export function SessionsTab({
     return statusLoadingPrompt;
   }
   // Not the prompt for a moment while the remote clusters' status is on its way.
-  if (!status.installed && clustersWithSummaries.length === 0 && isRemoteStatusLoading) {
+  if (!status.installed && !readsOtherSummaries && (isRemoteStatusLoading || isIndicesLoading)) {
     return statusLoadingPrompt;
   }
-  if (!status.installed && clustersWithSummaries.length === 0) {
+  if (!status.installed && !readsOtherSummaries) {
     return <EnableSessionsPrompt {...enableProps} setUpBlocker={status.setUpBlocker} />;
   }
   return (
@@ -384,17 +389,29 @@ export function SessionsTab({
         <KbnInfoCallout
           data-test-subj="digitalExperienceSessionsRemoteOnly"
           size="s"
-          title={i18n.translate('xpack.digitalExperience.sessions.remoteOnlyTitle', {
-            defaultMessage: 'This cluster builds no sessions of its own',
-          })}
-          text={i18n.translate('xpack.digitalExperience.sessions.remoteOnlyText', {
-            defaultMessage:
-              'Showing the sessions of {count, plural, one {the remote cluster} other {the remote clusters}} {clusters}.',
-            values: {
-              count: clustersWithSummaries.length,
-              clusters: clustersWithSummaries.join(', '),
-            },
-          })}
+          title={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyTitle', {
+                  defaultMessage: 'This project builds no sessions of its own',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyTitle', {
+                  defaultMessage: 'This cluster builds no sessions of its own',
+                })
+          }
+          text={
+            isCrossProjectSearch
+              ? i18n.translate('xpack.digitalExperience.sessions.linkedProjectsOnlyText', {
+                  defaultMessage: 'Showing the sessions of the linked projects.',
+                })
+              : i18n.translate('xpack.digitalExperience.sessions.remoteOnlyText', {
+                  defaultMessage:
+                    'Showing the sessions of {count, plural, one {the remote cluster} other {the remote clusters}} {clusters}.',
+                  values: {
+                    count: clustersWithSummaries.length,
+                    clusters: clustersWithSummaries.join(', '),
+                  },
+                })
+          }
           actionProps={
             enableProps.canEnable
               ? {

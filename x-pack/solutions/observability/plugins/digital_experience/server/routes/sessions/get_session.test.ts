@@ -693,6 +693,28 @@ describe('getSession and getSessionVisits', () => {
       });
     });
 
+    it('fails, rather than reports the session missing, when a cluster the search skipped may have it', async () => {
+      const remote = resolveIndices(['eu-west']);
+      const summary = summaryResponse();
+      summary._clusters = {
+        total: 2,
+        successful: 1,
+        skipped: 1,
+        running: 0,
+        partial: 0,
+        failed: 0,
+        details: {
+          '(local)': { status: 'successful', indices: '', timed_out: false },
+          'eu-west': { status: 'skipped', indices: '', timed_out: false },
+        },
+      };
+      client.search.mockResolvedValueOnce(summary);
+
+      await expect(getSession(client, { ...params, indices: remote })).rejects.toThrow(
+        'skipped or failed on the clusters: eu-west'
+      );
+    });
+
     it('reads the events from the cluster its summary was found on', async () => {
       const remote = resolveIndices(['eu-west']);
       const summary = summaryResponse(sessionSource({ start_time: START, end_time: at(10_000) }));
