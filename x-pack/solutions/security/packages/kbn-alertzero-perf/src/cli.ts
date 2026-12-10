@@ -15,7 +15,10 @@ import { CloudProjectsClient, withCredentials } from './cloud_projects';
 import { DEFAULTS, ENV, optionalEnv, readResultsStore, requireEnv } from './config';
 import {
   DEFAULT_GENEVE_CHART,
+  assertFinishWithin,
+  cancelGeneve,
   createGeneveApiKey,
+  parseObcLabels,
   renderGeneveSpec,
   startGeneve,
   storeGeneveApiKey,
@@ -112,7 +115,15 @@ export const runCli = (): Promise<void> =>
           llm === 'mock'
             ? { url: requireEnv(ENV.mockLlmUrl), apiKey: requireEnv(ENV.mockLlmApiKey) }
             : undefined;
-        const geneveSecret = skipLoad ? undefined : requireEnv(ENV.geneveSecret);
+        const geneve = skipLoad
+          ? undefined
+          : {
+              secret: requireEnv(ENV.geneveSecret),
+              labels: parseObcLabels(requireEnv(ENV.obcLabels)),
+              remote: optionalEnv(ENV.obcRemote) ?? DEFAULTS.obcRemote,
+              finishWithin: flagsReader.string('finish-within') ?? DEFAULTS.finishWithin,
+            };
+        if (geneve) assertFinishWithin(geneve.finishWithin);
 
         const cloud = getCloud();
         const runId = flagsReader.string('run-id') ?? createRunId();
@@ -147,34 +158,39 @@ export const runCli = (): Promise<void> =>
         await enableWorkers({ kbn, log, workerIds });
         await writeManifest(stateDir, manifest);
 
-        if (geneveSecret) {
-          const finishWithin = flagsReader.string('finish-within') ?? DEFAULTS.finishWithin;
+        if (geneve) {
+          const { secret, labels, remote, finishWithin } = geneve;
           const apiKey = await createGeneveApiKey({ esUrl: project.esUrl, credentials, runId });
           const apiKeySecret = await storeGeneveApiKey({
             apiKey,
-            secret: geneveSecret,
+            secret,
             gcpProject: optionalEnv(ENV.gcpProject) ?? DEFAULTS.gcpProject,
           });
           const spec = renderGeneveSpec({
             chart: flagsReader.string('geneve-chart') ?? DEFAULT_GENEVE_CHART,
+            labels,
             triggersPerSecond,
             esUrl: project.esUrl,
             kibanaUrl: project.kibanaUrl,
             apiKeySecret,
             finishWithin,
           });
-          manifest.load = {
-            startedAt: new Date().toISOString(),
-            triggersPerSecond,
-            finishWithin,
-            apiKeySecret,
-          };
-          await writeManifest(stateDir, manifest);
-          await startGeneve({
+          const startedAt = new Date().toISOString();
+          const executionId = await startGeneve({
+            remote,
             specPath: join(dirname(manifestPath), 'geneve.yaml'),
             spec,
             log,
           });
+          manifest.load = {
+            startedAt,
+            triggersPerSecond,
+            finishWithin,
+            apiKeySecret,
+            obcRemote: remote,
+            executionId,
+          };
+          await writeManifest(stateDir, manifest);
         }
 
         log.success(`Project ${project.id} is up: ${project.kibanaUrl}`);
@@ -227,20 +243,26 @@ export const runCli = (): Promise<void> =>
     })
     .command({
       name: 'down',
-      description: 'Delete the run project',
+      description: 'Cancel the Geneve execution and delete the run project',
       flags: {
         string: ['run-id'],
         help: `
-          --run-id           run whose project is deleted
+          --run-id           run to tear down
         `,
       },
       run: async ({ log, flagsReader, stateDir, cloud: getCloud }) => {
         const manifest = await loadManifest(stateDir, flagsReader.string('run-id'));
+        if (manifest.load) {
+          const { obcRemote: remote, executionId } = manifest.load;
+          try {
+            await cancelGeneve({ remote, executionId, log });
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            log.warning(`Cancelling Geneve execution ${executionId} failed: ${message}`);
+          }
+        }
         await getCloud().delete(manifest.project.id);
         await writeManifest(stateDir, { ...manifest, deletedAt: new Date().toISOString() });
-        if (manifest.load) {
-          log.warning('Stop the Geneve execution in obc if it is still running');
-        }
       },
     })
     .execute();

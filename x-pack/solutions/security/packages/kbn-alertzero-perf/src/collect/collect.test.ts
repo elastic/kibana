@@ -25,6 +25,8 @@ const manifest: RunManifest = {
     triggersPerSecond: 1,
     finishWithin: '24h',
     apiKeySecret: 'projects/123/secrets/geneve-key',
+    obcRemote: 'obc',
+    executionId: 'exec-1',
   },
   workers: ['triage'],
 };
