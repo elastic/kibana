@@ -28,6 +28,7 @@ import type {
 import {
   DEFAULT_CONNECTOR_SPEC_VERSION,
   findSpecVersion,
+  isExactSpecVersion,
   parseSpecVersion,
 } from './lib/resolve_connector_spec_version';
 import { SpecVersionUnavailableError } from './lib/errors';
@@ -38,14 +39,6 @@ interface ParsedVersion {
   major: number;
   minor: number;
 }
-
-const parseExactVersion = (id: string, version: string): ParsedVersion => {
-  const { major, minor } = parseSpecVersion(version) ?? {};
-  if (major === undefined || minor === undefined) {
-    throw new Error(`Spec version "${version}" of connector type "${id}" is not "major.minor".`);
-  }
-  return { major, minor };
-};
 
 const findLatestVersionForMajor = (
   versions: Map<string, ActionType>,
@@ -359,7 +352,9 @@ export class ActionTypeRegistry {
     if (!actionType.spec) {
       throw new Error(`Spec version "${version}" of connector type "${id}" has no spec.`);
     }
-    parseExactVersion(id, version);
+    if (!isExactSpecVersion(version)) {
+      throw new Error(`Spec version "${version}" of connector type "${id}" is not "major.minor".`);
+    }
 
     const existingVersions = this.actionTypeVersions.get(id);
     if (this.actionTypes.has(id) && !existingVersions) {

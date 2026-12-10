@@ -80,10 +80,7 @@ export async function getConnectorAuth(
     throw err;
   }
 
-  const actionType =
-    specVersion !== undefined
-      ? actionTypeRegistry.get(actionTypeId!, specVersion)
-      : actionTypeRegistry.get(actionTypeId!);
+  const actionType = actionTypeRegistry.get(actionTypeId!, specVersion);
   onActionType?.(actionType, actionTypeId!);
 
   await authorization.ensureAuthorized({

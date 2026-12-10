@@ -965,9 +965,7 @@ function resolveActionTypeForExecution({
   kibanaVersion: string;
 }): ActionType {
   try {
-    return pin !== undefined
-      ? actionTypeRegistry.get(actionTypeId, pin)
-      : actionTypeRegistry.get(actionTypeId);
+    return actionTypeRegistry.get(actionTypeId, pin);
   } catch (err) {
     if (!(err instanceof SpecVersionUnavailableError)) {
       throw err;

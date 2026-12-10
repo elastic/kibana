@@ -420,7 +420,7 @@ describe('Action Executor', () => {
       );
       expect(authorizationMock.ensureAuthorized).not.toHaveBeenCalled();
 
-      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', undefined);
       expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(CONNECTOR_ID, 'test', {
         notifyUsage: true,
       });
@@ -573,7 +573,7 @@ describe('Action Executor', () => {
           { namespace: 'some-namespace' }
         );
 
-        expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+        expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', undefined);
         expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(
           CONNECTOR_ID,
           'test',
@@ -670,7 +670,7 @@ describe('Action Executor', () => {
 
       expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
 
-      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', undefined);
       expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(
         'preconfigured',
         'test',
@@ -795,7 +795,7 @@ describe('Action Executor', () => {
       }
 
       expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
-      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('.cases');
+      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('.cases', undefined);
       expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(
         'system-connector-.cases',
         '.cases',
@@ -902,7 +902,7 @@ describe('Action Executor', () => {
         { namespace: 'some-namespace' }
       );
 
-      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test.sub-feature-action');
+      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test.sub-feature-action', undefined);
       expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(
         CONNECTOR_ID,
         'test.sub-feature-action',
@@ -1349,7 +1349,7 @@ describe('Action Executor', () => {
 
       expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
 
-      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', undefined);
       expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(
         'preconfigured',
         'test',
@@ -1461,7 +1461,7 @@ describe('Action Executor', () => {
 
       expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
 
-      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('.cases');
+      expect(connectorTypeRegistry.get).toHaveBeenCalledWith('.cases', undefined);
       expect(connectorTypeRegistry.isActionExecutable).toHaveBeenCalledWith(
         'system-connector-.cases',
         '.cases',
@@ -3222,7 +3222,7 @@ describe('execute() - spec version dispatch', () => {
     );
   });
 
-  test('omits the version argument when the connector has no pin', async () => {
+  test('passes undefined when the connector has no pin', async () => {
     const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
     encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
       savedObjectWithPin()
@@ -3231,7 +3231,7 @@ describe('execute() - spec version dispatch', () => {
 
     await actionExecutor.execute(executeParams);
 
-    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', undefined);
     expect(executor).toHaveBeenCalledTimes(1);
   });
 
@@ -3249,7 +3249,7 @@ describe('execute() - spec version dispatch', () => {
 
     await actionExecutor.execute({ ...executeParams, actionId: 'preconfigured' });
 
-    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test');
+    expect(connectorTypeRegistry.get).toHaveBeenCalledWith('test', undefined);
     expect(executor).toHaveBeenCalledTimes(1);
   });
 
