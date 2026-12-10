@@ -60,6 +60,8 @@ export const writeTriggerCondition = (
 ): string =>
   rewrite(fragment, indent, (doc) => {
     if (condition.trim() !== '') {
+      // `on:` left empty, or written as a scalar, has no map to put the condition in.
+      if (!isMap(doc.get('on'))) doc.set('on', doc.createNode({}));
       doc.setIn(['on', 'condition'], condition);
       return;
     }

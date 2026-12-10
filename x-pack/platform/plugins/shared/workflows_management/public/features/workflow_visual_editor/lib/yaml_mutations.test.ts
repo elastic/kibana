@@ -761,4 +761,173 @@ steps:
       expect(parse(r.yaml).steps).toEqual([{ name: 'b', type: 'console' }]);
     });
   });
+
+  describe('the file keeps the formatting it was written in', () => {
+    const UNINDENTED = `name: demo
+steps:
+- name: a
+  type: console
+  with:
+    tags: [x, y]
+    note: {k: v}
+- name: b
+  type: console
+`;
+
+    it('keeps list items at the key column when the file writes them that way', () => {
+      const r = insertStepAfterName(UNINDENTED, 'name: c\ntype: console\n', 'a');
+      expect(r.yaml).toBe(`name: demo
+steps:
+- name: a
+  type: console
+  with:
+    tags: [x, y]
+    note: {k: v}
+- name: c
+  type: console
+- name: b
+  type: console
+`);
+    });
+
+    it('keeps indented list items indented', () => {
+      const r = insertStepAfterName(BASE, 'name: c\ntype: console\n', 'first');
+      expect(r.yaml).toContain('steps:\n  - name: first');
+      expect(r.yaml).toContain('  - name: c\n    type: console\n  - name: second');
+    });
+
+    it('keeps flow collections without padding when the file has none', () => {
+      const r = deleteStepByName(UNINDENTED, 'b');
+      expect(r.yaml).toContain('tags: [x, y]');
+      expect(r.yaml).toContain('note: {k: v}');
+    });
+
+    it('keeps flow collections padded when the file pads them', () => {
+      const padded =
+        'name: demo\nsteps:\n  - name: a\n    type: console\n    with:\n      tags: [ x, y ]\n';
+      const r = appendTrigger(padded, 'type: manual\n');
+      expect(r.yaml).toContain('tags: [ x, y ]');
+    });
+
+    it('ignores template braces in strings when it looks for padding', () => {
+      const withTemplate = `name: demo
+steps:
+  - name: a
+    type: console
+    with:
+      message: "{{ inputs.name }}"
+      tags: [x, y]
+`;
+      const r = appendTrigger(withTemplate, 'type: manual\n');
+      expect(r.yaml).toContain('tags: [x, y]');
+    });
+
+    it('keeps CRLF line endings', () => {
+      const crlf = BASE.replace(/\n/g, '\r\n');
+      const r = insertStepAfterName(crlf, 'name: c\ntype: console\n', 'first');
+      expect(r.success).toBe(true);
+      expect(r.yaml.replace(/\r\n/g, '')).not.toContain('\n');
+      expect(r.yaml).toContain('- name: c\r\n');
+    });
+
+    it('does not introduce CR into an LF file', () => {
+      expect(insertStepAfterName(BASE, 'name: c\ntype: console\n', 'first').yaml).not.toContain(
+        '\r'
+      );
+    });
+  });
+
+  describe('fragment comments', () => {
+    const WITH_COMMENTS = `steps:
+  - name: a
+    type: console
+    # timeout: 30s
+
+  # about b
+  - name: b
+    type: console
+`;
+
+    it('a no-op replace keeps the comment after the last key, the leading comment and the blank line', () => {
+      const fragment = getStepFragment(WITH_COMMENTS, 'a');
+      expect(fragment).toBeDefined();
+      const r = replaceStepFragment(WITH_COMMENTS, 'a', fragment as string);
+      expect(r.yaml).toContain('# timeout: 30s');
+      expect(r.yaml).toContain('# about b');
+      expect(r.yaml).toContain('\n\n');
+    });
+
+    it('keeps a leading comment written on the fragment itself', () => {
+      const r = replaceStepFragment(
+        WITH_COMMENTS,
+        'b',
+        '# new leading\nname: b\ntype: console\n# trailing\n'
+      );
+      expect(r.yaml).toContain('# new leading');
+      expect(r.yaml).toContain('# trailing');
+    });
+  });
+
+  describe('a document that cannot be written back', () => {
+    // `b` reads the anchor `a` defines, so dropping `a` leaves an alias without an anchor.
+    const ANCHORED = `steps:
+  - name: a
+    type: http
+    with:
+      headers: &hdr
+        accept: json
+  - name: b
+    type: http
+    with:
+      headers: *hdr
+`;
+
+    it('deleteStepByName returns a typed failure instead of throwing', () => {
+      const r = deleteStepByName(ANCHORED, 'a');
+      expect(r.success).toBe(false);
+      expect(failureOf(r).code).toBe('yaml-serialize-error');
+      expect(r.yaml).toBe(ANCHORED);
+    });
+
+    it('replaceStepFragment returns a typed failure when the new fragment drops the anchor', () => {
+      const r = replaceStepFragment(ANCHORED, 'a', 'name: a\ntype: http\n');
+      expect(failureOf(r).code).toBe('yaml-serialize-error');
+      expect(r.yaml).toBe(ANCHORED);
+    });
+
+    it('getTriggerFragment returns undefined for a trigger that aliases an anchor outside it', () => {
+      const yaml = `defaults: &d
+  every: 5m
+triggers:
+  - type: scheduled
+    with: *d
+`;
+      expect(getTriggerFragment(yaml, 0)).toBeUndefined();
+    });
+  });
+
+  describe('getStepSourceRange with a trailing nested comment', () => {
+    const NESTED = `steps:
+  - name: search
+    type: x
+    with:
+      index: logs
+      # size: 10
+  - name: b
+    type: console
+`;
+
+    it('stops at the end of the last line instead of the next line indentation', () => {
+      const range = getStepSourceRange(NESTED, 'search');
+      expect(range).toBeDefined();
+      const [start, end] = range as readonly [number, number];
+      const text = NESTED.slice(start, end);
+      expect(text.endsWith('# size: 10\n')).toBe(true);
+    });
+
+    it('leaves the other steps ranges as they were', () => {
+      const [start, end] = getStepSourceRange(NESTED, 'b') as readonly [number, number];
+      expect(NESTED.slice(start, end)).toBe('name: b\n    type: console\n');
+    });
+  });
 });
