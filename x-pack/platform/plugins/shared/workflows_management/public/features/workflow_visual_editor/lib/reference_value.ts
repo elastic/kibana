@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { isReferenceValue } from '@kbn/workflows-yaml';
 import type { DataReferenceCatalog, DataReferenceItem } from './build_data_reference_catalog';
 import { formatValueReferenceToken, toReferenceIconType } from './build_data_reference_catalog';
 import type { ReferenceForm } from './reference_grammar';
@@ -58,6 +59,22 @@ export const isInsideJsonString = (text: string, offset: number): boolean => {
     else if (text[index] === '"') inside = !inside;
   }
   return inside;
+};
+
+/**
+ * The value a JSON field's text stands for: what it parses to, or, when it does not parse, a whole
+ * `${{ }}` reference, which is a string that the engine reads as the data it points at. That is
+ * what a pick into the field stores, so it must read back as a value too.
+ */
+export const parseJsonDraft = (
+  text: string
+): { readonly ok: true; readonly value: unknown } | { readonly ok: false } => {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    const trimmed = text.trim();
+    return isReferenceValue(trimmed) ? { ok: true, value: trimmed } : { ok: false };
+  }
 };
 
 /**

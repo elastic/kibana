@@ -20,6 +20,7 @@ import { useStepFormReadOnly } from './step_form_read_only_context';
 import { caretAfterChange, typedCharacter, useReferenceEditor } from './use_reference_editor';
 import type { buildDataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import { insertTokenAsJsonText } from '../lib/reference_tokens';
+import { parseJsonDraft } from '../lib/reference_value';
 import { type StepFormField } from '../lib/step_form_schema';
 
 const CODE_EDITOR_HEIGHT = 160;
@@ -108,7 +109,7 @@ export function CodeField({
   const isEcho = useCallback(
     (text: string): boolean =>
       writtenRef.current !== undefined &&
-      (isJson ? canonicalJson(text) : text) === writtenRef.current,
+      (isJson ? (canonicalJson(text) ?? JSON.stringify(text)) : text) === writtenRef.current,
     [isJson]
   );
 
@@ -131,11 +132,14 @@ export function CodeField({
   // The parent hands a new `onDraftErrorChange` on every render; only a new value resets the draft.
   const clearDraftError = useStableCallback(() => onDraftErrorChange(undefined));
   useEffect(() => {
+    // The parent echoes what was typed back, JSON re-formatted: keep what the user typed. Any
+    // other value comes from outside, and what the field wrote before no longer stands: when the
+    // text comes back to it, that is a change too.
+    const echo = !usesInlineMonaco && isEcho(external);
+    if (!echo) writtenRef.current = undefined;
     setDraft((typed) => {
       if (usesInlineMonaco) return external;
-      // The parent echoes what was typed back, JSON re-formatted: keep what the user typed.
-      if (isEcho(external)) return typed;
-      return displayText(external, isJson);
+      return echo ? typed : displayText(external, isJson);
     });
     clearDraftError();
   }, [external, usesInlineMonaco, isJson, isEcho, clearDraftError]);
@@ -183,15 +187,15 @@ export function CodeField({
         onChange(undefined);
         return;
       }
-      try {
-        const parsed = JSON.parse(text);
-        writtenRef.current = JSON.stringify(parsed);
-        onChange(parsed);
-        onDraftErrorChange(undefined);
-      } catch {
+      const parsed = parseJsonDraft(text);
+      if (!parsed.ok) {
         // Keep the last valid value in the fragment; surface draft error for FormRow.
         onDraftErrorChange(jsonParseError);
+        return;
       }
+      writtenRef.current = JSON.stringify(parsed.value);
+      onChange(parsed.value);
+      onDraftErrorChange(undefined);
     },
     [isJson, jsonParseError, onChange, onDraftErrorChange]
   );
@@ -200,7 +204,10 @@ export function CodeField({
   // append to the original instead of to its collapsed copy.
   const appendToOriginal = useCallback(
     (next: string) => {
-      if (next.startsWith(draft)) applyDraft(external + next.slice(draft.length));
+      if (!next.startsWith(draft)) return;
+      applyDraft(external + next.slice(draft.length));
+      // The picker wrote this, not the user typing here: the text stays a preview.
+      writtenRef.current = undefined;
     },
     [applyDraft, draft, external]
   );

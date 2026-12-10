@@ -54,6 +54,7 @@ import { writeFragmentValue } from '../lib/fragment_yaml';
 import { isInParallelBody } from '../lib/is_in_parallel_body';
 import { asJsonField, isTagValue } from '../lib/list_value';
 import { isStepFragmentDirty } from '../lib/parse_step_fragment';
+import { parseJsonDraft } from '../lib/reference_value';
 import {
   fieldId,
   getStepFormSchema,
@@ -411,11 +412,11 @@ export function StepConfigPanel({
           handleFieldChange(expandedField, undefined);
           return;
         }
-        try {
-          const value = JSON.parse(next);
+        const draft = parseJsonDraft(next);
+        if (draft.ok) {
           accept();
-          handleFieldChange(expandedField, value);
-        } catch {
+          handleFieldChange(expandedField, draft.value);
+        } else {
           // The step keeps its last valid value while the draft is invalid.
           reject(
             i18n.translate('workflows.stepConfigPanel.expandedEditor.mustBeJson', {

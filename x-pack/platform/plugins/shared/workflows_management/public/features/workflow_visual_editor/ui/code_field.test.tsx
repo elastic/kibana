@@ -68,6 +68,7 @@ const setup = ({
 }) => {
   const onChange = jest.fn();
   const onExpand = jest.fn();
+  const onDraftErrorChange = jest.fn();
   const view = (current: unknown) => (
     <I18nProvider>
       <CodeField
@@ -78,14 +79,19 @@ const setup = ({
         testSubj={TEST_ID}
         isInvalid={false}
         onBlur={jest.fn()}
-        onDraftErrorChange={jest.fn()}
+        onDraftErrorChange={onDraftErrorChange}
         onExpand={withExpand ? onExpand : undefined}
         fixedOnly={fixedOnly}
       />
     </I18nProvider>
   );
   const { rerender } = render(view(value));
-  return { onChange, onExpand, rerender: (next: unknown) => rerender(view(next)) };
+  return {
+    onChange,
+    onExpand,
+    onDraftErrorChange,
+    rerender: (next: unknown) => rerender(view(next)),
+  };
 };
 
 describe('CodeField', () => {
@@ -251,6 +257,73 @@ describe('CodeField', () => {
       expect(screen.getByTestId(TEST_ID)).toHaveTextContent('a b');
       fireEvent.click(screen.getByTestId(TEST_ID));
       expect(onExpand).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a reference picked into a preview', () => {
+    it('leaves it a preview, so the next edit still goes to the expanded editor', () => {
+      const { onChange, onExpand, rerender } = setup({
+        language: 'plaintext',
+        value: 'first line\nsecond line',
+      });
+
+      fireEvent.click(screen.getByTestId('workflowStepConfigDataReference'));
+      fireEvent.click(screen.getByTestId('mockInsert'));
+      const [written] = onChange.mock.calls[0];
+      act(() => rerender(written));
+
+      const field = screen.getByTestId(TEST_ID);
+      expect(field).toHaveAttribute('data-mode', 'read');
+      fireEvent.click(field);
+      expect(onExpand).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a value that comes back to what the field last wrote, from outside', () => {
+    const edit = (text: string) => {
+      const editor = document.querySelector('[data-mode="edit"] textarea') as HTMLTextAreaElement;
+      fireEvent.change(editor, { target: { value: text, selectionStart: text.length } });
+    };
+
+    it('is shown as it is, not as the newer text the field still held', () => {
+      const { rerender } = setup({ language: 'plaintext', value: 'ab' });
+      fireEvent.focusIn(screen.getByTestId(TEST_ID));
+      edit('abc');
+      act(() => rerender('abc'));
+
+      // Edited in the expanded editor, then undone there.
+      act(() => rerender('abcd'));
+      act(() => rerender('abc'));
+
+      const editor = document.querySelector('[data-mode="edit"] textarea') as HTMLTextAreaElement;
+      expect(editor.value).toBe('abc');
+    });
+  });
+
+  describe('a whole reference typed into a JSON field', () => {
+    const typeInEditor = (text: string) => {
+      const editor = document.querySelector('[data-mode="edit"] textarea') as HTMLTextAreaElement;
+      fireEvent.change(editor, { target: { value: text, selectionStart: text.length } });
+    };
+
+    it('is the value, as it is when it is picked, not a JSON error', () => {
+      const { onChange, onDraftErrorChange } = setup({ language: 'json', value: undefined });
+      fireEvent.focusIn(screen.getByTestId(TEST_ID));
+
+      typeInEditor('${{ event.a }}');
+
+      expect(onChange).toHaveBeenLastCalledWith('${{ event.a }}');
+      expect(onDraftErrorChange).not.toHaveBeenCalledWith(expect.any(String));
+    });
+
+    it('is still an error when something follows it, which is not one value', () => {
+      const { onChange, onDraftErrorChange } = setup({ language: 'json', value: undefined });
+      fireEvent.focusIn(screen.getByTestId(TEST_ID));
+
+      typeInEditor('${{ event.a }}x');
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(onDraftErrorChange).toHaveBeenCalledWith('Must be valid JSON');
     });
   });
 

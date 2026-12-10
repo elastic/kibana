@@ -104,6 +104,9 @@ export const SettingsEntryOutputFields = ({
                 onUpdate({
                   ...field,
                   type,
+                  // Values of the old type are not values of the new one; the row has no control to repair them.
+                  allowedValues: [],
+                  allowOtherValues: false,
                   properties: type === 'object' ? (field.properties ?? []) : undefined,
                   itemType: type === 'array' ? (field.itemType ?? 'string') : undefined,
                   itemProperties:
