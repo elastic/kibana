@@ -222,6 +222,9 @@ export const useProvisioningCallback = ({
       const expiresAtMs = new Date(expiresAt).getTime();
       let deadline = Math.min(expiresAtMs, Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS);
       let isRetiring = false;
+      // Set once this poll has stopped watching the record while keeping it live: a request of
+      // its own that lands afterwards must not bring the wait back.
+      let isUnwatched = false;
       timerRef.current = setInterval(async () => {
         if (activeIdRef.current !== id) {
           return;
@@ -230,6 +233,7 @@ export const useProvisioningCallback = ({
           if (!retireAtDeadline && Date.now() <= expiresAtMs) {
             // The wait is over but the record stays live: a report that arrives before it expires
             // is still applied by the server. The id is kept for a cancel or a relaunch to retire.
+            isUnwatched = true;
             stopPolling();
             setStatus('unwatched');
             return;
@@ -262,7 +266,7 @@ export const useProvisioningCallback = ({
           return;
         }
         const { data, error } = await sendGetProvisioningCallback(id);
-        if (activeIdRef.current !== id) {
+        if (activeIdRef.current !== id || isUnwatched) {
           return;
         }
         if (error || !data) {

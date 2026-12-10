@@ -856,7 +856,8 @@ test.describe(
       await page.getByTestId(updateStackButton).click();
       const popup = await popupPromise;
 
-      await popup.waitForEvent('close');
+      // The launch may have failed, and closed the tab, before the click even resolved.
+      await expect.poll(() => popup.isClosed()).toBe(true);
       await expect(page.getByTestId(templateErrorCallout)).toBeVisible();
       await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
       await expect(page.getByTestId(saveButton)).toBeDisabled();

@@ -443,6 +443,25 @@ describe('useProvisioningCallback', () => {
         expect(mockedGet).toHaveBeenCalledTimes(1);
       });
 
+      it('ignores a poll answer that lands after it stopped watching', async () => {
+        let answerPoll: (value: unknown) => void = () => {};
+        mockedGet.mockReturnValueOnce(new Promise((resolve) => (answerPoll = resolve)) as any);
+        const result = await startUnretired();
+        // A poll is in flight when the deadline passes.
+        await poll();
+        expect(mockedGet).toHaveBeenCalledTimes(1);
+        jest.setSystemTime(Date.now() + PROVISIONING_CALLBACK_POLL_TIMEOUT_MS + 1);
+        await poll();
+        expect(result.current.status).toBe('unwatched');
+
+        // Its answer must not bring the wait, and the host's lock, back.
+        await act(async () => {
+          answerPoll({ data: { item: pendingItem('cb-1', { status: 'receiving' }) }, error: null });
+        });
+
+        expect(result.current.status).toBe('unwatched');
+      });
+
       it('still ends as expired when the record itself expires first', async () => {
         mockedCreate.mockResolvedValue({
           data: {

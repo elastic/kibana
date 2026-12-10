@@ -897,7 +897,8 @@ test.describe(
       const popup = await popupPromise;
 
       // The tab is opened on the click and closed once the launch fails, before any console URL.
-      await popup.waitForEvent('close');
+      // The launch may have failed, and closed the tab, before the click even resolved.
+      await expect.poll(() => popup.isClosed()).toBe(true);
       await expect(page.getByTestId(templateErrorCallout)).toBeVisible();
       await expect(page.getByTestId(waitingForReport)).toHaveCount(0);
       // Nothing was launched: Save stays held on the update.
