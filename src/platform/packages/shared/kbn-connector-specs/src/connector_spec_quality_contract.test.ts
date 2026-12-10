@@ -31,7 +31,12 @@ const AVAILABILITY_STATEMENTS = {
   workflowsOnly: /\*\*Workflows\*\* only/i,
 };
 type Availability = keyof typeof AVAILABILITY_STATEMENTS;
-const NOT_YET_AVAILABLE_MARKERS = ['_(not yet available)_', '_(API only)_'];
+const NOT_EXPOSED_TO_AGENTS_MARKERS = ['_(Not exposed to agents)_'];
+const NOT_YET_AVAILABLE_MARKERS = [
+  '_(not yet available)_',
+  '_(API only)_',
+  ...NOT_EXPOSED_TO_AGENTS_MARKERS,
+];
 const stripMarkers = (line: string): string =>
   NOT_YET_AVAILABLE_MARKERS.reduce((text, marker) => text.split(marker).join(''), line);
 const WORKFLOW_USE_CLAIM =
@@ -277,18 +282,26 @@ describe('connector spec quality contracts', () => {
           return;
         }
         const supportsWorkflows = spec.metadata.supportedFeatureIds.includes('workflows');
-        const unavailableActionKeys = new Set(
+        const nonToolActionKeys = new Set(
           Object.entries(spec.actions)
-            .filter(([, action]) => !supportsWorkflows && !action.isTool)
+            .filter(([, action]) => !action.isTool)
             .map(([actionName]) => toHeadingKey(actionName))
         );
+        // Once workflows are supported, only the not-exposed-to-agents marker remains valid.
+        const allowedMarkers = supportsWorkflows
+          ? NOT_EXPOSED_TO_AGENTS_MARKERS
+          : NOT_YET_AVAILABLE_MARKERS;
         const wronglyMarked = fs
           .readFileSync(docsPagePath, 'utf8')
           .split('\n')
           .map((line) => line.trim())
           .filter((line) => NOT_YET_AVAILABLE_MARKERS.some((marker) => line.endsWith(marker)))
-          .map((line) => stripMarkers(line).trim())
-          .filter((heading) => !unavailableActionKeys.has(toHeadingKey(heading)));
+          .filter(
+            (line) =>
+              !allowedMarkers.some((marker) => line.endsWith(marker)) ||
+              !nonToolActionKeys.has(toHeadingKey(stripMarkers(line).trim()))
+          )
+          .map((line) => stripMarkers(line).trim());
 
         expect(wronglyMarked).toEqual([]);
       }

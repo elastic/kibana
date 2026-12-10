@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 
 export type LabelMode = 'auto' | 'custom' | 'none';
 
-export interface Label {
+interface Label {
   mode: LabelMode;
   label: string | undefined;
 }

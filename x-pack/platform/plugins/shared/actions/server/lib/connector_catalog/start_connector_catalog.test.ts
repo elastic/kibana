@@ -21,6 +21,8 @@ const definition: StoredCatalogDefinition = {
 
 const manifest = {
   raw: JSON.stringify({ connectors: [{ id: '.catalog-test', version: '1.0' }] }),
+  seqNo: 0,
+  primaryTerm: 1,
 };
 
 describe('startConnectorCatalog', () => {
@@ -147,7 +149,7 @@ describe('startConnectorCatalog', () => {
       jest.useFakeTimers();
       let resolveManifest: (value: typeof manifest) => void = () => {};
       storage.getManifest.mockReturnValue(
-        new Promise((resolve) => {
+        new Promise<typeof manifest>((resolve) => {
           resolveManifest = resolve;
         })
       );

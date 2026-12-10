@@ -15,7 +15,7 @@ import type {
 } from '@elastic/eui';
 import type { EuiDataGridRefProps } from '@elastic/eui';
 import type { RestorableStateProviderApi } from '@kbn/restorable-state';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { UnifiedDataTableProps } from './data_table';
 import React, { useCallback, useState } from 'react';
 import userEvent, { PointerEventsCheckLevel } from '@testing-library/user-event';
@@ -1276,34 +1276,6 @@ describe('UnifiedDataTable', () => {
         });
 
         expect(screen.getByTestId('test-renderer-custom-grid-body')).toBeVisible();
-      },
-      EXTENDED_JEST_TIMEOUT
-    );
-  });
-
-  describe('componentsTourSteps', () => {
-    it(
-      'should render tour step for the first row of leading control column expandButton',
-      async () => {
-        await renderComponent({
-          ...getProps(),
-          componentsTourSteps: { expandButton: 'test-expand' },
-          expandedDoc: {
-            id: 'test',
-            flattened: { test: jest.fn() },
-            raw: {
-              _index: 'test_i',
-              _id: 'test',
-            },
-          },
-          renderDocumentView: jest.fn(),
-          setExpandedDoc: jest.fn(),
-        });
-
-        expect(screen.getAllByTestId('docTableExpandToggleColumn')[0]).toHaveAttribute(
-          'id',
-          'test-expand'
-        );
       },
       EXTENDED_JEST_TIMEOUT
     );

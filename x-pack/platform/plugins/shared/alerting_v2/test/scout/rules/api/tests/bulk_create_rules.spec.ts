@@ -152,6 +152,38 @@ apiTest.describe('Bulk create rules API', { tag: testData.API_ENGINE_TAG }, () =
     }
   );
 
+  apiTest(
+    'create: should report INVALID_REASON_TEMPLATE per item under 200 and still create the rest',
+    async ({ apiClient }) => {
+      const response = await apiClient.post(BULK_CREATE_URL, {
+        headers: writerHeaders,
+        body: {
+          items: [
+            {
+              ...buildCreateRuleData({
+                metadata: { name: 'invalid-reason' },
+                reason: { template: 'CPU {{ data.host.name | nope }}' },
+              }),
+              id: 'bulk-invalid-reason',
+            },
+            buildCreateRuleData({
+              metadata: { name: 'valid-reason' },
+              reason: { template: 'CPU on {{ data.host.name }}' },
+            }),
+          ],
+        },
+      });
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.items).toHaveLength(1);
+      expect(response.body.items[0].metadata.name).toBe('valid-reason');
+      expect(response.body.errors).toHaveLength(1);
+      expect(response.body.errors[0]).toMatchObject({
+        id: 'bulk-invalid-reason',
+        error: { code: 'INVALID_REASON_TEMPLATE', details: { field: 'reason.template' } },
+      });
+    }
+  );
+
   apiTest('validation: should reject an empty items array', async ({ apiClient }) => {
     const response = await apiClient.post(BULK_CREATE_URL, {
       headers: writerHeaders,

@@ -15,8 +15,12 @@ jest.mock('../../onboarding_flow_context', () => ({
 
 jest.mock('react-use/lib/useSessionStorage', () => jest.fn());
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
   useGetPackageInfoByKeyQuery: jest.fn(),
+}));
+jest.mock('../../../../constants/page_paths', () => ({
+  ...jest.requireActual('../../../../constants/page_paths'),
   pagePathGetters: {
     integrations_installed: ({ viewInstances }: { viewInstances?: string }) => [
       '/app/integrations',
@@ -61,7 +65,7 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
 
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import useSessionStorage from 'react-use/lib/useSessionStorage';
-import { useGetPackageInfoByKeyQuery } from '../../../..';
+import { useGetPackageInfoByKeyQuery } from '../../../../hooks/use_request/epm';
 import { useServiceDataDetection } from './use_service_data_detection';
 import { useAwsOverviewDashboardUrl } from './use_aws_overview_dashboard_url';
 import { DetectAndReviewStep } from '.';
