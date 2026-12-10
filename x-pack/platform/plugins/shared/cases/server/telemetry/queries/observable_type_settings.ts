@@ -20,6 +20,58 @@ type ConfigurationFields = Pick<
   'owner' | 'observableTypes' | 'observableTypeSettings'
 >;
 
+type ObservableTypeSettings = NonNullable<ConfigurationFields['observableTypeSettings']>;
+
+interface TypeSummary {
+  customFieldsAdded: number;
+  disabledPaths: string[];
+}
+
+interface ConfigurationSummary {
+  customFieldsAdded: number;
+  disabledDefaultFields: Array<{ typeKey: string; path: string }>;
+}
+
+const summarizeBuiltInType = ({ key, paths = [] }: ObservableTypeSettings[number]): TypeSummary => {
+  const defaultPaths = new Set(DEFAULT_OBSERVABLE_TYPES[key].paths.map(({ path }) => path));
+
+  return {
+    customFieldsAdded: paths.filter(({ path }) => !defaultPaths.has(path)).length,
+    disabledPaths: paths
+      .filter(({ path, enabled }) => defaultPaths.has(path) && !enabled)
+      .map(({ path }) => path),
+  };
+};
+
+/** Returns nothing when the configuration is not counted: another owner, or no settings. */
+const summarizeConfiguration = ({
+  owner,
+  observableTypes = [],
+  observableTypeSettings = [],
+}: ConfigurationFields): ConfigurationSummary | undefined => {
+  if (owner !== SECURITY_SOLUTION_OWNER || observableTypeSettings.length === 0) {
+    return undefined;
+  }
+
+  const customTypeKeys = new Set(observableTypes.map(({ key }) => key));
+  const summary: ConfigurationSummary = { customFieldsAdded: 0, disabledDefaultFields: [] };
+
+  observableTypeSettings.forEach((typeSettings) => {
+    const { key, paths = [] } = typeSettings;
+
+    // Keys of custom types are free text, so a key such as `constructor` must not read the prototype.
+    if (Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key)) {
+      const { customFieldsAdded, disabledPaths } = summarizeBuiltInType(typeSettings);
+      summary.customFieldsAdded += customFieldsAdded;
+      disabledPaths.forEach((path) => summary.disabledDefaultFields.push({ typeKey: key, path }));
+    } else if (customTypeKeys.has(key)) {
+      summary.customFieldsAdded += paths.length;
+    }
+  });
+
+  return summary;
+};
+
 /**
  * Collects how the security solution configurations customize observable extraction. The
  * settings are not indexed, so the documents are read and counted here. Only built-in type keys
@@ -44,33 +96,20 @@ export const getObservableTypeSettingsTelemetryData = async ({
     let page = 0;
 
     for await (const { saved_objects: savedObjects } of finder.find()) {
-      for (const { attributes } of savedObjects) {
-        const { owner, observableTypes = [], observableTypeSettings = [] } = attributes;
-
-        if (owner === SECURITY_SOLUTION_OWNER && observableTypeSettings.length > 0) {
-          configurationsWithSettings++;
-          const customTypeKeys = new Set(observableTypes.map(({ key }) => key));
-
-          for (const { key, paths = [] } of observableTypeSettings) {
-            // Keys of custom types are free text, so a key such as `constructor` must not read the prototype.
-            if (Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key)) {
-              const defaultPaths = new Set(DEFAULT_OBSERVABLE_TYPES[key].paths.map((p) => p.path));
-
-              for (const { path, enabled } of paths) {
-                if (!defaultPaths.has(path)) {
-                  customFieldsAdded++;
-                } else if (!enabled) {
-                  const id = `${key}\n${path}`;
-                  const row = disabledCounts.get(id) ?? { typeKey: key, path, count: 0 };
-                  disabledCounts.set(id, { ...row, count: row.count + 1 });
-                }
-              }
-            } else if (customTypeKeys.has(key)) {
-              customFieldsAdded += paths.length;
-            }
-          }
+      savedObjects.forEach(({ attributes }) => {
+        const summary = summarizeConfiguration(attributes);
+        if (summary === undefined) {
+          return;
         }
-      }
+
+        configurationsWithSettings++;
+        customFieldsAdded += summary.customFieldsAdded;
+        summary.disabledDefaultFields.forEach(({ typeKey, path }) => {
+          const id = `${typeKey}\n${path}`;
+          const row = disabledCounts.get(id) ?? { typeKey, path, count: 0 };
+          disabledCounts.set(id, { ...row, count: row.count + 1 });
+        });
+      });
 
       page++;
       if (page >= MAX_PAGES) {
