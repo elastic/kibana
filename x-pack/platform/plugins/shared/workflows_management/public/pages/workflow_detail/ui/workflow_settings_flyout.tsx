@@ -132,28 +132,42 @@ export const WorkflowSettingsFlyout = ({
       return;
     }
     setSelectedTabId('general');
-    // Hydrate consts/outputs only when the flyout opens — not on every YAML
-    // write-through (that remounted accordion cards). Prefer the live YAML
-    // document so we don't depend on a stale parsed definition.
+    // Hydrate every field only when the flyout opens — not on every YAML write-through (that
+    // remounted accordion cards, and put back what the user was still typing). Prefer the live
+    // YAML document so we don't depend on a stale parsed definition.
     const { yamlString: openedYaml, definition: openedDefinition } = documentRef.current;
+    let js: Record<string, unknown> | null | undefined;
     try {
-      const doc = parseDocument(openedYaml);
-      const js = doc.toJS() as Record<string, unknown> | null;
-      setConstantFields(parseConstsToFields(js?.consts ?? openedDefinition?.consts));
-      setOutputFields(parseOutputsToFields(js?.outputs ?? openedDefinition?.outputs));
+      js = parseDocument(openedYaml).toJS() as Record<string, unknown> | null;
     } catch {
-      setConstantFields(parseConstsToFields(openedDefinition?.consts));
-      setOutputFields(parseOutputsToFields(openedDefinition?.outputs));
+      js = undefined;
     }
+    const nameAtOpen = js?.name ?? openedDefinition?.name;
+    const descriptionAtOpen = js?.description ?? openedDefinition?.description;
+    const tagsAtOpen = js?.tags ?? openedDefinition?.tags;
+    setName(typeof nameAtOpen === 'string' ? nameAtOpen : '');
+    setDescription(typeof descriptionAtOpen === 'string' ? descriptionAtOpen : '');
+    setTagOptions(
+      Array.isArray(tagsAtOpen)
+        ? tagsAtOpen
+            .filter((tag): tag is string => typeof tag === 'string')
+            .map((label) => ({ label }))
+        : []
+    );
+    setConstantFields(parseConstsToFields(js?.consts ?? openedDefinition?.consts));
+    setOutputFields(parseOutputsToFields(js?.outputs ?? openedDefinition?.outputs));
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setName(typeof definition?.name === 'string' ? definition.name : '');
-    setDescription(typeof definition?.description === 'string' ? definition.description : '');
-    const tags = Array.isArray(definition?.tags) ? definition.tags : [];
-    setTagOptions(tags.map((tag) => ({ label: tag })));
-  }, [isOpen, definition?.name, definition?.description, definition?.tags]);
+  // Read from the YAML, which the parsed definition can lag, or lack when the workflow does not
+  // parse: a form that opened empty would delete the real settings when a field is left.
+  const executionSettings = useMemo(() => {
+    try {
+      const js = parseDocument(yamlString).toJS() as Record<string, unknown> | null;
+      return js?.settings ?? definition?.settings;
+    } catch {
+      return definition?.settings;
+    }
+  }, [yamlString, definition?.settings]);
 
   const applyYamlPatch = useCallback(
     (patch: { name?: string; description?: string; tags?: string[] }) => {
@@ -395,7 +409,7 @@ export const WorkflowSettingsFlyout = ({
             <EuiSpacer size="l" />
 
             <WorkflowExecutionSettings
-              settings={definition?.settings}
+              settings={executionSettings}
               onCommit={handleExecutionSettingsCommit}
               readOnly={readOnly}
             />

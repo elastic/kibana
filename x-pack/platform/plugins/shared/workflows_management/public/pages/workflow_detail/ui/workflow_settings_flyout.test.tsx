@@ -5,11 +5,14 @@
  * 2.0.
  */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { WorkflowSettingsFlyout } from './workflow_settings_flyout';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
-import { selectYamlString } from '../../../entities/workflows/store/workflow_detail/selectors';
+import {
+  selectEditorWorkflowDefinition,
+  selectYamlString,
+} from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
   setConnectors,
   setWorkflow,
@@ -134,6 +137,50 @@ describe('WorkflowSettingsFlyout', () => {
       settle('workflowSettingsTimeoutInput', '');
 
       expect(selectYamlString(store.getState())).not.toContain('settings');
+    });
+  });
+
+  describe('what the form shows when it opens', () => {
+    it('shows the settings of the YAML when the parsed workflow has not caught up with it', () => {
+      const { store, rerender } = renderFlyout(BASE_YAML);
+      rerender(<WorkflowSettingsFlyout isOpen={false} onClose={jest.fn()} />);
+
+      // The parse of an edit comes a moment later: the definition still says "no settings".
+      store.dispatch(setYamlString(`${BASE_YAML}settings:\n  timeout: 5m\n`));
+      expect(selectEditorWorkflowDefinition(store.getState())?.settings).toBeUndefined();
+      rerender(<WorkflowSettingsFlyout isOpen onClose={jest.fn()} />);
+
+      expect(screen.getByTestId('workflowSettingsTimeoutInput')).toHaveValue('5m');
+    });
+
+    it('does not take back a space typed into the name while the parse catches up', async () => {
+      const { store } = renderFlyout(BASE_YAML);
+      const name = screen.getByTestId('workflowSettingsNameInput');
+
+      fireEvent.change(name, { target: { value: 'Renamed Workflow ' } });
+      await waitFor(() =>
+        expect(selectEditorWorkflowDefinition(store.getState())?.name).toBe('Renamed Workflow')
+      );
+
+      expect(name).toHaveValue('Renamed Workflow ');
+    });
+
+    it('does not clear a description that is typed and not applied yet when the name is parsed', async () => {
+      const { store } = renderFlyout(BASE_YAML);
+
+      fireEvent.change(screen.getByTestId('workflowSettingsNameInput'), {
+        target: { value: 'Renamed' },
+      });
+      fireEvent.change(screen.getByTestId('workflowSettingsDescriptionInput'), {
+        target: { value: 'A longer description' },
+      });
+      await waitFor(() =>
+        expect(selectEditorWorkflowDefinition(store.getState())?.name).toBe('Renamed')
+      );
+
+      expect(screen.getByTestId('workflowSettingsDescriptionInput')).toHaveValue(
+        'A longer description'
+      );
     });
   });
 
