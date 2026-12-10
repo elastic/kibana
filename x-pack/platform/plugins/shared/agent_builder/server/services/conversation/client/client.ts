@@ -2211,7 +2211,7 @@ class ConversationClientImpl implements ConversationClient {
       return { document, authorizingConversation };
     }
 
-    // A thread stores no access control: it reads its parent's, which `toEs` never writes back.
+    // Threads have no access control of their own, so use the parent's.
     return {
       document: {
         ...document,
@@ -2221,7 +2221,7 @@ class ConversationClientImpl implements ConversationClient {
     };
   }
 
-  /** The conversation whose owner and access control decide: the parent of a thread, undefined when it is gone. */
+  /** Returns the parent of a thread, or the conversation itself otherwise. */
   private async getAuthorizingConversation(
     conversation: ConversationWithoutRounds
   ): Promise<ConversationWithoutRounds | undefined> {
@@ -2229,13 +2229,7 @@ class ConversationClientImpl implements ConversationClient {
       return conversation;
     }
 
-    const parentConversationId = conversation.parent_conversation?.id;
-
-    if (!parentConversationId) {
-      return undefined;
-    }
-
-    const parentConversation = await this.getDocument(parentConversationId);
+    const parentConversation = await this.getDocument(conversation.parent_conversation.id);
 
     if (!parentConversation) {
       return undefined;

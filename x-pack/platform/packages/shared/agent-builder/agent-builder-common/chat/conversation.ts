@@ -740,7 +740,9 @@ export interface ConversationParentLink {
 }
 
 /** Whether the conversation is a thread of another conversation. */
-export const isThread = (conversation?: Pick<Conversation, 'parent_conversation'>): boolean =>
+export const isThread = (
+  conversation?: Pick<Conversation, 'parent_conversation'>
+): conversation is Required<Pick<Conversation, 'parent_conversation'>> =>
   conversation?.parent_conversation?.relation === ConversationParentRelation.thread;
 
 export interface ConversationRoundOrigin {
