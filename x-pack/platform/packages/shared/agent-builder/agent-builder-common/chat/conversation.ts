@@ -736,6 +736,7 @@ export enum ConversationParentRelation {
 export interface ConversationParentLink {
   id: string;
   relation: ConversationParentRelation;
+  user?: UserIdAndName;
 }
 
 /** Whether the conversation is a thread of another conversation. */

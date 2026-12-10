@@ -36,6 +36,11 @@ const getConversationUserIds = (
     return [];
   }
   const ids = [conversation.user.id];
+
+  if (conversation.parent_conversation?.user) {
+    ids.push(conversation.parent_conversation.user.id);
+  }
+
   if (isPublic) {
     conversation.events?.forEach((event) => {
       if (

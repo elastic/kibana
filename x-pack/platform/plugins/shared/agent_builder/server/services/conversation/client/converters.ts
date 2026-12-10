@@ -356,6 +356,22 @@ const withPermissions = <T extends ConversationWithoutRounds>({
   };
 };
 
+const withParentOwner = <T extends ConversationWithoutRounds>(
+  conversation: T,
+  authorizingConversation?: ConversationWithoutRounds
+): T => {
+  const { parent_conversation: parentConversation } = conversation;
+
+  if (!isThread(conversation) || !parentConversation || !authorizingConversation) {
+    return conversation;
+  }
+
+  return {
+    ...conversation,
+    parent_conversation: { ...parentConversation, user: authorizingConversation.user },
+  };
+};
+
 const filterFeedback = <T extends ConversationWithoutRoundsWithPermissions>(
   conversation: T
 ): Omit<T, 'feedback'> => {
@@ -433,7 +449,10 @@ export const toResponseConversation = ({
   resolveTemplate: ConversationTemplateResolver;
   authorizingConversation?: ConversationWithoutRounds;
 }): ConversationWithPermissions => {
-  const conversation = toConversationResponseFromDocument({ document, user, resolveTemplate });
+  const conversation = withParentOwner(
+    toConversationResponseFromDocument({ document, user, resolveTemplate }),
+    authorizingConversation
+  );
 
   return filterFeedback(withPermissions({ conversation, user, authorizingConversation }));
 };

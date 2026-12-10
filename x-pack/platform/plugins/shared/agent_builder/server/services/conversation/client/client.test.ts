@@ -1156,6 +1156,19 @@ describe('ConversationClient', () => {
         });
       });
 
+      it("names the parent's owner on a thread's parent link", async () => {
+        serveDocuments(threadDocument(), parentDocument({ entries: sharedWith('user-1') }));
+
+        await expect(client.get(THREAD_ID)).resolves.toMatchObject({
+          user: { id: 'user-1' },
+          parent_conversation: {
+            id: PARENT_ID,
+            relation: ConversationParentRelation.thread,
+            user: { id: OTHER_USER.userId, username: OTHER_USER.username },
+          },
+        });
+      });
+
       it("gives the server's own reads of a thread the parent's access control", async () => {
         const entries = sharedWith('user-1');
 
