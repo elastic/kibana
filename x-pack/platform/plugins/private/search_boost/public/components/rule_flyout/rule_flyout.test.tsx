@@ -839,5 +839,11 @@ describe('RuleFlyout', () => {
       expect(screen.getByTestId('searchBoostRuleFlyoutSave')).toBeDisabled();
       expect(screen.getByTestId('searchBoostRuleTarget-archive-2024')).toBeDisabled();
     });
+
+    it('keeps the user from cancelling while saving', () => {
+      renderFlyout({ rule: indicesRule, isSaving: true });
+
+      expect(screen.getByTestId('searchBoostRuleFlyoutCancel')).toBeDisabled();
+    });
   });
 });

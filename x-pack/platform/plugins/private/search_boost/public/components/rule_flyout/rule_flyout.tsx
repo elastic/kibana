@@ -398,6 +398,7 @@ export const RuleFlyoutContent = ({
           <EuiFlexItem grow={false}>
             <EuiButtonEmpty
               flush="left"
+              isDisabled={isSaving}
               onClick={onClose}
               data-test-subj="searchBoostRuleFlyoutCancel"
             >

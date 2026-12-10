@@ -822,5 +822,18 @@ describe('ProfileFlyout', () => {
 
       expect(onBack).toHaveBeenCalled();
     });
+
+    it('keeps the user from going back or cancelling while saving', () => {
+      const props: ProfileFlyoutContentProps = {
+        ...defaultProps,
+        titleId: 'ruleFlyoutTitle',
+        isSaving: true,
+        onBack: jest.fn(),
+      };
+      render(<ProfileFlyoutContent {...props} />);
+
+      expect(getField('searchBoostProfileFlyoutBack')).toBeDisabled();
+      expect(getField('searchBoostProfileFlyoutCancel')).toBeDisabled();
+    });
   });
 });

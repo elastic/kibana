@@ -225,6 +225,7 @@ export const ProfileFlyoutContent = ({
               color="text"
               iconType="undo"
               flush="left"
+              isDisabled={isSaving}
               onClick={onBack}
               data-test-subj="searchBoostProfileFlyoutBack"
             >
@@ -338,6 +339,7 @@ export const ProfileFlyoutContent = ({
             <EuiButtonEmpty
               size="s"
               flush="left"
+              isDisabled={isSaving}
               onClick={onClose}
               data-test-subj="searchBoostProfileFlyoutCancel"
             >
