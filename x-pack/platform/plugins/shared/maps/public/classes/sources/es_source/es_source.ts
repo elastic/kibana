@@ -16,6 +16,8 @@ import type { RequestAdapter } from '@kbn/inspector-plugin/common/adapters/reque
 import { lastValueFrom } from 'rxjs';
 import type { TimeRange } from '@kbn/es-query';
 import { extractWarnings, type SearchResponseWarning } from '@kbn/search-response-warnings';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
+import { PresentationPanelError } from '@kbn/presentation-panel-message';
 import { hasESAggSourceMethod } from '../es_agg_source/types';
 import type { BoundsRequestMeta } from '../vector_source';
 import { AbstractVectorSource } from '../vector_source';
@@ -47,6 +49,8 @@ import type { IESSource } from './types';
 export function isSearchSourceAbortError(error: Error) {
   return error.name === 'AbortError';
 }
+
+const DATA_VIEW_SAVED_OBJECT_TYPE = 'index-pattern';
 
 export class AbstractESSource extends AbstractVectorSource implements IESSource {
   indexPattern?: DataView;
@@ -350,8 +354,32 @@ export class AbstractESSource extends AbstractVectorSource implements IESSource 
       return this.indexPattern;
     }
 
-    this.indexPattern = await getIndexPatternService().get(this.getIndexPatternId());
-    return this.indexPattern;
+    try {
+      this.indexPattern = await getIndexPatternService().get(this.getIndexPatternId());
+      return this.indexPattern;
+    } catch (error) {
+      if (
+        error instanceof SavedObjectNotFound &&
+        error.savedObjectType === DATA_VIEW_SAVED_OBJECT_TYPE
+      ) {
+        // Keep the original error as cause, the message names the layer instead of the panel
+        throw new PresentationPanelError(
+          {
+            severity: 'warning',
+            title: i18n.translate('xpack.maps.layer.dataViewNotFoundTitle', {
+              defaultMessage: 'Data not found',
+            }),
+            body: i18n.translate('xpack.maps.layer.dataViewNotFoundBody', {
+              defaultMessage:
+                'This layer expects data from the {dataViewId} data view. Check that this data view exists, then try again.',
+              values: { dataViewId: this.getIndexPatternId() },
+            }),
+          },
+          { cause: error }
+        );
+      }
+      throw error;
+    }
   }
 
   async supportsFitToBounds(): Promise<boolean> {

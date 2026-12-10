@@ -11,6 +11,7 @@ import type { PanelMessageProps } from './panel_message';
 import type { PanelMessageMapper } from './mappers/types';
 import { mapUnknownIndex } from './mappers/unknown_index_mapper';
 import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
+import { isPresentationPanelError } from './errors/presentation_panel_error';
 
 /** Checked in order: the first mapper that recognizes the error wins. */
 const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
@@ -18,8 +19,15 @@ const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
   mapMissingDataSource,
 ];
 
-/** Returns the standard message a panel shows for an error, or undefined to keep the existing error rendering. */
+/**
+ * Picks the message a panel shows for an error:
+ * 1. a message the embeddable built itself (`PresentationPanelError`)
+ * 2. the standard message from the first mapper that recognizes the error
+ * 3. `undefined`, so the caller keeps its existing error rendering
+ */
 export const resolvePanelMessage = (error: Error): PanelMessageProps | undefined => {
+  if (isPresentationPanelError(error)) return error.panelMessage;
+
   for (const mapper of PANEL_MESSAGE_MAPPERS) {
     const panelMessage = mapper(error);
     if (panelMessage) return panelMessage;
