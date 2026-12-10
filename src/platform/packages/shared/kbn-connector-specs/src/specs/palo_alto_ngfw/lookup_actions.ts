@@ -135,7 +135,7 @@ export const lookupActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Query traffic logs in two calls: without jobId it starts a query and returns jobId; with jobId it returns job.status and, when FIN, log.logs.entry[]. query is a PAN-OS filter, for example (addr.src in 192.0.2.10); on a firewall connection the connector limits it to the virtual system of the connection and refuses a query with unbalanced parentheses or a parenthesis inside a quoted value; nlogs 1-50 (default 10); skip for the next batch.',
+      'Query traffic logs in two calls: without jobId it starts a query and returns jobId; with jobId it returns job.status and, when FIN, log.logs.entry[]. query is a PAN-OS filter, for example (addr.src in 192.0.2.10); on a firewall connection the connector limits it to the virtual system of the connection and refuses a query with unbalanced parentheses, a parenthesis inside a quoted value or an open quote; nlogs 1-50 (default 10); skip for the next batch.',
     input: QueryTrafficLogsInputSchema,
     handler: async (ctx, input: QueryTrafficLogsInput) => {
       if (input.jobId !== undefined) {

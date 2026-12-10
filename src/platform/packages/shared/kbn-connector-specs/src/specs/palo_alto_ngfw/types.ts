@@ -36,7 +36,7 @@ export const PanosConfigSchema = lazySchema(() =>
         }),
         helpText: i18n.translate('connectorSpecs.paloAltoNgfw.config.url.helpText', {
           defaultMessage:
-            'Address of your own Panorama or firewall management interface with https, for example https://panorama.example.com. Leave out the /api/ path, because the connector adds it. The host must be in the Kibana allowed hosts list. A management interface that presents a self-signed certificate needs an entry under xpack.actions.customHostSettings in kibana.yml, and the certificate must list this host name or IP address as a subject alternative name.',
+            'Address of your own Panorama or firewall management interface with https, for example https://panorama.example.com. Leave out the /api/ path, because the connector adds it. The host must be in the Kibana allowed hosts list. For a self-signed certificate, upload its CA certificate in the authentication settings.',
         }),
       }),
     connectionMode: z

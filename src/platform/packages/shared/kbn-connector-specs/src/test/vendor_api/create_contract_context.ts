@@ -154,6 +154,11 @@ const toSecrets = (
     if (key === 'scope' && fallback.success) {
       continue;
     }
+    // A sampled header name would move the API key out of the header the vendor expects; left
+    // out, the auth type uses its own default header, as it would in Kibana.
+    if (key === 'headerField' && fallback.success) {
+      continue;
+    }
     const options = field instanceof z.ZodEnum ? field.options : [];
     const placeholder = [...options, ...placeholdersFor(key)].find(
       (value) => field.safeParse(value).success

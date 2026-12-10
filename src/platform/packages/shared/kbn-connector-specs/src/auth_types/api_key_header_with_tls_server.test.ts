@@ -35,4 +35,31 @@ describe('ApiKeyHeaderWithTlsAuth', () => {
 
     expect(axiosInstance.defaults.headers.common.Authorization).toBe('misp-automation-key');
   });
+
+  it('sends the raw API key in the header that headerField names, and no Authorization', async () => {
+    const axiosInstance = axios.create();
+
+    const { configure } = ApiKeyHeaderWithTlsAuth;
+    if (!configure) {
+      throw new Error('ApiKeyHeaderWithTlsAuth.configure is not defined');
+    }
+
+    await configure(mockAuthContext, axiosInstance, {
+      apiKey: 'pan-os-key',
+      headerField: 'X-PAN-KEY',
+      verificationMode: 'certificate',
+    });
+
+    expect(axiosInstance.defaults.headers.common['X-PAN-KEY']).toBe('pan-os-key');
+    expect(axiosInstance.defaults.headers.common.Authorization).toBeUndefined();
+  });
+
+  it('accepts a header name of letters, digits and hyphens only', () => {
+    const { schema } = ApiKeyHeaderWithTlsAuth;
+    expect(schema.safeParse({ apiKey: 'k', headerField: 'X-PAN-KEY' }).success).toBe(true);
+    expect(schema.safeParse({ apiKey: 'k' }).success).toBe(true);
+    for (const headerField of ['X PAN KEY', 'X-PAN-KEY\r\nHost: evil', '', 'X:Key']) {
+      expect(schema.safeParse({ apiKey: 'k', headerField }).success).toBe(false);
+    }
+  });
 });

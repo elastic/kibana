@@ -14,7 +14,9 @@
  * or a firewall (virtual system): dynamic tags, address objects and groups, URL lists, external
  * dynamic lists, security rules, commit and push, policy match, applications and traffic logs.
  *
- * Auth: the API key in the X-PAN-KEY header. Every call is one request; nothing is retried.
+ * Auth: the API key in the X-PAN-KEY header, with an optional uploaded CA certificate and
+ * verification mode for a management interface with its own certificate. Every call is one
+ * request; nothing is retried.
  */
 
 import { i18n } from '@kbn/i18n';
@@ -47,11 +49,12 @@ export const PaloAltoNgfw: ConnectorSpec = {
   auth: {
     types: [
       {
-        type: 'api_key_header',
+        type: 'api_key_header_with_tls',
+        isRecommended: true,
         defaults: { headerField: 'X-PAN-KEY' },
         overrides: {
           meta: {
-            'X-PAN-KEY': {
+            apiKey: {
               label: i18n.translate('connectorSpecs.paloAltoNgfw.auth.apiKey.label', {
                 defaultMessage: 'API key',
               }),

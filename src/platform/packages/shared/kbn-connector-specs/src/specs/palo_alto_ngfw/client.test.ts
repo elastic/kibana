@@ -101,6 +101,26 @@ describe('PAN-OS client', () => {
     expect(ctx.client.request).toHaveBeenCalledTimes(1);
   });
 
+  it('adds the PAN-OS code and message of a non-2xx XML answer to the platform error', async () => {
+    const ctx = mockCtx([]);
+    const platformError = Object.assign(new Error('Request failed with status code 403'), {
+      response: {
+        status: 403,
+        data: "<response status = 'error' code = '403'><result><msg>API Error: Invalid Credential</msg></result></response>",
+      },
+    });
+    ctx.client.request.mockRejectedValueOnce(platformError);
+    const thrown = await panosRequest(ctx, {
+      action: 'listRules',
+      query: { type: 'config', action: 'get' },
+    }).catch((error) => error);
+    expect(thrown).toBe(platformError);
+    expect(thrown.message).toBe(
+      'listRules failed: Request failed with status code 403: PAN-OS code 403: API Error: Invalid Credential'
+    );
+    expect(thrown.response.status).toBe(403);
+  });
+
   it('escapes XML and quotes XPath literals', () => {
     expect(xmlEscape(`a&b<c>"d"'e'`)).toBe('a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;');
     expect(xpathLiteral('plain')).toBe("'plain'");

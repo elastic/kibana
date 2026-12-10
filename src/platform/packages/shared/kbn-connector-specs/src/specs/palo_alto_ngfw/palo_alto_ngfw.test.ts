@@ -7,6 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { z } from '@kbn/zod/v4';
+import type { AuthTypeDef } from '../../connector_spec';
+import { getSchemaForAuthType } from '../../lib/get_schema_for_auth_type';
 import { addressActions } from './address_actions';
 import { commitActions } from './commit_actions';
 import { edlActions } from './edl_actions';
@@ -50,7 +53,7 @@ const TOOLS = [
 ];
 
 describe('Palo Alto Next-Gen Firewall connector', () => {
-  it('declares the metadata, the X-PAN-KEY header and both features', () => {
+  it('declares the metadata, the X-PAN-KEY header with the CA fields and both features', () => {
     expect(PaloAltoNgfw.metadata).toMatchObject({
       id: '.palo_alto_ngfw',
       displayName: 'Palo Alto Next-Gen Firewall',
@@ -59,11 +62,36 @@ describe('Palo Alto Next-Gen Firewall connector', () => {
     });
     expect(PaloAltoNgfw.auth?.types).toEqual([
       expect.objectContaining({
-        type: 'api_key_header',
+        type: 'api_key_header_with_tls',
         defaults: { headerField: 'X-PAN-KEY' },
       }),
     ]);
     expect(PaloAltoNgfw.test?.enabled).toBe(true);
+  });
+
+  it('sends the key in X-PAN-KEY and offers the CA certificate upload and verification mode', () => {
+    const { schema } = getSchemaForAuthType(PaloAltoNgfw.auth?.types[0] as AuthTypeDef);
+    const authType = 'api_key_header_with_tls';
+    expect(schema.parse({ authType, apiKey: 'key' })).toEqual({
+      authType,
+      apiKey: 'key',
+      headerField: 'X-PAN-KEY',
+    });
+    const caCert = '-----BEGIN CERTIFICATE-----';
+    expect(
+      schema.parse({ authType, apiKey: 'key', caCert, verificationMode: 'certificate' })
+    ).toEqual({
+      authType,
+      apiKey: 'key',
+      headerField: 'X-PAN-KEY',
+      caCert,
+      verificationMode: 'certificate',
+    });
+    // The meta of an optional field sits on what it wraps.
+    const innerMeta = (field: z.ZodType) => (field as z.ZodOptional<z.ZodType>).unwrap().meta();
+    expect(innerMeta(schema.shape.caCert)).toMatchObject({ widget: 'fileUpload', sensitive: true });
+    expect(innerMeta(schema.shape.verificationMode)).toBeDefined();
+    expect(schema.shape.headerField.meta()).toMatchObject({ hidden: true });
   });
 
   it('exposes 41 actions; only the reads are agent tools', () => {

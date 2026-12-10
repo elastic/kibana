@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AxiosError } from 'axios';
 import { Parser } from 'xml2js';
 import type { ActionContext } from '../../connector_spec';
 import {
@@ -269,7 +270,8 @@ export interface PanosRequest {
  * Sends exactly one XML API request and returns the parsed answer. The API key travels in the
  * X-PAN-KEY header set by the auth type. PAN-OS answers most errors with HTTP 200 and
  * `status="error"`, so the body is checked on every answer; a non-2xx answer is thrown as the
- * platform error with its status. Nothing is retried.
+ * platform error with its status, with the PAN-OS code and message of its XML body (such as
+ * `API Error: Invalid Credential` on a 403) added to the message. Nothing is retried.
  */
 export const panosRequest = async (
   ctx: ActionContext,
@@ -279,14 +281,30 @@ export const panosRequest = async (
   for (const [key, value] of Object.entries(form)) {
     if (value !== undefined) body.append(key, value);
   }
-  const response = await ctx.client.request<string>({
-    method: 'POST',
-    url: getApiUrl(ctx),
-    params: query,
-    data: body.toString(),
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    responseType: 'text',
-  });
+  const response = await ctx.client
+    .request<string>({
+      method: 'POST',
+      url: getApiUrl(ctx),
+      params: query,
+      data: body.toString(),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      responseType: 'text',
+    })
+    .catch(async (error: AxiosError<string>) => {
+      if (error.response) {
+        const vendor = await parsePanosXml(
+          action,
+          error.response.status,
+          error.response.data
+        ).catch(() => undefined);
+        if (vendor?.message) {
+          error.message = `${action} failed: ${error.message}: PAN-OS ${
+            vendor.code ? `code ${vendor.code}: ` : ''
+          }${vendor.message}`;
+        }
+      }
+      throw error;
+    });
   const parsed = await parsePanosXml(action, response.status, response.data);
   const notFoundCode = parsed.code !== undefined && NOT_FOUND_CODES.includes(parsed.code);
   if (parsed.status === 'success') {

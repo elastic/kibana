@@ -52,7 +52,7 @@ export const mockCtx = (
   return {
     client: { request },
     config,
-    secrets: { authType: 'api_key_header', 'X-PAN-KEY': 'test-key' },
+    secrets: { authType: 'api_key_header_with_tls', headerField: 'X-PAN-KEY', apiKey: 'test-key' },
     log: {
       debug: jest.fn(),
       info: jest.fn(),

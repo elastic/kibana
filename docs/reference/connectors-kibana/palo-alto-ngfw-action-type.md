@@ -70,11 +70,17 @@ Managed firewall serial
 API key
 :   The API key of the administrator you created. Paste the key only.
 
+CA certificate (PEM)
+:   Optional. The PEM certificate of the CA that signed the management interface certificate. Firewalls and Panorama use a self-signed certificate by default, which fails the connection until you upload it here as a `.pem` or `.crt` file, or turn off verification.
+
+Verification mode
+:   Optional. `full` checks the certificate and the host name, `certificate` checks only the certificate, and `none` turns off verification (not recommended). Use `certificate` when the certificate doesn't name the management host. When you leave it empty, the {{kib}} TLS settings apply, which verify the certificate by default.
+
 ### Connector networking configuration [palo-alto-ngfw-connector-networking-configuration]
 
-{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the management host to it. The connector verifies the server certificate, so a management interface that presents a self-signed certificate also needs an entry for that host under [`xpack.actions.customHostSettings`](/reference/configuration-reference/alerting-settings.md#xpack-actions-customhostsettings) in `kibana.yml` that trusts its certificate authority (`ssl.certificateAuthoritiesFiles` or `ssl.certificateAuthoritiesData`). The certificate must list the management host name or IP address as a subject alternative name: {{kib}} checks the host name even with `verificationMode: certificate`.
+{applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the management host to it. For a management interface with a self-signed certificate, upload its CA certificate in the connector.
 
-{applies_to}`serverless: preview` The management interface must be reachable from the internet and present a publicly trusted certificate.
+{applies_to}`serverless: preview` The management interface must be reachable from the internet. For a self-signed certificate, upload its CA certificate in the connector.
 
 ### Test connectors [palo-alto-ngfw-connector-test]
 
@@ -139,7 +145,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 `blockIp`
 :   Create an `ip-netmask` address object for an IP address or CIDR and add it to a static block group, in one request. Both changes are made together or not at all. A group that does not exist is created as a static group with this member.
 
-    The object is named `blk-<address>` unless you give `objectName`, with `/` and `:` replaced by `_`, for example `blk-192.0.2.0_24`. An existing address object with that name is overwritten.
+    The object is named `blk-<address>` unless you give `objectName`, with `/` and `:` replaced by `_`, for example `blk-192.0.2.0_24`. An existing address object with that name gets the new `ip-netmask` value; its description and tags stay.
 
 `unblockIp`
 :   Remove the address object from the block group. Returns `outcome` `removed` or `notFound`. The address object stays: delete it with `deleteAddress`.
@@ -188,7 +194,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 
     A rule with the same name is replaced, so any field you don't set goes back to its default.
 
-    The rule is added at the bottom of the rulebase. To place a deny rule above the allow rules, run `moveRule` next. On Panorama, `rulebase` selects the `pre` (default) or `post` rulebase.
+    A new rule is added at the bottom of the rulebase, and a rule with the same name is replaced where it is. To place a deny rule above the allow rules, run `moveRule` next. On Panorama, `rulebase` selects the `pre` (default) or `post` rulebase.
 
 `editRule`
 :   Change one field of an existing rule. When the rule does not exist, the action fails and sends no change. A list field (`source`, `destination`, `application`, `service`, `category`, `from`, or `to`) is replaced by the values you send. `disabled` takes `yes` or `no`, `action` one rule action, and `description` one text.
@@ -206,7 +212,7 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Read one rule. Returns `entry`, or no `entry` when the rule does not exist.
 
 `blockApplication`
-:   Create a deny rule for one application on every port (service `any`), added at the bottom of the rulebase. A rule with the same name is replaced.
+:   Create a deny rule for one application on every port (service `any`). A new rule is added at the bottom of the rulebase; a rule with the same name is replaced where it is.
 
 ### Commit and push
 
@@ -231,13 +237,13 @@ Changes to objects, groups, URL categories, external dynamic lists, and rules go
 :   Read one predefined application by name, or a part of the list: at most `limit` applications (1 to 200, default 10) starting at `offset`, with `truncated` when more follow. The list has thousands of entries, so pass `name` when you can. Member lists, such as `use-applications`, are returned as names only, without attributes such as `minver`.
 
 `queryTrafficLogs`
-:   Query traffic logs in two calls: the first starts a query and returns `jobId`, and a call with that `jobId` returns the job status and, when it is `FIN`, the log entries. `nlogs` is 1 to 50 (default 10), and `skip` gets the next batch. On a firewall connection, the connector limits the query to the virtual system of the connection, and it refuses a query with unbalanced parentheses or a parenthesis inside a quoted value.
+:   Query traffic logs in two calls: the first starts a query and returns `jobId`, and a call with that `jobId` returns the job status and, when it is `FIN`, the log entries. `nlogs` is 1 to 50 (default 10), and `skip` gets the next batch. On a firewall connection, the connector limits the query to the virtual system of the connection, and it refuses a query with unbalanced parentheses, a parenthesis inside a quoted value, or an open quote.
 
 ## Usage notes [palo-alto-ngfw-usage-notes]
 
 * **Long lists.** `listRules`, `listAddressGroups`, `listEdls`, `getEdlEntries`, `listRegisteredIps`, and `listRegisteredUsers` return at most `limit` entries (1 to 1000, default 25) starting at `offset`, with `truncated` when more follow. `listRules`, `listAddressGroups`, and `listEdls` read only that part of the list from the device. The other three read the whole list and also return `total`. To read the next entries, send `offset` plus `limit` as the new `offset`.
 * **Asynchronous jobs.** `commit`, `pushToDeviceGroup`, and `queryTrafficLogs` return a job ID at once. Read `commitStatus`, `pushStatus`, or `queryTrafficLogs` with the `jobId` until the job is `FIN`. Commits wait in a queue on the device, so a commit can stay `PEND` for minutes.
 * **Repeating a change.** Some actions change nothing when you repeat them, and others replace what is there:
-  * Blocking an address or URL that is already blocked, and deleting or unregistering something that is not there, change nothing and report what they found.
+  * Blocking an address or URL that is already blocked changes nothing and returns the device status. Deleting or removing something that is not there changes nothing and returns `outcome` `notFound`. Unregistering a tag that is not registered also changes nothing, and `unregisterIpTag` still returns `unregistered`, because the device does not report it.
   * Registering a tag again fails with the device message and changes nothing.
   * `createRule` and `blockApplication` with an existing rule name replace that rule.
