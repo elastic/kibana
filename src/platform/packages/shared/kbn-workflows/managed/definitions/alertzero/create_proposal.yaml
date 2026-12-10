@@ -140,31 +140,69 @@ steps:
   # `autoApprove` is sourced from `resolve_auto_approve` rather than
   # `inputs.autoApprove` directly: the reopen guard above may have forced it
   # false, and a simple passthrough would ignore that.
-  - name: create_proposal
-    type: workflow.execute
-    with:
-      workflow-id: system-create-proposal
-      run-as-mode: inherit
-      inputs:
-        conversationId: "${{ inputs.conversationId }}"
-        title: "${{ inputs.title }}"
-        comment: "${{ inputs.comment }}"
-        actionWorkflowId: "${{ inputs.actionWorkflowId }}"
-        actionInput: "${{ inputs.actionInput }}"
-        impact: "${{ inputs.impact }}"
-        category: "${{ inputs.category }}"
-        confidence: "${{ inputs.confidence }}"
-        expiresIn: "${{ inputs.expiresIn }}"
-        autoApprove: "${{ steps.resolve_auto_approve.output.value }}"
-        proposalId: "${{ inputs.proposalId }}"
-        origin: alertzero
+  #
+  # `run-as-mode` has to be literal — the engine reads the identity choice from
+  # the saved definition, never from a rendered value — so each identity has
+  # its own forward, with the same inputs. A Worker calls this run with its
+  # service account inherited, and the gate inherits it in turn. A user's
+  # workflow cannot delegate a service account, so this run executes as its
+  # caller, and the engine would refuse to inherit an identity it does not have.
+  - name: forward_by_identity
+    type: if
+    condition: "${{ execution.effectiveIdentity != blank }}"
+    steps:
+      - name: create_proposal_as_worker
+        type: workflow.execute
+        with:
+          workflow-id: system-create-proposal
+          run-as-mode: inherit
+          inputs:
+            conversationId: "${{ inputs.conversationId }}"
+            title: "${{ inputs.title }}"
+            comment: "${{ inputs.comment }}"
+            actionWorkflowId: "${{ inputs.actionWorkflowId }}"
+            actionInput: "${{ inputs.actionInput }}"
+            impact: "${{ inputs.impact }}"
+            category: "${{ inputs.category }}"
+            confidence: "${{ inputs.confidence }}"
+            expiresIn: "${{ inputs.expiresIn }}"
+            autoApprove: "${{ steps.resolve_auto_approve.output.value }}"
+            proposalId: "${{ inputs.proposalId }}"
+            origin: alertzero
 
-  # `{{ }}` here, matching how the gate emits these same three values, so an
-  # unset one reaches the caller as `''` exactly as it does today.
-  - name: output_result
-    type: workflow.output
-    status: completed
-    with:
-      proposalId: "{{ steps.create_proposal.output.proposalId }}"
-      status: "{{ steps.create_proposal.output.status }}"
-      decision: "{{ steps.create_proposal.output.decision }}"
+      # `{{ }}` here, matching how the gate emits these same three values, so an
+      # unset one reaches the caller as `''` exactly as it does today.
+      - name: output_worker_result
+        type: workflow.output
+        status: completed
+        with:
+          proposalId: "{{ steps.create_proposal_as_worker.output.proposalId }}"
+          status: "{{ steps.create_proposal_as_worker.output.status }}"
+          decision: "{{ steps.create_proposal_as_worker.output.decision }}"
+    else:
+      - name: create_proposal_as_caller
+        type: workflow.execute
+        with:
+          workflow-id: system-create-proposal
+          inputs:
+            conversationId: "${{ inputs.conversationId }}"
+            title: "${{ inputs.title }}"
+            comment: "${{ inputs.comment }}"
+            actionWorkflowId: "${{ inputs.actionWorkflowId }}"
+            actionInput: "${{ inputs.actionInput }}"
+            impact: "${{ inputs.impact }}"
+            category: "${{ inputs.category }}"
+            confidence: "${{ inputs.confidence }}"
+            expiresIn: "${{ inputs.expiresIn }}"
+            autoApprove: "${{ steps.resolve_auto_approve.output.value }}"
+            proposalId: "${{ inputs.proposalId }}"
+            origin: alertzero
+
+      # Same as `output_worker_result`.
+      - name: output_caller_result
+        type: workflow.output
+        status: completed
+        with:
+          proposalId: "{{ steps.create_proposal_as_caller.output.proposalId }}"
+          status: "{{ steps.create_proposal_as_caller.output.status }}"
+          decision: "{{ steps.create_proposal_as_caller.output.decision }}"

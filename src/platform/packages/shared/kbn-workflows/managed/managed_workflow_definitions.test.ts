@@ -9,12 +9,13 @@
 
 import { parse } from 'yaml';
 import { z } from '@kbn/zod/v4';
-import { managedWorkflowDefinitions } from '.';
+import { getManagedWorkflowDefinitions, managedWorkflowDefinitions } from '.';
 import type { ManagedWorkflowTemplateValuesById } from '.';
 import {
   ALERTZERO_ACTION_WORKFLOW_IDS,
   ALERTZERO_ALERT_TRIAGE_WORKFLOW_IDS,
   ALERTZERO_ATTACK_DISCOVERY_WORKFLOW_IDS,
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_FORENSICS_WORKFLOW_IDS,
   ALERTZERO_MANAGED_WORKER_WORKFLOW_IDS,
   ALERTZERO_RULE_WORKFLOW_IDS,
@@ -584,6 +585,14 @@ describe('managedWorkflowDefinitions', () => {
   it('contains the Security alert analysis workflow', () => {
     const ids = managedWorkflowDefinitions.map(({ id }) => id);
     expect(ids).toContain(SECURITY_ALERT_ANALYSIS_WORKFLOW_ID);
+  });
+
+  // Every user's workflow can execute these, so opening another one is a deliberate change here.
+  it('opens only the AlertZero proposal bridge to unmanaged callers', () => {
+    const ids = getManagedWorkflowDefinitions()
+      .filter(({ callableFromUnmanaged }) => callableFromUnmanaged === true)
+      .map(({ id }) => id);
+    expect(ids).toEqual([ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID]);
   });
 
   it.each(managedDefinitionsById)('%s uses the reserved system- id prefix', (id) => {

@@ -70,5 +70,10 @@ export type ManagedWorkflowDefinition<
   version: number;
   billable: boolean;
   visibility?: ManagedWorkflowVisibility;
+  /**
+   * Lets unmanaged workflows run this one with `workflow.execute` or `workflow.executeAsync`.
+   * Read from this registry at execution time and never persisted on the installed document.
+   */
+  callableFromUnmanaged?: true;
   management: ManagedWorkflowManagement;
 } & ManagedWorkflowDefinitionSource<TValues>;
