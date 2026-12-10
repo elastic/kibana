@@ -11,15 +11,21 @@ import { isSavedObjectErrorResult } from '@kbn/core/server';
 import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
+  MAX_OBSERVABLES_PER_WRITE_CHUNK,
   MAX_STORED_OBSERVABLES_PER_CASE,
 } from '../../../common/constants';
 import type { Observable } from '../../../common/types/domain';
 import { CASE_REF_NAME } from '../../common/constants';
 import type { ObservablePersistedAttributes } from '../../common/types/observable';
 import type { User } from '../../common/types/user';
+import {
+  bulkCreateFailure,
+  createWithRetry,
+  ObservableBulkCreateError,
+} from './operations/bulk_create';
 import { ObservableGetter } from './operations/get';
 import type { ObservableServiceContext, ObservableToCreate } from './types';
-import { logged, ObservableBulkDeleteError, throwOnErrors } from './utils';
+import { logged, ObservableBulkDeleteError, toObservable } from './utils';
 
 export type {
   CaseHoldingKeys,
@@ -36,10 +42,8 @@ export type {
   ObservableToCreate,
   ObservableMatches,
 } from './types';
+export { ObservableBulkCreateError } from './operations/bulk_create';
 export { caseFieldKeysQuery, observableKey } from './utils';
-
-/** Objects one bulk create request to Elasticsearch writes. */
-const BULK_CREATE_CHUNK_SIZE = 1_000;
 
 /** Objects one page of a case delete removes. */
 const DELETE_PAGE_SIZE = 1_000;
@@ -60,8 +64,9 @@ export class ObservableService {
   }
 
   /**
-   * Creates observables under the ids the caller assigned. A 409 means an earlier attempt of the
-   * same request already created that id, so the observable counts as created.
+   * Creates observables under the ids the caller assigned, 1,000 a write, writing failed ones again
+   * under the same ids. A 409 means an earlier attempt already created that id, so the observable
+   * counts as created. On failure, ObservableBulkCreateError carries the observables it created.
    */
   public async bulkCreate({
     caseId,
@@ -79,42 +84,37 @@ export class ObservableService {
       `bulk create ${observables.length} observables on case ${caseId}`,
       async () => {
         const references = [{ type: CASE_SAVED_OBJECT, name: CASE_REF_NAME, id: caseId }];
-        const chunks = chunk(observables, BULK_CREATE_CHUNK_SIZE);
+        const created: Observable[] = [];
 
-        for (const [chunkIndex, observablesChunk] of chunks.entries()) {
-          const { saved_objects: results } =
-            await this.context.unsecuredSavedObjectsClient.bulkCreate<ObservablePersistedAttributes>(
-              observablesChunk.map(({ id, typeKey, value, description, createdAt }) => ({
-                type: CASE_OBSERVABLE_SAVED_OBJECT,
-                id,
-                attributes: {
-                  owner,
-                  type_key: typeKey,
-                  value,
-                  description,
-                  source_attachment_ids: [],
-                  created_at: createdAt,
-                  created_by: user,
-                  updated_at: null,
-                  updated_by: null,
-                },
-                references,
-              })),
-              // Saved object indices have one shard, so the last chunk's refresh exposes every chunk.
-              { refresh: chunkIndex === chunks.length - 1 ? 'wait_for' : false }
-            );
+        for (const batch of chunk(observables, MAX_OBSERVABLES_PER_WRITE_CHUNK)) {
+          const documents = batch.map(({ id, typeKey, value, description, createdAt }) => ({
+            type: CASE_OBSERVABLE_SAVED_OBJECT,
+            id,
+            attributes: {
+              owner,
+              type_key: typeKey,
+              value,
+              description,
+              source_attachment_ids: [],
+              created_at: createdAt,
+              created_by: user,
+              updated_at: null,
+              updated_by: null,
+            },
+            references,
+          }));
+          const failures = await createWithRetry(
+            this.context.unsecuredSavedObjectsClient,
+            documents
+          );
 
-          throwOnErrors('create', results, 409);
+          created.push(...documents.filter(({ id }) => !failures.has(id)).map(toObservable));
+          if (failures.size > 0) {
+            throw new ObservableBulkCreateError(created, bulkCreateFailure(failures));
+          }
         }
 
-        return observables.map(({ id, typeKey, value, description, createdAt }) => ({
-          id,
-          typeKey,
-          value,
-          description,
-          createdAt,
-          updatedAt: null,
-        }));
+        return created;
       }
     );
   }
