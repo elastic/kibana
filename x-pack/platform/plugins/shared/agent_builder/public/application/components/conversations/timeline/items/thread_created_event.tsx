@@ -5,20 +5,22 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
   EuiHorizontalRule,
   EuiIcon,
-  EuiLink,
   EuiPanel,
   EuiScreenReaderOnly,
   EuiSkeletonText,
   EuiText,
   EuiTextBlockTruncate,
   EuiToolTip,
+  euiCanAnimate,
+  euiOutline,
+  euiShadow,
   type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -40,6 +42,21 @@ import { AuthorHeader } from '../author_header';
 import { THREAD_ICON } from '../../threads/constants';
 import { eventActorToRoundAuthor } from '../round_author';
 import { UserMessageAvatar } from '../user_message/user_message_avatar';
+
+const SECOND_MS = 1_000;
+const MINUTE_MS = 60 * SECOND_MS;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+const getRelativeTimeUpdateDelayMs = (ageMs: number): number => {
+  if (ageMs < HOUR_MS) {
+    return 30 * SECOND_MS;
+  }
+  if (ageMs < DAY_MS) {
+    return 5 * MINUTE_MS;
+  }
+  return HOUR_MS;
+};
 
 const labels = {
   newThread: i18n.translate('xpack.agentBuilder.timeline.threadCreated.newThread', {
@@ -81,12 +98,41 @@ const headerTitleRowStyles = css`
 
 const titleFallbackStyles = ({ euiTheme }: UseEuiTheme) => css`
   ${singleLineTruncateStyles};
+  color: ${euiTheme.colors.textHeading};
+`;
+
+const titleLinkStyles = ({ euiTheme }: UseEuiTheme) => css`
+  ${singleLineTruncateStyles};
+  display: block;
+  color: ${euiTheme.colors.textHeading};
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: ${AB_PANEL_RADIUS}px;
+  }
+
+  &:hover,
+  &:focus {
+    color: ${euiTheme.colors.textHeading};
+    text-decoration: none;
+  }
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+  }
+`;
+
+const messageCountStyles = ({ euiTheme }: UseEuiTheme) => css`
   color: ${euiTheme.colors.textParagraph};
 `;
 
-const titleLinkStyles = css`
-  ${singleLineTruncateStyles};
-  display: block;
+const lastUpdateStyles = css`
+  position: relative;
+  cursor: default;
 `;
 
 const headerTitleWithSecondaryStyles = ({ euiTheme }: UseEuiTheme) => css`
@@ -107,6 +153,25 @@ const panelStyles = css`
   border-radius: ${AB_PANEL_RADIUS}px;
 `;
 
+const clickablePanelStyles = (euiThemeContext: UseEuiTheme) => {
+  const { euiTheme } = euiThemeContext;
+  return css`
+    cursor: pointer;
+
+    ${euiCanAnimate} {
+      transition: box-shadow ${euiTheme.animation.fast} ${euiTheme.animation.resistance};
+    }
+
+    &:hover {
+      ${euiShadow(euiThemeContext, 'xs', { border: 'none', borderAllInHighContrastMode: true })};
+    }
+
+    &:has(a:focus-visible) {
+      ${euiOutline(euiThemeContext, 'outset')};
+    }
+  `;
+};
+
 interface ThreadTitleLinkProps {
   text: string;
   link?: ConversationLink;
@@ -119,7 +184,7 @@ const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
   }
 
   return (
-    <EuiLink
+    <a
       href={link.href}
       onClick={link.onClick}
       aria-label={ariaLabel}
@@ -127,7 +192,7 @@ const ThreadTitleLink = ({ text, link, ariaLabel }: ThreadTitleLinkProps) => {
       data-test-subj="agentBuilderThreadCreatedLink"
     >
       <strong>{text}</strong>
-    </EuiLink>
+    </a>
   );
 };
 
@@ -177,14 +242,40 @@ const ThreadHeader = ({ summary, link }: ThreadHeaderProps) => {
 };
 
 const ThreadLastUpdate = ({ updatedAt }: { updatedAt: string }) => {
-  const updated = moment(updatedAt).locale(i18n.getLocale());
-  const displayTime = updated.isSame(moment(), 'day')
-    ? updated.format('LT')
-    : updated.format('lll');
+  const [now, setNow] = useState(() => Date.now());
+  const locale = i18n.getLocale();
+  const updated = moment(updatedAt).locale(locale);
+  const updatedMs = updated.valueOf();
+  const isValidDate = !Number.isNaN(updatedMs);
+  const previousUpdatedMsRef = useRef(updatedMs);
+  const ageMs = isValidDate ? Math.max(0, now - updatedMs) : 0;
+  const updateIntervalMs = isValidDate ? getRelativeTimeUpdateDelayMs(ageMs) : undefined;
+
+  useEffect(() => {
+    if (!Object.is(previousUpdatedMsRef.current, updatedMs)) {
+      previousUpdatedMsRef.current = updatedMs;
+      setNow(Date.now());
+    }
+    if (!updateIntervalMs) {
+      return;
+    }
+    const intervalId = window.setInterval(() => {
+      setNow(Date.now());
+    }, updateIntervalMs);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [updatedMs, updateIntervalMs]);
+
+  const effectiveNow = isValidDate ? Math.max(now, updatedMs) : now;
+  const displayTime = updated.from(moment(effectiveNow).locale(locale));
 
   return (
     <EuiToolTip content={updated.format('LLL')}>
-      <span tabIndex={0}>{displayTime}</span>
+      <span tabIndex={0} css={lastUpdateStyles}>
+        {displayTime}
+      </span>
     </EuiToolTip>
   );
 };
@@ -222,7 +313,10 @@ const ThreadFooter = ({ summary, showParticipants }: ThreadFooterProps) => {
             defaultMessage="{messages} · Last update {time}"
             values={{
               messages: (
-                <strong data-test-subj="agentBuilderThreadCreatedMessageCount">
+                <strong
+                  css={messageCountStyles}
+                  data-test-subj="agentBuilderThreadCreatedMessageCount"
+                >
                   {labels.messages(messageCount)}
                 </strong>
               ),
@@ -284,9 +378,9 @@ const ThreadCreatedEventComponent = ({
               hasBorder={true}
               color="plain"
               paddingSize="m"
-              css={panelStyles}
+              css={[panelStyles, Boolean(link) && clickablePanelStyles]}
             >
-              <EuiFlexGroup direction="column" gutterSize="s" responsive={false}>
+              <EuiFlexGroup direction="column" gutterSize="m" responsive={false}>
                 <EuiFlexItem grow={false} css={flexMinInlineSizeStyles}>
                   <ThreadHeader summary={summary} link={link} />
                 </EuiFlexItem>

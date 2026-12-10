@@ -8,7 +8,7 @@
 import React from 'react';
 import type { PropsWithChildren } from 'react';
 import { EuiProvider } from '@elastic/eui';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useAgentId, useIsSharedConversation } from '../../../../hooks/use_conversation';
 import { useConversationLink } from '../../../../hooks/use_conversation_link';
@@ -197,5 +197,110 @@ describe('ThreadCreatedEvent', () => {
 
     expect(screen.getByText('New thread')).toBeInTheDocument();
     expect(screen.queryByTestId('agentBuilderThreadCreatedLink')).not.toBeInTheDocument();
+  });
+
+  it('invokes link.onClick when the thread link is clicked', () => {
+    const onClick = jest.fn((event: React.MouseEvent) => event.preventDefault());
+    jest.mocked(useConversationLink).mockReturnValue({
+      href: '/app/agent_builder/agents/agent-1/conversations/thread-1',
+      onClick,
+    });
+
+    render(
+      <ThreadCreatedEvent event={createThreadCreatedEvent()} summary={createThreadSummary()} />,
+      { wrapper }
+    );
+
+    fireEvent.click(screen.getByTestId('agentBuilderThreadCreatedLink'));
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  describe('relative last update time', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('renders relative time and refreshes it as time passes', () => {
+      jest.setSystemTime(new Date('2025-01-01T11:55:10.000Z'));
+
+      render(
+        <ThreadCreatedEvent
+          event={createThreadCreatedEvent()}
+          summary={createThreadSummary({ updated_at: '2025-01-01T11:55:00.000Z' })}
+        />,
+        { wrapper }
+      );
+
+      expect(screen.getByText('a few seconds ago')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      expect(screen.getByText('a minute ago')).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(4 * 60_000);
+      });
+      expect(screen.getByText('5 minutes ago')).toBeInTheDocument();
+    });
+
+    it('clamps minor future clock skew to a few seconds ago', () => {
+      jest.setSystemTime(new Date('2025-01-01T11:54:55.000Z'));
+
+      render(
+        <ThreadCreatedEvent
+          event={createThreadCreatedEvent()}
+          summary={createThreadSummary({ updated_at: '2025-01-01T11:55:00.000Z' })}
+        />,
+        { wrapper }
+      );
+
+      expect(screen.getByText('a few seconds ago')).toBeInTheDocument();
+    });
+
+    it('syncs the reference clock when updated_at changes on a slow refresh cadence', () => {
+      jest.setSystemTime(new Date('2025-01-03T12:00:00.000Z'));
+      const event = createThreadCreatedEvent();
+
+      const { rerender } = render(
+        <ThreadCreatedEvent
+          event={event}
+          summary={createThreadSummary({ updated_at: '2025-01-01T12:00:00.000Z' })}
+        />,
+        { wrapper }
+      );
+      expect(screen.getByText('2 days ago')).toBeInTheDocument();
+
+      jest.setSystemTime(new Date('2025-01-03T12:25:00.000Z'));
+      rerender(
+        <ThreadCreatedEvent
+          event={event}
+          summary={createThreadSummary({ updated_at: '2025-01-03T12:20:00.000Z' })}
+        />
+      );
+
+      expect(screen.getByText('5 minutes ago')).toBeInTheDocument();
+    });
+
+    it('does not schedule a refresh interval for an invalid updated_at timestamp', () => {
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        render(
+          <ThreadCreatedEvent
+            event={createThreadCreatedEvent()}
+            summary={createThreadSummary({ updated_at: 'not-a-timestamp' })}
+          />,
+          { wrapper }
+        );
+
+        expect(jest.getTimerCount()).toBe(0);
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
   });
 });
