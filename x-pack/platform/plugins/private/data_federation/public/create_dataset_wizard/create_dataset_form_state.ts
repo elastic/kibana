@@ -41,7 +41,6 @@ export const DEFAULT_FILE_EXCLUSIONS = [
 ] as const;
 
 export const DEFAULT_DATETIME_FORMAT = 'strict_date_optional_time';
-export const DEFAULT_ENCODING = 'UTF-8';
 export const DEFAULT_SKIP_ROWS = '0';
 export const DEFAULT_MAX_ERROR_RATIO = '0.0';
 export const DEFAULT_SCHEMA_RESOLUTION: Exclude<DatasetSchemaResolutionFormValue, ''> =

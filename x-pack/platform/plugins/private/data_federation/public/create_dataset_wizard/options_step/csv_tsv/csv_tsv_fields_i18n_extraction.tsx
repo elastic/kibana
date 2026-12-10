@@ -15,6 +15,51 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const encodingFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.encoding.label', {
+    defaultMessage: 'Encoding',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.encoding.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.encoding.infoText', {
+    defaultMessage:
+      'Character encoding of the file. If your encoding is not available, create a custom one.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.encoding.placeholder',
+    { defaultMessage: 'Select or enter an encoding' }
+  ),
+  options: {
+    utf8: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.encoding.options.UTF-8.label',
+      {
+        defaultMessage: 'UTF-8',
+      }
+    ),
+    utf16: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.encoding.options.UTF-16.label',
+      { defaultMessage: 'UTF-16' }
+    ),
+    iso88591: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.encoding.options.ISO-8859-1.label',
+      { defaultMessage: 'ISO-8859-1' }
+    ),
+    usAscii: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.encoding.options.US-ASCII.label',
+      { defaultMessage: 'US-ASCII' }
+    ),
+    windows1252: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.encoding.options.windows-1252.label',
+      { defaultMessage: 'windows-1252' }
+    ),
+  },
+};
+
 export const quoteFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.quote.label', {
     defaultMessage: 'Quote character',

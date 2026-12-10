@@ -6,10 +6,10 @@
  */
 
 export * from './delimiter_select';
-export * from './encoding_select';
 export * from './field_definition_boolean_row';
 export * from './field_definition_combo_box_row';
 export * from './field_definition_form_row';
+export * from './field_definition_string_combo_box_row';
 export * from './field_definition_string_row';
 export * from './field_definitions';
 export * from './header_row';

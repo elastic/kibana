@@ -826,63 +826,6 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsEncodingLabel: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingLabel',
-    {
-      defaultMessage: 'Encoding',
-    }
-  ),
-
-  settingsEncodingDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingDescription',
-    {
-      defaultMessage:
-        'Character encoding of the file. If your encoding is not available, create a custom one.',
-    }
-  ),
-
-  settingsEncodingPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingPlaceholder',
-    {
-      defaultMessage: 'Select or enter an encoding',
-    }
-  ),
-
-  settingsEncodingUtf8: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingUtf8',
-    {
-      defaultMessage: 'UTF-8',
-    }
-  ),
-
-  settingsEncodingUtf16: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingUtf16',
-    {
-      defaultMessage: 'UTF-16',
-    }
-  ),
-
-  settingsEncodingIso88591: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingIso88591',
-    {
-      defaultMessage: 'ISO-8859-1',
-    }
-  ),
-
-  settingsEncodingUsAscii: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingUsAscii',
-    {
-      defaultMessage: 'US-ASCII',
-    }
-  ),
-
-  settingsEncodingWindows1252: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsEncodingWindows1252',
-    {
-      defaultMessage: 'windows-1252',
-    }
-  ),
-
   settingsCsvCharactersNotDistinct: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsCsvCharactersNotDistinct',
     {

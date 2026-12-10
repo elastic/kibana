@@ -99,9 +99,11 @@
   {
     "id": "encoding",
     "valueType": "string",
+    "fieldSet": "common",
     "label": "Encoding",
     "helpText": "{defaultValue} by default",
     "infoText": "Character encoding of the file. If your encoding is not available, create a custom one.",
+    "placeholder": "Select or enter an encoding",
     "defaultValue": "UTF-8",
     "options": [
       {

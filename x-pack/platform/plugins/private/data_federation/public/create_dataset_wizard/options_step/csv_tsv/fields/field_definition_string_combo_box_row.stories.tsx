@@ -11,17 +11,20 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { DatasetFormStoryProvider } from '../../../__stories__/dataset_form_story_provider';
 import { fieldStoryDecorator } from '../../../__stories__/field_story_decorator';
 import type { CreateDatasetSettingsFormValues } from '../../../create_dataset_form_state';
-import { EncodingSelect } from './encoding_select';
+import { ENCODING_FIELD_ID, getCsvTsvFieldDefinition } from '../csv_tsv_field_definitions';
+import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
 
 type StoryArgs = Pick<CreateDatasetSettingsFormValues, 'encoding'>;
 
+const encodingDefinition = getCsvTsvFieldDefinition('csv', ENCODING_FIELD_ID);
+
 const meta: Meta<StoryArgs> = {
-  title: 'data_federation/Fields/EncodingSelect',
+  title: 'data_federation/Fields/FieldDefinitionStringComboBoxRow',
   decorators: [fieldStoryDecorator],
   args: { encoding: '' },
   render: (args) => (
     <DatasetFormStoryProvider settings={args}>
-      {(control) => <EncodingSelect control={control} />}
+      {() => <FieldDefinitionStringComboBoxRow definition={encodingDefinition} />}
     </DatasetFormStoryProvider>
   ),
 };
@@ -29,12 +32,12 @@ const meta: Meta<StoryArgs> = {
 export default meta;
 type Story = StoryObj<StoryArgs>;
 
-export const Empty: Story = {};
+export const EncodingEmpty: Story = {};
 
-export const PresetEncoding: Story = {
+export const EncodingPreset: Story = {
   args: { encoding: 'UTF-8' },
 };
 
-export const CustomEncoding: Story = {
+export const EncodingCustom: Story = {
   args: { encoding: 'Shift_JIS' },
 };

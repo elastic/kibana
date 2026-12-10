@@ -13,7 +13,6 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import { createDatasetWizardStrings } from '../../create_dataset_wizard_i18n';
 import {
-  DEFAULT_ENCODING,
   DEFAULT_HEADER_ROW,
   encodeEscapeCharacterToFormValue,
   getCsvTsvFormatDefaults,
@@ -25,7 +24,8 @@ import {
 import { DatetimeFormatSelect } from '../../components/fields/datetime_format_select';
 import { DatetimeFormatHelpText } from '../../components/datetime_format_help_text';
 import { DelimiterSelect } from './fields/delimiter_select';
-import { EncodingSelect } from './fields/encoding_select';
+import { getCsvTsvFieldDefinitions } from './csv_tsv_field_definitions';
+import { FieldDefinitions } from './fields/field_definitions';
 import { HeaderRow } from './fields/header_row';
 import { FormRowLabelWithInfo } from '../../components/form_row_label_with_info';
 import { useComboBoxSelectionValidity } from '../../components/combo_box_selection_validity';
@@ -35,6 +35,9 @@ import { SkipRowsField } from './fields/skip_rows_field';
 export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatasetFormValues> }) {
   const format: DatasetFormatFormValue = useWatch({ control, name: 'settings.format' });
   const { delimiter: defaultDelimiter, mode: defaultMode } = getCsvTsvFormatDefaults(format);
+  const fieldDefinitions = getCsvTsvFieldDefinitions(format).filter(
+    ({ fieldSet }) => fieldSet === 'common'
+  );
   const { field: delimiterField, fieldState: delimiterState } = useController({
     name: 'settings.delimiter',
     control,
@@ -178,24 +181,7 @@ export function CsvTsvCommonSettings({ control }: { control: Control<CreateDatas
           inputRef={nullValueField.ref}
         />
       </EuiFormRow>
-      <EuiFormRow
-        label={
-          <FormRowLabelWithInfo
-            label={createDatasetWizardStrings.settingsEncodingLabel}
-            infoText={createDatasetWizardStrings.settingsEncodingDescription}
-          />
-        }
-        helpText={
-          <FormattedMessage
-            id="xpack.dataFederation.createDatasetForm.settingsEncodingHelp"
-            defaultMessage="{defaultValue} by default"
-            values={{ defaultValue: <EuiCode>{DEFAULT_ENCODING}</EuiCode> }}
-          />
-        }
-        fullWidth
-      >
-        <EncodingSelect control={control} />
-      </EuiFormRow>
+      <FieldDefinitions definitions={fieldDefinitions} />
     </div>
   );
 }
