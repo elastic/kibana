@@ -137,6 +137,12 @@ const basicLogin = {
   path: '/api/login',
   token: 'test.header.signature',
 };
+// Cisco FMC delegates the first request's login to the platform token store (#309587).
+const basicHeaderLogin = {
+  path: '/api/fmc_platform/v1/auth/generatetoken',
+  tokenHeader: 'X-auth-access-token',
+  token: 'test-session-token',
+};
 const testOrigin = 'https://connector-auth.invalid';
 const vendorUrl = `${testOrigin}/`;
 const loginUrl = `${testOrigin}${basicLogin.path}`;
@@ -192,12 +198,18 @@ describe('auth type network contract', () => {
     it.each(authTypes)('$id uses only the supplied clients', async (authType) => {
       const { schema } = getSchemaForAuthType(authType.id);
       const usesBasicLogin = authType.id === 'basic_login_token';
+      const usesHeaderLogin = authType.id === 'basic_login_header_token';
       const secrets = sampleAuthSecrets(schema, {
         authType: authType.id,
         ...(usesBasicLogin ? { loginPath: basicLogin.path } : {}),
+        ...(usesHeaderLogin
+          ? { loginPath: basicHeaderLogin.path, tokenHeader: basicHeaderLogin.tokenHeader }
+          : {}),
         ...(authType.id === 'kubernetes_eks' ? { region: 'us-east-1' } : {}),
       });
-      const getToken = jest.fn(async () => 'Bearer test-token');
+      const getToken = jest.fn(async () =>
+        usesHeaderLogin ? basicHeaderLogin.token : 'Bearer test-token'
+      );
       const fetchTestOnly = jest.fn(
         async () => new Response(JSON.stringify({ access_token: 'test-token', expires_in: 3600 }))
       );
@@ -242,8 +254,24 @@ describe('auth type network contract', () => {
           })
         );
       }
-      expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
+      expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests + Number(usesHeaderLogin));
       expect(fetchTestOnly).toHaveBeenCalledTimes(expectedFetchRequests);
+      if (usesHeaderLogin) {
+        expect(getToken).toHaveBeenCalledWith(
+          expect.objectContaining({
+            authType: 'basic_login_header_token',
+            loginUrl: `${testOrigin}${basicHeaderLogin.path}`,
+            tokenHeader: basicHeaderLogin.tokenHeader,
+          })
+        );
+        expect(adapter).toHaveBeenCalledWith(
+          expect.objectContaining({
+            headers: expect.objectContaining({
+              [basicHeaderLogin.tokenHeader]: basicHeaderLogin.token,
+            }),
+          })
+        );
+      }
 
       if (authType.getAuthHeaders) {
         getToken.mockClear();

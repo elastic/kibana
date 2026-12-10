@@ -2693,6 +2693,7 @@ x-pack/platform/plugins/shared/actions/server/lib/build_client_assertion* @elast
 ## Workflows auth
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/api_key_header_with_tls* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/aws_credentials* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_header_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_login_token* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/basic_with_tls* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elastic/workflows-eng
@@ -2770,6 +2771,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/buildkite/** @elastic
 src/platform/packages/shared/kbn-connector-specs/src/specs/cato/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_ise/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/crowdstrike2/** @elastic/security-defend-workflows
 src/platform/packages/shared/kbn-connector-specs/src/specs/databricks/** @elastic/workchat-eng
