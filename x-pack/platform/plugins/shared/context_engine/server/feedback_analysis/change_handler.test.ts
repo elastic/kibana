@@ -24,7 +24,7 @@ const aiIndex: AiIndexHttpItem = {
 describe('createFeedbackAnalysisChangeHandler', () => {
   const request = httpServerMock.createKibanaRequest();
   const scheduleService: jest.Mocked<FeedbackAnalysisScheduleService> = {
-    reconcile: jest.fn().mockResolvedValue(undefined),
+    reconcile: jest.fn().mockResolvedValue({ installed: false }),
     remove: jest.fn().mockResolvedValue(undefined),
   };
   const handler = createFeedbackAnalysisChangeHandler(() => scheduleService);
@@ -49,6 +49,7 @@ describe('createFeedbackAnalysisChangeHandler', () => {
       aiIndexId: 'support',
       spaceId: 'marketing',
       feedbackAnalysis,
+      paused: false,
       request,
     });
   });
@@ -59,6 +60,7 @@ describe('createFeedbackAnalysisChangeHandler', () => {
     expect(scheduleService.reconcile).toHaveBeenCalledWith({
       aiIndexId: 'support',
       spaceId: 'marketing',
+      paused: false,
       request,
     });
   });

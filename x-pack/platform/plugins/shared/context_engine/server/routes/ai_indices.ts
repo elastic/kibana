@@ -106,6 +106,7 @@ import { getKi } from '../ai_indices/ki_get';
 import { getKiGroups, getKiHistogram, getKiTypeCounts, getKis } from '../ai_indices/ki_list';
 import { buildKiApiWriter, restoreKi, softDeleteKi, updateKi } from '../ai_indices/ki_write';
 import { DREAMING_TEMPLATES } from '../dreaming/dreaming_templates';
+import { applyBudgetOnFirstSetup } from '../run_settings/translate';
 import { validateConnectorSources } from '../ai_indices/validate_connector_sources';
 import { validateEsqlSources } from '../ai_indices/validate_esql_sources';
 import { validateTraces } from '../ai_indices/validate_traces';
@@ -191,8 +192,11 @@ const hasWorkflowPrivileges = (
 const hasWorkflowDeletePrivilege = (request: KibanaRequest): boolean =>
   hasWorkflowPrivileges(request, WorkflowsManagementOperationPrivileges.delete);
 
-const toPublicAiIndex = ({ dreaming: _dreaming, ...aiIndex }: AiIndexItem): AiIndexHttpItem =>
-  aiIndex;
+const toPublicAiIndex = ({
+  dreaming: _dreaming,
+  run_automations: _runAutomations,
+  ...aiIndex
+}: AiIndexItem): AiIndexHttpItem => aiIndex;
 
 const findAiIndex = async (
   aiIndexService: AiIndexService,
@@ -1388,7 +1392,15 @@ export const registerAiIndexRoutes = ({
         try {
           const aiIndexService = getAiIndexService();
           const previous = await findAiIndex(aiIndexService, aiIndexId, spaceId);
-          const dreaming = await aiIndexService.setDreaming(aiIndexId, spaceId, request.body);
+          const firstSetup = applyBudgetOnFirstSetup(previous, request.body);
+          const dreaming = firstSetup.runAutomations
+            ? ((
+                await aiIndexService.updateRunSettings(aiIndexId, spaceId, () => ({
+                  dreaming: firstSetup.dreaming,
+                  run_automations: firstSetup.runAutomations,
+                }))
+              ).dreaming ?? firstSetup.dreaming)
+            : await aiIndexService.setDreaming(aiIndexId, spaceId, firstSetup.dreaming);
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.UPDATE, id: aiIndexId }));
           await notifySaved({ aiIndexId, spaceId, request, previous, saved: ['dreaming'] });
           const aiIndexForIds =

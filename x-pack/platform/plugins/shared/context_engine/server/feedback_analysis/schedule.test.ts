@@ -24,12 +24,16 @@ const documentIdFor = (aiIndexId: string, spaceId: string) =>
 const WORKFLOW_DOCUMENT_ID = documentIdFor('orders', DEFAULT_SPACE);
 
 describe('createFeedbackAnalysisScheduleService', () => {
-  let client: jest.Mocked<Pick<PluginScopedManagedWorkflowsApi, 'install' | 'uninstall'>>;
-  let workflowsManagement: { updateWorkflow: jest.Mock };
+  let client: jest.Mocked<
+    Pick<PluginScopedManagedWorkflowsApi, 'install' | 'uninstall' | 'getInstalledWorkflowState'>
+  >;
+  let workflowsManagement: { updateWorkflow: jest.Mock; getWorkflow: jest.Mock };
   let request: KibanaRequest;
   let service: ReturnType<typeof createFeedbackAnalysisScheduleService>;
 
-  const createService = (management: { updateWorkflow: jest.Mock } | undefined) =>
+  const createService = (
+    management: { updateWorkflow: jest.Mock; getWorkflow: jest.Mock } | undefined
+  ) =>
     createFeedbackAnalysisScheduleService({
       logger: loggingSystemMock.createLogger(),
       getManagedWorkflowsClient: async () => client as unknown as PluginScopedManagedWorkflowsApi,
@@ -42,8 +46,12 @@ describe('createFeedbackAnalysisScheduleService', () => {
     client = {
       install: jest.fn().mockResolvedValue(undefined),
       uninstall: jest.fn().mockResolvedValue(undefined),
+      getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
     };
-    workflowsManagement = { updateWorkflow: jest.fn().mockResolvedValue(undefined) };
+    workflowsManagement = {
+      updateWorkflow: jest.fn().mockResolvedValue(undefined),
+      getWorkflow: jest.fn().mockResolvedValue(null),
+    };
     request = httpServerMock.createKibanaRequest();
     service = createService(workflowsManagement);
   });

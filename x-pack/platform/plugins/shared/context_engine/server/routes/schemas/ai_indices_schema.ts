@@ -134,7 +134,8 @@ export const feedbackAnalysisSchema = schema.object(
     enabled: schema.boolean({
       meta: {
         description:
-          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.',
+          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on.',
+        deprecated: true,
       },
     }),
     agent_id: schema.maybe(
@@ -152,6 +153,7 @@ export const feedbackAnalysisSchema = schema.object(
           validate: validateFeedbackAnalysisInterval,
           meta: {
             description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes.`,
+            deprecated: true,
           },
         }),
       },
@@ -631,7 +633,10 @@ const feedbackAnalysisResponseSchema = () =>
   schema.object(
     {
       enabled: schema.boolean({
-        meta: { description: 'Whether the recurring feedback analysis is desired to run.' },
+        meta: {
+          description: 'Whether the recurring feedback analysis is desired to run.',
+          deprecated: true,
+        },
       }),
       agent_id: schema.maybe(
         schema.string({ meta: { description: 'Agent Builder agent ID that runs the analysis.' } })
@@ -640,7 +645,7 @@ const feedbackAnalysisResponseSchema = () =>
         schema.object(
           {
             interval: schema.string({
-              meta: { description: 'How often to analyze, for example `1h`.' },
+              meta: { description: 'How often to analyze, for example `1h`.', deprecated: true },
             }),
           },
           { meta: { description: 'When the analysis runs.' } }

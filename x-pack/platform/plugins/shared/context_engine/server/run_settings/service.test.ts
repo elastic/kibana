@@ -1,0 +1,303 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
+import type { AiIndexItem } from '../../common/http_api/ai_indices';
+import type { AiIndexService, RunSettingsIntentPatch } from '../ai_indices/service';
+import type { DreamingScheduleService, DreamingWorkflowsApi } from '../dreaming/schedule';
+import type { FeedbackAnalysisScheduleService } from '../feedback_analysis/schedule';
+import { RunSettingsValidationError, RunSettingsWorkflowNotFoundError } from './errors';
+import { managedWorkflowIdFor } from './managed_automations';
+import { createRunSettingsService } from './service';
+import { SPACE, aiIndexOf, normalDreaming } from './test_helpers';
+
+const request = httpServerMock.createKibanaRequest();
+
+describe('createRunSettingsService', () => {
+  let stored: AiIndexItem;
+  let aiIndexService: { get: jest.Mock; updateRunSettings: jest.Mock };
+  let dreamingSchedule: jest.Mocked<Pick<DreamingScheduleService, 'reconcile'>>;
+  let feedbackSchedule: jest.Mocked<Pick<FeedbackAnalysisScheduleService, 'reconcile'>>;
+  let workflowsManagement: { getWorkflow: jest.Mock; updateWorkflow: jest.Mock };
+  let client: { getInstalledWorkflowState: jest.Mock };
+  let recordCreatedWhilePaused: jest.Mock;
+  /** Workflows installed by id; a managed one holds its stored interval. */
+  let installedManaged: Map<string, number>;
+
+  const create = () =>
+    createRunSettingsService({
+      logger: loggingSystemMock.createLogger(),
+      getAiIndexService: () => aiIndexService as unknown as AiIndexService,
+      getDreamingScheduleService: () => dreamingSchedule as unknown as DreamingScheduleService,
+      getFeedbackAnalysisScheduleService: () =>
+        feedbackSchedule as unknown as FeedbackAnalysisScheduleService,
+      getManagedWorkflowsClient: async () => client as unknown as PluginScopedManagedWorkflowsApi,
+      getWorkflowsManagement: async () => workflowsManagement as unknown as DreamingWorkflowsApi,
+      recordCreatedWhilePaused,
+    });
+  const params = { aiIndexId: 'support', spaceId: SPACE, request, memoryEnabled: true };
+
+  beforeEach(() => {
+    stored = aiIndexOf({
+      dreaming: normalDreaming,
+      feedback_analysis: { enabled: true, schedule: { interval: '24h' } },
+      run_automations: { budget: 'normal' },
+      automations: [{ type: 'workflow', value: 'custom-1' }],
+    });
+    installedManaged = new Map(
+      (
+        [
+          'dreaming',
+          'transcript_dreaming',
+          'relationships',
+          'tidy_up',
+          'feedback_analysis',
+        ] as const
+      ).map((kind) => [managedWorkflowIdFor(kind, 'support', SPACE), 1440])
+    );
+    aiIndexService = {
+      get: jest.fn(async () => stored),
+      updateRunSettings: jest.fn(
+        async (
+          _id: string,
+          _space: string,
+          update: (current: AiIndexItem) => RunSettingsIntentPatch | undefined
+        ) => {
+          const patch = update(stored);
+          stored = { ...stored, ...patch };
+          return stored;
+        }
+      ),
+    };
+    dreamingSchedule = { reconcile: jest.fn().mockResolvedValue({ installed: [] }) };
+    feedbackSchedule = { reconcile: jest.fn().mockResolvedValue({ installed: false }) };
+    client = {
+      getInstalledWorkflowState: jest.fn(async (workflowId: string) => {
+        const minutes = installedManaged.get(workflowId);
+        return minutes === undefined
+          ? null
+          : { templateValues: { intervalMinutes: minutes, maintenanceIntervalMinutes: minutes } };
+      }),
+    };
+    workflowsManagement = {
+      getWorkflow: jest.fn(async (workflowId: string) =>
+        workflowId === 'custom-1'
+          ? {
+              name: 'My automation',
+              enabled: true,
+              valid: true,
+              yaml: 'name: x\ntriggers:\n  - type: scheduled\n    with:\n      every: 60m\n',
+              definition: { triggers: [{ type: 'scheduled', with: { every: '60m' } }] },
+            }
+          : { name: workflowId, enabled: true, valid: true }
+      ),
+      updateWorkflow: jest.fn().mockResolvedValue(undefined),
+    };
+    recordCreatedWhilePaused = jest.fn().mockResolvedValue(undefined);
+  });
+
+  it('reads the run settings from the document and the installed workflows', async () => {
+    const settings = await create().get(params);
+
+    expect(settings.budget).toBe('normal');
+    expect(settings.workflows.map(({ owner }) => owner)).toEqual([
+      'managed',
+      'managed',
+      'managed',
+      'managed',
+      'managed',
+      'custom',
+    ]);
+  });
+
+  describe('put', () => {
+    it('writes the intent first, then applies it to the dreaming and feedback workflows in intent mode', async () => {
+      dreamingSchedule.reconcile.mockImplementation(async () => {
+        for (const kind of [
+          'dreaming',
+          'transcript_dreaming',
+          'relationships',
+          'tidy_up',
+        ] as const) {
+          installedManaged.set(managedWorkflowIdFor(kind, 'support', SPACE), 360);
+        }
+        return { installed: [] };
+      });
+      feedbackSchedule.reconcile.mockImplementation(async () => {
+        installedManaged.set(managedWorkflowIdFor('feedback_analysis', 'support', SPACE), 720);
+        return { installed: false };
+      });
+
+      const { warnings, budget } = await create().put({ ...params, body: { budget: 'heavy' } });
+
+      expect(aiIndexService.updateRunSettings).toHaveBeenCalledTimes(1);
+      expect(stored.dreaming?.schedule).toEqual({ interval: '6h' });
+      expect(dreamingSchedule.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'intent',
+          previous: expect.objectContaining({ dreaming: normalDreaming }),
+        })
+      );
+      expect(feedbackSchedule.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: 'intent', paused: false })
+      );
+      expect(warnings).toEqual([]);
+      expect(budget).toBe('heavy');
+    });
+
+    it('never touches a custom or template workflow when applying a tier', async () => {
+      await create().put({ ...params, body: { budget: 'light' } });
+
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('forces the intervals of a knob onto its targets and keeps the rest', async () => {
+      await create().put({ ...params, body: { knobs: { learn_every: '3h' } } });
+
+      expect(dreamingSchedule.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'preserve',
+          intervalOverrides: { dreaming: '3h', transcript_dreaming: '3h', relationships: '3h' },
+        })
+      );
+      expect(stored.run_automations).toMatchObject({ budget: 'custom', based_on: 'normal' });
+    });
+
+    it('stores only the budget on an index that never set dreaming up, installing nothing', async () => {
+      stored = aiIndexOf();
+
+      await create().put({ ...params, body: { budget: 'heavy' } });
+
+      expect(stored.run_automations).toEqual({ budget: 'heavy' });
+      expect(stored.dreaming).toBeUndefined();
+      expect(dreamingSchedule.reconcile).not.toHaveBeenCalled();
+      expect(feedbackSchedule.reconcile).not.toHaveBeenCalled();
+    });
+
+    it('skips the dreaming workflows while memory is off, and rejects memory knobs', async () => {
+      await create().put({
+        ...params,
+        memoryEnabled: false,
+        body: { knobs: { analyze_feedback_every: '7d' } },
+      });
+      expect(dreamingSchedule.reconcile).not.toHaveBeenCalled();
+      expect(feedbackSchedule.reconcile).toHaveBeenCalled();
+
+      await expect(
+        create().put({ ...params, memoryEnabled: false, body: { knobs: { learn_every: '6h' } } })
+      ).rejects.toThrow(RunSettingsValidationError);
+    });
+
+    it('keeps what it wrote and reports a warning when a workflow call fails', async () => {
+      dreamingSchedule.reconcile.mockRejectedValue(new Error('workflows are down'));
+
+      const { warnings } = await create().put({ ...params, body: { budget: 'heavy' } });
+
+      expect(stored.run_automations?.budget).toBe('heavy');
+      expect(warnings).toEqual([expect.stringContaining('workflows are down')]);
+    });
+
+    it('records the workflows it installs while the index is paused', async () => {
+      stored = { ...stored, run_automations: { budget: 'normal', paused: true } };
+      dreamingSchedule.reconcile.mockResolvedValue({ installed: ['wf-new'] });
+
+      await create().put({ ...params, body: { knobs: { link_relationships: true } } });
+
+      expect(recordCreatedWhilePaused).toHaveBeenCalledWith({
+        aiIndexId: 'support',
+        spaceId: SPACE,
+        workflowIds: ['wf-new'],
+      });
+    });
+  });
+
+  describe('dry run', () => {
+    it('lists what the tier overwrites and writes nothing', async () => {
+      stored = { ...stored, run_automations: { budget: 'custom', based_on: 'normal' } };
+      installedManaged.set(managedWorkflowIdFor('transcript_dreaming', 'support', SPACE), 360);
+
+      const { overwrites } = await create().dryRun({ ...params, body: { budget: 'normal' } });
+
+      expect(overwrites).toEqual([{ knob: 'learn_every', now: 'Mixed (6h, 24h)', after: '24h' }]);
+      expect(aiIndexService.updateRunSettings).not.toHaveBeenCalled();
+      expect(dreamingSchedule.reconcile).not.toHaveBeenCalled();
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('needs a tier', async () => {
+      await expect(create().dryRun({ ...params, body: { budget: 'custom' } })).rejects.toThrow(
+        RunSettingsValidationError
+      );
+    });
+  });
+
+  describe('setWorkflowSchedule', () => {
+    it('reschedules one managed automation through the schedule service', async () => {
+      await create().setWorkflowSchedule({
+        ...params,
+        workflowId: managedWorkflowIdFor('transcript_dreaming', 'support', SPACE),
+        interval: '6h',
+      });
+
+      expect(dreamingSchedule.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({ intervalOverrides: { transcript_dreaming: '6h' } })
+      );
+      expect(aiIndexService.updateRunSettings).not.toHaveBeenCalled();
+    });
+
+    it('reschedules feedback analysis through its own schedule service', async () => {
+      await create().setWorkflowSchedule({
+        ...params,
+        workflowId: managedWorkflowIdFor('feedback_analysis', 'support', SPACE),
+        interval: '7d',
+      });
+
+      expect(feedbackSchedule.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({ intervalOverride: '7d' })
+      );
+    });
+
+    it('rewrites the scheduled trigger of a custom workflow', async () => {
+      await create().setWorkflowSchedule({ ...params, workflowId: 'custom-1', interval: '2h' });
+
+      const [, update] = workflowsManagement.updateWorkflow.mock.calls[0];
+      expect(update.yaml).toContain('every: 120m');
+      expect(dreamingSchedule.reconcile).not.toHaveBeenCalled();
+    });
+
+    it('refuses a workflow that is not an automation of the index, or a managed one not installed', async () => {
+      await expect(
+        create().setWorkflowSchedule({ ...params, workflowId: 'someone-elses', interval: '2h' })
+      ).rejects.toThrow(RunSettingsWorkflowNotFoundError);
+
+      installedManaged.delete(managedWorkflowIdFor('relationships', 'support', SPACE));
+      await expect(
+        create().setWorkflowSchedule({
+          ...params,
+          workflowId: managedWorkflowIdFor('relationships', 'support', SPACE),
+          interval: '2h',
+        })
+      ).rejects.toThrow(RunSettingsWorkflowNotFoundError);
+    });
+
+    it('refuses an interval below the floor and a workflow without a schedule', async () => {
+      await expect(
+        create().setWorkflowSchedule({ ...params, workflowId: 'custom-1', interval: '5m' })
+      ).rejects.toThrow(RunSettingsValidationError);
+
+      workflowsManagement.getWorkflow.mockResolvedValue({
+        name: 'Manual',
+        enabled: true,
+        yaml: 'name: x\ntriggers:\n  - type: manual\n',
+      });
+      await expect(
+        create().setWorkflowSchedule({ ...params, workflowId: 'custom-1', interval: '2h' })
+      ).rejects.toThrow(RunSettingsValidationError);
+    });
+  });
+});
