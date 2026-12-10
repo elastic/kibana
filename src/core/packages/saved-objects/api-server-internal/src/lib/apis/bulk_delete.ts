@@ -14,7 +14,11 @@ import type {
   SavedObjectsRawDoc,
   ISavedObjectsSecurityExtension,
 } from '@kbn/core-saved-objects-server';
-import { SavedObjectsErrorHelpers, errorContent } from '@kbn/core-saved-objects-server';
+import {
+  SavedObjectsErrorHelpers,
+  errorContent,
+  getOlsObjectKey,
+} from '@kbn/core-saved-objects-server';
 import { ALL_NAMESPACES_STRING, SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import {
   isLeft,
@@ -32,6 +36,7 @@ import {
   isMgetDoc,
   rawDocExistsInNamespace,
 } from './utils';
+import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 import { deleteLegacyUrlAliases } from './internals/delete_legacy_url_aliases';
 import type {
@@ -47,10 +52,12 @@ import type {
 export interface PerformBulkDeleteParams<T = unknown> {
   objects: SavedObjectsBulkDeleteObject[];
   options: SavedObjectsBulkDeleteOptions;
+  /** The audit scope of the call. */
+  auditScope: RepositoryAuditScope;
 }
 
 export const performBulkDelete = async <T>(
-  { objects, options }: PerformBulkDeleteParams<T>,
+  { objects, options, auditScope }: PerformBulkDeleteParams<T>,
   {
     registry,
     helpers,
@@ -62,7 +69,7 @@ export const performBulkDelete = async <T>(
     mappings,
   }: ApiExecutionContext
 ): Promise<SavedObjectsBulkDeleteResponse> => {
-  const { common: commonHelper, preflight: preflightHelper } = helpers;
+  const { common: commonHelper, preflight: preflightHelper, ols: olsHelper } = helpers;
   const { securityExtension } = extensions;
 
   const { refresh = DEFAULT_REFRESH_SETTING, force } = options;
@@ -126,6 +133,7 @@ export const performBulkDelete = async <T>(
 
     const authorizationResult = await securityExtension.authorizeBulkDelete({
       namespace,
+      auditScope,
       objects: authObjects,
     });
 
@@ -140,6 +148,42 @@ export const performBulkDelete = async <T>(
       true // reindex of esRequestIndex field needed to map subsequent bulk delete results below
     );
   } else expectedResults = expectedMultiNamespaceResults;
+
+  // Object-level security decides after feature authorization. Denied objects become per-object
+  // errors, and request indexes are renumbered because bulk results are read by that index.
+  const preflightDocs = new Map<string, SavedObjectsRawDoc>();
+  for (const result of expectedBulkGetResults) {
+    const index = isRight(result) ? result.value.esRequestIndex : undefined;
+    const doc = index !== undefined ? multiNamespaceDocsResponse?.body.docs[index] : undefined;
+    if (isRight(result) && isMgetDoc(doc) && doc.found) {
+      preflightDocs.set(
+        getOlsObjectKey(result.value.type, result.value.id),
+        doc as SavedObjectsRawDoc
+      );
+    }
+  }
+  const aclDecisions = await olsHelper.authorize(
+    'delete',
+    namespace,
+    expectedResults.filter(isRight).map(({ value: { type, id } }) => ({
+      type,
+      id,
+      source: preflightDocs.get(getOlsObjectKey(type, id))?._source,
+    })),
+    auditScope
+  );
+  if (aclDecisions.size > 0) {
+    let esRequestIndex = 0;
+    expectedResults = expectedResults.map((result) => {
+      if (isLeft(result)) {
+        return result;
+      }
+      const aclError = olsHelper.getError(aclDecisions, result.value);
+      return aclError
+        ? left({ id: result.value.id, type: result.value.type, error: errorContent(aclError) })
+        : right({ ...result.value, esRequestIndex: esRequestIndex++ });
+    });
+  }
 
   // Filter valid objects
   const validObjects = expectedResults.filter(isRight);
@@ -162,7 +206,13 @@ export const performBulkDelete = async <T>(
           expectedResult.value.id
         ),
         _index: commonHelper.getIndexForType(expectedResult.value.type),
-        ...getExpectedVersionProperties(undefined),
+        // With object-level security, each delete is bound to the document that was authorized.
+        ...getExpectedVersionProperties(
+          undefined,
+          olsHelper.isEnforced(expectedResult.value.type)
+            ? preflightDocs.get(getOlsObjectKey(expectedResult.value.type, expectedResult.value.id))
+            : undefined
+        ),
       },
     });
   });

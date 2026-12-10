@@ -18,7 +18,7 @@ import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import { toAclSource } from '@kbn/ols';
 import { LEGACY_URL_ALIAS_TYPE } from '../legacy_alias';
 import { decodeVersion, encodeVersion } from '../version';
-import { readAclFromRawSource } from './acl';
+import { readAclFromRawSource, shouldIncludeAcl } from './acl';
 import type { ISavedObjectTypeRegistryInternal } from '../saved_objects_type_registry';
 
 /**
@@ -91,7 +91,7 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
     const {
       namespaceTreatment = 'strict',
       migrationVersionCompatibility = 'raw',
-      includeAcl = false,
+      includeAcl,
     } = options;
     const { _id, _source, _seq_no, _primary_term } = doc;
     const {
@@ -107,10 +107,12 @@ export class SavedObjectsSerializer implements ISavedObjectsSerializer {
         : undefined,
     } = _source;
 
-    // The result has an ACL only when the caller asks for it. Migrations ask, so every rewrite keeps
-    // it. Pass the whole source: Elasticsearch also indexes dotted root keys such as
-    // `"acl.owner.id"`, so they are part of the stored ACL.
-    const acl = includeAcl ? readAclFromRawSource(_source) : undefined;
+    // The result has an ACL when the caller asks for it, or for a type with an access policy (PoC).
+    // Migrations ask, so every rewrite keeps it. Pass the whole source: Elasticsearch also indexes
+    // dotted root keys such as `"acl.owner.id"`, so they are part of the stored ACL.
+    const acl = shouldIncludeAcl(this.registry, type, includeAcl)
+      ? readAclFromRawSource(_source)
+      : undefined;
 
     const version =
       _seq_no != null || _primary_term != null

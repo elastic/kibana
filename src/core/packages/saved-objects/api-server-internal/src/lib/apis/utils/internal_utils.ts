@@ -23,6 +23,7 @@ import {
   decodeRequestVersion,
   encodeHitVersion,
   readAclFromRawSource,
+  shouldIncludeAcl,
 } from '@kbn/core-saved-objects-base-server-internal';
 
 export interface GetBulkOperationErrorRawResponse {
@@ -92,7 +93,10 @@ export function getExpectedVersionProperties(version?: string, document?: SavedO
 export interface GetSavedObjectFromSourceOptions {
   /** {@link SavedObjectsRawDocParseOptions.migrationVersionCompatibility} */
   migrationVersionCompatibility?: SavedObjectsRawDocParseOptions['migrationVersionCompatibility'];
-  /** Whether the result includes the object's stored ACL. Off by default. */
+  /**
+   * Whether the result includes the object's stored ACL. By default, only a type with an access
+   * policy includes it (PoC).
+   */
   includeAcl?: boolean;
 }
 
@@ -104,7 +108,7 @@ export interface GetSavedObjectFromSourceOptions {
  * @param id The saved object ID.
  * @param doc The raw document, with its sequence number and primary term if Elasticsearch returned them.
  * @param options `migrationVersionCompatibility`, and `includeAcl`, which reads the stored ACL into
- *   the result. Without it, the result has no `acl`.
+ *   the result. Without it, only a type with an access policy has `acl` (PoC).
  *
  * @internal
  */
@@ -113,10 +117,7 @@ export function getSavedObjectFromSource<T>(
   type: string,
   id: string,
   doc: { _seq_no?: number; _primary_term?: number; _source: SavedObjectsRawDocSource },
-  {
-    migrationVersionCompatibility = 'raw',
-    includeAcl = false,
-  }: GetSavedObjectFromSourceOptions = {}
+  { migrationVersionCompatibility = 'raw', includeAcl }: GetSavedObjectFromSourceOptions = {}
 ): SavedObject<T> {
   const {
     originId,
@@ -140,7 +141,9 @@ export function getSavedObjectFromSource<T>(
     ];
   }
 
-  const acl = includeAcl ? readAclFromRawSource(doc._source) : undefined;
+  const acl = shouldIncludeAcl(registry, type, includeAcl)
+    ? readAclFromRawSource(doc._source)
+    : undefined;
   return {
     id,
     type,

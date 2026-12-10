@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { AclChange } from '@kbn/ols';
 import type { Logger } from '@kbn/logging';
 import type { RequestTiming } from '@kbn/core-http-server';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
@@ -61,6 +62,8 @@ import type {
   SavedObjectsChangeAccessControlResponse,
   SavedObjectsChangeAccessControlObject,
   SavedObjectsChangeAccessModeOptions,
+  SavedObjectsChangeAclOptions,
+  SavedObjectsChangeAclResponse,
   SavedObjectsChangeOwnershipOptions,
 } from '@kbn/core-saved-objects-api-server';
 import type {
@@ -109,6 +112,7 @@ import {
 import { createRepositoryHelpers } from './utils';
 import { performChangeOwnership } from './apis/change_ownership';
 import { performChangeAccessMode } from './apis/change_access_mode';
+import { performChangeAcl } from './apis/change_acl';
 
 /**
  * Constructor options for {@link SavedObjectsRepository}
@@ -255,13 +259,16 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObject<T>> {
     const timer = this.serverTiming?.start('so-create', type);
     try {
-      return await performCreate(
-        {
-          type,
-          attributes,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performCreate(
+          {
+            type,
+            attributes,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -277,12 +284,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkResponse<T>> {
     const timer = this.serverTiming?.start('so-bulk-create');
     try {
-      return await performBulkCreate(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkCreate(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -316,13 +326,16 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   async delete(type: string, id: string, options: SavedObjectsDeleteOptions = {}): Promise<{}> {
     const timer = this.serverTiming?.start('so-delete', type);
     try {
-      return await performDelete(
-        {
-          type,
-          id,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performDelete(
+          {
+            type,
+            id,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -338,12 +351,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkDeleteResponse> {
     const timer = this.serverTiming?.start('so-bulk-delete');
     try {
-      return await performBulkDelete(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkDelete(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -546,14 +562,17 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsUpdateResponse<T>> {
     const timer = this.serverTiming?.start('so-update', type);
     try {
-      return await performUpdate(
-        {
-          type,
-          id,
-          attributes,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performUpdate(
+          {
+            type,
+            id,
+            attributes,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -618,12 +637,15 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
   ): Promise<SavedObjectsBulkUpdateResponse<T>> {
     const timer = this.serverTiming?.start('so-bulk-update');
     try {
-      return await performBulkUpdate(
-        {
-          objects,
-          options,
-        },
-        this.apiExecutionContext
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performBulkUpdate(
+          {
+            objects,
+            options,
+            auditScope,
+          },
+          this.apiExecutionContext
+        )
       );
     } finally {
       timer?.end();
@@ -783,6 +805,25 @@ export class SavedObjectsRepository implements ISavedObjectsRepository {
     const timer = this.serverTiming?.start('so-change-access');
     try {
       return await performChangeAccessMode({ objects, options }, this.apiExecutionContext);
+    } finally {
+      timer?.end();
+    }
+  }
+
+  /**
+   * {@inheritDoc ISavedObjectsRepository.changeAcl}
+   */
+  async changeAcl(
+    type: string,
+    id: string,
+    change: AclChange,
+    options: SavedObjectsChangeAclOptions
+  ): Promise<SavedObjectsChangeAclResponse> {
+    const timer = this.serverTiming?.start('so-change-acl', type);
+    try {
+      return await runInAuditScope(this.logger, (auditScope) =>
+        performChangeAcl({ type, id, change, options, auditScope }, this.apiExecutionContext)
+      );
     } finally {
       timer?.end();
     }

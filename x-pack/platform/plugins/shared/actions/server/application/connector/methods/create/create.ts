@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import { AclChangeError } from '@kbn/ols';
 import {
   OUTBOUND_ENABLED_CONFIG_KEY,
   connectorTypeHasInboundEvents,
@@ -39,6 +40,8 @@ import { ensureConfigAuthType } from '../../../../lib/ensure_config_auth_type';
 import { ensureNotKibanaManagedAuthType } from '../../../../lib/ensure_not_kibana_managed_auth_type';
 import { inferAuthMode } from '../../../../lib/infer_auth_mode';
 import { resolveConnectorSpecVersion } from '../../../../lib/resolve_connector_spec_version';
+import { getConnectorSpaceId } from '../../../../lib/connector_access';
+import { ACTION_SAVED_OBJECT_TYPE } from '../../../../constants/saved_objects';
 import { validateConnectorId } from '../../../../../common/validate_connector_id';
 import {
   invalidateStoredConnectorEventIdentity,
@@ -93,6 +96,7 @@ async function createConnector({
     specVersion,
     isInboundEventsEnabled: requestedInboundEventsEnabled,
     isOutboundActionsEnabled: requestedOutboundActionsEnabled,
+    acl,
   },
   options,
 }: ConnectorCreateParams): Promise<Connector> {
@@ -205,6 +209,26 @@ async function createConnector({
     validateConnectorId(options.id);
   }
 
+  // Requested access is validated before any side effect, such as the pre-save hook, so that an invalid
+  // request leaves nothing behind. The repository builds the stored ACL in the same write that creates
+  // the connector: it is never created public and restricted later.
+  if (acl) {
+    const ols = context.securityService?.authz.ols;
+    if (!ols) {
+      throw Boom.badRequest('Object-level security (OLS) is disabled.');
+    }
+    try {
+      await ols.asScoped(context.request).validateInitialAcl({
+        type: ACTION_SAVED_OBJECT_TYPE,
+        spaceId: getConnectorSpaceId(context),
+        requested: acl,
+      });
+    } catch (error) {
+      // A refused request is the caller's error. Anything else stays a server error.
+      throw error instanceof AclChangeError ? Boom.badRequest(error.message) : error;
+    }
+  }
+
   const hookServices: HookServices = {
     scopedClusterClient: context.scopedClusterClient,
   };
@@ -277,7 +301,7 @@ async function createConnector({
           hasInboundEventIdentity: Boolean(identityAttributes),
           ...(resolvedSpecVersion !== undefined ? { specVersion: resolvedSpecVersion } : {}),
         },
-        { id }
+        { id, ...(acl ? { initialAcl: acl } : {}) }
       )
   );
 

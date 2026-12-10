@@ -12,6 +12,7 @@ import { i18n } from '@kbn/i18n';
 import { isConnectorOutboundActionsEnabled } from '@kbn/connector-specs';
 import Boom from '@hapi/boom';
 import { escape } from 'lodash';
+import type { AuthMode } from '@kbn/connector-specs';
 import { OAuthAuthorizationService } from '../lib';
 import type { ActionsPluginsStart } from '../plugin';
 import type { ILicenseState } from '../lib';
@@ -36,6 +37,7 @@ import { getEarsErrorLogFields, logEarsEvent } from '../lib/ears/log_ears_event'
 import type { OAuthRateLimiter } from '../lib/oauth_rate_limiter';
 import { UserConnectorTokenClient } from '../lib/user_connector_token_client';
 import { getConnectorAuthType, recordConnectorAuth } from '../lib/connector_metrics';
+import { ensureConnectorOperation, operationForAuthMode } from '../lib/connector_access';
 
 const querySchema = schema.object(
   {
@@ -650,10 +652,22 @@ export const oauthCallbackRoute = (
           const rawAction = await connectorEncryptedClient.getDecryptedAsInternalUser<{
             actionTypeId: string;
             name: string;
+            authMode?: AuthMode;
             // The index signature lets the outbound check read the reserved config key.
             config: OAuthConnectorConfig & Record<string, unknown>;
             secrets: OAuthConnectorSecrets;
           }>('action', stateConnectorId, { namespace });
+
+          // The read above is a system read, and this route has no space, so object-level access is
+          // checked in the space the flow started in, before the code is exchanged for a token.
+          await ensureConnectorOperation(
+            { request: req, securityService: coreStart.security, spaceId: oauthState.spaceId },
+            {
+              id: stateConnectorId,
+              acl: rawAction.acl,
+              operation: operationForAuthMode(rawAction.attributes.authMode),
+            }
+          );
 
           const config = rawAction.attributes.config;
           const secrets = rawAction.attributes.secrets;

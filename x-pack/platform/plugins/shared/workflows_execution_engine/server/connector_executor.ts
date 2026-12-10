@@ -12,7 +12,6 @@ import {
   WORKFLOWS_NOTIFICATION_REQUESTER_ID,
 } from '@kbn/actions-plugin/server';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
-import type { ConnectorWithExtraFindData } from '@kbn/actions-plugin/server/application/connector/types';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 
 const stripLeadingDot = (type: string): string => type.replace(/^\./, '');
@@ -60,7 +59,7 @@ interface ResolvedConnector {
 export class ConnectorExecutor {
   // The lifespan of this cache is one workflow execution, then it gets destroyed
   // the probability of connectors change is pretty low in this span so it should be acceptable
-  private allConnectorsCache: Map<string, ConnectorWithExtraFindData> | undefined;
+  private readonly resolvedConnectors = new Map<string, ResolvedConnector>();
 
   constructor(
     private actionsClient: ActionsClient,
@@ -148,13 +147,22 @@ export class ConnectorExecutor {
     connectorNameOrId: string,
     connectorType: string
   ): Promise<ResolvedConnector> {
-    if (this.allConnectorsCache) {
-      const connector = this.allConnectorsCache.get(connectorNameOrId);
-      if (connector) {
-        return { id: connector.id, actionTypeId: connector.actionTypeId };
-      }
+    // A name can resolve to a different connector for another step type, so both form the key.
+    const key = JSON.stringify([connectorType, connectorNameOrId]);
+    const resolved = this.resolvedConnectors.get(key);
+    if (resolved) {
+      return resolved;
     }
 
+    const connector = await this.lookUpConnector(connectorNameOrId, connectorType);
+    this.resolvedConnectors.set(key, connector);
+    return connector;
+  }
+
+  private async lookUpConnector(
+    connectorNameOrId: string,
+    connectorType: string
+  ): Promise<ResolvedConnector> {
     // Prefer direct ID lookup: try to fetch by ID first, which is unambiguous
     try {
       const connector = await this.actionsClient.get({ id: connectorNameOrId });
@@ -163,23 +171,17 @@ export class ConnectorExecutor {
       // Not found by ID -- fall through to name-based lookup
     }
 
-    if (!this.allConnectorsCache) {
-      const allConnectors = await this.actionsClient.getAll();
-      this.allConnectorsCache = new Map(
-        allConnectors.map((connector) => [connector.id, connector])
-      );
-    }
-    const connectors = Array.from(this.allConnectorsCache.values()).filter(
-      (c: ConnectorWithExtraFindData) => c.name === connectorNameOrId
+    // Every connector with the name counts, including those the workflow's identity cannot view,
+    // so a name never silently resolves differently for different identities. Connectors of the
+    // step's type are preferred. Execution then checks that the identity can use the connector.
+    const connector = await this.actionsClient.resolveConnectorName(
+      connectorNameOrId,
+      connectorType
     );
-
-    if (connectors.length === 0) {
+    if (!connector) {
       throw new Error(`Connector ${connectorNameOrId} not found`);
     }
-    // Names are not unique. Prefer a connector of the step's type, else use the first one.
-    const connector =
-      connectors.find((c) => isSameConnectorType(c.actionTypeId, connectorType)) ?? connectors[0];
 
-    return { id: connector.id, actionTypeId: connector.actionTypeId };
+    return connector;
   }
 }
