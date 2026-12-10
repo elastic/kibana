@@ -107,6 +107,10 @@ export class WorkflowRepository {
           : undefined;
       const managedVersion =
         typeof source.managedVersion === 'number' ? source.managedVersion : undefined;
+      const managedTemplateValues =
+        source.managedTemplateValues && typeof source.managedTemplateValues === 'object'
+          ? (source.managedTemplateValues as Record<string, unknown>)
+          : undefined;
       const workflowUid = typeof source.workflowUid === 'string' ? source.workflowUid : undefined;
       return {
         id: workflowId,
@@ -129,6 +133,7 @@ export class WorkflowRepository {
         ...(billable !== undefined ? { billable } : {}),
         ...(originManagedWorkflowId !== undefined ? { originManagedWorkflowId } : {}),
         ...(managedVersion !== undefined ? { managedVersion } : {}),
+        ...(managedTemplateValues !== undefined ? { managedTemplateValues } : {}),
         ...parseTemplateOriginFields(source),
         ...(workflowUid !== undefined ? { workflowUid } : {}),
         ...pickWorkflowDocumentVersion(source),
@@ -193,11 +198,11 @@ export class WorkflowRepository {
       const source = response._source;
       return Boolean(
         source &&
-          (source.spaceId === spaceId || source.spaceId === GLOBAL_WORKFLOW_SPACE_ID) &&
-          source.enabled === true &&
-          source.managed === true &&
-          source.valid === true &&
-          !source.deleted_at
+        (source.spaceId === spaceId || source.spaceId === GLOBAL_WORKFLOW_SPACE_ID) &&
+        source.enabled === true &&
+        source.managed === true &&
+        source.valid === true &&
+        !source.deleted_at
       );
     } catch (error) {
       if (error.statusCode === 404) return false;

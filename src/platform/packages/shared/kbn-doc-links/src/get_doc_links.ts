@@ -59,6 +59,8 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       upgrading: `${ELASTIC_DOCS}solutions/observability/apm/upgrade`,
       metaData: `${ELASTIC_DOCS}solutions/observability/apm/metadata`,
       overview: `${ELASTIC_DOCS}solutions/observability/apm`,
+      getStarted: `${ELASTIC_DOCS}solutions/observability/apm/get-started`,
+      rumConfiguration: `${ELASTIC_DOCS}solutions/observability/apm/apm-server/configure-real-user-monitoring-rum`,
       tailSamplingPolicies: `${ELASTIC_DOCS}solutions/observability/apm/transaction-sampling`,
       elasticAgent: `${ELASTIC_DOCS}solutions/observability/apm/switch-to-elastic-apm-integration`,
       storageExplorer: `${ELASTIC_DOCS}solutions/observability/apm/storage-explorer`,
@@ -986,6 +988,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       settingsFleetServerHostSettings: `${ELASTIC_DOCS}reference/fleet/fleet-settings#fleet-server-hosts-setting`,
       settingsFleetServerProxySettings: `${ELASTIC_DOCS}reference/kibana/configuration-reference/fleet-settings#fleet-data-visualizer-settings`,
       troubleshooting: `${ELASTIC_DOCS}troubleshoot/ingest/fleet/common-problems`,
+      edotCollectorTroubleshooting: `${ELASTIC_DOCS}troubleshoot/ingest/fleet/common-problems#opentelemetry-collectors-in-fleet`,
       elasticAgent: `${ELASTIC_DOCS}reference/fleet/install-elastic-agents`,
       beatsAgentComparison: `${ELASTIC_DOCS}manage-data/ingest/tools`,
       datastreams: `${ELASTIC_DOCS}reference/fleet/data-streams`,
@@ -1141,6 +1144,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
     },
     synthetics: {
       featureRoles: `${ELASTIC_DOCS}solutions/observability/synthetics/grant-access-to-secured-resources`,
+      deleteAbandonedPackagePolicy: `${ELASTIC_DOCS}troubleshoot/observability/troubleshooting-synthetics#synthetics-troubleshooting-delete-abandoned-package-policy`,
     },
     telemetry: {
       settings: `${ELASTIC_DOCS}reference/kibana/configuration-reference/telemetry-settings`,
@@ -1170,6 +1174,8 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
     contextEngine: {
       overview: `${ELASTIC_DOCS}explore-analyze/ai-features/context-engine`,
       aiIndices: `${ELASTIC_DOCS}explore-analyze/ai-features/context-engine/concepts#ai-indices`,
+      sources: `${ELASTIC_DOCS}explore-analyze/ai-features/context-engine/concepts#sources`,
+      memory: `${ELASTIC_DOCS}explore-analyze/ai-features/context-engine/concepts#memory`,
     },
     agentBuilder: {
       agentBuilder: `${ELASTIC_DOCS}explore-analyze/ai-features/elastic-agent-builder`,

@@ -27,6 +27,7 @@ import {
 import { css, Global } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { useChromeStyle } from '@kbn/core-chrome-browser-hooks';
 import { DRAG_DROP_EXTRA_TARGETS_WIDTH, DRAG_DROP_EXTRA_TARGETS_PADDING } from '@kbn/lens-common';
 import type { FlyoutWrapperProps } from './types';
 
@@ -54,20 +55,23 @@ export const FlyoutWrapper = ({
   applyButtonDisabledTooltip,
 }: FlyoutWrapperProps) => {
   const { euiTheme } = useEuiTheme();
+  const chromeStyle = useChromeStyle();
   /**
    * EUI clips right flyouts at -50% of their width, and project chrome replaces
    * it with a rounded inset(0 0 0 -50%). On narrow flyouts that cuts the
-   * drag-drop extras, so extend the left edge by the extra-target gutter and
-   * keep chrome's rounded right corners.
+   * drag-drop extras, so extend the left edge by the extra-target gutter.
+   * Only project chrome is framed and has the flyout touching the frame corners;
+   * classic chrome keeps the app top bar above the flyout, so corners stay square.
    */
+  const rightCornerRadius = chromeStyle === 'project' ? euiTheme.border.radius.frame : '0px';
   const customizeLensClipPathFix = css`
     body
       .euiFlyout[class*='right'][data-test-subj='customizeLens']:not(
         [data-managed-flyout-layout-mode='side-by-side'][data-managed-flyout-level='child']
       ) {
       clip-path: inset(
-        0 0 0 -${DRAG_DROP_EXTRA_TARGETS_PADDING}px round 0 ${euiTheme.border.radius.frame} ${euiTheme
-            .border.radius.frame} 0
+        0 0 0 -${DRAG_DROP_EXTRA_TARGETS_PADDING}px round 0 ${rightCornerRadius}
+          ${rightCornerRadius} 0
       ) !important;
     }
   `;
@@ -179,15 +183,25 @@ export const FlyoutWrapper = ({
         </EuiFlyoutHeader>
       )}
       {isInlineFlyoutVisible && isReadOnly ? (
-        <EuiCallOut
-          announceOnMount={false}
-          title={i18n.translate('xpack.lens.config.readOnly', {
-            defaultMessage: 'Read-only: Changes will be reverted on close',
+        <div
+          // Same inline inset as the flyout header so the callout aligns with it
+          css={css({
+            padding: euiTheme.size.base,
+            paddingBlockEnd: 0,
+            pointerEvents: 'auto',
+            backgroundColor: euiTheme.colors.emptyShade,
           })}
-          color="warning"
-          iconType="warning"
-          size="s"
-        />
+        >
+          <EuiCallOut
+            announceOnMount={false}
+            title={i18n.translate('xpack.lens.config.readOnly', {
+              defaultMessage: 'Read-only: Changes will be reverted on close',
+            })}
+            color="warning"
+            iconType="warning"
+            size="s"
+          />
+        </div>
       ) : null}
 
       <EuiFlyoutBody
@@ -208,10 +222,12 @@ export const FlyoutWrapper = ({
             -webkit-mask-image: none;
             padding-left: inherit;
             margin-left: inherit;
-            ${!isScrollable &&
-            `
+            ${
+              !isScrollable &&
+              `
                 overflow-y: hidden;
-              `}
+              `
+            }
             > * {
               pointer-events: auto;
             }

@@ -212,6 +212,46 @@ describe('GenAiDetailsTable', () => {
     );
   });
 
+  it('renders agent details when they are the only GenAI fields present', () => {
+    const flattened = {
+      'attributes.gen_ai.agent.name': 'my-test-agent',
+      'gen_ai.agent.name': 'my-test-agent',
+      'attributes.gen_ai.agent.id': 'agent-123',
+      'attributes.gen_ai.agent.version': null,
+      'gen_ai.agent.version': '3',
+      'labels.gen_ai_agent_description': 'Helps with math problems',
+    };
+
+    expect(hasGenAiDetailFields(flattened)).toBe(true);
+    render(<GenAiDetailsTable hit={buildHit(flattened)} dataView={dataView} />);
+
+    const { fieldNames, fieldConfigurations } = mockContentFrameworkTable.mock.calls[0][0];
+    expect(
+      fieldNames.map((fieldName) => [fieldName, fieldConfigurations?.[fieldName].title])
+    ).toEqual([
+      ['attributes.gen_ai.agent.name', 'Agent name'],
+      ['attributes.gen_ai.agent.id', 'Agent ID'],
+      ['gen_ai.agent.version', 'Agent version'],
+      ['labels.gen_ai_agent_description', 'Agent description'],
+    ]);
+  });
+
+  it.each([
+    { field: 'attributes.gen_ai.usage.reasoning.output_tokens', count: 12 },
+    { field: 'gen_ai.usage.reasoning.output_tokens', count: 0 },
+    { field: 'labels.gen_ai_usage_reasoning_output_tokens', count: 5 },
+    { field: 'numeric_labels.gen_ai_usage_reasoning_output_tokens', count: 7 },
+  ])('shows $field immediately after the output total', ({ field, count }) => {
+    const outputField = 'attributes.gen_ai.usage.output_tokens';
+    const hit = buildHit({ [field]: [count], [outputField]: [30] });
+
+    render(<GenAiDetailsTable hit={hit} dataView={dataView} />);
+
+    const { fieldNames, fieldConfigurations } = mockContentFrameworkTable.mock.calls[0][0];
+    expect(fieldNames).toEqual([outputField, field]);
+    expect(fieldConfigurations?.[field].title).toBe('Reasoning output tokens');
+  });
+
   it('works without the optional doc viewer callbacks (waterfall flyout context)', () => {
     const hit = buildHit({ 'gen_ai.response.id': ['resp-1'] });
 

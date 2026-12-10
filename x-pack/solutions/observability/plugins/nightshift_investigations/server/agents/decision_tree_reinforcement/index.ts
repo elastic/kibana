@@ -21,9 +21,9 @@ import {
   DECISION_TREE_PROMPT_TOOLS,
   DECISION_TREE_SUBMIT_TOOL_ID,
 } from '../../tools/decision_tree';
+import { NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID } from '../../../common';
 
-export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID =
-  'significant-events.decision-tree-reinforcement';
+export { NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID };
 export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_TYPE_ID =
   'platform.sig_events.decision-tree-reinforcement-type';
 
@@ -43,15 +43,13 @@ export const DECISION_TREE_REINFORCEMENT_AGENT_DESCRIPTION =
   'into the existing tree for the symptom and recording what a human had to correct.';
 
 /**
- * The reinforcement agent edits decision-tree files in the sandbox and submits one result, so it
- * also drops the generic attachment tools and Agent Builder's virtual filesystem `bash` tool, which
- * the investigator and the assistant keep. That `bash` runs in a VFS, not in the sandbox the file tools
- * edit, so a tree edited through it never reaches the file that gets submitted.
+ * The reinforcement agent edits decision-tree files in the sandbox and submits one result, so on
+ * top of the shared Nightshift capabilities (which already drop Agent Builder's virtual filesystem
+ * `bash` tool) it also drops the generic attachment tools.
  */
 const DECISION_TREE_REINFORCEMENT_CAPABILITIES: AgentCapabilities = {
   ...NIGHTSHIFT_AGENT_CAPABILITIES,
   attachment_tools: { enabled: false },
-  bash_tool: { enabled: false },
 };
 
 const getBaseConfiguration = (hydrateWorkflowId: string): AgentBaseConfiguration => ({

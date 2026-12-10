@@ -33,7 +33,7 @@ import { migrateLegacyQuery } from '../migrate_legacy_query';
 // `toStored…` maps API fields to that format and `fromStored…` maps it back.
 
 /** Fields are optional because panels can override only some table settings. */
-type StoredTableSettings = Partial<
+export type StoredTableSettings = Partial<
   Pick<
     DiscoverSessionTabAttributes,
     | 'columns'
@@ -252,9 +252,11 @@ const toStoredJsonModeSettings = (
 
 /** Converts stored sort pairs, including the legacy single pair, to API sort objects. */
 const fromStoredSort = (
-  sort: DiscoverSessionTabAttributes['sort']
+  sort: DiscoverSessionTabAttributes['sort'] | undefined
 ): DiscoverSessionApiTabBase['sort'] => {
-  const sortInput = sort as SortOrder | SortOrder[];
+  // The raw Saved Objects API persists attributes without applying schema defaults, so a
+  // hand-written session can omit `sort` even though the schema defaults it to [].
+  const sortInput = (sort ?? []) as SortOrder | SortOrder[];
   const normalizedSort: SortOrder[] = isLegacySort(sortInput) ? [sortInput] : sortInput;
 
   return normalizedSort.map((s) => {

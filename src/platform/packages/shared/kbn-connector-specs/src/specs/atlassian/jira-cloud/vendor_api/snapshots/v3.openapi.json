@@ -2961,6 +2961,14 @@
               "default": false,
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "preferFieldAssociatedErrors",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -3654,6 +3662,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "preferFieldAssociatedErrors",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -3988,6 +4004,14 @@
             "name": "propertyQuery",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "nullsLast",
+            "schema": {
+              "default": false,
+              "type": "boolean"
             }
           }
         ],

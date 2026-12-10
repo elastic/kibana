@@ -78,9 +78,12 @@ export interface StartDeps {
   spaces?: SpacesPluginStartApi;
 }
 
-export class DashboardPlugin
-  implements Plugin<DashboardPluginSetup, DashboardPluginStart, SetupDeps, StartDeps>
-{
+export class DashboardPlugin implements Plugin<
+  DashboardPluginSetup,
+  DashboardPluginStart,
+  SetupDeps,
+  StartDeps
+> {
   private readonly logger: Logger;
   private apiUsageCounter?: UsageCounter;
   private readonly currentKibanaVersion: string;
@@ -137,7 +140,7 @@ export class DashboardPlugin
       );
     }
 
-    plugins.embeddable.registerEmbeddableFactory(
+    plugins.embeddable.registerLegacyPersistableState(
       dashboardPersistableStateServiceFactory(plugins.embeddable)
     );
 
@@ -161,7 +164,6 @@ export class DashboardPlugin
 
     void registerAccessControl({
       http: core.http,
-      isAccessControlEnabled: core.savedObjects.isAccessControlEnabled(),
       getStartServices: () =>
         core.getStartServices().then(([_, { security }]) => ({
           security,
