@@ -15,6 +15,7 @@
     "test/scout_alerting_v2_custom_config/**/*"
   ],
   "kbn_references": [
+    "@kbn/actions-plugin",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/core",
     "@kbn/task-manager-plugin",
@@ -55,7 +56,7 @@
     "@kbn/ui-callout",
     "@kbn/zod-helpers",
     "@kbn/core-saved-objects-api-server-mocks",
-    "@kbn/apm-utils",
+    "@kbn/tracing-utils",
     "@kbn/default-tracer",
     "@kbn/core-user-profile-common",
     "@kbn/core-user-profile-server-mocks",
@@ -92,7 +93,6 @@
     "@kbn/response-ops-alert-snooze",
     "@kbn/rule-data-utils",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/expressions-plugin",
     "@kbn/ui-actions-plugin",
     "@kbn/field-formats-plugin",
@@ -166,7 +166,9 @@
     "@kbn/announcement-banner",
     "@kbn/ftr-llm-proxy",
     "@kbn/code-editor",
-    "@kbn/code-editor-mock"
+    "@kbn/code-editor-mock",
+    "@kbn/kibana-utils-browser",
+    "@kbn/user-profile-components"
   ],
   "exclude": ["target/**/*", ".storybook/**/*.js"]
 }

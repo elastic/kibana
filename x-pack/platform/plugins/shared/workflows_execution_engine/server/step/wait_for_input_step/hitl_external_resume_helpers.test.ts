@@ -145,7 +145,7 @@ describe('persistHitlExternalResumeToken', () => {
 });
 
 describe('invalidateHitlExternalResumeTokenIfPresent', () => {
-  it('clears token metadata from the current step input', async () => {
+  it('clears token metadata from state and writes the cleared input to IO', async () => {
     const setInput = jest.fn();
     const setCurrentStepState = jest.fn();
     const stepExecutionRuntime = {
@@ -166,7 +166,11 @@ describe('invalidateHitlExternalResumeTokenIfPresent', () => {
       [HITL_TOKEN_HASH_INPUT_FIELD]: null,
       [HITL_TOKEN_EXPIRES_AT_INPUT_FIELD]: null,
     });
-    expect(setInput).not.toHaveBeenCalled();
+    expect(setInput).toHaveBeenCalledWith({
+      message: 'Please respond',
+      [HITL_TOKEN_HASH_INPUT_FIELD]: null,
+      [HITL_TOKEN_EXPIRES_AT_INPUT_FIELD]: null,
+    });
   });
 
   it('nulls a legacy token stored on the step input', async () => {
@@ -254,6 +258,30 @@ describe('invalidateHitlExternalResumeTokenIfPresent', () => {
       [HITL_TOKEN_HASH_INPUT_FIELD]: null,
       [HITL_TOKEN_EXPIRES_AT_INPUT_FIELD]: null,
     });
+    expect(setInput).toHaveBeenCalledWith({
+      message: 'Please respond',
+      [HITL_TOKEN_HASH_INPUT_FIELD]: null,
+      [HITL_TOKEN_EXPIRES_AT_INPUT_FIELD]: null,
+    });
+  });
+
+  it('rewrites canonical IO when the step-document input already has null token fields', async () => {
+    const setInput = jest.fn();
+    const tokenFields = {
+      [HITL_TOKEN_HASH_INPUT_FIELD]: null,
+      [HITL_TOKEN_EXPIRES_AT_INPUT_FIELD]: null,
+    };
+    const stepExecutionRuntime = {
+      getCurrentStepState: jest.fn().mockReturnValue({ dynamicTimeout: '1h', ...tokenFields }),
+      getCurrentStepInput: jest
+        .fn()
+        .mockResolvedValue({ message: 'Please respond', ...tokenFields }),
+      setCurrentStepState: jest.fn(),
+      setInput,
+    } as unknown as StepExecutionRuntime;
+
+    await invalidateHitlExternalResumeTokenIfPresent(stepExecutionRuntime);
+
     expect(setInput).toHaveBeenCalledWith({
       message: 'Please respond',
       [HITL_TOKEN_HASH_INPUT_FIELD]: null,

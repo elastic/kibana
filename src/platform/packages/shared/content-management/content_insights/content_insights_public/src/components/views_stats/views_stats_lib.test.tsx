@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import moment from 'moment';
+import moment from 'moment-timezone';
 import { getChartData, getTotalDays } from './views_stats';
 
 beforeEach(() => {
@@ -35,6 +35,8 @@ describe('getTotalDays', () => {
 
 describe('getChartData', () => {
   test('should return views bucketed by week', () => {
+    // The expected buckets are New York times.
+    moment.tz.setDefault('America/New_York');
     const data = getChartData({
       from: '2024-05-01T00:00:00.000Z',
       daily: [],
@@ -42,7 +44,6 @@ describe('getChartData', () => {
     });
     expect(data.every(([, count]) => count === 0)).toBe(true);
 
-    // moment is mocked with America/New_York timezone, hence +04:00 offset
     expect(data.map((d) => new Date(d[0]).toISOString())).toMatchInlineSnapshot(`
       Array [
         "2024-05-06T04:00:00.000Z",

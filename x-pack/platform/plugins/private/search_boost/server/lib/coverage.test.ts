@@ -7,7 +7,7 @@
 
 import type { BoostProfile, BoostRule } from '../../common/types';
 import type { BoostExplanation } from './coverage';
-import { getRuleListItems } from './coverage';
+import { getFallbacks, getRuleListItems, groupTargets } from './coverage';
 
 const PROFILES: BoostProfile[] = [
   {
@@ -93,5 +93,72 @@ describe('getRuleListItems', () => {
     expect(
       getRuleListItems([rule('all')], PROFILES, [explanation('logs', ['all'])], details)[0].matches
     ).toEqual([{ name: 'logs', storageSizeInBytes: 2048, retention: { type: 'infinite' } }]);
+  });
+});
+
+describe('getFallbacks', () => {
+  const RULES = [
+    rule('catalog'),
+    rule('catalog-eu', 'cheap'),
+    rule('products', 'cheap'),
+    rule('default_indices', 'default'),
+  ];
+
+  it('lists what each deleted rule applies to, with the next rule by rank and its profile', () => {
+    const fallbacks = getFallbacks(
+      RULES,
+      [
+        explanation('catalog-products', ['products', 'catalog', 'default_indices']),
+        explanation('catalog-eu-1', ['catalog-eu', 'catalog', 'default_indices']),
+        explanation('orders', ['default_indices']),
+      ],
+      ['catalog', 'catalog-eu']
+    );
+
+    expect(Object.fromEntries(fallbacks)).toEqual({
+      // `catalog` is outranked on `catalog-products`, so deleting it changes nothing there.
+      catalog: [],
+      // Its next match, `catalog`, is deleted too.
+      'catalog-eu': [
+        { name: 'catalog-eu-1', nextRuleName: 'default_indices', nextProfileName: 'default' },
+      ],
+    });
+  });
+
+  it('leaves the next rule out when no other rule matches', () => {
+    expect(
+      getFallbacks(RULES, [explanation('catalog-products', ['catalog'])], ['catalog']).get(
+        'catalog'
+      )
+    ).toEqual([{ name: 'catalog-products', nextRuleName: undefined, nextProfileName: undefined }]);
+  });
+});
+
+describe('groupTargets', () => {
+  it('lists the indices and the data streams apart, with their details', () => {
+    const details = new Map([
+      ['products', { storageSizeInBytes: 1024 }],
+      ['logs-web', { storageSizeInBytes: 2048, retention: { type: 'infinite' as const } }],
+    ]);
+
+    expect(
+      groupTargets(
+        [
+          { name: 'products', type: 'indices' },
+          { name: 'logs-web', type: 'data_streams' },
+          { name: 'reviews', type: 'indices' },
+        ],
+        details
+      )
+    ).toEqual({
+      indices: [{ name: 'products', storageSizeInBytes: 1024 }, { name: 'reviews' }],
+      data_streams: [
+        { name: 'logs-web', storageSizeInBytes: 2048, retention: { type: 'infinite' } },
+      ],
+    });
+  });
+
+  it('lists none of a type when there are none', () => {
+    expect(groupTargets([])).toEqual({ indices: [], data_streams: [] });
   });
 });

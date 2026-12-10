@@ -427,7 +427,7 @@ describe('compressTar()', () => {
         createRootDirectory,
       });
       const names: string[] = [];
-      await tar.t({ file: tarPath, onReadEntry: ({ path }) => names.push(path) });
+      await tar.list({ file: tarPath, onEntry: ({ path }) => names.push(path) });
       return names.sort();
     };
 

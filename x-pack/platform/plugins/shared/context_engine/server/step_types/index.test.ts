@@ -56,6 +56,8 @@ describe('registerStepDefinitions', () => {
       'context-engine.recordImprovements',
       'context-engine.getDreamingStatus',
       'context-engine.readSessionMemories',
+      'context-engine.readSessionMemoryBatches',
+      'context-engine.loadSessionMemories',
       'context-engine.readSessionTranscripts',
       'context-engine.loadSessionTranscripts',
       'context-engine.applyDreamChanges',
@@ -63,6 +65,8 @@ describe('registerStepDefinitions', () => {
       'context-engine.gatherMaintenance',
       'context-engine.applyMaintenanceChanges',
       'context-engine.recordMaintenanceRun',
+      'context-engine.getDreamingCursor',
+      'context-engine.setDreamingCursor',
     ]);
   });
 });

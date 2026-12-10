@@ -21,7 +21,6 @@ verifyDepsBeforeRun: false
 strictDepBuilds: true
 allowBuilds:
   # Allowed — the script does required work:
-  'chromedriver': true # downloads the chromedriver binary for functional tests
   'cypress': true # downloads the Cypress binary for functional tests
   'esbuild': true # downloads the platform esbuild binary (transitive via esbuild-register)
   'geckodriver': true # downloads the geckodriver binary for functional tests
@@ -37,6 +36,7 @@ allowBuilds:
   'msw': false # copies a worker script if configured; unused
   'nice-napi': false # optional piscina nice-value helper
   'node-liblzma': false # optional native dep of just-bash; lazy-loads with fallback
+  'oracledb': false # install script only checks the environment; Thin mode needs no native binary
   'playwright-chromium': false # browsers installed explicitly in bootstrap
   'protobufjs': false # prints a version-scheme warning
   'puppeteer': false # browser download skipped via .puppeteerrc
@@ -45,11 +45,11 @@ allowBuilds:
 # deprecated `$@elastic/esql` override syntax). Must match `@elastic/esql` in
 # package.json; the renovate `esql-js` group bumps them together.
 catalog:
-  '@elastic/esql-definitions': '4.45.0'
-  '@elastic/esql-grammar': '4.45.0'
-  '@elastic/esql-promql-grammar': '4.45.0'
-  '@elastic/esql-types': '4.45.0'
-  '@elastic/pretty-printer': '4.45.0'
+  '@elastic/esql-definitions': '4.47.0'
+  '@elastic/esql-grammar': '4.47.0'
+  '@elastic/esql-promql-grammar': '4.47.0'
+  '@elastic/esql-types': '4.47.0'
+  '@elastic/pretty-printer': '4.47.0'
 overrides:
   # Generated from package.json#resolutions by `kbn bootstrap` — edit
   # resolutions, not this block (yarn keys are mapped: `**/a` -> `a`, `a/b` -> `a>b`).
@@ -80,7 +80,7 @@ overrides:
   '@types/prop-types': '15.7.5'
   '@types/react': '18.2.79'
   '@types/react-dom': '18.2.25'
-  '@typescript-eslint/utils': '8.60.0'
+  '@typescript-eslint/utils': '8.73.0'
   'adm-zip': '0.6.1'
   'apache-arrow': '20.x - 21.x'
   'baseline-browser-mapping': '2.9.14'
@@ -104,7 +104,7 @@ overrides:
   'typescript': '6.0.3'
   'util': '0.12.5'
   'yauzl': '3.4.0'
-  'zod': '4.6.5'
+  'zod': '4.6.7'
   # END GENERATED OVERRIDES
   # pnpm-only pins: catalog: refs, drift pins, and scoped selectors with no
   # package.json#resolutions counterpart.
@@ -630,7 +630,6 @@ packages:
   - 'src/platform/packages/private/kbn-hapi-mocks'
   - 'src/platform/packages/private/kbn-health-gateway-server'
   - 'src/platform/packages/private/kbn-import-resolver'
-  - 'src/platform/packages/private/kbn-index-editor'
   - 'src/platform/packages/private/kbn-item-buffer'
   - 'src/platform/packages/private/kbn-jest-serializers'
   - 'src/platform/packages/private/kbn-journeys'
@@ -1008,6 +1007,7 @@ packages:
   - 'src/platform/packages/shared/kbn-zod'
   - 'src/platform/packages/shared/kbn-zod-helpers'
   - 'src/platform/packages/shared/navigation-customization-components'
+  - 'src/platform/packages/shared/presentation/presentation-panel-message'
   - 'src/platform/packages/shared/presentation/presentation_publishing'
   - 'src/platform/packages/shared/presentation/presentation_publishing_schemas'
   - 'src/platform/packages/shared/presentation/presentation_util'
@@ -1241,10 +1241,12 @@ packages:
   - 'x-pack/platform/packages/private/feedback-registry'
   - 'x-pack/platform/packages/private/kbn-alerting-state-types'
   - 'x-pack/platform/packages/private/kbn-data-quality'
+  - 'x-pack/platform/packages/private/kbn-index-editor'
   - 'x-pack/platform/packages/private/kbn-infra-forge'
   - 'x-pack/platform/packages/private/kbn-random-sampling'
   - 'x-pack/platform/packages/private/kbn-scout-release-testing'
   - 'x-pack/platform/packages/private/kbn-secrets'
+  - 'x-pack/platform/packages/private/kbn-secrets-ui'
   - 'x-pack/platform/packages/private/maps/vector_tile_utils'
   - 'x-pack/platform/packages/private/ml/agg_utils'
   - 'x-pack/platform/packages/private/ml/aiops_components'
@@ -1336,10 +1338,12 @@ packages:
   - 'x-pack/platform/packages/shared/kbn-classic-stream-flyout'
   - 'x-pack/platform/packages/shared/kbn-content-packs-schema'
   - 'x-pack/platform/packages/shared/kbn-content-sanitization'
+  - 'x-pack/platform/packages/shared/kbn-context-engine-common'
   - 'x-pack/platform/packages/shared/kbn-data-forge'
   - 'x-pack/platform/packages/shared/kbn-data-lifecycle-phases'
   - 'x-pack/platform/packages/shared/kbn-dissect-heuristics'
   - 'x-pack/platform/packages/shared/kbn-elastic-agent-condition-language'
+  - 'x-pack/platform/packages/shared/kbn-elastic-apps-common'
   - 'x-pack/platform/packages/shared/kbn-elastic-assistant'
   - 'x-pack/platform/packages/shared/kbn-elastic-assistant-common'
   - 'x-pack/platform/packages/shared/kbn-elastic-assistant-shared-state'
@@ -1356,6 +1360,7 @@ packages:
   - 'x-pack/platform/packages/shared/kbn-failure-store-modal'
   - 'x-pack/platform/packages/shared/kbn-fs'
   - 'x-pack/platform/packages/shared/kbn-grok-heuristics'
+  - 'x-pack/platform/packages/shared/kbn-inbound-rate-limiter'
   - 'x-pack/platform/packages/shared/kbn-inbox-common'
   - 'x-pack/platform/packages/shared/kbn-inference-cli'
   - 'x-pack/platform/packages/shared/kbn-inference-connectors'
@@ -1463,6 +1468,7 @@ packages:
   - 'x-pack/platform/plugins/private/intercepts'
   - 'x-pack/platform/plugins/private/license_api_guard'
   - 'x-pack/platform/plugins/private/logstash'
+  - 'x-pack/platform/plugins/private/metrics_exemplars'
   - 'x-pack/platform/plugins/private/monitoring'
   - 'x-pack/platform/plugins/private/monitoring_collection'
   - 'x-pack/platform/plugins/private/observability_ai_assistant_management'
@@ -1511,6 +1517,7 @@ packages:
   - 'x-pack/platform/plugins/shared/custom_content'
   - 'x-pack/platform/plugins/shared/data_quality'
   - 'x-pack/platform/plugins/shared/dataset_quality'
+  - 'x-pack/platform/plugins/shared/elastic_apps'
   - 'x-pack/platform/plugins/shared/elastic_console'
   - 'x-pack/platform/plugins/shared/elasticsearch_home'
   - 'x-pack/platform/plugins/shared/embeddable_alerts_table'
@@ -1529,7 +1536,6 @@ packages:
   - 'x-pack/platform/plugins/shared/inference'
   - 'x-pack/platform/plugins/shared/inference_endpoint'
   - 'x-pack/platform/plugins/shared/inference_workflows'
-  - 'x-pack/platform/plugins/shared/ingest_hub'
   - 'x-pack/platform/plugins/shared/ingest_pipelines'
   - 'x-pack/platform/plugins/shared/isomer'
   - 'x-pack/platform/plugins/shared/lens'
@@ -1572,6 +1578,7 @@ packages:
   - 'x-pack/platform/test_plugins/agent_builder_sml_test_types'
   - 'x-pack/platform/test_plugins/cloud_integration/saml_provider'
   - 'x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin'
+  - 'x-pack/platform/test_plugins/fleet_add_integration_modal_host'
   - 'x-pack/platform/test_plugins/functional_cors/plugins/kibana_cors_test'
   - 'x-pack/platform/test_plugins/functional_embedded/iframe_embedded'
   - 'x-pack/platform/test_plugins/functional_execution_context/alerts'
@@ -1621,9 +1628,11 @@ packages:
   - 'x-pack/solutions/observability/packages/kbn-genai-cli'
   - 'x-pack/solutions/observability/packages/kbn-investigation-output'
   - 'x-pack/solutions/observability/packages/kbn-nightshift-decision-trees'
+  - 'x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators'
   - 'x-pack/solutions/observability/packages/kbn-nightshift-shared'
   - 'x-pack/solutions/observability/packages/kbn-observability-schema'
   - 'x-pack/solutions/observability/packages/kbn-scout-oblt'
+  - 'x-pack/solutions/observability/packages/kbn-session-replay-player'
   - 'x-pack/solutions/observability/packages/kbn-synthetics-forge'
   - 'x-pack/solutions/observability/packages/kbn-ts-type-check-oblt-cli'
   - 'x-pack/solutions/observability/packages/nav-icons'
@@ -1682,7 +1691,6 @@ packages:
   - 'x-pack/solutions/security/packages/data-table'
   - 'x-pack/solutions/security/packages/distribution-bar'
   - 'x-pack/solutions/security/packages/ecs-data-quality-dashboard'
-  - 'x-pack/solutions/security/packages/expandable-flyout'
   - 'x-pack/solutions/security/packages/features'
   - 'x-pack/solutions/security/packages/index-adapter'
   - 'x-pack/solutions/security/packages/kbn-alertzero-common'

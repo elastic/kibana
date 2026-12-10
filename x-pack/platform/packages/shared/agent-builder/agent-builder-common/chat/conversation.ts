@@ -26,7 +26,12 @@ import type {
 import type { RuntimeAgentConfigurationOverrides } from '../agents/definition';
 import type { ConversationAccessControl } from './access_control';
 import type { RoundState } from './round_state';
-import type { ActiveExecution, ConversationEvent, EventActor } from './timeline_events';
+import type {
+  ActiveExecution,
+  ConversationEvent,
+  EventActor,
+  UserMessageEvent,
+} from './timeline_events';
 import type { ExecutionInterruption } from './events';
 import type { MetadataFieldValue } from '../templates';
 
@@ -721,6 +726,8 @@ export enum ConversationOriginType {
 export enum ConversationParentRelation {
   /** Child conversation is a persistent sub-agent spawned from the parent. */
   subagent = 'subagent',
+  /** Child conversation is a thread started from the parent's history. */
+  thread = 'thread',
 }
 
 /**
@@ -730,6 +737,10 @@ export interface ConversationParentLink {
   id: string;
   relation: ConversationParentRelation;
 }
+
+/** Whether the conversation is a thread of another conversation. */
+export const isThread = (conversation?: Pick<Conversation, 'parent_conversation'>): boolean =>
+  conversation?.parent_conversation?.relation === ConversationParentRelation.thread;
 
 export interface ConversationRoundOrigin {
   /** External system the round input came from. */
@@ -1010,10 +1021,28 @@ export type ConversationWithPermissions = Conversation & {
 
 export type ConversationWithoutRoundsWithPermissions = ConversationWithoutRounds & {
   permissions: ConversationPermissions;
+  threads?: ThreadListResult;
 };
 
 export interface ConversationListResult {
   results: ConversationWithoutRoundsWithPermissions[];
+  total: number;
+}
+
+export type Thread = Pick<
+  Conversation,
+  'id' | 'user' | 'title' | 'created_at' | 'updated_at' | 'read' | 'status'
+> & {
+  /** The thread's first user message after `thread_started`, absent until someone writes in it. */
+  user_message?: UserMessageEvent;
+  /** User messages and agent responses after `thread_started`. */
+  message_count?: number;
+  /** Distinct users who wrote a message after `thread_started`. */
+  participant_count?: number;
+};
+
+export interface ThreadListResult {
+  results: Thread[];
   total: number;
 }
 
