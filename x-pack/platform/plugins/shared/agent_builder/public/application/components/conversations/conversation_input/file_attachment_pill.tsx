@@ -10,11 +10,21 @@ import { EuiIcon, EuiLoadingSpinner, EuiText, EuiToolTip, useEuiTheme } from '@e
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { AttachmentTile } from './attachment_tile';
-import { getFileTypeLabel, resolveFileMimeType } from './file_type';
+import { getFileAttachmentKind, getFileTypeLabel, resolveFileMimeType } from './file_type';
 
-const readingLabel = i18n.translate('xpack.agentBuilder.fileAttachmentPill.readingLabel', {
-  defaultMessage: 'Reading file...',
-});
+const labels = {
+  // A PDF is only uploaded before Send; the server reads it on Send.
+  uploading: (name: string) =>
+    i18n.translate('xpack.agentBuilder.fileAttachmentPill.uploadingFileLabel', {
+      defaultMessage: 'Uploading {name}',
+      values: { name },
+    }),
+  reading: (name: string) =>
+    i18n.translate('xpack.agentBuilder.fileAttachmentPill.readingFileLabel', {
+      defaultMessage: 'Reading {name}',
+      values: { name },
+    }),
+};
 
 export interface FileAttachmentPillProps {
   attachmentId: string;
@@ -39,9 +49,13 @@ export const FileAttachmentPill: React.FC<FileAttachmentPillProps> = ({
   const { euiTheme } = useEuiTheme();
   const resolvedMimeType = resolveFileMimeType({ name, mimeType });
   const typeLabel = resolvedMimeType ? getFileTypeLabel(resolvedMimeType) : undefined;
+  const isUpload =
+    resolvedMimeType !== undefined && getFileAttachmentKind(resolvedMimeType) === 'binary';
+  const loadingLabel = isUpload ? labels.uploading(name) : labels.reading(name);
+  const label = isLoading ? loadingLabel : name;
 
   return (
-    <EuiToolTip content={isLoading ? readingLabel : name} disableScreenReaderOutput>
+    <EuiToolTip content={label} disableScreenReaderOutput>
       <AttachmentTile
         attachmentId={attachmentId}
         data-test-subj={
@@ -55,7 +69,7 @@ export const FileAttachmentPill: React.FC<FileAttachmentPillProps> = ({
       >
         <div
           role={isLoading ? 'status' : 'img'}
-          aria-label={isLoading ? readingLabel : name}
+          aria-label={label}
           css={css`
             display: flex;
             align-items: center;

@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { getUniqueName, processImageFile, rejectIfTooManyImages } from './upload_image';
+import {
+  getUniqueName,
+  processImageFile,
+  rejectIfTooManyImages,
+  rejectInvalidImage,
+} from './upload_image';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   AttachmentType,
@@ -16,8 +21,6 @@ import {
 (global as unknown as { createImageBitmap: jest.Mock }).createImageBitmap = jest
   .fn()
   .mockResolvedValue({ close: jest.fn() });
-const mockCreateImageBitmap = (global as unknown as { createImageBitmap: jest.Mock })
-  .createImageBitmap;
 
 describe('getUniqueName', () => {
   it('returns the original name when no collision', () => {
@@ -87,6 +90,54 @@ const makeFilesClient = (overrides?: Record<string, unknown>) => ({
 const makeAddErrorToast = () => jest.fn();
 const makeReportEvent = () => jest.fn();
 
+describe('rejectInvalidImage', () => {
+  it('allows a PNG or JPEG under the size limit', () => {
+    const addErrorToast = jest.fn();
+    const reportEvent = jest.fn();
+
+    expect(
+      rejectInvalidImage({ file: makeFile('a.png', 'image/png', 100), addErrorToast, reportEvent })
+    ).toBe(false);
+    expect(
+      rejectInvalidImage({ file: makeFile('a.jpg', 'image/jpeg', 100), addErrorToast, reportEvent })
+    ).toBe(false);
+    expect(addErrorToast).not.toHaveBeenCalled();
+  });
+
+  it.each(['image/gif', 'image/webp', 'image/heic'])('refuses %s with a toast', (type) => {
+    const addErrorToast = jest.fn();
+    const reportEvent = jest.fn();
+
+    expect(
+      rejectInvalidImage({ file: makeFile('anim', type, 100), addErrorToast, reportEvent })
+    ).toBe(true);
+    expect(addErrorToast).toHaveBeenCalledTimes(1);
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      reason: 'invalid_type',
+      mime_type: type,
+    });
+  });
+
+  it('refuses an image over the size limit with a toast', () => {
+    const addErrorToast = jest.fn();
+    const reportEvent = jest.fn();
+
+    expect(
+      rejectInvalidImage({
+        file: makeFile('big.png', 'image/png', MAX_IMAGE_BYTES + 1),
+        addErrorToast,
+        reportEvent,
+      })
+    ).toBe(true);
+    expect(addErrorToast).toHaveBeenCalledTimes(1);
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      reason: 'too_large',
+      mime_type: 'image/png',
+      file_size: MAX_IMAGE_BYTES + 1,
+    });
+  });
+});
+
 describe('processImageFile', () => {
   afterEach(() => {
     (global as unknown as { createImageBitmap: jest.Mock }).createImageBitmap.mockReset();
@@ -154,58 +205,6 @@ describe('processImageFile', () => {
       mime_type: 'image/jpeg',
     });
     expect(result).toBe(false);
-  });
-
-  it('shows an error toast and skips upload for unsupported mime type', async () => {
-    const filesClient = makeFilesClient();
-    const upsertAttachments = jest.fn();
-    const addErrorToast = makeAddErrorToast();
-    const reportEvent = makeReportEvent();
-
-    const result = await processImageFile({
-      file: makeFile('image.gif', 'image/gif', 100),
-      name: 'image.gif',
-      filesClient: filesClient as never,
-      upsertAttachments,
-      addErrorToast,
-      reportEvent,
-    });
-
-    expect(filesClient.create).not.toHaveBeenCalled();
-    expect(upsertAttachments).not.toHaveBeenCalled();
-    expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'invalid_type',
-      mime_type: 'image/gif',
-    });
-    expect(result).toBe(false);
-  });
-
-  it('shows an error toast and skips upload when file is too large', async () => {
-    const filesClient = makeFilesClient();
-    const upsertAttachments = jest.fn();
-    const addErrorToast = makeAddErrorToast();
-    const reportEvent = makeReportEvent();
-
-    const result = await processImageFile({
-      file: makeFile('big.png', 'image/png', MAX_IMAGE_BYTES + 1),
-      name: 'big.png',
-      filesClient: filesClient as never,
-      upsertAttachments,
-      addErrorToast,
-      reportEvent,
-    });
-
-    expect(filesClient.create).not.toHaveBeenCalled();
-    expect(upsertAttachments).not.toHaveBeenCalled();
-    expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'too_large',
-      mime_type: 'image/png',
-      file_size: MAX_IMAGE_BYTES + 1,
-    });
-    expect(result).toBe(false);
-    expect(mockCreateImageBitmap).not.toHaveBeenCalled();
   });
 
   it('skips upsertAttachments and does not toast when aborted', async () => {

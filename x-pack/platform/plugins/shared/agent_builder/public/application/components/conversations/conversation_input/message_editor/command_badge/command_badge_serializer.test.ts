@@ -161,14 +161,14 @@ describe('serializeEditorContent', () => {
 
   it('serializes an image placeholder element', () => {
     const div = document.createElement('div');
-    div.appendChild(createAttachmentPlaceholderElement('photo.png'));
+    div.appendChild(createAttachmentPlaceholderElement('photo.png', 'image'));
 
     expect(serializeEditorContent(div)).toBe('[photo.png](image://photo.png)');
   });
 
   it('serializes an image placeholder with special characters in name', () => {
     const div = document.createElement('div');
-    div.appendChild(createAttachmentPlaceholderElement('Screenshot (1).png'));
+    div.appendChild(createAttachmentPlaceholderElement('Screenshot (1).png', 'image'));
 
     expect(serializeEditorContent(div)).toBe(
       '[Screenshot (1).png](image://Screenshot%20%281%29.png)'
@@ -200,7 +200,7 @@ describe('serializeEditorContent', () => {
 
   it('strips brackets from image display name', () => {
     const div = document.createElement('div');
-    div.appendChild(createAttachmentPlaceholderElement('file[1].png'));
+    div.appendChild(createAttachmentPlaceholderElement('file[1].png', 'image'));
 
     expect(serializeEditorContent(div)).toBe('[file1.png](image://file%5B1%5D.png)');
   });

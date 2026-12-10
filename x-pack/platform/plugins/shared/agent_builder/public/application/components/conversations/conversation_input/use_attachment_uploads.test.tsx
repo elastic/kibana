@@ -41,7 +41,7 @@ jest.mock('./upload_image', () => ({
 const addErrorToast = jest.fn();
 const chips: Record<PlaceholderKind, string[]> = { image: [], binary: [], text: [] };
 const messageEditorController = {
-  getPlaceholderNames: (kind: PlaceholderKind = 'image') => chips[kind],
+  getPlaceholderNames: (kind: PlaceholderKind) => chips[kind],
   removePlaceholderByName: jest.fn(),
   setPlaceholderAttachmentId: jest.fn(),
 };
@@ -154,6 +154,45 @@ describe('useAttachmentUploads', () => {
     });
   });
 
+  describe('the limit of 10 files in one batch', () => {
+    it('counts a finished file that only its chip shows yet', () => {
+      // The upload ended, so it is not in flight, and the attachment comes with the next render.
+      chips.text = ['notes.md'];
+      jest.mocked(readTextFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+
+      let label: string | undefined;
+      act(() => {
+        label = result.current.uploads.handlePasteFile(createFile('notes.md'));
+      });
+
+      expect(label).toBe('notes 2.md');
+    });
+
+    it('still counts the earlier files when React re-renders in the middle of the batch', () => {
+      jest.mocked(readTextFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+      // A drop focuses the editor for its first chip, and the focus re-renders before the rest.
+      const { handlePasteFile } = result.current.uploads;
+      const files = Array.from({ length: 11 }, (_, i) => createFile(`n${i}.md`));
+
+      act(() => {
+        handlePasteFile(files[0]);
+      });
+      let labels: Array<string | undefined> = [];
+      act(() => {
+        labels = files.slice(1).map((file) => handlePasteFile(file));
+      });
+
+      expect(labels.filter(Boolean)).toHaveLength(9);
+      expect(labels[9]).toBeUndefined();
+      expect(addErrorToast).toHaveBeenCalledWith({
+        title: 'You can attach up to 10 files per message.',
+        text: 'n10.md',
+      });
+    });
+  });
+
   describe('many images in one paste', () => {
     it('accepts 10 images and rejects the rest with a toast', () => {
       jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
@@ -164,6 +203,20 @@ describe('useAttachmentUploads', () => {
 
       expect(processImageFile).toHaveBeenCalledTimes(10);
       expect(chips.image).toHaveLength(10);
+      expect(addErrorToast).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a GIF before its chip is added, so the rest of the batch is not attached', () => {
+      jest.mocked(processImageFile).mockReturnValue(new Promise(() => {}));
+      const { result } = renderUploads();
+
+      let label: string | undefined = 'not called';
+      act(() => {
+        label = result.current.uploads.handlePasteFile(createFile('anim.gif', 'image/gif'));
+      });
+
+      expect(label).toBeUndefined();
+      expect(processImageFile).not.toHaveBeenCalled();
       expect(addErrorToast).toHaveBeenCalledTimes(1);
     });
 

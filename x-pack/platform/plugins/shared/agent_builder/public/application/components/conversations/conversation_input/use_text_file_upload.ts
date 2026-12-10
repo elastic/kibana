@@ -25,6 +25,8 @@ export interface UseTextFileUploadParams {
 
 export interface UseTextFileUploadResult {
   loadingTextFileNames: Set<string>;
+  /** Names of the reads in flight, up to date before the state shows them. */
+  getReadingNames: () => string[];
   handlePasteTextFile?: (file: File, name: string) => void;
   handleAfterInput: () => void;
   handleRemoveTextFile: (name: string) => void;
@@ -144,8 +146,11 @@ export const useTextFileUpload = ({
     [messageEditorController, stopReading, removeAttachmentsByName]
   );
 
+  const getReadingNames = useCallback(() => [...readControllers.current.keys()], []);
+
   return {
     loadingTextFileNames,
+    getReadingNames,
     handlePasteTextFile: upsertAttachments ? handlePasteTextFile : undefined,
     handleAfterInput,
     handleRemoveTextFile,

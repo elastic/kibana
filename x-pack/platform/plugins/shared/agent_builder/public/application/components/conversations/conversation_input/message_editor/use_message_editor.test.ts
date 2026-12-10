@@ -135,7 +135,7 @@ describe('useMessageEditor setContent', () => {
       result.current.controller.setContent('[photo.png](image://photo.png)');
     });
 
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['photo.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['photo.png']);
   });
 
   it('restores a serialized binary placeholder as a binary chip', () => {
@@ -147,7 +147,7 @@ describe('useMessageEditor setContent', () => {
     });
 
     expect(result.current.controller.getPlaceholderNames('binary')).toEqual(['invoice.pdf']);
-    expect(result.current.controller.getPlaceholderNames()).toEqual([]);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual([]);
   });
 
   it('restores a serialized text file placeholder as a text chip', () => {
@@ -160,7 +160,7 @@ describe('useMessageEditor setContent', () => {
 
     expect(result.current.controller.getPlaceholderNames('text')).toEqual(['notes.md']);
     expect(result.current.controller.getPlaceholderNames('binary')).toEqual([]);
-    expect(result.current.controller.getPlaceholderNames()).toEqual([]);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual([]);
   });
 
   it('is not empty when the message only holds an image attachment', () => {
@@ -391,7 +391,7 @@ describe('useMessageEditor insertAttachmentPlaceholder', () => {
       result.current.controller.insertAttachmentPlaceholder('shot.png', 'image');
     });
 
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['shot.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['shot.png']);
     expect(result.current.controller.isEmpty).toBe(false);
   });
 
@@ -409,7 +409,7 @@ describe('useMessageEditor insertAttachmentPlaceholder', () => {
     });
 
     expect(div.firstChild?.textContent).toBe('hello');
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['shot.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['shot.png']);
     expect(outside.textContent).toBe('elsewhere');
     document.body.removeChild(outside);
   });
@@ -423,7 +423,7 @@ describe('useMessageEditor insertAttachmentPlaceholder', () => {
     });
 
     expect(result.current.controller.getPlaceholderNames('binary')).toEqual(['report.pdf']);
-    expect(result.current.controller.getPlaceholderNames()).toEqual([]);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual([]);
   });
 
   it('keeps the chips of several files in the order they were inserted', () => {
@@ -435,6 +435,6 @@ describe('useMessageEditor insertAttachmentPlaceholder', () => {
       result.current.controller.insertAttachmentPlaceholder('b.png', 'image');
     });
 
-    expect(result.current.controller.getPlaceholderNames()).toEqual(['a.png', 'b.png']);
+    expect(result.current.controller.getPlaceholderNames('image')).toEqual(['a.png', 'b.png']);
   });
 });

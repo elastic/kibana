@@ -60,9 +60,9 @@ export interface MessageEditorController {
   /** Inserts an attachment placeholder chip at the caret, or at the end when the caret is outside */
   insertAttachmentPlaceholder: (label: string, kind: PlaceholderKind) => void;
   isEmpty: boolean;
-  /** Names of the chips of `kind` (images by default). */
-  getPlaceholderNames: (kind?: PlaceholderKind) => string[];
-  removePlaceholderByName: (name: string, kind?: PlaceholderKind) => void;
+  /** Names of the chips of `kind`. */
+  getPlaceholderNames: (kind: PlaceholderKind) => string[];
+  removePlaceholderByName: (name: string, kind: PlaceholderKind) => void;
   /** Links the chip named `name` to its attachment, so the sent message points to it. */
   setPlaceholderAttachmentId: (name: string, kind: PlaceholderKind, attachmentId: string) => void;
 }
@@ -293,9 +293,9 @@ const useMessageEditorController = ({
         insertAttachmentPlaceholderChip(label, kind);
         notifyInput();
       },
-      getPlaceholderNames: (kind?: PlaceholderKind) =>
+      getPlaceholderNames: (kind: PlaceholderKind) =>
         ref.current ? getPlaceholderNamesFromElement(ref.current, kind) : [],
-      removePlaceholderByName: (name: string, kind?: PlaceholderKind) => {
+      removePlaceholderByName: (name: string, kind: PlaceholderKind) => {
         if (ref.current) {
           removePlaceholderByNameFromDom(ref.current, name, kind);
           syncIsEmpty();

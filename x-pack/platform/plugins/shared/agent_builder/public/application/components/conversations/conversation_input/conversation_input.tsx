@@ -60,6 +60,7 @@ import { useAttachmentUploads } from './use_attachment_uploads';
 import { useSlashCommands } from './slash_commands/use_slash_commands';
 import { FileDropZone } from './file_drop/file_drop_zone';
 import { attachFiles } from './message_editor/attach_files';
+import { ATTACHMENT_KINDS } from './message_editor/attachment_placeholder';
 import { getFilePickerAccept } from './file_type';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
@@ -640,7 +641,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     const steerRefusal =
       content.length > STEER_MESSAGE_MAX_LENGTH
         ? steerTooLongMessage
-        : messageEditorController.getPlaceholderNames().length > 0
+        : ATTACHMENT_KINDS.some(
+              (kind) => messageEditorController.getPlaceholderNames(kind).length > 0
+            )
           ? fileInSteerMessage
           : undefined;
 

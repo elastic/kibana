@@ -42,11 +42,17 @@ describe('FileAttachmentPill', () => {
     expect(screen.getByRole('img', { name: 'notes.md' })).toBeInTheDocument();
   });
 
-  it('shows a reading status with the loading test id while loading', () => {
+  it('shows a reading status with the file name while a text file is read', () => {
     render(<FileAttachmentPill attachmentId="d1" name="notes.md" isLoading />);
 
     expect(screen.getByTestId('agentBuilderLoadingFilePill-d1')).toBeInTheDocument();
-    expect(screen.getByRole('status', { name: 'Reading file...' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Reading notes.md' })).toBeInTheDocument();
+  });
+
+  it('shows an uploading status with the file name while a PDF uploads', () => {
+    render(<FileAttachmentPill attachmentId="d1" name="invoice.pdf" isLoading />);
+
+    expect(screen.getByRole('status', { name: 'Uploading invoice.pdf' })).toBeInTheDocument();
   });
 
   it('calls onRemoveAttachment from the remove button', () => {

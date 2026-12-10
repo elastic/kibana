@@ -10,7 +10,7 @@ import { EuiButtonIcon, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
 const attachButtonLabel = i18n.translate(
-  'xpack.agentBuilder.conversationInput.inputActions.attachButtonLabel',
+  'xpack.agentBuilder.conversationInput.inputActions.attachFilesButtonLabel',
   { defaultMessage: 'Attach files' }
 );
 

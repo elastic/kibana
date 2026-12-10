@@ -79,7 +79,7 @@ const createCrossIconSvg = (): SVGSVGElement => {
 
 export const createAttachmentPlaceholderElement = (
   label: string,
-  kind: PlaceholderKind = 'image',
+  kind: PlaceholderKind,
   attachmentId?: string
 ): HTMLSpanElement => {
   const span = document.createElement('span');
@@ -88,7 +88,6 @@ export const createAttachmentPlaceholderElement = (
   span.setAttribute(PLACEHOLDER_KIND_ATTRIBUTE, kind);
   span.setAttribute('role', 'img');
   span.setAttribute('aria-label', label);
-  span.title = label;
   span.dataset.placeholderName = label;
   if (attachmentId) {
     span.dataset.attachmentId = attachmentId;
@@ -117,10 +116,7 @@ export const createAttachmentPlaceholderElement = (
  * Creates a placeholder chip for `label`, inserts it at the current cursor position,
  * and moves the caret to just after it (via a trailing non-breaking space).
  */
-export const insertAttachmentPlaceholderChip = (
-  label: string,
-  kind: PlaceholderKind = 'image'
-): void => {
+export const insertAttachmentPlaceholderChip = (label: string, kind: PlaceholderKind): void => {
   const chipEl = createAttachmentPlaceholderElement(label, kind);
   chipEl.setAttribute('data-uploading', 'true');
   insertNodeAtCursor(chipEl);
@@ -134,9 +130,9 @@ export const insertAttachmentPlaceholderChip = (
 export const isElementAttachmentPlaceholder = (element: HTMLElement): boolean =>
   element.getAttribute(ATTACHMENT_PLACEHOLDER_ATTRIBUTE) === 'true';
 
-export const getPlaceholderKind = (element: HTMLElement): PlaceholderKind => {
+export const getPlaceholderKind = (element: HTMLElement): PlaceholderKind | undefined => {
   const kind = element.getAttribute(PLACEHOLDER_KIND_ATTRIBUTE);
-  return isPlaceholderKind(kind) ? kind : 'image';
+  return isPlaceholderKind(kind) ? kind : undefined;
 };
 
 const getChipsOfKind = (el: HTMLElement, kind: PlaceholderKind): HTMLElement[] =>
@@ -144,10 +140,8 @@ const getChipsOfKind = (el: HTMLElement, kind: PlaceholderKind): HTMLElement[] =
     (chip) => getPlaceholderKind(chip) === kind
   );
 
-export const getPlaceholderNamesFromElement = (
-  el: HTMLElement,
-  kind: PlaceholderKind = 'image'
-): string[] => getChipsOfKind(el, kind).map((chip) => chip.dataset.placeholderName ?? '');
+export const getPlaceholderNamesFromElement = (el: HTMLElement, kind: PlaceholderKind): string[] =>
+  getChipsOfKind(el, kind).map((chip) => chip.dataset.placeholderName ?? '');
 
 export interface AttachmentPlaceholderTooltipTarget {
   name: string;
@@ -167,7 +161,7 @@ export const getTruncatedPlaceholderTarget = (
 export const removePlaceholderByName = (
   el: HTMLElement,
   name: string,
-  kind: PlaceholderKind = 'image'
+  kind: PlaceholderKind
 ): void => {
   for (const span of getChipsOfKind(el, kind)) {
     if (span.dataset.placeholderName === name) {

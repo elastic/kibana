@@ -23,6 +23,8 @@ export interface UseBinaryUploadParams {
 
 export interface UseBinaryUploadResult {
   loadingBinaryNames: Set<string>;
+  /** Names of the uploads in flight, up to date before the state shows them. */
+  getUploadingNames: () => string[];
   handlePasteBinary?: (file: File, name: string, mimeType: SupportedBinaryMimeType) => void;
   handleAfterInput: () => void;
   handleRemoveBinary: (name: string) => void;
@@ -146,8 +148,11 @@ export const useBinaryUpload = ({
     [messageEditorController, stopUpload, removeAttachmentsByName]
   );
 
+  const getUploadingNames = useCallback(() => [...controllers.current.keys()], []);
+
   return {
     loadingBinaryNames,
+    getUploadingNames,
     handlePasteBinary: upsertAttachments ? handlePasteBinary : undefined,
     handleAfterInput,
     handleRemoveBinary,

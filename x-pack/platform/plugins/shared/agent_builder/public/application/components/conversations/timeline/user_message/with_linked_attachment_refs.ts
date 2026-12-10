@@ -13,23 +13,13 @@ import {
   ATTACHMENT_REF_ACTOR,
   ATTACHMENT_REF_OPERATION,
 } from '@kbn/agent-builder-common/attachments';
-import {
-  ATTACHMENT_ID_PARAM,
-  ATTACHMENT_KINDS,
-} from '../../conversation_input/message_editor/attachment_placeholder';
-
-// The query of a chip link, e.g. `id=abc` in `[a.md](text://a.md?id=abc)`.
-const CHIP_LINK_QUERY_PATTERN = new RegExp(
-  `\\]\\((?:${ATTACHMENT_KINDS.join('|')}):\\/\\/[^?)]*\\?([^)]*)\\)`,
-  'g'
-);
+import { deserializeInputSegments } from '../../conversation_input/message_editor/command_badge';
 
 /** Ids of the attachments the message text links to, in text order. */
 export const getLinkedAttachmentIds = (text: string): string[] =>
-  Array.from(text.matchAll(CHIP_LINK_QUERY_PATTERN)).flatMap(([, query]) => {
-    const id = new URLSearchParams(query).get(ATTACHMENT_ID_PARAM);
-    return id ? [id] : [];
-  });
+  deserializeInputSegments(text).flatMap((segment) =>
+    segment.type === 'attachment' && segment.attachmentId ? [segment.attachmentId] : []
+  );
 
 /**
  * Adds a ref for each attachment the message text links to: a text file the conversation

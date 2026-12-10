@@ -67,10 +67,42 @@ export const rejectIfTooManyImages = ({
   return true;
 };
 
+/** Shows a toast and returns true when the image type is not supported or the image is too large. */
+export const rejectInvalidImage = ({
+  file,
+  addErrorToast,
+  reportEvent,
+}: {
+  file: File;
+  addErrorToast: (input: ToastInput) => void;
+  reportEvent: AnalyticsServiceStart['reportEvent'];
+}): boolean => {
+  if (!(SUPPORTED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
+    addErrorToast({ title: labels.invalidType });
+    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      reason: 'invalid_type',
+      mime_type: file.type,
+    });
+    return true;
+  }
+
+  if (file.size > MAX_IMAGE_BYTES) {
+    addErrorToast({ title: labels.tooLarge });
+    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+      reason: 'too_large',
+      mime_type: file.type,
+      file_size: file.size,
+    });
+    return true;
+  }
+
+  return false;
+};
+
 /**
- * Validates a File, uploads it to the Files service, and calls upsertAttachments.
- * Returns whether the attachment was created - `false` tells the caller to remove
- * the inline editor placeholder.
+ * Checks that the file decodes as an image, uploads it to the Files service, and calls
+ * upsertAttachments. Returns whether the attachment was created - `false` tells the caller to
+ * remove the inline editor placeholder. Check the file with `rejectInvalidImage` first.
  */
 export const processImageFile = async ({
   file,
@@ -89,25 +121,6 @@ export const processImageFile = async ({
   reportEvent: AnalyticsServiceStart['reportEvent'];
   abortSignal?: AbortSignal;
 }): Promise<boolean> => {
-  if (!(SUPPORTED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type)) {
-    addErrorToast({ title: labels.invalidType });
-    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'invalid_type',
-      mime_type: file.type,
-    });
-    return false;
-  }
-
-  if (file.size > MAX_IMAGE_BYTES) {
-    addErrorToast({ title: labels.tooLarge });
-    reportEvent(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'too_large',
-      mime_type: file.type,
-      file_size: file.size,
-    });
-    return false;
-  }
-
   const isRealImage = await createImageBitmap(file).then(
     (bitmap) => {
       bitmap.close();

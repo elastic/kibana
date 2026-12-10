@@ -32,6 +32,7 @@ import { useSubmitMessage } from '../../../hooks/use_submit_message';
 import { useSendUserMessage } from '../../../hooks/use_send_user_message';
 import { useToasts } from '../../../hooks/use_toasts';
 import { useMessageEditor } from './message_editor';
+import type { PlaceholderKind } from './message_editor/attachment_placeholder';
 import { useBinaryUpload } from './use_binary_upload';
 import { useTextFileUpload } from './use_text_file_upload';
 import { useSupportedBinaryTypes } from '../../../hooks/use_supported_binary_types';
@@ -289,29 +290,36 @@ const mockedUseSupportedBinaryTypes = jest.mocked(useSupportedBinaryTypes);
 const mockedUseSlashCommands = jest.mocked(useSlashCommands);
 
 const submitMessage = jest.fn();
-const handlePasteBinary = jest.fn();
+// Like the real hooks, a started upload or read is in flight at once, before the state shows it.
+const binaryNamesInFlight = new Set<string>();
+const textFileNamesInFlight = new Set<string>();
+const handlePasteBinary = jest.fn((_file: File, name: string) => {
+  binaryNamesInFlight.add(name);
+});
 const handleAfterBinaryInput = jest.fn();
 const handleRemoveBinary = jest.fn();
-const binaryUploadState = (
-  overrides: Partial<ReturnType<typeof useBinaryUpload>> = {}
-): ReturnType<typeof useBinaryUpload> => ({
-  loadingBinaryNames: new Set(),
+const binaryUploadState = ({
+  loadingBinaryNames = new Set<string>(),
+}: { loadingBinaryNames?: Set<string> } = {}): ReturnType<typeof useBinaryUpload> => ({
+  loadingBinaryNames,
+  getUploadingNames: () => [...loadingBinaryNames, ...binaryNamesInFlight],
   handlePasteBinary,
   handleAfterInput: handleAfterBinaryInput,
   handleRemoveBinary,
-  ...overrides,
 });
-const handlePasteTextFile = jest.fn();
+const handlePasteTextFile = jest.fn((_file: File, name: string) => {
+  textFileNamesInFlight.add(name);
+});
 const handleAfterTextFileInput = jest.fn();
 const handleRemoveTextFile = jest.fn();
-const textFileUploadState = (
-  overrides: Partial<ReturnType<typeof useTextFileUpload>> = {}
-): ReturnType<typeof useTextFileUpload> => ({
-  loadingTextFileNames: new Set(),
+const textFileUploadState = ({
+  loadingTextFileNames = new Set<string>(),
+}: { loadingTextFileNames?: Set<string> } = {}): ReturnType<typeof useTextFileUpload> => ({
+  loadingTextFileNames,
+  getReadingNames: () => [...loadingTextFileNames, ...textFileNamesInFlight],
   handlePasteTextFile,
   handleAfterInput: handleAfterTextFileInput,
   handleRemoveTextFile,
-  ...overrides,
 });
 const sendUserMessage = jest.fn();
 const addErrorToast = jest.fn();
@@ -322,7 +330,7 @@ const editorController = {
   setContent: jest.fn(),
   clear: jest.fn(),
   isEmpty: false,
-  getPlaceholderNames: jest.fn((): string[] => []),
+  getPlaceholderNames: jest.fn((_kind: PlaceholderKind): string[] => []),
   removePlaceholderByName: jest.fn(),
   setPlaceholderAttachmentId: jest.fn(),
   insertText: jest.fn(),
@@ -330,6 +338,12 @@ const editorController = {
 };
 
 const renderInput = (ui: React.ReactElement) => render(ui, { wrapper: EuiProvider });
+
+// The editor holds `names` as chips of `kind` and no chips of other kinds.
+const givenChips = (kind: PlaceholderKind, names: string[]) =>
+  editorController.getPlaceholderNames.mockImplementation((asked: PlaceholderKind) =>
+    asked === kind ? names : []
+  );
 
 /**
  * `ConversationInput` is memoized, so `rerender` with the same props is skipped. A new callback
@@ -345,6 +359,7 @@ describe('ConversationInput', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     editorController.getContent.mockReturnValue('hello agent');
+    editorController.getPlaceholderNames.mockImplementation(() => []);
     editorController.isEmpty = false;
 
     mockedUseConversationStream.mockReturnValue({
@@ -386,6 +401,8 @@ describe('ConversationInput', () => {
       isCreatingConversation: false,
     });
     mockedUseSupportedBinaryTypes.mockReturnValue(['application/pdf']);
+    binaryNamesInFlight.clear();
+    textFileNamesInFlight.clear();
     mockedUseBinaryUpload.mockReturnValue(binaryUploadState());
     mockedUseTextFileUpload.mockReturnValue(textFileUploadState());
     sendUserMessage.mockResolvedValue({ id: 'conv-1' });
@@ -488,7 +505,7 @@ describe('ConversationInput', () => {
   });
 
   it('does not steer a busy run with a send that carries a pasted image', () => {
-    editorController.getPlaceholderNames.mockReturnValueOnce(['shot.png']);
+    givenChips('image', ['shot.png']);
     renderInput(<ConversationInput />);
 
     fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
@@ -508,7 +525,7 @@ describe('ConversationInput', () => {
       isEmbeddedContext: false,
       conversationActions: {} as never,
     } as never);
-    editorController.getPlaceholderNames.mockReturnValueOnce(['invoice.pdf']);
+    givenChips('binary', ['invoice.pdf']);
     renderInput(<ConversationInput />);
 
     fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
@@ -833,7 +850,7 @@ describe('ConversationInput', () => {
       });
 
       it('keeps the draft and refuses the steer when it holds a pasted image', () => {
-        editorController.getPlaceholderNames.mockReturnValueOnce(['shot.png']);
+        givenChips('image', ['shot.png']);
         renderInput(<ConversationInput />);
 
         fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
@@ -857,8 +874,21 @@ describe('ConversationInput', () => {
         );
       });
 
+      it('keeps the draft and refuses the steer when it holds a text file', () => {
+        givenChips('text', ['notes.md']);
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(mockSendSteer).not.toHaveBeenCalled();
+        expect(editorController.clear).not.toHaveBeenCalled();
+        expect(addErrorToast).toHaveBeenCalledWith(
+          "Files can't be sent to a running agent. Remove the file, or wait for the agent to finish."
+        );
+      });
+
       it('keeps the draft and refuses the steer when it holds a pasted PDF', () => {
-        editorController.getPlaceholderNames.mockReturnValueOnce(['invoice.pdf']);
+        givenChips('binary', ['invoice.pdf']);
         renderInput(<ConversationInput />);
 
         fireEvent.click(screen.getByTestId('mock-message-editor-submit'));

@@ -22,6 +22,11 @@ const labels = {
     defaultMessage: 'You can attach up to {max} files per message.',
     values: { max: MAX_FILES_PER_MESSAGE },
   }),
+  tooLarge: (maxBytes: number) =>
+    i18n.translate('xpack.agentBuilder.fileChecks.tooLarge', {
+      defaultMessage: 'The file is too large. The maximum size is {maxSize}.',
+      values: { maxSize: numeral(maxBytes).format('0.[0] b') },
+    }),
 };
 
 /** Shows a toast that the pasted file type is not supported. */
@@ -53,13 +58,7 @@ export const rejectInvalidFile = ({
   }
   const maxBytes = MAX_BINARY_BYTES[mimeType];
   if (file.size > maxBytes) {
-    addErrorToast({
-      title: i18n.translate('xpack.agentBuilder.fileChecks.tooLarge', {
-        defaultMessage: 'The file is too large. The maximum size is {maxSize}.',
-        values: { maxSize: numeral(maxBytes).format('0.[0] b') },
-      }),
-      text: file.name || undefined,
-    });
+    addErrorToast({ title: labels.tooLarge(maxBytes), text: file.name || undefined });
     return true;
   }
   return false;

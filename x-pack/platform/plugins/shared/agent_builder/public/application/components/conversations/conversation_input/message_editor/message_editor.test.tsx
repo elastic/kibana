@@ -1030,7 +1030,7 @@ describe('MessageEditor', () => {
     );
 
     const editor = screen.getByTestId('messageEditor');
-    const chip = createAttachmentPlaceholderElement('test.png');
+    const chip = createAttachmentPlaceholderElement('test.png', 'image');
     editor.appendChild(chip);
     expect(editor.querySelector('[data-attachment-placeholder]')).not.toBeNull();
 
@@ -1058,7 +1058,7 @@ describe('MessageEditor', () => {
           data-test-subj="messageEditor"
         />
       );
-      const chip = createAttachmentPlaceholderElement(name);
+      const chip = createAttachmentPlaceholderElement(name, 'image');
       screen.getByTestId('messageEditor').appendChild(chip);
       return chip;
     };

@@ -15,7 +15,6 @@ describe('uploadBinary', () => {
     const binaryFilesClient = {
       create: jest.fn().mockResolvedValue({ file: { id: 'file-1' } }),
       upload: jest.fn().mockResolvedValue(undefined),
-      delete: jest.fn().mockResolvedValue(undefined),
     };
     const controller = new AbortController();
     const run = (file = createDocument()) =>
@@ -46,7 +45,6 @@ describe('uploadBinary', () => {
         selfDestructOnAbort: true,
       })
     );
-    expect(binaryFilesClient.delete).not.toHaveBeenCalled();
   });
 
   it('uses the resolved MIME type, not the type of the file', async () => {
@@ -92,11 +90,13 @@ describe('uploadBinary', () => {
     });
 
     await expect(run()).resolves.toEqual({ status: 'aborted' });
-    // Files deletes a half-uploaded file itself (`selfDestructOnAbort`).
-    expect(binaryFilesClient.delete).not.toHaveBeenCalled();
+    // Files deletes a half-uploaded file itself.
+    expect(binaryFilesClient.upload).toHaveBeenCalledWith(
+      expect.objectContaining({ selfDestructOnAbort: true })
+    );
   });
 
-  it('deletes the file and skips the upload when aborted while the file is created', async () => {
+  it('skips the upload when aborted while the file is created', async () => {
     const { binaryFilesClient, controller, run } = setup();
     binaryFilesClient.create.mockImplementation(async () => {
       controller.abort();
@@ -105,16 +105,14 @@ describe('uploadBinary', () => {
 
     await expect(run()).resolves.toEqual({ status: 'aborted' });
     expect(binaryFilesClient.upload).not.toHaveBeenCalled();
-    expect(binaryFilesClient.delete).toHaveBeenCalledWith({ id: 'file-1' });
   });
 
-  it('deletes the file itself when aborted right after the upload', async () => {
+  it('reports an abort that comes right after the upload', async () => {
     const { binaryFilesClient, controller, run } = setup();
     binaryFilesClient.upload.mockImplementation(async () => {
       controller.abort();
     });
 
     await expect(run()).resolves.toEqual({ status: 'aborted' });
-    expect(binaryFilesClient.delete).toHaveBeenCalledWith({ id: 'file-1' });
   });
 });

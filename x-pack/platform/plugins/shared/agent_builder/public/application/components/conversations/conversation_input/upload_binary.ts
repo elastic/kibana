@@ -22,7 +22,8 @@ export type UploadBinaryResult =
 
 /**
  * Uploads the file to the Files service. The server reads it when the message is sent.
- * Aborting deletes the file. Never throws.
+ * Never throws. The binary file kind has no delete route, so only an abort during the upload
+ * removes the file; a file created before or finished after the abort stays, like an unsent one.
  */
 export const uploadBinary = async ({
   file,
@@ -37,15 +38,11 @@ export const uploadBinary = async ({
   binaryFilesClient: ScopedFilesClient;
   signal: AbortSignal;
 }): Promise<UploadBinaryResult> => {
-  const deleteFile = (id: string) => binaryFilesClient.delete({ id }).catch(() => {});
-
   let fileId: string;
   try {
     const { file: fileEntry } = await binaryFilesClient.create({ name, mimeType });
     fileId = fileEntry.id;
     if (signal.aborted) {
-      // Aborted while the file was created: the upload never starts, so nothing deletes it.
-      await deleteFile(fileId);
       return { status: 'aborted' };
     }
     await binaryFilesClient.upload({
@@ -63,8 +60,6 @@ export const uploadBinary = async ({
   }
 
   if (signal.aborted) {
-    // Aborted right after the upload finished: nothing else owns this file yet.
-    await deleteFile(fileId);
     return { status: 'aborted' };
   }
 

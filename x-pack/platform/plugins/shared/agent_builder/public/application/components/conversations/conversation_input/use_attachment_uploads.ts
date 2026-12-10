@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import type { ToastInput } from '@kbn/core/public';
 import {
   AttachmentType,
@@ -72,6 +72,7 @@ export const useAttachmentUploads = ({
 
   const {
     loadingBinaryNames,
+    getUploadingNames: getUploadingBinaryNames,
     handlePasteBinary,
     handleAfterInput: handleAfterBinaryInput,
     handleRemoveBinary,
@@ -79,6 +80,7 @@ export const useAttachmentUploads = ({
 
   const {
     loadingTextFileNames,
+    getReadingNames: getReadingTextFileNames,
     handlePasteTextFile,
     handleAfterInput: handleAfterTextFileInput,
     handleRemoveTextFile,
@@ -97,11 +99,8 @@ export const useAttachmentUploads = ({
     [uploadingNames, loadingBinaryNames, loadingTextFileNames]
   );
 
-  // Names taken by earlier files of the same paste, before the state shows them.
-  const claimedNames = useRef(new Set<string>());
-  useEffect(() => {
-    claimedNames.current.clear();
-  }, [attachments, loadingBinaryNames, loadingTextFileNames]);
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
 
   const handlePasteFile = useCallback(
     (file: File): string | undefined => {
@@ -112,12 +111,14 @@ export const useAttachmentUploads = ({
       if (isBinary ? !handlePasteBinary : !handlePasteTextFile) return undefined;
       if (rejectInvalidFile({ file, addErrorToast })) return undefined;
 
-      const addedFileNames = getAddedFileNames(attachments);
+      // Read from refs and the editor, not from state: React can re-render between the files of
+      // one batch, and a finished file is in the state only after the next render.
       const namesInUse = new Set([
-        ...addedFileNames,
-        ...loadingBinaryNames,
-        ...loadingTextFileNames,
-        ...claimedNames.current,
+        ...getAddedFileNames(attachmentsRef.current),
+        ...getUploadingBinaryNames(),
+        ...getReadingTextFileNames(),
+        ...messageEditorController.getPlaceholderNames('binary'),
+        ...messageEditorController.getPlaceholderNames('text'),
       ]);
       const defaultName = getFileName(file, mimeType);
       if (
@@ -131,7 +132,6 @@ export const useAttachmentUploads = ({
       }
 
       const name = getUniqueName(defaultName, namesInUse);
-      claimedNames.current.add(name);
       if (isBinary) {
         handlePasteBinary?.(file, name, mimeType);
       } else {
@@ -140,10 +140,10 @@ export const useAttachmentUploads = ({
       return name;
     },
     [
-      attachments,
-      loadingBinaryNames,
-      loadingTextFileNames,
       addErrorToast,
+      messageEditorController,
+      getUploadingBinaryNames,
+      getReadingTextFileNames,
       handlePasteImage,
       handlePasteBinary,
       handlePasteTextFile,

@@ -53,10 +53,12 @@ export const serializeEditorContent = (editorElement: HTMLElement): string => {
       continue;
     }
     const element = node as HTMLElement;
-    if (isElementAttachmentPlaceholder(element)) {
+    const scheme = isElementAttachmentPlaceholder(element)
+      ? getPlaceholderKind(element)
+      : undefined;
+    if (scheme) {
       const name = element.getAttribute('aria-label') ?? '';
       const displayName = name.replace(/[\[\]]/g, '');
-      const scheme = getPlaceholderKind(element);
       const { attachmentId } = element.dataset;
       const query = attachmentId
         ? `?${ATTACHMENT_ID_PARAM}=${encodeAttachmentName(attachmentId)}`

@@ -93,7 +93,7 @@ describe('attachFiles', () => {
   });
 
   it('leaves the check of the image type to the upload', () => {
-    // The image upload refuses a GIF with its own message, which names the supported image types.
+    // The image upload refuses a GIF at once, with its own message that names the supported types.
     const onPasteFile = jest.fn().mockReturnValue(undefined);
 
     attachFiles({
