@@ -41,7 +41,7 @@ export interface EndpointAgentPolicy {
  * never sets `unenrolled_at`, and Kibana can't send the UNINSTALL that finishes it yet, so the
  * agent stays `unenrolling`. Turning the feature off keeps the legacy unenroll the specs assert.
  */
-const REMOTE_UNINSTALL_OPT_OUT = { name: 'remote_uninstall', enabled: false };
+const REMOTE_UNINSTALL_OPT_OUT = { name: 'remote_uninstall', enabled: false } as const;
 
 const readFullAgentPolicySettings = async (
   kbnClient: KbnClient,
@@ -64,6 +64,7 @@ const readFullAgentPolicySettings = async (
 /**
  * Fleet turns `is_protected` off when the policy has no Elastic Defend, so read the
  * agent policy and the full policy the agent receives back before the test relies on it.
+ * Also checks that the full policy carries the `remote_uninstall` opt-out.
  */
 const readBackRevision = async (
   kbnClient: KbnClient,
