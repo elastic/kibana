@@ -9,6 +9,7 @@ import {
   applyTypeChange,
   createEmptySchemaProperty,
   findStepsReferencingInput,
+  firstUnusedName,
   isBuilderEditableSchema,
   parseInputsToSchemaProperties,
   schemaPropertiesToJsonSchema,
@@ -16,6 +17,19 @@ import {
 } from './schema_property_model';
 
 describe('schema_property_model', () => {
+  describe('firstUnusedName', () => {
+    it('takes the lowest number that is free, whatever the length of the list', () => {
+      expect(firstUnusedName('input_', [])).toBe('input_1');
+      expect(firstUnusedName('input_', ['input_1', 'input_2'])).toBe('input_3');
+      expect(firstUnusedName('input_', ['input_2'])).toBe('input_1');
+      expect(firstUnusedName('input_', ['input_1', 'input_3'])).toBe('input_2');
+    });
+
+    it('ignores the space around the names that are taken', () => {
+      expect(firstUnusedName('const_', [' const_1 '])).toBe('const_2');
+    });
+  });
+
   describe('validateSchemaPropertyName', () => {
     it('rejects empty, invalid, and duplicate names', () => {
       const a = createEmptySchemaProperty({ name: 'alpha' });

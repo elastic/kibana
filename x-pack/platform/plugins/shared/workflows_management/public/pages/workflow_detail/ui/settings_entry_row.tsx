@@ -32,6 +32,7 @@ import {
 } from './workflow_settings_fields_model';
 import {
   schemaPropertyNameErrorMessage,
+  useNameDraft,
   validateSchemaPropertyName,
 } from '../../../shared/ui/schema_property_builder';
 
@@ -107,32 +108,47 @@ const SummaryLine = ({
   </EuiFlexGroup>
 );
 
+/** What a constant's value says, as an error to show: `undefined` when it is a value of its type. */
+const constantValueError = (field: ConstantField): string | undefined => {
+  const coerced = coerceConstantValue(field.type, field.value);
+  if (coerced.ok) return undefined;
+  return coerced.error === 'expression'
+    ? i18n.translate('workflows.workflowSettingsFlyout.constExpressionError', {
+        defaultMessage: 'Constants cannot use {braces} expressions — they are fixed for every run.',
+        values: { braces: '{{ }}' },
+      })
+    : i18n.translate('workflows.workflowSettingsFlyout.constValueError', {
+        defaultMessage: 'Enter a valid {type} value.',
+        values: { type: field.type },
+      });
+};
+
 const ConstantFields = ({
   field,
   siblings,
   readOnly,
+  deferName,
   onUpdate,
 }: {
   readonly field: ConstantField;
   readonly siblings: readonly ConstantField[];
   readonly readOnly?: boolean;
+  /** The name is applied when the field is left, because applying it can ask for a confirmation. */
+  readonly deferName: boolean;
   readonly onUpdate: (next: ConstantField) => void;
 }) => {
-  const nameError = validateSchemaPropertyName(field.name, siblings, field.id);
-  const coerced = coerceConstantValue(field.type, field.value);
-  const valueError =
-    coerced.ok === false
-      ? coerced.error === 'expression'
-        ? i18n.translate('workflows.workflowSettingsFlyout.constExpressionError', {
-            defaultMessage:
-              'Constants cannot use {braces} expressions — they are fixed for every run.',
-            values: { braces: '{{ }}' },
-          })
-        : i18n.translate('workflows.workflowSettingsFlyout.constValueError', {
-            defaultMessage: 'Enter a valid {type} value.',
-            values: { type: field.type },
-          })
-      : undefined;
+  const nameInput = useNameDraft(
+    field.name,
+    // A committed row only takes a name it can be saved under: one that is taken would overwrite the other entry.
+    (name) => {
+      if (!deferName || validateSchemaPropertyName(name, siblings, field.id) === null) {
+        onUpdate({ ...field, name });
+      }
+    },
+    () => deferName
+  );
+  const nameError = validateSchemaPropertyName(nameInput.value, siblings, field.id);
+  const valueError = constantValueError(field);
 
   return (
     <>
@@ -150,17 +166,16 @@ const ConstantFields = ({
                   })
                 : undefined
             }
-            isInvalid={nameError != null && field.name.length > 0}
+            isInvalid={nameError != null && nameInput.value.length > 0}
             error={schemaPropertyNameErrorMessage(nameError)}
             fullWidth
           >
             <EuiFieldText
-              isInvalid={nameError != null && field.name.length > 0}
+              isInvalid={nameError != null && nameInput.value.length > 0}
               compressed
               fullWidth
-              value={field.name}
+              {...nameInput}
               disabled={readOnly}
-              onChange={(e) => onUpdate({ ...field, name: e.target.value })}
               data-test-subj={`workflowSettingsConstName-${field.id}`}
             />
           </EuiFormRow>
@@ -178,13 +193,8 @@ const ConstantFields = ({
               options={CONSTANT_TYPE_OPTIONS}
               value={field.type}
               disabled={readOnly}
-              onChange={(e) =>
-                onUpdate({
-                  ...field,
-                  type: e.target.value as ConstantType,
-                  value: '',
-                })
-              }
+              // The text stays: it is only written once it is a value of the new type.
+              onChange={(e) => onUpdate({ ...field, type: e.target.value as ConstantType })}
               data-test-subj={`workflowSettingsConstType-${field.id}`}
             />
           </EuiFormRow>
@@ -236,12 +246,15 @@ const DraftActions = ({
   kind,
   fieldId,
   readOnly,
+  canCommit,
   onCommit,
   onDiscard,
 }: {
   readonly kind: SettingsEntryKind;
   readonly fieldId: string;
   readonly readOnly?: boolean;
+  /** False while the entry has an error: a name that is taken or not valid, a value that is not one. */
+  readonly canCommit: boolean;
   readonly onCommit: () => void;
   readonly onDiscard: () => void;
 }) => {
@@ -261,7 +274,13 @@ const DraftActions = ({
         </EuiButton>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
-        <EuiButton size="s" fill onClick={onCommit} data-test-subj={`${prefix}Done-${fieldId}`}>
+        <EuiButton
+          size="s"
+          fill
+          onClick={onCommit}
+          isDisabled={!canCommit}
+          data-test-subj={`${prefix}Done-${fieldId}`}
+        >
           {i18n.translate('workflows.workflowSettingsFlyout.settingsEntryDone', {
             defaultMessage: 'Done',
           })}
@@ -309,6 +328,7 @@ export function SettingsEntryRow(props: SettingsEntryRowProps) {
         field={activeField as ConstantField}
         siblings={props.siblings as readonly ConstantField[]}
         readOnly={props.readOnly}
+        deferName={props.mode === 'committed'}
         onUpdate={handleUpdate}
       />
     ) : (
@@ -317,12 +337,16 @@ export function SettingsEntryRow(props: SettingsEntryRowProps) {
           field={activeField as OutputField}
           siblings={props.siblings as readonly OutputField[]}
           readOnly={props.readOnly}
+          deferName={props.mode === 'committed'}
           onUpdate={handleUpdate}
         />
       </Suspense>
     );
 
   if (props.mode === 'draft') {
+    const hasError =
+      validateSchemaPropertyName(draftField.name, props.siblings, draftField.id) !== null ||
+      (props.kind === 'constant' && constantValueError(draftField as ConstantField) !== undefined);
     return (
       <EuiPanel
         hasBorder
@@ -338,6 +362,7 @@ export function SettingsEntryRow(props: SettingsEntryRowProps) {
           kind={props.kind}
           fieldId={props.field.id}
           readOnly={props.readOnly}
+          canCommit={!hasError}
           onCommit={() =>
             props.kind === 'constant'
               ? props.onCommit(draftField as ConstantField)

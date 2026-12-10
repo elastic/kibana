@@ -319,6 +319,27 @@ describe('WorkflowSettingsFlyout', () => {
     expect(await screen.findByTestId(/workflowSettingsOutputFallback-/)).toBeInTheDocument();
   });
 
+  describe('renaming an output', () => {
+    const YAML_WITH_NAMED_OUTPUT = `${BASE_YAML}outputs:
+  - name: summary
+    type: string
+    default: n/a
+`;
+
+    it('asks once, when the name is left, however many keys were typed', async () => {
+      renderFlyout(YAML_WITH_NAMED_OUTPUT);
+      fireEvent.click(screen.getByTestId('workflowSettingsTab-outputs'));
+      const name = await screen.findByTestId(/^workflowSettingsOutputName-/);
+
+      fireEvent.change(name, { target: { value: 'summa' } });
+      fireEvent.change(name, { target: { value: 'overview' } });
+      expect(screen.queryByText('Rename output?')).not.toBeInTheDocument();
+
+      fireEvent.blur(name);
+      expect(screen.getAllByText('Rename output?')).toHaveLength(1);
+    });
+  });
+
   describe('when read-only', () => {
     const YAML_WITH_OUTPUT = `${BASE_YAML}outputs:
   - name: summary

@@ -100,8 +100,9 @@ export const coerceConstantValue = (
     return { ok: false, error: 'expression' };
   }
   const trimmed = raw.trim();
+  // An empty text is no number, object or list: reading it as 0, {} or [] would invent a value.
+  if (!trimmed && type !== 'string') return { ok: false, error: 'json' };
   if (type === 'number') {
-    if (!trimmed) return { ok: true, value: 0 };
     const n = Number(trimmed);
     return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, error: 'json' };
   }
@@ -111,7 +112,6 @@ export const coerceConstantValue = (
     return { ok: false, error: 'json' };
   }
   if (type === 'object' || type === 'array') {
-    if (!trimmed) return { ok: true, value: type === 'array' ? [] : {} };
     try {
       const parsed = JSON.parse(trimmed);
       if (type === 'array' && !Array.isArray(parsed)) return { ok: false, error: 'json' };

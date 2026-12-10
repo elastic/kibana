@@ -40,6 +40,7 @@ import { SchemaListDragClone } from './schema_list_drag_clone';
 import {
   applyTypeChange,
   createEmptySchemaProperty,
+  firstUnusedName,
   validateSchemaPropertyName,
 } from './schema_property_model';
 import { schemaPropertyNameErrorMessage } from './schema_property_name_error_message';
@@ -50,6 +51,7 @@ import {
   type SchemaPropertyField,
   type SchemaPropertyType,
 } from './types';
+import { useNameDraft } from './use_name_draft';
 
 export interface SchemaPropertyListProps {
   readonly properties: readonly SchemaPropertyField[];
@@ -76,6 +78,7 @@ const PropertyEditor = ({
   depth,
   dataTestSubjPrefix,
   onUpdate,
+  renameNeedsConfirm,
   onRequestDelete,
   dragHandleProps,
   readOnly,
@@ -85,12 +88,19 @@ const PropertyEditor = ({
   readonly depth: number;
   readonly dataTestSubjPrefix: string;
   readonly onUpdate: (next: SchemaPropertyField) => void;
+  /** Whether renaming the property named so asks for a confirmation (steps refer to it). */
+  readonly renameNeedsConfirm?: (name: string) => boolean;
   readonly onRequestDelete: () => void;
   readonly dragHandleProps?: object;
   readonly readOnly?: boolean;
 }) => {
   const { euiTheme } = useEuiTheme();
   const accordionId = useGeneratedHtmlId({ prefix: `${dataTestSubjPrefix}-acc` });
+  const nameInput = useNameDraft(
+    field.name,
+    (name) => onUpdate({ ...field, name }),
+    () => renameNeedsConfirm?.(field.name) ?? false
+  );
   const nameError = validateSchemaPropertyName(field.name, siblings, field.id);
   const isScalar = SCALAR_SCHEMA_PROPERTY_TYPES.has(field.type);
   const atNestingLimit = depth >= SCHEMA_PROPERTY_MAX_DEPTH;
@@ -203,9 +213,8 @@ const PropertyEditor = ({
                 <EuiFieldText
                   compressed
                   fullWidth
-                  value={field.name}
+                  {...nameInput}
                   isInvalid={nameError != null && field.name.length > 0}
-                  onChange={(e) => onUpdate({ ...field, name: e.target.value })}
                   data-test-subj={`${dataTestSubjPrefix}-name-${field.id}`}
                 />
               </EuiFormRow>
@@ -518,11 +527,13 @@ export function SchemaPropertyList({
   );
 
   const handleAdd = useCallback(() => {
-    const nextIndex = properties.length + 1;
     onChange([
       ...properties,
       createEmptySchemaProperty({
-        name: depth === 0 ? `input_${nextIndex}` : `field_${nextIndex}`,
+        name: firstUnusedName(
+          depth === 0 ? 'input_' : 'field_',
+          properties.map((property) => property.name)
+        ),
       }),
     ]);
   }, [depth, onChange, properties]);
@@ -568,6 +579,14 @@ export function SchemaPropertyList({
       onChange(properties.map((p) => (p.id === next.id ? next : p)));
     },
     [findReferencingSteps, onChange, properties]
+  );
+
+  const renameNeedsConfirm = useMemo(
+    () =>
+      findReferencingSteps
+        ? (name: string) => name.trim() !== '' && findReferencingSteps(name.trim()).length > 0
+        : undefined,
+    [findReferencingSteps]
   );
 
   const list = useMemo(() => properties, [properties]);
@@ -652,6 +671,7 @@ export function SchemaPropertyList({
                   depth={depth}
                   dataTestSubjPrefix={dataTestSubjPrefix}
                   onUpdate={handleUpdate}
+                  renameNeedsConfirm={renameNeedsConfirm}
                   onRequestDelete={() => requestDelete(field)}
                   dragHandleProps={provided.dragHandleProps ?? undefined}
                   readOnly={readOnly}
