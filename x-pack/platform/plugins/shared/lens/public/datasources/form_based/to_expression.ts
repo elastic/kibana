@@ -43,6 +43,7 @@ import {
   getSamplingValue,
 } from '@kbn/lens-common';
 import { getLensFeatureFlags } from '../../get_feature_flags';
+import { getDateHistogramTimeZone } from './get_date_histogram_time_zone';
 import { operationDefinitionMap } from './operations';
 import { dedupeAggs } from './dedupe_aggs';
 
@@ -158,7 +159,14 @@ function getExpressionForLayer(
     let aggs: ExpressionAstExpressionBuilder[] = [];
     const expressions: ExpressionAstFunction[] = [];
     const histogramBarsTarget = getDateHistogramMaxBuckets((key) => uiSettings.get(key));
-    const dateHistogramTimeZone = uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ);
+    const dateHistogramColumn = firstDateHistogramColumn?.[1];
+    const dateHistogramTimeZone = getDateHistogramTimeZone(
+      indexPattern,
+      (dateHistogramColumn && 'sourceField' in dateHistogramColumn
+        ? dateHistogramColumn.sourceField
+        : undefined) || indexPattern.timeFieldName,
+      uiSettings.get<string>(UI_SETTINGS.DATEFORMAT_TZ)
+    );
     const timeShiftRounding = {
       targetBars: histogramBarsTarget,
       timeZone: dateHistogramTimeZone,
