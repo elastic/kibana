@@ -6,27 +6,39 @@
  */
 
 import React from 'react';
+import { BehaviorSubject } from 'rxjs';
+import type { ChromeStyle } from '@kbn/core-chrome-browser';
 import { fireEvent, screen } from '@testing-library/react';
+import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
 import { renderWithReduxStore } from '../../../mocks';
 import { FlyoutWrapper } from './flyout_wrapper';
 import type { FlyoutWrapperProps } from './types';
 
-function mountFlyoutWrapper(propsOverrides: Partial<FlyoutWrapperProps> = {}) {
+function mountFlyoutWrapper(
+  propsOverrides: Partial<FlyoutWrapperProps> = {},
+  chromeStyle: ChromeStyle = 'classic'
+) {
   const onCancel = propsOverrides.onCancel ?? jest.fn();
+  const chrome = chromeServiceMock.createStartContract();
+  chrome.getChromeStyle.mockReturnValue(chromeStyle);
+  chrome.getChromeStyle$.mockReturnValue(new BehaviorSubject(chromeStyle));
   const result = renderWithReduxStore(
-    <FlyoutWrapper
-      isInlineFlyoutVisible
-      displayFlyoutHeader
-      isScrollable
-      isNewPanel
-      isSaveable
-      onCancel={onCancel}
-      navigateToLensEditor={jest.fn()}
-      onApply={jest.fn()}
-      {...propsOverrides}
-    >
-      <div>Test</div>
-    </FlyoutWrapper>
+    <MockChromeContextProvider chrome={chrome}>
+      <FlyoutWrapper
+        isInlineFlyoutVisible
+        displayFlyoutHeader
+        isScrollable
+        isNewPanel
+        isSaveable
+        onCancel={onCancel}
+        navigateToLensEditor={jest.fn()}
+        onApply={jest.fn()}
+        {...propsOverrides}
+      >
+        <div>Test</div>
+      </FlyoutWrapper>
+    </MockChromeContextProvider>
   );
   return {
     ...result,
@@ -34,20 +46,22 @@ function mountFlyoutWrapper(propsOverrides: Partial<FlyoutWrapperProps> = {}) {
     // rewrite the rerender function to work with the store wrapper
     rerender: (props: Partial<FlyoutWrapperProps>) =>
       result.rerender(
-        <FlyoutWrapper
-          isInlineFlyoutVisible
-          displayFlyoutHeader
-          isScrollable
-          isNewPanel
-          isSaveable
-          onCancel={onCancel}
-          navigateToLensEditor={jest.fn()}
-          onApply={jest.fn()}
-          {...propsOverrides}
-          {...props}
-        >
-          <div>Test</div>
-        </FlyoutWrapper>
+        <MockChromeContextProvider chrome={chrome}>
+          <FlyoutWrapper
+            isInlineFlyoutVisible
+            displayFlyoutHeader
+            isScrollable
+            isNewPanel
+            isSaveable
+            onCancel={onCancel}
+            navigateToLensEditor={jest.fn()}
+            onApply={jest.fn()}
+            {...propsOverrides}
+            {...props}
+          >
+            <div>Test</div>
+          </FlyoutWrapper>
+        </MockChromeContextProvider>
       ),
   };
 }
@@ -61,12 +75,12 @@ const getInjectedCss = () =>
 describe('Flyout wrapper', () => {
   describe('clip-path corners', () => {
     it('keeps right corners square in classic chrome', () => {
-      mountFlyoutWrapper({ chromeStyle: 'classic' });
+      mountFlyoutWrapper({}, 'classic');
       expect(getInjectedCss()).toMatch(/\sclip-path:\s*inset\([^)]*round 0 0px\s+0px 0\s*\)/);
     });
 
     it('rounds right corners in project chrome', () => {
-      mountFlyoutWrapper({ chromeStyle: 'project' });
+      mountFlyoutWrapper({}, 'project');
       expect(getInjectedCss()).not.toMatch(/round 0 0px\s+0px 0\s*\)/);
       expect(getInjectedCss()).toMatch(/\sclip-path:\s*inset\([^)]*round 0 [1-9]/);
     });

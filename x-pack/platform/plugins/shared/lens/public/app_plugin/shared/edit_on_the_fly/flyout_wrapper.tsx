@@ -27,6 +27,7 @@ import {
 import { css, Global } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { useChromeStyle } from '@kbn/core-chrome-browser-hooks';
 import { DRAG_DROP_EXTRA_TARGETS_WIDTH, DRAG_DROP_EXTRA_TARGETS_PADDING } from '@kbn/lens-common';
 import type { FlyoutWrapperProps } from './types';
 
@@ -40,7 +41,6 @@ const closeConfigurationLabel = i18n.translate('xpack.lens.config.closeFlyoutAri
 
 export const FlyoutWrapper = ({
   children,
-  chromeStyle = 'classic',
   toolbar,
   layerTabs,
   isInlineFlyoutVisible,
@@ -55,6 +55,7 @@ export const FlyoutWrapper = ({
   applyButtonDisabledTooltip,
 }: FlyoutWrapperProps) => {
   const { euiTheme } = useEuiTheme();
+  const chromeStyle = useChromeStyle();
   /**
    * EUI clips right flyouts at -50% of their width, and project chrome replaces
    * it with a rounded inset(0 0 0 -50%). On narrow flyouts that cuts the
