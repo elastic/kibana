@@ -104,8 +104,10 @@ toc:
           - file: connectors-kibana/box-action-type.md
           - file: connectors-kibana/brave-search-action-type.md
           - file: connectors-kibana/buildkite-action-type.md
+          - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
+          - file: connectors-kibana/cisco-fmc-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
           - file: connectors-kibana/crowdstrike2-action-type.md
@@ -116,6 +118,7 @@ toc:
           - file: connectors-kibana/elasticsearch-action-type.md
           - file: connectors-kibana/figma-action-type.md
           - file: connectors-kibana/firecrawl-action-type.md
+          - file: connectors-kibana/forescout-dex-action-type.md
           - file: connectors-kibana/forescout-eyesight-action-type.md
           - file: connectors-kibana/fortigate-action-type.md
           - file: connectors-kibana/gcp-iam-action-type.md
