@@ -85,8 +85,9 @@ reset as before.
 ## Resolution groups
 
 Resolution scoring reads its groups from the entity store, in full runs and in single-entity
-recalculation. The scoring query assumes every alert in the window carries the entity ID stamp.
-A page with more than 65,536 members fails the resolution stage. A targeted recalculation of a
+recalculation. The scoring query uses the entity ID stamp when an alert has one and works the ID
+out from the alert fields when it doesn't. A page with more than 65,536 members fails the
+resolution stage. A targeted recalculation of a
 target with no aliases writes no zero score. The next full run clears that score only when
 reset-to-zero is enabled.
 
