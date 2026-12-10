@@ -250,6 +250,7 @@ describe('AiIndexDataReadService', () => {
       const result = await service.export('support', { userId: 'alice' });
 
       expect(result.asOf).toBe(snapshot.asOf);
+      expect(result.managed).toBe(false);
       expect((await result.items.next()).done).toBe(true);
       expect(aiIndexService.get).toHaveBeenCalledWith('support', 'marketing');
       expect(probeAiIndicesMock).toHaveBeenCalledWith({

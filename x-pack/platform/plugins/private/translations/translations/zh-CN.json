@@ -24363,7 +24363,6 @@
     "xpack.cases.observableTypes.description": "添加可观察对象类型以进行定制案例协作。",
     "xpack.cases.observableTypes.fieldLabel": "可观察对象类型标签",
     "xpack.cases.observableTypes.maxObservableTypesLimit": "已达到可观察对象类型的最大数目 {maxObservableTypesLimit}。",
-    "xpack.cases.observableTypes.noObservableTypes": "尚没有任何可观察对象类型",
     "xpack.cases.observableTypes.options.Delete": "删除",
     "xpack.cases.observableTypes.requiredField": "“{fieldName}”必填。",
     "xpack.cases.observableTypes.title": "可观察对象类型",
