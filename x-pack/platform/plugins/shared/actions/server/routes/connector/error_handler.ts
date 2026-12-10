@@ -11,7 +11,7 @@ import {
   isUnauthorizedError,
   isNotFoundError,
 } from '@kbn/es-errors';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import { identifyEsError } from '@kbn/task-manager-plugin/server/lib/identify_es_error';
 
 function isKibanaServerError(error: unknown): error is KibanaServerError {

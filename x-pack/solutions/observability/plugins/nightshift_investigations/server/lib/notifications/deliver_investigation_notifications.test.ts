@@ -162,19 +162,14 @@ describe('investigation notification lifecycle', () => {
     expect(claims.filter(Boolean)).toHaveLength(1);
   });
 
-  it('later executions reuse the retained thread even without new destination inputs', async () => {
+  it('later executions leave the root alone until they finish, even without new destination inputs', async () => {
     const { send, execute } = setup();
     await send('started');
     await send('completed');
-    await send('started', 'exec-2', []);
+    expect(await send('started', 'exec-2', [])).toEqual({ sent: 0, failed: 0, unconfirmed: 0 });
     await send('completed', 'exec-2', []);
-    expect(execute).toHaveBeenCalledTimes(4);
-    // The later execution's started message replies in the thread, and its terminal phase edits it.
-    expect(execute.mock.calls[2][0].params).toMatchObject({
-      subAction: 'sendMessage',
-      subActionParams: { channel: 'C123', threadTs: '1.000001' },
-    });
-    for (const index of [1, 3])
+    expect(execute).toHaveBeenCalledTimes(3);
+    for (const index of [1, 2])
       expect(execute.mock.calls[index][0].params).toMatchObject({
         subAction: 'updateMessage',
         subActionParams: { channel: 'C123', messageTs: '1.000001' },
@@ -206,6 +201,17 @@ describe('investigation notification lifecycle', () => {
         expect((await client.get())?.destinations[0].thread?.thread_ts).toBe('0.000001');
       }
     );
+
+    it('replies under the parent again in a later execution that asks for it', async () => {
+      const { send, execute } = setup();
+      await send('started', 'exec-1', [input]);
+      await send('completed', 'exec-1', [input]);
+      await send('started', 'exec-2', [input]);
+      expect(execute.mock.calls[2][0].params).toMatchObject({
+        subAction: 'sendMessage',
+        subActionParams: { threadTs: '0.000001' },
+      });
+    });
 
     it('retries without blocks when Slack rejects the blocks', async () => {
       const { send, execute, client } = setup();
@@ -462,9 +468,11 @@ describe('investigation notification lifecycle', () => {
     expect(execute.mock.calls[0][0].params.subActionParams).not.toHaveProperty('threadTs');
     expect((await client.get())?.attempts[0].creates_root).toBe(true);
     await send('started', 'exec-2', []);
-    expect(execute.mock.calls[1][0].params.subActionParams).toMatchObject({
-      channel: 'C123',
-      threadTs: '1.000001',
+    await send('completed', 'exec-2', []);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute.mock.calls[1][0].params).toMatchObject({
+      subAction: 'updateMessage',
+      subActionParams: { channel: 'C123', messageTs: '1.000001' },
     });
   });
 

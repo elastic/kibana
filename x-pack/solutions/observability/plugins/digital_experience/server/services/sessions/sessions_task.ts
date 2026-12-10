@@ -17,14 +17,17 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
+  sessionsSummariesEarliest,
+  type SessionsRetention,
   type SessionsSettings,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { esqlMaxRows } from './esql_max_rows';
 import {
-  createSessionsIndex,
+  getSessionsIndices,
+  oldestSessionsWeek,
   putSessionsIndexTemplate,
-  sessionsIndexExists,
+  sessionsIndexTemplateExists,
 } from './sessions_index';
 import type { SessionsPlatform } from './sessions_platforms';
 import {
@@ -32,6 +35,8 @@ import {
   summarizeSessions,
   type SummarizeSessionsResult,
 } from './summarize_sessions';
+
+const HOUR_MS = 60 * 60 * 1000;
 
 /** No window starts after this much of a run, so it ends well before its timeout. */
 const RUN_BUDGET_MS = 45 * 1000;
@@ -41,6 +46,8 @@ const RUN_BUDGET_MS = 45 * 1000;
  * window without end.
  */
 const RUN_TIME_LIMIT_MS = 4 * 60 * 1000;
+
+/** The expired summaries are deleted at most this often, not on every run. */
 
 export const RECONCILE_INTERVAL_MS = MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES * 60 * 1000;
 export const RECONCILE_MS = MOBILE_SESSIONS_RECONCILE_HOURS * 60 * 60 * 1000;
@@ -69,6 +76,11 @@ const stateSchemaV1 = schema.object({
    * by enabling sessions again isn't taken for invalid while a run of the old one finishes.
    */
   failedApiKeyId: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * When the oldest week the run still has starts, or `null` before any is written. Readers bound
+   * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
+   */
+  summariesFrom: schema.maybe(schema.nullable(schema.string())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -88,12 +100,6 @@ type ReconcileState = Pick<
   'reconcileFrom' | 'reconcileUntil' | 'reconcileWindowMs' | 'lastReconcileStartedAt'
 >;
 
-/** The sessions settings the task runs with. */
-export interface SessionsTaskSettings extends SessionsSettings {
-  /** Summary queries run at once. */
-  concurrency: number;
-}
-
 export interface RunSessionsTaskParams {
   platform: SessionsPlatform;
   state: SessionsTaskState;
@@ -106,6 +112,8 @@ export interface RunSessionsTaskParams {
   logger: Logger;
   now: number;
   concurrency: number;
+  /** Bounds how far back the run summarizes: retention deletes whatever is older. */
+  retention: SessionsRetention;
 }
 
 const API_KEY_ID = /^[\w-]{1,128}$/;
@@ -217,6 +225,7 @@ export const runSessionsTask = async ({
   logger,
   now,
   concurrency,
+  retention,
 }: RunSessionsTaskParams): Promise<{ state: SessionsTaskState; runAt?: Date }> => {
   const at = new Date(now).toISOString();
   if (!esClient) {
@@ -241,15 +250,30 @@ export const runSessionsTask = async ({
   const started = Date.now();
   // A deleted index, or a new version, is rebuilt from the lookback, also after a failed run.
   let rebuild = state.version !== platform.version;
+  let outcome: { state: SessionsTaskState; runAt?: Date };
+  let summarizingFailed = false;
+  let oldestWeek: number | null = null;
   try {
-    // The template has to be in place before the index is created, or the index gets dynamic
-    // mappings and nothing repairs it until the next version. Put it while rebuilding, and
-    // whenever the index is missing, which covers a template that was deleted by hand.
-    if (rebuild || !(await sessionsIndexExists(esClient, platform, signal))) {
+    // Elasticsearch creates a week's index on the first write to it, so the template has to be
+    // in place before any of them, or that index takes dynamic mappings and nothing repairs them
+    // until the next version. Put it while rebuilding, and whenever it is missing, which covers
+    // one deleted by hand.
+    if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
-    const created = await createSessionsIndex(esClient, platform, signal);
-    rebuild = rebuild || created;
+    const indices = await getSessionsIndices(esClient, platform, signal);
+    // The weeks of this version are the only ones holding its summaries, so the oldest of them
+    // answers both what readers may ask for and whether any are left; the listing also returns
+    // other versions' weeks and anything else sharing the prefix.
+    oldestWeek = oldestSessionsWeek(indices, platform.indexBase);
+    // Elasticsearch creates a week on the first write to it, so a platform with no sessions at
+    // all never has one and nothing has gone missing. Having had weeks and having none now has:
+    // the checkpoint then stands for summaries that are no longer there. A single week going
+    // missing is not a drop either, as retention takes weeks away by design.
+    rebuild = rebuild || (oldestWeek === null && state.summariesFrom != null);
+    // Summarizing an event that retention would delete as soon as it was written only makes work
+    // for both tasks, and the week holding it would come straight back after every drop.
+    const earliest = sessionsSummariesEarliest(retention, platform.rebuildHours * HOUR_MS, now);
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
@@ -259,6 +283,7 @@ export const runSessionsTask = async ({
       signal,
       now,
       checkpoint: rebuild ? null : (state.checkpoint ?? null),
+      earliest,
       windowMs: rebuild ? INITIAL_WINDOW_MS : (state.windowMs ?? INITIAL_WINDOW_MS),
       budgetMs: RUN_BUDGET_MS,
       timeLimitMs: RUN_TIME_LIMIT_MS,
@@ -297,6 +322,7 @@ export const runSessionsTask = async ({
               signal,
               now,
               checkpoint: pass.from,
+              earliest,
               until: Date.parse(pass.until),
               rebuildUntil: Date.parse(result.checkpoint),
               windowMs: pass.windowMs,
@@ -323,7 +349,7 @@ export const runSessionsTask = async ({
     if (state.lastError && !reconcileError) {
       logger.info(`Summarizing ${platform.label} works again.`);
     }
-    return {
+    outcome = {
       state: {
         version: platform.version,
         checkpoint: result.checkpoint,
@@ -340,10 +366,11 @@ export const runSessionsTask = async ({
       ...(result.caughtUp ? {} : { runAt: new Date() }),
     };
   } catch (error) {
+    summarizingFailed = true;
     const message = describeError(error);
     const unauthorized = isResponseError(error) && error.statusCode === 401;
     logErrorChange(logger, platform, state, message);
-    return {
+    outcome = {
       state: {
         ...state,
         // A rebuild that failed starts over: the next run finds the index it created.
@@ -355,6 +382,22 @@ export const runSessionsTask = async ({
       },
     };
   }
+
+  // What readers can ask the summaries for follows the weeks that are there, not the period that
+  // should have left them: a period raised, or retention turned off, reaches no further than the
+  // weeks already dropped, and grows back as new ones are written. A run that failed keeps what
+  // the last one recorded, as it may not have listed the indices at all. The retention task runs
+  // this one as soon as it drops a week, so the bound never names one that has gone.
+  if (summarizingFailed) {
+    return outcome;
+  }
+  return {
+    ...outcome,
+    state: {
+      ...outcome.state,
+      summariesFrom: oldestWeek === null ? null : new Date(oldestWeek).toISOString(),
+    },
+  };
 };
 
 /**
@@ -370,8 +413,17 @@ export const withConfiguredInterval = (
     ? result
     : { state: result.state, schedule: { interval: frequency } };
 
-/** Kibana memory each summary query in flight holds, about. */
-const MB_PER_SUMMARY_QUERY = 50;
+/**
+ * Kibana memory a window's session ids hold, about: one hash range of 100,000 (6 MB) and the response
+ * it came in, as a window queries a range only when it needs more.
+ */
+const MB_FOR_SESSION_IDS = 10;
+/**
+ * Kibana memory each summary query in flight holds, at most, about: a batch of 5,000 browser
+ * sessions held 8 MB, and one whose rows reach 10,000, as applications share session ids, twice
+ * that and the text of its response.
+ */
+const MB_PER_SUMMARY_QUERY = 20;
 /** The most memory Task Manager budgets a task of each cost for, about. */
 const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
   [TaskCost.Normal, 50],
@@ -381,12 +433,12 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
 
 /**
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
- * memory covers the summary queries in flight, so one is an ordinary task, the default of two a
- * large one, and up to the maximum of four an extra large one. A task type's cost is fixed at
- * registration, so it follows the configured concurrency rather than a single run's.
+ * memory covers a window's ids and the summary queries in flight, so one or the default of two is
+ * an ordinary task, and three or the maximum of four a large one. A task type's cost is fixed at
+ * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
 export const taskCostOf = (concurrency: number): TaskCost => {
-  const mb = concurrency * MB_PER_SUMMARY_QUERY;
+  const mb = MB_FOR_SESSION_IDS + concurrency * MB_PER_SUMMARY_QUERY;
   return TASK_COST_MB.find(([, budget]) => mb <= budget)?.[0] ?? TaskCost.ExtraLarge;
 };
 
@@ -394,19 +446,25 @@ export const taskCostOf = (concurrency: number): TaskCost => {
  * Registers the task that builds a platform's session summaries with ES|QL. It runs with the API
  * key Task Manager granted on behalf of the user who enabled sessions, never as the internal user,
  * so it only summarizes what that user can read. Only the index template is the internal user's.
+ * It reads its settings at the start of every run, so settings saved in the app apply from the
+ * next.
  */
 export const registerSessionsTask = ({
   platform,
   core,
   logger,
   taskManager,
-  settings,
+  configuredConcurrency,
+  getSettings,
 }: {
   platform: SessionsPlatform;
   core: CoreSetup;
   logger: Logger;
   taskManager: TaskManagerSetupContract;
-  settings: SessionsTaskSettings;
+  /** kibana.yml's concurrency, which sets the task's cost. */
+  configuredConcurrency: number;
+  /** The settings saved in the app over kibana.yml's; never fails. */
+  getSettings: () => Promise<SessionsSettings>;
 }): void => {
   const stateSchema = platform.reconcile ? reconcilingStateSchemaV1 : stateSchemaV1;
   taskManager.registerTaskDefinitions({
@@ -416,11 +474,12 @@ export const registerSessionsTask = ({
       // A run starts no window after 45s and stops one after 4m; this only stops one stuck on a
       // query.
       timeout: '5m',
-      cost: taskCostOf(settings.concurrency),
+      cost: taskCostOf(configuredConcurrency),
       stateSchemaByVersion: { 1: { schema: stateSchema, up: (state) => state } },
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
+          const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
             platform,
             state: taskInstance.state,
@@ -432,13 +491,10 @@ export const registerSessionsTask = ({
             signal,
             logger,
             now: Date.now(),
-            concurrency: settings.concurrency,
+            concurrency,
+            retention,
           });
-          return withConfiguredInterval(
-            result,
-            taskInstance.schedule?.interval,
-            settings.frequency
-          );
+          return withConfiguredInterval(result, taskInstance.schedule?.interval, frequency);
         },
       }),
     },

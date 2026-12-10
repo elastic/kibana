@@ -32,7 +32,6 @@
     "@kbn/expressions-plugin",
     "@kbn/inspector-plugin",
     "@kbn/home-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/vis-default-editor-plugin",
     "@kbn/usage-collection-plugin",
@@ -75,6 +74,8 @@
     "@kbn/core-saved-objects-server",
     "@kbn/core-http-server",
     "@kbn/visualizations-components",
+    "@kbn/kibana-utils-common",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

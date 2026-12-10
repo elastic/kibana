@@ -23,6 +23,7 @@ import {
   ChatEventType,
   AgentExecutionMode,
   EventActorType,
+  isThread,
   parseExecutionId,
   platformCoreTools,
   unreadSettledSteerIds,
@@ -44,6 +45,7 @@ import {
 } from './utils';
 import { registerInternalTools } from './tools/register_internal_tools';
 import { resolveConfiguration } from './utils/configuration';
+import { areMemoryToolsEnabled } from './utils/memory_tools';
 import { ensureValidInput } from './utils/preflight_checks';
 import { buildResumeInitialization } from './utils/resume_initialization';
 import { DEFAULT_MAX_TOOL_RESULT_TOKENS } from './utils/tool_result_guardrail';
@@ -187,6 +189,14 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     storesConversation ? conversation?.state?.subagents : undefined
   );
 
+  // Decided once: the memory tools, the AI index lookup and the prompt section must all agree.
+  const memoryToolsEnabled = areMemoryToolsEnabled({
+    experimentalFeatures,
+    contextEngine: context.contextEngine,
+    agentConfiguration,
+    conversationAccessControl: conversation?.access_control,
+  });
+
   // Context-aware skill filtering is active only when its flag is on AND a dedicated fast model is
   // configured. Without a fast model, `selectModel({ effortLevel: 'low' })` falls back to the default
   // (expensive) model, which defeats the feature — so we treat it as off (original full-list behavior).
@@ -194,7 +204,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     await Promise.all([
       modelProvider.getDefaultModel(),
       resolveConfiguration(agentConfiguration, {
-        aiIndicesEnabled: experimentalFeatures.aiIndices,
+        memoryToolsEnabled,
         request,
         resolver: context.aiIndexResolver,
         logger,
@@ -326,8 +336,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       skills,
       toolProvider,
       agentConfiguration,
-      aiIndexCatalog: resolvedConfiguration.aiIndexCatalog,
-      aiIndicesEnabled: experimentalFeatures.aiIndices,
       capabilities: resolvedConfiguration.capabilities,
       attachmentsService: attachments,
       request,
@@ -377,10 +385,13 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       filteredSkills,
       relevantSkillsEnabled,
       parentConversationId: conversation?.id,
+      isThread: isThread(conversation),
       subagentTracker,
       conversationExists: (id: string) => conversationClient.exists(id),
       agentConfiguration,
       capabilities: resolvedConfiguration.capabilities,
+      memoryToolsEnabled,
+      aiIndexCatalog: resolvedConfiguration.aiIndexCatalog,
     });
 
     // Then add the dynamic tools
@@ -441,6 +452,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       connectorsAssigned: (resolveAllowedConnectorIds(agentConfiguration) ?? []).length > 0,
       // Static tools only: dynamic tools can change mid-conversation, which would change the system prompt and lose its cache.
       smlSearchSelected: staticTools.some(({ id }) => id === platformCoreTools.smlSearch),
+      memoryToolsEnabled,
     });
 
     const incomingMessages =

@@ -139,6 +139,11 @@ export type IacKeyVerificationOutcome = (typeof IAC_KEY_VERIFICATION_OUTCOMES)[n
  */
 export type IacKeySurface = 'onboarding' | 'flyout';
 /**
+ * Where the user acted on a check's callout, named by the browser: the key check surfaces plus
+ * 'package_policy_editor' (the Fleet create and edit pages). Only the action event carries it.
+ */
+export type IacKeyCheckActionSurface = IacKeySurface | 'package_policy_editor';
+/**
  * update_stack_clicked: the callout's Update button; redeploy_clicked: the flyout's "Redeploy
  * CloudFormation stack" (a forced render for an identity with a stack ARN on record);
  * launch_clicked: the flyout's "Launch CloudFormation" (create-stack render for an identity with
@@ -220,7 +225,7 @@ export const IAC_PROVISIONER_UPGRADE_CHECK_COMPLETED_EVENT: EventTypeOpts<IacUpg
   };
 
 export interface IacKeyCheckActionFields {
-  surface: IacKeySurface;
+  surface: IacKeyCheckActionSurface;
   action: IacKeyCheckAction;
   reason: IacKeyCheckReason;
   hasDeploymentId: boolean;
@@ -234,7 +239,7 @@ export const IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT: EventTypeOpts<IacKeyCheckAc
       type: 'keyword',
       _meta: {
         description:
-          'UI surface that asked for the check: onboarding (AWS onboarding, Existing Identity) or flyout (connector details).',
+          'UI surface where the callout was shown: onboarding (AWS onboarding, Existing Identity), flyout (connector details) or package_policy_editor (Fleet create and edit pages).',
       },
     },
     action: {

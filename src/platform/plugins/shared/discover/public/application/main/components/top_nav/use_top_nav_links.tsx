@@ -36,6 +36,7 @@ import type { AppMenuDiscoverParams } from './app_menu_actions';
 import {
   getAlertsAppMenuItem,
   getCreateRuleOptionsAppMenuItem,
+  getDeleteSessionAppMenuItem,
   getExportAppMenuItem,
   getNewSearchAppMenuItem,
   getOpenSearchAppMenuItem,
@@ -226,6 +227,16 @@ export const useTopNavLinks = ({
           dispatch(internalStateActions.openDiscoverSession({ discoverSessionId })),
       });
       items.push(openSearchMenuItem);
+    }
+
+    const deleteSessionMenuItem = getDeleteSessionAppMenuItem({
+      services,
+      persistedDiscoverSession,
+      dispatch,
+    });
+
+    if (deleteSessionMenuItem) {
+      items.push(deleteSessionMenuItem);
     }
 
     const exportAppMenuItem = getExportAppMenuItem({

@@ -981,13 +981,13 @@ Additionally, you can set up notifications for when rules create alerts. The not
 > info
 > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
 For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+* [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
 * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
-* [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+* [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
 
     */
   async createRule(props: CreateRuleProps) {
@@ -3781,6 +3781,9 @@ The difference between the `id` and `rule_id` is that the `id` is a unique rule 
       })
       .catch(catchAxiosErrorFormatAndThrow);
   }
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   async updateWatchlistEntitySource(props: UpdateWatchlistEntitySourceProps) {
     this.log.info(`${new Date().toISOString()} Calling API UpdateWatchlistEntitySource`);
     return this.kbnClient

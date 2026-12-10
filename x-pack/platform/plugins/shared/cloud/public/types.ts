@@ -92,12 +92,14 @@ export interface CloudBasicUrls {
  */
 export interface CloudPrivilegedUrls {
   /**
-   * The full URL to the billing page on Elastic Cloud.
+   * The full URL to the billing page on Elastic Cloud. Undefined unless UIAM grants the user access to
+   * the organization's billing details. Without UIAM, users with the `superuser` or `admin` role get it.
    */
   billingUrl?: string;
   /**
    * The full URL to the users and roles page on Elastic Cloud. Undefined if not running on Cloud,
-   * or if the user does not have the `manage_security` cluster privilege.
+   * or if the user can't invite organization members: on UIAM the `organization-invitation:create`
+   * permission, otherwise the `manage_security` cluster privilege.
    */
   usersAndRolesUrl?: string;
   /**
@@ -216,6 +218,11 @@ export interface CloudSetup extends CloudBasicUrls {
    * Provider-specific region name without the CSP prefix.
    */
   region?: string;
+  /**
+   * When the deployment or project was created.
+   * Undefined if the creation time is unknown or could not be parsed.
+   */
+  createdAt?: Date;
   /**
    * Method to retrieve privileged URLs for the Cloud plugin.
    */

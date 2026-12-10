@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
+import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from '../../../common/otel_data';
 import { hasPartialReadAccess } from '../applications/get_partial_access';
 import type { DigitalExperienceRouteHandlerResources } from '../create_digital_experience_server_route';

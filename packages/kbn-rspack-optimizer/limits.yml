@@ -13,7 +13,7 @@ pageLoadAssetSize:
   aiops: 586
   alerting: 8789
   alertingVTwo: 24358
-  alertzero: 10663
+  alertzero: 9350
   apm: 35746
   apmShared: 2226
   apmSourcesAccess: 1174
@@ -33,7 +33,7 @@ pageLoadAssetSize:
   console: 24516
   contentConnectors: 3166
   contentManagement: 6737
-  contextEngine: 4053
+  contextEngine: 4535
   contextEngineAgentBuilder: 2911
   controls: 4166
   core: 320
@@ -54,16 +54,16 @@ pageLoadAssetSize:
   dataViews: 1697
   dataVisualizer: 7461
   devTools: 4281
-  digitalExperience: 9252
+  digitalExperience: 10586
   discover: 21958
-  discoverEnhanced: 1359
+  discoverEnhanced: 5265
   discoveries: 31528
   discoverShared: 1070
   elasticAssistant: 136070
   elasticAssistantSharedState: 3369
   elasticConsole: 1119
   elasticsearchHome: 3770
-  embeddable: 990
+  embeddable: 1101
   embeddableAlertsTable: 1536
   enterpriseSearch: 28188
   entityInventoryApp: 2682
@@ -106,7 +106,6 @@ pageLoadAssetSize:
   inference: 5940
   inferenceWorkflows: 1139
   infra: 45553
-  ingestHub: 8059
   ingestPipelines: 534
   inputControlVis: 3213
   inspector: 586
@@ -131,6 +130,7 @@ pageLoadAssetSize:
   maps: 1201
   mapsEms: 3256
   metricsDataAccess: 2418
+  metricsExemplars: 6000
   mitreAttack: 2022
   ml: 950
   monitoring: 22416
@@ -161,7 +161,7 @@ pageLoadAssetSize:
   queryActivity: 1149
   reindexService: 1964
   remoteClusters: 5794
-  reporting: 27953
+  reporting: 30868
   rollup: 8005
   runtimeFields: 569
   sampleDataIngest: 1353
@@ -174,7 +174,7 @@ pageLoadAssetSize:
   screenshotMode: 979
   screenshotting: 1655
   searchAssistant: 1887
-  searchBoost: 1331
+  searchBoost: 1580
   searchGettingStarted: 2697
   searchHomepage: 4290
   searchInferenceEndpoints: 4743
@@ -213,7 +213,7 @@ pageLoadAssetSize:
   transform: 8828
   triggersActionsUi: 3396
   uiActions: 454
-  unifiedDocViewer: 726
+  unifiedDocViewer: 800
   unifiedSearch: 511
   upgradeAssistant: 2091
   uptime: 37816
@@ -239,4 +239,4 @@ pageLoadAssetSize:
   visualizations: 1147
   watcher: 5497
   workflowsExtensions: 38186
-  workflowsManagement: 41727
+  workflowsManagement: 41800

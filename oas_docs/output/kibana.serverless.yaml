@@ -124,7 +124,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -387,7 +387,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -563,6 +563,13 @@ tags:
       Enables you to synchronize machine learning saved objects.
     name: ml
     x-displayName: Machine learning
+  - name: model management
+    description: |
+      Use the model management APIs to choose which inference endpoints each AI feature uses in a space, including per-endpoint parameters such as reasoning effort.
+    externalDocs:
+      description: Manage access to AI features
+      url: https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant
+    x-displayName: Model management
   - description: Interact with the Observability AI Assistant resources.
     externalDocs:
       description: Observability AI Assistant
@@ -759,7 +766,7 @@ tags:
 
       Before you begin:
 
-      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+      - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
       - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
       - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 
@@ -2694,6 +2701,14 @@ paths:
           required: false
           schema:
             type: boolean
+        - description: Adds a `threads` object to each conversation. `threads.results` holds up to 5 of its most recently created threads, newest first, and `threads.total` is the number of threads the conversation has.
+          in: query
+          name: include_threads
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Experimental; added in 9.7.0
       responses:
         '200':
           content:
@@ -2741,6 +2756,35 @@ paths:
                         updated_at: '2025-09-19T17:45:39.554Z'
                         user:
                           username: elastic
+                listConversationsWithThreadsExample:
+                  description: "Example response with include_threads: `threads.results` holds up to 5 of each conversation's most recently created threads, newest first, and `threads.total` is how many it has"
+                  value:
+                    pagination:
+                      page: 1
+                      per_page: 1000
+                      total: 1
+                    results:
+                      - agent_id: elastic-ai-agent
+                        created_at: '2025-09-19T17:45:39.554Z'
+                        id: bcc176c5-38f6-40be-be0c-898e34fa1480
+                        permissions:
+                          delete: true
+                          rename: true
+                        threads:
+                          results:
+                            - created_at: '2025-09-20T09:10:11.000Z'
+                              id: 5d0c1a52-7e0f-4f0e-9c1f-3a1d2b4c6e90
+                              read: true
+                              status: completed
+                              title: Why is the disk full?
+                              updated_at: '2025-09-20T09:12:04.120Z'
+                              user:
+                                username: elastic
+                          total: 1
+                        title: Checkout latency investigation
+                        updated_at: '2025-09-20T09:12:04.120Z'
+                        user:
+                          username: elastic
           description: Indicates a successful response
       summary: List conversations
       tags:
@@ -2762,6 +2806,13 @@ paths:
         - lang: Console
           source: |
             GET kbn://api/agent_builder/conversations?page=1&sort_order=desc
+        - label: Include each conversation's threads
+          lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/agent_builder/conversations?include_threads=true" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "elastic-api-version: 2023-10-31"
       x-state: ''
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -21882,6 +21933,43 @@ paths:
                             example: My observable type
                             type: string
                       type: array
+                    observableTypeSettings:
+                      description: |
+                        The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            description: The key of a preset or custom observable type.
+                            example: employee-id
+                            type: string
+                          paths:
+                            description: |
+                              The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                            items:
+                              type: object
+                              properties:
+                                enabled:
+                                  description: When `false`, auto-extract skips this field.
+                                  example: true
+                                  type: boolean
+                                excludedValues:
+                                  description: Values to skip. Matching is exact and case-sensitive.
+                                  example:
+                                    - 'E000000'
+                                  items:
+                                    type: string
+                                  type: array
+                                path:
+                                  description: The alert or event field name.
+                                  example: user.employee_id
+                                  type: string
+                            type: array
+                          valuePattern:
+                            description: An RE2 regular expression that values must match. Custom types only.
+                            example: ^E\d{6}$
+                            type: string
+                      type: array
                     owner:
                       $ref: '#/components/schemas/Cases_owner'
                     templates:
@@ -22093,6 +22181,43 @@ paths:
                           example: My observable type
                           type: string
                     type: array
+                  observableTypeSettings:
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                          type: string
+                        paths:
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              enabled:
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                                type: boolean
+                              excludedValues:
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                example:
+                                  - 'E000000'
+                                items:
+                                  type: string
+                                type: array
+                              path:
+                                description: The alert or event field name.
+                                example: user.employee_id
+                                type: string
+                          type: array
+                        valuePattern:
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
+                          type: string
+                    type: array
                   owner:
                     $ref: '#/components/schemas/Cases_owner'
                   templates:
@@ -22171,6 +22296,8 @@ paths:
         content:
           application/json:
             examples:
+              updateCaseConfigurationObservableTypesRequest:
+                $ref: '#/components/examples/Cases_update_case_configuration_observable_types_request'
               updateCaseConfigurationRequest:
                 $ref: '#/components/examples/Cases_update_case_configuration_request'
             schema:
@@ -22303,6 +22430,43 @@ paths:
                         label:
                           description: The observable type label.
                           example: My observable type
+                          type: string
+                    type: array
+                  observableTypeSettings:
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                          type: string
+                        paths:
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              enabled:
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                                type: boolean
+                              excludedValues:
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                example:
+                                  - 'E000000'
+                                items:
+                                  type: string
+                                type: array
+                              path:
+                                description: The alert or event field name.
+                                example: user.employee_id
+                                type: string
+                          type: array
+                        valuePattern:
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
                           type: string
                     type: array
                   owner:
@@ -23519,6 +23683,298 @@ paths:
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
+  /api/context_engine/_recall:
+    post:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb post">post</span>&nbsp;<span class="operation-path">/s/{space_id}/api/context_engine/_recall</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.
+
+        Whole results are packed in relevance order up to approximately `token_budget` (defaults to 6000), counting tokens on each result as serialized in the requested `format`. Token counts are estimates, so the returned context may be smaller or larger than the requested budget. When any match exists, at least the top-ranked result is returned even if it exceeds `token_budget`.
+
+        The HTTP response is always `application/json`. By default (`format: yaml`), the body is `{ context, took_ms }`, where `context` is a YAML document that lists the results under a top-level `results` key. Set `format` to `json` to receive `{ results, took_ms }` instead.
+
+        The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.
+
+        After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, requests that read `session_events` or `session_memory` write one `memory_recall` audit event, including failures such as a forbidden `user_id`.
+
+        Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.
+
+        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), or when memory is turned off (`contextEngine:memoryEnabled`) and `include` names `session_events` or `session_memory`.
+
+        **For more information, refer to the [Context Engine documentation](https://www.elastic.co/docs/explore-analyze/ai-features/context-engine).**<br/><br/>[Required authorization] Route required privileges: contextEngine:read. Extended privileges (optional, expand functionality when granted): contextEngine:manage_memory.
+      operationId: post-context-engine-recall
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              recallAllAiIndicesRequestExample:
+                description: Example request that searches all AI indices the caller can read
+                summary: Recall from every AI index
+                value:
+                  include:
+                    - ai_index:*
+                  query: What caused the checkout-service latency alert?
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+              recallJsonRequestExample:
+                description: Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format
+                summary: Recall from an AI index in JSON format
+                value:
+                  format: json
+                  include:
+                    - ai_index:ops-memory
+                  query: What caused the checkout-service latency alert?
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+              recallRequestExample:
+                description: Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format
+                summary: Recall from an AI index
+                value:
+                  include:
+                    - ai_index:ops-memory
+                  query: What caused the checkout-service latency alert?
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+              recallSessionMemoryRequestExample:
+                description: Example request that searches the memories of one user, narrowed to one session
+                summary: Recall from session memory
+                value:
+                  include:
+                    - session_memory
+                  query: When does the team roll back a deploy?
+                  session_ids:
+                    - checkout-incident-2026-12-01
+                  user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                format:
+                  default: yaml
+                  description: How the recalled results are returned. `yaml` returns `{ context, took_ms }`, with the results as a YAML document in `context`. `json` returns `{ results, took_ms }`, with the results as structured objects.
+                  enum:
+                    - yaml
+                    - json
+                  type: string
+                include:
+                  description: 'The stores to search: `session_events`, `session_memory`, `ai_index:*`, or `ai_index:<ai_index_id>`.'
+                  items:
+                    maxLength: 265
+                    minLength: 1
+                    type: string
+                  maxItems: 102
+                  minItems: 1
+                  type: array
+                query:
+                  description: The question to recall context for.
+                  maxLength: 4096
+                  minLength: 1
+                  type: string
+                session_ids:
+                  description: Narrows `session_events` and `session_memory` results to one or more sessions.
+                  items:
+                    maxLength: 256
+                    minLength: 1
+                    type: string
+                  maxItems: 100
+                  type: array
+                token_budget:
+                  description: Approximate token budget for the returned context (1000 to 25000, defaults to 6000). Token counts are estimates.
+                  maximum: 25000
+                  minimum: 1000
+                  type: number
+                user_id:
+                  description: Filters results to one user's memories and user-scoped context, as a Kibana user profile UID, or `service_account:<id>` for a service account. Naming another user requires `contextEngine:manage_memory`.
+                  maxLength: 1024
+                  minLength: 1
+                  type: string
+              required:
+                - query
+                - user_id
+                - include
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                noResultsExample:
+                  description: Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices
+                  summary: No results
+                  value:
+                    context: |
+                      results: []
+                    took_ms: 12
+                recallJsonResponseExample:
+                  description: Structured `json` response when `format` is `json`. Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (JSON)
+                  value:
+                    results:
+                      - attributes:
+                          memory.number_of_occurrences: 2
+                        content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                        date: '2026-12-01T09:42:17.000Z'
+                        id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                        source: ai_index:ops-memory
+                    took_ms: 48
+                recallResponseExample:
+                  description: Default `yaml` response containing Knowledge Indicators from the AI index, most relevant first
+                  summary: Recalled results (YAML)
+                  value:
+                    context: |
+                      results:
+                        - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                          source: ai_index:ops-memory
+                          date: "2026-12-01T09:42:17.000Z"
+                          content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                          attributes:
+                            memory.number_of_occurrences: 2
+                    took_ms: 48
+                sessionMemoryResponseExample:
+                  description: Session memories of the user in the default `yaml` format, most relevant first. Each result names its session
+                  summary: Recalled session memories
+                  value:
+                    context: |
+                      results:
+                        - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                          session_id: checkout-incident-2026-12-01
+                          source: session_memory
+                          date: "2026-12-01T10:05:41.000Z"
+                          content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
+                    took_ms: 31
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_yaml_response'
+                  - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_json_response'
+          description: The recalled context (`{ context, took_ms }` for `yaml`, or `{ results, took_ms }` for `json`).
+        '403':
+          content:
+            application/json:
+              examples:
+                manageMemoryRequiredExample:
+                  description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`'
+                  summary: Missing manage memory privilege
+                  value:
+                    error: Forbidden
+                    message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
+                    statusCode: 403
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: '`user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+        '404':
+          content:
+            application/json:
+              examples:
+                contextEngineDisabledExample:
+                  description: Context Engine is turned off in this space
+                  summary: Context Engine turned off
+                  value:
+                    error: Not Found
+                    message: Not Found
+                    statusCode: 404
+                memoryDisabledExample:
+                  description: Context Engine memory is turned off and `include` names `session_events` or `session_memory`
+                  summary: Memory turned off
+                  value:
+                    error: Not Found
+                    message: Context Engine memory is turned off.
+                    statusCode: 404
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Context Engine is turned off, or memory is turned off and `include` names a session store.
+        '429':
+          content:
+            application/json:
+              examples:
+                overloadedExample:
+                  description: Elasticsearch rejected the search because it is overloaded. Retry with backoff
+                  summary: Elasticsearch overloaded
+                  value:
+                    error: Too Many Requests
+                    message: 'es_rejected_execution_exception: too many requests'
+                    statusCode: 429
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Elasticsearch rejected the request because it is overloaded; retry with backoff.
+      summary: Recall context
+      tags:
+        - context engine
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X POST "${KIBANA_URL}/api/context_engine/_recall" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "Content-Type: application/json" \
+              -H "kbn-xsrf: true" \
+              -d '{
+                "query": "What caused the checkout-service latency alert?",
+                "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+                "include": ["ai_index:ops-memory"]
+              }'
+        - lang: Console
+          source: |
+            POST kbn:/api/context_engine/_recall
+            {
+              "query": "What caused the checkout-service latency alert?",
+              "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+              "include": ["ai_index:ops-memory"]
+            }
+      x-state: Experimental
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
   /api/context_engine/ai_index:
     get:
       description: |-
@@ -24013,10 +24469,6 @@ paths:
                   maxLength: 256
                   minLength: 1
                   type: string
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -25190,10 +25642,6 @@ paths:
                       description: Which signals the analysis reads. A read filter only.
                   required:
                     - enabled
-                memory_enabled:
-                  deprecated: true
-                  description: Whether this AI index accepts memory writes. Defaults to true when omitted. Deprecated and ignored in Serverless and in Elastic 9.7 and later.
-                  type: boolean
                 sources:
                   default: []
                   description: Additional sources that provide context for the AI Index. Defaults to an empty array when omitted.
@@ -25762,6 +26210,233 @@ paths:
         - lang: Console
           source: |
             GET kbn:/api/context_engine/ai_index/customer_support/_describe
+      x-state: Experimental
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+  /api/context_engine/memory:
+    get:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/context_engine/memory</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Lists a user's live session memories in this space in full, most recently revised first. Each memory is its latest revision: a forgotten memory is left out, and a memory revised into another session is listed under the new session. Narrow the list to one session with `session_id`. The list is not paged: it returns every memory that matches, up to 1000. A list shorter than that is complete, and a list of 1000 may have left older memories out.
+
+        Requires the `contextEngine:read` privilege. Without `user_id` the route lists the caller's own memories, keyed by its user profile, or by `service_account:<id>` for a service account. Any other caller without a user profile gets a 403. Naming another user in `user_id` also requires `contextEngine:manage_memory`.
+
+        After route authorization (`contextEngine:read`), validation, and feature-flag checks pass, the route writes one `memory_list` audit event per request, including failures such as a forbidden `user_id`.
+
+        A memory shows up after its background write completes and Elasticsearch refreshes, usually within a second.
+
+        Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.
+
+        Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`) or memory is turned off (`contextEngine:memoryEnabled`).
+
+        **For more information, refer to the [Context Engine documentation](https://www.elastic.co/docs/explore-analyze/ai-features/context-engine).**<br/><br/>[Required authorization] Route required privileges: contextEngine:read. Extended privileges (optional, expand functionality when granted): contextEngine:manage_memory.
+      operationId: get-context-engine-memory
+      parameters:
+        - description: The user to read for, as a Kibana user profile UID, or `service_account:<id>` for a service account. Omit this field to use the caller. Naming another user requires `contextEngine:manage_memory`.
+          in: query
+          name: user_id
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+        - description: Only the memories of this session.
+          in: query
+          name: session_id
+          required: false
+          schema:
+            maxLength: 256
+            minLength: 1
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                listSessionMemoriesResponseExample:
+                  description: The caller's live memories of one session, most recently revised first. The first is for an AI index, the second is for none
+                  summary: Memories of one session
+                  value:
+                    memories:
+                      - ai_index_ids:
+                          - ops-memory
+                        attributes:
+                          path: /scratch/ops-memory/checkout-latency.md
+                        content: The checkout latency was caused by the connection pool limit, not the database.
+                        date: '2026-11-16T09:45:12.120Z'
+                        id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                        session_id: incident-4211
+                      - ai_index_ids: []
+                        content: Ask the platform team who owns the pool settings.
+                        date: '2026-11-16T09:31:03.004Z'
+                        id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+                        session_id: incident-4211
+                noSessionMemoriesResponseExample:
+                  description: The caller has no live memory in the session
+                  summary: No memories
+                  value:
+                    memories: []
+              schema:
+                additionalProperties: false
+                description: A user's live session memories.
+                type: object
+                properties:
+                  memories:
+                    description: The user's live memories in full, most recently revised first. A list shorter than 1000 is complete. A list of 1000 may have left older memories out.
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        ai_index_ids:
+                          description: The AI indices that dreaming promotes the memory into. Empty when the memory is not tagged with any AI index.
+                          items:
+                            type: string
+                          maxItems: 100
+                          type: array
+                        attributes:
+                          additionalProperties:
+                            type: string
+                          description: The attributes stored with the memory. Left out when the memory has none.
+                          type: object
+                        content:
+                          description: The remembered text.
+                          type: string
+                        date:
+                          description: When the memory was last revised, as an ISO 8601 timestamp.
+                          type: string
+                        id:
+                          description: The memory id. Use it to revise the memory with `_remember` or remove it with `_forget`.
+                          type: string
+                        session_id:
+                          description: The session the memory belongs to.
+                          type: string
+                      required:
+                        - id
+                        - session_id
+                        - ai_index_ids
+                        - date
+                        - content
+                    maxItems: 1000
+                    type: array
+                required:
+                  - memories
+          description: The user's live session memories.
+        '403':
+          content:
+            application/json:
+              examples:
+                manageMemoryRequiredExample:
+                  description: The request names another user in `user_id` and the caller lacks the manage memory privilege
+                  summary: Missing manage memory privilege
+                  value:
+                    error: Forbidden
+                    message: Acting on the memory of another user requires the [contextEngine:manage_memory] privilege.
+                    statusCode: 403
+                noUserProfileExample:
+                  description: '`user_id` is missing and the caller has no user profile'
+                  summary: No user profile
+                  value:
+                    error: Forbidden
+                    message: The caller has no user profile, so it has no memories of its own to read. Log in to Kibana once to create a profile, or use an API key whose owner has one.
+                    statusCode: 403
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: '`user_id` is missing and the caller has no user profile and is not a service account, or `user_id` names another user and the caller lacks `contextEngine:manage_memory`.'
+        '404':
+          content:
+            application/json:
+              examples:
+                contextEngineDisabledExample:
+                  description: Context Engine is turned off in this space
+                  summary: Context Engine turned off
+                  value:
+                    error: Not Found
+                    message: Not Found
+                    statusCode: 404
+                memoryDisabledExample:
+                  description: Context Engine memory is turned off in this space
+                  summary: Memory turned off
+                  value:
+                    error: Not Found
+                    message: Context Engine memory is turned off.
+                    statusCode: 404
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Context Engine or memory is turned off in this space.
+        '429':
+          content:
+            application/json:
+              examples:
+                overloadedExample:
+                  description: Elasticsearch rejected the search because it is overloaded. Retry with backoff
+                  summary: Elasticsearch overloaded
+                  value:
+                    error: Too Many Requests
+                    message: 'es_rejected_execution_exception: too many requests'
+                    statusCode: 429
+              schema:
+                additionalProperties: false
+                description: Generic error response.
+                type: object
+                properties:
+                  error:
+                    description: The HTTP status text.
+                    type: string
+                  message:
+                    description: A human-readable error message.
+                    type: string
+                  statusCode:
+                    description: The HTTP status code.
+                    type: number
+                required:
+                  - message
+          description: Elasticsearch rejected the request because it is overloaded; retry with backoff.
+      summary: List session memories
+      tags:
+        - context engine
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/context_engine/memory?session_id=incident-4211" \
+              -H "Authorization: ApiKey ${API_KEY}"
+        - lang: Console
+          source: |
+            GET kbn:/api/context_engine/memory?session_id=incident-4211
       x-state: Experimental
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
@@ -26902,7 +27577,7 @@ paths:
 
                           &nbsp;
 
-                          Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                          Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                           - This markdown panel
                           - 2 metrics, showing request count and average response size
                           - A line chart based on an ES|QL query
@@ -27070,6 +27745,7 @@ paths:
                         exists_selected: false
                         field_name: response.keyword
                         ignore_validations: false
+                        required: false
                         run_past_timeout: false
                         search_technique: prefix
                         selected_options: []
@@ -27687,7 +28363,7 @@ paths:
 
                               &nbsp;
 
-                              Created with the [Dashboards API](https://www.elastic.co/docs/api/doc/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
+                              Created with the [Dashboards API](https://www.elastic.co/docs/api/kibana) using the Kibana sample web logs dataset (`kibana_sample_data_logs`). Contains:
                               - This markdown panel
                               - 2 metrics, showing request count and average response size
                               - A line chart based on an ES|QL query
@@ -28745,7 +29421,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/doc/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
+        Swap saved object references from one data view to another. Use this endpoint to update dashboards, visualizations, and other saved objects that reference a data view. WARNING: Misuse can break large numbers of saved objects! Use the [`_preview`](https://www.elastic.co/docs/api/kibana/operation/operation-previewswapdataviewsdefault) endpoint to see which saved objects would be affected before making changes.
       operationId: swapDataViewsDefault
       parameters:
         - $ref: '#/components/parameters/Data_views_kbn_xsrf'
@@ -30475,13 +31151,13 @@ paths:
         > info
         > For more information on PagerDuty fields, see [Send a v2 Event](https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
 
-        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-findsavedobjects) with `"type": "action"` in the request payload.
+        To retrieve connector IDs, which are required to configure rule notifications, call the [Find objects API](https://www.elastic.co/docs/api/kibana/operation/operation-get-saved-objects-find) with `"type": "action"` in the request payload.
 
         For detailed information on Kibana actions and alerting, and additional API calls, see:
 
-        * [Kibana Classic Alerting API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-alerting)
+        * [Kibana Classic Alerting API](https://www.elastic.co/docs/api/kibana/group/endpoint-alerting)
         * [Kibana Classic Alerting](https://www.elastic.co/docs/explore-analyze/alerting/alerts)
-        * [Connectors API](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-connectors)
+        * [Connectors API](https://www.elastic.co/docs/api/kibana/group/endpoint-connectors)
       operationId: CreateRule
       requestBody:
         content:
@@ -31697,6 +32373,17 @@ paths:
                     end_date: '2025-03-10T23:59:59.999Z'
                     start_date: '2025-03-01T00:00:00.000Z'
             schema:
+              discriminator:
+                mapping:
+                  delete: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
+                  disable: '#/components/schemas/Security_Detections_API_BulkDisableRules'
+                  duplicate: '#/components/schemas/Security_Detections_API_BulkDuplicateRules'
+                  edit: '#/components/schemas/Security_Detections_API_BulkEditRules'
+                  enable: '#/components/schemas/Security_Detections_API_BulkEnableRules'
+                  export: '#/components/schemas/Security_Detections_API_BulkExportRules'
+                  fill_gaps: '#/components/schemas/Security_Detections_API_BulkManualRuleFillGaps'
+                  run: '#/components/schemas/Security_Detections_API_BulkManualRuleRun'
+                propertyName: action
               oneOf:
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDeleteRules'
                 - $ref: '#/components/schemas/Security_Detections_API_BulkDisableRules'
@@ -42407,7 +43094,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Create a new agent policy.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all.
+        Create a new agent policy. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all. Extended privileges (optional, expand functionality when granted): fleet-settings-all.
       operationId: post-fleet-agent-policies
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -42724,7 +43411,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Update an agent policy by ID.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all.
+        Update an agent policy by ID. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege, even if the values are unchanged.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all. Extended privileges (optional, expand functionality when granted): fleet-settings-all.
       operationId: put-fleet-agent-policies-agentpolicyid
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -51006,6 +51693,23 @@ paths:
                   - message
                   - attributes
           description: Bad Request
+        '404':
+          content:
+            application/json:
+              examples:
+                notFoundExample:
+                  description: No cloud connector has the given ID
+                  value:
+                    message: Error getting cloud connectors in Fleet, cloud connector cloud-connector-id-1 not found
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  message:
+                    type: string
+                required:
+                  - message
+          description: The cloud connector was not found.
       summary: Get cloud connector
       tags:
         - Fleet cloud connectors
@@ -55217,6 +55921,14 @@ paths:
           schema:
             default: false
             type: boolean
+        - description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          in: query
+          name: skipAssetVerification
+          required: false
+          schema:
+            default: false
+            type: boolean
+            x-state: Generally available; added in 9.7.0
       requestBody:
         content:
           application/gzip:
@@ -69564,6 +70276,562 @@ paths:
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
+  /api/model_management/feature_settings:
+    get:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Returns the models assigned to each AI feature in the current space. When nothing is saved, features is an empty list.<br/><br/>[Required authorization] Route required privileges: read_searchInferenceEndpoints.
+      operationId: get-model-management-feature-settings
+      parameters: []
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                emptyFeatureSettings:
+                  summary: Nothing saved
+                  value:
+                    features: []
+                featureSettings:
+                  summary: Feature settings for the current space
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: low
+                        feature_id: agent_builder
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
+                                    type: object
+                                    properties:
+                                      effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The saved feature settings for the current space.
+      summary: Get feature settings
+      tags:
+        - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/model_management/feature_settings" \
+              -H "Authorization: ApiKey ${API_KEY}"
+        - lang: Console
+          source: |
+            GET kbn://api/model_management/feature_settings
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Replaces the model assignments for every AI feature in the current space. Send the document returned by Get feature settings to round-trip parameters, including reasoning effort. Endpoint IDs are not checked for existence; a reasoning effort is checked only against endpoints that exist.<br/><br/>[Required authorization] Route required privileges: manage_searchInferenceEndpoints.
+      operationId: put-model-management-feature-settings
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              replaceFeatureSettings:
+                summary: Replace every feature
+                value:
+                  features:
+                    - endpoints:
+                        - id: .anthropic-claude-4.6-sonnet-chat_completion
+                          parameters:
+                            reasoning:
+                              effort: low
+                      feature_id: agent_builder
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                features:
+                  description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      endpoints:
+                        description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                        items:
+                          additionalProperties: false
+                          type: object
+                          properties:
+                            id:
+                              description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                              maxLength: 256
+                              minLength: 1
+                              type: string
+                            parameters:
+                              additionalProperties: false
+                              description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                              type: object
+                              properties:
+                                reasoning:
+                                  additionalProperties: false
+                                  description: Reasoning options for models that support reasoning.
+                                  type: object
+                                  properties:
+                                    effort:
+                                      description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                      enum:
+                                        - none
+                                        - minimal
+                                        - low
+                                        - medium
+                                        - high
+                                        - xhigh
+                                      type: string
+                          required:
+                            - id
+                        maxItems: 30
+                        minItems: 0
+                        type: array
+                      feature_id:
+                        description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                    required:
+                      - feature_id
+                      - endpoints
+                  maxItems: 30
+                  type: array
+              required:
+                - features
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                savedFeatureSettings:
+                  summary: Saved feature settings
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: low
+                        feature_id: agent_builder
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
+                                    type: object
+                                    properties:
+                                      effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The feature settings that were saved.
+        '400':
+          content:
+            application/json:
+              examples:
+                unknownFeatureId:
+                  summary: Unknown feature id
+                  value:
+                    attributes:
+                      errors:
+                        - 'Unknown feature_id values: not_a_feature'
+                    error: Bad Request
+                    message: Invalid inference settings
+                    statusCode: 400
+          description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
+        '409':
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Settings changed by another request
+                  value:
+                    error: Conflict
+                    message: Saved object [inference-settings/default] conflict
+                    statusCode: 409
+          description: The feature settings changed after this request read them. Get the feature settings again and retry.
+      summary: Replace feature settings
+      tags:
+        - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X PUT "${KIBANA_URL}/api/model_management/feature_settings" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "kbn-xsrf: true" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "features": [
+                  {
+                    "feature_id": "agent_builder",
+                    "endpoints": [
+                      {
+                        "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                        "parameters": { "reasoning": { "effort": "low" } }
+                      }
+                    ]
+                  }
+                ]
+              }'
+        - lang: Console
+          source: |
+            PUT kbn://api/model_management/feature_settings
+            {
+              "features": [
+                {
+                  "feature_id": "agent_builder",
+                  "endpoints": [
+                    {
+                      "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                      "parameters": { "reasoning": { "effort": "low" } }
+                    }
+                  ]
+                }
+              ]
+            }
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+  /api/model_management/feature_settings/{feature_id}:
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings/{feature_id}</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Replaces the models assigned to one AI feature in the current space and leaves the other features unchanged. Endpoint IDs are not checked for existence; a reasoning effort is checked only against endpoints that exist. The response is the full feature settings document.<br/><br/>[Required authorization] Route required privileges: manage_searchInferenceEndpoints.
+      operationId: put-model-management-feature-settings-feature-id
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+        - description: The AI feature to update, for example `agent_builder`. Must be a registered feature or one already in the saved settings.
+          in: path
+          name: feature_id
+          required: true
+          schema:
+            maxLength: 256
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              updateOneFeature:
+                summary: Replace one feature's models
+                value:
+                  endpoints:
+                    - id: .anthropic-claude-4.6-sonnet-chat_completion
+                      parameters:
+                        reasoning:
+                          effort: high
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                endpoints:
+                  description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      id:
+                        description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                      parameters:
+                        additionalProperties: false
+                        description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                        type: object
+                        properties:
+                          reasoning:
+                            additionalProperties: false
+                            description: Reasoning options for models that support reasoning.
+                            type: object
+                            properties:
+                              effort:
+                                description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                enum:
+                                  - none
+                                  - minimal
+                                  - low
+                                  - medium
+                                  - high
+                                  - xhigh
+                                type: string
+                    required:
+                      - id
+                  maxItems: 30
+                  minItems: 0
+                  type: array
+              required:
+                - endpoints
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                featureSettingsAfterUpdate:
+                  summary: All feature settings after the update
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: high
+                        feature_id: agent_builder
+                      - endpoints:
+                          - id: .eis-claude-3.7-sonnet
+                        feature_id: attack_discovery
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
+                                    type: object
+                                    properties:
+                                      effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The feature settings for the current space after the update.
+        '400':
+          content:
+            application/json:
+              examples:
+                unknownFeatureId:
+                  summary: Unknown feature id
+                  value:
+                    attributes:
+                      errors:
+                        - 'Unknown feature_id values: not_a_feature'
+                    error: Bad Request
+                    message: Invalid inference settings
+                    statusCode: 400
+          description: The feature_id is unknown, a model is listed twice, or a reasoning effort is not supported by the model.
+        '409':
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Settings changed by another request
+                  value:
+                    error: Conflict
+                    message: Saved object [inference-settings/default] conflict
+                    statusCode: 409
+          description: The feature settings changed after this request read them. Retry the request.
+      summary: Update one feature setting
+      tags:
+        - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X PUT "${KIBANA_URL}/api/model_management/feature_settings/{feature_id}" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "kbn-xsrf: true" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "endpoints": [
+                  {
+                    "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                    "parameters": { "reasoning": { "effort": "high" } }
+                  }
+                ]
+              }'
+        - lang: Console
+          source: |
+            PUT kbn://api/model_management/feature_settings/{feature_id}
+            {
+              "endpoints": [
+                {
+                  "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                  "parameters": { "reasoning": { "effort": "high" } }
+                }
+              ]
+            }
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
   /api/note:
     delete:
       description: |
@@ -74694,6 +75962,7 @@ paths:
           required: false
           schema:
             description: A base64-encoded cursor for pagination. Use the value from the previous response to fetch the next page.
+            maxLength: 4096
             type: string
         - description: A search string to filter history entries by pack name, query text, or query ID.
           in: query
@@ -74701,6 +75970,7 @@ paths:
           required: false
           schema:
             description: A search string to filter history entries by pack name, query text, or query ID.
+            maxLength: 65536
             type: string
         - description: Comma-separated list of user IDs to filter live query history.
           in: query
@@ -74709,6 +75979,16 @@ paths:
           schema:
             description: Comma-separated list of user IDs to filter live query history.
             example: elastic,admin
+            maxLength: 65536
+            type: string
+        - description: A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.
+          in: query
+          name: tags
+          required: false
+          schema:
+            description: A JSON-encoded array of tags to filter live query history.
+            example: '["incident-42","prod"]'
+            maxLength: 65536
             type: string
         - description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
           in: query
@@ -74717,6 +75997,7 @@ paths:
           schema:
             description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
             example: live,scheduled
+            maxLength: 64
             type: string
         - description: The start of the time range filter (ISO 8601).
           in: query
@@ -74725,6 +76006,7 @@ paths:
           schema:
             description: The start of the time range filter (ISO 8601).
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
         - description: The end of the time range filter (ISO 8601).
           in: query
@@ -74733,6 +76015,7 @@ paths:
           schema:
             description: The end of the time range filter (ISO 8601).
             example: '2024-12-31T23:59:59Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -75132,6 +76415,7 @@ paths:
           schema:
             description: The ID of the live query.
             example: 3c42c847-eb30-4452-80e0-728584042334
+            maxLength: 1024
             type: string
         - description: The query action ID whose results are exported. Filters the export to rows for this specific per-agent action.
           in: path
@@ -75140,6 +76424,7 @@ paths:
           schema:
             description: The ID of the query action.
             example: 609c4c66-ba3d-43fa-afdd-53e244577aa0
+            maxLength: 1024
             type: string
         - description: The output format of the exported file.
           in: query
@@ -75985,6 +77270,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -75999,7 +77285,11 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -76017,7 +77307,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -76085,6 +77380,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: 90f342ee-9c05-4844-849b-173993234f22
+            maxLength: 1024
             type: string
         - description: The execution counter for the scheduled query run whose results are exported. Must be a non-negative integer.
           in: path
@@ -76217,6 +77513,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -76231,7 +77528,20 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
+        - description: A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.
+          in: query
+          name: esFilters
+          required: false
+          schema:
+            description: A JSON-encoded array of Kibana filters to apply to the results.
+            example: '[{"meta":{"key":"agent.name","type":"phrase","params":{"query":"prod-host-1"}},"query":{"match_phrase":{"agent.name":"prod-host-1"}}}]'
+            maxLength: 65536
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -76249,7 +77559,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -76263,6 +77578,7 @@ paths:
           schema:
             description: The start date filter (ISO 8601) to narrow down results.
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -89013,6 +90329,10 @@ paths:
                         timestampField: '@timestamp'
                         type: service
                     excludedUserNames: []
+                    historySnapshot:
+                      frequency: 24h
+                      retentionDays: 60
+                      status: started
                     status: running
           description: Indicates a successful response.
       summary: Get Entity Store status
@@ -147873,7 +149193,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Resume a paused workflow execution with the provided input.<br/><br/>[Required authorization] Route required privileges: workflowsManagement:execute.
+        Resume a paused workflow execution with the provided input. Also continues a debug test run paused at a breakpoint.<br/><br/>[Required authorization] Route required privileges: workflowsManagement:execute.
       operationId: post-workflows-executions-executionid-resume
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -147908,10 +149228,10 @@ paths:
                 input:
                   additionalProperties:
                     nullable: true
-                  description: Input data to resume the execution with.
+                  description: Input data to resume the execution with. At a breakpoint, an empty object continues with the step's current input and a non-empty object replaces it. Replacing it requires permission to edit the workflow, and `manage_security` if the workflow runs as a service account (`settings.run_as`).
                   type: object
                 stepExecutionId:
-                  description: Step execution ID of the HITL wait to claim. When omitted, the server looks up the waiting step.
+                  description: Step execution ID of the HITL wait or breakpoint pause to claim. When omitted, the server looks up the waiting step.
                   maxLength: 1024
                   minLength: 1
                   type: string
@@ -148931,10 +150251,57 @@ paths:
                         type: console
                         with:
                           message: "{{ inputs.message }}"
+              testWorkflowWithDebugRequestExample:
+                description: Example request to debug a workflow draft with a mocked step and a breakpoint
+                value:
+                  debug:
+                    breakpoints:
+                      - notify
+                    enabled: true
+                  inputs: {}
+                  workflowYaml: |
+                    name: Example debug definition
+                    enabled: true
+                    triggers:
+                      - type: manual
+                    steps:
+                      - name: fetch_alert
+                        type: http
+                        with:
+                          url: "https://api.example.com/alerts/latest"
+                          method: GET
+                        mock:
+                          output:
+                            status: 200
+                            data:
+                              severity: high
+                      - name: notify
+                        type: console
+                        with:
+                          message: "Alert severity: {{ steps.fetch_alert.output.data.severity }}"
             schema:
               additionalProperties: false
               type: object
               properties:
+                debug:
+                  additionalProperties: false
+                  description: 'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it. Debugging a workflow that runs as a service account (`settings.run_as`) also requires the `manage_security` cluster privilege.'
+                  type: object
+                  properties:
+                    breakpoints:
+                      description: Names of the steps to pause at, before each step runs. To continue, use the resume execution API. Names that don't match a step are ignored. Flow-control steps such as `if` and `foreach`, and steps in parallel branches, don't pause.
+                      items:
+                        maxLength: 512
+                        minLength: 1
+                        type: string
+                      maxItems: 200
+                      type: array
+                    enabled:
+                      description: When `true`, steps with a `mock` return the mocked output or error instead of running, and execution pauses at breakpoints. When `false`, mocks and breakpoints are ignored and steps run normally, including calls to connectors and external services.
+                      type: boolean
+                  required:
+                    - enabled
+                  x-state: Technical Preview
                 inputs:
                   additionalProperties:
                     nullable: true
@@ -151408,6 +152775,27 @@ components:
         owner: cases
         tags:
           - security
+    Cases_update_case_configuration_observable_types_request:
+      description: |
+        Adds a custom type with a value pattern, and skips one value for the preset `observable-type-agent-id` type. This request replaces the existing custom types and settings, so include any you want to keep.
+      summary: Add a custom observable type and adjust auto-extract settings.
+      value:
+        observableTypes:
+          - key: employee-id
+            label: Employee ID
+        observableTypeSettings:
+          - key: observable-type-agent-id
+            paths:
+              - enabled: true
+                excludedValues:
+                  - static-integration-id
+                path: agent.id
+          - key: employee-id
+            paths:
+              - enabled: true
+                path: user.employee_id
+            valuePattern: ^E\d{6}$
+        version: WzExOSw0XQ==
     Cases_update_case_configuration_request:
       summary: Update the case settings.
       value:
@@ -156592,6 +157980,92 @@ components:
         - page
         - perPage
         - total
+    Cases_observable_type_settings_request:
+      description: |
+        The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+      items:
+        type: object
+        properties:
+          key:
+            description: |
+              The key of a preset or custom observable type.
+            example: employee-id
+            maxLength: 36
+            minLength: 1
+            pattern: ^[a-z0-9_-]+$
+            type: string
+          paths:
+            description: |
+              The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
+            items:
+              type: object
+              properties:
+                enabled:
+                  description: When `false`, auto-extract skips this field.
+                  example: true
+                  type: boolean
+                excludedValues:
+                  description: |
+                    Values to skip. Matching is exact and case-sensitive.
+                  example:
+                    - 'E000000'
+                  items:
+                    maxLength: 256
+                    minLength: 1
+                    type: string
+                  maxItems: 50
+                  minItems: 0
+                  type: array
+                path:
+                  description: |
+                    The alert or event field name, matched exactly against the flattened `_source`
+                  example: user.employee_id
+                  maxLength: 256
+                  minLength: 1
+                  type: string
+              required:
+                - path
+                - enabled
+            maxItems: 50
+            minItems: 0
+            type: array
+          valuePattern:
+            description: |
+              An RE2 regular expression that values must match. Custom types only.
+            example: ^E\d{6}$
+            maxLength: 256
+            minLength: 1
+            type: string
+        required:
+          - key
+      maxItems: 19
+      minItems: 0
+      type: array
+    Cases_observable_types_request:
+      description: |
+        The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
+      items:
+        type: object
+        properties:
+          key:
+            description: The observable type key.
+            example: employee-id
+            maxLength: 36
+            minLength: 1
+            pattern: ^[a-z0-9_-]+$
+            type: string
+          label:
+            description: The observable type label.
+            example: Employee ID
+            maxLength: 50
+            minLength: 1
+            type: string
+        required:
+          - key
+          - label
+      maxItems: 10
+      minItems: 0
+      type: array
     Cases_owner:
       description: |
         The application that owns the cases: Stack Management, Observability, or Elastic Security.
@@ -157142,6 +158616,10 @@ components:
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.
           type: boolean
+        observableTypes:
+          $ref: '#/components/schemas/Cases_observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/Cases_observable_type_settings_request'
         owner:
           $ref: '#/components/schemas/Cases_owner'
         templates:
@@ -157742,6 +159220,10 @@ components:
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.
           type: boolean
+        observableTypes:
+          $ref: '#/components/schemas/Cases_observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/Cases_observable_type_settings_request'
         templates:
           $ref: '#/components/schemas/Cases_templates'
         version:
@@ -162392,6 +163874,11 @@ components:
           maxItems: 1000
           minItems: 1
           type: array
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available
       required:
         - packages
       title: bulk_install_packages_from_registry_request
@@ -163042,6 +164529,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: ''
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -163092,6 +164583,10 @@ components:
         is_missing_secrets:
           description: Indicates whether the connector is missing secrets.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Indicates whether this connector runs outbound actions. Present for connectors that both send and receive. When false, the connector cannot run or test actions.
+          type: boolean
+          x-state: ''
         is_preconfigured:
           description: 'Indicates whether the connector is preconfigured. If true, the `config` and `is_missing_secrets` properties are omitted from the response. '
           type: boolean
@@ -163191,6 +164686,139 @@ components:
         - source
         - is_testable
       title: connector_type_response
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_ai_index_result:
+      additionalProperties: false
+      description: A recalled Knowledge Indicator from an AI index.
+      properties:
+        attributes:
+          additionalProperties:
+            nullable: true
+          description: Other fields of the AI index document.
+          type: object
+        content:
+          description: The recalled text.
+          type: string
+        date:
+          description: When the document was updated.
+          type: string
+        id:
+          description: The result id.
+          type: string
+        source:
+          description: The AI index the result is from, as `ai_index:<ai_index_id>`.
+          type: string
+      required:
+        - id
+        - source
+        - content
+      title: context_engine_recall_ai_index_result
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_json_response:
+      additionalProperties: false
+      description: The response when `format` is `json`.
+      properties:
+        results:
+          description: The recalled results from all included stores, most relevant first.
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_ai_index_result'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_memory_result'
+              - $ref: '#/components/schemas/Kibana_HTTP_APIs_context_engine_recall_session_event_result'
+          maxItems: 100
+          type: array
+        took_ms:
+          description: How long the recall took, in milliseconds.
+          type: number
+      required:
+        - results
+        - took_ms
+      title: context_engine_recall_json_response
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_session_event_result:
+      additionalProperties: false
+      description: A recalled session event.
+      properties:
+        content:
+          description: The event text.
+          type: string
+        date:
+          description: When the agent created the event.
+          type: string
+        id:
+          description: The event id.
+          type: string
+        role:
+          description: 'Who spoke: `user` or `assistant`.'
+          enum:
+            - user
+            - assistant
+          type: string
+        session_id:
+          description: The session the event belongs to.
+          type: string
+        source:
+          description: Always `session_events`.
+          enum:
+            - session_events
+          type: string
+      required:
+        - id
+        - session_id
+        - source
+        - date
+        - role
+        - content
+      title: context_engine_recall_session_event_result
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_session_memory_result:
+      additionalProperties: false
+      description: A recalled session memory.
+      properties:
+        attributes:
+          additionalProperties:
+            type: string
+          description: The attributes stored with the memory.
+          type: object
+        content:
+          description: The remembered text.
+          type: string
+        date:
+          description: When the memory was last revised, as an ISO 8601 timestamp.
+          type: string
+        id:
+          description: The memory id.
+          type: string
+        session_id:
+          description: The session the memory belongs to.
+          type: string
+        source:
+          description: Always `session_memory`.
+          enum:
+            - session_memory
+          type: string
+      required:
+        - id
+        - session_id
+        - source
+        - date
+        - content
+      title: context_engine_recall_session_memory_result
+      type: object
+    Kibana_HTTP_APIs_context_engine_recall_yaml_response:
+      additionalProperties: false
+      description: The response when `format` is `yaml`, the default.
+      properties:
+        context:
+          description: The recalled results from all included stores formatted as a YAML document under a top-level `results` key, most relevant first.
+          type: string
+        took_ms:
+          description: How long the recall took, in milliseconds.
+          type: number
+      required:
+        - context
+        - took_ms
+      title: context_engine_recall_yaml_response
       type: object
     Kibana_HTTP_APIs_context_engine_session_event_assistant:
       additionalProperties: true
@@ -163876,7 +165504,7 @@ components:
                           - type: boolean
                           - items:
                               type: string
-                            maxItems: 100
+                            maxItems: 1000
                             type: array
                           - items:
                               type: number
@@ -163893,6 +165521,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -163907,7 +165558,7 @@ components:
                     - type: boolean
                     - items:
                         type: string
-                      maxItems: 100
+                      maxItems: 1000
                       type: array
                     - items:
                         type: number
@@ -163923,6 +165574,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -163958,7 +165632,7 @@ components:
               - type: boolean
               - items:
                   type: string
-                maxItems: 100
+                maxItems: 1000
                 type: array
               - items:
                   type: number
@@ -163974,6 +165648,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -165542,7 +167239,7 @@ components:
                               - type: boolean
                               - items:
                                   type: string
-                                maxItems: 100
+                                maxItems: 1000
                                 type: array
                               - items:
                                   type: number
@@ -165559,6 +167256,29 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                    x-state: Generally available
+                                  isSecretRef:
+                                    description: Indicates that this object is a reference to stored Fleet secrets.
+                                    type: boolean
+                                    x-state: Generally available
+                                  yaml:
+                                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                    maxLength: 262144
+                                    type: string
+                                    x-state: Generally available
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -165573,7 +167293,7 @@ components:
                         - type: boolean
                         - items:
                             type: string
-                          maxItems: 100
+                          maxItems: 1000
                           type: array
                         - items:
                             type: number
@@ -165589,6 +167309,29 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                              x-state: Generally available
+                            isSecretRef:
+                              description: Indicates that this object is a reference to stored Fleet secrets.
+                              type: boolean
+                              x-state: Generally available
+                            yaml:
+                              description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                              maxLength: 262144
+                              type: string
+                              x-state: Generally available
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -165700,7 +167443,7 @@ components:
                   - type: boolean
                   - items:
                       type: string
-                    maxItems: 100
+                    maxItems: 1000
                     type: array
                   - items:
                       type: number
@@ -165716,6 +167459,29 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                        x-state: Generally available
+                      isSecretRef:
+                        description: Indicates that this object is a reference to stored Fleet secrets.
+                        type: boolean
+                        x-state: Generally available
+                      yaml:
+                        description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                        maxLength: 262144
+                        type: string
+                        x-state: Generally available
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -169193,6 +170959,11 @@ components:
         ignore_constraints:
           default: false
           type: boolean
+        skip_asset_verification:
+          default: false
+          description: When true, Elasticsearch assets that are missing after the installation are only logged instead of failing the installation. Use it to recover from an unexpected asset verification failure.
+          type: boolean
+          x-state: Generally available
       title: install_package_from_registry_request
       type: object
     Kibana_HTTP_APIs_install_package_response:
@@ -169716,8 +171487,8 @@ components:
       properties:
         config:
           oneOf:
-            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-options-list-dsl-control-schema-esql'
-            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-options-list-dsl-control-schema-field'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-pinned-options-list-dsl-control-schema-esql'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-pinned-options-list-dsl-control-schema-field'
         grow:
           default: false
           description: When `true`, the control expands to fill any available horizontal space. Defaults to `false`.
@@ -169753,8 +171524,8 @@ components:
       properties:
         config:
           oneOf:
-            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-range-slider-control-schema-esql'
-            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-range-slider-control-schema-field'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-pinned-range-slider-control-schema-esql'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_kbn-controls-schemas-pinned-range-slider-control-schema-field'
         grow:
           default: false
           description: When `true`, the control expands to fill any available horizontal space. Defaults to `false`.
@@ -170208,6 +171979,338 @@ components:
         - control_type
         - esql_query
       title: VALUES_FROM_QUERY
+      type: object
+    Kibana_HTTP_APIs_kbn-controls-schemas-pinned-options-list-dsl-control-schema-esql:
+      additionalProperties: false
+      description: An options list control whose available options come from an ES|QL query's results.
+      properties:
+        display_settings:
+          additionalProperties: false
+          type: object
+          properties:
+            hide_action_bar:
+              description: When `true`, the search bar, sorting options, and select all toggle are hidden from the control.
+              type: boolean
+            hide_exclude:
+              description: When `true`, the exclude mode toggle is hidden from the control.
+              type: boolean
+            hide_exists:
+              description: When `true`, the exists filter option is hidden from the control.
+              type: boolean
+            hide_sort:
+              description: When `true`, the sort selector is hidden from the control.
+              type: boolean
+            placeholder:
+              description: Placeholder text displayed in the control input when no option is selected.
+              type: string
+        esql_query:
+          description: The ES|QL query that provides field options for this control
+          minLength: 1
+          type: string
+        exclude:
+          default: false
+          description: When `true`, the control filters to documents that do NOT match the selected options. Defaults to `false`.
+          type: boolean
+        exists_selected:
+          default: false
+          description: When `true`, the control filters to documents where the field exists, regardless of the field's value. Defaults to `false`.
+          type: boolean
+        ignore_validations:
+          default: false
+          description: When `true`, the control skips selection validation and does not report which selections are responsible for returning zero results.
+          type: boolean
+        required:
+          default: false
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
+          type: boolean
+          x-state: Generally available
+        run_past_timeout:
+          default: false
+          description: When `true`, the options list query continues running even if it exceeds the configured timeout threshold. Defaults to `false`.
+          type: boolean
+        search_technique:
+          anyOf:
+            - enum:
+                - prefix
+              type: string
+            - enum:
+                - wildcard
+              type: string
+            - enum:
+                - exact
+              type: string
+          default: wildcard
+          description: The matching technique used when searching available options. `prefix` matches values starting with the search term, `wildcard` matches values containing the search term, and `exact` requires a complete match. Only applies to string and IP fields. Defaults to `wildcard`.
+        selected_options:
+          default: []
+          description: The list of currently selected option values.
+          items:
+            anyOf:
+              - type: string
+              - type: number
+            description: A selected option value. Accepts a string or a number.
+          maxItems: 10000
+          type: array
+        single_select:
+          default: false
+          description: When `true`, only one option can be selected at a time. Selecting a new option deselects any previously selected option. Defaults to `false`.
+          type: boolean
+        sort:
+          additionalProperties: false
+          default:
+            by: _count
+            direction: desc
+          description: 'Defines how the available options are sorted in the control popover. Defaults to `{ by: "_count", direction: "desc" }`.'
+          type: object
+          properties:
+            by:
+              description: The field used to sort the available options list. `_count` sorts by document count and `_key` sorts alphabetically by option value.
+              enum:
+                - _count
+                - _key
+              type: string
+            direction:
+              description: The sort direction. `asc` sorts ascending and `desc` sorts descending.
+              enum:
+                - asc
+                - desc
+              type: string
+          required:
+            - by
+            - direction
+        title:
+          description: A human-readable title for the control.
+          type: string
+        use_global_filters:
+          default: true
+          description: When `true`, the control's available options are narrowed by the page's active filters.
+          type: boolean
+        values_source:
+          enum:
+            - esql
+          type: string
+      required:
+        - values_source
+        - esql_query
+      title: EsqlOptionsListControl
+      type: object
+    Kibana_HTTP_APIs_kbn-controls-schemas-pinned-options-list-dsl-control-schema-field:
+      additionalProperties: false
+      description: An options list control whose available options come from a data view field.
+      properties:
+        data_view_id:
+          description: The ID of the data view that provides field options for this control.
+          minLength: 1
+          type: string
+        display_settings:
+          additionalProperties: false
+          type: object
+          properties:
+            hide_action_bar:
+              description: When `true`, the search bar, sorting options, and select all toggle are hidden from the control.
+              type: boolean
+            hide_exclude:
+              description: When `true`, the exclude mode toggle is hidden from the control.
+              type: boolean
+            hide_exists:
+              description: When `true`, the exists filter option is hidden from the control.
+              type: boolean
+            hide_sort:
+              description: When `true`, the sort selector is hidden from the control.
+              type: boolean
+            placeholder:
+              description: Placeholder text displayed in the control input when no option is selected.
+              type: string
+        exclude:
+          default: false
+          description: When `true`, the control filters to documents that do NOT match the selected options. Defaults to `false`.
+          type: boolean
+        exists_selected:
+          default: false
+          description: When `true`, the control filters to documents where the field exists, regardless of the field's value. Defaults to `false`.
+          type: boolean
+        field_name:
+          description: The name of the field in the data view that this control filters on.
+          minLength: 1
+          type: string
+        ignore_validations:
+          default: false
+          description: When `true`, the control skips selection validation and does not report which selections are responsible for returning zero results.
+          type: boolean
+        required:
+          default: false
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
+          type: boolean
+          x-state: Generally available
+        run_past_timeout:
+          default: false
+          description: When `true`, the options list query continues running even if it exceeds the configured timeout threshold. Defaults to `false`.
+          type: boolean
+        search_technique:
+          anyOf:
+            - enum:
+                - prefix
+              type: string
+            - enum:
+                - wildcard
+              type: string
+            - enum:
+                - exact
+              type: string
+          default: wildcard
+          description: The matching technique used when searching available options. `prefix` matches values starting with the search term, `wildcard` matches values containing the search term, and `exact` requires a complete match. Only applies to string and IP fields. Defaults to `wildcard`.
+        selected_options:
+          default: []
+          description: The list of currently selected option values.
+          items:
+            anyOf:
+              - type: string
+              - type: number
+            description: A selected option value. Accepts a string or a number.
+          maxItems: 10000
+          type: array
+        single_select:
+          default: false
+          description: When `true`, only one option can be selected at a time. Selecting a new option deselects any previously selected option. Defaults to `false`.
+          type: boolean
+        sort:
+          additionalProperties: false
+          default:
+            by: _count
+            direction: desc
+          description: 'Defines how the available options are sorted in the control popover. Defaults to `{ by: "_count", direction: "desc" }`.'
+          type: object
+          properties:
+            by:
+              description: The field used to sort the available options list. `_count` sorts by document count and `_key` sorts alphabetically by option value.
+              enum:
+                - _count
+                - _key
+              type: string
+            direction:
+              description: The sort direction. `asc` sorts ascending and `desc` sorts descending.
+              enum:
+                - asc
+                - desc
+              type: string
+          required:
+            - by
+            - direction
+        title:
+          description: A human-readable title for the control.
+          type: string
+        use_global_filters:
+          default: true
+          description: When `true`, the control's available options are narrowed by the page's active filters.
+          type: boolean
+        values_source:
+          anyOf:
+            - enum:
+                - field
+              type: string
+          default: field
+          description: The source of the field options for this control. Defaults to `field` for legacy controls.
+      required:
+        - data_view_id
+        - field_name
+      title: FieldOptionsListControl
+      type: object
+    Kibana_HTTP_APIs_kbn-controls-schemas-pinned-range-slider-control-schema-esql:
+      additionalProperties: false
+      description: A range slider control whose values come from an ES|QL query's results.
+      properties:
+        esql_query:
+          description: The ES|QL query that provides field options for this control
+          minLength: 1
+          type: string
+        ignore_validations:
+          default: false
+          description: When `true`, the control skips selection validation and does not report which selections are responsible for returning zero results.
+          type: boolean
+        required:
+          default: false
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
+          type: boolean
+          x-state: Generally available
+        step:
+          default: 1
+          description: The step size between selectable range values.
+          minimum: 0
+          type: number
+        title:
+          description: A human-readable title for the control.
+          type: string
+        use_global_filters:
+          default: true
+          description: When `true`, the control's available options are narrowed by the page's active filters.
+          type: boolean
+        value:
+          description: The selected range as a two-element array of strings representing the lower and upper bound values, for example `["10", "50"]`.
+          items:
+            type: string
+          maxItems: 2
+          minItems: 2
+          type: array
+        values_source:
+          enum:
+            - esql
+          type: string
+      required:
+        - values_source
+        - esql_query
+      title: EsqlRangeSliderControl
+      type: object
+    Kibana_HTTP_APIs_kbn-controls-schemas-pinned-range-slider-control-schema-field:
+      additionalProperties: false
+      description: A range slider control whose values come from a numeric data view field.
+      properties:
+        data_view_id:
+          description: The ID of the data view that provides field options for this control.
+          minLength: 1
+          type: string
+        field_name:
+          description: The name of the field in the data view that this control filters on.
+          minLength: 1
+          type: string
+        ignore_validations:
+          default: false
+          description: When `true`, the control skips selection validation and does not report which selections are responsible for returning zero results.
+          type: boolean
+        required:
+          default: false
+          description: When `true`, dashboard panels do not render while the control has no selection. If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.
+          type: boolean
+          x-state: Generally available
+        step:
+          default: 1
+          description: The step size between selectable range values.
+          minimum: 0
+          type: number
+        title:
+          description: A human-readable title for the control.
+          type: string
+        use_global_filters:
+          default: true
+          description: When `true`, the control's available options are narrowed by the page's active filters.
+          type: boolean
+        value:
+          description: The selected range as a two-element array of strings representing the lower and upper bound values, for example `["10", "50"]`.
+          items:
+            type: string
+          maxItems: 2
+          minItems: 2
+          type: array
+        values_source:
+          anyOf:
+            - enum:
+                - field
+              type: string
+          default: field
+          description: The source of the field options for this control. Defaults to `field` for legacy controls.
+      required:
+        - data_view_id
+        - field_name
+      title: FieldRangeSliderControl
       type: object
     Kibana_HTTP_APIs_kbn-controls-schemas-range-slider-control-schema-esql:
       additionalProperties: false
@@ -174884,7 +176987,6 @@ components:
             value:
               description: The Vega or Vega-Lite specification in HJSON format. Comments and unquoted keys are preserved.
               maxLength: 1000000
-              minLength: 1
               type: string
           required:
             - format
@@ -175767,7 +177869,7 @@ components:
                           - type: boolean
                           - items:
                               type: string
-                            maxItems: 100
+                            maxItems: 1000
                             type: array
                           - items:
                               type: number
@@ -175784,6 +177886,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -175798,7 +177923,7 @@ components:
                     - type: boolean
                     - items:
                         type: string
-                      maxItems: 100
+                      maxItems: 1000
                       type: array
                     - items:
                         type: number
@@ -175814,6 +177939,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -175858,7 +178006,7 @@ components:
               - type: boolean
               - items:
                   type: string
-                maxItems: 100
+                maxItems: 1000
                 type: array
               - items:
                   type: number
@@ -175874,6 +178022,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -178850,7 +181021,7 @@ components:
         overrides:
           additionalProperties:
             nullable: true
-          description: Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.
+          description: 'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.'
           nullable: true
           type: object
         package_agent_version_conditions:
@@ -178920,6 +181091,10 @@ components:
         is_inbound_events_enabled:
           description: When true, this connector can receive inbound events. Only valid for connectors that both send and receive. Defaults to false. Generate the webhook token after create.
           type: boolean
+        is_outbound_actions_enabled:
+          description: When false, this connector does not run actions, and its credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on. Defaults to true.
+          type: boolean
+          x-state: ''
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -179576,16 +181751,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -179617,6 +181794,25 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
@@ -180604,6 +182800,47 @@ components:
         - scheme
       title: otlp_auth_header
       type: object
+    Kibana_HTTP_APIs_otlp_azure_auth:
+      additionalProperties: false
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_azure_auth
+      type: object
     Kibana_HTTP_APIs_otlp_custom_auth_header:
       additionalProperties: false
       properties:
@@ -181149,6 +183386,47 @@ components:
         - type
         - scheme
       title: otlp_response_auth_header
+      type: object
+    Kibana_HTTP_APIs_otlp_response_azure_auth:
+      additionalProperties: true
+      properties:
+        azure_auth_method:
+          description: 'How the collector gets the Microsoft Entra ID token: `managed_identity` uses the managed identity of the Azure resource the agent runs on, `service_principal` uses an application registration and its client secret, set in `secrets.auth.azure_client_secret`.'
+          enum:
+            - managed_identity
+            - service_principal
+          type: string
+          x-state: Generally available
+        client_id:
+          description: Client ID of the service principal. Required when `azure_auth_method` is `service_principal`. For `managed_identity`, the client ID of a user-assigned identity; omit it to use the system-assigned identity.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        scopes:
+          description: The scope of the token, a single one. By default `https://<host of the endpoint>/.default`, set it when the endpoint expects another audience, e.g. `https://monitor.azure.com/.default`.
+          items:
+            maxLength: 2048
+            minLength: 1
+            type: string
+          maxItems: 1
+          minItems: 1
+          type: array
+          x-state: Generally available
+        tenant_id:
+          description: Microsoft Entra tenant of the service principal (tenant ID or domain name). Required when `azure_auth_method` is `service_principal`. Not accepted for `managed_identity`.
+          maxLength: 256
+          minLength: 1
+          type: string
+          x-state: Generally available
+        type:
+          enum:
+            - azure
+          type: string
+      required:
+        - type
+        - azure_auth_method
+      title: otlp_response_azure_auth
       type: object
     Kibana_HTTP_APIs_otlp_response_custom_auth_header:
       additionalProperties: true
@@ -182227,16 +184505,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_response_azure_auth'
         id:
           type: string
         is_default:
@@ -182268,6 +184548,25 @@ components:
               additionalProperties: true
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: true
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`.
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: true
@@ -182708,7 +185007,7 @@ components:
           additionalProperties:
             items:
               $ref: '#/components/schemas/Kibana_HTTP_APIs_package_info_kibana_asset_reference'
-            maxItems: 100
+            maxItems: 10000
             type: array
           type: object
         created_at:
@@ -183484,7 +185783,7 @@ components:
                               - type: boolean
                               - items:
                                   type: string
-                                maxItems: 100
+                                maxItems: 1000
                                 type: array
                               - items:
                                   type: number
@@ -183501,6 +185800,29 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                    x-state: Generally available
+                                  isSecretRef:
+                                    description: Indicates that this object is a reference to stored Fleet secrets.
+                                    type: boolean
+                                    x-state: Generally available
+                                  yaml:
+                                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                    maxLength: 262144
+                                    type: string
+                                    x-state: Generally available
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -183515,7 +185837,7 @@ components:
                         - type: boolean
                         - items:
                             type: string
-                          maxItems: 100
+                          maxItems: 1000
                           type: array
                         - items:
                             type: number
@@ -183531,6 +185853,29 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                              x-state: Generally available
+                            isSecretRef:
+                              description: Indicates that this object is a reference to stored Fleet secrets.
+                              type: boolean
+                              x-state: Generally available
+                            yaml:
+                              description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                              maxLength: 262144
+                              type: string
+                              x-state: Generally available
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -183642,7 +185987,7 @@ components:
                   - type: boolean
                   - items:
                       type: string
-                    maxItems: 100
+                    maxItems: 1000
                     type: array
                   - items:
                       type: number
@@ -183658,6 +186003,29 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                        x-state: Generally available
+                      isSecretRef:
+                        description: Indicates that this object is a reference to stored Fleet secrets.
+                        type: boolean
+                        x-state: Generally available
+                      yaml:
+                        description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                        maxLength: 262144
+                        type: string
+                        x-state: Generally available
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -184222,6 +186590,7 @@ components:
                     - read
                     - decrypt
                     - execute
+                    - configuration
                     - unknown
                     - license
                     - timeout
@@ -184322,6 +186691,7 @@ components:
                 - read
                 - decrypt
                 - execute
+                - configuration
                 - unknown
                 - license
                 - timeout
@@ -185081,7 +187451,7 @@ components:
                           - type: boolean
                           - items:
                               type: string
-                            maxItems: 100
+                            maxItems: 1000
                             type: array
                           - items:
                               type: number
@@ -185098,6 +187468,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -185112,7 +187505,7 @@ components:
                     - type: boolean
                     - items:
                         type: string
-                      maxItems: 100
+                      maxItems: 1000
                       type: array
                     - items:
                         type: number
@@ -185128,6 +187521,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -185181,7 +187597,7 @@ components:
               - type: boolean
               - items:
                   type: string
-                maxItems: 100
+                maxItems: 1000
                 type: array
               - items:
                   type: number
@@ -185197,6 +187613,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -189434,7 +191873,7 @@ components:
         overrides:
           additionalProperties:
             nullable: true
-          description: Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.
+          description: 'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.'
           nullable: true
           type: object
         package_agent_version_conditions:
@@ -189500,6 +191939,10 @@ components:
         is_inbound_events_enabled:
           description: Turn receiving inbound events on or off. Omit to keep the current setting. Only valid for connectors that both send and receive.
           type: boolean
+        is_outbound_actions_enabled:
+          description: Turn running outbound actions on or off. Omit to keep the current setting. When false, credentials and action settings are optional. Only valid for connectors that both send and receive, and at least one of inbound events or outbound actions must be on.
+          type: boolean
+          x-state: ''
         name:
           description: The display name for the connector.
           maxLength: 1024
@@ -190121,16 +192564,18 @@ components:
           maxItems: 1000
           type: array
         auth:
-          description: How the output authenticates with the OTLP endpoint, by sending the credential in a request header. Not accepted for the managed OTLP endpoint. The credential itself is set in `secrets.auth.credential`.
+          description: 'How the output authenticates with the OTLP endpoint. `auth_header` and `custom_header` send the credential set in `secrets.auth.credential` in a request header. `azure` sends a Microsoft Entra ID token that the collector requests itself: it requires the `http/protobuf` protocol, an `https://` URL for `endpoint` and for every signal endpoint that is set, and it cannot be used with `otlp_exporter.tls.insecure_skip_verify`. `otlp_exporter.headers` cannot include `Authorization` for `auth_header` and `azure`. `azure` requires an Elastic Agent on 9.3 or later. Not accepted for the managed OTLP endpoint.'
           discriminator:
             mapping:
               auth_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
+              azure: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
               custom_header: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
             propertyName: type
           nullable: true
           oneOf:
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_auth_header'
             - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_custom_auth_header'
+            - $ref: '#/components/schemas/Kibana_HTTP_APIs_otlp_azure_auth'
         id:
           type: string
         is_default:
@@ -190160,6 +192605,26 @@ components:
               additionalProperties: false
               type: object
               properties:
+                azure_client_secret:
+                  anyOf:
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        hash:
+                          maxLength: 512
+                          type: string
+                        id:
+                          maxLength: 512
+                          minLength: 1
+                          type: string
+                      required:
+                        - id
+                    - maxLength: 8192
+                      minLength: 1
+                      type: string
+                  description: The client secret of the service principal. Required when `azure_auth_method` is `service_principal`, and not accepted for `managed_identity`. On update, `null` removes the stored secret.
+                  nullable: true
+                  x-state: Generally available
                 credential:
                   anyOf:
                     - additionalProperties: false
@@ -203359,12 +205824,28 @@ components:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
-        - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadAlertSuppression'
-    Security_Detections_API_BulkActionEditPayloadAlertSuppression:
-      anyOf:
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
         - $ref: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+      discriminator:
+        mapping:
+          add_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          add_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          add_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          add_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          delete_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression'
+          delete_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          delete_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          delete_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_alert_suppression: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppression'
+          set_alert_suppression_for_threshold: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSetAlertSuppressionForThreshold'
+          set_index_patterns: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadIndexPatterns'
+          set_investigation_fields: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadInvestigationFields'
+          set_rule_actions: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadRuleActions'
+          set_schedule: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadSchedule'
+          set_tags: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTags'
+          set_timeline: '#/components/schemas/Security_Detections_API_BulkActionEditPayloadTimeline'
+        propertyName: type
     Security_Detections_API_BulkActionEditPayloadDeleteAlertSuppression:
       type: object
       properties:
@@ -209672,6 +212153,7 @@ components:
         * `endpoint_event_filters`: Event filters list
         * `endpoint_host_isolation_exceptions`: Host isolation exceptions list
         * `endpoint_blocklists`: Blocklist
+        * `endpoint_custom_yara_signatures`: Custom YARA signatures list
       example: simple_list
       format: nonempty
       minLength: 1
@@ -213685,6 +216167,7 @@ components:
         * `endpoint_event_filters`: Event filters list
         * `endpoint_host_isolation_exceptions`: Host isolation exceptions list
         * `endpoint_blocklists`: Blocklist
+        * `endpoint_custom_yara_signatures`: Custom YARA signatures list
       example: simple_list
       format: nonempty
       minLength: 1
@@ -215873,7 +218356,9 @@ components:
             - 980a6b73-0b03-4d1e-8915-67c202e4a980
             - e40fde1c-5729-4885-b0b2-16a42e9332e3
           items:
+            maxLength: 1024
             type: string
+          maxItems: 100000
           nullable: true
           type: array
         esFilters:
@@ -215897,6 +218382,7 @@ components:
           description: |
             An optional KQL filter appended (with AND) to the base action/schedule filter. The filter is wrapped in parentheses so it cannot override or escape the built-in action_id / schedule_id gate.
           example: 'host.name: "prod-host-1"'
+          maxLength: 65536
           nullable: true
           type: string
     Security_Osquery_API_ExportResultRow:
@@ -220389,20 +222875,3 @@ components:
       in: header
       name: Authorization
       type: apiKey
-x-topics:
-  - title: Kibana spaces
-    content: |
-      Spaces enable you to organize your dashboards and other saved objects into meaningful categories.
-      You can use the default space or create your own spaces.
-
-      To run APIs in non-default spaces, you must add `s/{space_id}/` to the path.
-      For example:
-
-      ```bash
-      curl -X GET "http://${KIBANA_URL}/s/marketing/api/data_views" \
-        -H "Authorization: ApiKey ${API_KEY}"
-      ```
-
-      If you use the Kibana console to send API requests, it automatically adds the appropriate space identifier.
-
-      To learn more, check out [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces).
