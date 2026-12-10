@@ -32,8 +32,10 @@ export const createEsArchiveLoader = (
   const esArchiver = getService('esArchiver');
 
   /**
-   * Loads a log data stream archive created in the variant's index mode. The archive's index
-   * template is installed here with `index.mode` replaced, and only its documents are loaded.
+   * Loads a log data stream archive created in the variant's index mode. A previous load is
+   * deleted first (loading only documents would keep its backing index and index mode), the
+   * archive's index template is installed here with `index.mode` replaced, and only its documents
+   * are loaded.
    */
   const loadLogs = async (archive: string): Promise<void> => {
     const mappings = await readFile(join(REPO_ROOT, archive, 'mappings.json'), 'utf8');
@@ -42,7 +44,9 @@ export const createEsArchiveLoader = (
       throw new Error(`${archive}/mappings.json is not a data stream archive`);
     }
 
-    const { template } = record.value;
+    const { data_stream: dataStream, template } = record.value;
+    await es.indices.deleteDataStream({ name: dataStream }, { ignore: [404] });
+
     const settings = template.template?.settings ?? {};
     await es.indices.putIndexTemplate({
       ...template,
