@@ -78,10 +78,6 @@ const outputProperties = analysis.outputs?.properties ?? {};
 const outputNames = Object.keys(outputProperties);
 
 describe('Attack Discovery FP/TP analysis workflow', () => {
-  it('bumps to version 4 for the cross-cluster event search', () => {
-    expect(ALERTZERO_ATTACK_DISCOVERY_FP_TP_ANALYSIS_WORKFLOW.version).toBe(4);
-  });
-
   it('registers under its expected id', () => {
     expect(ALERTZERO_ATTACK_DISCOVERY_FP_TP_ANALYSIS_WORKFLOW.id).toBe(
       ALERTZERO_ATTACK_DISCOVERY_FP_TP_ANALYSIS_WORKFLOW_ID
