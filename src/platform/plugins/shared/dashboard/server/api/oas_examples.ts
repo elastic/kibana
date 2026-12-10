@@ -804,90 +804,6 @@ const dashboardCreateResponseExamples = {
   },
 };
 
-const dashboardCreateErrorResponseExamples = {
-  unsupportedPanelTypeResponse: {
-    summary: 'Unsupported panel type',
-    description:
-      'Response to a request that includes a panel type the API does not support yet, such as `map`. The `message` lists the panel types that the request accepts, and the path of the panel that failed. The list of accepted types depends on your deployment.\n',
-    value: {
-      statusCode: 400,
-      error: 'Bad Request',
-      message: JSON.stringify(
-        [
-          {
-            code: 'invalid_union',
-            errors: [
-              [
-                {
-                  code: 'invalid_union',
-                  errors: [],
-                  note: 'No matching discriminator',
-                  discriminator: 'type',
-                  options: [
-                  'ml_anomaly_charts',
-                  'ml_anomaly_swimlane',
-                  'apm_service_map',
-                  'change_point_grid',
-                  'aiops_change_point_chart',
-                  'custom_content',
-                  'discover_session',
-                  'esql_control',
-                  'field_stats_table',
-                  'image',
-                  'links',
-                  'aiops_log_rate_analysis',
-                  'markdown',
-                  'options_list_control',
-                  'aiops_pattern_analysis',
-                  'range_slider_control',
-                  'ml_single_metric_viewer',
-                  'slo_alerts',
-                  'slo_burn_rate',
-                  'slo_error_budget',
-                  'slo_overview',
-                  'synthetics_monitors',
-                  'synthetics_stats_overview',
-                  'time_slider_control',
-                  'vega',
-                  'vis',
-                  ],
-                  path: ['type'],
-                  message:
-                    "Invalid discriminator value. Expected 'ml_anomaly_charts' | 'ml_anomaly_swimlane' | 'apm_service_map' | 'change_point_grid' | 'aiops_change_point_chart' | 'custom_content' | 'discover_session' | 'esql_control' | 'field_stats_table' | 'image' | 'links' | 'aiops_log_rate_analysis' | 'markdown' | 'options_list_control' | 'aiops_pattern_analysis' | 'range_slider_control' | 'ml_single_metric_viewer' | 'slo_alerts' | 'slo_burn_rate' | 'slo_error_budget' | 'slo_overview' | 'synthetics_monitors' | 'synthetics_stats_overview' | 'time_slider_control' | 'vega' | 'vis'",
-                },
-              ],
-              [
-                {
-                  expected: 'string',
-                  code: 'invalid_type',
-                  path: ['title'],
-                  message: 'Invalid input: expected string, received undefined',
-                },
-                {
-                  code: 'unrecognized_keys',
-                  keys: ['x', 'w', 'h'],
-                  path: ['grid'],
-                  message: 'Unrecognized keys: "x", "w", "h"',
-                },
-                {
-                  code: 'unrecognized_keys',
-                  keys: ['type', 'config'],
-                  path: [],
-                  message: 'Unrecognized keys: "type", "config"',
-                },
-              ],
-            ],
-            path: ['panels', 0],
-            message: 'Invalid input',
-          },
-        ],
-        null,
-        2
-      ),
-    },
-  },
-};
-
 const dashboardSearchResponseExamples = {
   searchByQueryResponse: {
     summary: 'Search dashboards',
@@ -1226,7 +1142,7 @@ const dashboardReadResponseExamples = {
   getDashboardWithWarningsResponse: {
     summary: 'Get a dashboard with unsupported panels',
     description:
-      'A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you use this `data` as the body of a PUT request, the dashboard loses them. To keep the example short, it shows only one of the dashboard's other panels.\n',
+      'A dashboard that has panels the API does not support yet, such as maps and legacy visualizations. The response leaves these panels out of `panels` and lists each one in `warnings` with its type and original configuration. The dashboard itself keeps them. If you use this `data` as the body of a PUT request, the dashboard loses them. To keep the example short, it shows only one of the other panels.\n',
     value: {
       id: 'edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b',
       data: {
@@ -1702,13 +1618,6 @@ export const createDashboardOASOperationObject = {
       content: {
         'application/json': {
           examples: dashboardCreateResponseExamples,
-        },
-      },
-    },
-    400: {
-      content: {
-        'application/json': {
-          examples: dashboardCreateErrorResponseExamples,
         },
       },
     },
