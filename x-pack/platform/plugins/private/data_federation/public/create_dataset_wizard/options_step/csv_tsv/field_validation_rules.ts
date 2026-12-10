@@ -7,7 +7,9 @@
 
 import type { UseControllerProps } from 'react-hook-form';
 
+import { isValidDelimiter } from '../../../../common';
 import {
+  validateDelimiter,
   validateDistinctCsvCharacter,
   validateEscapeCharacter,
   validateQuoteCharacter,
@@ -28,6 +30,7 @@ export const FIELD_VALIDATION_RULES: {
   readonly escape: StringFieldValidationRules;
   readonly skipRows: StringFieldValidationRules;
   readonly mode: StringFieldValidationRules;
+  readonly delimiter: StringFieldValidationRules;
 } = {
   quote: {
     validate: {
@@ -49,6 +52,23 @@ export const FIELD_VALIDATION_RULES: {
   mode: {
     deps: ['settings.delimiter', 'settings.quote', 'settings.escape'],
   },
+  delimiter: {
+    validate: {
+      format: validateDelimiter,
+      distinct: validateDistinctCsvCharacter('delimiter'),
+    },
+    deps: ['settings.quote', 'settings.escape'],
+  },
+};
+
+/**
+ * Checks a value typed into a combo box before it is accepted as a custom option, keyed by the
+ * field definition's `validator`; fields without one accept any non-blank value.
+ */
+export const CUSTOM_VALUE_VALIDATORS: Partial<
+  Record<keyof typeof FIELD_VALIDATION_RULES, (value: string) => boolean>
+> = {
+  delimiter: isValidDelimiter,
 };
 
 /** Name of a predefined validation rule set, referenced by a field definition's `validator`. */

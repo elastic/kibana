@@ -26,12 +26,24 @@ import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { docLinksMock } from '../../doc_links_mock';
 import {
   COLUMN_PREFIX_FIELD_ID,
+  DELIMITER_FIELD_ID,
   ESCAPE_FIELD_ID,
   getCsvTsvFieldDefinition,
+  getFieldOptionKey,
+  getFieldOptionLabel,
   getFieldPlaceholder,
   QUOTE_FIELD_ID,
   TRIM_SPACES_FIELD_ID,
 } from './csv_tsv/csv_tsv_field_definitions';
+
+const getDelimiterOptionLabel = (optionKey: string): string => {
+  const definition = getCsvTsvFieldDefinition('csv', DELIMITER_FIELD_ID);
+  const option = definition.options?.find(
+    (candidate) => getFieldOptionKey(candidate) === optionKey
+  );
+  if (!option) throw new Error(`Unknown delimiter option ${optionKey}`);
+  return getFieldOptionLabel(definition, option);
+};
 
 const renderSettings = () => {
   const Wrapper = () => {
@@ -168,9 +180,7 @@ describe('CreateDatasetSettings', () => {
       await selectFormat(getByTestId, 'csv');
       await openComboBox(getByTestId, 'createDatasetSettingsDelimiter');
 
-      const commaLabel = await waitFor(() =>
-        getByText(createDatasetWizardStrings.settingsDelimiterOptionComma)
-      );
+      const commaLabel = await waitFor(() => getByText(getDelimiterOptionLabel('comma')));
       const commaOption = commaLabel.closest('button') ?? commaLabel.parentElement;
       expect(commaOption).not.toBeNull();
       expect(commaOption).toHaveTextContent(createDatasetWizardStrings.defaultBadgeLabel);
@@ -210,7 +220,7 @@ describe('CreateDatasetSettings', () => {
       await selectFormat(getByTestId, 'csv');
       await openComboBox(getByTestId, 'createDatasetSettingsDelimiter');
       await act(async () => {
-        fireEvent.click(getByText(createDatasetWizardStrings.settingsDelimiterOptionPipe));
+        fireEvent.click(getByText(getDelimiterOptionLabel('pipe')));
       });
 
       expect(getSettingsValue(getByTestId)).toMatchObject({ delimiter: '|' });
@@ -224,9 +234,7 @@ describe('CreateDatasetSettings', () => {
       await selectFormat(getByTestId, 'tsv');
       await openComboBox(getByTestId, 'createDatasetSettingsDelimiter');
 
-      const tabLabel = await waitFor(() =>
-        getByText(createDatasetWizardStrings.settingsDelimiterOptionTab)
-      );
+      const tabLabel = await waitFor(() => getByText(getDelimiterOptionLabel('tab')));
       const tabOption = tabLabel.closest('button') ?? tabLabel.parentElement;
       expect(tabOption).not.toBeNull();
       expect(tabOption).toHaveTextContent(createDatasetWizardStrings.defaultBadgeLabel);

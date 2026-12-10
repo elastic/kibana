@@ -15,6 +15,47 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
+export const delimiterFieldMessages = {
+  label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.delimiter.label', {
+    defaultMessage: 'Delimiter',
+  }),
+  helpText: (
+    <FormattedMessage
+      id="xpack.dataFederation.createDatasetForm.fields.delimiter.helpText"
+      defaultMessage="{defaultValue} by default"
+      values={{ defaultValue: '' }}
+    />
+  ),
+  infoText: i18n.translate('xpack.dataFederation.createDatasetForm.fields.delimiter.infoText', {
+    defaultMessage:
+      'The character that separates fields. If your delimiter is not available, create a custom one.',
+  }),
+  placeholder: i18n.translate(
+    'xpack.dataFederation.createDatasetForm.fields.delimiter.placeholder',
+    { defaultMessage: 'Select or enter a delimiter' }
+  ),
+  options: {
+    comma: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.delimiter.options.comma.label',
+      { defaultMessage: 'Comma (,)' }
+    ),
+    tab: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.delimiter.options.tab.label',
+      {
+        defaultMessage: 'Tab (\\t)',
+      }
+    ),
+    semicolon: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.delimiter.options.semicolon.label',
+      { defaultMessage: 'Semicolon (;)' }
+    ),
+    pipe: i18n.translate(
+      'xpack.dataFederation.createDatasetForm.fields.delimiter.options.pipe.label',
+      { defaultMessage: 'Pipe (|)' }
+    ),
+  },
+};
+
 export const modeFieldMessages = {
   label: i18n.translate('xpack.dataFederation.createDatasetForm.fields.mode.label', {
     defaultMessage: 'Quote mode',

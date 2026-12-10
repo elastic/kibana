@@ -657,35 +657,11 @@ export const createDatasetWizardStrings = {
     }
   ),
 
-  settingsDelimiterPlaceholder: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterPlaceholder',
-    {
-      defaultMessage: 'Select or enter a delimiter',
-    }
-  ),
-
   settingsDelimiterInvalid: i18n.translate(
     'xpack.dataFederation.createDatasetForm.settingsDelimiterInvalidCharacterOrSequence',
     {
       defaultMessage: 'Must be a single character, \\t, or \\\\.',
     }
-  ),
-
-  settingsDelimiterOptionComma: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionComma',
-    { defaultMessage: 'Comma (,)' }
-  ),
-  settingsDelimiterOptionTab: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionTab',
-    { defaultMessage: 'Tab (\\t)' }
-  ),
-  settingsDelimiterOptionSemicolon: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionSemicolon',
-    { defaultMessage: 'Semicolon (;)' }
-  ),
-  settingsDelimiterOptionPipe: i18n.translate(
-    'xpack.dataFederation.createDatasetForm.settingsDelimiterOptionPipe',
-    { defaultMessage: 'Pipe (|)' }
   ),
 
   settingsModeLabel: i18n.translate('xpack.dataFederation.createDatasetForm.settingsModeLabel', {
@@ -808,13 +784,6 @@ export const createDatasetWizardStrings = {
     'xpack.dataFederation.createDatasetWizard.additionalSettings.maxErrorRatio.description',
     {
       defaultMessage: 'Maximum ratio of row errors before failing (0 to 1).',
-    }
-  ),
-  settingsDelimiterDescription: i18n.translate(
-    'xpack.dataFederation.createDatasetWizard.additionalSettings.delimiter.description',
-    {
-      defaultMessage:
-        'The character that separates fields. If your delimiter is not available, create a custom one.',
     }
   ),
   settingsDatetimeFormatNdjsonDescription: i18n.translate(

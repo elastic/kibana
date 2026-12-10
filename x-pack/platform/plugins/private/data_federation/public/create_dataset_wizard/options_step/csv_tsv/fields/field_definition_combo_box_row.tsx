@@ -17,6 +17,7 @@ import {
   getFieldLabel,
   getFieldOptionDescription,
   getFieldOptionLabel,
+  getFieldOptionTestSubj,
   getFieldPlaceholder,
   getFieldTestSubj,
   type FieldDefinition,
@@ -64,12 +65,12 @@ export function FieldDefinitionComboBoxRow<T extends string>({
                 value: option.value,
                 label: getFieldOptionLabel(definition, option),
                 description: getFieldOptionDescription(definition, option),
-                'data-test-subj': `${testSubj}Option-${option.value}`,
+                'data-test-subj': getFieldOptionTestSubj(definition, option),
               },
             ]
           : []
       ),
-    [definition, isValue, providedOptions, testSubj]
+    [definition, isValue, providedOptions]
   );
 
   return (

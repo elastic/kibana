@@ -49,20 +49,6 @@ export const DEFAULT_ERROR_MODE: Exclude<DatasetErrorModeFormValue, ''> = 'fail_
 export const isDatasetBooleanString = (value: string): value is DatasetBooleanString =>
   value === 'true' || value === 'false';
 
-interface CsvTsvFormatDefaults {
-  delimiter: string;
-  mode: Exclude<DatasetModeFormValue, ''>;
-}
-
-const CSV_TSV_DEFAULTS_BY_FORMAT: Readonly<Record<'csv' | 'tsv', CsvTsvFormatDefaults>> = {
-  csv: { delimiter: ',', mode: 'quoted' },
-  tsv: { delimiter: '\t', mode: 'plain' },
-};
-
-/** Delimiter and quote mode defaults for a CSV-family format; anything other than TSV uses CSV's. */
-export const getCsvTsvFormatDefaults = (format: DatasetFormatFormValue): CsvTsvFormatDefaults =>
-  CSV_TSV_DEFAULTS_BY_FORMAT[format === 'tsv' ? 'tsv' : 'csv'];
-
 const CHARACTER_TO_ESCAPE_SEQUENCE: Partial<Record<string, '\\t' | '\\n' | '\\r'>> = {
   '\t': '\\t',
   '\n': '\\n',

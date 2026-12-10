@@ -7,28 +7,35 @@
 
 import React from 'react';
 import { EuiProvider } from '@elastic/eui';
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
 import { I18nProvider } from '@kbn/i18n-react';
 
 import type { CreateDatasetFormValues } from '../../../create_dataset_form_state';
 import { emptyDatasetFormValues } from '../../../dataset_form_initial_values';
-import { ENCODING_FIELD_ID, getCsvTsvFieldDefinition } from '../csv_tsv_field_definitions';
+import {
+  DELIMITER_FIELD_ID,
+  ENCODING_FIELD_ID,
+  getCsvTsvFieldDefinition,
+  getStringFieldFormName,
+  type FieldDefinition,
+} from '../csv_tsv_field_definitions';
 import { FieldDefinitionStringComboBoxRow } from './field_definition_string_combo_box_row';
 
 const encodingDefinition = getCsvTsvFieldDefinition('csv', ENCODING_FIELD_ID);
+const delimiterDefinition = getCsvTsvFieldDefinition('csv', DELIMITER_FIELD_ID);
 
-const renderComponent = () => {
+const renderComponent = (definition: FieldDefinition) => {
   const Wrapper = () => {
     const methods = useForm<CreateDatasetFormValues>({
       defaultValues: emptyDatasetFormValues(),
     });
-    const encoding = useWatch({ control: methods.control, name: 'settings.encoding' });
+    const value = useWatch({ control: methods.control, name: getStringFieldFormName(definition) });
 
     return (
       <FormProvider {...methods}>
-        <FieldDefinitionStringComboBoxRow definition={encodingDefinition} />
-        <div data-test-subj="encodingValue">{encoding}</div>
+        <FieldDefinitionStringComboBoxRow definition={definition} />
+        <div data-test-subj="fieldValue">{value}</div>
       </FormProvider>
     );
   };
@@ -42,6 +49,12 @@ const renderComponent = () => {
   );
 };
 
+const getInput = (comboBox: HTMLElement): HTMLInputElement => {
+  const input = comboBox.querySelector('input');
+  if (!input) throw new Error('combo box has no input');
+  return input;
+};
+
 const enterValue = async (input: HTMLInputElement, value: string) => {
   await act(async () => {
     fireEvent.change(input, { target: { value } });
@@ -52,29 +65,69 @@ const enterValue = async (input: HTMLInputElement, value: string) => {
 describe('FieldDefinitionStringComboBoxRow', () => {
   describe('WHEN a preset value is entered with surrounding whitespace', () => {
     it('SHOULD store the trimmed value', async () => {
-      const { getByTestId } = renderComponent();
-      const input = getByTestId('createDatasetSettingsEncoding').querySelector('input');
-      expect(input).not.toBeNull();
+      const { getByTestId } = renderComponent(encodingDefinition);
 
-      await enterValue(input as HTMLInputElement, ' UTF-16 ');
+      await enterValue(getInput(getByTestId('createDatasetSettingsEncoding')), ' UTF-16 ');
 
-      expect(getByTestId('encodingValue')).toHaveTextContent('UTF-16');
+      expect(getByTestId('fieldValue')).toHaveTextContent('UTF-16');
     });
   });
 
   describe('WHEN a value that is not a preset is entered', () => {
     it('SHOULD store it as a custom value', async () => {
-      const { getByTestId } = renderComponent();
-      const input = getByTestId('createDatasetSettingsEncoding').querySelector('input');
+      const { getByTestId } = renderComponent(encodingDefinition);
 
-      await enterValue(input as HTMLInputElement, 'Shift_JIS');
+      await enterValue(getInput(getByTestId('createDatasetSettingsEncoding')), 'Shift_JIS');
 
-      expect(getByTestId('encodingValue')).toHaveTextContent('Shift_JIS');
+      expect(getByTestId('fieldValue')).toHaveTextContent('Shift_JIS');
     });
   });
 
   it('SHOULD describe the definition default in the help text', () => {
-    const { container } = renderComponent();
+    const { container } = renderComponent(encodingDefinition);
     expect(container).toHaveTextContent('UTF-8 by default');
+  });
+
+  describe('WHEN an option with an id is selected', () => {
+    it('SHOULD name its test subject by the id and store its value', async () => {
+      const { getByTestId, getAllByTestId } = renderComponent(delimiterDefinition);
+      const comboBox = getByTestId('createDatasetSettingsDelimiter');
+
+      await act(async () => {
+        fireEvent.click(getInput(comboBox));
+      });
+      const candidates = await waitFor(() =>
+        getAllByTestId('createDatasetSettingsDelimiterOption-semicolon')
+      );
+      const option = candidates.find((el) => el.getAttribute('role') === 'option') ?? candidates[0];
+      await act(async () => {
+        fireEvent.click(option);
+      });
+
+      expect(getByTestId('fieldValue')).toHaveTextContent(';');
+    });
+  });
+
+  describe('WHEN the definition has a custom value validator', () => {
+    it.each([
+      ['accepts', '\\t', '\\t'],
+      ['accepts', '|', '|'],
+      ['accepts', ' ', ' '],
+      ['rejects', '\\a', ''],
+      ['rejects', 'ab', ''],
+    ])('SHOULD %s the custom value %j', async (_outcome, typed, expected) => {
+      const { getByTestId } = renderComponent(delimiterDefinition);
+
+      await enterValue(getInput(getByTestId('createDatasetSettingsDelimiter')), typed);
+
+      expect(getByTestId('fieldValue').textContent).toBe(expected);
+    });
+  });
+
+  describe('WHEN the default value is an invisible character', () => {
+    it('SHOULD show its escape sequence in the help text', () => {
+      const { container } = renderComponent(getCsvTsvFieldDefinition('tsv', DELIMITER_FIELD_ID));
+      expect(container).toHaveTextContent('\\t by default');
+    });
   });
 });

@@ -2,24 +2,32 @@
   {
     "id": "delimiter",
     "valueType": "string",
+    "fieldSet": "common",
     "label": "Delimiter",
     "helpText": "{defaultValue} by default",
     "infoText": "The character that separates fields. If your delimiter is not available, create a custom one.",
+    "placeholder": "Select or enter a delimiter",
     "defaultValue": "\t",
+    "validator": "delimiter",
+    "trim": false,
     "options": [
       {
+        "id": "comma",
         "value": ",",
         "label": "Comma (,)"
       },
       {
+        "id": "tab",
         "value": "\t",
         "label": "Tab (\\t)"
       },
       {
+        "id": "semicolon",
         "value": ";",
         "label": "Semicolon (;)"
       },
       {
+        "id": "pipe",
         "value": "|",
         "label": "Pipe (|)"
       }

@@ -12,6 +12,7 @@ import { FormattedMessage } from '@kbn/i18n-react';
 
 import { FormRowLabelWithInfo } from '../../../components/form_row_label_with_info';
 import { createDatasetWizardStrings } from '../../../create_dataset_wizard_i18n';
+import { encodeEscapeCharacterToFormValue } from '../../../create_dataset_form_state';
 import {
   getFieldInfoText,
   getFieldLabel,
@@ -50,7 +51,7 @@ export function FieldDefinitionFormRow({
                 <EuiCode>
                   {defaultValue === ''
                     ? createDatasetWizardStrings.emptyDefaultValueLabel
-                    : defaultValue}
+                    : encodeEscapeCharacterToFormValue(defaultValue)}
                 </EuiCode>
               ),
             }}

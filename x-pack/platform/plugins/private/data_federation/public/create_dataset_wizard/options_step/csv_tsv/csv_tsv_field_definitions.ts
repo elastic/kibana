@@ -22,6 +22,8 @@ import csvFields from './csv_fields.json';
 import tsvFields from './tsv_fields.json';
 
 export interface FieldOptionDefinition {
+  /** Names the option in message ids and test subjects when its value is not suited to them. */
+  readonly id?: string;
   readonly value: string;
   /** Omitted when the value itself is displayed; such values are not translated. */
   readonly label?: string;
@@ -63,6 +65,8 @@ export interface FieldDefinition {
   readonly options?: readonly FieldOptionDefinition[];
   /** Whether a string field only accepts its options rather than also custom values. */
   readonly restrictToOptions?: boolean;
+  /** Whether surrounding whitespace is removed from a custom value; defaults to true. */
+  readonly trim?: boolean;
 }
 
 type FieldDefinitionJson = ReadonlyArray<
@@ -101,6 +105,7 @@ const TSV_FIELD_DEFINITIONS = toFieldDefinitions(tsvFields);
 
 const FIELD_MESSAGE_ID_PREFIX = 'xpack.dataFederation.createDatasetForm.fields';
 
+export const DELIMITER_FIELD_ID = 'delimiter';
 export const MODE_FIELD_ID = 'mode';
 export const HEADER_ROW_FIELD_ID = 'header_row';
 export const SKIP_ROWS_FIELD_ID = 'skip_rows';
@@ -192,11 +197,22 @@ export const getFieldInfoText = ({ id, infoText }: FieldDefinition): string =>
 export const getFieldPlaceholder = ({ id, placeholder }: FieldDefinition): string =>
   placeholder ? translateFieldContent(id, 'placeholder', placeholder) : '';
 
+/** Names an option in message ids and test subjects: its id, or else its value. */
+export const getFieldOptionKey = ({ id, value }: FieldOptionDefinition): string => id ?? value;
+
+/** Test subject for an option of a field, e.g. `createDatasetSettingsDelimiterOption-tab`. */
+export const getFieldOptionTestSubj = (
+  definition: FieldDefinition,
+  option: FieldOptionDefinition
+): string => `${getFieldTestSubj(definition)}Option-${getFieldOptionKey(option)}`;
+
 export const getFieldOptionLabel = (
   { id }: FieldDefinition,
-  { value, label }: FieldOptionDefinition
+  option: FieldOptionDefinition
 ): string =>
-  label === undefined ? value : translateFieldContent(id, `options.${value}.label`, label);
+  option.label === undefined
+    ? option.value
+    : translateFieldContent(id, `options.${getFieldOptionKey(option)}.label`, option.label);
 
 /** Label of the definition option with the given value, or the value itself when no option matches. */
 export const getFieldValueLabel = (definition: FieldDefinition, value: string): string => {
@@ -206,6 +222,12 @@ export const getFieldValueLabel = (definition: FieldDefinition, value: string): 
 
 export const getFieldOptionDescription = (
   { id }: FieldDefinition,
-  { value, description }: FieldOptionDefinition
+  option: FieldOptionDefinition
 ): string | undefined =>
-  description ? translateFieldContent(id, `options.${value}.description`, description) : undefined;
+  option.description
+    ? translateFieldContent(
+        id,
+        `options.${getFieldOptionKey(option)}.description`,
+        option.description
+      )
+    : undefined;

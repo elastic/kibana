@@ -12,9 +12,9 @@ import type { DatasetFormatFormValue } from '../create_dataset_form_state';
 import { createDatasetWizardStrings } from '../create_dataset_wizard_i18n';
 import { getFormatDisplayLabel } from '../define_step/fields/format_select';
 import { getErrorModeDisplayLabel } from '../options_step/all_types/fields/error_mode_select';
-import { getDelimiterDisplayLabel } from '../options_step/csv_tsv/fields/delimiter_select';
 import {
   COLUMN_PREFIX_FIELD_ID,
+  DELIMITER_FIELD_ID,
   ENCODING_FIELD_ID,
   ESCAPE_FIELD_ID,
   getCsvTsvFieldDefinition,
@@ -94,7 +94,8 @@ const getValueLabelGetters = (
   format: DatasetFormatFormValue
 ): Partial<Record<SettingKey, (value: string) => string>> => ({
   format: getFormatDisplayLabel,
-  delimiter: getDelimiterDisplayLabel,
+  delimiter: (value) =>
+    getFieldValueLabel(getCsvTsvFieldDefinition(format, DELIMITER_FIELD_ID), value),
   mode: (value) => getFieldValueLabel(getCsvTsvFieldDefinition(format, MODE_FIELD_ID), value),
   partition_detection: getPartitionDetectionDisplayLabel,
   error_mode: getErrorModeDisplayLabel,
