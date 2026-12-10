@@ -2235,13 +2235,13 @@ class ConversationClientImpl implements ConversationClient {
       return undefined;
     }
 
-    const parent = await this.getDocument(parentConversationId);
+    const parentConversation = await this.getDocument(parentConversationId);
 
-    if (!parent) {
+    if (!parentConversation) {
       return undefined;
     }
 
-    return fromEsWithoutRounds(parent, this.getUser());
+    return fromEsWithoutRounds(parentConversation, this.getUser());
   }
 
   /** Writes that only change per-user fields (read, pinned, feedback) keep `updated_at`. */
