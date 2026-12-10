@@ -4006,6 +4006,14 @@ describe('NightshiftInvestigationsClient.followUpExternalAlertRecovery()', () =>
     ).resolves.toBeUndefined();
     expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
   });
+
+  it('throws rather than report closed when the investigation cannot be read', async () => {
+    withConversations();
+    await expect(makeClient().followUpExternalAlertRecovery(RECORD, WINDOW)).rejects.toBeInstanceOf(
+      InvestigationNotFoundError
+    );
+    expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
+  });
 });
 
 describe('NightshiftInvestigationsClient.claimSlackThread()', () => {

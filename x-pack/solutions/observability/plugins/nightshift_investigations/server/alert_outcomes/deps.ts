@@ -193,9 +193,9 @@ export const createAlertOutcomeServices = (
             if (isConversationNotFoundError(error)) return undefined;
             throw error;
           });
-          if (!conversation) return { found: false };
+          if (!conversation) return { readable: false };
           return {
-            found: true,
+            readable: true,
             startedAt: conversation.rounds
               .filter((round) => isAlertRecoveryRound(round.input?.message))
               .at(-1)?.started_at,

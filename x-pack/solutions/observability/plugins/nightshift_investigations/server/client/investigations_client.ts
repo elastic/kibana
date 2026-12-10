@@ -1823,7 +1823,8 @@ export class NightshiftInvestigationsClient {
   /**
    * Runs a recovery round for an alert Nightshift did not start, which polling found recovered.
    * Like {@link followUpRecoveredAlert} it never starts an investigation and is not charged to the
-   * quota; it resolves to undefined, running nothing, when the investigation is closed or gone.
+   * quota; it resolves to undefined, running nothing, when the investigation is closed. Throws when
+   * the investigation cannot be read, since a missing one may only be unreadable to this caller.
    */
   async followUpExternalAlertRecovery(
     record: Pick<TrackingRecord, 'investigation_id' | 'subject_type'> & { ref: AlertRef },
@@ -1840,7 +1841,10 @@ export class NightshiftInvestigationsClient {
       conversations,
       record.investigation_id
     );
-    if (investigation?.status !== 'open') {
+    if (!investigation) {
+      throw new InvestigationNotFoundError(record.investigation_id);
+    }
+    if (investigation.status !== 'open') {
       this.logger.debug(
         `Investigation "${record.investigation_id}" is not open; no recovery round to run`
       );
