@@ -1,0 +1,149 @@
+requestBody:
+  content:
+    application/json:
+      examples:
+        recallRequestExample:
+          summary: "Recall from an AI index"
+          description: "Example request that recalls what the `ops-memory` AI index knows about a question, for the caller's own user profile, in the default `yaml` format"
+          value:
+            query: What caused the checkout-service latency alert?
+            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            include:
+              - ai_index:ops-memory
+        recallJsonRequestExample:
+          summary: "Recall from an AI index in JSON format"
+          description: "Example request that recalls from the `ops-memory` AI index and asks for structured `json` results instead of the default `yaml` format"
+          value:
+            query: What caused the checkout-service latency alert?
+            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            include:
+              - ai_index:ops-memory
+            format: json
+        recallAllAiIndicesRequestExample:
+          summary: "Recall from every AI index"
+          description: "Example request that searches all AI indices the caller can read"
+          value:
+            query: What caused the checkout-service latency alert?
+            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            include:
+              - ai_index:*
+        recallSessionMemoryRequestExample:
+          summary: "Recall from session memory"
+          description: "Example request that searches the memories of one user, narrowed to one session"
+          value:
+            query: When does the team roll back a deploy?
+            user_id: u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0
+            session_ids:
+              - checkout-incident-2026-12-01
+            include:
+              - session_memory
+responses:
+  200:
+    content:
+      application/json:
+        examples:
+          recallResponseExample:
+            summary: "Recalled results (YAML)"
+            description: "Default `yaml` response containing Knowledge Indicators from the AI index, most relevant first"
+            value:
+              context: |
+                results:
+                  - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                    source: ai_index:ops-memory
+                    date: "2026-12-01T09:42:17.000Z"
+                    content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                    attributes:
+                      memory.number_of_occurrences: 2
+              took_ms: 48
+          recallJsonResponseExample:
+            summary: "Recalled results (JSON)"
+            description: "Structured `json` response when `format` is `json`. Knowledge Indicators from the AI index, most relevant first"
+            value:
+              results:
+                - id: 3f9d2c7e-8b1a-4d56-a0c4-6e2b7f5a9d11
+                  source: ai_index:ops-memory
+                  date: "2026-12-01T09:42:17.000Z"
+                  content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+                  attributes:
+                    memory.number_of_occurrences: 2
+              took_ms: 48
+          sessionMemoryResponseExample:
+            summary: "Recalled session memories"
+            description: "Session memories of the user in the default `yaml` format, most relevant first. Each result names its session"
+            value:
+              context: |
+                results:
+                  - id: 5d0a9c34-7e12-4b8f-a3c6-91e4d2b07f58
+                    session_id: checkout-incident-2026-12-01
+                    source: session_memory
+                    date: "2026-12-01T10:05:41.000Z"
+                    content: The team rolls back a deploy when p95 latency stays above 800 ms for 10 minutes.
+              took_ms: 31
+          noResultsExample:
+            summary: "No results"
+            description: "Default `yaml` response when nothing in the searched AI indices matched the question, or the caller cannot read their backing indices"
+            value:
+              context: |
+                results: []
+              took_ms: 12
+  403:
+    content:
+      application/json:
+        examples:
+          manageMemoryRequiredExample:
+            summary: "Missing manage memory privilege"
+            description: "`user_id` names another user and the caller lacks `contextEngine:manage_memory`"
+            value:
+              statusCode: 403
+              error: Forbidden
+              message: "Acting on the memory of another user requires the [contextEngine:manage_memory] privilege."
+  404:
+    content:
+      application/json:
+        examples:
+          contextEngineDisabledExample:
+            summary: "Context Engine turned off"
+            description: "Context Engine is turned off in this space"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: Not Found
+          memoryDisabledExample:
+            summary: "Memory turned off"
+            description: "Context Engine memory is turned off and `include` names `session_events` or `session_memory`"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: Context Engine memory is turned off.
+  429:
+    content:
+      application/json:
+        examples:
+          overloadedExample:
+            summary: "Elasticsearch overloaded"
+            description: "Elasticsearch rejected the search because it is overloaded. Retry with backoff"
+            value:
+              statusCode: 429
+              error: Too Many Requests
+              message: "es_rejected_execution_exception: too many requests"
+x-codeSamples:
+  - lang: curl
+    source: |
+      curl \
+        -X POST "${KIBANA_URL}/api/context_engine/_recall" \
+        -H "Authorization: ApiKey ${API_KEY}" \
+        -H "Content-Type: application/json" \
+        -H "kbn-xsrf: true" \
+        -d '{
+          "query": "What caused the checkout-service latency alert?",
+          "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+          "include": ["ai_index:ops-memory"]
+        }'
+  - lang: Console
+    source: |
+      POST kbn:/api/context_engine/_recall
+      {
+        "query": "What caused the checkout-service latency alert?",
+        "user_id": "u_mGBROF_q5bmFCATbLXAcCwKa0k8JvONAwSruelyKA5E_0",
+        "include": ["ai_index:ops-memory"]
+      }

@@ -22,12 +22,12 @@ import type { TimeBucketsInterval } from '@kbn/ml-time-buckets';
 import { getESQLWithSafeLimit, appendToESQLQuery } from '@kbn/esql-utils';
 import { isDefined } from '@kbn/ml-is-defined';
 import { ESQL_SAFE_LIMIT } from '@kbn/unified-field-list/src/constants';
+import { getSupportedFieldType } from '@kbn/file-upload-common';
 import { OMIT_FIELDS } from '../../../../../common/constants';
 import type {
   DataStatsFetchProgress,
   DocumentCountStats,
 } from '../../../../../common/types/field_stats';
-import { getSupportedFieldType } from '../../../common/components/fields_stats_grid/get_field_names';
 import { useDataVisualizerKibana } from '../../../kibana_context';
 import { getInitialProgress, getReducer } from '../../progress_utils';
 import { getSafeESQLName, isESQLQuery } from '../../search_strategy/requests/esql_utils';

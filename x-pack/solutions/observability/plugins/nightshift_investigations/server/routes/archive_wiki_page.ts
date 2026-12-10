@@ -7,6 +7,7 @@
 
 import { notFound } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { getWikiNotEnabledMessage, getWikiPageNotFoundMessage } from './error_messages';
 import { MAX_KEYWORD_LENGTH } from '../../common';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import { wikiPageVersion, wikiWritePrivileges, withVersionConflict } from './write_wiki_page';
@@ -31,7 +32,7 @@ export const archiveWikiPageRoute = createNightshiftInvestigationsServerRoute({
     })
   ),
   handler: async ({ request, params, getWikiPageStore, isWikiEnabled }) => {
-    if (!isWikiEnabled()) throw notFound('Wiki is not enabled');
+    if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
     const store = getWikiPageStore(request);
     // An active legacy duplicate would revive the page at the next fold, so fold first and archive
@@ -44,7 +45,7 @@ export const archiveWikiPageRoute = createNightshiftInvestigationsServerRoute({
         store.archive(existing.id, params.query.version)
       ));
     if (!page) {
-      throw notFound(`Wiki page ${params.path.id} was not found`);
+      throw notFound(getWikiPageNotFoundMessage(params.path.id));
     }
     return { page };
   },

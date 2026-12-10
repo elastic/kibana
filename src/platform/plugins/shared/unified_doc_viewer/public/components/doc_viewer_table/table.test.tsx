@@ -9,12 +9,12 @@
 
 import React from 'react';
 import { screen, within } from '@testing-library/react';
-import { render } from '@elastic/eui/lib/test/rtl';
+import { render } from '@elastic/eui/es/test/rtl';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { buildDataTableRecord, KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { EsqlSource } from '@kbn/data-source';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { generateEsHits } from '@kbn/discover-utils/src/__mocks__';
 import { DocViewerTable, SHOW_ONLY_SELECTED_FIELDS, HIDE_NULL_VALUES } from './table';
 import { LOCAL_STORAGE_KEY_SELECTED_FIELD_TYPES } from './table_filters';

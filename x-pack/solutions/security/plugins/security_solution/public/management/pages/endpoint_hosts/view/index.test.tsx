@@ -39,6 +39,7 @@ import {
   APP_PATH,
   DEFAULT_TIMEPICKER_QUICK_RANGES,
   MANAGEMENT_PATH,
+  SECURITY_FEATURE_ID,
   TRANSFORM_STATES,
 } from '../../../../../common/constants';
 import type { TransformStats } from '../types';
@@ -59,6 +60,7 @@ import { useGetEndpointDetails } from '../../../hooks/endpoint/use_get_endpoint_
 import { useGetAgentStatus as _useGetAgentStatus } from '../../../hooks/agents/use_get_agent_status';
 import { agentStatusMocks } from '../../../../../common/endpoint/service/response_actions/mocks/agent_status.mocks';
 import { useBulkGetAgentPolicies } from '../../../services/policies/hooks';
+import { INGEST_API_PACKAGE_POLICIES } from '../../../services/policies/ingest';
 import type { PartialEndpointPolicyData } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import type { AgentPolicy } from '@kbn/fleet-plugin/common';
 
@@ -208,7 +210,7 @@ describe('when on the endpoint list page', () => {
 
     coreStart.application.capabilities = {
       ...coreStart.application.capabilities,
-      siem: { readPolicyManagement: true },
+      [SECURITY_FEATURE_ID]: { readPolicyManagement: true },
     };
   });
 
@@ -971,7 +973,17 @@ describe('when on the endpoint list page', () => {
 
     describe('when showing host Policy Response panel', () => {
       beforeEach(async () => {
-        coreStart.http.post.mockImplementation(async (requestOptions) => {
+        const endpointListApiPostMock = coreStart.http.post.getMockImplementation();
+
+        coreStart.http.post.mockImplementation(async (...args) => {
+          const [requestOptions] = args;
+
+          if (
+            typeof requestOptions === 'string' &&
+            requestOptions === `${INGEST_API_PACKAGE_POLICIES}/_bulk_get`
+          ) {
+            return endpointListApiPostMock?.(...args);
+          }
           if (requestOptions.path === HOST_METADATA_LIST_ROUTE) {
             return mockEndpointResultList({ total: 0 });
           }

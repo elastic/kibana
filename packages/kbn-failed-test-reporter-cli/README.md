@@ -7,22 +7,27 @@ CLIs that turn CI test results into GitHub issues on `elastic/kibana`.
 Reads the JUnit and Scout reports of a CI job and files or updates one `failed-test` issue per
 failing test. Run by `.buildkite/scripts/lifecycle/post_command.sh` after every job. With
 `--report-failing-suites` it also files one `Failing … suite` issue per test file whose tests
-started failing every attempt build after build, by the Scout test events, in `elastic/kibana` or
-the `--failing-suites-repo owner/name` given. A suite that already has an issue of its own, flaky
+broke, by the Scout test events, in `elastic/kibana` or the `--failing-suites-repo owner/name`
+given: after 20 passing builds, they failed every attempt of one build and failed in another
+within 5 builds, whether that one passed on retry or not.
+A suite that already has an issue of its own, flaky
 or failing, gets a comment on it instead, with the builds the tests failed in and the commits
-since they last passed: at most once a day for each pipeline and branch while the break lasts
-(`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
+since they last passed: at most once a day for each pipeline, branch and run scope while the break
+lasts (`failing.postedAt` in the issue's metadata), and right away when the issue is closed and was
 updated in the last 30 days, which reopens it. Each post also adds the break's tests, branch and
 pipeline to the issue's `flaky-test-suite` metadata, so `/skip` skips the suite on that branch too.
-A build counts once the job's retry reported the test too; on a pipeline whose jobs aren't
-retried, like the Elastic Cloud ones, `FAILING_SUITES_JOB_RETRIES=0` counts it on its one attempt.
+A build has failed every attempt once the job's retry reported the test too, and counts as the
+other failing build until then; on a pipeline whose jobs aren't retried, like the Elastic Cloud
+ones, `FAILING_SUITES_JOB_RETRIES=0` counts it on its one attempt.
+A build that declares a run scope (`SCOUT_TEST_RUN_SCOPE`) is only compared with the builds of
+that scope: an ES forward compatibility build with those of the same Elasticsearch minor.
 Builds of another repository than `elastic/kibana` get no link to the commits in between.
 
 `REPORT_FAILED_TESTS_PER_TEST_ISSUES=false` keeps it from opening or updating per-test issues: a
 failure that a suite issue tracks still bumps it, and one that none tracks is indexed and written
 to the failure report but touches no issue, not even a per-test issue about the test. Its suite
 issue comes from `report_flaky_test_issues` below once it qualifies as flaky, or from
-`--report-failing-suites` once it fails every attempt. Both replace the per-test issues with the
+`--report-failing-suites` once it breaks. Both replace the per-test issues with the
 suite issue (see "Which issues count as tracking a test"): the consistent failure check of such a
 job, and the daily report with `--replace-per-test-issues`. Unset or `true` (the default) is the
 legacy behaviour, where every failure opens or updates a per-test issue. It only disables the
@@ -79,7 +84,9 @@ With `--judgedTogether` (`FLAKY_TESTS_JUDGED_TOGETHER` in the pipeline: `kibana-
 same local environment), only those pipelines' builds are counted together, those the report
 doesn't read ignored. Every
 other pipeline is judged per branch on its own: those running the tests in another environment,
-FIPS mode (`kibana-fips`) and Elastic Cloud (ECH and MKI), with far fewer builds. A test failing 4
+FIPS mode (`kibana-fips`), newer Elasticsearch versions
+(`kibana-es-forward-compatibility-testing-9-dot-x`) and Elastic Cloud (ECH and MKI), with far fewer
+builds. A test failing 4
 of the 14 FIPS builds on `main` is flaky there, even with 500 clean on-merge builds of `main`.
 Their branch entries carry the pipeline (`byBranch[].pipeline`), and the issue names it: "`main`
 in `kibana-fips`". The issue's `suite.branches` only lists the branch, so `/skip` skips the suite
@@ -87,8 +94,9 @@ on that branch in every pipeline. A pipeline added to the report is judged on it
 added to those judged together too.
 
 Breakages don't count as flakiness. A breakage is a run of at least 3 builds in a row in one
-pipeline, config and target where the test failed every attempt, with less than a 1% chance for a
-test failing every attempt at random as often. A build where a retry passed ends the run: a test
+pipeline, run scope, config and target where the test failed every attempt, with less than a 1%
+chance for a test failing every attempt at random as often. A build where a retry passed ends the
+run: a test
 that fails, then passes on a retry, build after build is flaky, not broken, and stays in the report.
 A test in a breakage up to its latest build is broken right now and is dropped from the report, as
 it's the consistently failing check's to report. A test whose breakages are over is checked against the
@@ -117,7 +125,10 @@ A suite gets an issue when at least one of its tests is not tracked yet (below),
 first and at most `--max-new-issues` per run (default 10). The issue is titled
 `Flaky <Framework> [UI|API] suite: <suite title>` (`Flaky Scout API suite: …`,
 `Flaky Jest integration suite: …`) and labelled `failed-test` plus the owning teams' labels (in
-`elastic/kibana` only). The body opens with how many days of the report window the suite's tests
+`elastic/kibana` only). The teams are the file's owners in CODEOWNERS on `main`, where the report
+runs and where the `failed-test-label` triage script reads them from. The owners the report
+recorded, on the branch each test failed on, are only used for a file without an owner on `main`.
+The body opens with how many days of the report window the suite's tests
 failed on and how many pipelines, branches and PRs they failed on, then a row per flaky test: a
 Kibana logo button that opens its
 [Single test history](https://ops.kibana.dev/s/ci/app/dashboards#/view/test-failure-history), the

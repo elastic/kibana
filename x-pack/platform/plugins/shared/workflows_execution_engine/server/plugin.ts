@@ -22,7 +22,7 @@ import type {
 } from '@kbn/core/server';
 import { LockManagerService } from '@kbn/lock-manager';
 import type { TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
-import { throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
+import { TaskPriority, throwUnrecoverableError } from '@kbn/task-manager-plugin/server';
 import {
   ExecutionStatus,
   isTerminalStatus,
@@ -38,6 +38,7 @@ import type {
   WorkflowSettings,
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import {
   getConcurrencyGroupLock,
   setConcurrencyGroupLock,
@@ -127,6 +128,8 @@ import type {
   CancelAllActiveWorkflowExecutions,
   CancelWorkflowExecution,
   ExecuteWorkflow,
+  ExecuteWorkflowAsServiceAccount,
+  ExecuteWorkflowResponse,
   ExecuteWorkflowStep,
   InternalResumeWorkflowExecution,
   ResumeWorkflowExecution,
@@ -157,6 +160,7 @@ import {
   getTaskPriority,
   getWorkflowImmediateResumeTaskId,
   getWorkflowWakeTaskId,
+  isFastResume,
   WORKFLOW_PARKED_RUNNER_DELAY_MS,
   WORKFLOW_WAKE_POLL_INTERVAL_MS,
   WorkflowTaskManager,
@@ -804,6 +808,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               if (taskInstance.id !== getWorkflowImmediateResumeTaskId(workflowRunId)) {
                 const retainedWake = taskInstance.id === getWorkflowWakeTaskId(workflowRunId);
                 let isUserInteractive = false;
+                let requestImmediateClaim = false;
                 if (retainedWake) {
                   const execution = await workflowExecutionRepository.getWorkflowExecutionById(
                     workflowRunId,
@@ -816,9 +821,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     );
                     return;
                   }
+                  requestImmediateClaim = isFastResume(execution.context);
                   isUserInteractive =
-                    execution.context?.pendingInteractiveResume === true &&
-                    execution.context?.resumeInput != null;
+                    requestImmediateClaim ||
+                    (execution.context?.pendingInteractiveResume === true &&
+                      execution.context?.resumeInput != null);
                 }
                 const workflowTaskManager = new WorkflowTaskManager(pluginsStart.taskManager);
                 const accepted = await workflowTaskManager.tryRunImmediateResume({
@@ -826,6 +833,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   spaceId,
                   fakeRequest,
                   isUserInteractive,
+                  requestImmediateClaim,
                   // This task's identity is the one the execution's other tasks have.
                   runAs: getWorkflowTaskRunAs(fakeRequest),
                 });
@@ -918,7 +926,8 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   internalResumeWorkflowExecution: this.internalResumeWorkflowExecutionHandler,
                 });
 
-                if (retryAt) return { runAt: retryAt, state: {} };
+                // A parked runner rests at Standard; interactive wake-ups raise it through runSoon.
+                if (retryAt) return { runAt: retryAt, state: {}, priority: TaskPriority.Standard };
 
                 if (taskAbortController.signal.aborted) {
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
@@ -951,6 +960,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   return {
                     runAt: new Date(Date.now() + WORKFLOW_PARKED_RUNNER_DELAY_MS),
                     state: {},
+                    priority: TaskPriority.Standard,
                   };
                 }
               } catch (error) {
@@ -1027,10 +1037,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         timeout: '365d',
         maxAttempts: WORKFLOW_SCHEDULED_TASK_MAX_ATTEMPTS,
         createTaskRunner: ({ taskInstance, fakeRequest, signal, setCustomTaskRunEventFields }) => {
-          const { workflowId, spaceId } = taskInstance.params as {
+          const { workflowId, spaceId, definitionHash } = taskInstance.params as {
             workflowId: string;
             spaceId: string;
             triggerType: string;
+            definitionHash?: string;
           };
           if (!fakeRequest) {
             this.logger.warn(
@@ -1132,6 +1143,42 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 if (!workflow.enabled) {
                   logger.warn(
                     `Workflow ${workflowId} is disabled in space ${spaceId}; skipping leftover scheduled run`
+                  );
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return {
+                    state: taskInstance.state,
+                  };
+                }
+                // A workflow whose triggers no longer include a scheduled one has nothing to run on
+                // this schedule, for example after an upgrade by registered code dropped the trigger
+                // and left the task behind.
+                if (!workflow.definition?.triggers?.some(({ type }) => type === 'scheduled')) {
+                  logger.warn(
+                    `Skipping scheduled workflow ${workflowId}: it has no scheduled trigger anymore.`
+                  );
+                  stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
+                    workflow_id: workflowId,
+                    space_id: spaceId,
+                    outcome: 'skipped',
+                  });
+                  return {
+                    state: taskInstance.state,
+                  };
+                }
+                // A task that carries a hash runs only when it matches what the workflow is bound to
+                // now. A mismatch means the workflow was saved again after the task was created or
+                // refreshed, so the run is skipped until the schedule is refreshed. A task without
+                // a hash was created before this check and runs as it always did.
+                if (
+                  definitionHash !== undefined &&
+                  definitionHash !== computeDefinitionBinding(workflow)
+                ) {
+                  logger.warn(
+                    `Skipping scheduled workflow ${workflowId}: its schedule does not match the saved definition. Save the workflow again to refresh it.`
                   );
                   stampWorkflowTaskRunEventFields(setCustomTaskRunEventFields, {
                     workflow_id: workflowId,
@@ -1734,15 +1781,21 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       logger: this.logger,
     };
 
-    const executeWorkflow: ExecuteWorkflow = async (workflow, context, originalRequest) => {
+    const startWorkflow = async (
+      workflow: WorkflowExecutionEngineModel,
+      context: Record<string, unknown>,
+      originalRequest: KibanaRequest,
+      { forceSchedule = false }: { forceSchedule?: boolean } = {}
+    ): Promise<ExecuteWorkflowResponse> => {
       const request = getWorkflowOriginalRequest(originalRequest);
       await checkLicense(plugins.licensing);
 
       // AUTO-DETECT: Check if we're already running in a Task Manager context
       const isRunningInTaskManager =
-        (context.triggeredBy as string | undefined) === 'scheduled' ||
-        (context.source as string | undefined) === 'task-manager' ||
-        request?.isFakeRequest === true;
+        !forceSchedule &&
+        ((context.triggeredBy as string | undefined) === 'scheduled' ||
+          (context.source as string | undefined) === 'task-manager' ||
+          request?.isFakeRequest === true);
 
       // Child executions (triggered by a workflow step) must always be scheduled in their own task,
       // never run inline in the parent's task. Otherwise the parent's runtime is blocked until the
@@ -1844,7 +1897,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       } else {
         // Schedule a task: either we're not in a task, or this is a child execution (must not run inline)
         const taskInstance = { ...createTaskInstance(workflowExecution, ['workflows']), runAs };
-        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest);
+        await scheduleRunTaskOrMarkFailed(scheduleDeps, taskInstance, request as KibanaRequest, {
+          requestImmediateClaim:
+            isWorkflowStepTriggered(workflowExecution.triggeredBy) &&
+            isFastResume(workflowExecution.context),
+        });
         this.logger.debug(
           `Scheduling workflow task for workflow ${workflow.id}, execution ${workflowExecution.id}${
             isChildExecution ? ' (child execution)' : ''
@@ -1855,6 +1912,35 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       return {
         workflowExecutionId: workflowExecution.id,
       };
+    };
+
+    const executeWorkflow: ExecuteWorkflow = (workflow, context, originalRequest) =>
+      startWorkflow(workflow, context, originalRequest);
+
+    // shortcut: runs under a core-minted request, not Task Manager's native runAs. Replace with
+    // the shared entry point from elastic/kibana#297390 before pages leave the feature flag.
+    const executeWorkflowAsServiceAccount: ExecuteWorkflowAsServiceAccount = async (
+      workflow,
+      context
+    ) => {
+      const serviceAccountId = workflow.definition?.settings?.run_as;
+      if (!serviceAccountId) {
+        throw Boom.forbidden('This run needs a workflow bound to a service account.');
+      }
+      if (!coreStart.security.serviceAccounts.isEnabled()) {
+        throw Boom.forbidden('Service account execution is disabled.');
+      }
+      // There is no caller. The service account creates the execution, and the scheduled task
+      // runs as it. The minted request is a fake request, so force scheduling: never run inline.
+      return coreStart.security.serviceAccounts.withScopedRequestForWorkload(
+        {
+          workloadType: WORKFLOW_SERVICE_ACCOUNT_TYPE,
+          workloadId: workflow.id,
+          spaceId: context.spaceId,
+          expectedServiceAccountId: serviceAccountId,
+        },
+        (request) => startWorkflow(workflow, context, request, { forceSchedule: true })
+      );
     };
 
     const scheduleWorkflow: ScheduleWorkflow = async (
@@ -2370,7 +2456,14 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
               : UNKNOWN_EXECUTION_IDENTITY,
           logger: this.logger,
         },
-        { executionId, spaceId, input, request, resumedBy: options?.resumedBy }
+        {
+          executionId,
+          spaceId,
+          input,
+          request,
+          resumedBy: options?.resumedBy,
+          fastResume: options?.fastResume,
+        }
       );
 
     const internalResumeWorkflowExecution: InternalResumeWorkflowExecution = async (
@@ -2391,7 +2484,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         // External resume: wake the idle-timeout task created when entering WAITING_FOR_INPUT.
         // That task retains the workflow runner API key; ad-hoc tasks scheduled without a
         // request cannot be executed by workflow:resume (no fakeRequest at run time).
-        await workflowTaskManager.runExistingResumeTask(executionId);
+        if (options?.requestImmediateClaim) {
+          await workflowTaskManager.runExistingResumeTask(executionId, {
+            requestImmediateClaim: true,
+          });
+        } else {
+          await workflowTaskManager.runExistingResumeTask(executionId);
+        }
         return;
       }
 
@@ -2402,6 +2501,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         spaceId,
         fakeRequest: request,
         isUserInteractive: options?.isUserInteractive,
+        requestImmediateClaim: options?.requestImmediateClaim,
         // Only a person's approval replaces the parked key. Wake and timer polls
         // resume this task without the flag and keep the stored key.
         regenerateApiKey: options?.isUserInteractive === true,
@@ -2441,6 +2541,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
     return {
       workflowEventLoggerService,
       executeWorkflow,
+      executeWorkflowAsServiceAccount,
       executeWorkflowStep,
       scheduleWorkflow,
       bulkScheduleWorkflow,
@@ -2452,6 +2553,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       __internalStorage: {
         workflowExecutionsDataClient: this.dataClientBundle.createWorkflowDataClient(),
         stepExecutionsDataClient: this.dataClientBundle.createStepDataClient(),
+        executionsIoDataClient: this.dataClientBundle.createIoDataClient(),
       },
     };
   }

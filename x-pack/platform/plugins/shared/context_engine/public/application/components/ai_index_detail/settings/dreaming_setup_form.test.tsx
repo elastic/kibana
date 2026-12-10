@@ -59,8 +59,17 @@ describe('DreamingSetupForm', () => {
     onApply.mockResolvedValue(true);
   });
 
-  it('renders the template picker, summary, and config editor', async () => {
+  it('picks nothing at first, then shows the summary and config editor of the picked template', async () => {
     renderForm();
+
+    expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    expect(screen.queryByTestId('contextAiIndexDreamingSetupSummary')).toBeNull();
+    expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('contextDreamingTemplateOption-customer_support'));
 
     expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
       'aria-pressed',
@@ -75,6 +84,7 @@ describe('DreamingSetupForm', () => {
 
   it('switches templates and updates summary', async () => {
     renderForm();
+    fireEvent.click(screen.getByTestId('contextDreamingTemplateOption-customer_support'));
     await waitFor(() =>
       expect(screen.getByTestId('contextDreamingConfigFact-solution')).toBeInTheDocument()
     );
@@ -91,6 +101,7 @@ describe('DreamingSetupForm', () => {
 
   it('calls applyTemplate with a config that turns dreaming on', async () => {
     renderForm();
+    fireEvent.click(screen.getByTestId('contextDreamingTemplateOption-customer_support'));
     await waitFor(() =>
       expect(screen.getByTestId('contextDreamingConfigFact-solution')).toBeInTheDocument()
     );
