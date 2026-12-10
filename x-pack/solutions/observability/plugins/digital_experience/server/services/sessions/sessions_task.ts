@@ -58,6 +58,16 @@ const RUN_BUDGET_MS = 45 * 1000;
  */
 const RUN_TIME_LIMIT_MS = 4 * 60 * 1000;
 
+/**
+ * A run this long makes the next ones skip the work that only reflects late events sooner: the
+ * 10-minute probe, and waiting for Elasticsearch to refresh what they write. The hourly probe
+ * still runs with what a run has left, so late events are reflected within the hour. They go back
+ * to it once a run takes no longer than `FAST_RUN_MS`, so runs near the line don't switch back and
+ * forth.
+ */
+export const SLOW_RUN_MS = 30 * 1000;
+export const FAST_RUN_MS = 15 * 1000;
+
 /** The expired summaries are deleted at most this often, not on every run. */
 
 export const RECONCILE_INTERVAL_MS = MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES * 60 * 1000;
@@ -112,6 +122,10 @@ const bucketReconcileFields = {
   lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
   /** When the recent probe, over the newest buckets, last ran. */
   lastRecentProbeAt: schema.maybe(schema.nullable(schema.string())),
+  /** How long the last run took. */
+  lastRunMs: schema.maybe(schema.number()),
+  /** True while runs are slow, from `SLOW_RUN_MS` until one takes no longer than `FAST_RUN_MS`. */
+  slowRuns: schema.maybe(schema.boolean()),
 };
 
 /** The state of a platform's task that probes bucket event counts for late arrivals. */
@@ -314,6 +328,8 @@ export const runSessionsTask = async ({
     // A platform that probes for late events also waits for a lagging ingest pipeline, up to a
     // point, so the regular pass doesn't pass events by before they land. Only near the events:
     // a run still catching up doesn't reach the sync delay anyway.
+    // While runs are slow, they leave out what only reflects late events sooner.
+    const slowRuns = Boolean(bucketConfig) && state.slowRuns === true;
     const until =
       bucketConfig && !rebuild && state.caughtUp === true
         ? await syncWatermark(esClient, platform.events, now, bucketConfig.maxIngestLagMs, signal)
@@ -337,9 +353,11 @@ export const runSessionsTask = async ({
       ...(until !== undefined ? { until } : {}),
       // A probe later in the run diffs against what the pass writes inside its horizon, which
       // Elasticsearch shows only once it refreshes. Only in a run that may probe: the wait costs
-      // about half a second a write.
+      // about half a second a write. Not while runs are slow, which a wait on every write slows
+      // further.
       ...(bucketConfig &&
       !rebuild &&
+      !slowRuns &&
       state.caughtUp === true &&
       (isHourlyProbeDue(state, bucketConfig, now) || isRecentProbeDue(state, bucketConfig, now))
         ? { waitForRefreshAfter: now - bucketConfig.horizonMs }
@@ -475,6 +493,7 @@ export const runSessionsTask = async ({
         }
         if (
           !probed &&
+          !slowRuns &&
           isRecentProbeDue(bucketState, bucketConfig, now) &&
           RUN_BUDGET_MS - (Date.now() - started) >= bucketConfig.recentBudgetMs
         ) {
@@ -521,6 +540,21 @@ export const runSessionsTask = async ({
     if (state.lastError && !reconcileError) {
       logger.info(`Summarizing ${platform.label} works again.`);
     }
+    const runMs = Date.now() - started;
+    const nextSlowRuns = slowRuns ? runMs > FAST_RUN_MS : runMs >= SLOW_RUN_MS;
+    if (bucketConfig && nextSlowRuns !== slowRuns) {
+      logger.info(
+        nextSlowRuns
+          ? `${platform.label}: a run took ${Math.round(
+              runMs / 1000
+            )}s, so runs skip the 10-minute probe for late events and the refresh waits until one takes ${
+              FAST_RUN_MS / 1000
+            }s or less; the hourly probe still runs.`
+          : `${platform.label}: a run took ${Math.round(
+              runMs / 1000
+            )}s, so runs probe for late events every 10 minutes again.`
+      );
+    }
     outcome = {
       state: {
         version: platform.version,
@@ -534,6 +568,7 @@ export const runSessionsTask = async ({
         failedApiKeyId: null,
         ...reconcileState,
         ...bucketState,
+        ...(bucketConfig ? { lastRunMs: runMs, slowRuns: nextSlowRuns } : {}),
       },
       // Behind: run again right away instead of waiting for the interval.
       ...(result.caughtUp ? {} : { runAt: new Date() }),

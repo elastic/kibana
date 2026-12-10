@@ -858,6 +858,12 @@ Elasticsearch shows a write to searches only once it refreshes, about a second l
 that may probe, the regular pass writes the summaries inside the 3 hours with `refresh=wait_for`
 (about half a second each) and the probe's diff sees them rather than rewriting them.
 
+The regular pass always comes first: the probes only use what is left of a run's 45 seconds, and
+the 10-minute one needs 20 of them. Once a run takes 30 seconds or more, the next ones also skip the
+10-minute probe and the refresh waits until a run takes 15 seconds or less (`slowRuns` in the
+task's state, logged when it changes); the hourly probe still runs with what they have left, so late
+events are reflected within the hour.
+
 The bucket counts span every application, so a small late application can stay under the 1% of a
 busy one's buckets, and an application 0.5 to 0.9% late gets no faster fixes. The 10-minute probe
 diffs about 1,000 sessions a second for each query it runs at once, so a bucket of a very busy

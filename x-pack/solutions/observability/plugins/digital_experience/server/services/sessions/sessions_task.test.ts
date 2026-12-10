@@ -267,6 +267,8 @@ describe('runSessionsTask', () => {
           bucketTrackedFrom: null,
           lastReconcileProbeAt: null,
           lastRecentProbeAt: null,
+          lastRunMs: expect.any(Number),
+          slowRuns: false,
           summariesFrom: WEEK_START,
         },
       });
@@ -847,6 +849,84 @@ describe('runSessionsTask', () => {
       expect(summarizeSessions).toHaveBeenLastCalledWith(
         expect.not.objectContaining({ waitForRefreshAfter: expect.anything() })
       );
+    });
+
+    describe('while runs are slow', () => {
+      const due = {
+        ...caughtUpState,
+        bucketTrackedFrom: trackedFrom,
+        lastReconcileProbeAt: minutesAgo(20),
+        lastRecentProbeAt: minutesAgo(10),
+      };
+      /** Makes the run's regular pass take `ms`. */
+      const takes = (ms: number) => {
+        let clock = NOW;
+        const dateNow = jest.spyOn(Date, 'now').mockImplementation(() => clock);
+        jest.mocked(summarizeSessions).mockImplementation(async () => {
+          clock += ms;
+          return summarized;
+        });
+        return dateNow;
+      };
+      const hourlyNotDue = () =>
+        jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
+          state,
+          probed: false,
+          dirtyBuckets: 0,
+          rebuiltSessions: 0,
+          skippedBuckets: 0,
+          finished: true,
+        }));
+
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+
+      it('skip the 10-minute probe and the refresh waits, but not the hourly probe', async () => {
+        hourlyNotDue();
+
+        await run({ ...due, slowRuns: true });
+
+        expect(summarizeSessions).toHaveBeenCalledWith(
+          expect.not.objectContaining({ waitForRefreshAfter: expect.anything() })
+        );
+        expect(reconcileDirtyBuckets).toHaveBeenCalled();
+        expect(reconcileRecentBuckets).not.toHaveBeenCalled();
+      });
+
+      it('start once a run takes 30 s, and say so', async () => {
+        hourlyNotDue();
+        takes(30_000);
+
+        const { state } = await run(due);
+
+        expect(state).toEqual(expect.objectContaining({ lastRunMs: 30_000, slowRuns: true }));
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.stringContaining('a run took 30s, so runs skip the 10-minute probe')
+        );
+      });
+
+      it('go on through a run between 15 and 30 s', async () => {
+        hourlyNotDue();
+        takes(20_000);
+
+        const { state } = await run({ ...due, slowRuns: true });
+
+        expect(state).toEqual(expect.objectContaining({ lastRunMs: 20_000, slowRuns: true }));
+        expect(logger.info).not.toHaveBeenCalledWith(expect.stringContaining('a run took'));
+      });
+
+      it('end once a run takes 15 s or less, and say so', async () => {
+        hourlyNotDue();
+        takes(15_000);
+
+        const { state } = await run({ ...due, slowRuns: true });
+
+        expect(state).toEqual(expect.objectContaining({ lastRunMs: 15_000, slowRuns: false }));
+        expect(logger.info).toHaveBeenCalledWith(
+          expect.stringContaining('so runs probe for late events every 10 minutes again')
+        );
+      });
     });
 
     it('leaves the mobile sessions at the sync delay', async () => {
