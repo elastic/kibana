@@ -7,10 +7,12 @@
 
 import {
   EuiAccordion,
+  EuiButtonEmpty,
   EuiButtonIcon,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
+  EuiText,
   EuiTitle,
   EuiToolTip,
   useGeneratedHtmlId,
@@ -119,12 +121,11 @@ export const FlyoutSection = ({
           <span css={chevron(open)} aria-hidden data-test-subj="nightshiftSectionChevron" />
           <EuiTitle size="xxs">
             <h3 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
-              {count === undefined
-                ? title
-                : i18n.translate('xpack.nightshift.flyoutSection.titleWithCount', {
-                    defaultMessage: '{title} ({count})',
-                    values: { title, count },
-                  })}
+              {title}
+              {count === undefined ? null : (
+                // The count is quieter than the title it belongs to.
+                <span css={{ fontWeight: 'normal', opacity: 0.7 }}>{` (${count})`}</span>
+              )}
             </h3>
           </EuiTitle>
         </span>
@@ -139,6 +140,70 @@ export const FlyoutSection = ({
     </EuiAccordion>
   );
 };
+
+/**
+ * A section with nothing in it: one quiet sentence, then, when there is something to do, one
+ * small inline action on the next line (no dotted link text).
+ */
+export const SectionEmpty = ({
+  text,
+  action,
+  testSubject,
+}: {
+  text: string;
+  action?: {
+    label: string;
+    href?: string;
+    onClick?: React.MouseEventHandler;
+    iconType?: string;
+    testSubject?: string;
+  };
+  testSubject?: string;
+}) => (
+  <div data-test-subj={testSubject}>
+    <EuiText size="s" color="subdued">
+      {text}
+    </EuiText>
+    {action ? (
+      <EuiButtonEmpty
+        size="xs"
+        flush="left"
+        iconType={action.iconType ?? 'plusCircle'}
+        href={action.href}
+        onClick={action.onClick}
+        data-test-subj={action.testSubject}
+      >
+        {action.label}
+      </EuiButtonEmpty>
+    ) : null}
+  </div>
+);
+
+/** "View all N": a small button at the right end, under a section's rows. */
+export const SectionViewAll = ({
+  label,
+  href,
+  onClick,
+  testSubject,
+}: {
+  label: string;
+  href?: string;
+  onClick?: React.MouseEventHandler;
+  testSubject?: string;
+}) => (
+  <div css={{ display: 'flex', justifyContent: 'flex-end' }}>
+    <EuiButtonEmpty
+      size="xs"
+      iconType="chevronSingleRight"
+      iconSide="right"
+      href={href}
+      onClick={onClick}
+      data-test-subj={testSubject}
+    >
+      {label}
+    </EuiButtonEmpty>
+  </div>
+);
 
 /**
  * One line of a list: a leading icon, the name (cut with an ellipsis, beside its freshness dot),
@@ -200,6 +265,7 @@ export const RowDecisions = ({
   onAdd,
   onDismiss,
   verb = 'add',
+  showConfirm = true,
 }: {
   name: string;
   /** What the buttons are named after, when it differs from the test id `name`. */
@@ -207,49 +273,70 @@ export const RowDecisions = ({
   onAdd: () => void;
   onDismiss: () => void;
   /** "Accept" for a suggestion's row; "Add" (the default) for a value to add. */
-  verb?: 'add' | 'accept';
+  verb?: 'add' | 'accept' | 'confirm';
+  /** Off for a row that is already confirmed: it can only be rejected. */
+  showConfirm?: boolean;
 }) => {
   const add =
-    verb === 'accept'
-      ? i18n.translate('xpack.nightshift.flyoutSection.accept', {
-          defaultMessage: 'Accept {name}',
+    verb === 'confirm'
+      ? i18n.translate('xpack.nightshift.flyoutSection.confirm', {
+          defaultMessage: 'Confirm {name}',
           values: { name: label ?? name },
         })
-      : i18n.translate('xpack.nightshift.flyoutSection.add', {
-          defaultMessage: 'Add {name}',
-          values: { name: label ?? name },
-        });
+      : verb === 'accept'
+        ? i18n.translate('xpack.nightshift.flyoutSection.accept', {
+            defaultMessage: 'Accept {name}',
+            values: { name: label ?? name },
+          })
+        : i18n.translate('xpack.nightshift.flyoutSection.add', {
+            defaultMessage: 'Add {name}',
+            values: { name: label ?? name },
+          });
   // The tooltip is the verb alone; the accessible name says what it acts on.
   const addTip =
-    verb === 'accept'
-      ? i18n.translate('xpack.nightshift.flyoutSection.acceptTip', { defaultMessage: 'Accept' })
-      : add;
-  const dismiss = i18n.translate('xpack.nightshift.flyoutSection.dismiss', {
-    defaultMessage: 'Dismiss {name}',
-    values: { name: label ?? name },
-  });
+    verb === 'confirm'
+      ? i18n.translate('xpack.nightshift.flyoutSection.confirmTip', { defaultMessage: 'Confirm' })
+      : verb === 'accept'
+        ? i18n.translate('xpack.nightshift.flyoutSection.acceptTip', { defaultMessage: 'Accept' })
+        : add;
+  const dismiss =
+    verb === 'confirm'
+      ? i18n.translate('xpack.nightshift.flyoutSection.reject', {
+          defaultMessage: 'Reject {name}',
+          values: { name: label ?? name },
+        })
+      : i18n.translate('xpack.nightshift.flyoutSection.dismiss', {
+          defaultMessage: 'Dismiss {name}',
+          values: { name: label ?? name },
+        });
   return (
     <EuiFlexGroup gutterSize="none" justifyContent="flexEnd" responsive={false} wrap={false}>
-      <EuiFlexItem grow={false}>
-        <EuiToolTip content={addTip} disableScreenReaderOutput>
-          <EuiButtonIcon
-            size="xs"
-            iconType="check"
-            color="success"
-            aria-label={add}
-            onClick={onAdd}
-            data-test-subj={`nightshiftSuggestionAdd-${name}`}
-          />
-        </EuiToolTip>
-      </EuiFlexItem>
+      {showConfirm ? (
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={addTip} disableScreenReaderOutput>
+            <EuiButtonIcon
+              size="xs"
+              iconType="check"
+              color="success"
+              aria-label={add}
+              onClick={onAdd}
+              data-test-subj={`nightshiftSuggestionAdd-${name}`}
+            />
+          </EuiToolTip>
+        </EuiFlexItem>
+      ) : null}
       <EuiFlexItem grow={false}>
         <EuiToolTip
           content={
-            verb === 'accept'
-              ? i18n.translate('xpack.nightshift.flyoutSection.dismissTip', {
-                  defaultMessage: 'Dismiss',
+            verb === 'confirm'
+              ? i18n.translate('xpack.nightshift.flyoutSection.rejectTip', {
+                  defaultMessage: 'Reject',
                 })
-              : dismiss
+              : verb === 'accept'
+                ? i18n.translate('xpack.nightshift.flyoutSection.dismissTip', {
+                    defaultMessage: 'Dismiss',
+                  })
+                : dismiss
           }
           disableScreenReaderOutput
         >

@@ -75,6 +75,7 @@ export const InlineSuggestion = ({
       alignItems="center"
       responsive={false}
       wrap={false}
+      css={shrinkable}
       data-test-subj={`nightshiftFieldSuggestions-${field}`}
     >
       <EuiFlexItem grow={false} css={shrinkable}>
@@ -82,6 +83,8 @@ export const InlineSuggestion = ({
           <EuiBadge
             color="hollow"
             iconType="sparkles"
+            // One line in a narrow flyout: the text is cut with an ellipsis, never wrapped.
+            css={{ maxInlineSize: '100%' }}
             onClick={() => onOpen(top)}
             onClickAriaLabel={i18n.translate('xpack.nightshift.fieldRow.suggestionFor', {
               defaultMessage: '{label}: {summary}. Show details',
@@ -200,6 +203,9 @@ export const FieldRow = ({
   const [isSaving, setIsSaving] = useState(false);
   const [touched, setTouched] = useState(false);
   const error = isEditing && edit?.validate ? edit.validate(draft) : undefined;
+  const hasSuggestion = suggestions.length > 0 && Boolean(onOpenSuggestion);
+  // The sparkles and pencil only show on hover while a value or a suggestion is there.
+  const quietButtons = children !== undefined || hasSuggestion;
   const editLabel = i18n.translate('xpack.nightshift.fieldRow.edit', {
     defaultMessage: 'Edit {label}',
     values: { label: label.toLowerCase() },
@@ -334,19 +340,22 @@ export const FieldRow = ({
           <EuiFlexItem css={shrinkable}>
             {/* One row that does not wrap: the value truncates before the badge, tick and cross. */}
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
-              <EuiFlexItem css={{ ...shrinkable, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {children ?? (
-                  <EuiText
-                    size="s"
-                    color="subdued"
-                    data-test-subj={`nightshiftFieldNotSet-${field}`}
-                  >
-                    {NOT_SET}
-                  </EuiText>
-                )}
-              </EuiFlexItem>
-              {suggestions.length > 0 && onOpenSuggestion ? (
-                <EuiFlexItem grow={false}>
+              {/* A field with only a suggestion shows the suggestion, not "Not set". */}
+              {children === undefined && hasSuggestion ? null : (
+                <EuiFlexItem css={{ ...shrinkable, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {children ?? (
+                    <EuiText
+                      size="s"
+                      color="subdued"
+                      data-test-subj={`nightshiftFieldNotSet-${field}`}
+                    >
+                      {NOT_SET}
+                    </EuiText>
+                  )}
+                </EuiFlexItem>
+              )}
+              {hasSuggestion && onOpenSuggestion ? (
+                <EuiFlexItem grow={false} css={shrinkable}>
                   <InlineSuggestion
                     field={field}
                     label={label}
@@ -378,7 +387,7 @@ export const FieldRow = ({
                     values: { label: label.toLowerCase() },
                   })}
                   onClick={onAskSuggest}
-                  css={children === undefined ? undefined : editButtonCss}
+                  css={quietButtons ? editButtonCss : undefined}
                   data-test-subj={`nightshiftFieldSuggest-${field}`}
                 />
               </EuiToolTip>
@@ -394,7 +403,7 @@ export const FieldRow = ({
                   color="text"
                   aria-label={editLabel}
                   onClick={start}
-                  css={children === undefined ? undefined : editButtonCss}
+                  css={quietButtons ? editButtonCss : undefined}
                   data-test-subj={`nightshiftFieldEdit-${field}`}
                 />
               </EuiToolTip>

@@ -17,7 +17,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { Automation } from '../../../data/automations/use_automations';
-import { useOwnershipTeams } from '../../../data/ownership/use_ownership_api';
+import { useOwnershipServices, useOwnershipTeams } from '../../../data/ownership/use_ownership_api';
 import { useAskNightshiftMessage } from '../../knowledge/wiki/use_ask_nightshift';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { buildSuggestAutomationsPrompt } from '../utils/suggest_automations_prompt';
@@ -92,7 +92,7 @@ const teamEmptyLabels = {
       'Add automations that already cover this team, or let Nightshift help set some up for them.',
   }),
   helpSetUp: i18n.translate('xpack.nightshift.automations.teamEmpty.helpSetUp', {
-    defaultMessage: 'Help me set up automations for this team',
+    defaultMessage: 'Create automations',
   }),
 };
 
@@ -132,6 +132,7 @@ export const TeamEmptyPrompt = ({
               unassigned={unassigned}
               canManage={canManage}
               disabledReason={disabledReason}
+              variant="filled"
             />
           </EuiFlexItem>
           {ask && (
@@ -151,6 +152,54 @@ export const TeamEmptyPrompt = ({
         </EuiFlexGroup>
       }
       data-test-subj="automationsTeamEmptyState"
+    />
+  );
+};
+
+const serviceEmptyLabels = {
+  title: (name: string) =>
+    i18n.translate('xpack.nightshift.automations.serviceEmpty.title', {
+      defaultMessage: '{name} has no automations yet',
+      values: { name },
+    }),
+  body: i18n.translate('xpack.nightshift.automations.serviceEmpty.body', {
+    defaultMessage:
+      'Let Nightshift help set up automations for this service. It drafts the request; you send it.',
+  }),
+};
+
+/** Shown when the list is filtered to one service and nothing matches: ask the agent to help. */
+export const ServiceEmptyPrompt = ({ service }: { service: string }) => {
+  const { data } = useOwnershipServices();
+  const ask = useAskNightshiftMessage();
+  const owner = data?.services.find(({ name }) => name === service)?.owner;
+  return (
+    <EuiEmptyPrompt
+      iconType="sparkles"
+      titleSize="xs"
+      paddingSize="m"
+      title={<h3>{serviceEmptyLabels.title(service)}</h3>}
+      body={<p>{serviceEmptyLabels.body}</p>}
+      actions={
+        ask ? (
+          <EuiButtonEmpty
+            size="s"
+            iconType="sparkles"
+            onClick={() =>
+              ask(
+                buildSuggestAutomationsPrompt({
+                  services: [service],
+                  teams: owner ? [{ name: owner.name, slug: owner.team }] : [],
+                })
+              )
+            }
+            data-test-subj="automationsServiceEmptyHelp"
+          >
+            {teamEmptyLabels.helpSetUp}
+          </EuiButtonEmpty>
+        ) : undefined
+      }
+      data-test-subj="automationsServiceEmptyState"
     />
   );
 };

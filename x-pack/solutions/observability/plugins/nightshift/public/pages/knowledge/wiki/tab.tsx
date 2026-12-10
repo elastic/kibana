@@ -15,7 +15,6 @@ import {
   EuiFlexGroup,
   EuiFilterGroup,
   EuiFlexItem,
-  EuiIcon,
   EuiLoadingSpinner,
   EuiPanel,
   EuiSpacer,
@@ -24,14 +23,12 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { useHistory, useLocation } from 'react-router-dom';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { SERVICES_PATH, TEAMS_PATH } from '../../../common/ownership_urls';
+import { SEEN_IN_ELASTICSEARCH } from '@kbn/nightshift-investigations-plugin/common';
 import { useTeams } from '../../../data/ownership/use_ownership';
 import { useOwnershipServices } from '../../../data/ownership/use_ownership_api';
 import { useFetchInvestigationServices } from '../../../data/investigations/use_fetch_investigation_services';
-import { useKibana } from '../../../hooks/use_kibana';
 import { useDecisionTrees } from '../decision_trees/use_decision_trees';
 import { useWikiPages } from './use_wiki';
 import { useAllMemoryPages } from './use_all_knowledge';
@@ -48,8 +45,10 @@ import {
   type KnowledgeNode,
   type KnowledgeNodeKind,
 } from './knowledge_graph';
+import { SourceLogo } from './explore/explore_chrome';
 import { ExploreView, type SourceInfo } from './explore/explore_view';
 import type { BubbleGrouping } from './explore/explore_model';
+import { useAgentActivity } from './use_agent_activity';
 import { useAskNightshiftMessage } from './use_ask_nightshift';
 import { KnowledgeList } from './knowledge_list';
 import { GroupedList } from './grouped_list';
@@ -74,7 +73,8 @@ import { StateMark } from '../../ownership/state_badge';
 import type { KnownState } from '../../ownership/ownership_model';
 import { entryStateLabel, isEntryState } from './entry_state';
 import { FilterDropdown } from '../../ownership/filter_dropdown';
-import { useFilterEmptyStates } from '../../ownership/filter_empty_states';
+import { useCreateAction, useFilterEmptyStates } from '../../ownership/filter_empty_states';
+import { buildOwnershipServiceFilterOptions } from '../../ownership/service_filter_options';
 import { EntryFlyout } from './entry_flyout';
 import { ObjectFlyoutContext } from '../../ownership/object_flyout';
 import type { ObjectNavigation } from '../../ownership/object_navigation';
@@ -103,7 +103,6 @@ import {
   buildFacetIndex,
   createViewFacets,
   MULTI_VALUED_KEYS,
-  hasKnowledge,
   valuesOf,
   type Dimension,
   type FilterKey,
@@ -119,7 +118,6 @@ import { SearchPills } from './search_bar';
 import { WikiOnlyServiceFlyout } from './wiki_only_service';
 import { WikiOnlyTeamFlyout } from './wiki_only_team';
 import { buildVocabulary, getKeyLabel } from './suggestions';
-import { SEEN_IN_ELASTICSEARCH } from '@kbn/nightshift-investigations-plugin/common';
 import { useSourceResolver } from './sources';
 import { useScans } from '../../../data/source_scan/use_scans';
 import { useSourceRescan, WIKI_SCAN_REFETCH_MS } from './use_source_rescan';
@@ -205,15 +203,6 @@ type UrlChanges = Record<string, string | string[] | undefined>;
 
 const VIEW_OPTIONS = [
   {
-    id: 'list',
-    label: i18n.translate('xpack.nightshift.knowledge.view.list', { defaultMessage: 'View list' }),
-    iconType: 'list',
-    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.listTooltip', {
-      defaultMessage: 'View list',
-    }),
-    'data-test-subj': 'nightshiftKnowledgeViewList',
-  },
-  {
     id: 'explore',
     label: i18n.translate('xpack.nightshift.knowledge.view.explore', {
       defaultMessage: 'Explore',
@@ -223,6 +212,15 @@ const VIEW_OPTIONS = [
       defaultMessage: 'Explore: teams as bubbles, names as you zoom in',
     }),
     'data-test-subj': 'nightshiftKnowledgeViewExplore',
+  },
+  {
+    id: 'list',
+    label: i18n.translate('xpack.nightshift.knowledge.view.list', { defaultMessage: 'View list' }),
+    iconType: 'list',
+    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.listTooltip', {
+      defaultMessage: 'View list',
+    }),
+    'data-test-subj': 'nightshiftKnowledgeViewList',
   },
 ];
 
@@ -282,6 +280,8 @@ const filterChanges = (filters: FilterValues): UrlChanges => ({
 export function WikiTab() {
   const history = useHistory();
   const filterEmpty = useFilterEmptyStates();
+  const createTeamAction = useCreateAction('team');
+  const createServiceAction = useCreateAction('service');
   const { search } = useLocation();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const serviceParam = params.get('service') ?? undefined;
@@ -295,9 +295,9 @@ export function WikiTab() {
   const filters = useMemo(() => filtersFromParams(params), [params]);
   const modes = useMemo(() => modesFromParams(params), [params]);
   const viewParam = params.get('view');
-  // Old `?view=treemap` links fall back to the list.
+  // The graph is the default; `?view=list` (and the old `?view=treemap`) opens the list.
   // The old map view became Explore: `view=map` links open Explore, with their grouping.
-  const view: WikiView = viewParam === 'map' || viewParam === 'explore' ? 'explore' : 'list';
+  const view: WikiView = viewParam === 'list' || viewParam === 'treemap' ? 'list' : 'explore';
   const fullScreen = view === 'explore' && params.get('fullscreen') === '1';
 
   const [expandSignal, setExpandSignal] = useState<{ open: boolean; at: number }>();
@@ -313,24 +313,8 @@ export function WikiTab() {
   const colors = useKindColors();
   const { euiTheme } = useEuiTheme();
   const resolveSource = useSourceResolver();
-  const { application } = useKibana().services;
 
   const sourceRescan = useSourceRescan();
-  /** Team / service type chips open the ownership lists (optionally filtered by source). */
-  const openOwnershipList = useCallback(
-    (kind: 'team' | 'service', source?: string) => {
-      const path = kind === 'team' ? TEAMS_PATH : SERVICES_PATH;
-      const params = new URLSearchParams();
-      if (source) {
-        params.set('source', source);
-      }
-      const query = params.toString();
-      application.navigateToApp(NIGHTSHIFT_APP_ID, {
-        path: query ? `${path}?${query}` : path,
-      });
-    },
-    [application]
-  );
   // While a scan of a connector the wiki is filtered to runs, the list is read again every few
   // seconds so its entries appear as they are found. Match by connector filter, not Source brand.
   const isFilteredScanRunning = sourceRescan.sources.some(
@@ -338,8 +322,10 @@ export function WikiTab() {
       (filters.connector ?? []).some((value) => connectorMatchValues(row).includes(value)) &&
       sourceRescan.isScanning(row)
   );
+  // The same while the agent gathers context in a chat: what it finds shows up as it writes it.
+  const isAgentActive = useAgentActivity({ refresh: false });
   const { data, isLoading, isError, refetch } = useWikiPages({
-    refetchInterval: isFilteredScanRunning ? WIKI_SCAN_REFETCH_MS : false,
+    refetchInterval: isFilteredScanRunning || isAgentActive ? WIKI_SCAN_REFETCH_MS : false,
   });
   // One more read when the scan ends, for what it wrote last.
   const wasScanRunning = useRef(false);
@@ -359,6 +345,11 @@ export function WikiTab() {
   const pages = useMemo(() => data?.pages ?? [], [data]);
   const trees = useMemo(() => treeData?.trees ?? [], [treeData]);
   const services = useMemo(() => serviceRecords?.services ?? [], [serviceRecords]);
+  // Same ownership list as Home / Investigations — not inventing services from wiki-only nodes.
+  const ownershipServiceOptions = useMemo(
+    () => buildOwnershipServiceFilterOptions(services),
+    [services]
+  );
   const graph = useMemo(
     () => buildKnowledgeGraph({ pages, teams, serviceCounts, memories, trees, services }),
     [pages, teams, serviceCounts, memories, trees, services]
@@ -496,10 +487,6 @@ export function WikiTab() {
   };
   /** A type chip on a group row: that group and that type, with no change of grouping. */
   const filterGroupAndType = (dimension: Dimension, value: string, kind: string) => {
-    if (kind === 'team' || kind === 'service') {
-      openOwnershipList(kind, dimension === 'source' ? value : undefined);
-      return;
-    }
     const add = (values: string[] | undefined, item: string) =>
       (values ?? []).includes(item) ? (values ?? []) : [...(values ?? []), item];
     setLastFiltered((last) => ({ ...last, [dimension]: value }));
@@ -623,9 +610,7 @@ export function WikiTab() {
   );
   const exploreColorOf = useCallback(
     (node: KnowledgeNode) =>
-      colorBy === 'confidence'
-        ? confidenceColors[confidenceOf(node).level]
-        : colors[node.kind],
+      colorBy === 'confidence' ? confidenceColors[confidenceOf(node).level] : colors[node.kind],
     [colorBy, confidenceColors, colors]
   );
   const exploreSourceInfo = useCallback(
@@ -775,13 +760,7 @@ export function WikiTab() {
 
   // Counts for the dropdowns and the strip, each within the other filters.
   const kindOptions = [...new Set(graph.nodes.map((node) => node.kind))];
-  const serviceOptions = [
-    ...new Set(
-      graph.nodes
-        .filter((node) => node.kind === 'service' && (showEmpty || hasKnowledge(graph, node)))
-        .map((node) => node.service ?? node.label)
-    ),
-  ];
+  const serviceOptions = ownershipServiceOptions.map(({ value }) => value);
   const sourceOptions = [...new Set(graph.nodes.flatMap((node) => node.sources ?? []))];
   const connectorOptions = [...new Set(graph.nodes.flatMap((node) => node.connectors ?? []))];
   const tagOptions = [...new Set(graph.nodes.flatMap((node) => node.tags ?? []))].sort();
@@ -1202,33 +1181,29 @@ export function WikiTab() {
     'connector',
     connectorOptions.filter((value) => !coveredConnectors.has(value))
   );
-  const entryOnlyConnectorRows = entryOnlyConnectorOptions.map(
-    ({ value, label, count, icon }) => ({
-      value,
-      filterValue: value,
-      matchValues: [value],
-      label,
-      count,
-      sortCount: count,
-      icon,
-      action: undefined,
-    })
-  );
+  const entryOnlyConnectorRows = entryOnlyConnectorOptions.map(({ value, label, count, icon }) => ({
+    value,
+    filterValue: value,
+    matchValues: [value],
+    label,
+    count,
+    sortCount: count,
+    icon,
+    action: undefined,
+  }));
   const connectorRows = [...connectedRows, ...entryOnlyConnectorRows].sort(
     (a, b) =>
       Number(b.value === SEEN_IN_ELASTICSEARCH) - Number(a.value === SEEN_IN_ELASTICSEARCH) ||
       b.sortCount - a.sortCount ||
       a.label.localeCompare(b.label)
   );
-  const connectorDropdownOptions = connectorRows.map(
-    ({ value, label, count, icon, action }) => ({
-      value,
-      label,
-      count,
-      icon: icon ? <EuiIcon type={icon} size="s" aria-hidden /> : undefined,
-      action,
-    })
-  );
+  const connectorDropdownOptions = connectorRows.map(({ value, label, count, icon, action }) => ({
+    value,
+    label,
+    count,
+    icon: icon ? <SourceLogo icon={icon} /> : undefined,
+    action,
+  }));
   const pickedConnectorKeys = connectorRows
     .filter(({ matchValues }) =>
       matchValues.some((value) => (liveFilters.connector ?? []).includes(value))
@@ -1252,7 +1227,7 @@ export function WikiTab() {
       value,
       label,
       count,
-      icon: icon ? <EuiIcon type={icon} size="s" aria-hidden /> : undefined,
+      icon: icon ? <SourceLogo icon={icon} /> : undefined,
     }));
   // Team, Service, Source and Connector share one filter group, then Learned in. Entries per kind
   // of run come from the list itself, so the counts follow the other filters.
@@ -1273,6 +1248,7 @@ export function WikiTab() {
             defaultMessage: 'Team',
           })}
           emptyState={filterEmpty.team}
+          createAction={createTeamAction}
           isLoading={teamsLoading}
           optionActions="team"
           options={dropdownOptions(
@@ -1292,9 +1268,13 @@ export function WikiTab() {
             defaultMessage: 'Service',
           })}
           emptyState={filterEmpty.service}
+          createAction={createServiceAction}
           isLoading={servicesLoading || countsLoading}
           optionActions="service"
-          options={dropdownOptions('service', serviceOptions)}
+          options={ownershipServiceOptions.map((option) => ({
+            ...option,
+            count: facets.countsFor('service').get(option.value) ?? 0,
+          }))}
           values={liveFilters.service ?? []}
           onChangeMany={(values) => setFilter('service', values)}
           onClear={() => setFilter('service', [])}
@@ -1345,14 +1325,8 @@ export function WikiTab() {
     <StatsRow
       stats={stats}
       types={colorBy === 'type' ? typeChips : confidenceChips}
-      selectedTypes={
-        colorBy === 'type' ? (liveFilters.type ?? []) : (liveFilters.confidence ?? [])
-      }
+      selectedTypes={colorBy === 'type' ? (liveFilters.type ?? []) : (liveFilters.confidence ?? [])}
       onToggleType={(value) => {
-        if (colorBy === 'type' && (value === 'team' || value === 'service')) {
-          openOwnershipList(value);
-          return;
-        }
         toggleFilter(colorBy === 'type' ? 'type' : 'confidence', value);
       }}
       selectedLevels={levels}
@@ -1425,7 +1399,7 @@ export function WikiTab() {
             })}
             idSelected={view}
             options={VIEW_OPTIONS}
-            onChange={(id) => navigate({ view: id === 'list' ? undefined : id })}
+            onChange={(id) => navigate({ view: id === 'explore' ? undefined : id })}
             data-test-subj="nightshiftKnowledgeView"
           />
         </EuiFlexItem>
@@ -1492,6 +1466,7 @@ export function WikiTab() {
           <>
             <EuiSpacer size="xs" />
             <EuiCallOut
+              announceOnMount
               size="s"
               color="warning"
               iconType="warning"
@@ -1605,6 +1580,16 @@ export function WikiTab() {
                     controls={groupByControls}
                     selectedId={articleNode?.id ?? selected?.id ?? relationshipsOf}
                     onOpen={openFromMap}
+                    onFilterBubble={(bubble) => {
+                      if (bubble.kind === 'team') {
+                        const slug = graph.byId.get(bubble.id)?.teamSlug;
+                        if (slug) {
+                          toggleFilter('team', slug);
+                        }
+                      } else if (bubble.id.startsWith('group:') && group !== 'none') {
+                        toggleFilter(group as FilterKey, bubble.id.slice('group:'.length));
+                      }
+                    }}
                     // Full screen lives in the URL, so filters, Group by and Colour by keep it.
                     fullScreen={fullScreen}
                     onFullScreenChange={(on) =>

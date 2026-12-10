@@ -33,14 +33,14 @@ const evidenceOf = (
       ...(seen.evidence_source ? { evidence_source: seen.evidence_source } : {}),
       ...(seen.summary ? { summary: seen.summary } : {}),
       ...(seen.evidence ? { evidence: seen.evidence } : {}),
+      ...(seen.url ? { url: seen.url } : {}),
       seen_at: seen.seen_at,
       ...(seen.learned_in ? { learned_in: seen.learned_in } : {}),
     };
   }
   const suggestion = (owned.suggestions ?? []).find(
     (item) =>
-      item.field === 'owner' &&
-      item.value.trim().toLowerCase() === teamName.trim().toLowerCase()
+      item.field === 'owner' && item.value.trim().toLowerCase() === teamName.trim().toLowerCase()
   );
   if (suggestion) {
     return {
@@ -48,6 +48,7 @@ const evidenceOf = (
       ...(suggestion.evidence_source ? { evidence_source: suggestion.evidence_source } : {}),
       ...(suggestion.summary ? { summary: suggestion.summary } : {}),
       ...(suggestion.evidence ? { evidence: suggestion.evidence } : {}),
+      ...(suggestion.url ? { url: suggestion.url } : {}),
       seen_at: suggestion.seen_at,
       ...(suggestion.learned_in ? { learned_in: suggestion.learned_in } : {}),
     };
@@ -184,6 +185,22 @@ export const resolveRouting = ({
 
   const [suggestService] = subjects.length === 0 ? splitServices(suggestFor ?? []) : [];
   const causal = splitServices(causalServices);
+  // Every causal service's accepted owner is responsible too: the problem is theirs to fix.
+  for (const service of causal) {
+    for (const { team, owned } of linksOf(teams, service, removed)) {
+      if (isAccepted(owned.status) && !responsible.some(({ team_id: id }) => id === team.slug)) {
+        responsible.push({
+          team_id: team.slug,
+          name: team.name,
+          role: 'responsible',
+          reason: 'causal',
+          set_by: 'rule',
+          set_at: at,
+          service,
+        });
+      }
+    }
+  }
   // The causal service whose owner is suggested as responsible: the first one that has an owner.
   const causalSuggestion =
     responsible.length === 0
@@ -234,7 +251,15 @@ export const resolveRouting = ({
       service: first.service,
       responsible,
       affected,
-      suggested: [],
+      // Owners of causal services nobody confirmed yet: offered, not routed.
+      suggested: causal.flatMap((service) =>
+        linksOf(teams, service, removed)
+          .filter(
+            ({ team, owned }) =>
+              !isAccepted(owned.status) && !responsible.some(({ team_id: id }) => id === team.slug)
+          )
+          .map(({ team, owned }) => suggestedTeam(team, owned, service))
+      ),
       suggestedAffected,
       source: `${first.service} is owned by ${first.name}`,
     };
@@ -243,12 +268,18 @@ export const resolveRouting = ({
   // Nobody confirmed owns an alerted-on service: say why, about the first one.
   const [subject] = subjects;
   const candidate = causalSuggestion ?? subject ?? suggestService;
-  const suggested: SuggestedOwner[] = candidate
-    ? linksOf(teams, candidate, removed)
-        // Whoever owns the cause is suggested whatever their link says: nothing is routed by it.
-        .filter(({ owned }) => causalSuggestion !== undefined || owned.status === 'suggested')
-        .map(({ team, owned }) => suggestedTeam(team, owned, candidate))
-    : [];
+  const suggested: SuggestedOwner[] = causalSuggestion
+    ? // Every causal service's owners are suggested, so a person can confirm each.
+      causal.flatMap((service) =>
+        linksOf(teams, service, removed).map(({ team, owned }) =>
+          suggestedTeam(team, owned, service)
+        )
+      )
+    : candidate
+      ? linksOf(teams, candidate, removed)
+          .filter(({ owned }) => owned.status === 'suggested')
+          .map(({ team, owned }) => suggestedTeam(team, owned, candidate))
+      : [];
   // Without an alerted-on service, a service only the findings name is talked about only when
   // someone is suggested for it.
   const service = causalSuggestion ?? subject ?? (suggested.length > 0 ? candidate : undefined);

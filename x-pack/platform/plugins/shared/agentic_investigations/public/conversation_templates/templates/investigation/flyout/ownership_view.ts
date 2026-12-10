@@ -243,6 +243,41 @@ export const responsiblePatch = (
   };
 };
 
+/**
+ * Adding and removing responsible teams, kept apart from the others: `team` stays the first of
+ * them. The patch a change leaves, applied at once like the other patches here.
+ */
+export const responsibleTeamsPatch = (
+  metadata: RawMetadata,
+  { add = [], remove = [] }: { add?: InvestigationTeamRole[]; remove?: string[] }
+): RawMetadata => {
+  const current = readOwnership(metadata);
+  const dropped = new Set(remove);
+  const kept = current.responsible.filter(({ team_id: id }) => !dropped.has(id));
+  const fresh = add.filter(({ team_id: id }) => !kept.some((role) => role.team_id === id));
+  const responsible = [...kept, ...fresh];
+  const ids = new Set(responsible.map(({ team_id: id }) => id));
+  const affected = current.affected.filter(({ team_id: id }) => !ids.has(id));
+  return {
+    team: responsible[0]?.team_id ?? '',
+    teams: responsible.map(({ team_id: id }) => id),
+    removed_teams: [
+      ...new Set([
+        ...list(metadata.removed_teams).filter(
+          (slug) => !add.some(({ team_id: id }) => id === slug)
+        ),
+        ...remove.filter((slug) => !ids.has(slug)),
+      ]),
+    ],
+    team_roles: [...responsible, ...affected],
+    affected_teams: affected.map(({ team_id: id }) => id),
+    routing: 'person',
+    suggested_owners: [],
+    handover_team: '',
+    handover_service: '',
+  };
+};
+
 export const handoverPatch = (metadata: RawMetadata, accept: boolean, at: string): RawMetadata => {
   const { handover, responsible, affected } = readOwnership(metadata);
   if (!accept || !handover) {

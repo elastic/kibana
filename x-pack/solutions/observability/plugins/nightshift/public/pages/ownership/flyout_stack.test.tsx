@@ -20,6 +20,7 @@ import { ObjectFlyoutLayout } from './object_flyout';
  * records the props each flyout is given (the session, the history key, its size) and joins the
  * real flyout manager, which is what Back reads.
  */
+const mockCopy = jest.fn().mockReturnValue(true);
 const mockFlyoutProps = new Map<string, Record<string, any>>();
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual('@elastic/eui');
@@ -61,7 +62,11 @@ jest.mock('@elastic/eui', () => {
       props.children
     );
   });
-  return { ...actual, EuiFlyout: Recording };
+  return {
+    ...actual,
+    EuiFlyout: Recording,
+    copyToClipboard: (text: string) => mockCopy(text),
+  };
 });
 
 jest.mock('./team_flyout', () => {
@@ -329,5 +334,17 @@ describe('the menu bar of an object flyout', () => {
         (action: any) => action['data-test-subj']
       )
     ).toEqual(['nightshiftObjectFlyoutCopyLink']);
+  });
+
+  it("copies the entry's own page, from the app's own URL, not the address of the page it is on", () => {
+    renderFlyouts('/teams?team=checkout');
+    const menu = flyoutOf('nightshiftTeamFlyout').flyoutMenuProps;
+    const copy = menu.trailingActions.find(
+      (action: any) => action['data-test-subj'] === 'nightshiftObjectFlyoutCopyLink'
+    );
+    act(() => copy.onClick());
+    expect(mockCopy).toHaveBeenCalledWith(
+      `${window.location.origin}/app/nightshift/teams?team=checkout`
+    );
   });
 });

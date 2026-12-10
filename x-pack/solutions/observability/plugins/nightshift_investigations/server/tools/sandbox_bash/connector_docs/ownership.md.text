@@ -17,9 +17,16 @@ connector: there is no `connector_id` and no curl.
 - You read, in a source, a value that differs from what Nightshift records: a service's owning
   team, a team's Slack channel, email, PagerDuty service or fallback team, a service's kind or
   telemetry names.
-- You read it during this investigation. Do not go looking, and do not report from memory or from
-  the conversation.
+- You read it during this investigation. Do not report from memory or from the conversation. If a
+  service has no owner, go and look (see below).
 - If the conversation says a person set a value, leave it alone.
+
+## Services with no owner
+
+Every time a causal or impacted service has no owner, call `ownership.find_in_github` with those
+services (up to 10). It finds the repository named for the service, reads OWNERS.yaml,
+catalog-info.yaml or CODEOWNERS and suggests the owner it finds, with the file as evidence. You do
+not need to report that owner again. It also says which services it found nothing for.
 
 ## How to cite
 

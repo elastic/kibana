@@ -11,6 +11,7 @@ import {
   handoverPatch,
   readOwnership,
   responsiblePatch,
+  responsibleTeamsPatch,
   servicesPatch,
   withLiveRouting,
 } from './ownership_view';
@@ -103,6 +104,29 @@ describe('readOwnership', () => {
 });
 
 describe('optimistic patches', () => {
+  it('adds and removes responsible teams, keeping the others', () => {
+    const metadata = {
+      team: 'kibana',
+      teams: ['kibana'],
+      team_roles: [
+        role({}),
+        role({ team_id: 'es', name: 'ES', role: 'affected', reason: 'impact' }),
+      ],
+    };
+    const added = {
+      ...metadata,
+      ...responsibleTeamsPatch(metadata, {
+        add: [role({ team_id: 'es', name: 'ES', reason: 'person', set_by: 'person' })],
+      }),
+    };
+    const next = readOwnership(added);
+    expect(next.responsible.map(({ team_id: id }) => id)).toEqual(['kibana', 'es']);
+    expect(next.affected).toEqual([]);
+
+    const removed = responsibleTeamsPatch(added, { remove: ['kibana'] });
+    expect(removed).toMatchObject({ team: 'es', teams: ['es'], removed_teams: ['kibana'] });
+  });
+
   it('makes a team responsible and drops it from affected', () => {
     const metadata = {
       team: 'kibana',

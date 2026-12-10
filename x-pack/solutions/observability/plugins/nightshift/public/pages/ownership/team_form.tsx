@@ -18,6 +18,7 @@ import {
   EuiFlyoutHeader,
   EuiForm,
   EuiFormRow,
+  EuiSpacer,
   EuiLink,
   EuiTitle,
   useGeneratedHtmlId,
@@ -25,6 +26,8 @@ import {
 import type { OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React, { useEffect, useState } from 'react';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
+import { askOnboardNewTeam } from './ask_missing';
 import { useOwnershipTeams, type TeamWrite } from '../../data/ownership/use_ownership_api';
 import { LastSetLine } from './freshness';
 import { ApiTab, AsCodeTab, EditTabs, type EditTab } from './record_edit_tabs';
@@ -231,6 +234,7 @@ export const TeamFormFlyout = ({
   team,
   focusField,
   initialTab,
+  initialName,
   onSave,
   onClose,
 }: {
@@ -240,10 +244,13 @@ export const TeamFormFlyout = ({
   focusField?: FormField;
   /** Opens on the API or the YAML instead of the form. */
   initialTab?: EditTab;
+  /** A new team's name, filled in already (from a "Create team" in a dropdown). */
+  initialName?: string;
   onSave: (body: TeamWrite) => Promise<unknown>;
   onClose: () => void;
 }) => {
   const titleId = useGeneratedHtmlId();
+  const ask = useAskNightshiftMessage();
   useEffect(() => {
     if (!focusField) {
       return;
@@ -258,7 +265,9 @@ export const TeamFormFlyout = ({
     return () => clearTimeout(timer);
   }, [focusField]);
   const [initial] = useState(() => valuesOf(team));
-  const [values, setValues] = useState(initial);
+  const [values, setValues] = useState(() =>
+    !team && initialName ? { ...initial, name: initialName } : initial
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [tab, setTab] = useState<EditTab>(initialTab ?? 'form');
   const body = changedFields(initial, values);
@@ -273,7 +282,7 @@ export const TeamFormFlyout = ({
   return (
     <EuiFlyout
       onClose={onClose}
-      size="s"
+      size="m"
       ownFocus
       // A form over the team's flyout stands on its own; it does not join that flyout's session.
       session="never"
@@ -296,6 +305,25 @@ export const TeamFormFlyout = ({
         {team ? <EditTabs tab={tab} onChange={setTab} testSubject="nightshiftTeamEdit" /> : null}
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
+        {ask && !team ? (
+          <>
+            <EuiButton
+              size="s"
+              iconType="sparkles"
+              color="text"
+              onClick={() => {
+                onClose();
+                ask(askOnboardNewTeam(values.name.trim() || undefined));
+              }}
+              data-test-subj="nightshiftTeamFormHelp"
+            >
+              {i18n.translate('xpack.nightshift.nightshiftTeamFormHelp', {
+                defaultMessage: 'Help me onboard',
+              })}
+            </EuiButton>
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
         {team && tab === 'api' ? (
           <ApiTab target={{ entity: 'team', id: team.slug }} />
         ) : team && tab === 'code' ? (
@@ -369,7 +397,7 @@ export const TeamFormFlyout = ({
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose}>
+            <EuiButtonEmpty data-test-subj="nightshiftTeamFormFlyoutCancelButton" onClick={onClose}>
               {i18n.translate('xpack.nightshift.ownershipPages.form.cancel', {
                 defaultMessage: 'Cancel',
               })}

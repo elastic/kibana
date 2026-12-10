@@ -6,6 +6,7 @@
  */
 
 import {
+  EuiButtonEmpty,
   EuiComboBox,
   EuiFlexGroup,
   EuiFlexItem,
@@ -14,7 +15,8 @@ import {
 } from '@elastic/eui';
 import { isAccepted, type OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { useCreateAction } from './filter_empty_states';
 import { closeComboList, OptionActions } from './option_actions';
 import { StateMark } from './state_badge';
 
@@ -81,6 +83,8 @@ export const TeamComboBox = ({
     () => teamGroups(teams, { exclude, confirmedOnly }),
     [teams, exclude, confirmedOnly]
   );
+  const [search, setSearch] = useState('');
+  const create = useCreateAction('team');
   const flat = groups.flatMap((group) => group.options ?? []);
   const selected = value
     ? [
@@ -90,48 +94,65 @@ export const TeamComboBox = ({
         },
       ]
     : [];
+  const unmatched =
+    search.trim().length > 0 &&
+    !flat.some((option) => option.label.toLowerCase().includes(search.trim().toLowerCase()));
   return (
-    <EuiComboBox<TeamOption>
-      fullWidth
-      compressed
-      singleSelection={{ asPlainText: true }}
-      placeholder={placeholder}
-      options={groups}
-      selectedOptions={selected}
-      onChange={(picked) => onChange(picked[0]?.value?.slug ?? undefined)}
-      isClearable
-      aria-label={ariaLabel}
-      renderOption={(option) =>
-        option.value ? (
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
-            <EuiFlexItem grow={false}>
-              <StateMark state={option.value.confirmed ? 'confirmed' : 'suggested'} />
-            </EuiFlexItem>
-            <EuiFlexItem css={{ minInlineSize: 0 }}>{option.label}</EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <OptionActions
-                kind="team"
-                id={option.value.slug}
-                name={option.label}
-                suggested={!option.value.confirmed}
-                testSubject={testSubject}
-                onView={closeComboList}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {i18n.translate('xpack.nightshift.teamComboBox.services', {
-                  defaultMessage: '{count, plural, one {# service} other {# services}}',
-                  values: { count: option.value.services },
-                })}
-              </EuiText>
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        ) : (
-          option.label
-        )
-      }
-      data-test-subj={testSubject}
-    />
+    <>
+      <EuiComboBox<TeamOption>
+        fullWidth
+        compressed
+        singleSelection={{ asPlainText: true }}
+        placeholder={placeholder}
+        options={groups}
+        onSearchChange={setSearch}
+        selectedOptions={selected}
+        onChange={(picked) => onChange(picked[0]?.value?.slug ?? undefined)}
+        isClearable
+        aria-label={ariaLabel}
+        renderOption={(option) =>
+          option.value ? (
+            <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+              <EuiFlexItem grow={false}>
+                <StateMark state={option.value.confirmed ? 'confirmed' : 'suggested'} />
+              </EuiFlexItem>
+              <EuiFlexItem css={{ minInlineSize: 0 }}>{option.label}</EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <OptionActions
+                  kind="team"
+                  id={option.value.slug}
+                  name={option.label}
+                  suggested={!option.value.confirmed}
+                  testSubject={testSubject}
+                  onView={closeComboList}
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="subdued">
+                  {i18n.translate('xpack.nightshift.teamComboBox.services', {
+                    defaultMessage: '{count, plural, one {# service} other {# services}}',
+                    values: { count: option.value.services },
+                  })}
+                </EuiText>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          ) : (
+            option.label
+          )
+        }
+        data-test-subj={testSubject}
+      />
+      {create && unmatched ? (
+        <EuiButtonEmpty
+          size="xs"
+          flush="left"
+          iconType="plusCircle"
+          onClick={() => create.onCreate(search.trim())}
+          data-test-subj={`${testSubject}Create`}
+        >
+          {create.label}
+        </EuiButtonEmpty>
+      ) : null}
+    </>
   );
 };

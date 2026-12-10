@@ -149,7 +149,9 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   'nightshift_time_converter_tool',
   `${internalNamespaces.platformNightshift}.slack_read`,
   `${internalNamespaces.platformNightshift}.ownership.report`,
+  `${internalNamespaces.platformNightshift}.ownership.decide`,
   `${internalNamespaces.platformNightshift}.ownership.lookup`,
+  `${internalNamespaces.platformNightshift}.ownership.find_in_github`,
   `${internalNamespaces.platformNightshift}.wiki.write`,
   // DEMO ONLY: Nightshift assistant automations tools.
   `${internalNamespaces.platformNightshift}.automations.list`,
@@ -339,6 +341,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'nightshift-onboard-team',
   'nightshift-team-detections',
   'nightshift-update-wiki',
+  'nightshift-gather-context',
 ] as const;
 
 export type AgentBuilderBuiltinSkill = (typeof AGENT_BUILDER_BUILTIN_SKILLS)[number];

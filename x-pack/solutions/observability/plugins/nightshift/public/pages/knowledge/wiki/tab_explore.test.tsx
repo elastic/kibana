@@ -113,9 +113,11 @@ afterEach(() => getContext.mockRestore());
 describe('WikiTab: Explore view', () => {
   it('is a third view, kept in the URL', () => {
     renderTab('');
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeViewExplore'));
-    expect(new URLSearchParams(search).get('view')).toBe('explore');
+    // The graph is the default, so it has no view in the URL.
+    expect(screen.getByTestId('nightshiftExploreView')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeViewList'));
+    expect(new URLSearchParams(search).get('view')).toBe('list');
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeViewExplore'));
     expect(new URLSearchParams(search).get('view')).toBeNull();
   });
 

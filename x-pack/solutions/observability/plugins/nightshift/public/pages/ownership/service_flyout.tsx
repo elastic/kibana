@@ -6,13 +6,14 @@
  */
 
 import {
-  EuiButtonEmpty,
+  EuiButtonIcon,
   EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
   EuiLoadingSpinner,
   EuiText,
+  EuiToolTip,
 } from '@elastic/eui';
 import {
   SERVICE_KINDS,
@@ -36,8 +37,8 @@ import { recordConfidence } from './confidence';
 import { RecordConfidenceIndicator } from './confidence_indicator';
 import { FreshnessDot } from './freshness';
 import { askHelpUpdate, askSuggestField } from './ask_missing';
+import { DetectionsSection } from './detections_section';
 import { InvestigationsSection } from './investigations_section';
-import { KnowledgeSection, useKnowledgeEntryCount } from './knowledge_card';
 import {
   DetailsSection,
   HeaderDecision,
@@ -46,6 +47,8 @@ import {
   useObjectTabs,
   useOpenSuggestion,
 } from './object_flyout';
+import { HeaderWikiLink } from './header_badges';
+import { useKnowledgeEntryCount } from './knowledge_card';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { FieldRow, savedTitle, type InlineEdit } from './field_row';
 import { choiceEditor, tagsEditor, teamEditor } from './inline_editors';
@@ -62,6 +65,7 @@ import {
   type KnownState,
 } from './ownership_model';
 import { seenInDataLine } from './seen_in_data';
+import { SignalBadges } from './signal_badges';
 import { SuggestionsTab } from './suggestions_tab';
 import { sameAsRowsFor, serviceSameAsRows } from './same_as';
 import { buildEvidenceRows } from './evidence_rows';
@@ -137,7 +141,7 @@ export const ServiceFlyout = ({
   const investigations = investigationCounts.find(
     (entry) => entry.service.trim().toLowerCase() === id.trim().toLowerCase()
   )?.count;
-  const knowledgeCount = useKnowledgeEntryCount({ service: id });
+  const wikiCount = useKnowledgeEntryCount({ service: id });
   const state = service ? (serviceState(service) as KnownState) : undefined;
   const sources = service ? serviceSources(service) : [];
   const evidence = service
@@ -238,11 +242,20 @@ export const ServiceFlyout = ({
       evidence={evidenceTab.items}
       evidenceViewAll={evidenceTab.viewAll}
       tabs={tabs}
-      onHelpUpdate={ask ? () => ask(askHelpUpdate(id)) : undefined}
+      onHelpUpdate={ask ? () => ask(askHelpUpdate(id, { kind: 'service' })) : undefined}
       header={{
         typeLabel: SERVICE_LABEL,
         typeKind: 'service',
         name: id,
+        about: service ? { filter: { service: service.name }, name: service.name } : undefined,
+        wiki:
+          service && wikiCount > 0 ? (
+            <HeaderWikiLink
+              filter={{ service: service.name }}
+              name={service.name}
+              count={wikiCount}
+            />
+          ) : undefined,
         badge:
           service && state ? (
             <OwnershipStateBadge
@@ -261,7 +274,7 @@ export const ServiceFlyout = ({
           />
         ) : undefined,
         confirm:
-          canManage && service && state === 'suggested' ? (
+          canManage && service && (state === 'suggested' || state === 'known') ? (
             <HeaderDecision
               noun="service"
               onConfirm={() =>
@@ -275,16 +288,17 @@ export const ServiceFlyout = ({
                     }),
                 })
               }
-              onDismiss={() => dismissService.mutate(decisionOf(service))}
+              onDismiss={() =>
+                // A known service is rejected as a whole, not by one suggested owner link.
+                dismissService.mutate(
+                  state === 'known' ? { id: service.name } : decisionOf(service)
+                )
+              }
               confirmTestSubject="nightshiftServiceFlyoutConfirm"
               dismissTestSubject="nightshiftServiceFlyoutDismiss"
             />
           ) : undefined,
         onEdit: canManage && service ? setCodeTab : undefined,
-        onDismiss:
-          canManage && service && state === 'known'
-            ? () => dismissService.mutate(decisionOf(service))
-            : undefined,
         updatedAt: service ? recordUpdatedAt(service) : undefined,
         sources,
         api: { entity: 'service', id },
@@ -340,7 +354,12 @@ export const ServiceFlyout = ({
                       const team = teamList?.teams.find((item) => item.slug === owner.team);
                       const recordState = team ? teamState(team) : undefined;
                       return (
-                        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+                        <EuiFlexGroup
+                          gutterSize="s"
+                          alignItems="center"
+                          responsive={false}
+                          wrap={false}
+                        >
                           <EuiFlexItem
                             grow={false}
                             css={{ minInlineSize: 0, maxInlineSize: '100%' }}
@@ -364,50 +383,74 @@ export const ServiceFlyout = ({
                               onlyWhenStale
                             />
                           </EuiFlexItem>
-                          <EuiFlexItem grow={false}>
-                            <EuiText size="xs">
-                              {owner.status === 'suggested' ? (
-                                <EuiLink
-                                  onClick={() => openSuggestion({ key: `owner:${owner.team}` })}
-                                  data-test-subj="nightshiftServiceOwnerLink"
-                                >
-                                  {i18n.translate(
+                          {owner.status === 'suggested' ? (
+                            <>
+                              <EuiFlexItem grow={false}>
+                                <EuiToolTip
+                                  content={i18n.translate(
                                     'xpack.nightshift.serviceFlyout.ownerSuggestion',
-                                    { defaultMessage: 'Suggestion' }
+                                    { defaultMessage: 'Show why Nightshift suggests this team' }
                                   )}
-                                </EuiLink>
-                              ) : (
+                                  disableScreenReaderOutput
+                                >
+                                  <EuiButtonIcon
+                                    size="xs"
+                                    display="empty"
+                                    color="text"
+                                    iconType="inspect"
+                                    aria-label={i18n.translate(
+                                      'xpack.nightshift.serviceFlyout.ownerSuggestionAria',
+                                      { defaultMessage: 'Show why this team is suggested' }
+                                    )}
+                                    onClick={() => openSuggestion({ key: `owner:${owner.team}` })}
+                                    data-test-subj="nightshiftServiceOwnerLink"
+                                  />
+                                </EuiToolTip>
+                              </EuiFlexItem>
+                              {canManage ? (
+                                <EuiFlexItem grow={false}>
+                                  <EuiToolTip
+                                    content={i18n.translate(
+                                      'xpack.nightshift.serviceFlyout.confirmOwner',
+                                      { defaultMessage: 'Confirm owner' }
+                                    )}
+                                    disableScreenReaderOutput
+                                  >
+                                    <EuiButtonIcon
+                                      size="xs"
+                                      display="empty"
+                                      color="success"
+                                      iconType="check"
+                                      aria-label={i18n.translate(
+                                        'xpack.nightshift.serviceFlyout.confirmOwnerAria',
+                                        { defaultMessage: 'Confirm owner' }
+                                      )}
+                                      onClick={() =>
+                                        acceptService.mutate({
+                                          id: service.name,
+                                          team: owner.team,
+                                        })
+                                      }
+                                      data-test-subj="nightshiftServiceOwnerConfirm"
+                                    />
+                                  </EuiToolTip>
+                                </EuiFlexItem>
+                              ) : null}
+                            </>
+                          ) : (
+                            <EuiFlexItem grow={false}>
+                              <EuiText size="xs">
                                 <EuiLink
                                   onClick={() => tabs.setTab('evidence')}
                                   data-test-subj="nightshiftServiceOwnerLink"
                                 >
-                                  {i18n.translate(
-                                    'xpack.nightshift.serviceFlyout.ownerConfirmed',
-                                    { defaultMessage: 'owner confirmed' }
-                                  )}
+                                  {i18n.translate('xpack.nightshift.serviceFlyout.ownerConfirmed', {
+                                    defaultMessage: 'owner confirmed',
+                                  })}
                                 </EuiLink>
-                              )}
-                            </EuiText>
-                          </EuiFlexItem>
-                          {canManage && owner.status === 'suggested' ? (
-                            <EuiFlexItem grow={false}>
-                              <EuiButtonEmpty
-                                size="xs"
-                                flush="both"
-                                onClick={() =>
-                                  acceptService.mutate({
-                                    id: service.name,
-                                    team: owner.team,
-                                  })
-                                }
-                                data-test-subj="nightshiftServiceOwnerConfirm"
-                              >
-                                {i18n.translate('xpack.nightshift.serviceFlyout.confirmOwner', {
-                                  defaultMessage: 'Confirm',
-                                })}
-                              </EuiButtonEmpty>
+                              </EuiText>
                             </EuiFlexItem>
-                          ) : null}
+                          )}
                         </EuiFlexGroup>
                       );
                     })()}
@@ -441,6 +484,13 @@ export const ServiceFlyout = ({
                 <EuiText size="s" data-test-subj="nightshiftServiceSeenInData">
                   {seenInDataLine(service.seen_in_data)}
                 </EuiText>
+                {service.seen_in_data?.signals?.length ? (
+                  <SignalBadges
+                    types={service.seen_in_data.signals.map(({ type }) => type)}
+                    signals={service.seen_in_data.signals}
+                    testSubject="nightshiftServiceSignals"
+                  />
+                ) : null}
               </FieldRow>
             </DetailsSection>
           </div>
@@ -448,18 +498,14 @@ export const ServiceFlyout = ({
       }
       investigations={
         service ? (
-          <InvestigationsSection filter={{ service: service.name }} total={investigations} />
+          <>
+            <InvestigationsSection filter={{ service: service.name }} total={investigations} />
+            <DetectionsSection
+              scope="service"
+              services={[{ name: service.name, seen: service.seen_in_data }]}
+            />
+          </>
         ) : undefined
-      }
-      knowledgeTab={
-        service
-          ? {
-              count: knowledgeCount,
-              content: (
-                <KnowledgeSection filter={{ service: service.name }} name={service.name} />
-              ),
-            }
-          : undefined
       }
     />
   );

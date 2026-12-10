@@ -50,7 +50,20 @@ export const objectPath = ({ kind, id }: ObjectRef): string => {
   return `/knowledge/wiki?${param}=${encodeURIComponent(key)}`;
 };
 
+/** A detection source suggested for an object, to review and create. */
+export interface SourceDraft {
+  title: string;
+  description: string;
+  tags: string[];
+  esql: string;
+}
+
 export interface ObjectNavigation {
+  /**
+   * Opens the source form with these values, as a child flyout over the current one. Not a link
+   * of its own: a draft is not saved anywhere until the person creates it.
+   */
+  openSource?: (draft: SourceDraft) => void;
   /**
    * Opens another object from inside a flyout as a child flyout, stacked on the current one in
    * EUI's history; its own Back returns. With no flyout open it opens as the main flyout.

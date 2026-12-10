@@ -6,22 +6,16 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { buildSuggestAutomationsPrompt } from '../automations/utils/suggest_automations_prompt';
 import { TeamAutomationsSection } from './team_automations_section';
 
-const mockAsk = jest.fn();
-let mockAskAvailable = true;
 let mockQuery: { data?: unknown; isLoading: boolean; isError: boolean };
 
 jest.mock('../../data/automations/use_automations', () => ({
   useFetchAutomations: () => mockQuery,
   useUpdateAutomation: () => ({ mutateAsync: jest.fn(), isLoading: false }),
-}));
-jest.mock('../knowledge/wiki/use_ask_nightshift', () => ({
-  useAskNightshiftMessage: () => (mockAskAvailable ? mockAsk : undefined),
 }));
 jest.mock('../../hooks/use_kibana', () => ({
   useKibana: () => ({
@@ -55,8 +49,6 @@ const renderSection = (props: Partial<React.ComponentProps<typeof TeamAutomation
   );
 
 beforeEach(() => {
-  mockAsk.mockClear();
-  mockAskAvailable = true;
   mockQuery = withTeams(['other']);
 });
 
@@ -64,9 +56,7 @@ describe('TeamAutomationsSection', () => {
   it('says "1 automation" for one, matching the slug case-insensitively', () => {
     mockQuery = withTeams(['SRE', 'other'], ['other']);
     renderSection();
-    expect(screen.getByTestId('nightshiftTeamAutomationsCount')).toHaveTextContent(
-      '1 automation'
-    );
+    expect(screen.getByTestId('nightshiftTeamAutomationsCount')).toHaveTextContent('1 automation');
     expect(screen.getByTestId('nightshiftTeamAutomationsCount')).not.toHaveTextContent(
       '1 automations'
     );
@@ -75,9 +65,7 @@ describe('TeamAutomationsSection', () => {
   it('says "3 automations" and links to the Automations page for the team', () => {
     mockQuery = withTeams(['sre'], ['sre', 'x'], ['SRE']);
     renderSection({ team: { ...team, slug: 'sre' } });
-    expect(screen.getByTestId('nightshiftTeamAutomationsCount')).toHaveTextContent(
-      '3 automations'
-    );
+    expect(screen.getByTestId('nightshiftTeamAutomationsCount')).toHaveTextContent('3 automations');
     expect(screen.getByTestId('nightshiftTeamAutomationsViewAll')).toHaveAttribute(
       'href',
       '/app/nightshift/automations?team=sre'
@@ -85,27 +73,21 @@ describe('TeamAutomationsSection', () => {
     expect(screen.queryByTestId('nightshiftTeamAutomationsSuggest')).toBeNull();
   });
 
-  it('with none, shows Add existing and Suggest automations', () => {
+  it('with none, is one line and a Set automations link to the team-filtered page', () => {
     renderSection();
-    expect(screen.getByTestId('nightshiftTeamAutomationsAddExisting')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('nightshiftTeamAutomationsSuggest'));
-    expect(mockAsk).toHaveBeenCalledWith(
-      buildSuggestAutomationsPrompt({ teams: [{ name: 'SRE', slug: 'sre' }] })
+    expect(screen.getByTestId('nightshiftTeamAutomationsNone')).toHaveTextContent(
+      'No automations set up for this team yet'
     );
-  });
-
-  it('with none and no agent, still shows Add existing when manageable', () => {
-    mockAskAvailable = false;
-    renderSection();
-    expect(screen.getByTestId('nightshiftTeamAutomationsNone')).toBeInTheDocument();
-    expect(screen.getByTestId('nightshiftTeamAutomationsAddExisting')).toBeInTheDocument();
-    expect(screen.queryByTestId('nightshiftTeamAutomationsSuggest')).toBeNull();
-  });
-
-  it('with none and no manage permission, has neither Add existing nor Suggest', () => {
-    renderSection({ canManage: false });
+    const link = screen.getByTestId('nightshiftTeamAutomationsOpenFiltered');
+    expect(link).toHaveTextContent('Set automations');
+    expect(link).toHaveAttribute('href', '/app/nightshift/automations?team=sre');
     expect(screen.queryByTestId('nightshiftTeamAutomationsAddExisting')).toBeNull();
     expect(screen.queryByTestId('nightshiftTeamAutomationsSuggest')).toBeNull();
+  });
+
+  it('with none, looks the same without manage permission', () => {
+    renderSection({ canManage: false });
+    expect(screen.getByTestId('nightshiftTeamAutomationsOpenFiltered')).toBeInTheDocument();
   });
 
   it('shows for a suggested team, and is hidden when loading failed', () => {

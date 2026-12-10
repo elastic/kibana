@@ -68,6 +68,7 @@ describe('ownership purge hooks', () => {
     });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['nightshift.ownership'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['nightshift'] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['nightshift.automations'] });
   });
 
   it('toasts an error and does not claim success when the purge fails', async () => {

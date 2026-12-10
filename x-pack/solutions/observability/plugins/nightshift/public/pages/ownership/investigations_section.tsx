@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiIcon, EuiLink, EuiSpacer, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiIcon, EuiLink, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { i18n } from '@kbn/i18n';
@@ -15,7 +15,7 @@ import { useInAppClick } from '../../components/ui/service_link';
 import { useFetchInvestigations } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
 import { useInvestigationUrl } from '../knowledge/wiki/details_panel';
-import { FlyoutSection, ItemRow, oneLine } from './flyout_section';
+import { FlyoutSection, ItemRow, oneLine, SectionEmpty, SectionViewAll } from './flyout_section';
 import { relativeTime, shortAgo } from './seen_in_data';
 
 /** A flyout lists this many investigations; "View all" opens the rest on the Investigations page. */
@@ -69,7 +69,13 @@ const InvestigationLine = ({ item }: { item: InvestigationSummary }) => {
         />
       }
       name={
-        <EuiLink href={href} onClick={inAppClick(href)} title={title} css={oneLine}>
+        <EuiLink
+          data-test-subj="nightshiftInvestigationLineLink"
+          href={href}
+          onClick={inAppClick(href)}
+          title={title}
+          css={oneLine}
+        >
           {title}
         </EuiLink>
       }
@@ -142,27 +148,24 @@ export const InvestigationsSection = ({
       testSubject="nightshiftFlyoutInvestigations"
     >
       {rows.length === 0 ? (
-        <EuiText size="s" color="subdued" data-test-subj="nightshiftFlyoutInvestigationsEmpty">
-          {i18n.translate('xpack.nightshift.investigationsSection.none', {
+        <SectionEmpty
+          testSubject="nightshiftFlyoutInvestigationsEmpty"
+          text={i18n.translate('xpack.nightshift.investigationsSection.none', {
             defaultMessage: 'No open investigations',
           })}
-        </EuiText>
+        />
       ) : (
         rows.map((item) => <InvestigationLine key={item.id} item={item} />)
       )}
-      <EuiSpacer size="s" />
-      <EuiText size="s">
-        <EuiLink
-          href={href}
-          onClick={inAppClick(href)}
-          data-test-subj="nightshiftFlyoutInvestigationsViewAll"
-        >
-          {i18n.translate('xpack.nightshift.investigationsSection.viewAll', {
-            defaultMessage: '{count, plural, =0 {View investigations} other {View all #}}',
-            values: { count },
-          })}
-        </EuiLink>
-      </EuiText>
+      <SectionViewAll
+        label={i18n.translate('xpack.nightshift.investigationsSection.viewAll', {
+          defaultMessage: '{count, plural, =0 {View investigations} other {View all #}}',
+          values: { count },
+        })}
+        href={href}
+        onClick={inAppClick(href)}
+        testSubject="nightshiftFlyoutInvestigationsViewAll"
+      />
     </FlyoutSection>
   );
 };

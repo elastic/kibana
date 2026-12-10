@@ -289,6 +289,14 @@ describe('state: confirmed beats seen in data beats suggested', () => {
     expect(serviceState({ status: 'accepted' })).toBe('confirmed');
   });
 
+  it('keeps a service known from stored Elasticsearch evidence when the data lookup is missing', () => {
+    expect(
+      serviceState({ status: 'suggested', seen_in: [{ source: 'elasticsearch', last_seen: seen }] })
+    ).toBe('known');
+    expect(serviceState({ status: 'suggested', source: 'Elasticsearch data' })).toBe('known');
+    expect(serviceState({ status: 'suggested', source: 'GitHub' })).toBe('suggested');
+  });
+
   it('keeps a dismissed service with no owner hidden, even when seen in data', () => {
     expect(serviceState({ status: 'dismissed', seen_in_data: seenIn })).toBe('dismissed');
   });

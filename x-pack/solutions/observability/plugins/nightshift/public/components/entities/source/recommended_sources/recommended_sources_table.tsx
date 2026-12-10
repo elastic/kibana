@@ -21,10 +21,10 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
-import type { RecommendedSource } from '@kbn/nightshift-sources-plugin/public';
 import React, { useEffect, useRef, useState } from 'react';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../../common/ebt_constants';
 import { useCreateSources } from '../../../../data/sources/use_create_sources';
+import type { TeamRecommendedSource } from '../../../../data/sources/team_source_recommendations';
 import { useRecommendedSources } from '../../../../data/sources/use_recommended_sources';
 import type { SourceFormValues } from '../source_flyout/source_flyout';
 import {
@@ -44,6 +44,8 @@ import {
   SOURCES_PAGE_TABLE_CAPTION,
   SOURCES_TABLE_CAPTION,
   TABLE_CAPTION,
+  SERVICES_COLUMN_HEADER,
+  TEAM_COLUMN_HEADER,
   TITLE_COLUMN_HEADER,
 } from './translations';
 
@@ -70,6 +72,9 @@ export const INITIAL_RECOMMENDED_SOURCES_CREATION_STATE: RecommendedSourcesCreat
 
 interface SourceDraft {
   draftId: string;
+  /** For a team's recommendation: the team and the services whose logs it reads. */
+  team?: string;
+  services?: string[];
   title: string;
   description: string;
   tags: string[];
@@ -87,8 +92,12 @@ const toRecommendedDraft = ({
   description,
   tags,
   esql,
-}: RecommendedSource): SourceDraft => ({
+  team,
+  services,
+}: TeamRecommendedSource): SourceDraft => ({
   draftId: getRecommendedDraftId(id),
+  ...(team ? { team } : {}),
+  ...(services ? { services } : {}),
   title,
   description: description ?? '',
   tags,
@@ -203,6 +212,25 @@ export const RecommendedSourcesTable = ({
         </EuiLink>
       ),
     },
+    ...(drafts.some(({ team, services }) => team || services)
+      ? [
+          {
+            field: 'team',
+            name: TEAM_COLUMN_HEADER,
+            width: '140px',
+            render: (team: string | undefined) => team ?? '—',
+          } satisfies EuiBasicTableColumn<SourceDraft>,
+          {
+            field: 'services',
+            name: SERVICES_COLUMN_HEADER,
+            width: '200px',
+            truncateText: true,
+            render: (services: string[] | undefined) => (
+              <span title={services?.join(', ')}>{services?.join(', ') ?? '—'}</span>
+            ),
+          } satisfies EuiBasicTableColumn<SourceDraft>,
+        ]
+      : []),
     {
       field: 'esql',
       name: QUERY_COLUMN_HEADER,

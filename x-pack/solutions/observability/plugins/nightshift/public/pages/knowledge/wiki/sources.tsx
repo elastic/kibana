@@ -6,10 +6,11 @@
  */
 
 import React, { useCallback, useMemo } from 'react';
-import { EuiBadge, EuiIcon, EuiToolTip, useEuiTheme, type IconType } from '@elastic/eui';
+import { EuiBadge, EuiToolTip, useEuiTheme, type IconType } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
+import { SourceLogo } from './explore/explore_chrome';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useFetchSandboxConnectors } from '../../../data/sandbox_connectors/use_fetch_sandbox_connectors';
 
@@ -158,7 +159,7 @@ const SourceLogoRow = ({ sources, size }: { sources: string[]; size: 's' | 'm' }
                 display: inline-flex;
               `}
             >
-              <EuiIcon type={source.icon} size={size} aria-hidden />
+              <SourceLogo icon={source.icon} size={size} />
             </span>
           </EuiToolTip>
         );
@@ -178,11 +179,19 @@ export const SourceBadges = ({ sources }: { sources: string[] }) => {
           <EuiBadge
             key={id}
             color="hollow"
-            iconType={source.icon}
             title={source.name === id ? id : `${source.name} (${id})`}
             data-test-subj={`nightshiftKnowledgeSource-${id}`}
           >
-            {source.name}
+            <span
+              className={css`
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+              `}
+            >
+              <SourceLogo icon={source.icon} />
+              {source.name}
+            </span>
           </EuiBadge>
         );
       })}

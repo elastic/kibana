@@ -145,6 +145,12 @@ const shrink = css`
   min-inline-size: 0;
 `;
 
+const ellipsis = css`
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
 const NOT_RECORDED = i18n.translate('xpack.nightshift.evidenceTab.noTime', {
   defaultMessage: 'Time not recorded',
 });
@@ -203,15 +209,25 @@ export const EvidenceTab = ({
   items,
   emptyReason,
   testSubject = 'nightshiftEvidence',
+  source: controlledSource,
+  onSourceChange,
 }: {
   items: readonly EvidenceItem[];
+  /** The source filter, when the caller sets it (a header source icon opens the tab on one). */
+  source?: string;
+  onSourceChange?: (source: string) => void;
   /** Why there is none, when known ("This was added by hand"). */
   emptyReason?: string;
   /** Kept so older callers compile; there is nothing to "view all" any more. */
   viewAll?: unknown;
   testSubject?: string;
 }) => {
-  const [source, setSource] = useState('');
+  const [ownSource, setOwnSource] = useState('');
+  const source = controlledSource ?? ownSource;
+  const setSource = (next: string) => {
+    setOwnSource(next);
+    onSourceChange?.(next);
+  };
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<EvidenceSort>({ field: 'at', direction: 'desc' });
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -223,20 +239,23 @@ export const EvidenceTab = ({
     sort,
   });
 
-  const showConnector = items.some((item) => Boolean(item.connector));
+  // The connector says nothing new when it only repeats the source ("GitHub" under GitHub).
+  const showConnector = items.some(
+    (item) => Boolean(item.connector) && item.connector !== item.source.label
+  );
   const columns: Array<EuiBasicTableColumn<EvidenceItem>> = [
     {
       field: 'at',
       name: i18n.translate('xpack.nightshift.evidenceTab.when', { defaultMessage: 'When' }),
       sortable: true,
-      width: showConnector ? '14%' : '18%',
+      width: '110px',
       render: (_at: string | undefined, item) => <When item={item} />,
     },
     {
       field: 'source',
       name: i18n.translate('xpack.nightshift.evidenceTab.source', { defaultMessage: 'Source' }),
       sortable: true,
-      width: showConnector ? '16%' : '24%',
+      width: '140px',
       render: (_source: EvidenceItemSource, item) => (
         <div data-test-subj="nightshiftEvidenceSource">
           <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap={false}>
@@ -258,10 +277,13 @@ export const EvidenceTab = ({
             name: i18n.translate('xpack.nightshift.evidenceTab.connector', {
               defaultMessage: 'Connector',
             }),
-            width: '16%',
             truncateText: true,
             render: (item: EvidenceItem) => (
-              <div css={shrink} data-test-subj="nightshiftEvidenceConnector">
+              <div
+                css={[shrink, ellipsis]}
+                title={item.connector}
+                data-test-subj="nightshiftEvidenceConnector"
+              >
                 {item.connector ?? '—'}
               </div>
             ),
@@ -272,10 +294,13 @@ export const EvidenceTab = ({
       name: i18n.translate('xpack.nightshift.evidenceTab.method', {
         defaultMessage: 'Learned in',
       }),
-      width: showConnector ? '14%' : '18%',
       truncateText: true,
       render: (item: EvidenceItem) => (
-        <div css={shrink} data-test-subj="nightshiftEvidenceMethod">
+        <div
+          css={[shrink, ellipsis]}
+          title={typeof item.method === 'string' ? item.method : undefined}
+          data-test-subj="nightshiftEvidenceMethod"
+        >
           {item.method ?? '—'}
         </div>
       ),
@@ -283,10 +308,9 @@ export const EvidenceTab = ({
     {
       field: 'title',
       name: i18n.translate('xpack.nightshift.evidenceTab.what', { defaultMessage: 'What' }),
-      width: showConnector ? '20%' : '26%',
       truncateText: true,
       render: (title: string, item: EvidenceItem) => (
-        <div css={shrink}>
+        <div css={shrink} title={title}>
           <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
             {title}
           </EuiText>
@@ -300,7 +324,7 @@ export const EvidenceTab = ({
     },
     {
       name: i18n.translate('xpack.nightshift.evidenceTab.details', { defaultMessage: 'Details' }),
-      width: '22%',
+      width: '170px',
       align: 'right',
       render: (item: EvidenceItem) => (
         <EuiFlexGroup

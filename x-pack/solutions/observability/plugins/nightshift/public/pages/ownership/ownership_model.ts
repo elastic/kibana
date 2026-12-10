@@ -170,7 +170,7 @@ export const serviceReviewItems = (service: ServiceRecord): ReviewItem[] => {
     source: owner.source ?? service.source,
   }));
   const standalone: ReviewItem[] =
-    !service.owner && isPending(service.status) && !service.no_record && !service.seen_in_data
+    !service.owner && isPending(service.status) && !service.no_record && !seenInTelemetry(service)
       ? [
           {
             kind: 'suggested_service',
@@ -197,15 +197,28 @@ export const serviceReviewItems = (service: ServiceRecord): ReviewItem[] => {
  */
 export type KnownState = 'confirmed' | 'known' | 'suggested';
 
+type TelemetryEvidence = Pick<ServiceRecord, 'seen_in_data' | 'seen_in'> &
+  Partial<Parameters<typeof serviceSources>[0]>;
+
+/**
+ * Seen in telemetry: the data lookup says so, or the record keeps Elasticsearch evidence. The
+ * lookup alone is not enough: it can time out or look back only 7 days, and a service that was
+ * seen must not fall back to discovered.
+ */
+export const seenInTelemetry = (service: TelemetryEvidence): boolean =>
+  Boolean(service.seen_in_data) ||
+  Boolean(service.seen_in?.some(({ source }) => source === SEEN_IN_ELASTICSEARCH)) ||
+  serviceSources(service).includes(SEEN_IN_ELASTICSEARCH);
+
 /** Confirmed beats seen in data beats suggested. A dismissed record stays hidden. */
 export const serviceState = (
-  service: Pick<ServiceRecord, 'status' | 'owner' | 'seen_in_data'>
+  service: Pick<ServiceRecord, 'status' | 'owner'> & TelemetryEvidence
 ): KnownState | 'dismissed' => {
   const status = service.owner?.status ?? service.status;
   if (!service.owner && status === 'dismissed') {
     return 'dismissed';
   }
-  return isAccepted(status) ? 'confirmed' : service.seen_in_data ? 'known' : 'suggested';
+  return isAccepted(status) ? 'confirmed' : seenInTelemetry(service) ? 'known' : 'suggested';
 };
 
 /** Teams are known only when accepted. */
@@ -333,7 +346,12 @@ export const teamSources = (team: OwnershipTeam): string[] =>
   ]);
 
 /** System brands that reported a service or its fields / suggestions. */
-export const serviceSources = (service: ServiceRecord): string[] =>
+export const serviceSources = (
+  service: Pick<
+    ServiceRecord,
+    'source' | 'other_owners' | 'meta' | 'suggestions' | 'linked_observations' | 'aliases'
+  >
+): string[] =>
   unique([
     brandFromReporter(service.source),
     ...(service.other_owners ?? []).map(({ source }) => brandFromReporter(source)),

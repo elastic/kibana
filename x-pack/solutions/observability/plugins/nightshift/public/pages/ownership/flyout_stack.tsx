@@ -18,7 +18,9 @@ import React, {
   useState,
   type ReactNode,
 } from 'react';
-import { formatRef, type ObjectRef } from './object_navigation';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { useKibana } from '../../hooks/use_kibana';
+import { formatRef, objectPath, type ObjectRef, type SourceDraft } from './object_navigation';
 
 /**
  * The object flyouts of a page, as EUI's flyout system stacks them (the way Discover stacks a
@@ -32,7 +34,9 @@ import { formatRef, type ObjectRef } from './object_navigation';
 /** What one flyout of the stack shows: an object, or one suggestion about an object. */
 export type StackEntry =
   | { type: 'object'; ref: ObjectRef }
-  | { type: 'suggestion'; ref: ObjectRef; key: string };
+  | { type: 'suggestion'; ref: ObjectRef; key: string }
+  /** A suggested detection source for `ref`, to review and create. It has no URL of its own. */
+  | { type: 'source'; ref: ObjectRef; draft: SourceDraft };
 
 export const objectEntry = (ref: ObjectRef): StackEntry => ({ type: 'object', ref });
 
@@ -40,7 +44,9 @@ export const objectEntry = (ref: ObjectRef): StackEntry => ({ type: 'object', re
 export const entryKey = (entry: StackEntry): string =>
   entry.type === 'object'
     ? formatRef(entry.ref)
-    : `${formatRef(entry.ref)}|suggestion|${entry.key}`;
+    : entry.type === 'source'
+      ? `${formatRef(entry.ref)}|source|draft`
+      : `${formatRef(entry.ref)}|suggestion|${entry.key}`;
 
 interface StackState {
   entries: StackEntry[];
@@ -273,11 +279,13 @@ export interface StackEntryContext {
 export const entryTestSubject = (entry: StackEntry): string =>
   entry.type === 'suggestion'
     ? 'nightshiftSuggestionFlyout'
-    : entry.ref.kind === 'team'
-      ? 'nightshiftTeamFlyout'
-      : entry.ref.kind === 'service'
-        ? 'nightshiftServiceFlyout'
-        : 'nightshiftKnowledgeReader';
+    : entry.type === 'source'
+      ? 'nightshiftSourceDraftFlyout'
+      : entry.ref.kind === 'team'
+        ? 'nightshiftTeamFlyout'
+        : entry.ref.kind === 'service'
+          ? 'nightshiftServiceFlyout'
+          : 'nightshiftKnowledgeReader';
 
 /**
  * Where a flyout's content puts its icon buttons in EUI's menu bar, beside the close button (as
@@ -299,7 +307,11 @@ const LINK_COPIED = i18n.translate('xpack.nightshift.objectFlyout.linkCopied', {
  * "Copy link", always last before the close button. It is there from the first render, so the
  * menu bar does not appear (and push the header down) once the content loads.
  */
-const useCopyLinkAction = (): EuiFlyoutMenuAction => {
+/** Where an entry lives on its own page (a suggestion is a part of its object's flyout). */
+export const pathOf = (entry: StackEntry): string => objectPath(entry.ref);
+
+const useCopyLinkAction = (entry: StackEntry): EuiFlyoutMenuAction => {
+  const { application } = useKibana().services;
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) {
@@ -312,8 +324,17 @@ const useCopyLinkAction = (): EuiFlyoutMenuAction => {
     iconType: copied ? 'check' : 'link',
     'aria-label': COPY_LINK,
     toolTipContent: copied ? LINK_COPIED : COPY_LINK,
-    // The URL names the top-most flyout, the one this button is on.
-    onClick: () => setCopied(copyToClipboard(window.location.href)),
+    // The entry's own page, which opens this flyout, whatever page the flyout is on now.
+    onClick: () =>
+      setCopied(
+        copyToClipboard(
+          application
+            ? `${window.location.origin}${application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+                path: pathOf(entry),
+              })}`
+            : window.location.href
+        )
+      ),
     'data-test-subj': 'nightshiftObjectFlyoutCopyLink',
   };
 };
@@ -353,9 +374,13 @@ const StackedFlyout = ({
   const [menuTitle] = useState(() => titleOf(entry));
   const onClose = useCallback(() => handleClose(index), [handleClose, index]);
   const [contentActions, setContentActions] = useState<EuiFlyoutMenuAction[]>([]);
-  const copyLink = useCopyLinkAction();
+  const copyLink = useCopyLinkAction(entry);
   // Only the menu title and the size make EUI re-register the flyout; its actions can change.
-  const trailingActions = useMemo(() => [...contentActions, copyLink], [contentActions, copyLink]);
+  // A source draft is not saved anywhere, so there is no link to it.
+  const trailingActions = useMemo(
+    () => (entry.type === 'source' ? contentActions : [...contentActions, copyLink]),
+    [contentActions, copyLink, entry.type]
+  );
   return (
     <FlyoutTemplate.Frame
       id={flyoutIdFor(stack.group, index)}

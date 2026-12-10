@@ -219,7 +219,7 @@ describe('SameAsGroup', () => {
       expect(screen.getByTestId('sa-count')).toHaveTextContent('12');
     });
 
-    it('remembers it was opened for the session', () => {
+    it('starts collapsed again after it was opened', () => {
       mutations();
       const first = renderIn(<SameAsGroup rows={many(2)} canManage testSubject="sa" />);
       open();
@@ -227,7 +227,7 @@ describe('SameAsGroup', () => {
       renderIn(<SameAsGroup rows={many(2)} canManage testSubject="sa" />);
       expect(screen.getByRole('button', { name: /Same as\?/ })).toHaveAttribute(
         'aria-expanded',
-        'true'
+        'false'
       );
     });
 

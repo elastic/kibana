@@ -46,9 +46,17 @@ const setPending = (conversationId: string, patch: RawMetadata | undefined) => {
   emit();
 };
 
+/**
+ * Changes sent and not yet answered, per investigation. Picking two teams one after another sends
+ * two writes that each read the investigation and write it back, so they go one at a time, and
+ * the shown result is only dropped once the last of them has landed.
+ */
+const sending = new Map<string, { count: number; tail: Promise<unknown> }>();
+
 /** Test seam: forgets every pending change. */
 export const resetPendingOwnership = () => {
   pending.clear();
+  sending.clear();
   emit();
 };
 
@@ -128,11 +136,23 @@ export const useOwnershipChange = (
       {
         teamsChanged = false,
         errorTitle = SAVE_ERROR,
-      }: { teamsChanged?: boolean; errorTitle?: string } = {}
+        sequential = false,
+      }: { teamsChanged?: boolean; errorTitle?: string; sequential?: boolean } = {}
     ) => {
       setPending(conversationId, patch);
       setIsBusy(true);
+      const queue = sending.get(conversationId) ?? { count: 0, tail: Promise.resolve() };
+      queue.count += 1;
+      const turn = queue.tail;
+      let done!: () => void;
+      queue.tail = new Promise<void>((resolve) => {
+        done = resolve;
+      });
+      sending.set(conversationId, queue);
       try {
+        if (sequential) {
+          await turn;
+        }
         await send();
         if (teamsChanged) {
           refreshTeams();
@@ -150,8 +170,13 @@ export const useOwnershipChange = (
           text: (e as { body?: { message?: string } })?.body?.message,
         });
       } finally {
-        setPending(conversationId, undefined);
-        setIsBusy(false);
+        done();
+        queue.count -= 1;
+        if (queue.count === 0) {
+          sending.delete(conversationId);
+          setPending(conversationId, undefined);
+          setIsBusy(false);
+        }
       }
     },
     [conversationId, notifications, queryClient, refetchConversation]

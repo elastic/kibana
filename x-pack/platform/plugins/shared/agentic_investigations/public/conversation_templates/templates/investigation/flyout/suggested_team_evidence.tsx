@@ -30,10 +30,10 @@ const SYSTEM_NAMES: Record<string, string> = {
   jira: 'Jira',
   opsgenie: 'Opsgenie',
   backstage: 'Backstage',
-  investigation: i18n.translate('xpack.agenticInvestigations.ownership.evidence.investigation', {
-    defaultMessage: 'Investigation',
-  }),
 };
+
+/** Reporters that say who or how, never where: not a system. */
+const NOT_A_SYSTEM = /^(investigation|nightshift|nightshift-agent|scan|chat)$/i;
 
 const systemName = (id: string): string => SYSTEM_NAMES[id.trim().toLowerCase()] ?? id;
 
@@ -46,7 +46,7 @@ export const evidenceSystem = (suggestion: InvestigationSuggestedTeam): string |
   if (evidence?.evidence_source) {
     return systemName(evidence.evidence_source);
   }
-  const url = evidence?.evidence?.match(URL_PATTERN)?.[0];
+  const url = evidence?.url ?? evidence?.evidence?.match(URL_PATTERN)?.[0];
   if (url) {
     try {
       const host = new URL(url).hostname.toLowerCase();
@@ -59,13 +59,16 @@ export const evidenceSystem = (suggestion: InvestigationSuggestedTeam): string |
     }
   }
   const reporter = evidence?.source ?? source;
-  return reporter ? systemName(reporter) : undefined;
+  return reporter && !NOT_A_SYSTEM.test(reporter.trim()) ? systemName(reporter) : undefined;
 };
 
 /** Split a suggestion's evidence into the URL (if any), the quote, and the summary. */
 export const evidenceParts = (suggestion: InvestigationSuggestedTeam) => {
   const { evidence } = suggestion;
-  const url = evidence?.evidence?.match(URL_PATTERN)?.[0].replace(/[.,;]+$/, '');
+  const url = (evidence?.url ?? evidence?.evidence?.match(URL_PATTERN)?.[0])?.replace(
+    /[.,;]+$/,
+    ''
+  );
   const quote = evidence?.evidence?.replace(URL_PATTERN, '').replace(/\s+/g, ' ').trim();
   const summary = evidence?.summary?.trim();
   return {
@@ -131,7 +134,7 @@ export const SuggestedTeamEvidence: React.FC<{
                   values: { system },
                 })
               : i18n.translate('xpack.agenticInvestigations.ownership.evidence.fromRecords', {
-                  defaultMessage: 'From the ownership records',
+                  defaultMessage: 'Source not recorded',
                 })}
           </EuiText>
           <EuiText size="xs" data-test-subj={`${testSubject}-why`} css={clampCss}>
@@ -157,10 +160,7 @@ export const SuggestedTeamEvidence: React.FC<{
           >
             {onViewEvidence ? (
               <EuiFlexItem grow={false}>
-                <EuiLink
-                  onClick={onViewEvidence}
-                  data-test-subj={`${testSubject}-viewEvidence`}
-                >
+                <EuiLink onClick={onViewEvidence} data-test-subj={`${testSubject}-viewEvidence`}>
                   {i18n.translate('xpack.agenticInvestigations.ownership.evidence.viewEvidence', {
                     defaultMessage: 'View evidence',
                   })}
@@ -169,12 +169,7 @@ export const SuggestedTeamEvidence: React.FC<{
             ) : null}
             {url ? (
               <EuiFlexItem grow={false}>
-                <EuiLink
-                  href={url}
-                  target="_blank"
-                  external
-                  data-test-subj={`${testSubject}-link`}
-                >
+                <EuiLink href={url} target="_blank" external data-test-subj={`${testSubject}-link`}>
                   {i18n.translate('xpack.agenticInvestigations.ownership.evidence.open', {
                     defaultMessage: 'Open in {system}',
                     values: { system: system ?? 'source' },
@@ -189,7 +184,7 @@ export const SuggestedTeamEvidence: React.FC<{
             <EuiFlexGroup gutterSize="xs" responsive={false} wrap={false}>
               {onAccept ? (
                 <EuiFlexItem grow={false}>
-                  <EuiToolTip content={acceptLabel}>
+                  <EuiToolTip content={acceptLabel} disableScreenReaderOutput>
                     <EuiButtonIcon
                       iconType="check"
                       color="success"
@@ -205,7 +200,7 @@ export const SuggestedTeamEvidence: React.FC<{
               ) : null}
               {onReject ? (
                 <EuiFlexItem grow={false}>
-                  <EuiToolTip content={rejectLabel}>
+                  <EuiToolTip content={rejectLabel} disableScreenReaderOutput>
                     <EuiButtonIcon
                       iconType="cross"
                       color="danger"

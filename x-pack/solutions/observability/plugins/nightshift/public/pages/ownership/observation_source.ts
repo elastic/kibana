@@ -68,6 +68,9 @@ const KNOWN: Record<string, Known> = {
   [NIGHTSHIFT_EVIDENCE_SOURCE]: { label: 'Nightshift', icon: 'sparkles' },
 };
 
+/** The id of an observation whose system nobody recorded. */
+export const NOT_RECORDED_ID = 'unknown';
+
 /** The id of an observation that says nothing but the agent's name. */
 export const AGENT_ID = 'nightshift-agent';
 
@@ -204,13 +207,19 @@ export const resolveObservationSource = ({
   if (byReporter) {
     return { id: byReporter, ...known(byReporter), origin: 'reporter' };
   }
-  // The reporter is all there is: the agent's own name, an investigation or an unknown import.
+  // The reporter is not a place when it is an agent or a run: that says who or how, never where.
   const hinted = sourceOfText(reporter);
   if (hinted) {
     return found(hinted, 'text');
   }
+  const notRecorded = i18n.translate('xpack.nightshift.observationSource.notRecorded', {
+    defaultMessage: 'Not recorded',
+  });
   if (viaAgent) {
-    return { id: AGENT_ID, label: NIGHTSHIFT_AGENT_LABEL, origin: 'reporter' };
+    return { id: AGENT_ID, label: notRecorded, origin: 'reporter', viaAgent };
   }
-  return { id: reporter.toLowerCase(), label: reporter, origin: 'reporter' };
+  // A run ("investigation") or nothing at all is not a place; any other name may be a connector's.
+  return !reporter || /investigation|nightshift|scan|chat/i.test(reporter)
+    ? { id: NOT_RECORDED_ID, label: notRecorded, origin: 'reporter' }
+    : { id: reporter.toLowerCase(), label: reporter, origin: 'reporter' };
 };

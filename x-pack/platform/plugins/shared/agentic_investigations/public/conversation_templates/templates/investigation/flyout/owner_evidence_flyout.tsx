@@ -30,7 +30,34 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { InvestigationSuggestedTeam } from '../../../../../common';
+import { getTeamProvider } from '../../../../investigations/team_provider';
 import { evidenceParts } from './suggested_team_evidence';
+
+const OPEN_TEAM = (name: string) =>
+  i18n.translate('xpack.agenticInvestigations.ownership.evidenceFlyout.openTeam', {
+    defaultMessage: 'Open {name}',
+    values: { name },
+  });
+
+/** The team's name; a link to the team itself, in a flyout over this one, when the page can open it. */
+const TeamLink = ({
+  team,
+  name,
+  testSubject,
+}: {
+  team: string;
+  name: string;
+  testSubject: string;
+}) => {
+  const open = getTeamProvider()?.openObject;
+  return open ? (
+    <EuiLink onClick={() => open({ kind: 'team', id: team })} data-test-subj={testSubject}>
+      {name}
+    </EuiLink>
+  ) : (
+    <>{name}</>
+  );
+};
 
 const TITLE = i18n.translate('xpack.agenticInvestigations.ownership.evidenceFlyout.title', {
   defaultMessage: 'Ownership evidence',
@@ -145,9 +172,14 @@ export const OwnerEvidenceFlyout: React.FC<{
           </EuiText>
           <EuiTitle size="s">
             <h2 id={titleId}>
-              {i18n.translate('xpack.agenticInvestigations.ownership.evidenceFlyout.heading', {
-                defaultMessage: '{team} may own {service}',
-                values: { team: suggestion.name, service },
+              <TeamLink
+                team={suggestion.team}
+                name={suggestion.name}
+                testSubject="investigationOwnerEvidenceTeam"
+              />{' '}
+              {i18n.translate('xpack.agenticInvestigations.ownership.evidenceFlyout.headingRest', {
+                defaultMessage: 'may own {service}',
+                values: { service },
               })}
             </h2>
           </EuiTitle>
@@ -198,13 +230,18 @@ export const OwnerEvidenceFlyout: React.FC<{
                   values: { system },
                 })
               : i18n.translate('xpack.agenticInvestigations.ownership.evidence.fromRecords', {
-                  defaultMessage: 'From the ownership records',
+                  defaultMessage: 'Source not recorded',
                 })}
           </EuiText>
           {url ? (
             <>
               <EuiSpacer size="xs" />
-              <EuiLink href={url} target="_blank" external data-test-subj="investigationOwnerEvidenceLink">
+              <EuiLink
+                href={url}
+                target="_blank"
+                external
+                data-test-subj="investigationOwnerEvidenceLink"
+              >
                 {i18n.translate('xpack.agenticInvestigations.ownership.evidence.open', {
                   defaultMessage: 'Open in {system}',
                   values: { system: system ?? 'source' },
@@ -236,6 +273,18 @@ export const OwnerEvidenceFlyout: React.FC<{
                     label={item.name}
                     onClick={() => setTeam(item.team)}
                     data-test-subj={`investigationOwnerEvidenceOther-${item.team}`}
+                    extraAction={
+                      getTeamProvider()?.openObject
+                        ? {
+                            iconType: 'external',
+                            alwaysShow: true,
+                            'aria-label': OPEN_TEAM(item.name),
+                            onClick: () =>
+                              getTeamProvider()!.openObject!({ kind: 'team', id: item.team }),
+                            'data-test-subj': `investigationOwnerEvidenceOpenTeam-${item.team}`,
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </EuiListGroup>

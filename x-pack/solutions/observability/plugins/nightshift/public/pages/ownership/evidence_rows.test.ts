@@ -242,6 +242,31 @@ describe('where it was found', () => {
     expect(learned?.links[0].path).toContain('investigationId=c%201');
   });
 
+  it('links the stored url, and each observation keeps the run that learned it', () => {
+    const rows = buildEvidenceRows({
+      record: {},
+      meta: {
+        owner: {
+          observation: {
+            value: 'Fulfillment',
+            source: 'nightshift-agent',
+            seen_at: at(5),
+            evidence_source: 'github',
+            url: 'https://github.com/elastic/ai-sre-astroshop-shipping/blob/main/OWNERS.yaml',
+            learned_in: { kind: 'chat', id: 'chat-1', label: 'Help me update', at: at(5) },
+          },
+        },
+      },
+      learnedIn: { kind: 'scan', id: 'scan-9', label: 'GitHub scan', at: at(1) },
+      now,
+    });
+    expect(rows.find(({ key }) => key === 'observed:owner')).toMatchObject({
+      method: { kind: 'chat', id: 'chat-1' },
+      links: [{ url: expect.stringContaining('OWNERS.yaml') }],
+      observed: { url: expect.stringContaining('OWNERS.yaml') },
+    });
+  });
+
   it('uses an investigation reporter’s evidence_source as Source, never Investigation', () => {
     const rows = buildEvidenceRows({
       record: {},
@@ -261,7 +286,9 @@ describe('where it was found', () => {
       now,
     });
     expect(sourcesOf(rows).map(({ source }) => source)).toEqual(['pagerduty']);
-    expect(rows.find(({ key }) => key === 'learned:investigation')).toMatchObject({
+    // How it was learned is a column of the row that names the system, not a row of its own.
+    expect(rows.find(({ key }) => key === 'learned:investigation')).toBeUndefined();
+    expect(rows.find(({ key }) => key === 'source:pagerduty')).toMatchObject({
       method: { kind: 'investigation', id: 'c1' },
     });
   });
@@ -289,5 +316,63 @@ describe('where it was found', () => {
       title: expect.stringMatching(/^Name set in the UI$/i),
       actor: undefined,
     });
+  });
+});
+
+describe('evidence links and runs', () => {
+  const observed = (extra: Record<string, unknown>) =>
+    buildEvidenceRows({
+      record: {},
+      meta: {
+        owner: {
+          observation: {
+            value: 'Payments',
+            source: 'Nightshift agent',
+            evidence_source: 'github',
+            seen_at: at(10),
+            ...extra,
+          },
+        },
+      },
+      service: 'cart',
+      learnedIn: {
+        kind: 'scan',
+        id: 'pd1',
+        label: 'Elastic PagerDuty',
+        at: at(1),
+        source: 'pagerduty',
+      },
+      now,
+    }).find((row) => row.key === 'observed:owner')!;
+
+  it('uses the stored link first', () => {
+    const row = observed({
+      url: 'https://github.com/o/r/blob/main/OWNERS.yaml',
+      evidence: 'see https://other.example',
+    });
+    expect(row.links).toEqual([
+      { label: 'Open', url: 'https://github.com/o/r/blob/main/OWNERS.yaml' },
+    ]);
+  });
+
+  it('then the first address in the evidence text', () => {
+    expect(observed({ evidence: 'see https://other.example/x' }).links[0].url).toBe(
+      'https://other.example/x'
+    );
+  });
+
+  it('then an owner/repo that GitHub evidence names', () => {
+    expect(observed({ evidence: 'OWNERS.yaml in elastic/cart lists Payments' }).links[0].url).toBe(
+      'https://github.com/elastic/cart'
+    );
+    // Not GitHub evidence: a slash in prose is not a repository.
+    expect(observed({ evidence_source: 'rootly', evidence: 'in elastic/cart' }).links).toEqual([]);
+  });
+
+  it('does not say another system\u2019s scan learned a GitHub row', () => {
+    expect(observed({ evidence: 'x' }).method).toBeUndefined();
+    expect(
+      observed({ learned_in: { kind: 'scan', id: 'gh1', label: 'GitHub scan', at: at(2) } }).method
+    ).toMatchObject({ kind: 'scan', label: 'GitHub scan' });
   });
 });

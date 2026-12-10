@@ -133,7 +133,7 @@ describe('toEvidenceItems: the agent is never a source', () => {
         observed: { field: 'owner', value: 'Risk' },
       },
     ]);
-    expect(item.source).toMatchObject({ id: 'unknown', label: 'Unknown source' });
+    expect(item.source).toMatchObject({ id: 'unknown', label: 'Not recorded' });
     expect(item.note).toBe('Reported by Nightshift agent');
   });
 

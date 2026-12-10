@@ -83,6 +83,7 @@ export const OwnershipStateBadge = ({
       icon={iconNode}
       label={STATE_LABELS[state]}
       tooltip={hover}
+      dashed={state === 'suggested'}
       testSubject={`nightshiftState-${state}`}
     />
   );
@@ -208,25 +209,27 @@ export const TeamStateBadge = ({
         : state === 'suggested'
           ? STATE_ICON.suggested
           : undefined;
-  const mark = showMark && icon ? (
-    <EuiToolTip content={stateMarkLabel({ state })} disableScreenReaderOutput>
-      <span
-        role="img"
-        aria-label={stateMarkLabel({ state })}
-        tabIndex={0}
-        data-test-subj={`nightshiftState-${state}`}
-        css={{ display: 'inline-flex', lineHeight: 0, flexShrink: 0 }}
-      >
-        <EuiIcon type={icon.type} color={icon.color} size="s" aria-hidden />
-      </span>
-    </EuiToolTip>
-  ) : null;
+  const mark =
+    showMark && icon ? (
+      <EuiToolTip content={stateMarkLabel({ state })} disableScreenReaderOutput>
+        <span
+          role="img"
+          aria-label={stateMarkLabel({ state })}
+          tabIndex={0}
+          data-test-subj={`nightshiftState-${state}`}
+          css={{ display: 'inline-flex', lineHeight: 0, flexShrink: 0 }}
+        >
+          <EuiIcon type={icon.type} color={icon.color} size="s" aria-hidden />
+        </span>
+      </EuiToolTip>
+    ) : null;
 
   return (
     <EuiBadge
       color="hollow"
       data-test-subj={testSubject}
       css={{
+        borderStyle: state === 'suggested' ? 'dashed' : undefined,
         // Keep the mark and the name on one centre line; kill the link's dotted underline so the
         // pill reads as a badge, not as underlined body text.
         verticalAlign: 'middle',

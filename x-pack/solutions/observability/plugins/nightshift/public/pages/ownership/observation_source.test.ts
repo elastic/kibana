@@ -105,7 +105,8 @@ describe('resolveObservationSource', () => {
     expect(resolveObservationSource({ source: 'pagerduty-import' }).id).toBe('pagerduty');
     expect(resolveObservationSource({ source: agent, evidence: 'it was mentioned' })).toEqual({
       id: 'nightshift-agent',
-      label: 'Nightshift agent',
+      label: 'Not recorded',
+      viaAgent: 'Nightshift agent',
       origin: 'reporter',
     });
     expect(resolveObservationSource({ source: 'Acme sync' })).toMatchObject({
@@ -121,5 +122,24 @@ describe('resolveObservationSource', () => {
     expect(resolveObservationSource({ source: agent, evidence_source: 'github' }).viaAgent).toBe(
       'Nightshift agent'
     );
+  });
+});
+
+describe('a reporter that is a run, not a place', () => {
+  it('is never the source: it says the system was not recorded', () => {
+    expect(resolveObservationSource({ source: 'investigation' })).toMatchObject({
+      id: 'unknown',
+      label: 'Not recorded',
+    });
+    expect(resolveObservationSource({ source: 'nightshift-agent' }).label).toBe('Not recorded');
+  });
+
+  it('uses the stored link before anything else', () => {
+    expect(
+      resolveObservationSource({
+        source: 'nightshift-agent',
+        url: 'https://github.com/elastic/ai-sre-astroshop-shipping/blob/main/OWNERS.yaml',
+      })
+    ).toMatchObject({ id: 'github', origin: 'url' });
   });
 });

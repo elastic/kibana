@@ -103,6 +103,9 @@ export interface ScanCounts {
   same_as_suggested?: number;
   /** After the scan: owners and contacts suggested from a linked record. */
   owners_filled?: number;
+  /** After the scan: services whose owner was found in GitHub, and how many were looked up. */
+  owners_found?: number;
+  owners_searched?: number;
   /** After the scan: teams and services of the space found in more than one source. */
   multi_source?: number;
   /** Data scan: distinct `service.environment` values. */

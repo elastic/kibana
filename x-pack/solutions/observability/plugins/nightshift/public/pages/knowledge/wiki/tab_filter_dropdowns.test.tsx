@@ -333,9 +333,9 @@ describe('WikiTab: Team and Service dropdowns', () => {
       screen.queryByTestId('nightshiftWikiFilter-connectorOption-slack')
     ).not.toBeInTheDocument();
     // pagerduty is only on entries, not a connected connector here.
-    expect(
-      screen.getByTestId('nightshiftWikiFilter-connectorOption-pagerduty')
-    ).toHaveTextContent('1');
+    expect(screen.getByTestId('nightshiftWikiFilter-connectorOption-pagerduty')).toHaveTextContent(
+      '1'
+    );
   });
 
   it('ticking a connector row filters by that connector only, not its siblings', () => {
@@ -439,9 +439,7 @@ describe('WikiTab: Team and Service dropdowns', () => {
   it('list teams flat with state marks, and drive the same teamFilter param', () => {
     renderTab('');
     fireEvent.click(screen.getByTestId('nightshiftWikiFilter-team'));
-    expect(
-      screen.queryByTestId('nightshiftWikiFilter-teamGroup-active')
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftWikiFilter-teamGroup-active')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('nightshiftWikiFilter-teamGroup-suggested')
     ).not.toBeInTheDocument();

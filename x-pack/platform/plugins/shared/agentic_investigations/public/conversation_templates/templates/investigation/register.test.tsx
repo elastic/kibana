@@ -232,7 +232,7 @@ describe('investigation template, end to end', () => {
     expect(getRouting).not.toHaveBeenCalled();
   });
 
-  it('renders the hand-off and who is involved at the top of the Overview tab', async () => {
+  it('renders the hand-off at the top of the Overview tab', async () => {
     register();
     await definition.detailsFlyout.load();
     const Overview = tabs.get('investigation.overview').content;
@@ -249,6 +249,6 @@ describe('investigation template, end to end', () => {
     expect(screen.getByTestId('investigationHandover')).toHaveTextContent(
       'Cause looks like payment-service, owned by pay.'
     );
-    expect(screen.getByTestId('investigationWhoIsInvolved')).toBeInTheDocument();
+    expect(screen.queryByTestId('investigationWhoIsInvolved')).not.toBeInTheDocument();
   });
 });

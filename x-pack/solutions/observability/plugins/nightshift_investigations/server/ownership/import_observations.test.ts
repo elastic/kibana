@@ -32,6 +32,7 @@ describe('importers record observations through the observe code', () => {
       seen_at: '2026-12-01T10:00:00.000Z',
       evidence: 'PagerDuty team: Checkout https://pd.example/teams/1',
       summary: 'PagerDuty team: Checkout',
+      url: 'https://pd.example/teams/1',
     });
   });
 
@@ -100,6 +101,7 @@ describe('importers record the name a team has in each source', () => {
       evidence_source: 'pagerduty',
       seen_at: '2026-12-01T10:00:00.000Z',
       evidence: 'PagerDuty team: CP Hosted Infra https://elastic.pagerduty.com/teams/PABC',
+      url: 'https://elastic.pagerduty.com/teams/PABC',
     });
     expect(team.created).toMatchObject({ via: 'ui' });
     expect(team.suggestions).toBeUndefined();
@@ -141,5 +143,40 @@ describe('importers record the name a team has in each source', () => {
       evidence: 'PagerDuty team: X https://ok.example/t',
     });
     expect(team.suggestions).toBeUndefined();
+  });
+});
+
+describe('a team seen under a slug and then under its display name', () => {
+  it('is renamed while it is a suggestion, and keeps the slug as an alias', async () => {
+    const { client } = setupOwnership();
+    await client.observeMany(request, [
+      {
+        entity: 'service',
+        name: 'shipping',
+        field: 'owner',
+        value: 'ai-sre-fulfillment',
+        source: 'GitHub',
+      },
+    ]);
+    await client.observeMany(request, [
+      {
+        entity: 'service',
+        name: 'shipping',
+        field: 'owner',
+        value: 'Fulfillment',
+        source: 'GitHub',
+        aliases: ['ai-sre-fulfillment'],
+        url: 'https://github.com/elastic/ai-sre-astroshop-shipping/blob/main/OWNERS.yaml',
+      },
+    ]);
+    const teams = await client.listTeams(request);
+    expect(teams).toHaveLength(1);
+    expect(teams[0]).toMatchObject({ name: 'Fulfillment', slug: 'ai-sre-fulfillment' });
+    expect(teams[0].services[0].meta?.owner?.observation?.url).toContain('OWNERS.yaml');
+    // Seen again by the display name, it is still the one team.
+    await client.observeMany(request, [
+      { entity: 'service', name: 'cart', field: 'owner', value: 'Fulfillment', source: 'GitHub' },
+    ]);
+    expect(await client.listTeams(request)).toHaveLength(1);
   });
 });

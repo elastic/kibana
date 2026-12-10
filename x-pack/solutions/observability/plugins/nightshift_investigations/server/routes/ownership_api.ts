@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   MAX_ALIASES,
   MAX_NAME_LENGTH,
@@ -18,7 +18,8 @@ import {
 } from '../../common/ownership';
 import type { SameAsResult } from '../weave/weave';
 import type { ObservationResult } from '../ownership/observe';
-import { mergeSeenInData } from '../ownership/seen_in_data';
+import { mergeSeenInData, unmatchedSeenServiceInputs } from '../ownership/seen_in_data';
+import { onOwnerAccepted } from '../ownership/investigation_routing';
 import { getWikiLinks } from '../ownership/wiki_links';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 import type { NightshiftInvestigationsRouteHandlerResources } from './types';
@@ -30,38 +31,44 @@ import { manageSecurity, readSecurity, rethrow } from './ownership';
  * only ever create suggestions (they need Nightshift "Read" and are never accepted by themselves).
  */
 
-const idParam = z.string().min(1).max(200);
-const text = z.string().max(MAX_NAME_LENGTH);
-const status = z.enum(['suggested', 'accepted', 'dismissed']);
+const idParam = lazySchema(() => z.string().min(1).max(200));
+const text = lazySchema(() => z.string().max(MAX_NAME_LENGTH));
+const status = lazySchema(() => z.enum(['suggested', 'accepted', 'dismissed']));
 
-const teamWrite = z.object({
-  name: text.optional(),
-  aliases: z.array(text).max(MAX_ALIASES).optional(),
-  reached_via: text.optional(),
-  destinations: z
-    .object({ slack_channel: text.optional(), pagerduty_routing_key: text.optional() })
-    .optional(),
-  slack_channel: text.optional(),
-  email: text.optional(),
-  pagerduty: text.optional(),
-  fallback_team: text.optional(),
-  status: status.optional(),
-  source: z.string().max(100).optional(),
-});
+const teamWrite = lazySchema(() =>
+  z.object({
+    name: text.optional(),
+    aliases: z.array(text).max(MAX_ALIASES).optional(),
+    reached_via: text.optional(),
+    destinations: z
+      .object({ slack_channel: text.optional(), pagerduty_routing_key: text.optional() })
+      .optional(),
+    slack_channel: text.optional(),
+    email: text.optional(),
+    pagerduty: text.optional(),
+    fallback_team: text.optional(),
+    status: status.optional(),
+    source: z.string().max(100).optional(),
+  })
+);
 
-const serviceWrite = z.object({
-  kind: z.enum(SERVICE_KINDS).optional(),
-  telemetry_names: z.array(text).max(50).optional(),
-  /** The owning team's id. */
-  team: idParam.optional(),
-  status: status.optional(),
-  source: z.string().max(100).optional(),
-});
+const serviceWrite = lazySchema(() =>
+  z.object({
+    kind: z.enum(SERVICE_KINDS).optional(),
+    telemetry_names: z.array(text).max(50).optional(),
+    /** The owning team's id. */
+    team: idParam.optional(),
+    status: status.optional(),
+    source: z.string().max(100).optional(),
+  })
+);
 
-const acceptBody = z.object({
-  suggestion_id: z.string().max(100).optional(),
-  team: idParam.optional(),
-});
+const acceptBody = lazySchema(() =>
+  z.object({
+    suggestion_id: z.string().max(100).optional(),
+    team: idParam.optional(),
+  })
+);
 
 type WikiResources = Pick<
   NightshiftInvestigationsRouteHandlerResources,
@@ -98,7 +105,7 @@ export const listTeams = createNightshiftInvestigationsServerRoute({
   endpoint: 'GET /internal/ownership/teams',
   options: { access: 'internal', summary: 'List teams' },
   security: readSecurity,
-  params: z.object({ query: z.object({ status: status.optional() }).optional() }),
+  params: lazySchema(() => z.object({ query: z.object({ status: status.optional() }).optional() })),
   handler: async (resources): Promise<{ teams: Team[] }> => {
     const { request, params, ownershipClient } = resources;
     const wanted = params?.query?.status;
@@ -115,7 +122,7 @@ export const createTeam = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/ownership/teams',
   options: { access: 'internal', summary: 'Create a team (accepted unless a status is given)' },
   security: manageSecurity,
-  params: z.object({ body: teamWrite }),
+  params: lazySchema(() => z.object({ body: teamWrite })),
   handler: async ({ request, params, ownershipClient }): Promise<Team> => {
     try {
       return await ownershipClient.upsertTeam(request, undefined, params.body);
@@ -129,7 +136,7 @@ export const getTeam = createNightshiftInvestigationsServerRoute({
   endpoint: 'GET /internal/ownership/teams/{id}',
   options: { access: 'internal', summary: 'Get a team' },
   security: readSecurity,
-  params: z.object({ path: z.object({ id: idParam }) }),
+  params: lazySchema(() => z.object({ path: z.object({ id: idParam }) })),
   handler: async (resources): Promise<Team> => {
     const { request, params, ownershipClient } = resources;
     try {
@@ -146,7 +153,7 @@ export const patchTeam = createNightshiftInvestigationsServerRoute({
   endpoint: 'PATCH /internal/ownership/teams/{id}',
   options: { access: 'internal', summary: 'Change the fields of a team' },
   security: manageSecurity,
-  params: z.object({ path: z.object({ id: idParam }), body: teamWrite }),
+  params: lazySchema(() => z.object({ path: z.object({ id: idParam }), body: teamWrite })),
   handler: async ({ request, params, ownershipClient }): Promise<Team> => {
     try {
       return await ownershipClient.upsertTeam(request, params.path.id, params.body);
@@ -163,7 +170,9 @@ export const acceptTeam = createNightshiftInvestigationsServerRoute({
     summary: 'Accept a suggested team, or one suggested field of it with suggestion_id',
   },
   security: manageSecurity,
-  params: z.object({ path: z.object({ id: idParam }), body: acceptBody.optional() }),
+  params: lazySchema(() =>
+    z.object({ path: z.object({ id: idParam }), body: acceptBody.optional() })
+  ),
   handler: async ({ request, params, ownershipClient }): Promise<Team> => {
     try {
       const team = await ownershipClient.acceptTeam(request, params.path.id, {
@@ -183,10 +192,12 @@ export const dismissTeam = createNightshiftInvestigationsServerRoute({
     summary: 'Dismiss a suggested team, or keep the current value of a field with suggestion_id',
   },
   security: manageSecurity,
-  params: z.object({
-    path: z.object({ id: idParam }),
-    body: z.object({ suggestion_id: z.string().max(100).optional() }).optional(),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ id: idParam }),
+      body: z.object({ suggestion_id: z.string().max(100).optional() }).optional(),
+    })
+  ),
   handler: async ({ request, params, ownershipClient }): Promise<Team> => {
     try {
       return await ownershipClient.dismissTeam(request, params.path.id, {
@@ -204,34 +215,41 @@ export const listServices = createNightshiftInvestigationsServerRoute({
     access: 'internal',
     summary: 'List services',
     description:
-      'Each service also says if its name is in service.name in the data (seen_in_data), and names in the data with no record come back as rows with no_record.',
+      'Each service also says if its name is in service.name in the data (seen_in_data). A name only the data shows is recorded as a service (no owner needed) the first time it is listed.',
   },
   security: readSecurity,
-  params: z.object({
-    query: z
-      .object({
-        status: status.optional(),
-        team: idParam.optional(),
-        // `false` skips the search of the data, for callers that only need the records.
-        seen_in_data: z.enum(['true', 'false']).optional(),
-      })
-      .optional(),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z
+        .object({
+          status: status.optional(),
+          team: idParam.optional(),
+          // `false` skips the search of the data, for callers that only need the records.
+          seen_in_data: z.enum(['true', 'false']).optional(),
+        })
+        .optional(),
+    })
+  ),
   handler: async (resources): Promise<{ services: ServiceRecord[] }> => {
     const { request, params, ownershipClient, getSeenServices } = resources;
     const status = params?.query?.status;
     const team = params?.query?.team;
+    const filtered = Boolean(status || team);
     const records = ownershipClient.listServices(request, { status, team });
     if (params?.query?.seen_in_data === 'false') {
       return { services: await records };
     }
     const [listed, observed] = await Promise.all([records, getSeenServices(request)]);
-    // A filtered list asked about records, so names with no record would not belong in it.
-    return {
-      services: mergeSeenInData(listed, observed).filter(
-        (service) => !(status || team) || !service.no_record
-      ),
-    };
+    // A service seen in the data is a record, owner or not. Compare with the unfiltered list so a
+    // filter never makes a known name look new.
+    const all = filtered ? await ownershipClient.listServices(request) : listed;
+    const created = unmatchedSeenServiceInputs(all, observed);
+    if (created.length === 0) {
+      return { services: mergeSeenInData(listed, observed) };
+    }
+    await ownershipClient.observeMany(request, created);
+    const refreshed = await ownershipClient.listServices(request, { status, team });
+    return { services: mergeSeenInData(refreshed, observed) };
   },
 });
 
@@ -247,7 +265,7 @@ export const createService = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/ownership/services',
   options: { access: 'internal', summary: 'Create a service (accepted unless a status is given)' },
   security: manageSecurity,
-  params: z.object({ body: serviceWrite.extend({ name: text.min(1) }) }),
+  params: lazySchema(() => z.object({ body: serviceWrite.extend({ name: text.min(1) }) })),
   handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.createService(request, {
@@ -265,7 +283,7 @@ export const getService = createNightshiftInvestigationsServerRoute({
   endpoint: 'GET /internal/ownership/services/{id}',
   options: { access: 'internal', summary: 'Get a service' },
   security: readSecurity,
-  params: z.object({ path: z.object({ id: idParam }) }),
+  params: lazySchema(() => z.object({ path: z.object({ id: idParam }) })),
   handler: async (resources): Promise<ServiceRecord> => {
     const { request, params, ownershipClient } = resources;
     try {
@@ -282,7 +300,7 @@ export const patchService = createNightshiftInvestigationsServerRoute({
   endpoint: 'PATCH /internal/ownership/services/{id}',
   options: { access: 'internal', summary: 'Change a service: its kind, telemetry names or owner' },
   security: manageSecurity,
-  params: z.object({ path: z.object({ id: idParam }), body: serviceWrite }),
+  params: lazySchema(() => z.object({ path: z.object({ id: idParam }), body: serviceWrite })),
   handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.patchService(
@@ -304,13 +322,31 @@ export const acceptService = createNightshiftInvestigationsServerRoute({
     summary: 'Accept a suggested owner of a service, or a suggested field with suggestion_id',
   },
   security: manageSecurity,
-  params: z.object({ path: z.object({ id: idParam }), body: acceptBody.optional() }),
-  handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
+  params: lazySchema(() =>
+    z.object({ path: z.object({ id: idParam }), body: acceptBody.optional() })
+  ),
+  handler: async ({
+    request,
+    params,
+    ownershipClient,
+    reapplyOwnership,
+    logger,
+  }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.acceptService(request, params.path.id, {
         team: params.body?.team,
         suggestionId: params.body?.suggestion_id,
       });
+      // The investigations that concern this service pick up the owner just accepted.
+      if (service.owner?.status === 'accepted') {
+        await onOwnerAccepted({
+          reapply: reapplyOwnership,
+          request,
+          service: service.name,
+          team: service.owner.team,
+          logger,
+        });
+      }
       return service;
     } catch (error) {
       return rethrow(error);
@@ -325,12 +361,14 @@ export const dismissService = createNightshiftInvestigationsServerRoute({
     summary: 'Dismiss a suggested owner of a service ("not ours"), or keep a field as it is',
   },
   security: manageSecurity,
-  params: z.object({
-    path: z.object({ id: idParam }),
-    body: z
-      .object({ team: idParam.optional(), suggestion_id: z.string().max(100).optional() })
-      .optional(),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ id: idParam }),
+      body: z
+        .object({ team: idParam.optional(), suggestion_id: z.string().max(100).optional() })
+        .optional(),
+    })
+  ),
   handler: async ({ request, params, ownershipClient }): Promise<ServiceRecord> => {
     try {
       const service = await ownershipClient.dismissService(request, params.path.id, {
@@ -353,19 +391,22 @@ export const postObservation = createNightshiftInvestigationsServerRoute({
       'For agents and scripts. Creates a suggestion, or an observation that keeps a field fresh. It never changes an accepted value.',
   },
   security: readSecurity,
-  params: z.object({
-    body: z.object({
-      entity: z.enum(['team', 'service']),
-      name: z.string().min(1).max(MAX_NAME_LENGTH),
-      field: z.string().max(50).optional(),
-      value: z.string().max(MAX_NAME_LENGTH).optional(),
-      source: z.string().min(1).max(100),
-      evidence: z.string().max(500).optional(),
-      // Not an enum: an id we do not know is dropped and the page works it out from the link.
-      evidence_source: z.string().max(50).optional(),
-      summary: z.string().max(MAX_SUMMARY_LENGTH).optional(),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      body: z.object({
+        entity: z.enum(['team', 'service']),
+        name: z.string().min(1).max(MAX_NAME_LENGTH),
+        field: z.string().max(50).optional(),
+        value: z.string().max(MAX_NAME_LENGTH).optional(),
+        source: z.string().min(1).max(100),
+        evidence: z.string().max(500).optional(),
+        // Not an enum: an id we do not know is dropped and the page works it out from the link.
+        evidence_source: z.string().max(50).optional(),
+        url: z.string().max(500).optional(),
+        summary: z.string().max(MAX_SUMMARY_LENGTH).optional(),
+      }),
+    })
+  ),
   handler: async ({ request, params, ownershipClient }): Promise<ObservationResult> => {
     try {
       const result = await ownershipClient.observe(request, params.body);
@@ -376,8 +417,8 @@ export const postObservation = createNightshiftInvestigationsServerRoute({
   },
 });
 
-const sameAsKind = z.enum(['teams', 'services']);
-const sameAsPath = z.object({ kind: sameAsKind, id: idParam, other_id: idParam });
+const sameAsKind = lazySchema(() => z.enum(['teams', 'services']));
+const sameAsPath = lazySchema(() => z.object({ kind: sameAsKind, id: idParam, other_id: idParam }));
 
 export const weaveOwnership = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/ownership/_weave',
@@ -388,7 +429,7 @@ export const weaveOwnership = createNightshiftInvestigationsServerRoute({
       'Runs the weave that also runs after every scan: records whose names match after normalising (case, separators, org prefix, prod/staging markers) become one, keeping every observation and why; names that nearly match become "Same as?" suggestions; owners and contacts of linked records are suggested where missing. Accepted records are never merged away. Running it again changes nothing. Returns the counts.',
   },
   security: manageSecurity,
-  params: z.object({}),
+  params: lazySchema(() => z.object({})),
   handler: async ({ request, ownershipClient, getSeenServices }): Promise<WeaveCounts> => {
     let observedNames: string[] | undefined;
     try {
@@ -413,7 +454,7 @@ export const acceptSameAs = createNightshiftInvestigationsServerRoute({
       "The two become one record: an accepted one is kept, otherwise {id}. The other is linked into it with its observations, names and owners, and who accepted it and when is kept on the record. For a name only seen in the data, it becomes one of the service's telemetry names.",
   },
   security: manageSecurity,
-  params: z.object({ path: sameAsPath }),
+  params: lazySchema(() => z.object({ path: sameAsPath })),
   handler: async ({ request, params, ownershipClient }): Promise<SameAsResult> => {
     try {
       const { kind, id, other_id: otherId } = params.path;
@@ -432,7 +473,7 @@ export const dismissSameAs = createNightshiftInvestigationsServerRoute({
     description: 'Drops the "Same as?" suggestion; the pair is never suggested again.',
   },
   security: manageSecurity,
-  params: z.object({ path: sameAsPath }),
+  params: lazySchema(() => z.object({ path: sameAsPath })),
   handler: async ({ request, params, ownershipClient }): Promise<{ dismissed: true }> => {
     try {
       const { kind, id, other_id: otherId } = params.path;

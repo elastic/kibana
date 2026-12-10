@@ -90,6 +90,16 @@ export const sampleGraph = (teams: number, perTeam: number, unowned = 0, inciden
 };
 
 describe('deriveBubbles', () => {
+  it('draws only a sample of the owner-less services but counts them all', () => {
+    const graph = graphOf(
+      Array.from({ length: 5 }, (_, i) =>
+        node({ id: `service:s${i}`, kind: 'service', cluster: 'unowned' })
+      )
+    );
+    const [unowned] = deriveBubbles(graph, { unownedSample: 2 });
+    expect(unowned).toMatchObject({ kind: 'unowned', count: 5, hidden: 3 });
+  });
+
   it('makes one bubble per team with its name, service count and sources', () => {
     const graph = graphOf([
       node({

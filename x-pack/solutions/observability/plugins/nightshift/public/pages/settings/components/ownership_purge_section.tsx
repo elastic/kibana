@@ -47,7 +47,7 @@ export const OwnershipPurgeSection = ({ canManage }: { canManage: boolean }) => 
           <p>
             <FormattedMessage
               id="xpack.nightshift.settings.ownershipPurge.description"
-              defaultMessage="Permanently delete every team and service in this space, with their suggestions, evidence and who accepted what. Wiki pages, connectors and scan history are not touched. There is no undo."
+              defaultMessage="Permanently delete every team and service in this space, with their suggestions, evidence and who accepted what. Also clears team assignments on automations. Wiki pages, connectors and scan history are not touched. There is no undo."
             />
           </p>
         }
@@ -120,7 +120,7 @@ export const OwnershipPurgeSection = ({ canManage }: { canManage: boolean }) => 
               <p data-test-subj="nightshiftOwnershipPurgeCounts">
                 <FormattedMessage
                   id="xpack.nightshift.settings.ownershipPurge.confirmDescription"
-                  defaultMessage="{teams, plural, one {# team} other {# teams}} and {services, plural, one {# service} other {# services}}, including their suggestions, evidence and who accepted what, will be deleted for this space. Wiki pages, connectors and scan history are not touched. This cannot be undone."
+                  defaultMessage="{teams, plural, one {# team} other {# teams}} and {services, plural, one {# service} other {# services}}, including their suggestions, evidence and who accepted what, will be deleted for this space. Team assignments on automations are cleared. Wiki pages, connectors and scan history are not touched. This cannot be undone."
                   values={{ teams: preview.data.teams, services: preview.data.services }}
                 />
               </p>

@@ -18,7 +18,7 @@ const startsWithNightshiftPath =
       pathNameSerialized.startsWith(prepend(`${NIGHTSHIFT_PATH}${subPath}`))
     );
 
-// The app link matches every Nightshift URL by default, so Home only owns the root page.
+// The app link matches every Nightshift URL by default, so Overview only owns the root page.
 const getHomeIsActive: NonNullable<PanelOpenerChildDefinition['getIsActive']> = ({
   pathNameSerialized,
   prepend,
@@ -27,7 +27,7 @@ const getHomeIsActive: NonNullable<PanelOpenerChildDefinition['getIsActive']> = 
   pathNameSerialized === prepend(`${NIGHTSHIFT_PATH}/`);
 
 /**
- * Nightshift side nav entry: a panel with Home | Investigations, Automations, Detections and
+ * Nightshift side nav entry: a panel with Overview | Investigations, Automations, Detections and
  * Knowledge | Teams and Services | Settings. Each group is its own section, which the panel
  * separates with a divider.
  */
@@ -36,7 +36,7 @@ export const getNightshiftNavPanel = (): RootNodeDefinition => ({
   title: i18n.translate('xpack.observability.nav.nightshift', {
     defaultMessage: 'Elastic nightshift',
   }),
-  // Parent `link` is the icon's landing page — always Nightshift Home, not the last
+  // Parent `link` is the icon's landing page — always Nightshift Overview, not the last
   // opened section. Visibility still follows the Nightshift app deep link.
   link: 'nightshift',
   icon: NightshiftNavigationIcon,
@@ -49,8 +49,8 @@ export const getNightshiftNavPanel = (): RootNodeDefinition => ({
       children: [
         {
           link: 'nightshift',
-          title: i18n.translate('xpack.observability.nav.nightshift.home', {
-            defaultMessage: 'Home',
+          title: i18n.translate('xpack.observability.nav.nightshift.overview', {
+            defaultMessage: 'Overview',
           }),
           getIsActive: getHomeIsActive,
         },

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
 import { Route, Router } from '@kbn/shared-ux-router';
@@ -59,6 +59,28 @@ jest.mock('../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
 let mockTeams: Array<{ slug: string; name: string; status: string }> = [];
 jest.mock('../../data/ownership/use_ownership_api', () => ({
   useOwnershipTeams: () => ({ data: { teams: mockTeams } }),
+  useOwnershipServices: () => ({
+    data: {
+      services: [
+        {
+          id: 'checkout',
+          name: 'checkout',
+          status: 'confirmed',
+          owner: { team: 'payments', name: 'Payments', status: 'confirmed' },
+        },
+        {
+          id: 'search-api',
+          name: 'search-api',
+          status: 'confirmed',
+          owner: { team: 'search', name: 'Search', status: 'confirmed' },
+        },
+      ],
+    },
+    isLoading: false,
+  }),
+}));
+jest.mock('../../data/investigations/use_fetch_investigation_services', () => ({
+  useFetchInvestigationServices: () => ({ services: [], isLoading: false }),
 }));
 const mockAsk = jest.fn();
 let mockHasAgent = true;
@@ -679,8 +701,20 @@ describe('AutomationsPage', () => {
       expect(screen.getByTestId('automationsTeamEmptyAddExisting')).toBeInTheDocument();
 
       fireEvent.click(screen.getByTestId('automationsTeamEmptyHelp'));
+      expect(mockAsk).toHaveBeenCalledWith('Help the Search team set up automations.');
+    });
+
+    it('filters by service to the team that owns it, and drafts a scoped prompt when empty', () => {
+      renderPage('/automations?service=checkout');
+      expect(screen.getByText('Alert triage')).toBeInTheDocument();
+      expect(screen.queryByText('Latency watch')).not.toBeInTheDocument();
+      cleanup();
+
+      renderPage('/automations?service=search-api');
+      expect(screen.getByTestId('automationsServiceEmptyState')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('automationsServiceEmptyHelp'));
       expect(mockAsk).toHaveBeenCalledWith(
-        'Help the Search team set up automations.'
+        'Help set up automations for the service: search-api (owned by Search).'
       );
     });
 

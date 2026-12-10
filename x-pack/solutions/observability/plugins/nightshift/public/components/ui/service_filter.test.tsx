@@ -11,8 +11,11 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { ServiceFilter } from './service_filter';
 import { useFetchInvestigationServices } from '../../data/investigations/use_fetch_investigation_services';
+import { useOwnershipServices } from '../../data/ownership/use_ownership_api';
 
 jest.mock('../../data/investigations/use_fetch_investigation_services');
+jest.mock('../../data/ownership/use_ownership_api');
+jest.mock('../../pages/ownership/option_actions', () => ({ OptionActions: () => null }));
 
 const wrap = (ui: React.ReactElement) =>
   render(
@@ -21,7 +24,10 @@ const wrap = (ui: React.ReactElement) =>
     </EuiProvider>
   );
 
-const optionTexts = () => screen.getAllByRole('option').map((option) => option.textContent ?? '');
+const rows = () =>
+  Array.from(screen.getByTestId('servicesPanel').querySelectorAll('li')).map((row) =>
+    (row.textContent ?? '').replace(/\s+/g, ' ').trim()
+  );
 
 beforeEach(() => {
   (useFetchInvestigationServices as jest.Mock).mockReturnValue({
@@ -32,41 +38,35 @@ beforeEach(() => {
     ],
     isLoading: false,
   });
+  (useOwnershipServices as jest.Mock).mockReturnValue({
+    data: {
+      services: [
+        { name: 'checkout', status: 'accepted' },
+        { name: 'shipping', status: 'accepted' },
+        { name: 'idle', status: 'suggested' },
+      ],
+    },
+    isLoading: false,
+  });
 });
 
 describe('ServiceFilter', () => {
-  it('lists service names with their counts, busiest first, with no headings or marks', () => {
+  it('lists ownership services with investigation counts — not investigation-only names', () => {
     wrap(<ServiceFilter selected={[]} onChange={jest.fn()} testSubject="services" />);
     fireEvent.click(screen.getByTestId('services'));
 
-    expect(optionTexts().map((text) => text.split('.')[0] + text.slice(-1))).toEqual([
-      'shipping6',
-      'checkout2',
-      'orphan1',
-    ]);
-    const panel = screen.getByTestId('servicesPanel');
-    expect(panel.textContent).not.toMatch(/Confirmed|Suggested/);
-    expect(panel.querySelector('[role="img"]')).toBeNull();
+    expect(rows()).toEqual(['shipping6', 'checkout2', 'idle0']);
+    expect(screen.queryByTestId('servicesOption-orphan')).not.toBeInTheDocument();
   });
 
-  it('is still multi-select: it adds to the selection and keeps a selected service listed', () => {
+  it('is multi-select and keeps a selected ownership service', () => {
     const onChange = jest.fn();
-    wrap(<ServiceFilter selected={['unseen']} onChange={onChange} testSubject="services" />);
+    wrap(<ServiceFilter selected={['idle']} onChange={onChange} testSubject="services" />);
     fireEvent.click(screen.getByTestId('services'));
 
-    expect(screen.getByTestId('servicesOption-unseen')).toBeInTheDocument();
+    expect(screen.getByTestId('servicesOption-idle')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('servicesOption-shipping'));
-    expect(onChange).toHaveBeenLastCalledWith(expect.arrayContaining(['shipping', 'unseen']));
+    expect(onChange).toHaveBeenLastCalledWith(expect.arrayContaining(['shipping', 'idle']));
     expect(onChange.mock.calls[0][0]).toHaveLength(2);
-  });
-
-  it('searches by name', () => {
-    wrap(<ServiceFilter selected={[]} onChange={jest.fn()} testSubject="services" />);
-    fireEvent.click(screen.getByTestId('services'));
-    fireEvent.change(screen.getByTestId('servicesSearch'), { target: { value: 'check' } });
-
-    const rows = optionTexts().join('|');
-    expect(rows).toMatch(/checkout/);
-    expect(rows).not.toMatch(/shipping/);
   });
 });

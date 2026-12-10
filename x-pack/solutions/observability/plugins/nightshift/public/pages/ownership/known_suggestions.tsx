@@ -7,6 +7,7 @@
 
 import {
   EuiButton,
+  EuiButtonEmpty,
   EuiEmptyPrompt,
   EuiFlexGroup,
   EuiFlexItem,
@@ -23,7 +24,7 @@ import { useSourceResolver } from '../knowledge/wiki/sources';
 import { RowDecisions } from './flyout_section';
 import type { ListView } from './ownership_model';
 
-/** The Active / Suggestions switch (Active holds confirmed and known rows), the banner and the empty state the two lists share. */
+/** The Active / Discovered switch (Active holds confirmed and known rows), the banner and the empty state the two lists share. */
 
 export const ViewSwitch = ({
   view,
@@ -62,7 +63,7 @@ export const ViewSwitch = ({
       data-test-subj={`${testSubject}View-suggestions`}
     >
       {i18n.translate('xpack.nightshift.ownershipPages.suggestions', {
-        defaultMessage: 'Suggestions',
+        defaultMessage: 'Discovered',
       })}
     </EuiTab>
   </EuiTabs>
@@ -96,24 +97,38 @@ const SourceCounts = ({ counts }: { counts: SourceCount[] }) => {
 
 const SPARKLES = <EuiIcon type="sparkles" size="xl" color="accent" aria-hidden />;
 
-const MANAGE_TEAMS = i18n.translate('xpack.nightshift.ownershipPages.manageTeams', {
-  defaultMessage: 'Manage teams',
-});
+const MANAGE_LABEL = {
+  team: i18n.translate('xpack.nightshift.ownershipPages.manageTeams', {
+    defaultMessage: 'Manage teams',
+  }),
+  service: i18n.translate('xpack.nightshift.ownershipPages.manageServices', {
+    defaultMessage: 'Manage services',
+  }),
+};
 
-/** Opens the Nightshift assistant to manage teams; omitted when the agent is unavailable. */
-const DiscoverTeamsButton = ({ onDiscover }: { onDiscover?: () => void }) =>
+/**
+ * Opens the Nightshift assistant to manage teams or services; omitted when the agent is
+ * unavailable. Always the quiet button: an empty state has one filled button, and this isn't it.
+ */
+const ManageButton = ({
+  noun,
+  onDiscover,
+}: {
+  noun: 'team' | 'service';
+  onDiscover?: () => void;
+}) =>
   onDiscover ? (
-    <EuiButton
+    <EuiButtonEmpty
       key="discover"
       iconType="sparkles"
       onClick={onDiscover}
       data-test-subj="nightshiftEmptyDiscoverTeams"
     >
-      {MANAGE_TEAMS}
-    </EuiButton>
+      {MANAGE_LABEL[noun]}
+    </EuiButtonEmpty>
   ) : null;
 
-/** The Suggestions tab with no suggestions at all (not a filter that narrowed some to none). */
+/** The Discovered tab with nothing discovered (not a filter that narrowed some to none). */
 export const EmptySuggestions = ({
   noun,
   onDiscover,
@@ -127,7 +142,7 @@ export const EmptySuggestions = ({
     title={
       <h3>
         {i18n.translate('xpack.nightshift.ownershipPages.noSuggestionsYet', {
-          defaultMessage: 'No suggestions yet',
+          defaultMessage: 'Nothing discovered yet',
         })}
       </h3>
     }
@@ -137,16 +152,16 @@ export const EmptySuggestions = ({
           {noun === 'team'
             ? i18n.translate('xpack.nightshift.ownershipPages.noSuggestionsTeamsBody', {
                 defaultMessage:
-                  'Nightshift will suggest teams as it explores your system: connected sources, your telemetry and investigations. Anything it finds appears here for you to confirm.',
+                  'Nightshift discovers teams as it explores your system: connected sources, your telemetry and investigations. Anything it finds appears here for you to confirm.',
               })
             : i18n.translate('xpack.nightshift.ownershipPages.noSuggestionsServicesBody', {
                 defaultMessage:
-                  'Nightshift will suggest services as it explores your system: connected sources, your telemetry and investigations. Anything it finds appears here for you to confirm.',
+                  'Nightshift discovers services as it explores your system: connected sources, your telemetry and investigations. Anything it finds appears here for you to confirm.',
               })}
         </p>
       </EuiText>
     }
-    actions={[<DiscoverTeamsButton key="discover" onDiscover={onDiscover} />].filter(Boolean)}
+    actions={[<ManageButton key="discover" noun={noun} onDiscover={onDiscover} />].filter(Boolean)}
     data-test-subj="nightshiftSuggestionsEmpty"
   />
 );
@@ -166,105 +181,120 @@ export const EmptyKnown = ({
   onReview: () => void;
   onAdd?: () => void;
   onDiscover?: () => void;
-}) => (
-  <EuiEmptyPrompt
-    iconType={noun === 'team' ? 'users' : 'compute'}
-    title={
-      <h3>
-        {noun === 'team'
-          ? i18n.translate('xpack.nightshift.ownershipPages.noTeamsYet', {
-              defaultMessage: 'No teams yet',
-            })
-          : i18n.translate('xpack.nightshift.ownershipPages.noServicesYet', {
-              defaultMessage: 'No services yet',
-            })}
-      </h3>
-    }
-    body={
-      total > 0 ? (
-        <EuiText size="s">
-          <p>
-            {noun === 'team'
-              ? i18n.translate('xpack.nightshift.ownershipPages.foundTeams', {
-                  defaultMessage: 'We found {count} possible teams in',
-                  values: { count: total },
-                })
-              : i18n.translate('xpack.nightshift.ownershipPages.foundServices', {
-                  defaultMessage: 'We found {count} possible services in',
-                  values: { count: total },
-                })}
-          </p>
-          <div>
-            <SourceCounts counts={counts} />
-          </div>
-        </EuiText>
-      ) : (
-        <EuiText size="s">
-          <p>
-            {i18n.translate('xpack.nightshift.ownershipPages.emptyKnownBody', {
-              defaultMessage: 'Confirm suggestions or manage teams to get started.',
-            })}
-          </p>
-        </EuiText>
-      )
-    }
-    actions={[
-      ...(total > 0
-        ? [
-            <EuiButton
-              key="review"
-              fill
-              onClick={onReview}
-              data-test-subj="nightshiftReviewSuggestions"
-            >
-              {i18n.translate('xpack.nightshift.ownershipPages.reviewSuggestions', {
-                defaultMessage: 'Review suggestions',
+}) => {
+  const addLabel =
+    noun === 'team'
+      ? i18n.translate('xpack.nightshift.ownershipPages.addATeam', { defaultMessage: 'Add a team' })
+      : i18n.translate('xpack.nightshift.ownershipPages.addAService', {
+          defaultMessage: 'Add a service',
+        });
+  return (
+    <EuiEmptyPrompt
+      iconType={noun === 'team' ? 'users' : 'compute'}
+      title={
+        <h3>
+          {noun === 'team'
+            ? i18n.translate('xpack.nightshift.ownershipPages.noTeamsYet', {
+                defaultMessage: 'No teams yet',
+              })
+            : i18n.translate('xpack.nightshift.ownershipPages.noServicesYet', {
+                defaultMessage: 'No services yet',
               })}
-            </EuiButton>,
-          ]
-        : []),
-      ...(onAdd
-        ? [
-            <EuiButton key="add" onClick={onAdd} data-test-subj="nightshiftEmptyAdd">
+        </h3>
+      }
+      body={
+        total > 0 ? (
+          <EuiText size="s">
+            <p>
               {noun === 'team'
-                ? i18n.translate('xpack.nightshift.ownershipPages.addATeam', {
-                    defaultMessage: 'Add a team',
+                ? i18n.translate('xpack.nightshift.ownershipPages.foundTeams', {
+                    defaultMessage: 'We found {count} possible teams in',
+                    values: { count: total },
                   })
-                : i18n.translate('xpack.nightshift.ownershipPages.addAService', {
-                    defaultMessage: 'Add a service',
+                : i18n.translate('xpack.nightshift.ownershipPages.foundServices', {
+                    defaultMessage: 'We found {count} possible services in',
+                    values: { count: total },
                   })}
-            </EuiButton>,
-          ]
-        : []),
-      ...(total === 0 && onDiscover
-        ? [
-            <EuiButton
-              key="discover"
-              iconType="sparkles"
-              onClick={onDiscover}
-              data-test-subj="nightshiftEmptyDiscoverTeams"
-            >
-              {MANAGE_TEAMS}
-            </EuiButton>,
-          ]
-        : []),
-    ]}
-    data-test-subj="nightshiftKnownEmpty"
-  />
-);
+            </p>
+            <div>
+              <SourceCounts counts={counts} />
+            </div>
+          </EuiText>
+        ) : (
+          <EuiText size="s">
+            <p>
+              {noun === 'team'
+                ? i18n.translate('xpack.nightshift.ownershipPages.emptyKnownBody', {
+                    defaultMessage: 'Add a team or manage teams to get started.',
+                  })
+                : i18n.translate('xpack.nightshift.ownershipPages.emptyKnownServicesBody', {
+                    defaultMessage: 'Add a service or manage services to get started.',
+                  })}
+            </p>
+          </EuiText>
+        )
+      }
+      actions={[
+        ...(total > 0
+          ? [
+              <EuiButton
+                key="review"
+                fill
+                onClick={onReview}
+                data-test-subj="nightshiftReviewSuggestions"
+              >
+                {i18n.translate('xpack.nightshift.ownershipPages.reviewSuggestions', {
+                  defaultMessage: 'Review discovered',
+                })}
+              </EuiButton>,
+            ]
+          : []),
+        ...(onAdd
+          ? [
+              total > 0 ? (
+                <EuiButtonEmpty key="add" onClick={onAdd} data-test-subj="nightshiftEmptyAdd">
+                  {addLabel}
+                </EuiButtonEmpty>
+              ) : (
+                <EuiButton key="add" fill onClick={onAdd} data-test-subj="nightshiftEmptyAdd">
+                  {addLabel}
+                </EuiButton>
+              ),
+            ]
+          : []),
+        ...(total === 0
+          ? [<ManageButton key="discover" noun={noun} onDiscover={onDiscover} />]
+          : []),
+      ]}
+      data-test-subj="nightshiftKnownEmpty"
+    />
+  );
+};
 
 /** Add and Dismiss on a Suggestions row: two small icon buttons with tooltips, one compact line. */
 export const SuggestionRowActions = ({
   name,
   onAdd,
   onDismiss,
+  verb,
+  showConfirm,
 }: {
   name: string;
   onAdd: () => void;
   onDismiss: () => void;
   /** Kept for callers; the actions are always compact now. */
   compact?: boolean;
-}) => <RowDecisions name={name} onAdd={onAdd} onDismiss={onDismiss} />;
+  verb?: 'add' | 'accept' | 'confirm';
+  showConfirm?: boolean;
+}) => (
+  <RowDecisions
+    name={name}
+    onAdd={onAdd}
+    onDismiss={onDismiss}
+    verb={verb}
+    showConfirm={showConfirm}
+  />
+);
 
 /**
  * The bulk bar of a Suggestions table, inline on the "Showing N" row (like the Investigations

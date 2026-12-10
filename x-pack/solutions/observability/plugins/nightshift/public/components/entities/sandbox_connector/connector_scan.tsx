@@ -281,7 +281,7 @@ export function ConnectorScanActions({
         <EuiFlexItem grow={false}>
           {button(
             i18n.translate('xpack.nightshift.connectorScan.ask', {
-              defaultMessage: 'Ask Nightshift about this source',
+              defaultMessage: 'Guide Nightshift to gather context',
             }),
             'sparkles',
             onAsk,
@@ -328,9 +328,9 @@ export function ConnectorScanActions({
   );
 }
 
-/** The draft the agent opens with, exactly this. */
+/** What the agent opens with: it asks where to look, then fills the wiki and graph as it finds things. */
 export const askAboutSource = (name: string): string =>
   i18n.translate('xpack.nightshift.connectorScan.askMessage', {
-    defaultMessage: 'Help me find more context in {name}',
+    defaultMessage: 'Help me gather context from {name}',
     values: { name },
   });

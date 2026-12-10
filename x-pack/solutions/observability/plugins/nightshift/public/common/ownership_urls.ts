@@ -46,11 +46,24 @@ export const servicePath = (service: string, focus?: FlyoutFocus): string =>
     focus ? `&${FOCUS_FLYOUT_PARAM}=${focus}` : ''
   }`;
 
+/** Opens the Teams or Services page with the Add form open and the name filled in. */
+export const createPath = (kind: 'team' | 'service', name = ''): string =>
+  `${kind === 'team' ? TEAMS_PATH : SERVICES_PATH}?${new URLSearchParams({
+    create: kind,
+    ...(name.trim() ? { name: name.trim() } : {}),
+  }).toString()}`;
+
 /** The wiki narrowed to a team or a service, and optionally to one type of entry. */
 export const wikiFilterPath = (
   filter: { team: string } | { service: string },
   type?: string,
-  group?: string
+  group?: string,
+  options: {
+    /** Open the graph view instead of the list. */
+    graph?: boolean;
+    /** Only what this source says (a source filter value such as `github`). */
+    source?: string;
+  } = {}
 ): string => {
   const params = new URLSearchParams();
   if ('team' in filter) {
@@ -64,5 +77,15 @@ export const wikiFilterPath = (
   if (group) {
     params.set('group', group);
   }
+  if (options.source) {
+    params.set('source', options.source);
+  }
+  if (options.graph) {
+    params.set('view', 'explore');
+  }
   return `/knowledge/wiki?${params.toString()}`;
 };
+
+/** The wiki as a graph, narrowed to what one connector found. */
+export const connectorGraphPath = (connectorId: string): string =>
+  `/knowledge/wiki?${new URLSearchParams({ connector: connectorId, view: 'explore' }).toString()}`;

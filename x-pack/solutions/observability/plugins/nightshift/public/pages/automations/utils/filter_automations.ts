@@ -48,6 +48,8 @@ export interface AutomationFilters {
   tags: string[];
   /** Team slugs, or `none` for automations without a team. */
   teams: string[];
+  /** Service names: narrows to the automations of the team that owns the service. */
+  services: string[];
   authors: string[];
   triggers: string[];
 }
@@ -57,6 +59,7 @@ export const EMPTY_FILTERS: AutomationFilters = {
   statuses: [],
   tags: [],
   teams: [],
+  services: [],
   authors: [],
   triggers: [],
 };
@@ -127,10 +130,18 @@ export const hasFilterSelections = ({
   statuses,
   tags,
   teams,
+  services,
   authors,
   triggers,
 }: AutomationFilters) =>
-  Boolean(statuses.length || tags.length || teams.length || authors.length || triggers.length);
+  Boolean(
+    statuses.length ||
+    tags.length ||
+    teams.length ||
+    services.length ||
+    authors.length ||
+    triggers.length
+  );
 
 export const hasActiveFilters = (filters: AutomationFilters) =>
   Boolean(filters.search || hasFilterSelections(filters));
@@ -139,6 +150,7 @@ export const isOnlyRateLimitedFilter = ({
   statuses,
   tags,
   teams,
+  services,
   authors,
   triggers,
 }: AutomationFilters) =>
@@ -146,6 +158,7 @@ export const isOnlyRateLimitedFilter = ({
   statuses[0] === statusLabels.rateLimited &&
   !tags.length &&
   !teams.length &&
+  !services.length &&
   !authors.length &&
   !triggers.length;
 

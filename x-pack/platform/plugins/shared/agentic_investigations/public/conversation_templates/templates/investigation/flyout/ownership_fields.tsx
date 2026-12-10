@@ -46,12 +46,12 @@ import {
 import {
   affectedPatch,
   handoverPatch,
-  responsiblePatch,
+  responsibleTeamsPatch,
   servicesPatch,
   type OwnershipView,
   type RawMetadata,
 } from './ownership_view';
-import { affectedWhy, WhoIsInvolved } from './responsible_blocks';
+import { affectedWhy } from './responsible_blocks';
 import { OwnershipOptionActions } from './ownership_option_actions';
 import { useOpenOwnershipObject } from './use_open_ownership_object';
 import { WithDiscoveredMark, tipWithDiscovered } from '../discovered_mark';
@@ -194,6 +194,13 @@ const TeamList = ({
 }) => {
   // Teams confirmed from this list show as confirmed at once, before the list is read again.
   const [confirmed, setConfirmed] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const create = getTeamProvider()?.createObject;
+  const typedTeam = query.trim();
+  const canCreate =
+    Boolean(create) &&
+    typedTeam.length > 0 &&
+    !teams.some(({ name }) => name.toLowerCase().includes(typedTeam.toLowerCase()));
   const statusOf = (team: TeamSummary) =>
     confirmed.includes(team.slug) ? 'accepted' : (team.status ?? 'accepted');
   const toOption = (team: TeamSummary): EuiSelectableOption => {
@@ -261,7 +268,11 @@ const TeamList = ({
       singleSelection={!multi}
       isLoading={isLoading}
       options={options}
-      searchProps={{ compressed: true, 'data-test-subj': `${testSubj}-search` }}
+      searchProps={{
+        compressed: true,
+        onChange: (value: string) => setQuery(value),
+        'data-test-subj': `${testSubj}-search`,
+      }}
       onChange={(next, _event, changed) => {
         if (changed?.key) {
           onToggle(changed.key, changed.checked === 'on');
@@ -280,6 +291,21 @@ const TeamList = ({
             {search}
           </div>
           {list}
+          {canCreate ? (
+            <>
+              <EuiHorizontalRule margin="none" />
+              <EuiContextMenuItem
+                icon="plusCircle"
+                onClick={() => create!({ kind: 'team', id: typedTeam })}
+                data-test-subj={`${testSubj}-create`}
+              >
+                {i18n.translate('xpack.agenticInvestigations.teams.createByName', {
+                  defaultMessage: 'Create team {team}',
+                  values: { team: typedTeam },
+                })}
+              </EuiContextMenuItem>
+            </>
+          ) : null}
         </>
       )}
     </EuiSelectable>
@@ -298,19 +324,24 @@ export const responsibleWhy = (view: OwnershipView, names: (slug: string) => str
             defaultMessage: 'Owns {service}, where the alert fired.',
             values: { service: about },
           })
-        : role.reason === 'likely_cause' && about
-          ? i18n.translate('xpack.agenticInvestigations.ownership.why.cause', {
-              defaultMessage: 'Owns {service}, where the cause looks to be.',
+        : role.reason === 'causal' && about
+          ? i18n.translate('xpack.agenticInvestigations.ownership.why.causal', {
+              defaultMessage: 'Owns {service}, where the problem originates.',
               values: { service: about },
             })
-          : role.set_by_user
-            ? i18n.translate('xpack.agenticInvestigations.ownership.why.chosenBy', {
-                defaultMessage: 'Chosen by {user}.',
-                values: { user: role.set_by_user },
+          : role.reason === 'likely_cause' && about
+            ? i18n.translate('xpack.agenticInvestigations.ownership.why.cause', {
+                defaultMessage: 'Owns {service}, where the cause looks to be.',
+                values: { service: about },
               })
-            : i18n.translate('xpack.agenticInvestigations.ownership.why.chosen', {
-                defaultMessage: 'Chosen by a person.',
-              });
+            : role.set_by_user
+              ? i18n.translate('xpack.agenticInvestigations.ownership.why.chosenBy', {
+                  defaultMessage: 'Chosen by {user}.',
+                  values: { user: role.set_by_user },
+                })
+              : i18n.translate('xpack.agenticInvestigations.ownership.why.chosen', {
+                  defaultMessage: 'Chosen by a person.',
+                });
     return role.reason !== 'person' && role.set_by === 'person' && role.set_by_user
       ? `${base} ${i18n.translate('xpack.agenticInvestigations.ownership.why.confirmedBy', {
           defaultMessage: 'Confirmed by {user}.',
@@ -359,6 +390,9 @@ export const responsibleWhy = (view: OwnershipView, names: (slug: string) => str
 const SHOW_EVIDENCE = i18n.translate('xpack.agenticInvestigations.ownership.showEvidence', {
   defaultMessage: 'Why is this team suggested?',
 });
+const ADD_RESPONSIBLE = i18n.translate('xpack.agenticInvestigations.ownership.addResponsible', {
+  defaultMessage: 'Add another responsible team',
+});
 const CHANGE_RESPONSIBLE = i18n.translate(
   'xpack.agenticInvestigations.ownership.changeResponsible',
   {
@@ -401,27 +435,39 @@ export const ResponsibleField: React.FC<FieldProps> = ({
     setIsOpen(false);
     setMode('responsible');
   };
-  const makeResponsible = (team: string, confirmLink: boolean) => {
-    close();
-    const link = confirmLink && service ? service : undefined;
-    const role: InvestigationTeamRole = {
+  /**
+   * Adds and removes responsible teams, keeping the others: several teams can be responsible
+   * (the owners of every causal service). `confirmLink` also confirms that the first added team
+   * owns the alerted-on service.
+   */
+  const changeResponsible = (
+    change: { add?: string[]; remove?: string[] },
+    confirmLink = false
+  ) => {
+    const link = confirmLink && service && change.add?.length ? service : undefined;
+    const roles = (change.add ?? []).map((team, index): InvestigationTeamRole => ({
       team_id: team,
       name: names(team, suggested.find(({ team: slug }) => slug === team)?.name),
       role: 'responsible',
-      reason: link ? 'alerted_on' : 'person',
+      reason: link && index === 0 ? 'alerted_on' : 'person',
       set_by: 'person',
       set_at: now(),
-      ...(link && { service: link }),
-    };
+      ...(link && index === 0 && { service: link }),
+    }));
     void run(
-      responsiblePatch(metadata, role),
+      responsibleTeamsPatch(metadata, { add: roles, remove: change.remove }),
       () =>
-        provider!.setResponsible!(
-          conversationId,
-          link ? { team, service: link, confirmLink: true } : { team }
-        ),
-      { teamsChanged: Boolean(link) }
+        provider!.setResponsible!(conversationId, {
+          ...change,
+          ...(link ? { service: link, confirmLink: true } : {}),
+        }),
+      // Each write reads the investigation and writes it back: picked quickly, they go in turn.
+      { teamsChanged: Boolean(link), sequential: true }
     );
+  };
+  const makeResponsible = (team: string, confirmLink: boolean) => {
+    close();
+    changeResponsible({ add: [team] }, confirmLink);
   };
 
   const rejectOwner = (team: string) => {
@@ -444,11 +490,9 @@ export const ResponsibleField: React.FC<FieldProps> = ({
     color = isFallback ? 'warning' : 'default';
   } else if (state === 'owner_not_confirmed' && suggested[0]) {
     label = `${names(suggested[0].team, suggested[0].name)}?`;
-  } else if (state === 'several_suggested' && suggested.length > 0) {
-    label = i18n.translate('xpack.agenticInvestigations.ownership.possibleOwners', {
-      defaultMessage: '{count} possible owners',
-      values: { count: suggested.length },
-    });
+  } else if (suggested.length > 1 && suggested[0]) {
+    // Each possible owner has its own dashed badge; this is the first.
+    label = `${names(suggested[0].team, suggested[0].name)}?`;
   } else {
     label = NONE;
     isMuted = true;
@@ -512,7 +556,7 @@ export const ResponsibleField: React.FC<FieldProps> = ({
       data-test-subj="investigationResponsibleBadge"
     >
       <WithDiscoveredMark isDiscovered={isDiscoveredTeam}>
-        {isSuggestedBadge && suggested.length === 1 ? (
+        {isSuggestedBadge && suggested.length > 0 ? (
           <TeamBadgeLabel name={names(suggested[0].team, suggested[0].name)} unconfirmed />
         ) : (
           <TeamBadgeLabel name={label} />
@@ -611,7 +655,7 @@ export const ResponsibleField: React.FC<FieldProps> = ({
         })
       : shown.length > 0
         ? i18n.translate('xpack.agenticInvestigations.ownership.makeAnother', {
-            defaultMessage: 'Make another team responsible',
+            defaultMessage: 'Responsible teams',
           })
         : i18n.translate('xpack.agenticInvestigations.ownership.chooseTeam', {
             defaultMessage: 'Or choose the responsible team',
@@ -677,7 +721,13 @@ export const ResponsibleField: React.FC<FieldProps> = ({
                       defaultMessage: 'Suggested owner',
                     }),
                   }))}
-                  onToggle={(slug) => makeResponsible(slug, mode === 'owner')}
+                  multi
+                  onToggle={(slug, isOn) =>
+                    changeResponsible(
+                      isOn ? { add: [slug] } : { remove: [slug] },
+                      isOn && mode === 'owner'
+                    )
+                  }
                   testSubj="investigationResponsibleTeams"
                 />
               </>
@@ -729,19 +779,86 @@ export const ResponsibleField: React.FC<FieldProps> = ({
                   defaultMessage: 'Suggested owner',
                 }),
               }))}
-              onToggle={(slug) => makeResponsible(slug, mode === 'owner')}
+              multi
+              onToggle={(slug, isOn) =>
+                changeResponsible(
+                  isOn ? { add: [slug] } : { remove: [slug] },
+                  isOn && mode === 'owner'
+                )
+              }
               testSubj="investigationResponsibleTeams"
             />
           </div>
         </EuiPopover>
       ) : null}
-      {shown.length > 1 ? (
-        <EuiToolTip content={shown.map(({ name }) => name).join(', ')}>
-          <EuiBadge color="hollow" tabIndex={0} data-test-subj="investigationResponsibleMore">
-            {`+${shown.length - 1}`}
+      {/* One badge for each other responsible team. */}
+      {shown.slice(1).map(({ team_id: id, name }) => {
+        const common = {
+          color: isFallback ? 'warning' : 'default',
+          css: badgeCss,
+          onClick: () => open({ kind: 'team', id }),
+          onClickAriaLabel: i18n.translate('xpack.agenticInvestigations.ownership.openTeam', {
+            defaultMessage: 'Open team {team}',
+            values: { team: name },
+          }),
+          'data-test-subj': `investigationResponsibleBadge-${id}`,
+        };
+        const badgeLabel = <TeamBadgeLabel name={names(id, name)} />;
+        return canSet && !isFallback ? (
+          <EuiBadge
+            key={`responsible-${id}`}
+            {...common}
+            iconType="cross"
+            iconSide="right"
+            iconOnClick={() => changeResponsible({ remove: [id] })}
+            iconOnClickAriaLabel={i18n.translate(
+              'xpack.agenticInvestigations.ownership.removeResponsible',
+              { defaultMessage: 'Remove {team} as responsible', values: { team: name } }
+            )}
+          >
+            {badgeLabel}
           </EuiBadge>
-        </EuiToolTip>
+        ) : (
+          <EuiBadge key={`responsible-${id}`} {...common}>
+            {badgeLabel}
+          </EuiBadge>
+        );
+      })}
+      {/* More than one team can be responsible: a visible way to add the next one. */}
+      {canSet && shown.length > 0 && !isSuggestedBadge ? (
+        <EuiBadge
+          color="hollow"
+          css={editBadgeCss}
+          iconType="plusInCircle"
+          onClick={() => setIsOpen((current) => !current)}
+          onClickAriaLabel={ADD_RESPONSIBLE}
+          isDisabled={isBusy}
+          data-test-subj="investigationResponsibleAdd"
+        >
+          {'\u00A0'}
+        </EuiBadge>
       ) : null}
+      {/* Owners nobody confirmed yet: a dashed badge each, opening the evidence. */}
+      {(shown.length > 0
+        ? suggested.filter(({ team }) => !shown.some(({ team_id: id }) => id === team))
+        : suggested.slice(1)
+      ).map(({ team, name }) => (
+        <EuiBadge
+          key={`suggested-${team}`}
+          color="hollow"
+          css={[
+            badgeCss,
+            css`
+              border-style: dashed;
+            `,
+          ]}
+          onClick={() => setEvidenceTeam(team)}
+          onClickAriaLabel={SHOW_EVIDENCE}
+          data-test-subj={`investigationResponsibleSuggested-${team}`}
+        >
+          <TeamBadgeLabel name={names(team, name)} unconfirmed />
+        </EuiBadge>
+      ))}
     </div>
   );
 };
@@ -1518,14 +1635,13 @@ export const OwnershipBlocks: React.FC<{
   );
 };
 
-/** The top of the Overview tab: hand-off, ownership card, then who's involved. */
+/** The top of the Overview tab: hand-off, then the ownership card. */
 export const OverviewOwnership: React.FC<{
   conversationId: string;
   conversation?: Conversation;
   refetchConversation?: HeaderBlocksRenderProps['refetchConversation'];
 }> = ({ conversationId, conversation, refetchConversation }) => {
   const conversationMetadata = conversation?.metadata as RawMetadata | undefined;
-  const { view } = useOwnership(conversationId, conversationMetadata);
   return (
     <>
       <HandoverCallout
@@ -1535,7 +1651,6 @@ export const OverviewOwnership: React.FC<{
       {conversation ? (
         <OwnershipBlocks conversation={conversation} refetchConversation={refetchConversation} />
       ) : null}
-      <WhoIsInvolved routing={view} />
     </>
   );
 };

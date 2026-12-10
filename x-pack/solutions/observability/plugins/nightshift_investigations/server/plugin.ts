@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import { reapplyOwnership } from './ownership/reapply_ownership';
-import { readAlertServices } from './ownership/recorder_ownership';
 import { createOwnershipClient, type OwnershipClient } from './ownership/ownership_client';
 import { createOwnershipEsStore } from './ownership/ownership_es_store';
 import { createSeenInDataLookup } from './ownership/seen_in_data';
@@ -32,6 +30,8 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigations-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
+import { readAlertServices } from './ownership/recorder_ownership';
+import { reapplyOwnership } from './ownership/reapply_ownership';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -115,7 +115,11 @@ import { registerDecisionTreeReinforcementAgentType } from './agents/decision_tr
 import { registerAssistantAgentType } from './agents/assistant';
 import { getInvestigatorConnectorIds } from './agents/assistant/inherited_connectors';
 import { createDecisionTreeTools } from './tools/decision_tree';
+import { createOwnershipDecideTool } from './tools/ownership_decide/tool';
 import { createOwnershipReportTool } from './tools/ownership_report/tool';
+import { createOwnershipFindInGithubTool } from './tools/ownership_find_in_github/tool';
+import type { GithubOwnerLookup } from './github/find_service_owner';
+import { withRateLimitRetry } from './github/rate_limit';
 import { createWikiWriteTool } from './tools/wiki_write/tool';
 import { createOwnershipLookupTool } from './tools/ownership_lookup/tool';
 // DEMO ONLY
@@ -404,6 +408,27 @@ export class NightshiftInvestigationsPlugin implements Plugin<
     const listSandboxConnectors = createListSandboxConnectors({
       getActions: () => this.actionsStart,
     });
+    // The person's GitHub connector, to look up who owns a service there. Undefined without one.
+    const getGithubOwnerLookup = async (
+      request: KibanaRequest
+    ): Promise<GithubOwnerLookup | undefined> => {
+      const connector = (await listSandboxConnectors(request)).find(
+        ({ connector_type_id: type }) => type === '.github'
+      );
+      const actions = this.actionsStart;
+      if (!connector || !actions) return undefined;
+      return {
+        connectorId: connector.id,
+        connectorName: connector.name,
+        callTool: withRateLimitRetry(async (name, args) => {
+          const client = await actions.getActionsClientWithRequest(request);
+          return client.execute({
+            actionId: connector.id,
+            params: { subAction: 'callTool', subActionParams: { name, arguments: args } },
+          });
+        }),
+      };
+    };
     const listSandboxConnectorTypes = createListSandboxConnectorTypes({
       getActions: () => this.actionsStart,
     });
@@ -477,6 +502,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             getUiSettings: () => this.uiSettings,
             getAgenticInvestigations: () => this.agenticInvestigations,
             getOwnership: () => this.ownershipClient,
+            getGithubOwnerLookup,
             telemetry,
             // The final pass proposes actions for a person to decide, as the investigator's
             // `proposals.create` tool did, and sees which ones the conversation already has.
@@ -527,6 +553,16 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       plugins.agentBuilder.tools.register(createTimeConverterTool());
       plugins.agentBuilder.tools.register(
         createOwnershipReportTool({ getOwnership: () => this.ownershipClient })
+      );
+      plugins.agentBuilder.tools.register(
+        createOwnershipDecideTool({ getOwnership: () => this.ownershipClient })
+      );
+      plugins.agentBuilder.tools.register(
+        createOwnershipFindInGithubTool({
+          getOwnership: () => this.ownershipClient,
+          getGithubOwnerLookup,
+          logger: this.logger.get('ownership_find_in_github'),
+        })
       );
       plugins.agentBuilder.tools.register(
         createOwnershipLookupTool({
@@ -962,7 +998,11 @@ export class NightshiftInvestigationsPlugin implements Plugin<
                 readAlertServices(agenticInvestigations, request, conversationId),
             };
           },
-          reapplyOwnership: async (request: KibanaRequest, services?: string[]) => {
+          reapplyOwnership: async (
+            request: KibanaRequest,
+            services?: string[],
+            options?: { openOnly?: boolean; clearWhenUnowned?: boolean }
+          ) => {
             if (!this.agentBuilder || !this.agenticInvestigations) {
               return { examined: 0, updated: 0, skipped_person_set: 0, no_owner: 0 };
             }
@@ -972,6 +1012,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
               agenticInvestigations: this.agenticInvestigations,
               ownership: ownershipClient,
               services,
+              ...options,
               logger: this.logger,
             });
           },

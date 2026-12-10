@@ -226,6 +226,20 @@ describe('ExploreView', () => {
     expect(within(caption).getAllByTitle('GitHub')).toHaveLength(1);
   });
 
+  it('explore: a click on a team name filters the wiki by that team and opens nothing', () => {
+    const onFilterBubble = jest.fn();
+    const onOpen = jest.fn();
+    renderView({ onFilterBubble, onOpen });
+    fireEvent.click(screen.getByTestId('nightshiftExploreCaptionFilter-team:billing'));
+    expect(onFilterBubble).toHaveBeenCalledWith(expect.objectContaining({ id: 'team:billing' }));
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('onboarding: team names are plain text, not filters', () => {
+    renderView({ mode: 'onboarding' });
+    expect(screen.queryByTestId('nightshiftExploreCaptionFilter-team:billing')).toBeNull();
+  });
+
   it('puts a quiet note in the corner only when given one', () => {
     renderView();
     expect(screen.queryByTestId('nightshiftExploreNote')).not.toBeInTheDocument();

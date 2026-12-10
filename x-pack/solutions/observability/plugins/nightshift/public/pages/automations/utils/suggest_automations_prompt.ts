@@ -19,7 +19,20 @@ export interface SuggestAutomationsTeam {
  */
 export const buildSuggestAutomationsPrompt = ({
   teams = [],
-}: { teams?: SuggestAutomationsTeam[] } = {}): string => {
+  services = [],
+}: { teams?: SuggestAutomationsTeam[]; services?: string[] } = {}): string => {
+  if (services.length > 0) {
+    return i18n.translate('xpack.nightshift.automations.suggest.askAgentServices', {
+      defaultMessage:
+        'Help set up automations for {services, plural, one {the service} other {these services}}: {names}{teams, plural, =0 {} other { (owned by {teamNames})}}.',
+      values: {
+        services: services.length,
+        names: services.join(', '),
+        teams: teams.length,
+        teamNames: teams.map(({ name }) => name).join(', '),
+      },
+    });
+  }
   if (teams.length === 1) {
     return i18n.translate('xpack.nightshift.automations.teamEmpty.askAgent', {
       defaultMessage: 'Help the {name} team set up automations.',

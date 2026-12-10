@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { OwnershipClient } from '../ownership/ownership_client';
 import { isEqual, omit } from 'lodash';
 import type { CoreStart, KibanaRequest, Logger } from '@kbn/core/server';
 import { getEventActorDisplayName, type ConversationRoundStep } from '@kbn/agent-builder-common';
@@ -19,6 +18,7 @@ import {
 } from '@kbn/agentic-investigations-plugin/common';
 import type { Hypothesis, ImpactEntity } from '@kbn/agentic-investigations-plugin/common';
 import type { AgenticInvestigationsPluginStart } from '@kbn/agentic-investigations-plugin/server';
+import type { OwnershipClient } from '../ownership/ownership_client';
 import { createOptimizeModel } from '../lib/create_optimize_model';
 import { createInvestigationUsageTelemetry } from '../lib/investigation_usage_telemetry';
 import type { ModelUsageCollector } from '../lib/model_usage_collector';
@@ -43,6 +43,12 @@ import {
 } from './output_schema';
 import { buildRecorderSystemPrompt } from './prompt';
 import { RECORDER_MAX_TOOL_CALLS, RECORDER_MAX_TOOL_ROUNDS } from './constants';
+import {
+  suggestContactsForInvolvedTeams,
+  suggestOwnersFromGithub,
+  unownedAmong,
+  type GithubOwnerLookup,
+} from '../github/find_service_owner';
 import { applyOwnership, readRoutingInputs } from '../ownership/apply_ownership';
 import {
   offerHandover,
@@ -110,6 +116,8 @@ export interface FindingsPassDeps {
   getAgenticInvestigations: () => AgenticInvestigationsPluginStart | undefined;
   /** Who owns which service; the final pass sets the investigation's team from it. */
   getOwnership?: () => OwnershipClient | undefined;
+  /** The person's GitHub connector, to look up who owns a service there. */
+  getGithubOwnerLookup?: (request: KibanaRequest) => Promise<GithubOwnerLookup | undefined>;
   /**
    * A read-only view of the investigation's sandbox workspace, for the final pass. Absent or
    * resolving to `undefined` when there is no sandbox: the final pass then answers without files.
@@ -141,6 +149,75 @@ export interface FindingsPassParams {
   /** The connectors the investigator may use, so their credentials are redacted from file reads. */
   allowedConnectorIds?: readonly string[];
 }
+
+/** Causal and impacted services looked up in GitHub per pass. */
+const MAX_GITHUB_OWNER_LOOKUPS = 12;
+
+/** Looks up in GitHub the owner of the services nobody owns. Never throws, never fails the pass. */
+const findOwnersInGithub = async ({
+  deps,
+  ownership,
+  request,
+  services,
+}: {
+  deps: Pick<FindingsPassDeps, 'getGithubOwnerLookup' | 'logger'>;
+  ownership: OwnershipClient;
+  request: KibanaRequest;
+  services: readonly string[];
+}): Promise<void> => {
+  try {
+    const github = await deps.getGithubOwnerLookup?.(request);
+    if (!github) return;
+    const wanted = (await unownedAmong(ownership, request, services)).slice(
+      0,
+      MAX_GITHUB_OWNER_LOOKUPS
+    );
+    if (wanted.length === 0) return;
+    await suggestOwnersFromGithub({
+      ownership,
+      request,
+      github,
+      services: wanted,
+      logger: deps.logger,
+    });
+  } catch (error) {
+    deps.logger.warn(
+      `Looking for owners in GitHub failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
+
+/**
+ * For the teams that own the services this investigation touches, reads their repositories for a
+ * missing Slack channel or email and suggests it. A person accepts it on the team; nothing is set.
+ */
+const suggestTeamContacts = async ({
+  deps,
+  ownership,
+  request,
+  services,
+}: {
+  deps: Pick<FindingsPassDeps, 'getGithubOwnerLookup' | 'logger'>;
+  ownership: OwnershipClient;
+  request: KibanaRequest;
+  services: readonly string[];
+}): Promise<void> => {
+  try {
+    const github = await deps.getGithubOwnerLookup?.(request);
+    if (!github) return;
+    await suggestContactsForInvolvedTeams({
+      ownership,
+      request,
+      github,
+      services,
+      logger: deps.logger,
+    });
+  } catch (error) {
+    deps.logger.warn(
+      `Looking for team contacts failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
 
 const MAX_METADATA_TEXT_LENGTH = 10_000;
 const FALLBACK_SUMMARY_CHARS = 1_000;
@@ -986,6 +1063,34 @@ const runTrackedFindingsPass = async (
           request,
           suggestions: record?.ownership ?? [],
           services: record?.services ?? [],
+        });
+        // Every time: a service nobody owns is looked up in GitHub, so the responsible and
+        // impacted teams can be set. The owner found is a suggestion, as any other.
+        await findOwnersInGithub({
+          deps,
+          ownership,
+          request,
+          services: [
+            ...alertServices,
+            ...(record?.cause_service ? [record.cause_service] : []),
+            ...(record?.impacted_services ?? []),
+            ...(record?.services ?? []),
+            ...entityNames,
+          ],
+        });
+        // The teams that own what this touches may lack a Slack channel or email: suggest them
+        // for the person to accept on the team, so they are filled in by the time it matters.
+        await suggestTeamContacts({
+          deps,
+          ownership,
+          request,
+          services: [
+            ...alertServices,
+            ...(record?.cause_service ? [record.cause_service] : []),
+            ...(record?.impacted_services ?? []),
+            ...(record?.services ?? []),
+            ...entityNames,
+          ],
         });
         // What the agent stated is recorded first, so the ownership below derives from it: the
         // owner of the cause is the suggested responsible team, owners of the rest are impacted.

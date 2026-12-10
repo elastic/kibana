@@ -13,7 +13,7 @@ import { getFormattedError } from '../../common/errors';
 
 /**
  * Teams and services through `/internal/ownership/*`, the same routes scripts and GitOps call.
- * Every write refreshes these lists and the older team list the rest of the app reads.
+ * Every write refreshes these lists, the older team list the rest of the app reads, and the investigations (an accepted owner can change who they go to).
  */
 
 const keys = {
@@ -23,6 +23,22 @@ const keys = {
   services: ['nightshift.ownership', 'api', 'services'] as const,
   service: (id: string) => ['nightshift.ownership', 'api', 'service', id] as const,
 };
+
+const changeListeners = new Set<() => void>();
+
+/** Listens for any team or service write; the investigation views use it to read teams again. */
+export const subscribeToOwnershipChanges = (listener: () => void) => {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+};
+
+/** Tells every listener the records changed (a write here, or a confirm from an investigation). */
+export const announceOwnershipChange = () => changeListeners.forEach((listener) => listener());
+
+const INVESTIGATIONS_KEY = ['nightshift.investigations'] as const;
+const AGENTIC_INVESTIGATIONS_KEY = ['agenticInvestigations', 'investigations'] as const;
 
 /** Undefined when the plugin is not installed; the queries below stay disabled. */
 const useClient = () => useKibana().services.nightshiftInvestigations?.investigationsClient;
@@ -114,7 +130,18 @@ export const useOwnershipApiActions = () => {
   const useWrite = <T, R>(write: (c: NonNullable<typeof client>, input: T) => Promise<R>) =>
     useMutation({
       mutationFn: (input: T) => write(client!, input),
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+      onSuccess: () => {
+        // The team chips on an open investigation read their state from a cache of their own.
+        announceOwnershipChange();
+        return Promise.all([
+          queryClient.invalidateQueries({ queryKey: keys.all }),
+          // An accepted owner changes who open investigations belong to (the server re-applies it).
+          queryClient.invalidateQueries({ queryKey: INVESTIGATIONS_KEY }),
+          queryClient.invalidateQueries({ queryKey: AGENTIC_INVESTIGATIONS_KEY }),
+          // The routing read of each open investigation sits beside the list, under this key.
+          queryClient.invalidateQueries({ queryKey: ['agenticInvestigations'] }),
+        ]);
+      },
       onError: (error) =>
         toasts.addDanger({
           title: i18n.translate('xpack.nightshift.ownershipApi.writeFailed', {

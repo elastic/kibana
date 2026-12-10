@@ -8,6 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import { useMutation, useQuery, useQueryClient } from '@kbn/react-query';
 import type { OwnershipPurgeCounts } from '@kbn/nightshift-investigations-plugin/common';
+import { AUTOMATIONS_QUERY_KEY } from '../../../data/query_keys';
 import { useKibana } from '../../../hooks/use_kibana';
 import { getFormattedError } from '../../../common/errors';
 
@@ -42,8 +43,10 @@ export const usePurgeOwnership = () => {
       }) as Promise<OwnershipPurgeCounts>,
     onSuccess: ({ teams, services }) => {
       // Team and service lists, the team filter and the wiki graph all read these records.
+      // Automations keep their own team field — purge clears it, so refetch that list too.
       queryClient.invalidateQueries({ queryKey: ['nightshift.ownership'] });
       queryClient.invalidateQueries({ queryKey: ['nightshift'] });
+      queryClient.invalidateQueries({ queryKey: AUTOMATIONS_QUERY_KEY });
       toasts.addSuccess(
         i18n.translate('xpack.nightshift.settings.ownershipPurge.successToast', {
           defaultMessage:

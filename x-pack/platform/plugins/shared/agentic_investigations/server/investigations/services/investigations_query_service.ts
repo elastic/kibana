@@ -284,15 +284,7 @@ export class InvestigationsQueryService {
     for (const conversation of candidates) {
       const metadata = toMetadata(conversation.metadata);
       // Responsible, affected, or suggested (unconfirmed), counted once per investigation.
-      const removed = new Set(metadata.removed_teams ?? []);
-      const teams = [
-        ...new Set([
-          ...investigationTeams(metadata),
-          ...(metadata.affected_teams ?? []),
-          ...(metadata.suggested_owners ?? []),
-          ...(metadata.team_suggestions ?? []),
-        ]),
-      ].filter((team) => !removed.has(team));
+      const teams = listedTeams(metadata);
       for (const team of teams) {
         counts.set(team, (counts.get(team) ?? 0) + 1);
       }
@@ -837,17 +829,8 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
       );
     }
   }
-  // `none` (no team yet) is matched in memory, so the search must not narrow by team then.
-  if (filters.team && !filters.team.includes(INVESTIGATION_TEAM_NONE)) {
-    clauses.push(
-      nodeBuilder.or(
-        [...new Set(filters.team)].flatMap((team) => [
-          nodeBuilder.is('metadata.team', team),
-          nodeBuilder.is('metadata.teams', team),
-        ])
-      )
-    );
-  }
+  // Teams are matched in memory (see `listedTeams`): an investigation also belongs to a team that
+  // is only suggested or affected, and those lists are not searchable fields.
   if (filters.service) {
     clauses.push(
       nodeBuilder.or(
@@ -894,7 +877,7 @@ const matchesFilters = (
     return false;
   }
   if (filters.team) {
-    const teams = investigationTeams(metadata);
+    const teams = listedTeams(metadata);
     const wanted = new Set(filters.team);
     if (
       !(teams.length === 0 ? wanted.has(INVESTIGATION_TEAM_NONE) : teams.some((t) => wanted.has(t)))
@@ -1136,3 +1119,19 @@ const groupBy = <T>(items: T[], key: (item: T) => string): Map<string, T[]> => {
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+/**
+ * The teams an investigation is listed under: responsible, affected, or only suggested, less the
+ * ones a person removed. The Team filter and its counts use the same list, so they agree.
+ */
+const listedTeams = (metadata: ReturnType<typeof toMetadata>): string[] => {
+  const removed = new Set(metadata.removed_teams ?? []);
+  return [
+    ...new Set([
+      ...investigationTeams(metadata),
+      ...(metadata.affected_teams ?? []),
+      ...(metadata.suggested_owners ?? []),
+      ...(metadata.team_suggestions ?? []),
+    ]),
+  ].filter((team) => !removed.has(team));
+};

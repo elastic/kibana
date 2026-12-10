@@ -178,9 +178,6 @@ export const MANAGE_AUTOMATIONS_PROMPT = i18n.translate(
   { defaultMessage: 'Help me manage my automations' }
 );
 
-/** @deprecated Prefer MANAGE_TEAMS_PROMPT; kept for older call sites. */
-export const DISCOVER_TEAMS_PROMPT = MANAGE_TEAMS_PROMPT;
-
 /** "Give context": the draft the agent opens with, exactly this and nothing else. */
 export const askGiveContext = (kind: 'teams' | 'services' | 'context'): string =>
   kind === 'context'
@@ -189,12 +186,45 @@ export const askGiveContext = (kind: 'teams' | 'services' | 'context'): string =
       ? MANAGE_TEAMS_PROMPT
       : MANAGE_SERVICES_PROMPT;
 
-/** "Help me update": the prefilled text for an entry's footer action, exactly this. */
-export const askHelpUpdate = (name: string): string =>
-  i18n.translate('xpack.nightshift.askMissing.helpUpdate', {
-    defaultMessage: 'Help me update {name}',
+/**
+ * "Help me populate details": the prompt an entry's footer action opens the agent with, exactly
+ * this. It starts with the words the skill listens for; the skill itself knows what to look for
+ * and where, and reports each fact as a suggestion to accept.
+ */
+export const askHelpUpdate = (
+  name: string,
+  _options: { kind?: 'team' | 'service'; slug?: string } = {}
+): string =>
+  i18n.translate('xpack.nightshift.askMissing.helpPopulate', {
+    defaultMessage: 'Help me populate details for {name}',
     values: { name },
   });
+
+/** "Onboard this team": the words the onboarding skill listens for, with the team named. */
+export const askOnboardTeam = (name: string): string =>
+  i18n.translate('xpack.nightshift.askMissing.onboardTeam', {
+    defaultMessage: 'Help me onboard {name}',
+    values: { name },
+  });
+
+/** The "Add service" form's "Help me add": the name, when one is typed, rides along. */
+export const askAddService = (name?: string): string =>
+  name
+    ? i18n.translate('xpack.nightshift.askMissing.addServiceNamed', {
+        defaultMessage: 'Help me add a service called {name}',
+        values: { name },
+      })
+    : i18n.translate('xpack.nightshift.askMissing.addService', {
+        defaultMessage: 'Help me add a service',
+      });
+
+/** The "Add team" form's "Help me onboard", with the typed name when there is one. */
+export const askOnboardNewTeam = (name?: string): string =>
+  name
+    ? askOnboardTeam(name)
+    : i18n.translate('xpack.nightshift.askMissing.onboardNewTeam', {
+        defaultMessage: 'Help me onboard a team',
+      });
 
 /** Field-edit sparkles: ask Nightshift to suggest one field on a team or service. */
 export const askSuggestField = (

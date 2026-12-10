@@ -201,7 +201,7 @@ describe('applyOwnership', () => {
     ).toEqual(['responsible', 'affected']);
   });
 
-  it('does not route on a link accepted after the investigation began (no re-routing)', async () => {
+  it('routes on a link accepted after the investigation began', async () => {
     const accepted: Team = {
       ...team('billing', []),
       services: [
@@ -220,11 +220,7 @@ describe('applyOwnership', () => {
       subjectServices: ['checkout'],
       teams: [accepted],
     });
-    expect(older.patchMetadata.mock.calls[0][1]).toMatchObject({
-      routing: 'owner_not_confirmed',
-      suggested_owners: ['billing'],
-    });
-    expect(older.patchMetadata.mock.calls[0][1]).not.toHaveProperty('team', 'billing');
+    expect(older.patchMetadata.mock.calls[0][1]).toMatchObject({ team: 'billing' });
 
     const newer = makeConversations({}, '2026-12-09T13:00:00.000Z');
     await applyOwnership({

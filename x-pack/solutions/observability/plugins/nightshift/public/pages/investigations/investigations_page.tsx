@@ -505,18 +505,20 @@ export function InvestigationsPage(): React.ReactElement {
           </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <InvestigationTeamFilter
-            selected={urlState.team ?? []}
-            onChange={(team) => replaceUrl({ ...urlState, team })}
-            testSubject="nightshiftInvestigationsPageTeam"
-          />
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <InvestigationServiceFilter
-            selected={urlState.service ?? []}
-            onChange={(service) => replaceUrl({ ...urlState, service })}
-            testSubject="nightshiftInvestigationsPageService"
-          />
+          <EuiFilterGroup>
+            <InvestigationTeamFilter
+              bare
+              selected={urlState.team ?? []}
+              onChange={(team) => replaceUrl({ ...urlState, team })}
+              testSubject="nightshiftInvestigationsPageTeam"
+            />
+            <InvestigationServiceFilter
+              bare
+              selected={urlState.service ?? []}
+              onChange={(service) => replaceUrl({ ...urlState, service })}
+              testSubject="nightshiftInvestigationsPageService"
+            />
+          </EuiFilterGroup>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <NightshiftTimeRangePicker

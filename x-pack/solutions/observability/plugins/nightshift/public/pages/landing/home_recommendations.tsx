@@ -26,8 +26,8 @@ import { useKibana } from '../../hooks/use_kibana';
 import { useInAppClick } from '../../components/ui/service_link';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
-/** What the Onboard my team card asks the agent. */
-export const ONBOARD_TEAM_PROMPT = 'Help me onboard my team';
+/** What the Onboard a team card asks the agent. */
+export const ONBOARD_TEAM_PROMPT = 'Help me onboard a team';
 
 interface Card {
   id: string;
@@ -91,13 +91,16 @@ export function HomeRecommendations(): React.ReactElement {
             id: 'onboard',
             icon: 'users',
             title: i18n.translate('xpack.nightshift.homeRecommendations.onboard.title', {
-              defaultMessage: 'Onboard my team',
+              defaultMessage: 'Onboard a team',
             }),
-            description: i18n.translate('xpack.nightshift.homeRecommendations.onboard.description', {
-              defaultMessage: "Let Nightshift help get your team's systems set up",
-            }),
+            description: i18n.translate(
+              'xpack.nightshift.homeRecommendations.onboard.description',
+              {
+                defaultMessage: "Let Nightshift help get your team's systems set up",
+              }
+            ),
             buttonLabel: i18n.translate('xpack.nightshift.homeRecommendations.onboard.button', {
-              defaultMessage: 'Onboard my team',
+              defaultMessage: 'Onboard a team',
             }),
             buttonIcon: 'sparkles',
             action: NIGHTSHIFT_EBT_ACTIONS.ONBOARD_TEAM,

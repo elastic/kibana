@@ -41,7 +41,7 @@ import {
 } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { useScans, useStartScan, useStopScan } from '../../../data/source_scan/use_scans';
 import { useAskNightshiftMessage } from '../../../pages/knowledge/wiki/use_ask_nightshift';
-import { sourceLabel } from '../../../data/source_scan/scan_summary';
+import { connectorGraphPath } from '../../../common/ownership_urls';
 import {
   askAboutSource,
   ConnectorScanActions,
@@ -255,7 +255,14 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
                   isBusy={isStarting}
                   onAsk={
                     ask
-                      ? () => ask(askAboutSource(source ? sourceLabel(source) : connector.name))
+                      ? () => {
+                          // The graph of what this connector found first, so the agent's finds
+                          // show up there as they are written.
+                          application.navigateToApp(NIGHTSHIFT_APP_ID, {
+                            path: connectorGraphPath(connector.id),
+                          });
+                          ask(askAboutSource(connector.name));
+                        }
                       : undefined
                   }
                   onRescan={() => source && start(source, connector.id)}
@@ -306,6 +313,7 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
     stop,
     isStarting,
     ask,
+    application,
   ]);
 
   if (isLoading || agent.isLoading) return <EuiLoadingSpinner size="m" />;

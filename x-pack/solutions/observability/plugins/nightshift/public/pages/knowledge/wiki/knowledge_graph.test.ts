@@ -103,6 +103,34 @@ describe('buildKnowledgeGraph', () => {
     expect(graph.byId.get(serviceNodeId('checkout'))?.cluster).toBe(UNOWNED_CLUSTER);
   });
 
+  it('draws a node for every service record, owner or not, except dismissed ones', () => {
+    const withRecords = buildKnowledgeGraph({
+      teams: [],
+      serviceCounts: [],
+      pages: [],
+      services: [
+        { id: 'a', name: 'telemetry-only', status: 'suggested', source: 'Elasticsearch data' },
+        { id: 'b', name: 'github-only', status: 'suggested', source: 'GitHub' },
+        { id: 'c', name: 'accepted-one', status: 'accepted' },
+        { id: 'd', name: 'gone', status: 'dismissed' },
+        { id: 'e', name: 'phantom', status: 'suggested', no_record: true },
+      ],
+    });
+    expect(withRecords.byId.get(serviceNodeId('telemetry-only'))).toMatchObject({
+      state: 'known',
+      cluster: UNOWNED_CLUSTER,
+    });
+    expect(withRecords.byId.get(serviceNodeId('github-only'))).toMatchObject({
+      state: 'suggested',
+    });
+    expect(withRecords.byId.get(serviceNodeId('accepted-one'))).toMatchObject({
+      state: 'confirmed',
+      certainty: 'confirmed',
+    });
+    expect(withRecords.byId.has(serviceNodeId('gone'))).toBe(false);
+    expect(withRecords.byId.has(serviceNodeId('phantom'))).toBe(false);
+  });
+
   it('adds teams that only exist as wiki pages, established ones as confirmed', () => {
     expect(graph.byId.get(teamNodeId('opex'))).toMatchObject({
       label: 'Opex',

@@ -725,6 +725,9 @@ const telemetryEntity = (name: string, id: string = name): MatchEntity => ({
   sources: [SEEN_IN_ELASTICSEARCH],
 });
 
+/** From this score a near-match between suggested teams is merged, not just suggested. */
+const STRONG_TEAM_SCORE = 0.9;
+
 const weaveTeams = (
   state: OwnershipState,
   ctx: WriteContext,
@@ -780,6 +783,20 @@ const weaveTeams = (
       continue;
     }
     const [holder, other] = compareRanks(teamRank(x), teamRank(y)) <= 0 ? [x, y] : [y, x];
+    // A strong near-match between two suggested teams is one team: merged, with the other name
+    // kept as an alias and a linked observation. A person who said "not the same" is respected,
+    // and accepted teams are never merged here.
+    if (
+      pair.score >= STRONG_TEAM_SCORE &&
+      !isAccepted(holder.status) &&
+      !isAccepted(other.status) &&
+      !holder.dismissed_same_as?.includes(other.slug) &&
+      !other.dismissed_same_as?.includes(holder.slug)
+    ) {
+      mergeTeamInto(state, ctx, holder.slug, other.slug, pair.reason, counts);
+      mergedInto.set(other.slug, holder.slug);
+      continue;
+    }
     if (
       addSameAs(
         holder,

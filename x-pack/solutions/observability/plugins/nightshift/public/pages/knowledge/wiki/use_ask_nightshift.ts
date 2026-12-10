@@ -89,11 +89,11 @@ export const useAskNightshiftMessage = () => {
   const { agentBuilder } = useKibana().services;
   const agentId = useNightshiftAgentId();
   const ask = useCallback(
-    (message: string) =>
+    (message: string, { autoSend = false }: { autoSend?: boolean } = {}) =>
       agentBuilder?.openChat({
         newConversation: true,
         agentId,
-        autoSendInitialMessage: false,
+        autoSendInitialMessage: autoSend,
         initialMessage: message,
       }),
     [agentBuilder, agentId]

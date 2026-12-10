@@ -12,6 +12,7 @@ import { applyOwnership } from './apply_ownership';
 import {
   decideHandover,
   getRoutingView,
+  onOwnerAccepted,
   setAffectedTeams,
   setInvestigationServices,
   setResponsibleTeam,
@@ -307,7 +308,32 @@ describe('confirm owner from an investigation', () => {
     expect(events).toEqual([{ type: 'investigation_team_changed', data: { team: 'billing' } }]);
   });
 
-  it('does not re-route another investigation of the same service', async () => {
+  it('adds and removes responsible teams, keeping the others', async () => {
+    const { deps, metadata } = setup([{ slug: 'web' }, { slug: 'db' }, { slug: 'cache' }], {
+      team: 'web',
+      teams: ['web'],
+    });
+
+    await setResponsibleTeam(deps, 'c1', { add: ['db', 'cache'] });
+    expect(metadata()).toMatchObject({
+      team: 'web',
+      teams: ['web', 'db', 'cache'],
+      team_set_by_person: true,
+    });
+
+    await setResponsibleTeam(deps, 'c1', { remove: ['web'] });
+    expect(metadata()).toMatchObject({
+      team: 'db',
+      teams: ['db', 'cache'],
+      removed_teams: ['web'],
+    });
+
+    await setResponsibleTeam(deps, 'c1', { add: ['web'] });
+    expect(metadata().teams).toEqual(['db', 'cache', 'web']);
+    expect(metadata().removed_teams).toEqual([]);
+  });
+
+  it('routes another open investigation of the same service once the owner is accepted', async () => {
     const { deps, client } = setup([
       {
         slug: 'billing',
@@ -330,16 +356,38 @@ describe('confirm owner from an investigation', () => {
       confirmLink: true,
     });
 
-    expect(other.metadata()).toEqual(before);
     expect(before.team).toBeUndefined();
-    // The next pass over the older investigation still leaves it unrouted: the link is newer.
-    await applyOwnership({
-      conversations: other.conversations,
-      conversationId: 'c2',
-      subjectServices: ['frontend'],
-      teams: await client.listTeams(request),
+    // The accept re-applies ownership to what concerns the service: the older investigation
+    // now goes to the confirmed owner.
+    const reapply = jest.fn(async () => {
+      await applyOwnership({
+        conversations: other.conversations,
+        conversationId: 'c2',
+        subjectServices: ['frontend'],
+        teams: await client.listTeams(request),
+      });
     });
-    expect(other.metadata().team).toBeUndefined();
+    await onOwnerAccepted({ reapply, request, service: 'frontend', team: 'billing' });
+    expect(reapply).toHaveBeenCalledWith(request, ['frontend'], {
+      openOnly: true,
+      clearWhenUnowned: false,
+    });
+    expect(other.metadata().team).toBe('billing');
+  });
+
+  it('never fails the accept when the re-apply fails', async () => {
+    const warn = jest.fn();
+    await expect(
+      onOwnerAccepted({
+        reapply: async () => {
+          throw new Error('boom');
+        },
+        request,
+        service: 'frontend',
+        logger: { warn },
+      })
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
   });
 });
 
@@ -604,7 +652,7 @@ describe('causal and impacted services a person chooses', () => {
     ]);
   });
 
-  it('offers the owner of the causal service as a hand-off, never makes it responsible', async () => {
+  it('makes the accepted owner of the causal service responsible', async () => {
     const { deps, metadata } = setup(
       [{ slug: 'web' }, { slug: 'db', services: owned('postgres') }],
       { team: 'web', teams: ['web'], routing: 'routed' }
@@ -612,12 +660,7 @@ describe('causal and impacted services a person chooses', () => {
 
     await setInvestigationServices(deps, 'c1', { causal: ['postgres'], impacted: ['frontend'] });
 
-    expect(metadata()).toMatchObject({
-      handover_team: 'db',
-      handover_service: 'postgres',
-      team: 'web',
-      teams: ['web'],
-    });
+    expect(metadata()).toMatchObject({ team: 'db', teams: ['db'] });
   });
 
   it('offers nothing for an owner that is already responsible or was declined, and drops a stale offer', async () => {
@@ -758,8 +801,7 @@ describe('what the agent states at the end of a run', () => {
       teams: await client.listTeams(deps.request),
       now: NOW,
     });
-    expect(metadata()).toMatchObject({ suggested_owners: ['db'] });
+    expect(metadata()).toMatchObject({ team: 'db', teams: ['db'] });
     expect((metadata().affected_teams as string[]).sort()).toEqual(['api', 'web']);
-    expect(metadata().team).toBeFalsy();
   });
 });

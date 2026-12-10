@@ -151,6 +151,10 @@ describe('teams and services routes', () => {
     expect(
       await call('POST /internal/ownership/services/{id}/_dismiss', { path: { id: 'orphan' } })
     ).toMatchObject({ status: 'dismissed' });
+    // A rejected service can be taken back by confirming it.
+    expect(
+      await call('POST /internal/ownership/services/{id}/_accept', { path: { id: 'orphan' } })
+    ).toMatchObject({ status: 'accepted' });
     // Ownership changes never re-route investigations that already exist.
     expect(reapplyOwnership).not.toHaveBeenCalled();
   });
@@ -451,7 +455,7 @@ describe('the older routes keep working on the same records', () => {
 });
 
 describe('GET /internal/ownership/services with the data', () => {
-  it('adds seen_in_data to matches and rows for unmatched names, but only when unfiltered', async () => {
+  it('adds seen_in_data to matches and records unmatched names once, with no owner', async () => {
     const ownership = setupOwnership();
     await ownership.client.createService({ spaceId: 'default' } as never, { name: 'cart' });
     const handler = (
@@ -473,11 +477,18 @@ describe('GET /internal/ownership/services with the data', () => {
         ],
       });
 
+    // A filtered list must not make known names look new, and still creates the unmatched one.
+    expect((await call({ status: 'accepted' })).services.map(({ name }) => name)).toEqual(['cart']);
     expect((await call()).services).toEqual([
       expect.objectContaining({ name: 'cart', seen_in_data: { last_seen: 'x', signals: [] } }),
-      expect.objectContaining({ name: 'ghost', no_record: true }),
+      expect.objectContaining({
+        name: 'ghost',
+        status: 'suggested',
+        seen_in_data: { last_seen: 'y', signals: [] },
+      }),
     ]);
-    expect((await call({ status: 'accepted' })).services.map(({ name }) => name)).toEqual(['cart']);
+    // Listing again creates nothing more.
+    expect((await call()).services.map(({ name }) => name)).toEqual(['cart', 'ghost']);
   });
 
   it('skips the search of the data with seen_in_data=false, returning the records only', async () => {

@@ -22,7 +22,7 @@ const isActiveAt = (link: string, path: string): boolean =>
   } as Parameters<NonNullable<PanelOpenerChildDefinition['getIsActive']>>[0]) ?? false;
 
 describe('getNightshiftNavPanel', () => {
-  it('opens a panel with Home | sections | Teams, Services | Settings, each group divided', () => {
+  it('opens a panel with Overview | sections | Teams, Services | Settings, each group divided', () => {
     const panel = getNightshiftNavPanel();
 
     expect(panel).toMatchObject({
@@ -43,7 +43,7 @@ describe('getNightshiftNavPanel', () => {
     ]);
   });
 
-  it('marks Home active only on the Nightshift root page', () => {
+  it('marks Overview active only on the Nightshift root page', () => {
     expect(isActiveAt('nightshift', '/app/nightshift')).toBe(true);
     expect(isActiveAt('nightshift', '/app/nightshift/')).toBe(true);
     expect(isActiveAt('nightshift', '/app/nightshift/automations')).toBe(false);

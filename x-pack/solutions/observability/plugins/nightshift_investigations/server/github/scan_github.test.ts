@@ -41,6 +41,19 @@ const codeowners = (repo: string, text: string) => ({
   ],
 });
 
+const ownersYaml = (repo: string, text: string) => ({
+  status: 'ok' as const,
+  data: [
+    {
+      type: 'resource',
+      resource: {
+        uri: `repo://elastic/${repo}/sha/9a0f1da469701e9aa0f758e9118ece8713bf654c/contents/OWNERS.yaml`,
+        text,
+      },
+    },
+  ],
+});
+
 const notFound = { status: 'error' as const, message: '404 Not Found' };
 
 /** Runs the scan as a job, so progress and truncation end up where the UI reads them. */
@@ -123,7 +136,7 @@ describe('scanGithub', () => {
       counts: { repos: 2, services: 2, teams: 1, services_needing_owner: 1 },
     });
     // The archived repository and the fork were never read.
-    expect(calls.filter((name) => name === 'get_file_contents')).toHaveLength(1 + 3);
+    expect(calls.filter((name) => name === 'get_file_contents')).toHaveLength(2 + 5);
     const teams = await ownership.client.listTeams(request);
     const opex = teams.find(({ slug }) => slug === 'opex-team')!;
     expect(opex).toMatchObject({ status: 'suggested', source: 'GitHub' });
@@ -141,6 +154,49 @@ describe('scanGithub', () => {
       /CODEOWNERS https:\/\/github\.com\/elastic\/autoops\/blob\//
     );
     expect(services.map(({ name }) => name)).not.toContain('legacy');
+  });
+
+  it('names the team from OWNERS.yaml, keeps the slug as an alias and links the file', async () => {
+    const { ownership } = await runScan(async (name, args) => {
+      if (name === 'search_repositories') {
+        return searchResult([repoRow('ai-sre-astroshop-shipping')]);
+      }
+      return args.path === 'OWNERS.yaml'
+        ? ownersYaml(
+            'ai-sre-astroshop-shipping',
+            'team: Fulfillment\ngithub_team: ai-sre-astroshop-fulfillment\nslack: "#astroshop-fulfillment"\nemail: fulfillment@example.com\n'
+          )
+        : notFound;
+    });
+    const [team] = await ownership.client.listTeams(request);
+    expect(team).toMatchObject({
+      name: 'Fulfillment',
+      aliases: expect.arrayContaining(['ai-sre-astroshop-fulfillment']),
+    });
+    expect(team.services[0].meta?.owner?.observation).toMatchObject({
+      url: expect.stringContaining('OWNERS.yaml'),
+      evidence_source: 'github',
+    });
+    expect(team.suggestions?.map(({ field, value }) => [field, value])).toEqual(
+      expect.arrayContaining([
+        ['slack_channel', '#astroshop-fulfillment'],
+        ['email', 'fulfillment@example.com'],
+      ])
+    );
+  });
+
+  it('keeps what it listed when GitHub rate limits a later page', async () => {
+    const rows = Array.from({ length: 100 }, (_, index) => repoRow(`repo-${index}`));
+    const { status } = await runScan(async (name, args) => {
+      if (name === 'search_repositories') {
+        return args.page === 1
+          ? searchResult(rows, 300)
+          : { status: 'error' as const, message: 'too many requests' };
+      }
+      return notFound;
+    });
+    expect(status).toMatchObject({ state: 'done', truncated: true, counts: { repos: 100 } });
+    expect(status.notes?.join(' ')).toContain('GitHub slowed us down');
   });
 
   it('pages through the repositories and says when a cap cut them short', async () => {

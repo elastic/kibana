@@ -193,12 +193,15 @@ const LocationProbe = () => {
   search = useLocation().search;
   return null;
 };
+// The graph is the default view; these tests are about the list unless they ask for a view.
+const withList = (query: string) =>
+  /[?&]view=/.test(query) ? query : `${query ? `${query}&` : '?'}view=list`;
 const renderTab = (query: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <EuiProvider>
         <I18nProvider>
-          <MemoryRouter initialEntries={[`/knowledge/wiki${query}`]}>
+          <MemoryRouter initialEntries={[`/knowledge/wiki${withList(query)}`]}>
             <WikiTab />
             <LocationProbe />
           </MemoryRouter>
@@ -456,9 +459,7 @@ describe('WikiTab: Colour by', () => {
   it('offers Type and Confidence only — not Source', () => {
     renderTab('?view=explore');
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeMapColourBy'));
-    expect(
-      screen.getByTestId('nightshiftKnowledgeMapColourByOption-type')
-    ).toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftKnowledgeMapColourByOption-type')).toBeInTheDocument();
     expect(
       screen.getByTestId('nightshiftKnowledgeMapColourByOption-confidence')
     ).toBeInTheDocument();

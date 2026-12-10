@@ -50,7 +50,9 @@ const ownershipReportSchema = lazySchema(() =>
       .max(50)
       .optional()
       .describe(
-        `Required. The system where you actually read the fact: ${Object.keys(EVIDENCE_SOURCES)
+        `Required (without it nothing is reported). The system where you actually read the fact: ${Object.keys(
+          EVIDENCE_SOURCES
+        )
           .slice(0, 8)
           .join(', ')}. Never your own name or "nightshift-agent". An id we do not know is ignored.`
       ),
@@ -73,16 +75,6 @@ const ownershipReportSchema = lazySchema(() =>
       ),
   })
 );
-
-/** The evidence text with its link at the end, the text cut short rather than the link. */
-export const withLink = (evidence: string | undefined, url: string | undefined) => {
-  // Only web links are kept: the page opens them in a new tab.
-  if (!url || !/^https?:\/\//i.test(url) || evidence?.includes(url)) {
-    return evidence;
-  }
-  const room = Math.max(0, 500 - url.length - 1);
-  return [evidence?.slice(0, room), url].filter(Boolean).join(' ').slice(0, 500);
-};
 
 /**
  * Lets a Nightshift agent say what it saw about a team or service. It only calls the observations
@@ -123,6 +115,20 @@ export const createOwnershipReportTool = ({
     // on the investigation agent, else a chat.
     // A link names its system when the agent did not (or named one we do not know).
     const system = normalizeEvidenceSource(evidenceSource) ?? inferEvidenceSourceFromUrl(url);
+    if (!system) {
+      return {
+        results: [
+          createErrorResult({
+            message: `evidence_source is required: the system where you read this (${Object.keys(
+              EVIDENCE_SOURCES
+            )
+              .slice(0, 8)
+              .join(', ')}). Nothing was reported.`,
+            metadata: { entity, name },
+          }),
+        ],
+      };
+    }
     const agent = agentFromRunContext(context.runContext?.stack);
     const learnedIn = agent?.conversationId
       ? conversationLearnedIn({ agentId: agent.agentId, conversationId: agent.conversationId })
@@ -135,9 +141,9 @@ export const createOwnershipReportTool = ({
           name,
           field,
           value,
-          // The link travels in the evidence text, where the Evidence tab looks for it.
-          evidence: withLink(evidence, url),
-          evidence_source: system ?? evidenceSource,
+          evidence,
+          evidence_source: system,
+          ...(url && /^https?:\/\//i.test(url) ? { url } : {}),
           summary,
           source: OWNERSHIP_REPORT_SOURCE,
         },

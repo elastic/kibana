@@ -71,7 +71,7 @@ export interface EntryLayoutProps {
   /** Turns a click on a value in the flyout into a wiki filter. */
   filters?: FilterActions;
   /** Sends a drafted message to Nightshift: the footer's "Help me update". */
-  onAskGap?: (message: string) => void;
+  onAskGap?: (message: string, options?: { autoSend?: boolean }) => void;
   summary?: string;
   /** Markdown, with any heading that repeats the title already removed. */
   content?: string;
@@ -360,7 +360,10 @@ export const EntryLayout = ({
             ? {
                 label: helpUpdate,
                 iconType: 'sparkles',
-                onClick: () => onAskGap(askHelpUpdate(node.label)),
+                onClick: () =>
+                  isOwnershipEntry
+                    ? onAskGap(askHelpUpdate(node.label, { kind: node.kind as 'team' | 'service' }))
+                    : onAskGap(askHelpUpdate(node.label)),
                 testSubject: 'nightshiftKnowledgeHelpUpdate',
               }
             : undefined

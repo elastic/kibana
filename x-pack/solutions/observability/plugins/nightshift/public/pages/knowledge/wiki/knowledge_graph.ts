@@ -328,6 +328,24 @@ export const buildKnowledgeGraph = ({
     ensureService(service);
   }
 
+  // A service we have seen is on the Wiki, owner or not: every record that is not dismissed.
+  for (const record of services) {
+    if (record.no_record) {
+      continue;
+    }
+    const state = serviceState(record);
+    if (state === 'dismissed') {
+      continue;
+    }
+    const node = ensureService(record.name);
+    if (state === 'confirmed') {
+      node.certainty = 'confirmed';
+      node.record = 'accepted';
+    } else if (node.record === 'none') {
+      node.record = 'suggested';
+    }
+  }
+
   for (const page of livePages) {
     const established = page.status === 'established';
     const provenance = splitPageProvenance(page);
@@ -454,7 +472,10 @@ export const buildKnowledgeGraph = ({
     }
     const haystack = `${node.label}\n${node.description ?? ''}\n${matchTexts.get(node.id) ?? ''}`;
     for (const match of haystack.matchAll(namedServices)) {
-      for (const name of match[1].split(/[,;]/).map((part) => part.trim()).filter(Boolean)) {
+      for (const name of match[1]
+        .split(/[,;]/)
+        .map((part) => part.trim())
+        .filter(Boolean)) {
         if (name.length >= MIN_MENTION_LENGTH) {
           ensureService(name);
         }

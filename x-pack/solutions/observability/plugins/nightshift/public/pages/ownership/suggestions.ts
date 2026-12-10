@@ -42,6 +42,8 @@ export interface SuggestionView {
   evidence?: string;
   /** The system the evidence was read in (`github`, `pagerduty`...), when the source named it. */
   evidenceSource?: string;
+  /** A link to the evidence in its system, when the source sent one. */
+  url?: string;
   seenAt?: string;
   /** Another value is there already, so the answer is "keep current" rather than "dismiss". */
   differs: boolean;
@@ -75,6 +77,7 @@ const viewOf = (item: ReviewItem, ownerOf: 'service' | 'team'): SuggestionView |
         source: item.suggestion.source,
         evidence: item.suggestion.evidence ?? item.suggestion.summary,
         evidenceSource: item.suggestion.evidence_source,
+        url: item.suggestion.url,
         seenAt: item.suggestion.seen_at,
         differs: Boolean(item.current),
         item,
@@ -155,6 +158,7 @@ export const serviceSuggestions = (service: ServiceRecord): SuggestionView[] =>
             source: seen.source,
             evidence: seen.evidence ?? seen.summary,
             evidenceSource: seen.evidence_source,
+            url: seen.url,
             seenAt: seen.seen_at,
           }
         : view;

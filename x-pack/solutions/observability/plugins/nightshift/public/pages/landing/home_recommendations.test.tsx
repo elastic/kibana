@@ -50,7 +50,7 @@ describe('HomeRecommendations', () => {
     expect(titles).toEqual([
       'Automate investigations',
       'Automatically detect problems',
-      'Onboard my team',
+      'Onboard a team',
       'Add more connectors',
     ]);
     expect(screen.getByText('Up next')).toBeInTheDocument();
@@ -59,11 +59,11 @@ describe('HomeRecommendations', () => {
   it('opens the agent with the onboarding prompt', () => {
     renderCards();
     fireEvent.click(screen.getByTestId('nightshiftHomeRecommendationButton-onboard'));
-    expect(mockAsk).toHaveBeenCalledWith('Help me onboard my team');
-    expect(ONBOARD_TEAM_PROMPT).toBe('Help me onboard my team');
+    expect(mockAsk).toHaveBeenCalledWith('Help me onboard a team');
+    expect(ONBOARD_TEAM_PROMPT).toBe('Help me onboard a team');
   });
 
-  it('hides Onboard my team without an agent', () => {
+  it('hides Onboard a team without an agent', () => {
     mockAskAvailable = false;
     renderCards();
     expect(screen.queryByTestId('nightshiftHomeRecommendation-onboard')).not.toBeInTheDocument();

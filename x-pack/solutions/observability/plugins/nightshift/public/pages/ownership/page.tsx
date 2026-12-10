@@ -39,8 +39,17 @@ export function OwnershipPage({ page }: { page: 'teams' | 'services' }): React.R
   const { canManage } = getNightshiftCapabilities(application.capabilities.nightshift);
   const ask = useAskNightshiftMessage();
   const { createTeam, createService } = useOwnershipApiActions();
-  const { set } = useUrlParams();
+  const { set, params } = useUrlParams();
   const [isAdding, setIsAdding] = useState(false);
+  // "Create team" in a dropdown elsewhere lands here with ?create=team&name=...
+  const createName = params.get('name') ?? undefined;
+  const wantsCreate = params.get('create') === (page === 'teams' ? 'team' : 'service');
+  const closeAdd = () => {
+    setIsAdding(false);
+    if (params.get('create')) {
+      set({ create: undefined, name: undefined });
+    }
+  };
   const [isApiOpen, setIsApiOpen] = useState(false);
   const isTeams = page === 'teams';
 
@@ -119,18 +128,20 @@ export function OwnershipPage({ page }: { page: 'teams' | 'services' }): React.R
           onClose={() => setIsApiOpen(false)}
         />
       ) : null}
-      {isAdding && isTeams ? (
+      {(isAdding || wantsCreate) && canManage && isTeams ? (
         <TeamFormFlyout
-          onClose={() => setIsAdding(false)}
+          initialName={createName}
+          onClose={closeAdd}
           onSave={async (body) => {
             const team = await createTeam.mutateAsync({ ...body, name: body.name ?? '' });
             open(TEAM_FLYOUT_PARAM, team.slug);
           }}
         />
       ) : null}
-      {isAdding && !isTeams ? (
+      {(isAdding || wantsCreate) && canManage && !isTeams ? (
         <ServiceFormFlyout
-          onClose={() => setIsAdding(false)}
+          initialName={createName}
+          onClose={closeAdd}
           onSave={async (body) => {
             const service = await createService.mutateAsync(body);
             notifications.toasts.addSuccess({

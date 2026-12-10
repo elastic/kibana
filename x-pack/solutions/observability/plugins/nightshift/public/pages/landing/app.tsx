@@ -611,15 +611,13 @@ export function NightshiftApp({
         <EuiFlexItem grow={false}>
           <EuiFilterGroup compressed>
             <TeamFilter
+              bare
               selected={selectedTeams}
               onChange={handleTeamsChange}
               testSubject="nightshiftHomeTeam"
             />
-          </EuiFilterGroup>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFilterGroup compressed>
             <InvestigationServiceFilter
+              bare
               selected={selectedServices}
               onChange={handleServicesChange}
               testSubject="nightshiftHomeService"

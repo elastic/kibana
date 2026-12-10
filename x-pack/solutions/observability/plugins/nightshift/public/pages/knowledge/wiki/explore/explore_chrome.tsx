@@ -100,10 +100,13 @@ const TickingCount = ({ value, compact = false }: { value: number; compact?: boo
 /** "1,438 found", with a spinner while finding and a check once done. */
 export const TitleChip = ({
   total,
+  of,
   busy,
   done,
 }: {
   total: number;
+  /** With a filter on: how many there are in all, so the chip reads "X of Y found". */
+  of?: number;
   busy?: boolean;
   done?: boolean;
 }) => {
@@ -140,10 +143,15 @@ export const TitleChip = ({
         css={{ fontVariantNumeric: 'tabular-nums' }}
       >
         <strong>
-          {i18n.translate('xpack.nightshift.knowledge.explore.found', {
-            defaultMessage: '{count} found',
-            values: { count: total.toLocaleString() },
-          })}
+          {of === undefined
+            ? i18n.translate('xpack.nightshift.knowledge.explore.found', {
+                defaultMessage: '{count} found',
+                values: { count: total.toLocaleString() },
+              })
+            : i18n.translate('xpack.nightshift.knowledge.explore.foundOf', {
+                defaultMessage: '{count} of {all} found',
+                values: { count: total.toLocaleString(), all: of.toLocaleString() },
+              })}
         </strong>
       </EuiText>
     </div>

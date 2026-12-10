@@ -10,9 +10,11 @@ import {
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLink,
   EuiSpacer,
   EuiText,
+  EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { isAccepted } from '@kbn/nightshift-investigations-plugin/common';
@@ -52,6 +54,7 @@ import {
 } from './list_controls';
 import {
   buildServiceRows,
+  serviceState,
   teamState,
   filterServiceRows,
   inView,
@@ -80,8 +83,15 @@ import { SetOwnerFlyout } from './set_owner_flyout';
 import { useFilterEmptyStates } from './filter_empty_states';
 import { SeenInLogos, SourceMultiFilter, sourceOptionsFor } from './seen_in_sources';
 import { serviceSameAsRows } from './same_as';
+import { RejectedSection } from './rejected_section';
 import { SameAsGroup } from './same_as_group';
-import { STATE_LABELS, StateColumnHeader, StateMark, stateMarkLabel, TeamStateBadge } from './state_badge';
+import {
+  STATE_LABELS,
+  StateColumnHeader,
+  StateMark,
+  stateMarkLabel,
+  TeamStateBadge,
+} from './state_badge';
 import { oneLine } from './flyout_section';
 import {
   DEFAULT_SORT,
@@ -97,7 +107,7 @@ import {
 import { useRunDecisions } from './use_run_decisions';
 import { LearnedInFilter } from './learned_in_filter';
 import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
-import { askOwnersFromGithub, DISCOVER_TEAMS_PROMPT } from './ask_missing';
+import { askOwnersFromGithub, MANAGE_SERVICES_PROMPT } from './ask_missing';
 import { SuggestionStrip, countGithubServicesNeedingOwner } from './suggestion_strip';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
@@ -185,6 +195,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     [data, toConnector]
   );
   const sameAs = useMemo(() => serviceSameAsRows(data?.services ?? []), [data]);
+  const rejected = (data?.services ?? []).filter((item) => serviceState(item) === 'dismissed');
   const known = inView(rows, 'known');
   const suggestions = inView(rows, 'suggestions');
   const inThisView = view === 'known' ? known : suggestions;
@@ -234,20 +245,6 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
         label: team.name,
         group: isAccepted(team.status) ? ('confirmed' as const) : ('suggested' as const),
         count: ownedIn.get(team.slug) ?? 0,
-      })),
-    // An owner no team record lists is still offered.
-    ...inThisView
-      .flatMap(({ owner }) => (owner ? [owner] : []))
-      .filter(
-        (owner, index, all) =>
-          !(teamsData?.teams ?? []).some(({ slug }) => slug === owner.team) &&
-          all.findIndex(({ team }) => team === owner.team) === index
-      )
-      .map((owner) => ({
-        value: owner.team,
-        label: owner.name,
-        group: owner.status === 'suggested' ? ('suggested' as const) : ('confirmed' as const),
-        count: ownedIn.get(owner.team) ?? 0,
       })),
   ];
 
@@ -340,7 +337,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           alignItems="center"
           responsive={false}
           wrap={false}
-          css={{ minInlineSize: 0 }}
+          css={{ minInlineSize: 0, whiteSpace: 'nowrap', '& *': { whiteSpace: 'nowrap' } }}
           data-test-subj={`nightshiftOwnerCell-${row.name}`}
         >
           <EuiFlexItem grow={false} css={{ minInlineSize: 0 }}>
@@ -357,13 +354,23 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
             })()}
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiText size="xs">
+            <EuiText size="xs" css={{ whiteSpace: 'nowrap' }}>
               {row.owner.status === 'suggested' ? (
-                <span data-test-subj={`nightshiftOwnerLink-${row.name}`}>
-                  {i18n.translate('xpack.nightshift.servicesList.ownerSuggestion', {
-                    defaultMessage: 'Suggestion',
+                <EuiToolTip
+                  content={i18n.translate('xpack.nightshift.servicesList.ownerSuggestion', {
+                    defaultMessage: 'Suggested owner',
                   })}
-                </span>
+                >
+                  <EuiIcon
+                    type="sparkles"
+                    size="s"
+                    tabIndex={0}
+                    aria-label={i18n.translate('xpack.nightshift.servicesList.ownerSuggestion', {
+                      defaultMessage: 'Suggested owner',
+                    })}
+                    data-test-subj={`nightshiftOwnerLink-${row.name}`}
+                  />
+                </EuiToolTip>
               ) : (
                 <EuiLink
                   onClick={() =>
@@ -491,10 +498,45 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       ) : null,
   };
 
+  // Active rows: confirm what is only known, and reject what is not a service.
+  const knownDecideColumn: EuiBasicTableColumn<ServiceRow> = {
+    name: '',
+    width: '80px',
+    render: (row: ServiceRow) =>
+      canManage && row.state === 'known' ? (
+        <SuggestionRowActions
+          verb="confirm"
+          name={row.name}
+          onAdd={() =>
+            runDecisions(
+              [row],
+              (item) => acceptService.mutateAsync(decisionOf(item)),
+              () =>
+                i18n.translate('xpack.nightshift.servicesList.confirmed', {
+                  defaultMessage: 'Confirmed {name}',
+                  values: { name: row.name },
+                })
+            )
+          }
+          onDismiss={() =>
+            runDecisions(
+              [row],
+              (item) => dismissService.mutateAsync({ id: item.name }),
+              () =>
+                i18n.translate('xpack.nightshift.servicesList.rejected', {
+                  defaultMessage: 'Rejected {name}',
+                  values: { name: row.name },
+                })
+            )
+          }
+        />
+      ) : null,
+  };
+
   // Narrow (beside a flyout): the name, the state and what to review; the rest comes back after.
   const columns = compact
     ? view === 'known'
-      ? [serviceColumn, stateColumn, confidenceColumn, toReviewColumn]
+      ? [serviceColumn, stateColumn, confidenceColumn, toReviewColumn, knownDecideColumn]
       : [serviceColumn, stateColumn, confidenceColumn, decideColumn]
     : view === 'known'
       ? [
@@ -507,6 +549,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           telemetryColumn,
           toReviewColumn,
           setOwnerColumn,
+          knownDecideColumn,
         ]
       : [
           serviceColumn,
@@ -609,7 +652,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
       {view === 'suggestions' && suggestions.length === 0 && !isLoading ? (
         <EmptySuggestions
           noun="service"
-          onDiscover={ask ? () => ask(DISCOVER_TEAMS_PROMPT) : undefined}
+          onDiscover={ask ? () => ask(MANAGE_SERVICES_PROMPT) : undefined}
         />
       ) : view === 'known' && known.length === 0 && !isLoading ? (
         <EmptyKnown
@@ -618,7 +661,7 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           counts={sourceCounts}
           onReview={() => switchView('suggestions')}
           onAdd={canManage ? onAdd : undefined}
-          onDiscover={ask ? () => ask(DISCOVER_TEAMS_PROMPT) : undefined}
+          onDiscover={ask ? () => ask(MANAGE_SERVICES_PROMPT) : undefined}
         />
       ) : (
         <>
@@ -793,6 +836,24 @@ export const ServicesList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           )}
         </>
       )}
+      {view === 'suggestions' ? (
+        <RejectedSection
+          items={rejected.map((item) => ({ key: item.name, name: item.name }))}
+          canManage={canManage}
+          onRestore={({ key }) =>
+            runDecisions(
+              [key],
+              (name) => acceptService.mutateAsync({ id: name }),
+              () =>
+                i18n.translate('xpack.nightshift.servicesList.restored', {
+                  defaultMessage: 'Restored {name}',
+                  values: { name: key },
+                })
+            )
+          }
+          testSubject="nightshiftServices"
+        />
+      ) : null}
       {settingOwnerOf ? (
         <SetOwnerFlyout
           name={settingOwnerOf}

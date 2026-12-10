@@ -8,11 +8,13 @@
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { NIGHTSHIFT_ASSISTANT_AGENT_ID, NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '../../../common';
 import { setupOwnership } from '../../ownership/ownership_test_utils';
-import { createOwnershipReportTool, OWNERSHIP_REPORT_TOOL_ID, withLink } from './tool';
+import { createOwnershipReportTool, OWNERSHIP_REPORT_TOOL_ID } from './tool';
 
 const request = httpServerMock.createKibanaRequest();
 
-type Run = { results: Array<{ type: string; data?: unknown }> };
+interface Run {
+  results: Array<{ type: string; data?: unknown }>;
+}
 const run = async (tool: ReturnType<typeof createOwnershipReportTool>, input: object) =>
   (await tool.handler(input as never, { request } as never)) as unknown as Run;
 
@@ -28,6 +30,8 @@ describe('the ownership report tool', () => {
       field: 'slack_channel',
       value: '#b',
       evidence: 'Escalation on 8 Dec used this channel',
+      evidence_source: 'slack',
+      url: 'https://elastic.slack.com/archives/C1/p1',
     });
 
     expect(tool.id).toBe(OWNERSHIP_REPORT_TOOL_ID);
@@ -39,6 +43,8 @@ describe('the ownership report tool', () => {
         value: '#b',
         source: 'nightshift-agent',
         evidence: 'Escalation on 8 Dec used this channel',
+        evidence_source: 'slack',
+        url: 'https://elastic.slack.com/archives/C1/p1',
       }),
     ]);
   });
@@ -58,9 +64,19 @@ describe('the ownership report tool', () => {
     );
     const tool = createOwnershipReportTool({ getOwnership: () => ownership as never });
 
-    await tool.handler({ entity: 'service', name: 'api' }, { request } as never);
+    await tool.handler({ entity: 'service', name: 'api', evidence_source: 'github' }, {
+      request,
+    } as never);
 
     expect(observe).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the link on the suggestion, and reports nothing without a system', async () => {
+    const { client } = setupOwnership();
+    const tool = createOwnershipReportTool({ getOwnership: () => client });
+    const missing = await run(tool, { entity: 'team', name: 'Checkout' });
+    expect(JSON.stringify(missing.results[0])).toContain('evidence_source is required');
+    expect(await client.listTeams(request)).toEqual([]);
   });
 
   it('records the calling conversation as Learned in: an investigation, or else a chat', async () => {
@@ -79,11 +95,11 @@ describe('the ownership report tool', () => {
       }) as never;
 
     await tool.handler(
-      { entity: 'service', name: 'cart' },
+      { entity: 'service', name: 'cart', evidence_source: 'github' },
       contextOf(NIGHTSHIFT_INVESTIGATION_AGENT_ID, 'conv-inv')
     );
     await tool.handler(
-      { entity: 'team', name: 'Payments' },
+      { entity: 'team', name: 'Payments', evidence_source: 'github' },
       contextOf(NIGHTSHIFT_ASSISTANT_AGENT_ID, 'conv-chat')
     );
 
@@ -134,7 +150,8 @@ describe('the ownership report tool', () => {
         source: 'nightshift-agent',
         evidence_source: 'github',
         summary: 'services.yaml lists cart',
-        evidence: 'additional_services entry https://github.com/acme/repo/blob/main/services.yaml',
+        evidence: 'additional_services entry',
+        url: 'https://github.com/acme/repo/blob/main/services.yaml',
       }),
     ]);
     expect(service.meta?.kind?.observation).toMatchObject({ evidence_source: 'github' });
@@ -157,12 +174,7 @@ describe('the ownership report tool', () => {
     expect(service.suggestions?.[0]).toMatchObject({ evidence_source: 'pagerduty' });
   });
 
-  it('keeps only web links in the evidence', async () => {
-    expect(withLink('quote', 'javascript:alert(1)')).toBe('quote');
-    expect(withLink('quote', 'file:///etc/passwd')).toBe('quote');
-  });
-
-  it('drops an evidence source it does not know and still accepts the report', async () => {
+  it('refuses an evidence source it does not know when there is no link to tell it by', async () => {
     const { client } = setupOwnership();
     const tool = createOwnershipReportTool({ getOwnership: () => client });
 
@@ -174,12 +186,26 @@ describe('the ownership report tool', () => {
       evidence_source: 'my-wiki',
     });
 
-    expect(results[0]).toMatchObject({ data: { status: 'suggested' } });
-    const [service] = (await client.listServices(request, {})).filter((s) => s.name === 'cart');
-    expect(service.suggestions?.[0]).not.toHaveProperty('evidence_source');
+    expect(JSON.stringify(results[0])).toContain('evidence_source is required');
+    expect(await client.listServices(request, {})).toEqual([]);
   });
 
-  it('refuses a summary over 120 characters in its schema, and cuts the text, not the link', () => {
+  it('keeps only web links', async () => {
+    const { client } = setupOwnership();
+    const tool = createOwnershipReportTool({ getOwnership: () => client });
+    await run(tool, {
+      entity: 'service',
+      name: 'cart',
+      field: 'kind',
+      value: 'service',
+      evidence_source: 'github',
+      url: 'javascript:alert(1)',
+    });
+    const [service] = await client.listServices(request, {});
+    expect(service.suggestions?.[0]).not.toHaveProperty('url');
+  });
+
+  it('refuses a summary over 120 characters in its schema, and is fine at 120', () => {
     const tool = createOwnershipReportTool({ getOwnership: () => undefined });
     const parsed = tool.schema as unknown as { safeParse: (v: unknown) => { success: boolean } };
 
@@ -189,9 +215,5 @@ describe('the ownership report tool', () => {
     expect(parsed.safeParse({ entity: 'team', name: 'a', summary: 'x'.repeat(120) }).success).toBe(
       true
     );
-    const url = 'https://example.com/a';
-    const joined = withLink('x'.repeat(500), url)!;
-    expect(joined).toHaveLength(500);
-    expect(joined.endsWith(url)).toBe(true);
   });
 });

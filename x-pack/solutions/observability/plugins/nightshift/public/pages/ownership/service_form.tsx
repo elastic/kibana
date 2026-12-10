@@ -18,6 +18,7 @@ import {
   EuiFlyoutHeader,
   EuiForm,
   EuiFormRow,
+  EuiSpacer,
   EuiSuperSelect,
   EuiTitle,
   useGeneratedHtmlId,
@@ -30,6 +31,8 @@ import {
   useOwnershipTeams,
   type ServiceWrite,
 } from '../../data/ownership/use_ownership_api';
+import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
+import { askAddService } from './ask_missing';
 import { KIND_LABELS } from './service_flyout';
 import { TeamComboBox } from './team_combo_box';
 import { FIELD_LABELS } from './to_confirm';
@@ -44,16 +47,20 @@ const TELEMETRY_LABEL = i18n.translate('xpack.nightshift.serviceForm.telemetry',
  * the team form, what a person adds is accepted at once and records who added it.
  */
 export const ServiceFormFlyout = ({
+  initialName,
   onSave,
   onClose,
 }: {
+  /** The name to start with (from a "Create service" in a dropdown). */
+  initialName?: string;
   onSave: (body: ServiceWrite & { name: string }) => Promise<unknown>;
   onClose: () => void;
 }) => {
   const titleId = useGeneratedHtmlId();
+  const ask = useAskNightshiftMessage();
   const { data: teams } = useOwnershipTeams();
   const { data: list } = useOwnershipServices();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName ?? '');
   const [team, setTeam] = useState<string>();
   const [kind, setKind] = useState<ServiceKind>();
   const [names, setNames] = useState<string[]>([]);
@@ -69,7 +76,7 @@ export const ServiceFormFlyout = ({
   return (
     <EuiFlyout
       onClose={onClose}
-      size="s"
+      size="m"
       ownFocus
       session="never"
       aria-labelledby={titleId}
@@ -85,6 +92,25 @@ export const ServiceFormFlyout = ({
         </EuiTitle>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
+        {ask ? (
+          <>
+            <EuiButton
+              size="s"
+              iconType="sparkles"
+              color="text"
+              onClick={() => {
+                onClose();
+                ask(askAddService(trimmed || undefined));
+              }}
+              data-test-subj="nightshiftServiceFormHelp"
+            >
+              {i18n.translate('xpack.nightshift.nightshiftServiceFormHelp', {
+                defaultMessage: 'Help me add',
+              })}
+            </EuiButton>
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
         <EuiForm component="form">
           <EuiFormRow
             label={NAME_LABEL}
@@ -170,7 +196,10 @@ export const ServiceFormFlyout = ({
       <EuiFlyoutFooter>
         <EuiFlexGroup justifyContent="spaceBetween" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiButtonEmpty onClick={onClose}>
+            <EuiButtonEmpty
+              data-test-subj="nightshiftServiceFormFlyoutCancelButton"
+              onClick={onClose}
+            >
               {i18n.translate('xpack.nightshift.serviceForm.cancel', {
                 defaultMessage: 'Cancel',
               })}

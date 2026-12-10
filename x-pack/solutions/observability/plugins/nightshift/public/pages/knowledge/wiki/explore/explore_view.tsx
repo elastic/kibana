@@ -6,10 +6,29 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EuiIcon, EuiPanel, EuiText, useEuiTheme, type IconType } from '@elastic/eui';
+import {
+  EuiBadge,
+  EuiFieldSearch,
+  EuiFilterGroup,
+  EuiIcon,
+  EuiPanel,
+  EuiText,
+  useEuiTheme,
+  type IconType,
+} from '@elastic/eui';
 import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
-import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from '../knowledge_graph';
+import {
+  filterGraph,
+  matchesQuery,
+  type KnowledgeGraph,
+  type KnowledgeNode,
+  type KnowledgeNodeKind,
+} from '../knowledge_graph';
+import {
+  FilterDropdown,
+  type FilterDropdownOption,
+} from '../../../../components/ui/filter_dropdown';
 import { useKindColors } from '../kind_style';
 import { getKindLabel } from '../kind_labels';
 import { PopoverSelect } from '../../popover_select';
@@ -75,6 +94,8 @@ export interface ExploreViewProps {
   selectedId?: string;
   /** explore: open the node's entry. */
   onOpen?: (id: string) => void;
+  /** explore: a click on a team's or group's name filters the wiki by it. */
+  onFilterBubble?: (bubble: PlacedBubble) => void;
   /** onboarding: the small read-only card of a node. */
   renderCard?: (node: KnowledgeNode) => React.ReactNode;
   /** Kept for callers: the layout no longer reorders by arrival, so nothing reads it. */
@@ -152,22 +173,31 @@ export const onboardingGroupingOf = (
   },
 });
 
-/** What a bubble's caption says under its name. */
-export const bubbleCountText = (bubble: Pick<PlacedBubble, 'count' | 'countOf'>): string =>
-  bubble.countOf === 'services'
-    ? i18n.translate('xpack.nightshift.knowledge.explore.bubbleServices', {
-        defaultMessage: '{count, plural, one {# service} other {# services}}',
-        values: { count: bubble.count },
+/** How many owner-less services the onboarding graph draws; the rest are counted. */
+export const UNOWNED_SAMPLE = 30;
+
+export const bubbleCountText = (
+  bubble: Pick<PlacedBubble, 'count' | 'countOf' | 'hidden'>
+): string =>
+  bubble.hidden
+    ? i18n.translate('xpack.nightshift.knowledge.explore.bubbleSample', {
+        defaultMessage: '{count} services, {shown} shown',
+        values: { count: bubble.count, shown: bubble.count - bubble.hidden },
       })
-    : bubble.countOf === 'teams'
-      ? i18n.translate('xpack.nightshift.knowledge.explore.bubbleTeams', {
-          defaultMessage: '{count, plural, one {# team} other {# teams}}',
+    : bubble.countOf === 'services'
+      ? i18n.translate('xpack.nightshift.knowledge.explore.bubbleServices', {
+          defaultMessage: '{count, plural, one {# service} other {# services}}',
           values: { count: bubble.count },
         })
-      : i18n.translate('xpack.nightshift.knowledge.explore.bubbleEntries', {
-          defaultMessage: '{count, plural, one {# entry} other {# entries}}',
-          values: { count: bubble.count },
-        });
+      : bubble.countOf === 'teams'
+        ? i18n.translate('xpack.nightshift.knowledge.explore.bubbleTeams', {
+            defaultMessage: '{count, plural, one {# team} other {# teams}}',
+            values: { count: bubble.count },
+          })
+        : i18n.translate('xpack.nightshift.knowledge.explore.bubbleEntries', {
+            defaultMessage: '{count, plural, one {# entry} other {# entries}}',
+            values: { count: bubble.count },
+          });
 
 /** A bubble's name: the team, or what the special bubbles hold. */
 export const bubbleTitle = (bubble: Pick<PlacedBubble, 'kind' | 'label' | 'count'>): string =>
@@ -218,7 +248,7 @@ export const kindRowsOf = (
  */
 export const ExploreView = ({
   mode,
-  graph,
+  graph: fullGraph,
   height,
   busy,
   done,
@@ -235,6 +265,7 @@ export const ExploreView = ({
   controls,
   selectedId,
   onOpen,
+  onFilterBubble,
   renderCard,
   fullScreen = false,
   onFullScreenChange,
@@ -269,6 +300,47 @@ export const ExploreView = ({
 
   // Onboarding's own Group by, in full screen only: four ways to regroup what the scans found.
   const [groupKey, setGroupKey] = useState<OnboardingGroup>('team');
+  // Narrow what the map draws, full screen only: a search, and the Source and Team of each thing.
+  const [query, setQuery] = useState('');
+  const [sourcePick, setSourcePick] = useState<string[]>([]);
+  const [teamPick, setTeamPick] = useState<string[]>([]);
+  const filtering = showcase && full.active;
+  const filterOptions = useMemo(() => {
+    const sourceIds = new Set<string>();
+    const teams = new Map<string, string>();
+    for (const node of fullGraph.nodes) {
+      (node.sources ?? []).forEach((source) => sourceIds.add(source));
+      if (node.kind === 'team') {
+        teams.set(node.teamSlug ?? node.id, node.label);
+      }
+    }
+    const byLabel = (a: FilterDropdownOption, b: FilterDropdownOption) =>
+      a.label.localeCompare(b.label);
+    return {
+      sources: [...sourceIds]
+        .map((value) => ({ value, label: sourceInfo(value).label }))
+        .sort(byLabel),
+      teams: [...teams].map(([value, label]) => ({ value, label })).sort(byLabel),
+    };
+    // Labels only name the options; a new source colour must not rebuild them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullGraph]);
+  const isFiltered =
+    filtering && (query.trim() !== '' || sourcePick.length > 0 || teamPick.length > 0);
+  const graph = useMemo(
+    () =>
+      isFiltered
+        ? filterGraph(fullGraph, (node) => {
+            const sourceOk =
+              sourcePick.length === 0 || (node.sources ?? []).some((id) => sourcePick.includes(id));
+            const teamOk =
+              teamPick.length === 0 ||
+              (node.teamSlug !== undefined && teamPick.includes(node.teamSlug));
+            return matchesQuery(node, query) && sourceOk && teamOk;
+          })
+        : fullGraph,
+    [isFiltered, fullGraph, query, sourcePick, teamPick]
+  );
   const onboardingGrouping = useMemo(
     () =>
       showcase && full.active && groupKey !== 'team'
@@ -287,6 +359,8 @@ export const ExploreView = ({
     const bubbles = deriveBubbles(graph, {
       grouping: effectiveGrouping,
       show: selected.size > 0 ? (node) => selected.has(node.kind) : undefined,
+      // Onboarding: teams with services lead; the owner-less ones are a sample, not hundreds.
+      ...(showcase ? { unownedSample: UNOWNED_SAMPLE } : {}),
     });
     const key = bubblesKey(bubbles);
     if (lastLayout.current?.key === key) {
@@ -295,7 +369,7 @@ export const ExploreView = ({
     const next = layoutBubbles(bubbles, lastLayout.current?.layout);
     lastLayout.current = { key, layout: next };
     return next;
-  }, [graph, effectiveGrouping, selected]);
+  }, [graph, effectiveGrouping, selected, showcase]);
   const colorOf = useCallback(
     (node: KnowledgeNode) => colorOfProp?.(node) ?? kindColors[node.kind] ?? kindColors.topic,
     [colorOfProp, kindColors]
@@ -324,6 +398,16 @@ export const ExploreView = ({
     }
   }, [selected, layout]);
 
+  // Filtering frames what is left, easing there.
+  const filterKey = `${isFiltered}|${query}|${sourcePick.join()}|${teamPick.join()}`;
+  const lastFilterKey = useRef(filterKey);
+  useEffect(() => {
+    if (lastFilterKey.current !== filterKey) {
+      lastFilterKey.current = filterKey;
+      canvas.current?.fit();
+    }
+  }, [filterKey, layout]);
+
   // Regrouping frames the new picture, easing there (the dots tween to their new places).
   const lastGroupKey = useRef(groupKey);
   useEffect(() => {
@@ -334,11 +418,27 @@ export const ExploreView = ({
   }, [groupKey, layout]);
 
   const kinds = useMemo(
-    () => kindRowsOf(graph.nodes, kindCounts, kindLabel, kindColors),
-    [graph, kindCounts, kindLabel, kindColors]
+    () => kindRowsOf(graph.nodes, isFiltered ? undefined : kindCounts, kindLabel, kindColors),
+    [graph, isFiltered, kindCounts, kindLabel, kindColors]
   );
   const total = kinds.reduce((sum, { count }) => sum + count, 0);
+  const allTotal = useMemo(
+    () =>
+      kindRowsOf(fullGraph.nodes, kindCounts, kindLabel, kindColors).reduce(
+        (sum, { count }) => sum + count,
+        0
+      ),
+    [fullGraph, kindCounts, kindLabel, kindColors]
+  );
   const cardNode = card ? graph.byId.get(card.id) : undefined;
+  // Onboarding: how many of the services found have an owner, so a poor ratio is plain to see.
+  const ownership = useMemo(() => {
+    const services = fullGraph.nodes.filter((node) => node.kind === 'service');
+    return {
+      all: services.length,
+      owned: services.filter((node) => fullGraph.byId.get(node.cluster)?.kind === 'team').length,
+    };
+  }, [fullGraph]);
 
   const renderCaption = (bubble: PlacedBubble) => (
     <div
@@ -370,7 +470,35 @@ export const ExploreView = ({
             css={{ marginInlineEnd: 4 }}
           />
         ) : null}
-        {bubbleTitle(bubble)}
+        {onFilterBubble && (bubble.kind === 'team' || bubble.kind === 'group') ? (
+          <button
+            type="button"
+            // The captions are hidden from assistive tech; the list view is the keyboard route.
+            tabIndex={-1}
+            data-test-subj={`nightshiftExploreCaptionFilter-${bubble.id}`}
+            title={i18n.translate('xpack.nightshift.knowledge.explore.filterByBubble', {
+              defaultMessage: 'Filter the wiki by {name}',
+              values: { name: bubbleTitle(bubble) },
+            })}
+            onClick={(event) => {
+              event.stopPropagation();
+              onFilterBubble(bubble);
+            }}
+            className={css`
+              all: unset;
+              pointer-events: auto;
+              cursor: pointer;
+              text-decoration: underline dotted;
+              &:focus-visible {
+                outline: 2px solid ${euiTheme.colors.primary};
+              }
+            `}
+          >
+            {bubbleTitle(bubble)}
+          </button>
+        ) : (
+          bubbleTitle(bubble)
+        )}
       </div>
       <div
         className={css`
@@ -452,9 +580,40 @@ export const ExploreView = ({
               gap: ${euiTheme.size.s};
             `}
           >
-            <TitleChip total={total} busy={busy} done={done} />
+            <TitleChip
+              total={total}
+              of={isFiltered ? allTotal : undefined}
+              busy={busy}
+              done={done}
+            />
+            {showcase && ownership.all > 0 ? (
+              <EuiBadge color="hollow" data-test-subj="nightshiftExploreOwnerRatio">
+                {i18n.translate('xpack.nightshift.knowledge.explore.ownerRatio', {
+                  defaultMessage: '{owned} of {all} services have an owner',
+                  values: {
+                    owned: ownership.owned.toLocaleString(),
+                    all: ownership.all.toLocaleString(),
+                  },
+                })}
+              </EuiBadge>
+            ) : null}
             {showcase && full.active ? (
-              <EuiPanel paddingSize="xs" hasShadow data-test-subj="nightshiftExploreControls">
+              <EuiPanel
+                paddingSize="xs"
+                hasShadow
+                data-test-subj="nightshiftExploreControls"
+                // `css` here is @emotion/css, which makes a class name: it goes in `className`.
+                className={css`
+                  display: flex;
+                  flex-wrap: nowrap;
+                  align-items: center;
+                  gap: ${euiTheme.size.m};
+                  padding: ${euiTheme.size.xs} ${euiTheme.size.s};
+                  > * {
+                    flex: 0 0 auto;
+                  }
+                `}
+              >
                 <PopoverSelect<OnboardingGroup>
                   label={i18n.translate('xpack.nightshift.knowledge.explore.groupBy', {
                     defaultMessage: 'Group by',
@@ -466,6 +625,46 @@ export const ExploreView = ({
                   value={groupKey}
                   onChange={setGroupKey}
                   testSubject="nightshiftExploreOnboardingGroupBy"
+                />
+                <EuiFilterGroup>
+                  <FilterDropdown
+                    bare
+                    multiple
+                    label={i18n.translate('xpack.nightshift.knowledge.explore.filterSource', {
+                      defaultMessage: 'Source',
+                    })}
+                    options={filterOptions.sources}
+                    values={sourcePick}
+                    onChangeMany={setSourcePick}
+                    onClear={() => setSourcePick([])}
+                    testSubject="nightshiftExploreFilter-source"
+                  />
+                  <FilterDropdown
+                    bare
+                    multiple
+                    label={i18n.translate('xpack.nightshift.knowledge.explore.filterTeam', {
+                      defaultMessage: 'Team',
+                    })}
+                    options={filterOptions.teams}
+                    values={teamPick}
+                    onChangeMany={setTeamPick}
+                    onClear={() => setTeamPick([])}
+                    testSubject="nightshiftExploreFilter-team"
+                  />
+                </EuiFilterGroup>
+                <EuiFieldSearch
+                  compressed
+                  isClearable
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={i18n.translate('xpack.nightshift.knowledge.explore.search', {
+                    defaultMessage: 'Search',
+                  })}
+                  aria-label={i18n.translate('xpack.nightshift.knowledge.explore.searchLabel', {
+                    defaultMessage: 'Search what was found',
+                  })}
+                  css={{ inlineSize: 200, flexShrink: 0 }}
+                  data-test-subj="nightshiftExploreSearch"
                 />
               </EuiPanel>
             ) : null}

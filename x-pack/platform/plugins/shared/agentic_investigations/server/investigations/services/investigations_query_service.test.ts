@@ -503,12 +503,30 @@ describe('InvestigationsQueryService', () => {
       expect(searchFilter(client)).toContain('metadata.services: ingress-proxy');
     });
 
-    it('pushes a team filter into the search', async () => {
-      const { service, client } = setup({ searchResults: [] });
+    it('lists an investigation under a team that is responsible, affected or only suggested', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('owned', { metadata: { team: 'opex-team' } }),
+          conversation('affected', { metadata: { affected_teams: ['opex-team'] } }),
+          conversation('suggested', { metadata: { suggested_owners: ['opex-team'] } }),
+          conversation('team-suggested', { metadata: { team_suggestions: ['opex-team'] } }),
+          conversation('removed', {
+            metadata: { suggested_owners: ['opex-team'], removed_teams: ['opex-team'] },
+          }),
+          conversation('other', { metadata: { team: 'billing' } }),
+        ],
+      });
 
-      await service.list(request, parseQuery({ team: ['opex-team'] }));
+      const { results } = await service.list(request, parseQuery({ team: ['opex-team'] }));
 
-      expect(searchFilter(client)).toContain('metadata.team: opex-team');
+      expect(results.map(({ id }) => id).sort()).toEqual([
+        'affected',
+        'owned',
+        'suggested',
+        'team-suggested',
+      ]);
+      // Those lists are not searchable fields, so the search is not narrowed by team.
+      expect(searchFilter(client)).not.toContain('metadata.team');
     });
 
     it('does not narrow the search by team when the filter includes none', async () => {

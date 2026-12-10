@@ -12,11 +12,13 @@ import type { InvestigationRoutingView } from '@kbn/agentic-investigations-plugi
 import { NIGHTSHIFT_INVESTIGATION_AGENT_ID } from '@kbn/nightshift-investigations-plugin/common';
 import type {
   ListTeamsResponse,
-  OwnershipTeam,
   ServiceRecord,
 } from '@kbn/nightshift-investigations-plugin/common';
-import { servicePath, teamPath } from './common/ownership_urls';
-import { pendingOwnershipSuggestions } from './ownership_suggestions';
+import { createPath, servicePath, teamPath } from './common/ownership_urls';
+import {
+  announceOwnershipChange,
+  subscribeToOwnershipChanges,
+} from './data/ownership/use_ownership_api';
 import { serviceState } from './pages/ownership/ownership_model';
 import { showConfirmedToast } from './pages/ownership/use_confirm_ownership_record';
 import type { OwnershipFlyoutHostDeps } from './pages/ownership/ownership_flyout_host';
@@ -52,11 +54,16 @@ export const registerNightshiftTeamProvider = (
       : undefined;
   agenticInvestigations.registerTeamProvider({
     openObject,
+    subscribe: subscribeToOwnershipChanges,
+    // The Add form is on the Teams or Services page, with the typed name filled in.
+    createObject: (ref) =>
+      void application.navigateToApp(NIGHTSHIFT_APP_ID, { path: createPath(ref.kind, ref.id) }),
     // The same accept call the Teams and Services pages make, then the short "Confirmed" toast.
     confirmTeam: async (slug, name) => {
       await http.post(`/internal/ownership/teams/${encodeURIComponent(slug)}/_accept`, {
         body: JSON.stringify({}),
       });
+      announceOwnershipChange();
       showConfirmedToast({
         kind: 'team',
         id: slug,
@@ -71,6 +78,7 @@ export const registerNightshiftTeamProvider = (
       await http.post(`/internal/ownership/services/${encodeURIComponent(service)}/_accept`, {
         body: JSON.stringify({}),
       });
+      announceOwnershipChange();
       showConfirmedToast({
         kind: 'service',
         id: service,
@@ -79,26 +87,6 @@ export const registerNightshiftTeamProvider = (
         notifications: coreStart.notifications,
         services: coreStart,
         open: openObject,
-      });
-    },
-    listOwnershipSuggestions: async (scope) => {
-      const [{ teams }, { services }] = await Promise.all([
-        http.get<{ teams: OwnershipTeam[] }>('/internal/ownership/teams'),
-        // Only the records: the search of the data for seen services is slow and not needed here.
-        http.get<{ services: ServiceRecord[] }>('/internal/ownership/services', {
-          query: { seen_in_data: 'false' },
-        }),
-      ]);
-      return pendingOwnershipSuggestions({
-        teams,
-        services,
-        scope,
-        // The same accept and dismiss calls the Teams and Services pages make.
-        decide: async (entity, id, decision, suggestionId) => {
-          await http.post(`/internal/ownership/${entity}/${encodeURIComponent(id)}/_${decision}`, {
-            body: JSON.stringify({ suggestion_id: suggestionId }),
-          });
-        },
       });
     },
     listTeams: async () =>
@@ -117,12 +105,14 @@ export const registerNightshiftTeamProvider = (
       http.get<InvestigationRoutingView>(
         `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/routing`
       ),
-    setResponsible: async (conversationId, { team, service, confirmLink }) => {
+    setResponsible: async (conversationId, { team, add, remove, service, confirmLink }) => {
       await http.post(
         `/internal/nightshift/investigations/${encodeURIComponent(conversationId)}/_responsible`,
         {
           body: JSON.stringify({
-            team,
+            ...(team ? { team } : {}),
+            ...(add?.length ? { add } : {}),
+            ...(remove?.length ? { remove } : {}),
             ...(service ? { service } : {}),
             ...(confirmLink ? { confirm_link: true } : {}),
           }),

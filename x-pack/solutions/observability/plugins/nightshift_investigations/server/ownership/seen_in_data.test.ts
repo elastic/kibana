@@ -11,6 +11,7 @@ import {
   createSeenInDataLookup,
   mapObservedServices,
   mergeSeenInData,
+  unmatchedSeenServiceInputs,
 } from './seen_in_data';
 
 const bucket = (key: string, at: number | null, signals?: unknown[]) =>
@@ -135,7 +136,7 @@ describe('mergeSeenInData', () => {
     ...extra,
   });
 
-  it('marks records matched by name or telemetry name, adds rows for unmatched names', () => {
+  it('marks records matched by name or telemetry name, and does not invent unmatched names', () => {
     const merged = mergeSeenInData(
       [
         record('checkout'),
@@ -149,7 +150,8 @@ describe('mergeSeenInData', () => {
       ]
     );
 
-    expect(merged.map(({ name }) => name)).toEqual(['billing', 'checkout', 'ghost', 'payments']);
+    // ghost is only in the data — a data scan must record it as discovered; list does not.
+    expect(merged.map(({ name }) => name)).toEqual(['billing', 'checkout', 'payments']);
     expect(merged.find(({ name }) => name === 'checkout')?.seen_in_data).toEqual({
       last_seen: 'a',
       signals: [],
@@ -164,12 +166,38 @@ describe('mergeSeenInData', () => {
     expect(merged.find(({ name }) => name === 'payments')?.seen_in).toEqual([
       { source: 'elasticsearch', detail: undefined, last_seen: 'b' },
     ]);
-    expect(merged.find(({ name }) => name === 'ghost')?.seen_in?.[0]?.source).toBe('elasticsearch');
-    expect(merged.find(({ name }) => name === 'ghost')).toMatchObject({
-      no_record: true,
-      seen_in_data: { last_seen: 'c', signals: [] },
+  });
+});
+
+describe('unmatchedSeenServiceInputs', () => {
+  it('creates inputs only for names no record knows by name, telemetry name or alias', () => {
+    const record = (name: string, extra: Partial<ServiceRecord> = {}): ServiceRecord => ({
+      id: name,
+      name,
+      status: 'accepted',
+      ...extra,
     });
-    expect(merged.find(({ name }) => name === 'ghost')?.owner).toBeUndefined();
+    const inputs = unmatchedSeenServiceInputs(
+      [record('checkout'), record('payments', { telemetry_names: ['Payments-API'] })],
+      [
+        { name: 'checkout', last_seen: 'a', signals: [] },
+        { name: 'payments-api', last_seen: 'b', signals: [] },
+        {
+          name: 'ghost',
+          last_seen: 'c',
+          signals: [{ type: 'traces', last_seen: 'c', datasets: [] }],
+        },
+      ]
+    );
+
+    expect(inputs).toEqual([
+      expect.objectContaining({
+        entity: 'service',
+        name: 'ghost',
+        evidence_source: 'elasticsearch',
+        summary: 'Seen in traces',
+      }),
+    ]);
   });
 });
 

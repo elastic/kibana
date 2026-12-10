@@ -7,6 +7,7 @@
 
 import { i18n } from '@kbn/i18n';
 import { useHistory } from 'react-router-dom';
+import { createPath } from '../../common/ownership_urls';
 import type { FilterEmptyState } from './filter_dropdown';
 
 /**
@@ -32,8 +33,10 @@ export const useFilterEmptyStates = (): Record<
         defaultMessage: 'Teams show up when a source is connected, or you can add one.',
       }),
       action: action(
-        i18n.translate('xpack.nightshift.filterEmpty.teamAction', { defaultMessage: 'Add a team' }),
-        '/teams'
+        i18n.translate('xpack.nightshift.filterEmpty.teamAction', {
+          defaultMessage: 'Create team',
+        }),
+        createPath('team')
       ),
     },
     service: {
@@ -45,9 +48,9 @@ export const useFilterEmptyStates = (): Record<
       }),
       action: action(
         i18n.translate('xpack.nightshift.filterEmpty.serviceAction', {
-          defaultMessage: 'Add a service',
+          defaultMessage: 'Create service',
         }),
-        '/services'
+        createPath('service')
       ),
     },
     source: {
@@ -86,5 +89,27 @@ export const useFilterEmptyStates = (): Record<
         defaultMessage: 'Runs of scans and investigations that add knowledge appear here.',
       }),
     },
+  };
+};
+
+/**
+ * "Create team" / "Create service" for a dropdown whose search found nothing: it opens the Add
+ * form with the typed name filled in. Without a router (a test) there is none.
+ */
+export const useCreateAction = (kind: 'team' | 'service') => {
+  const history = useHistory() as ReturnType<typeof useHistory> | undefined;
+  if (!history) {
+    return undefined;
+  }
+  return {
+    label:
+      kind === 'team'
+        ? i18n.translate('xpack.nightshift.filterEmpty.createTeam', {
+            defaultMessage: 'Create team',
+          })
+        : i18n.translate('xpack.nightshift.filterEmpty.createService', {
+            defaultMessage: 'Create service',
+          }),
+    onCreate: (name: string) => history.push(createPath(kind, name)),
   };
 };

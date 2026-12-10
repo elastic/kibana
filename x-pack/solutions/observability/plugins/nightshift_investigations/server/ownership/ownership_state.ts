@@ -129,6 +129,18 @@ export const matchTeam = (state: OwnershipState, name: string): Team | undefined
   );
 };
 
+/**
+ * The team a person or agent means: its slug, else its name or an alias ("Fulfillment" for the
+ * team found as `ai-sre-fulfillment`). Throws the same error as `findTeam` when there is none.
+ */
+export const resolveTeam = (state: OwnershipState, slugOrName: string): Team => {
+  const team = state.teams.find((t) => t.slug === slugOrName) ?? matchTeam(state, slugOrName);
+  if (!team) {
+    throw new OwnershipNotFoundError(`No team "${slugOrName}".`);
+  }
+  return team;
+};
+
 /** Every record of a service: one per team that holds it. */
 export const entriesOf = (state: OwnershipState, service: string) =>
   state.teams.flatMap((team) =>
@@ -464,7 +476,7 @@ export const setServiceOwner = (
   state: OwnershipState,
   ctx: WriteContext,
   service: string,
-  slug: string,
+  slugOrName: string,
   options: { status?: OwnershipStatus; source?: string } = {}
 ): Team => {
   const names = splitServices(service);
@@ -472,7 +484,8 @@ export const setServiceOwner = (
     throw new OwnershipValidationError('A service needs a name.');
   }
   const status = asStatus(options.status) ?? 'accepted';
-  const team = findTeam(state, slug);
+  const team = resolveTeam(state, slugOrName);
+  const slug = team.slug;
   for (const name of names) {
     if (status === 'accepted') {
       // An accepted owner is the owner: it replaces whoever else held the service.
@@ -547,7 +560,7 @@ export const acceptServiceOwner = (
   slug: string,
   service: string
 ): Team => {
-  const team = findTeam(state, slug);
+  const team = resolveTeam(state, slug);
   const owned = team.services.find((s) => sameService(s.name, service));
   if (!owned) {
     throw new OwnershipNotFoundError(`${team.name} does not list ${service}.`);
@@ -818,6 +831,7 @@ export const addObservation = (
     connector_id?: string;
     connector_name?: string;
     summary?: string;
+    url?: string;
   }
 ) => {
   metaOf(owner, field).observation = {
@@ -829,6 +843,7 @@ export const addObservation = (
     ...(observation.connector_id ? { connector_id: observation.connector_id } : {}),
     ...(observation.connector_name ? { connector_name: observation.connector_name } : {}),
     ...(observation.summary ? { summary: observation.summary } : {}),
+    ...(observation.url ? { url: observation.url } : {}),
     ...(ctx.learned_in ? { learned_in: ctx.learned_in } : {}),
   };
 };
@@ -845,6 +860,7 @@ export const upsertSuggestion = (
     summary?: string;
     connector_id?: string;
     connector_name?: string;
+    url?: string;
   } = {}
 ): FieldSuggestion => {
   const existing = owner.suggestions?.find((s) => s.field === field && s.source === source);
@@ -866,6 +882,9 @@ export const upsertSuggestion = (
     if (extra.summary) {
       existing.summary = extra.summary;
     }
+    if (extra.url) {
+      existing.url = extra.url;
+    }
     if (ctx.learned_in) {
       existing.learned_in = ctx.learned_in;
     }
@@ -881,6 +900,7 @@ export const upsertSuggestion = (
     ...(extra.connector_id ? { connector_id: extra.connector_id } : {}),
     ...(extra.connector_name ? { connector_name: extra.connector_name } : {}),
     ...(extra.summary ? { summary: extra.summary } : {}),
+    ...(extra.url ? { url: extra.url } : {}),
     seen_at: iso(ctx),
     ...(ctx.learned_in ? { learned_in: ctx.learned_in } : {}),
   };

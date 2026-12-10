@@ -47,25 +47,6 @@ export const mergedTitle = (count: number, last?: { kept_name: string; linked_na
 /** Rows shown at a time: the rest are a page away. */
 export const SAME_AS_PAGE_SIZE = 5;
 
-const OPEN_KEY = 'nightshift.sameAs.open';
-// Remembered for the session; collapsed until the user opens it, and never opened for them.
-let openChoice = false;
-const readOpen = () => {
-  try {
-    return window.sessionStorage.getItem(OPEN_KEY) === 'true';
-  } catch {
-    return openChoice;
-  }
-};
-const saveOpen = (open: boolean) => {
-  try {
-    window.sessionStorage.setItem(OPEN_KEY, String(open));
-  } catch {
-    // Storage is blocked: the module variable still remembers it.
-    openChoice = open;
-  }
-};
-
 /** One side of a pair: its source logos, then its name, "(GitHub)" in the accessible name. */
 const Side = ({ side, testSubject }: { side: SameAsSide; testSubject: string }) => {
   const { resolve } = useConnectedSources();
@@ -118,7 +99,7 @@ export const SameAsGroup = ({
 }) => {
   const { acceptSameAs, dismissSameAs } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
-  const [isOpen, setIsOpen] = useState(readOpen);
+  const [isOpen, setIsOpen] = useState(false);
   const [page, setPage] = useState(0);
   const sorted = useMemo(() => [...rows].sort((a, b) => b.score - a.score), [rows]);
   if (rows.length === 0) {
@@ -223,7 +204,6 @@ export const SameAsGroup = ({
         id={`${testSubject}-group`}
         forceState={isOpen ? 'open' : 'closed'}
         onToggle={(open) => {
-          saveOpen(open);
           setIsOpen(open);
         }}
         paddingSize="none"

@@ -17,18 +17,16 @@ import {
   useEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { NightshiftHeader } from '../header';
 import { useFlyoutShareUrlCustomAction } from '../../../components/ui/flyout_share_url_button';
 import {
   buildNightshiftInvestigationFlyoutShareUrl,
   clearNightshiftInvestigationIdParam,
   getNightshiftInvestigationIdFromSearch,
-  setNightshiftInvestigationIdParam,
 } from '../../../common/url_params';
 import { useIsMobile } from '../../../hooks/use_is_mobile';
 import { useSuppressScanToasts } from '../../../data/source_scan/scan_toast';
-import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useStartDataScan } from '../../../data/source_scan/use_start_data_scan';
 import { useSessionScanIds } from '../../../components/entities/sandbox_connector/use_scan_feed';
@@ -48,13 +46,8 @@ import {
 } from '../../../data/service_accounts/use_investigator_service_account';
 import { ADD_DATA_TITLE, OnboardingAddDataStep } from './add_data_step';
 import { CONNECT_SOURCES_TITLE, OnboardingConnectSourcesStep } from './connect_sources_step';
-import {
-  AutomationStepCandidates,
-  OnboardingFirstInvestigationStep,
-} from './first_investigation_step';
-import { OnboardingAutomationStep } from './automation_step';
+import { OnboardingFirstInvestigationStep } from './first_investigation_step';
 import { useOnboarding, useStartOnboardingSuggestions } from './use_onboarding';
-import { useFetchAutomations } from '../../../data/automations/use_automations';
 import { useIsAssigningAgentConnectors } from '../../../data/sandbox_connectors/use_agent_connectors';
 import { useConnectorsByType } from '../../../data/sandbox_connectors/use_connectors_by_type';
 import {
@@ -78,9 +71,6 @@ const HERO_TITLES: Record<OnboardingStepId, string> = {
   investigate: i18n.translate('xpack.nightshift.onboarding.heroTitleInvestigate', {
     defaultMessage: 'Try first investigation',
   }),
-  automate: i18n.translate('xpack.nightshift.onboarding.heroTitleAutomate', {
-    defaultMessage: 'Create first automation',
-  }),
 };
 
 const PROCEED_LABEL = i18n.translate('xpack.nightshift.onboarding.proceedButton', {
@@ -95,36 +85,20 @@ const OPTIONAL_HINT = i18n.translate('xpack.nightshift.onboarding.steps.optional
   defaultMessage: 'Optional',
 });
 
-const INVESTIGATE_SECTION_TITLE = i18n.translate(
-  'xpack.nightshift.onboarding.investigate.sectionTitle',
-  { defaultMessage: 'Try first investigation' }
-);
-
 const ENABLE_SECTION_TITLE = i18n.translate('xpack.nightshift.onboarding.enable.sectionTitle', {
   defaultMessage: 'Enable Elastic nightshift',
 });
 
-const AUTOMATE_SECTION_TITLE = i18n.translate(
-  'xpack.nightshift.onboarding.automate.tryFirstInvestigationTitle',
-  {
-    defaultMessage: 'Try first investigation',
-  }
-);
-
 /**
  * First-run Nightshift: enable the space, add telemetry data, connect other sources, try a first
- * investigation, create a first automation. The steps follow from the latest onboarding workflow
- * execution, the space's latest investigation and (in the page) whether an automation exists.
- * Completed steps other than Enable link back to themselves.
+ * investigation. The steps follow from the latest onboarding workflow execution. Starting an
+ * investigation, or skipping the step, finishes onboarding. Completed steps other than Enable link
+ * back to themselves.
  */
 export function NightshiftOnboarding({
-  latestInvestigation,
-  automationsHref,
   onFinish,
   introBannerDismissal,
 }: {
-  latestInvestigation?: InvestigationSummary;
-  automationsHref?: string;
   introBannerDismissal?: IntroBannerDismissal;
   /** "Skip this step" / Done on the last step. */
   onFinish: () => void;
@@ -146,8 +120,6 @@ export function NightshiftOnboarding({
   const isAssigningConnectors = useIsAssigningAgentConnectors();
   const { groups: connectorGroups } = useConnectorsByType();
   const [stepOverride, setStepOverride] = useState<StepOverride>();
-  const automations = useFetchAutomations({ enabled: automationsHref != null });
-  const hasAutomation = (automations.data?.automations.length ?? 0) > 0;
 
   const execution = data?.execution;
   // Step 1 is done once the space is bound to its service accounts and the agent is installed:
@@ -172,12 +144,6 @@ export function NightshiftOnboarding({
     setStepOverride(undefined);
   }
 
-  // A detour back to the suggestions hides the investigation card, so the user can start another.
-  const investigation = stepOverride === 'investigate' ? undefined : latestInvestigation;
-  // The investigation's goal is met once it has finished, not when it starts.
-  const isInvestigationDone = investigation != null && !investigation.in_progress;
-  const isInvestigationRunning = investigation != null && investigation.in_progress;
-
   // Before an exploration run exists, Proceed on Add data moves to Connect other sources locally.
   const step: OnboardingStepId = !isEnabled
     ? 'enable'
@@ -185,9 +151,7 @@ export function NightshiftOnboarding({
       ? stepOverride
       : !isConnected
         ? 'addData'
-        : isInvestigationDone
-          ? 'automate'
-          : 'investigate';
+        : 'investigate';
 
   // The intro video belongs to the first two steps only. Once an exploration run exists Add data
   // is done, so a detour back to it (or a reload) does not bring the video back.
@@ -197,14 +161,6 @@ export function NightshiftOnboarding({
   const selectedInvestigationId = useMemo(
     () => getNightshiftInvestigationIdFromSearch(search),
     [search]
-  );
-  const openInvestigation = useCallback(
-    ({ id: investigationId }: Pick<InvestigationSummary, 'id'>) => {
-      const params = new URLSearchParams(history.location.search);
-      setNightshiftInvestigationIdParam(params, investigationId);
-      history.replace({ search: params.toString() });
-    },
-    [history]
   );
   const closeInvestigation = useCallback(() => {
     const params = new URLSearchParams(history.location.search);
@@ -260,7 +216,7 @@ export function NightshiftOnboarding({
   };
   // Links follow reachability, not position: a step links whenever its Proceed path is open, so
   // a step stays reachable from a detour to an earlier one, and a step not reachable yet cannot
-  // be jumped to. Enable and Automate never link.
+  // be jumped to. Enable never links.
   const isReachable: Record<'addData' | 'connectSources' | 'investigate', boolean> = {
     addData: isEnabled,
     // Same gate as Proceed on Add data.
@@ -286,8 +242,7 @@ export function NightshiftOnboarding({
     if (isAssigningConnectors) return;
     startSuggestions.start(isConnected ? refetch : undefined, () => setStepOverride(undefined));
   };
-  const canReturnToSuggestions =
-    isConnected && !latestInvestigation && (step === 'addData' || step === 'connectSources');
+  const canReturnToSuggestions = isConnected && (step === 'addData' || step === 'connectSources');
 
   const steps: Record<OnboardingStepId, OnboardingStepState> = {
     enable: { status: statusOf('enable') },
@@ -308,23 +263,11 @@ export function NightshiftOnboarding({
       status: statusOf('investigate'),
       onClick: canReturnToSuggestions ? returnToSuggestions : linkTo('investigate'),
       isDisabled: canReturnToSuggestions && (isAssigningConnectors || startSuggestions.isLoading),
-      hint: isInvestigationRunning
-        ? i18n.translate('xpack.nightshift.onboarding.steps.investigatingHint', {
-            defaultMessage: 'Agent is investigating…',
-          })
-        : step === 'investigate' && execution?.status === 'running'
+      hint:
+        step === 'investigate' && execution?.status === 'running'
           ? i18n.translate('xpack.nightshift.onboarding.steps.analyzingHint', {
               defaultMessage: 'Analyzing your data…',
             })
-          : undefined,
-    },
-    automate: {
-      status: hasAutomation ? 'complete' : step === 'automate' ? 'current' : 'disabled',
-      // Only a completed automate step links back, and only from a detour (clearing it is the way
-      // back); while the trial runs without a detour, clicking would not change the view.
-      onClick:
-        hasAutomation && step !== 'automate' && stepOverride != null
-          ? () => setStepOverride(undefined)
           : undefined,
     },
   };
@@ -353,61 +296,21 @@ export function NightshiftOnboarding({
         iconSide="right"
         isLoading={startSuggestions.isLoading}
         isDisabled={isAssigningConnectors}
-        onClick={
-          isConnected && latestInvestigation
-            ? () => setStepOverride(undefined)
-            : returnToSuggestions
-        }
+        onClick={returnToSuggestions}
         data-test-subj="nightshiftOnboardingConnectSourcesProceedButton"
       >
         {hasAdditionalSource ? PROCEED_LABEL : SKIP_LABEL}
       </EuiButton>
     ) : step === 'investigate' ? (
-      // A finished investigation can be skipped past; a running one is waited for, but a detour to
-      // the suggestions can return to its card.
-      latestInvestigation == null ? null : latestInvestigation.in_progress ? (
-        stepOverride === 'investigate' && (
-          <EuiButton
-            fullWidth
-            size="s"
-            iconType="sortLeft"
-            onClick={() => setStepOverride(undefined)}
-            data-test-subj="nightshiftOnboardingBackToInvestigationButton"
-          >
-            {i18n.translate('xpack.nightshift.onboarding.backToInvestigation', {
-              defaultMessage: 'Back to investigation',
-            })}
-          </EuiButton>
-        )
-      ) : (
-        <EuiButton
-          fullWidth
-          size="s"
-          iconType="sortRight"
-          iconSide="right"
-          onClick={() => setStepOverride(undefined)}
-          data-test-subj="nightshiftOnboardingProceedToAutomationButton"
-        >
-          {SKIP_LABEL}
-        </EuiButton>
-      )
-    ) : step === 'automate' ? (
       <EuiButton
         fullWidth
         size="s"
-        fill={hasAutomation}
-        iconType={hasAutomation ? 'check' : 'sortRight'}
-        iconSide={hasAutomation ? 'left' : 'right'}
+        iconType="sortRight"
+        iconSide="right"
         onClick={onFinish}
-        data-test-subj={
-          hasAutomation ? 'nightshiftOnboardingDoneButton' : 'nightshiftOnboardingFinishButton'
-        }
+        data-test-subj="nightshiftOnboardingFinishButton"
       >
-        {hasAutomation
-          ? i18n.translate('xpack.nightshift.onboarding.doneButton', {
-              defaultMessage: 'Done',
-            })
-          : SKIP_LABEL}
+        {SKIP_LABEL}
       </EuiButton>
     ) : undefined;
 
@@ -421,11 +324,7 @@ export function NightshiftOnboarding({
             isScanning
             ? undefined
             : CONNECT_SOURCES_TITLE
-          : step === 'investigate'
-            ? INVESTIGATE_SECTION_TITLE
-            : step === 'automate'
-              ? AUTOMATE_SECTION_TITLE
-              : undefined;
+          : undefined;
 
   return (
     <EuiFlexGroup
@@ -477,28 +376,11 @@ export function NightshiftOnboarding({
             <OnboardingConnectSourcesStep />
           ) : step === 'addData' || !execution ? (
             <OnboardingAddDataStep />
-          ) : !investigation ? (
+          ) : (
             <OnboardingFirstInvestigationStep
               execution={execution}
-              onInvestigationStarted={() => setStepOverride(undefined)}
+              onInvestigationStarted={onFinish}
               investigationsHref={investigationsHref}
-            />
-          ) : (
-            <OnboardingAutomationStep
-              investigation={investigation}
-              isInvestigationSelected={selectedInvestigationId === investigation.id}
-              automations={automations.data?.automations ?? []}
-              automationsAvailable={automationsHref != null}
-              onInvestigationClick={openInvestigation}
-              candidates={
-                <AutomationStepCandidates
-                  execution={execution}
-                  excludeTitle={investigation.title}
-                  investigationsHref={investigationsHref}
-                  isInvestigationRunning={investigation.in_progress}
-                  onInvestigationStarted={() => setStepOverride(undefined)}
-                />
-              }
             />
           )}
         </div>

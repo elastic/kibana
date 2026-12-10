@@ -16,6 +16,11 @@ import { HELP_TEXT, PLACEHOLDERS, TeamFormFlyout, fieldError } from './team_form
 // The option actions have their own tests; they need the ownership API these tests replace.
 jest.mock('./option_actions', () => ({ OptionActions: () => null }));
 jest.mock('../../data/ownership/use_ownership_api');
+const mockAsk = jest.fn();
+let mockAskAvailable = false;
+jest.mock('../knowledge/wiki/use_ask_nightshift', () => ({
+  useAskNightshiftMessage: () => (mockAskAvailable ? mockAsk : undefined),
+}));
 
 const team = (slug: string, name: string): OwnershipTeam => ({
   slug,
@@ -146,5 +151,36 @@ describe('TeamFormFlyout: Fallback', () => {
     fireEvent.click(screen.getAllByRole('option')[1]);
     fireEvent.click(screen.getByTestId('nightshiftTeamFormSave'));
     expect(onSave).toHaveBeenCalledWith({ fallback_team: 'platform-sre' });
+  });
+});
+
+describe('TeamFormFlyout: Help me onboard', () => {
+  afterEach(() => {
+    mockAskAvailable = false;
+    mockAsk.mockClear();
+  });
+
+  it('asks the agent to onboard the typed team, sent at once, and closes the form', () => {
+    mockAskAvailable = true;
+    const onClose = jest.fn();
+    render(
+      <EuiProvider>
+        <I18nProvider>
+          <TeamFormFlyout onSave={jest.fn()} onClose={onClose} />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    fireEvent.change(screen.getByTestId('nightshiftTeamForm-name'), {
+      target: { value: 'Payments' },
+    });
+    fireEvent.click(screen.getByTestId('nightshiftTeamFormHelp'));
+    expect(onClose).toHaveBeenCalled();
+    expect(mockAsk).toHaveBeenCalledWith('Help me onboard Payments');
+  });
+
+  it('is not offered when editing a team', () => {
+    mockAskAvailable = true;
+    renderForm(team('checkout', 'Checkout'));
+    expect(screen.queryByTestId('nightshiftTeamFormHelp')).not.toBeInTheDocument();
   });
 });

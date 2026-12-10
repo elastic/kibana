@@ -7,11 +7,16 @@
 
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { servicePath, teamPath, wikiFilterPath } from '../../common/ownership_urls';
-import { buildFacetIndex } from '../knowledge/wiki/facets';
+import { buildFacetIndex, createFacets } from '../knowledge/wiki/facets';
 import { buildKnowledgeGraph } from '../knowledge/wiki/knowledge_graph';
 import { filtersFromParams } from '../knowledge/wiki/tab';
 import type { WikiPageSummary } from '../knowledge/wiki/types';
-import { entryTypeCounts, knowledgeCounts, knowledgeEntries } from './knowledge_card';
+import {
+  entryTypeCounts,
+  knowledgeCounts,
+  knowledgeEntries,
+  knowledgeMatchCount,
+} from './knowledge_card';
 
 const teams: Team[] = [
   {
@@ -80,6 +85,16 @@ describe('knowledgeEntries', () => {
     // query is newest (2026-12-05); the rest share 2026-12-01 and sort by title.
     expect(entries.map(({ kind }) => kind)).toEqual(['query', 'runbook', 'alert', 'postmortem']);
     expect(entryTypeCounts(entries).map(({ kind }) => kind)).toHaveLength(4);
+  });
+
+  it('counts what the wiki shows when filtered, the teams and services it names included', () => {
+    const facetIndex = buildFacetIndex(many, teams);
+    const entries = knowledgeEntries(many, facetIndex, { team: 'sre' }).length;
+    const shown = knowledgeMatchCount(many, facetIndex, { team: 'sre' });
+    // The wiki filter lists the team's services too; the header number is that list's size.
+    expect(shown).toBeGreaterThanOrEqual(entries);
+    const { matching } = createFacets(many, facetIndex, { team: ['sre'] }, { showEmpty: false });
+    expect(shown).toBe(matching.filter((node) => node.id !== 'team:sre').length);
   });
 });
 

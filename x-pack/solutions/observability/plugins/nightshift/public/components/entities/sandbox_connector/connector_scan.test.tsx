@@ -173,6 +173,6 @@ describe('ConnectorScanActions', () => {
   });
 
   it('builds the agent prompt', () => {
-    expect(askAboutSource('GitHub')).toBe('Help me find more context in GitHub');
+    expect(askAboutSource('GitHub')).toBe('Help me gather context from GitHub');
   });
 });

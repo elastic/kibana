@@ -10,6 +10,7 @@ import { scanData, type DataScanEsClient, type DataScanSearch } from '../data_sc
 import type { OwnershipClient } from '../ownership/ownership_client';
 import type { WikiPageStore } from '../wiki/page_store';
 import type { CallGithubTool } from '../github/import_github';
+import { suggestOwnersFromGithub, type GithubOwnerLookup } from '../github/find_service_owner';
 import { scanGithub, type GithubScanOptions } from '../github/scan_github';
 import { importFromPagerDuty } from '../pagerduty/import_pagerduty';
 import type { PagerDutyClient } from '../pagerduty/pagerduty_client';
@@ -17,6 +18,8 @@ import { importFromRootly } from '../rootly/import_rootly';
 import type { RootlyClient } from '../rootly/rootly_client';
 import { runAgentWeave } from '../weave/agent_weave_run';
 import type { AgentWeavePropose } from '../weave/agent_weave';
+import { suggestOwnersFromRecords } from '../weave/suggest_owners';
+import { suggestOwnersByLocation } from '../weave/suggest_owners_by_location';
 import { runWeave } from '../weave/weave';
 import type { ScanRunner } from './scan_jobs';
 import { scanOwnership, scanWikiStore } from './scan_writes';
@@ -37,6 +40,11 @@ interface Shared {
    * string-rule weave runs. Injected by callers that can reach the space's Nightshift model.
    */
   agentWeavePropose?: AgentWeavePropose;
+  /**
+   * How to reach GitHub, when the person has a connector for it. After the weave, every service
+   * still without an owner is looked up there. Optional: without it that step is skipped.
+   */
+  getGithubOwnerLookup?: () => Promise<GithubOwnerLookup | undefined>;
 }
 
 /**
@@ -55,6 +63,7 @@ export const withWeave =
       getObservedNames,
       weaveTimeoutMs,
       agentWeavePropose,
+      getGithubOwnerLookup,
     }: Omit<Shared, 'connectorId'>
   ): ScanRunner =>
   async (progress) => {
@@ -81,8 +90,7 @@ export const withWeave =
       logger,
       timeoutMs: weaveTimeoutMs,
     });
-    const sameAs =
-      counts.same_as_suggested + (agentCounts?.same_as_suggested ?? 0);
+    const sameAs = counts.same_as_suggested + (agentCounts?.same_as_suggested ?? 0);
     const linked = counts.linked + (agentCounts?.linked ?? 0);
     progress.update({
       linked,
@@ -107,7 +115,72 @@ export const withWeave =
     if (counts.truncated) {
       progress.note('Only the closest name matches were suggested.');
     }
+    // Cheap and local, so before the GitHub lookup: PagerDuty and Rootly may already know the owner.
+    const { found: fromRecords } = await suggestOwnersFromRecords({ ownership, request, logger });
+    if (fromRecords > 0) {
+      progress.note(
+        `Owners suggested for ${fromRecords} ${fromRecords === 1 ? 'service' : 'services'} from matching names in other sources.`
+      );
+    }
+    const { found: fromPlaces } = await suggestOwnersByLocation({ ownership, request, logger });
+    if (fromPlaces > 0) {
+      progress.note(
+        `Owners suggested for ${fromPlaces} ${fromPlaces === 1 ? 'service' : 'services'} from the services they run beside.`
+      );
+    }
+    await suggestOwnersAfterWeave({
+      ownership,
+      request,
+      logger,
+      progress,
+      getGithubOwnerLookup,
+    });
   };
+
+/**
+ * Last step of a scan: services nobody owns are looked up in GitHub (a repository named for the
+ * service, then OWNERS.yaml, catalog-info.yaml or CODEOWNERS) and the owner found is suggested.
+ * Bounded, and never fails the scan.
+ */
+const suggestOwnersAfterWeave = async ({
+  ownership,
+  request,
+  logger,
+  progress,
+  getGithubOwnerLookup,
+}: Pick<Shared, 'ownership' | 'request' | 'logger' | 'getGithubOwnerLookup'> & {
+  progress: Parameters<ScanRunner>[0];
+}) => {
+  if (!getGithubOwnerLookup || progress.signal.aborted) {
+    return;
+  }
+  try {
+    const github = await getGithubOwnerLookup();
+    if (!github) {
+      return;
+    }
+    let total = 0;
+    const { found } = await suggestOwnersFromGithub({
+      ownership,
+      request,
+      github,
+      logger,
+      signal: progress.signal,
+      onProgress: (done, foundSoFar, all) => {
+        total = all;
+        progress.update({ owners_found: foundSoFar, owners_searched: all });
+      },
+    });
+    if (total > 0) {
+      progress.update({ owners_found: found });
+      progress.note(`Owners found for ${found} of ${total} services.`);
+    }
+  } catch (error) {
+    logger.warn(
+      `Looking for owners after a scan failed: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
 
 /**
  * The data scan: services, where they run and what they call, from the cluster's own telemetry,

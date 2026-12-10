@@ -83,12 +83,15 @@ jest.mock('./use_investigation_infos', () => ({
 }));
 jest.mock('./entry_flyout', () => ({ EntryFlyout: () => null }));
 
+// The graph is the default view; these tests are about the list unless they ask for a view.
+const withList = (query: string) =>
+  /[?&]view=/.test(query) ? query : `${query ? `${query}&` : '?'}view=list`;
 const renderTab = (search: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <EuiProvider>
         <I18nProvider>
-          <MemoryRouter initialEntries={[`/knowledge/wiki${search}`]}>
+          <MemoryRouter initialEntries={[`/knowledge/wiki${withList(search)}`]}>
             <WikiTab />
           </MemoryRouter>
         </I18nProvider>

@@ -44,3 +44,28 @@ export const parseDefaultOwnerTeams = (text: string): GithubTeamRef[] => {
   }
   return [...teams.values()];
 };
+
+/**
+ * With no `*` line, the team that owns the most paths: the best answer a file with only
+ * path-specific lines can give. Used only when {@link parseDefaultOwnerTeams} finds nothing.
+ */
+export const parseMostOwningTeam = (text: string): GithubTeamRef | undefined => {
+  const counts = new Map<string, { team: GithubTeamRef; count: number }>();
+  for (const rawLine of text.split(/\r?\n/)) {
+    const [pattern, ...owners] = rawLine.replace(/#.*$/, '').trim().split(/\s+/);
+    if (!pattern || isDefaultPattern(pattern)) {
+      continue;
+    }
+    for (const owner of owners) {
+      const match = /^@([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})$/.exec(
+        owner
+      );
+      if (match) {
+        const team = { org: match[1].toLowerCase(), slug: match[2].toLowerCase() };
+        const key = `${team.org}/${team.slug}`;
+        counts.set(key, { team, count: (counts.get(key)?.count ?? 0) + 1 });
+      }
+    }
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count)[0]?.team;
+};

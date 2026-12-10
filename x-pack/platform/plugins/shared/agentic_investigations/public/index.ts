@@ -62,11 +62,7 @@ export {
   type AgenticInvestigationsCapabilities,
 } from './hooks/use_agentic_investigations_capabilities';
 export { useOpenInChat, type OpenInChat } from './hooks/use_open_in_chat';
-export type {
-  OwnershipSuggestion,
-  OwnershipObjectRef,
-  TeamProvider,
-} from './investigations/team_provider';
+export type { OwnershipObjectRef, TeamProvider } from './investigations/team_provider';
 export { getSharedInvestigationsQueryClient } from './shared_query_client';
 export {
   useAssigneePickers,

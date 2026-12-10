@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { InvestigationRoutingView } from '../../common';
 
 /**
@@ -34,31 +34,6 @@ export interface ServiceSummary {
   state: 'confirmed' | 'known' | 'suggested';
 }
 
-/**
- * A value a source reported for a team or service that differs from the accepted one, waiting for
- * a person: a field (Slack channel, email) or an owner move. Answering is one of two calls.
- */
-export interface OwnershipSuggestion {
-  key: string;
-  /** What it is about, such as "Checkout" or "payments-api". */
-  subject: string;
-  /** Whether the subject is a team or a service, when known. */
-  subjectKind?: 'team' | 'service';
-  /** The field, such as "Slack" or "Owner". */
-  field: string;
-  /** The accepted value; absent when none is set. */
-  current?: string;
-  suggested: string;
-  /** Where it was seen. */
-  source?: string;
-  /** What the source showed, in its own words or as a link. */
-  evidence?: string;
-  /** "Accept". */
-  accept: () => Promise<void>;
-  /** "Keep current". */
-  keepCurrent: () => Promise<void>;
-}
-
 /** A team (by slug) or a service (by name) an investigation can open. */
 export interface OwnershipObjectRef {
   kind: 'team' | 'service';
@@ -72,17 +47,19 @@ export interface TeamProvider {
    */
   openObject?: (ref: OwnershipObjectRef) => void;
   /**
+   * Tells the investigation views the records changed (a team confirmed, a service accepted)
+   * so the teams they show are read again. Returns how to stop listening.
+   */
+  subscribe?: (onChange: () => void) => () => void;
+  /** Opens the Add team (or Add service) form with this name filled in. */
+  createObject?: (ref: OwnershipObjectRef) => void;
+  /**
    * Confirms a suggested team (by slug) and tells the person, with a link to where to add more.
    * Pickers offer "Confirm" on suggested teams only when this is set.
    */
   confirmTeam?: (slug: string, name?: string) => Promise<void>;
   /** Like `confirmTeam`, for a suggested service (by name). */
   confirmService?: (service: string) => Promise<void>;
-  /** Pending field and owner-move suggestions for these teams and services (ids as stored). */
-  listOwnershipSuggestions?: (scope: {
-    teams: string[];
-    services: string[];
-  }) => Promise<OwnershipSuggestion[]>;
   /** The teams a person can pick, with their display names. */
   listTeams: () => Promise<TeamSummary[]>;
   /** "Always": make `team` the confirmed owner of `service`, then apply it to its investigations. */
@@ -95,12 +72,20 @@ export interface TeamProvider {
    */
   getRouting?: (conversationId: string) => Promise<InvestigationRoutingView>;
   /**
-   * A person makes `team` responsible for the investigation. With `confirmLink`, they also confirm
-   * that it owns `service` (which never re-routes other investigations).
+   * A person changes who is responsible: `team` makes it the only one; `add` and `remove` change
+   * the list and keep the others (several teams can be responsible). With `confirmLink`, they also
+   * confirm that the first added team owns `service` (the investigations of that service are routed
+   * again).
    */
   setResponsible?: (
     conversationId: string,
-    choice: { team: string; service?: string; confirmLink?: boolean }
+    choice: {
+      team?: string;
+      add?: string[];
+      remove?: string[];
+      service?: string;
+      confirmLink?: boolean;
+    }
   ) => Promise<void>;
   /**
    * A person adds or removes teams the investigation affects: told for their information, never
@@ -137,8 +122,26 @@ export interface TeamProvider {
 
 let provider: TeamProvider | undefined;
 
+let stopListening: (() => void) | undefined;
+let version = 0;
+const versionListeners = new Set<() => void>();
+const onVersion = (listener: () => void) => {
+  versionListeners.add(listener);
+  return () => {
+    versionListeners.delete(listener);
+  };
+};
+
 export const registerTeamProvider = (next: TeamProvider): void => {
   provider = next;
+  stopListening?.();
+  // A change in the records makes every list read again, and every view showing one re-read it.
+  stopListening = next?.subscribe?.(() => {
+    cache = undefined;
+    serviceCache = undefined;
+    version += 1;
+    versionListeners.forEach((listener) => listener());
+  });
 };
 
 export const getTeamProvider = (): TeamProvider | undefined => provider;
@@ -170,6 +173,7 @@ export const refreshTeams = (): void => {
 export const useTeamList = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [isLoading, setIsLoading] = useState(provider !== undefined);
+  const seen = useSyncExternalStore(onVersion, () => version);
   useEffect(() => {
     if (!enabled) {
       return;
@@ -184,7 +188,7 @@ export const useTeamList = ({ enabled = true }: { enabled?: boolean } = {}) => {
     return () => {
       isActive = false;
     };
-  }, [enabled]);
+  }, [enabled, seen]);
   return { teams, isLoading };
 };
 
@@ -209,6 +213,7 @@ export const refreshServices = (): void => {
 export const useServiceList = ({ enabled = true }: { enabled?: boolean } = {}) => {
   const [services, setServices] = useState<ServiceSummary[]>([]);
   const [isLoading, setIsLoading] = useState(provider?.listServices !== undefined);
+  const seen = useSyncExternalStore(onVersion, () => version);
   useEffect(() => {
     if (!enabled) {
       return;
@@ -223,7 +228,7 @@ export const useServiceList = ({ enabled = true }: { enabled?: boolean } = {}) =
     return () => {
       isActive = false;
     };
-  }, [enabled]);
+  }, [enabled, seen]);
   return { services, isLoading };
 };
 

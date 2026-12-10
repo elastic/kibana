@@ -7,6 +7,7 @@
 
 import {
   EuiBasicTable,
+  EuiButtonIcon,
   EuiCallOut,
   EuiFlexGroup,
   EuiFlexItem,
@@ -14,13 +15,15 @@ import {
   EuiLoadingSpinner,
   EuiSpacer,
   EuiText,
+  EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import type { OwnershipTeam } from '@kbn/nightshift-investigations-plugin/common';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
 import { i18n } from '@kbn/i18n';
 import React, { useState } from 'react';
-import type { FlyoutFocus } from '../../common/ownership_urls';
+import { wikiFilterPath, type FlyoutFocus } from '../../common/ownership_urls';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import {
   useOwnershipApiActions,
@@ -34,13 +37,13 @@ import { useConnectedSources } from './connected_sources';
 import { recordConfidence } from './confidence';
 import { RecordConfidenceIndicator } from './confidence_indicator';
 import { buildEvidenceRows, type EvidenceRow } from './evidence_rows';
-import { askHelpUpdate, askSuggestField } from './ask_missing';
+import { askHelpUpdate, askOnboardTeam, askSuggestField } from './ask_missing';
 import { shrinkable } from './flyout_section';
 import { SeenInLogos } from './seen_in_sources';
 import { TELEMETRY_LABEL, TelemetryChips } from './telemetry_cell';
 import { FieldValue } from './freshness';
+import { DetectionsSection } from './detections_section';
 import { InvestigationsSection } from './investigations_section';
-import { KnowledgeSection, useKnowledgeEntryCount } from './knowledge_card';
 import {
   DetailsSection,
   HeaderDecision,
@@ -49,6 +52,8 @@ import {
   useObjectTabs,
   useOpenSuggestion,
 } from './object_flyout';
+import { HeaderWikiLink } from './header_badges';
+import { useKnowledgeEntryCount } from './knowledge_card';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 import { AliasBadges } from './alias_badges';
 import { FieldRow, savedTitle } from './field_row';
@@ -82,6 +87,10 @@ const confirmedTitle = (name: string) =>
     defaultMessage: 'Confirmed {name}',
     values: { name },
   });
+
+const HELP_POPULATE = i18n.translate('xpack.nightshift.teamFlyout.helpPopulate', {
+  defaultMessage: 'Help me populate details',
+});
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.teamFlyout.type', { defaultMessage: 'Team' });
 
@@ -117,6 +126,7 @@ export const SuggestedServicesNudge = ({
   count > 0 ? (
     <>
       <EuiCallOut
+        announceOnMount
         size="s"
         color="primary"
         iconType="sparkles"
@@ -331,7 +341,7 @@ export const TeamFlyout = ({
     });
   }
   const isSuggested = team?.status === 'suggested';
-  const knowledgeCount = useKnowledgeEntryCount({ team: id });
+  const wikiCount = useKnowledgeEntryCount({ team: team?.slug ?? id });
   const fallbackName = (slug: string) =>
     all?.teams.find((other) => other.slug === slug || other.name === slug)?.name ?? slug;
 
@@ -409,9 +419,7 @@ export const TeamFlyout = ({
     onAcceptSuggestion: canManage ? (view: SuggestionView) => void decide(view, true) : undefined,
     onDismissSuggestion: canManage ? (view: SuggestionView) => void decide(view, false) : undefined,
     onAskSuggest:
-      ask && team
-        ? () => ask(askSuggestField('team', team.name, FIELD_LABELS[field]))
-        : undefined,
+      ask && team ? () => ask(askSuggestField('team', team.name, FIELD_LABELS[field])) : undefined,
     edit:
       canManage && editors
         ? field === 'aliases'
@@ -441,11 +449,26 @@ export const TeamFlyout = ({
         evidence={evidenceTab.items}
         evidenceViewAll={evidenceTab.viewAll}
         tabs={tabs}
-        onHelpUpdate={ask && team ? () => ask(askHelpUpdate(team.name)) : undefined}
+        onOnboard={
+          ask && team
+            ? () => {
+                // The wiki graph narrowed to the team, and the agent started on onboarding it.
+                void application.navigateToApp(NIGHTSHIFT_APP_ID, {
+                  path: wikiFilterPath({ team: team.slug }, undefined, undefined, { graph: true }),
+                });
+                ask(askOnboardTeam(team.name));
+              }
+            : undefined
+        }
         header={{
           typeLabel: TEAM_LABEL,
           typeKind: 'team',
           name: team?.name ?? id,
+          about: team ? { filter: { team: team.slug }, name: team.name } : undefined,
+          wiki:
+            team && wikiCount > 0 ? (
+              <HeaderWikiLink filter={{ team: team.slug }} name={team.name} count={wikiCount} />
+            ) : undefined,
           badge:
             team && state ? (
               <OwnershipStateBadge
@@ -512,7 +535,24 @@ export const TeamFlyout = ({
         details={
           team ? (
             <div data-test-subj="nightshiftToConfirmFocus">
-              <DetailsSection>
+              <DetailsSection
+                extraAction={
+                  ask ? (
+                    <EuiToolTip content={HELP_POPULATE} disableScreenReaderOutput>
+                      <EuiButtonIcon
+                        iconType="sparkles"
+                        size="xs"
+                        color="text"
+                        aria-label={HELP_POPULATE}
+                        onClick={() =>
+                          ask(askHelpUpdate(team.name, { kind: 'team', slug: team.slug }))
+                        }
+                        data-test-subj="nightshiftObjectHelpUpdate"
+                      />
+                    </EuiToolTip>
+                  ) : undefined
+                }
+              >
                 {(['slack_channel', 'email', 'pagerduty', 'fallback_team'] as const).map(
                   (field) => (
                     <FieldRow
@@ -570,21 +610,24 @@ export const TeamFlyout = ({
               }
             : undefined
         }
-        related={
-          team ? <TeamAutomationsSection team={team} canManage={canManage} /> : undefined
-        }
+        related={team ? <TeamAutomationsSection team={team} canManage={canManage} /> : undefined}
         investigations={
           team ? (
-            <InvestigationsSection filter={{ team: team.slug }} total={investigationTotal} />
+            <>
+              <InvestigationsSection filter={{ team: team.slug }} total={investigationTotal} />
+              <DetectionsSection
+                scope="team"
+                label={team.name}
+                services={team.services
+                  .filter(({ status }) => status !== 'dismissed')
+                  .map(({ name }) => ({
+                    name,
+                    seen: listedServices?.services.find((entry) => entry.name === name)
+                      ?.seen_in_data,
+                  }))}
+              />
+            </>
           ) : undefined
-        }
-        knowledgeTab={
-          team
-            ? {
-                count: knowledgeCount,
-                content: <KnowledgeSection filter={{ team: team.slug }} name={team.name} />,
-              }
-            : undefined
         }
       />
     </>

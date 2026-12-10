@@ -47,6 +47,16 @@ export const TITLE_COLUMN_HEADER = i18n.translate(
   { defaultMessage: 'Title' }
 );
 
+export const TEAM_COLUMN_HEADER = i18n.translate(
+  'xpack.nightshift.recommendedSources.teamColumnHeader',
+  { defaultMessage: 'Team' }
+);
+
+export const SERVICES_COLUMN_HEADER = i18n.translate(
+  'xpack.nightshift.recommendedSources.servicesColumnHeader',
+  { defaultMessage: 'Services' }
+);
+
 export const QUERY_COLUMN_HEADER = i18n.translate(
   'xpack.nightshift.recommendedSources.queryColumnHeader',
   { defaultMessage: 'Query' }

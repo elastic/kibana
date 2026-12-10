@@ -45,6 +45,7 @@ export const AddExistingAutomations = ({
   disabledReason,
   testSubject = 'automationsTeamEmptyAddExisting',
   saveTestSubject = 'automationsTeamEmptySave',
+  variant = 'subtle',
 }: {
   teamSlug: string;
   unassigned: Automation[];
@@ -52,6 +53,8 @@ export const AddExistingAutomations = ({
   disabledReason?: string;
   testSubject?: string;
   saveTestSubject?: string;
+  /** `filled` is the one blue button of an empty state; `subtle` sits beside one. */
+  variant?: 'filled' | 'subtle';
 }) => {
   const { euiTheme } = useEuiTheme();
   const updateAutomation = useUpdateAutomation();
@@ -83,17 +86,21 @@ export const AddExistingAutomations = ({
       // The failed update already toasted; the picker stays open to try again.
     }
   };
-  const addButton = (
-    <EuiButtonEmpty
-      size="s"
-      iconType="plusCircle"
-      isDisabled={!canManage}
-      onClick={() => setIsOpen((open) => !open)}
-      data-test-subj={testSubject}
-    >
-      {labels.addExisting}
-    </EuiButtonEmpty>
-  );
+  const addProps = {
+    size: 's' as const,
+    iconType: 'plusCircle',
+    isDisabled: !canManage,
+    onClick: () => setIsOpen((open) => !open),
+    'data-test-subj': testSubject,
+  };
+  const addButton =
+    variant === 'filled' ? (
+      <EuiButton fill {...addProps}>
+        {labels.addExisting}
+      </EuiButton>
+    ) : (
+      <EuiButtonEmpty {...addProps}>{labels.addExisting}</EuiButtonEmpty>
+    );
 
   if (disabledReason || !canManage) {
     return <EuiToolTip content={disabledReason}>{addButton}</EuiToolTip>;

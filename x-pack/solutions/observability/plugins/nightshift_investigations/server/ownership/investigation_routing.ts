@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { MetadataFieldValue } from '@kbn/agent-builder-common';
 import {
   INVESTIGATION_ROUTING_STATES,
@@ -268,9 +268,28 @@ const rolePatch = (
 export const setResponsibleTeam = async (
   deps: RoutingDeps,
   conversationId: string,
-  { team, service, confirmLink = false }: { team: string; service?: string; confirmLink?: boolean }
+  {
+    team,
+    add,
+    remove,
+    service,
+    confirmLink = false,
+  }: {
+    /** Makes this the only responsible team. Use `add` and `remove` to change one at a time. */
+    team?: string;
+    add?: string[];
+    remove?: string[];
+    service?: string;
+    confirmLink?: boolean;
+  }
 ): Promise<void> => {
   const { conversations, ownership, request } = deps;
+  if (add !== undefined || remove !== undefined) {
+    return changeResponsibleTeams(deps, conversationId, { add, remove, service, confirmLink });
+  }
+  if (!team) {
+    return;
+  }
   const now = (deps.now?.() ?? new Date()).toISOString();
   const [name] = service ? splitServices(service) : [];
   if (confirmLink && name) {
@@ -297,6 +316,74 @@ export const setResponsibleTeam = async (
     removed_teams: roles.removed_teams.filter((slug) => slug !== team),
   });
   await writeTeamChange(conversations, conversationId, team, roles.team);
+};
+
+/**
+ * A person adds or removes responsible teams, keeping the others: an investigation can have several
+ * (the owners of every causal service). `team` stays the first of them, for readers that know one.
+ * Removing a team remembers it, so the rules do not add it back; adding it again forgets that.
+ */
+const changeResponsibleTeams = async (
+  deps: RoutingDeps,
+  conversationId: string,
+  {
+    add = [],
+    remove = [],
+    service,
+    confirmLink,
+  }: { add?: string[]; remove?: string[]; service?: string; confirmLink?: boolean }
+): Promise<void> => {
+  const { conversations, ownership, request } = deps;
+  const now = (deps.now?.() ?? new Date()).toISOString();
+  const [name] = service ? splitServices(service) : [];
+  const toAdd = [...new Set(add)].filter((slug) => !remove.includes(slug));
+  if (confirmLink && name && toAdd.length > 0) {
+    await ownership.setServiceOwner(request, name, toAdd[0], { status: 'accepted' });
+  }
+  const [{ metadata = {} }, teams] = await Promise.all([
+    conversations.get(conversationId),
+    ownership.listTeams(request),
+  ]);
+  const roles = readMetadata(metadata);
+  const user = ownership.whoAmI?.(request);
+  const toRemove = new Set(remove);
+  const kept = responsibleRoles(roles).filter(({ team_id: id }) => !toRemove.has(id));
+  const added = toAdd
+    .filter((slug) => !kept.some(({ team_id: id }) => id === slug))
+    .map((slug): InvestigationTeamRole => ({
+      team_id: slug,
+      name: nameOf(teams, slug),
+      role: 'responsible',
+      reason: name && slug === toAdd[0] ? 'alerted_on' : 'person',
+      set_by: 'person',
+      set_at: now,
+      ...(name && slug === toAdd[0] ? { service: name } : {}),
+      ...(user ? { set_by_user: user } : {}),
+    }));
+  const responsible = [...kept, ...added];
+  const responsibleIds = new Set(responsible.map(({ team_id: id }) => id));
+  const affected = affectedRoles(roles).filter(({ team_id: id }) => !responsibleIds.has(id));
+  const slugs = responsible.map(({ team_id: id }) => id);
+  await conversations.patchMetadata(conversationId, {
+    team: slugs[0] ?? '',
+    teams: slugs,
+    team_status: 'confirmed',
+    team_source: 'person',
+    team_set_by_person: true,
+    routing: 'person',
+    suggested_owners: [],
+    handover_team: '',
+    handover_service: '',
+    team_roles: serializeTeamRoles([...responsible, ...affected]),
+    affected_teams: affected.map(({ team_id: id }) => id),
+    removed_teams: [
+      ...new Set([
+        ...roles.removed_teams.filter((slug) => !toAdd.includes(slug)),
+        ...remove.filter((slug) => !responsibleIds.has(slug)),
+      ]),
+    ],
+  });
+  await writeTeamChange(conversations, conversationId, slugs[0] ?? '', roles.team);
 };
 
 /**
@@ -403,6 +490,39 @@ export const decideHandover = async (
     ])
   );
   await writeTeamChange(conversations, conversationId, team, roles.team);
+};
+
+/**
+ * A person accepted `team` as the owner of `service` (from the services pages, a flyout or an
+ * investigation): the open investigations that concern the service are routed again, so a causal
+ * or alerted-on service's owner becomes responsible and an impacted service's owner is told. A
+ * team a person chose is left alone. It never fails the accept: a failure is only logged.
+ */
+export const onOwnerAccepted = async ({
+  reapply,
+  request,
+  service,
+  logger,
+}: {
+  reapply: (
+    request: KibanaRequest,
+    services: string[],
+    options: { openOnly: boolean; clearWhenUnowned: boolean }
+  ) => Promise<unknown>;
+  request: KibanaRequest;
+  service: string;
+  team?: string;
+  logger?: Pick<Logger, 'warn'>;
+}): Promise<void> => {
+  try {
+    await reapply(request, [service], { openOnly: true, clearWhenUnowned: false });
+  } catch (error) {
+    logger?.warn(
+      `Could not update the investigations of ${service} after its owner was accepted: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
 };
 
 /** The most services an investigation keeps, causal and impacted together. */

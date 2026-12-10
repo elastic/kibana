@@ -36,6 +36,8 @@ export const reapplyOwnership = async ({
   agenticInvestigations,
   ownership,
   services,
+  openOnly = false,
+  clearWhenUnowned = true,
   logger,
 }: {
   request: KibanaRequest;
@@ -43,6 +45,10 @@ export const reapplyOwnership = async ({
   agenticInvestigations: AgenticInvestigationsPluginStart;
   ownership: OwnershipClient;
   services?: string[];
+  /** Only investigations that are still open (an owner just confirmed has nothing to do with closed ones). */
+  openOnly?: boolean;
+  /** Remove a team set automatically that no longer applies. Off after a confirmation: it adds only. */
+  clearWhenUnowned?: boolean;
   logger: Logger;
 }): Promise<ReapplyResult> => {
   const result: ReapplyResult = { examined: 0, updated: 0, skipped_person_set: 0, no_owner: 0 };
@@ -57,6 +63,7 @@ export const reapplyOwnership = async ({
       per_page: PAGE_SIZE,
       sort_field: 'updated_at',
       ...(services?.length ? { service: services } : {}),
+      ...(openOnly ? { status: ['open' as const] } : {}),
     });
     for (const investigation of results) {
       result.examined += 1;
@@ -70,7 +77,7 @@ export const reapplyOwnership = async ({
         subjectServices,
         impactServices,
         ...inputs,
-        clearWhenUnowned: true,
+        clearWhenUnowned,
         logger,
       });
       if (applied.changed) {

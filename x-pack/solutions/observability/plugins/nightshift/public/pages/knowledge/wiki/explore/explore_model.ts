@@ -82,6 +82,8 @@ export interface Bubble {
   /** What the bubble counts: a team's services, or every entry in it. */
   count: number;
   countOf: 'services' | 'entries' | 'teams';
+  /** Members counted but not drawn (the "No owner yet" bubble shows a sample, not all). */
+  hidden?: number;
   /** Every source that found the hub or a member, sorted. */
   sources: string[];
 }
@@ -137,7 +139,10 @@ export const deriveBubbles = (
     recency,
     max = MAX_BUBBLES,
     show,
+    unownedSample,
   }: {
+    /** Draw at most this many of the owner-less services; the rest are only counted. */
+    unownedSample?: number;
     grouping?: BubbleGrouping;
     recency?: ReadonlyMap<string, number>;
     max?: number;
@@ -208,11 +213,14 @@ export const deriveBubbles = (
       });
     } else if (sorted.length > 0) {
       const unowned = id === UNOWNED_BUBBLE;
+      const drawn =
+        unowned && unownedSample !== undefined ? sorted.slice(0, unownedSample) : sorted;
       special.push({
         id,
         kind: unowned ? 'unowned' : 'knowledge',
         label: '',
-        memberIds: sorted.map((node) => node.id),
+        memberIds: drawn.map((node) => node.id),
+        ...(drawn.length < sorted.length ? { hidden: sorted.length - drawn.length } : {}),
         count: sorted.length,
         countOf: unowned ? 'services' : 'entries',
         sources: sourcesOfNodes(sorted),

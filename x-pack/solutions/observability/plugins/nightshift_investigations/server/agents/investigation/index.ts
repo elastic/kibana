@@ -30,6 +30,7 @@ import decisionTreesSection from './instructions/decision_trees.text';
 // The reply rules live in their own file so a change to them runs the writeup eval on the PR.
 import responseStyleSection from './instructions/response_style.md.text';
 import { OWNERSHIP_REPORT_TOOL_ID } from '../../tools/ownership_report/tool';
+import { OWNERSHIP_FIND_IN_GITHUB_TOOL_ID } from '../../tools/ownership_find_in_github/tool';
 import { WIKI_WRITE_TOOL_ID } from '../../tools/wiki_write/tool';
 import { OWNERSHIP_LOOKUP_TOOL_ID } from '../../tools/ownership_lookup/tool';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
@@ -243,6 +244,8 @@ export const buildNightshiftAgentConfiguration = ({
             SLACK_READ_TOOL_ID,
             // Reports what the agent saw about teams and services. It can only suggest.
             OWNERSHIP_REPORT_TOOL_ID,
+            // Looks for a service's owner in GitHub (repository, OWNERS.yaml, CODEOWNERS). Suggests only.
+            OWNERSHIP_FIND_IN_GITHUB_TOOL_ID,
             // Where to look for a service or team: its owner, contacts and links. Read-only.
             OWNERSHIP_LOOKUP_TOOL_ID,
             // Creates or updates wiki pages with sources and evidence (same path scans use).

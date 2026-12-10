@@ -169,3 +169,36 @@ describe('EvidenceTab', () => {
     );
   });
 });
+
+describe('EvidenceTab in a narrow flyout', () => {
+  const long = 'A very long learned in label that would run over the next column when narrow';
+  it('truncates the flexible columns with a tooltip, and hides a Connector that repeats the Source', () => {
+    wrap(
+      <div style={{ width: 360 }}>
+        <EvidenceTab
+          items={[
+            row('a', GITHUB, {
+              at: ago(5),
+              method: long,
+              connector: 'GitHub',
+              title: 'Owner: Risk, from OWNERS.yaml in the fraud-detection repository',
+              links: [link],
+            }),
+          ]}
+        />
+      </div>
+    );
+    expect(screen.queryByTestId('nightshiftEvidenceConnector')).not.toBeInTheDocument();
+    expect(screen.getByTestId('nightshiftEvidenceMethod')).toHaveAttribute('title', long);
+    expect(screen.getByTestId('nightshiftEvidenceMethod')).toHaveStyle('white-space: nowrap');
+    expect(screen.getByTestId('nightshiftEvidenceRow-a')).toHaveTextContent('fraud-detection');
+  });
+
+  it('shows the Connector when it names a different instance than the Source', () => {
+    wrap(<EvidenceTab items={[row('a', GITHUB, { connector: 'GitHub (prod org)' })]} />);
+    expect(screen.getByTestId('nightshiftEvidenceConnector')).toHaveAttribute(
+      'title',
+      'GitHub (prod org)'
+    );
+  });
+});

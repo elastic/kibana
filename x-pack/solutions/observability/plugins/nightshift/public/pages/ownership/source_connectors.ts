@@ -29,7 +29,9 @@ const normalise = (value: string) =>
 const connectorTypeKey = (connector: ConnectorLike): string =>
   normalise(connector.connector_type_id.replace(/^\./, '')).replace(/(mcp|api)$/, '');
 
-const connectorKeys = (connector: ConnectorLike): {
+const connectorKeys = (
+  connector: ConnectorLike
+): {
   id: string;
   name: string;
   type: string;

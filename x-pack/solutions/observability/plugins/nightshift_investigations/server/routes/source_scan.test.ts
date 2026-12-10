@@ -10,6 +10,12 @@ import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { setupOwnership } from '../ownership/ownership_test_utils';
 import { createScanJobManager } from '../source_scan/scan_jobs';
 import { setupScanStatusStore, settle } from '../source_scan/scan_test_utils';
+
+// The wrapper spaces real calls out in time; the tests drive the scan with ticks, not a clock.
+jest.mock('../github/rate_limit', () => ({
+  ...jest.requireActual('../github/rate_limit'),
+  withRateLimitRetry: (callTool: unknown) => callTool,
+}));
 import {
   checkSourceRoute,
   getScanRoute,
@@ -146,7 +152,10 @@ describe('source scan routes', () => {
       status: {
         state: 'done',
         counts: { linked: 2, same_as_suggested: 0, owners_filled: 0, multi_source: 2 },
-        notes: ['Linked 2 records found by more than one source.'],
+        notes: [
+          'Linked 2 records found by more than one source.',
+          'Owners found for 0 of 2 services.',
+        ],
       },
     });
     const services = await ownership.client.listServices(deps.request);
@@ -257,7 +266,7 @@ describe('data scan routes (source elasticsearch)', () => {
     };
     Object.assign(base.deps, {
       context: { core: Promise.resolve({ elasticsearch: { client: { asCurrentUser: es } } }) },
-      // No connector is read for the data scan.
+      // The scan reads no connector; only the owner lookup after it asks which exist (none here).
       listSandboxConnectors: jest.fn(async () => []),
     });
     return { ...base, es };
@@ -275,7 +284,7 @@ describe('data scan routes (source elasticsearch)', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 20));
     await settle(10);
-    expect(deps.listSandboxConnectors).not.toHaveBeenCalled();
+    expect(deps.listSandboxConnectors).toHaveBeenCalledTimes(1);
     expect(es.search).toHaveBeenCalledTimes(3);
   });
 
@@ -300,7 +309,7 @@ describe('data scan routes (source elasticsearch)', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     await settle(10);
 
-    expect(deps.listSandboxConnectors).not.toHaveBeenCalled();
+    expect(deps.listSandboxConnectors).toHaveBeenCalledTimes(1);
     expect(es.search).toHaveBeenCalledTimes(3);
     expect(weave).toHaveBeenCalledTimes(1);
     expect(objects.get('elasticsearch:data')!.scans[0]).toMatchObject({
@@ -483,8 +492,10 @@ describe('Elasticsearch connector scans (source elasticsearch with connector_id)
     await finish();
 
     expect(local.search).not.toHaveBeenCalled();
-    expect(executeConnector).toHaveBeenCalledTimes(3);
-    for (const [, id, params] of executeConnector.mock.calls as Array<
+    // The owner lookup after the scan may also use the GitHub connector; only the cluster's count.
+    const clusterCalls = () => executeConnector.mock.calls.filter(([, id]) => id !== 'gh');
+    expect(clusterCalls()).toHaveLength(3);
+    for (const [, id, params] of clusterCalls() as Array<
       [unknown, string, { subAction: string; subActionParams: Record<string, unknown> }]
     >) {
       expect(id).toBe('es-eu');
@@ -496,7 +507,11 @@ describe('Elasticsearch connector scans (source elasticsearch with connector_id)
       });
     }
     expect(
-      (executeConnector.mock.calls as unknown as Array<[unknown, string, never]>)
+      (
+        executeConnector.mock.calls.filter(([, id]) => id !== 'gh') as unknown as Array<
+          [unknown, string, never]
+        >
+      )
         .map(
           ([, , params]) => (params as { subActionParams: { index: string } }).subActionParams.index
         )
@@ -548,7 +563,7 @@ describe('Elasticsearch connector scans (source elasticsearch with connector_id)
       'elasticsearch:es-us',
     ]);
     expect(local.search).toHaveBeenCalledTimes(3);
-    expect(executeConnector).toHaveBeenCalledTimes(6);
+    expect(executeConnector.mock.calls.filter(([, id]) => id !== 'gh')).toHaveLength(6);
     const listed = await call(list);
     expect(
       listed.connectors.map(({ connector_id: id, connector_name: name }) => [id, name])

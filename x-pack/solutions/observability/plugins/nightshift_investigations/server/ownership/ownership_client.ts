@@ -124,6 +124,8 @@ export interface TeamImport extends TeamInput {
   /** Sandbox connector that produced this import. */
   connector_id?: string;
   connector_name?: string;
+  /** A link to the evidence; the first https link in `evidence` when omitted. */
+  url?: string;
 }
 
 export interface OwnershipClient {
@@ -480,7 +482,9 @@ export const createOwnershipClient = ({
             const source = input.source ?? 'import';
             // An import's source is the system it reads, so it is also where the evidence came from.
             const evidenceSource = normalizeEvidenceSource(source);
+            const url = input.url ?? /https:\/\/[^\s)]+/i.exec(input.evidence ?? '')?.[0];
             const connector = {
+              ...(url ? { url } : {}),
               ...(input.connector_id ? { connector_id: input.connector_id } : {}),
               ...(input.connector_name ? { connector_name: input.connector_name } : {}),
             };
@@ -622,7 +626,10 @@ export const createOwnershipClient = ({
             acceptServiceOwner(state, ctx, pending[0].team.slug, name);
           } else if (pending.length > 1) {
             throw new OwnershipValidationError(`Say which team to accept for ${name}.`);
-          } else if (findStandalone(state, name)?.status === 'suggested') {
+          } else if (
+            ['suggested', 'dismissed'].includes(findStandalone(state, name)?.status ?? '')
+          ) {
+            // A rejected service can be taken back by confirming it.
             acceptStandaloneService(state, ctx, name);
           } else {
             throw new OwnershipValidationError(`${name} has nothing to accept.`);
@@ -640,6 +647,9 @@ export const createOwnershipClient = ({
           dismissFieldSuggestion(ctx, target.service ?? target.team!, options.suggestionId);
         } else if (options.team) {
           dismissServiceOwner(state, ctx, options.team, name);
+        } else if (findStandalone(state, name)) {
+          // No team named: the person rejects the service itself, not one owner link.
+          dismissStandaloneService(state, ctx, name);
         } else {
           const pending = entriesOf(state, name).filter(
             ({ owned }) => owned.status === 'suggested'

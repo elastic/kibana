@@ -10,7 +10,7 @@ import React from 'react';
 import { EuiIcon, EuiLink, EuiPanel, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 
-export type OnboardingStepId = 'enable' | 'addData' | 'connectSources' | 'investigate' | 'automate';
+export type OnboardingStepId = 'enable' | 'addData' | 'connectSources' | 'investigate';
 
 export type OnboardingStepStatus = 'complete' | 'current' | 'disabled';
 
@@ -38,9 +38,6 @@ const STEP_TITLES: Record<OnboardingStepId, string> = {
   investigate: i18n.translate('xpack.nightshift.onboarding.steps.investigate', {
     defaultMessage: 'Try first investigation',
   }),
-  automate: i18n.translate('xpack.nightshift.onboarding.steps.automate', {
-    defaultMessage: 'Create first automation',
-  }),
 };
 
 export const ONBOARDING_STEP_IDS: OnboardingStepId[] = [
@@ -48,7 +45,6 @@ export const ONBOARDING_STEP_IDS: OnboardingStepId[] = [
   'addData',
   'connectSources',
   'investigate',
-  'automate',
 ];
 
 /** The "Get started" card: a vertical stepper, then the current step's action. */

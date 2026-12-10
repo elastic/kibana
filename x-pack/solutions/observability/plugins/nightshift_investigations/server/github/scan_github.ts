@@ -11,7 +11,8 @@ import type { ObservationInput } from '../ownership/observe';
 import type { OwnershipClient } from '../ownership/ownership_client';
 import { describeError, knownTeams } from '../import_common';
 import type { ScanProgress } from '../source_scan/scan_jobs';
-import { parseDefaultOwnerTeams } from './codeowners';
+import { ownerFromFile, type OwnerRef } from './owner_files';
+import { isRateLimited } from './rate_limit';
 import { DEFAULT_ORGS, isMissingFile, readFile, type CallGithubTool } from './import_github';
 
 /** Repositories kept per scan; the rest are left for the agent, and the scan says so. */
@@ -19,12 +20,20 @@ export const SCAN_MAX_REPOS = 300;
 const REPO_PAGE_SIZE = 100;
 /** GitHub search never returns more than 1,000 results for a query. */
 const MAX_REPO_PAGES = 5;
-const CODEOWNERS_PATHS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
-const READ_CONCURRENCY = 5;
+/** OWNERS.yaml first: it names the team, where CODEOWNERS only has its slug. */
+const OWNER_PATHS = [
+  'OWNERS.yaml',
+  '.github/CODEOWNERS',
+  'CODEOWNERS',
+  'docs/CODEOWNERS',
+  'CODEOWNERS.md',
+];
+const READ_CONCURRENCY = 2;
 const WRITE_CHUNK = 100;
 /** More new teams than this in one scan are not created; their repositories stay owner-less. */
 const MAX_NEW_TEAMS_PER_SCAN = 100;
 const SOURCE = 'GitHub';
+const FIELD_LABEL = { slack_channel: 'Slack channel', email: 'Email', pagerduty: 'PagerDuty' };
 
 export interface GithubRepo {
   org: string;
@@ -142,6 +151,12 @@ const listRepos = async ({
         perPage: REPO_PAGE_SIZE,
       });
       if (response.status !== 'ok') {
+        // Rate limited after the retries: keep the repositories already listed, not nothing.
+        if (isRateLimited(response.message) && repos.size > 0) {
+          progress.markTruncated();
+          progress.note('GitHub slowed us down; some repositories were skipped.');
+          return [...repos.values()];
+        }
         throw new Error(response.message ?? 'GitHub did not answer.');
       }
       const result = parseRepoSearch(response.data, { includeArchived, includeForks });
@@ -211,13 +226,14 @@ export const scanGithub = async ({
   const known = knownTeams(await ownership.listTeams(request));
   const ownerOf = new Map<string, string>();
   // The exact CODEOWNERS file that was read, kept as a link so an agent knows where to look.
-  const codeownersUrlOf = new Map<string, string>();
+  const codeownersUrlOf = new Map<string, { url: string; file: string }>();
+  const ownerRefOf = new Map<string, OwnerRef>();
   let unreadable = 0;
   await mapWithConcurrency(repos, READ_CONCURRENCY, async (repo) => {
     if (progress.signal.aborted) {
       return;
     }
-    for (const path of CODEOWNERS_PATHS) {
+    for (const path of OWNER_PATHS) {
       try {
         const response = await callTool('get_file_contents', {
           owner: repo.org,
@@ -232,12 +248,21 @@ export const scanGithub = async ({
         if (!file) {
           continue;
         }
-        codeownersUrlOf.set(repo.name, file.url ?? `${repo.url}/blob/HEAD/${path}`);
-        const [owner] = parseDefaultOwnerTeams(file.text);
-        if (owner) {
-          ownerOf.set(repo.name, known.get(teamSlug(owner.slug))?.name ?? owner.slug);
+        const fileUrl = file.url ?? `${repo.url}/blob/HEAD/${path}`;
+        const ref = ownerFromFile(path, file.text, { repo: repo.name });
+        if (ref) {
+          const match =
+            (ref.slug && known.get(teamSlug(ref.slug))) || known.get(teamSlug(ref.name));
+          ownerOf.set(repo.name, match?.name ?? ref.name);
+          ownerRefOf.set(repo.name, ref);
+          codeownersUrlOf.set(repo.name, { url: fileUrl, file: path });
+          return;
         }
-        return;
+        // An OWNERS.yaml with no team in it: CODEOWNERS may still have one.
+        if (!/OWNERS\.yaml$/i.test(path)) {
+          codeownersUrlOf.set(repo.name, { url: fileUrl, file: path });
+          return;
+        }
       } catch (error) {
         unreadable += 1;
         logger.warn(`Could not read CODEOWNERS of a repository: ${describeError(error)}`);
@@ -251,7 +276,7 @@ export const scanGithub = async ({
 
   // A new team per owner is a suggestion too; past the cap the repository stays owner-less.
   const newTeams = new Set<string>();
-  const observations: ObservationInput[] = repos.map((repo) => {
+  const observations: ObservationInput[] = repos.flatMap((repo) => {
     let owner = ownerOf.get(repo.name);
     if (owner && !known.has(teamSlug(owner))) {
       newTeams.add(teamSlug(owner));
@@ -260,24 +285,53 @@ export const scanGithub = async ({
         owner = undefined;
       }
     }
-    return {
-      entity: 'service',
-      name: repo.name,
+    const read = codeownersUrlOf.get(repo.name);
+    const ref = ownerRefOf.get(repo.name);
+    const shared = {
       source: SOURCE,
-      evidence: [
-        `GitHub repository ${repo.url}`,
-        codeownersUrlOf.has(repo.name) ? `CODEOWNERS ${codeownersUrlOf.get(repo.name)}` : undefined,
-      ]
+      evidence: [`GitHub repository ${repo.url}`, read ? `${read.file} ${read.url}` : undefined]
         .filter(Boolean)
         .join(' ')
         .slice(0, 500),
       evidence_source: 'github',
+      url: read?.url ?? repo.url,
       connector_id: connectorId,
       ...(connectorName ? { connector_name: connectorName } : {}),
-      ...(owner
-        ? { field: 'owner', value: owner, summary: 'Owner from the CODEOWNERS file' }
-        : { summary: 'Repository with no owner yet' }),
     };
+    const aliases =
+      ref?.slug && teamSlug(ref.slug) !== teamSlug(owner ?? '') ? { aliases: [ref.slug] } : {};
+    const reach = (field: 'slack_channel' | 'email' | 'pagerduty', value: string | undefined) =>
+      owner && value
+        ? [
+            {
+              ...shared,
+              ...aliases,
+              entity: 'team' as const,
+              name: owner,
+              field,
+              value,
+              summary: `${FIELD_LABEL[field]} from ${read?.file}`,
+            },
+          ]
+        : [];
+    return [
+      {
+        ...shared,
+        ...aliases,
+        entity: 'service' as const,
+        name: repo.name,
+        ...(owner
+          ? {
+              field: 'owner',
+              value: owner,
+              summary: `Owner from ${read?.file ?? 'the repository'}`,
+            }
+          : { summary: 'Repository with no owner yet' }),
+      },
+      ...reach('slack_channel', ref?.slack),
+      ...reach('email', ref?.email),
+      ...reach('pagerduty', ref?.pagerduty),
+    ];
   });
   for (let index = 0; index < observations.length; index += WRITE_CHUNK) {
     if (progress.signal.aborted) {

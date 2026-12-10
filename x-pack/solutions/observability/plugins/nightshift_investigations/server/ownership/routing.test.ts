@@ -106,6 +106,39 @@ describe('resolveRouting', () => {
     });
   });
 
+  it('names GitHub and its OWNERS file, not a contact field on the same team, as the proof', () => {
+    const linked = team('billing', [['frontend', 'suggested', 'Nightshift agent']]);
+    linked.services[0].meta = {
+      owner: {
+        observation: {
+          value: 'BILLING',
+          source: 'Nightshift agent',
+          evidence_source: 'github',
+          evidence: 'GitHub repository https://github.com/elastic/frontend OWNERS.yaml',
+          url: 'https://github.com/elastic/frontend/blob/HEAD/OWNERS.yaml',
+          seen_at: '2026-12-01T00:00:00.000Z',
+        },
+      },
+    };
+    linked.suggestions = [
+      {
+        id: 'slack',
+        field: 'slack_channel',
+        value: '#billing',
+        source: 'Slack',
+        evidence_source: 'slack',
+        seen_at: '2026-12-02T00:00:00.000Z',
+      },
+    ] as Team['suggestions'];
+
+    const decision = resolveRouting({ subjectServices: ['frontend'], teams: [linked] });
+
+    expect(decision.suggested[0].evidence).toMatchObject({
+      evidence_source: 'github',
+      url: 'https://github.com/elastic/frontend/blob/HEAD/OWNERS.yaml',
+    });
+  });
+
   it('uses an owner-field suggestion as proof when the observation is missing', () => {
     const linked = team('billing', [['frontend', 'suggested', 'Rootly']]);
     linked.services[0].suggestions = [
@@ -259,7 +292,7 @@ describe('resolveRouting', () => {
     ).toEqual([]);
   });
 
-  it('suggests the owner of the causal service as responsible, accepted or not, and routes nobody', () => {
+  it('makes the accepted owner of the causal service responsible, and never affected', () => {
     const decision = resolveRouting({
       subjectServices: [],
       causalServices: ['postgres'],
@@ -267,8 +300,42 @@ describe('resolveRouting', () => {
       teams: [team('db', [['postgres', 'accepted']]), team('web', [['frontend', 'suggested']])],
     });
 
+    expect(decision.state).toBe('routed');
+    expect(decision.responsible).toEqual([
+      expect.objectContaining({ team_id: 'db', reason: 'causal', service: 'postgres' }),
+    ]);
+    expect(decision.suggested).toEqual([]);
+    expect(decision.affected.map(({ team_id: id }) => id)).toEqual(['web']);
+  });
+
+  it('suggests the owners of causal services nobody confirmed, and routes nobody', () => {
+    const decision = resolveRouting({
+      subjectServices: [],
+      causalServices: ['postgres'],
+      teams: [team('db', [['postgres', 'suggested']])],
+    });
+
     expect(decision.responsible).toEqual([]);
     expect(decision.suggested.map(({ team: id }) => id)).toEqual(['db']);
-    expect(decision.affected.map(({ team_id: id }) => id)).toEqual(['web']);
+  });
+
+  it('makes the accepted owner of every causal service responsible, and suggests the rest', () => {
+    const decision = resolveRouting({
+      subjectServices: ['frontend'],
+      causalServices: ['postgres', 'redis', 'kafka'],
+      teams: [
+        team('web', [['frontend', 'accepted']]),
+        team('db', [['postgres', 'accepted']]),
+        team('cache', [['redis', 'accepted']]),
+        team('stream', [['kafka', 'suggested']]),
+      ],
+    });
+
+    expect(decision.responsible.map(({ team_id: id, reason }) => [id, reason])).toEqual([
+      ['web', 'alerted_on'],
+      ['db', 'causal'],
+      ['cache', 'causal'],
+    ]);
+    expect(decision.suggested.map(({ team: id }) => id)).toEqual(['stream']);
   });
 });

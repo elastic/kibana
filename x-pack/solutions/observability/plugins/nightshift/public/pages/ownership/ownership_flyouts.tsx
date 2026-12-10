@@ -6,7 +6,8 @@
  */
 
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
-import React, { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { EuiLoadingSpinner } from '@elastic/eui';
+import React, { Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import {
   ENTRY_FLYOUT_PARAM,
   FOCUS_FLYOUT_PARAM,
@@ -32,6 +33,12 @@ import {
   type StackEntryContext,
 } from './flyout_stack';
 import { useUrlParams } from './list_controls';
+
+const SourceFlyoutContent = React.lazy(() =>
+  import('../../components/entities/source/source_flyout/source_flyout').then(
+    ({ SourceFlyoutContent: Content }) => ({ default: Content })
+  )
+);
 import {
   ObjectFlyoutContext,
   objectPath,
@@ -67,6 +74,13 @@ const useRenderEntry = (
 ) => {
   const graph = useEntryGraph();
   return (entry: StackEntry, { onClose }: StackEntryContext): ReactNode => {
+    if (entry.type === 'source') {
+      return (
+        <Suspense fallback={<EuiLoadingSpinner size="l" />}>
+          <SourceFlyoutContent initialValues={entry.draft} isDraft onClose={onClose} />
+        </Suspense>
+      );
+    }
     if (entry.type === 'suggestion') {
       return (
         <SuggestionFlyout
@@ -105,6 +119,9 @@ const useTitleOf = () => {
   const graph = useEntryGraph();
   const { data: teams } = useOwnershipTeams();
   return (entry: StackEntry): string => {
+    if (entry.type === 'source') {
+      return 'Create source';
+    }
     if (entry.type === 'suggestion') {
       return 'Suggestion';
     }
@@ -123,6 +140,12 @@ const stackNavigation = (
 ): ObjectNavigation => ({
   open,
   openSuggestion: (target, key) => stack.push({ type: 'suggestion', ref: target, key }),
+  openSource: (draft) => {
+    const top = stack.entries[stack.entries.length - 1];
+    if (top) {
+      stack.push({ type: 'source', ref: top.ref, draft });
+    }
+  },
   selectSuggestion: (key) => {
     const top = stack.entries[stack.entries.length - 1];
     if (top?.type === 'suggestion') {
@@ -257,6 +280,10 @@ export const OwnershipFlyouts = ({ allowTeamMain = false }: { allowTeamMain?: bo
   const stack = useObjectFlyoutStack({
     urlEntries,
     writeUrl: (top, mode) => {
+      // A source draft has no URL: the page stays on the object it was opened from.
+      if (top?.type === 'source') {
+        return;
+      }
       if (!top) {
         set(cleared, { push: true, hash: '' });
         return;

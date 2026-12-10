@@ -80,7 +80,7 @@ interface EntryFlyoutProps {
   onClose: () => void;
   /** Opens another entry: a child flyout on top of this one, with EUI's own Back. */
   onOpen: (node: KnowledgeNode) => void;
-  onAskMessage?: (message: string) => void;
+  onAskMessage?: (message: string, options?: { autoSend?: boolean }) => void;
   /** Opens the map around this entry. */
   onShowRelationships?: (node: KnowledgeNode) => void;
   /** One-click "filter by this entry". */
@@ -250,6 +250,7 @@ const EntryContent = ({
         }),
         value: (
           <EuiLink
+            data-test-subj="nightshiftEntryContentOpenTheConversationLink"
             href={http.basePath.prepend(
               getSourceTaskPath(conversationId, memoryDetail.page.agent_id)
             )}

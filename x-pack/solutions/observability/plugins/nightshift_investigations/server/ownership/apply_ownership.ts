@@ -51,25 +51,8 @@ export interface AppliedOwnership {
 }
 
 /**
- * Owner links accepted after the investigation began do not route it: accepting a link never
- * re-routes an investigation that already exists. Such a link counts as suggested here, so the
- * investigation shows it for a person to confirm.
- */
-const asOfInvestigation = (teams: readonly Team[], since: string | undefined): Team[] =>
-  since
-    ? teams.map((team) => ({
-        ...team,
-        services: team.services.map((owned) =>
-          owned.accepted?.at && owned.accepted.at > since
-            ? { ...owned, status: 'suggested' as const }
-            : owned
-        ),
-      }))
-    : [...teams];
-
-/**
  * Sets an investigation's services, its responsible team and its affected teams from the
- * ownership records. Only the accepted owner of an alerted-on service makes a team responsible (or
+ * ownership records. The accepted owner of an alerted-on or causal service makes a team responsible (or
  * the space's fallback team when there is none); owners of impacted services are affected, for
  * their information. A team a person chose is never touched. `clearWhenUnowned` removes an
  * automatically set responsible team that no longer applies.
@@ -99,7 +82,7 @@ export const applyOwnership = async ({
   logger?: Logger;
   now?: Date;
 }): Promise<AppliedOwnership> => {
-  const { metadata = {}, created_at: createdAt } = await conversations.get(conversationId);
+  const { metadata = {} } = await conversations.get(conversationId);
   const known = splitServices(asList(metadata.services));
   const services = splitServices([...subjectServices, ...impactServices, ...known]).slice(
     0,
@@ -116,7 +99,7 @@ export const applyOwnership = async ({
   const decision = resolveRouting({
     subjectServices,
     impactServices: [...impactServices, ...asList(metadata.impacted_services)],
-    teams: asOfInvestigation(teams, createdAt),
+    teams,
     knownServices,
     fallbackTeam,
     removed,

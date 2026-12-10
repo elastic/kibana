@@ -137,9 +137,9 @@ export const useFullScreen = (
                 position: fixed;
                 inset-inline: 0;
                 inset-block-end: 0;
-                /* Below the page's fixed headers, and below flyouts so an entry opens above it. */
+                /* Below flyouts (which sit at the mask level) so an entry opens above the graph. */
                 inset-block-start: var(--euiFixedHeadersOffset, 0px);
-                z-index: ${Number(euiTheme.levels.maskBelowHeader)};
+                z-index: ${Number(euiTheme.levels.menu)};
                 background: ${euiTheme.colors.backgroundBasePlain};
                 padding: ${euiTheme.size.s};
               `}

@@ -173,15 +173,15 @@ const seenInElasticsearch = (last_seen: string, signals: SeenSignal[]): SeenInSo
 ];
 
 /**
- * Adds `seen_in_data` (and `seen_in`) to the records whose name or telemetry names are in the data (any case),
- * plus a row with no owner for each observed name no record matches.
+ * Adds `seen_in_data` (and `seen_in`) to the records whose name or telemetry names are in the data
+ * (any case). Names only the data shows are not invented here — a data scan records them as
+ * discovered services so every Nightshift surface lists the same ownership set.
  */
 export const mergeSeenInData = (
   records: ServiceRecord[],
   observed: ObservedService[]
 ): ServiceRecord[] => {
   const byName = new Map(observed.map((entry) => [entry.name, entry]));
-  const matched = new Set<string>();
   const merged = records.map((record) => {
     const names = [
       ...new Set([
@@ -190,7 +190,6 @@ export const mergeSeenInData = (
         ...splitServices((record.aliases ?? []).map(aliasName)),
       ]),
     ].filter((name) => byName.has(name));
-    names.forEach((name) => matched.add(name));
     if (names.length === 0) {
       return record;
     }
@@ -203,18 +202,50 @@ export const mergeSeenInData = (
       seen_in: seenInElasticsearch(last_seen, signals),
     };
   });
-  const unmatched = observed
-    .filter(({ name }) => !matched.has(name))
-    .map(({ name, last_seen, signals }): ServiceRecord => ({
-      id: name,
-      name,
-      // Nobody has said anything about it, so it is not an accepted record.
-      status: 'suggested',
-      seen_in_data: { last_seen, signals },
-      seen_in: seenInElasticsearch(last_seen, signals),
-      no_record: true,
-    }));
-  return [...merged, ...unmatched].sort((a, b) => a.name.localeCompare(b.name));
+  return merged.sort((a, b) => a.name.localeCompare(b.name));
+};
+
+/** Same text the data scan writes, so a service seen first by a list reads like a scanned one. */
+const SEEN_BY_LIST_OBSERVER = 'Elasticsearch data';
+
+/**
+ * The observations that create a service record for each telemetry name no record knows yet.
+ * `records` must be the unfiltered list (a status or team filter would make known names look new).
+ * Create-only: names that match a record (by name, telemetry name or alias) are left alone, so a
+ * list never bumps `last_seen_at` or rewrites anything.
+ */
+export const unmatchedSeenServiceInputs = (
+  records: ServiceRecord[],
+  observed: ObservedService[]
+): Array<{
+  entity: 'service';
+  name: string;
+  source: string;
+  evidence_source: string;
+  evidence: string;
+  summary: string;
+}> => {
+  const known = new Set(
+    records.flatMap((record) => [
+      ...splitServices(record.name),
+      ...splitServices(record.telemetry_names),
+      ...splitServices((record.aliases ?? []).map(aliasName)),
+    ])
+  );
+  return observed
+    .filter(({ name }) => !known.has(name))
+    .map(({ name, signals }) => {
+      const types = signals.map(({ type }) => type).join(', ');
+      const summary = `Seen in ${types || 'the data'}`;
+      return {
+        entity: 'service' as const,
+        name,
+        source: SEEN_BY_LIST_OBSERVER,
+        evidence_source: SEEN_IN_ELASTICSEARCH,
+        evidence: `${summary}. Read from service.name over the last 7 days.`,
+        summary,
+      };
+    });
 };
 
 /**

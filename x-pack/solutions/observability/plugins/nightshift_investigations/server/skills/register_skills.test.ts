@@ -12,12 +12,14 @@ import { AUTOMATIONS_LIST_TOOL_ID } from '../tools/automations_list/tool';
 import { AUTOMATIONS_PROPOSE_TOOL_ID } from '../tools/automations_propose/tool';
 import { OWNERSHIP_LOOKUP_TOOL_ID } from '../tools/ownership_lookup/tool';
 import {
+  GATHER_CONTEXT_SKILL_ID,
   ONBOARD_TEAM_SKILL_ID,
   TEAM_AUTOMATIONS_SKILL_ID,
   TEAM_DETECTIONS_SKILL_ID,
   UPDATE_WIKI_SKILL_ID,
   registerNightshiftSkills,
 } from './register_skills';
+import { onboardTeamSkill } from './onboard_team_skill';
 
 const availability: ToolAvailabilityConfig = {
   cacheMode: 'space',
@@ -36,6 +38,7 @@ describe('registerNightshiftSkills', () => {
       ONBOARD_TEAM_SKILL_ID,
       TEAM_DETECTIONS_SKILL_ID,
       UPDATE_WIKI_SKILL_ID,
+      GATHER_CONTEXT_SKILL_ID,
     ]);
     for (const skill of skills) {
       expect(skill.availability).toBe(availability);
@@ -46,5 +49,16 @@ describe('registerNightshiftSkills', () => {
     expect(skills[0].getRegistryTools?.()).toEqual(
       expect.arrayContaining([AUTOMATIONS_LIST_TOOL_ID, AUTOMATIONS_PROPOSE_TOOL_ID])
     );
+  });
+
+  it('onboards a team by searching Elasticsearch, writing a wiki entry and linking to it', () => {
+    const onboard = onboardTeamSkill;
+    expect(onboard.getRegistryTools?.()).toEqual(
+      expect.arrayContaining(['platform.core.search', 'platform.nightshift.wiki.write'])
+    );
+    expect(onboard.content).toContain(
+      '/app/nightshift/knowledge/wiki?teamFilter=<slug>&view=explore'
+    );
+    expect(onboard.content).toContain('/app/nightshift/teams?team=<slug>');
   });
 });

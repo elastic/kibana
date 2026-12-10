@@ -17,6 +17,9 @@ const wikiKeys = {
   page: (id: string) => ['wiki', 'page', id] as const,
 };
 
+/** The key of the list of wiki entries, for a caller that needs it read again. */
+export const WIKI_PAGES_QUERY_KEY = wikiKeys.pages;
+
 export type WikiPageInput = Pick<
   WikiPage,
   'entity_type' | 'slug' | 'title' | 'description' | 'content' | 'status'

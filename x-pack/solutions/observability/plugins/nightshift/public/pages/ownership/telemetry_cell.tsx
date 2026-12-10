@@ -5,11 +5,10 @@
  * 2.0.
  */
 
-import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import type { SeenSignal } from '@kbn/nightshift-investigations-plugin/common';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
-import { seenInTooltip, signalLabel } from './seen_in_data';
+import { SignalBadges } from './signal_badges';
 
 export const TELEMETRY_LABEL = i18n.translate('xpack.nightshift.telemetryCell.telemetry', {
   defaultMessage: 'Telemetry',
@@ -17,7 +16,7 @@ export const TELEMETRY_LABEL = i18n.translate('xpack.nightshift.telemetryCell.te
 
 /**
  * The Telemetry cell: one chip per signal we have for the service (Traces, Logs, Metrics), or a
- * dash when there is none. Where the service was seen is the Seen in column's, not this one's.
+ * dash when there is none; each opens the Evidence tab on what Elasticsearch saw. Where the service was seen is the Seen in column's, not this one's.
  */
 export const TelemetryChips = ({
   telemetry,
@@ -42,20 +41,5 @@ export const TelemetryChips = ({
       </span>
     );
   }
-  const chips = (
-    <span css={{ display: 'inline-flex', gap: 4 }} data-test-subj={testSubject}>
-      {telemetry.map((type) => (
-        <EuiBadge key={type} color="hollow" data-test-subj={`${testSubject}-${type}`}>
-          {signalLabel(type)}
-        </EuiBadge>
-      ))}
-    </span>
-  );
-  return signals.length > 0 ? (
-    <EuiToolTip content={seenInTooltip(signals)} anchorProps={{ tabIndex: 0 }}>
-      {chips}
-    </EuiToolTip>
-  ) : (
-    chips
-  );
+  return <SignalBadges types={telemetry} signals={signals} testSubject={testSubject} />;
 };

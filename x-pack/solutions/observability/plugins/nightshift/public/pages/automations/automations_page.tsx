@@ -38,6 +38,7 @@ import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
 import {
   AutomationsEmptyPrompt,
   FilteredEmptyPrompt,
+  ServiceEmptyPrompt,
   TeamEmptyPrompt,
 } from './list/automations_empty_prompt';
 import { AutomationsTable } from './list/automations_table';
@@ -187,6 +188,18 @@ export const AutomationsPage = (): React.ReactElement => {
         />
       );
     }
+    if (
+      visibleAutomations.length === 0 &&
+      filters.services.length === 1 &&
+      !filters.teams.length &&
+      !filters.search &&
+      !filters.statuses.length &&
+      !filters.tags.length &&
+      !filters.authors.length &&
+      !filters.triggers.length
+    ) {
+      return <ServiceEmptyPrompt service={filters.services[0]} />;
+    }
     if (visibleAutomations.length === 0) {
       return hasActiveFilters ? (
         <FilteredEmptyPrompt onClearFilters={clearSearchAndFilters} />
@@ -287,8 +300,6 @@ export const AutomationsPage = (): React.ReactElement => {
               refreshAutomations();
               refetchQuotas();
             }}
-            onCreate={openCreateFlyout}
-            createDisabledReason={editDisabledReason}
           />
         </>
       )}

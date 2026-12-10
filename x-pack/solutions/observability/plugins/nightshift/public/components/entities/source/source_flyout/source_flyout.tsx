@@ -65,6 +65,8 @@ interface SourceFlyoutProps {
   onSubmit?: (values: SourceFormValues) => void;
   /** Shows the source without letting the user change it, for users who cannot manage sources. */
   readOnly?: boolean;
+  /** The values are a suggestion to create from: the heading and button say Create. */
+  isDraft?: boolean;
   onClose: () => void;
 }
 
@@ -72,19 +74,42 @@ interface SourceFlyoutProps {
 // API is about the query (parse, allowed commands, the one-type check, or the `LIMIT 0` probe).
 const isBadRequest = (error: unknown) => isHttpFetchError(error) && error.response?.status === 400;
 
-export function SourceFlyout({
+/** The flyout over a page: its own EUI flyout around the form. */
+export function SourceFlyout(props: SourceFlyoutProps) {
+  const isMobile = useIsMobile();
+  const titleId = useGeneratedHtmlId();
+  return (
+    <EuiFlyout
+      size={isMobile ? 'fill' : 'l'}
+      onClose={props.onClose}
+      aria-labelledby={titleId}
+      data-test-subj="significantEventsAppSourceFlyout"
+    >
+      <SourceFlyoutContent {...props} titleId={titleId} />
+    </EuiFlyout>
+  );
+}
+
+/**
+ * The header, form and footer of the source flyout, with no flyout around them: a host that
+ * already has one (the ownership flyout stack) puts them in its own frame.
+ */
+export function SourceFlyoutContent({
   source,
   initialValues,
   onSubmit,
   readOnly = false,
+  isDraft = false,
   onClose,
-}: SourceFlyoutProps) {
+  titleId: givenTitleId,
+}: SourceFlyoutProps & { titleId?: string }) {
   const {
     notifications: { toasts },
   } = useKibana().services;
   const { createSource, updateSource } = useSourcesApi();
   const isMobile = useIsMobile();
-  const titleId = useGeneratedHtmlId();
+  const ownTitleId = useGeneratedHtmlId();
+  const titleId = givenTitleId ?? ownTitleId;
   // Only the query the user ran is previewed, so typing does not search on every keystroke.
   // `runId` changes on every run, so running an unchanged query still refetches it.
   const [preview, setPreview] = useState({
@@ -172,252 +197,257 @@ export function SourceFlyout({
 
   return (
     <>
-      <EuiFlyout
-        size={isMobile ? 'fill' : 'l'}
-        onClose={onClose}
-        aria-labelledby={titleId}
-        data-test-subj="significantEventsAppSourceFlyout"
+      <EuiFlyoutHeader hasBorder>
+        <EuiTitle size="m">
+          <h2 id={titleId}>
+            {readOnly
+              ? DETAILS_TITLE
+              : isDraft
+                ? CREATE_TITLE
+                : source || initialValues
+                  ? EDIT_TITLE
+                  : CREATE_TITLE}
+          </h2>
+        </EuiTitle>
+      </EuiFlyoutHeader>
+      {/* A flex child of the flyout, so both panels fill the height between header and footer. */}
+      <EuiResizableContainer
+        direction={isMobile ? 'vertical' : 'horizontal'}
+        css={{ flexGrow: 1, minHeight: 0 }}
       >
-        <EuiFlyoutHeader hasBorder>
-          <EuiTitle size="m">
-            <h2 id={titleId}>
-              {readOnly ? DETAILS_TITLE : source || initialValues ? EDIT_TITLE : CREATE_TITLE}
-            </h2>
-          </EuiTitle>
-        </EuiFlyoutHeader>
-        {/* A flex child of the flyout, so both panels fill the height between header and footer. */}
-        <EuiResizableContainer
-          direction={isMobile ? 'vertical' : 'horizontal'}
-          css={{ flexGrow: 1, minHeight: 0 }}
-        >
-          {(EuiResizablePanel, EuiResizableButton) => (
-            <>
-              <EuiResizablePanel
-                initialSize={isMobile ? 60 : 40}
-                minSize={isMobile ? '20%' : '350px'}
-                paddingSize="l"
-                tabIndex={0}
-              >
-                <EuiText size="s" color="subdued">
-                  <p>{FORM_DESCRIPTION}</p>
-                </EuiText>
-                <EuiSpacer size="m" />
-                <EuiForm fullWidth>
-                  <Controller
-                    name="title"
-                    control={control}
-                    rules={{ validate: (value) => value.trim() !== '' || TITLE_REQUIRED }}
-                    render={({ field, fieldState }) => (
-                      <EuiFormRow
-                        label={TITLE_LABEL}
+        {(EuiResizablePanel, EuiResizableButton) => (
+          <>
+            <EuiResizablePanel
+              initialSize={isMobile ? 60 : 40}
+              minSize={isMobile ? '20%' : '350px'}
+              paddingSize="l"
+              tabIndex={0}
+            >
+              <EuiText size="s" color="subdued">
+                <p>{FORM_DESCRIPTION}</p>
+              </EuiText>
+              <EuiSpacer size="m" />
+              <EuiForm fullWidth>
+                <Controller
+                  name="title"
+                  control={control}
+                  rules={{ validate: (value) => value.trim() !== '' || TITLE_REQUIRED }}
+                  render={({ field, fieldState }) => (
+                    <EuiFormRow
+                      label={TITLE_LABEL}
+                      isInvalid={fieldState.invalid}
+                      error={fieldState.error?.message}
+                    >
+                      <EuiFieldText
+                        data-test-subj="significantEventsAppSourceFlyoutTitleInput"
+                        name={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        inputRef={field.ref}
+                        maxLength={MAX_SOURCE_TITLE_LENGTH}
                         isInvalid={fieldState.invalid}
-                        error={fieldState.error?.message}
-                      >
-                        <EuiFieldText
-                          data-test-subj="significantEventsAppSourceFlyoutTitleInput"
-                          name={field.name}
-                          value={field.value}
-                          onChange={field.onChange}
-                          onBlur={field.onBlur}
-                          inputRef={field.ref}
-                          maxLength={MAX_SOURCE_TITLE_LENGTH}
-                          isInvalid={fieldState.invalid}
-                          readOnly={readOnly}
-                        />
-                      </EuiFormRow>
-                    )}
-                  />
-                  <Controller
-                    name="description"
-                    control={control}
-                    render={({ field }) => (
-                      <EuiFormRow label={DESCRIPTION_LABEL} labelAppend={OPTIONAL_LABEL}>
-                        <EuiTextArea
-                          data-test-subj="significantEventsAppSourceFlyoutDescriptionInput"
-                          name={field.name}
-                          value={field.value}
-                          onChange={field.onChange}
-                          onBlur={field.onBlur}
-                          inputRef={field.ref}
-                          maxLength={MAX_SOURCE_DESCRIPTION_LENGTH}
-                          rows={3}
-                          readOnly={readOnly}
-                        />
-                      </EuiFormRow>
-                    )}
-                  />
-                  <Controller
-                    name="tags"
-                    control={control}
-                    rules={{
-                      validate: (tags) => {
-                        if (tags.length > MAX_SOURCE_TAGS) {
-                          return i18n.translate('xpack.nightshift.sources.flyout.tooManyTags', {
-                            defaultMessage: 'A source can have at most {max} tags',
-                            values: { max: MAX_SOURCE_TAGS },
-                          });
-                        }
-                        if (tags.some((tag) => tag.length > MAX_SOURCE_TAG_LENGTH)) {
-                          return i18n.translate('xpack.nightshift.sources.flyout.tagTooLong', {
-                            defaultMessage: 'A tag can have at most {max} characters',
-                            values: { max: MAX_SOURCE_TAG_LENGTH },
-                          });
-                        }
-                        return true;
-                      },
-                    }}
-                    render={({ field, fieldState }) => (
-                      <EuiFormRow
-                        label={TAGS_LABEL}
-                        labelAppend={OPTIONAL_LABEL}
+                        readOnly={readOnly}
+                      />
+                    </EuiFormRow>
+                  )}
+                />
+                <Controller
+                  name="description"
+                  control={control}
+                  render={({ field }) => (
+                    <EuiFormRow label={DESCRIPTION_LABEL} labelAppend={OPTIONAL_LABEL}>
+                      <EuiTextArea
+                        data-test-subj="significantEventsAppSourceFlyoutDescriptionInput"
+                        name={field.name}
+                        value={field.value}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        inputRef={field.ref}
+                        maxLength={MAX_SOURCE_DESCRIPTION_LENGTH}
+                        rows={3}
+                        readOnly={readOnly}
+                      />
+                    </EuiFormRow>
+                  )}
+                />
+                <Controller
+                  name="tags"
+                  control={control}
+                  rules={{
+                    validate: (tags) => {
+                      if (tags.length > MAX_SOURCE_TAGS) {
+                        return i18n.translate('xpack.nightshift.sources.flyout.tooManyTags', {
+                          defaultMessage: 'A source can have at most {max} tags',
+                          values: { max: MAX_SOURCE_TAGS },
+                        });
+                      }
+                      if (tags.some((tag) => tag.length > MAX_SOURCE_TAG_LENGTH)) {
+                        return i18n.translate('xpack.nightshift.sources.flyout.tagTooLong', {
+                          defaultMessage: 'A tag can have at most {max} characters',
+                          values: { max: MAX_SOURCE_TAG_LENGTH },
+                        });
+                      }
+                      return true;
+                    },
+                  }}
+                  render={({ field, fieldState }) => (
+                    <EuiFormRow
+                      label={TAGS_LABEL}
+                      labelAppend={OPTIONAL_LABEL}
+                      isInvalid={fieldState.invalid}
+                      error={fieldState.error?.message}
+                    >
+                      <EuiComboBox
+                        data-test-subj="significantEventsAppSourceFlyoutTagsInput"
+                        fullWidth
+                        noSuggestions
+                        // EuiComboBox has no read-only mode.
+                        isDisabled={readOnly}
                         isInvalid={fieldState.invalid}
-                        error={fieldState.error?.message}
+                        selectedOptions={field.value.map((tag) => ({ label: tag }))}
+                        onChange={(options) => field.onChange(options.map(({ label }) => label))}
+                        onCreateOption={(value) => {
+                          const tag = value.trim();
+                          if (tag !== '' && !field.value.includes(tag)) {
+                            field.onChange([...field.value, tag]);
+                          }
+                        }}
+                        onBlur={field.onBlur}
+                      />
+                    </EuiFormRow>
+                  )}
+                />
+                <Controller
+                  name="esql"
+                  control={control}
+                  render={({ field, fieldState }) => {
+                    // A run or save error is set by hand and cleared on edit; it wins until then.
+                    const queryError =
+                      fieldState.error?.message ??
+                      (queryValidation.status === 'invalid' ? queryValidation.error : undefined);
+                    return (
+                      <EuiFormRow
+                        label={QUERY_LABEL}
+                        labelAppend={
+                          queryValidation.status === 'validating' && (
+                            <EuiText
+                              size="xs"
+                              color="subdued"
+                              data-test-subj="significantEventsAppSourceFlyoutQueryValidating"
+                            >
+                              {VALIDATING_QUERY_LABEL}
+                            </EuiText>
+                          )
+                        }
+                        helpText={QUERY_HELP_TEXT}
+                        isInvalid={queryError !== undefined}
+                        error={queryError}
+                        data-test-subj="significantEventsAppSourceFlyoutQueryRow"
                       >
-                        <EuiComboBox
-                          data-test-subj="significantEventsAppSourceFlyoutTagsInput"
-                          fullWidth
-                          noSuggestions
-                          // EuiComboBox has no read-only mode.
-                          isDisabled={readOnly}
-                          isInvalid={fieldState.invalid}
-                          selectedOptions={field.value.map((tag) => ({ label: tag }))}
-                          onChange={(options) => field.onChange(options.map(({ label }) => label))}
-                          onCreateOption={(value) => {
-                            const tag = value.trim();
-                            if (tag !== '' && !field.value.includes(tag)) {
-                              field.onChange([...field.value, tag]);
+                        <ESQLLangEditor
+                          dataTestSubj="significantEventsAppSourceFlyoutQueryEditor"
+                          query={{ esql: field.value }}
+                          onTextLangQueryChange={({ esql }) => {
+                            // A run error is set by hand, so it would otherwise outlive the edit.
+                            clearErrors('esql');
+                            field.onChange(esql);
+                          }}
+                          onTextLangQuerySubmit={async (query) => {
+                            if (query) {
+                              runPreview(query.esql);
                             }
                           }}
-                          onBlur={field.onBlur}
+                          disableAutoFocus
+                          editorIsInline
+                          expandToFitQueryOnMount
+                          hasOutline
+                          // Replaced by the Run query button below, which lines up with the form.
+                          hideRunQueryButton
+                          isDisabled={readOnly}
+                          warning={
+                            queryValidation.status === 'valid' && !queryValidation.indexExists
+                              ? NO_INDEX_WARNING
+                              : undefined
+                          }
+                          // Without it the editor only shows the warning for a submitted query.
+                          mergeExternalMessages
+                        />
+                      </EuiFormRow>
+                    );
+                  }}
+                />
+                <EuiFlexGroup justifyContent="flexEnd">
+                  <EuiFlexItem grow={false}>
+                    <EuiButton
+                      data-test-subj="significantEventsAppSourceFlyoutRunQueryButton"
+                      size="s"
+                      iconType="play"
+                      onClick={() => runPreview(getValues('esql'))}
+                    >
+                      {RUN_QUERY_LABEL}
+                    </EuiButton>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+                {!source && !onSubmit && (
+                  <Controller
+                    name="enabled"
+                    control={control}
+                    render={({ field }) => (
+                      <EuiFormRow helpText={field.value ? ENABLED_HELP_TEXT : DISABLED_HELP_TEXT}>
+                        <EuiSwitch
+                          data-test-subj="significantEventsAppSourceFlyoutEnabledSwitch"
+                          label={ENABLED_LABEL}
+                          checked={field.value}
+                          onChange={(event) => field.onChange(event.target.checked)}
                         />
                       </EuiFormRow>
                     )}
                   />
-                  <Controller
-                    name="esql"
-                    control={control}
-                    render={({ field, fieldState }) => {
-                      // A run or save error is set by hand and cleared on edit; it wins until then.
-                      const queryError =
-                        fieldState.error?.message ??
-                        (queryValidation.status === 'invalid' ? queryValidation.error : undefined);
-                      return (
-                        <EuiFormRow
-                          label={QUERY_LABEL}
-                          labelAppend={
-                            queryValidation.status === 'validating' && (
-                              <EuiText
-                                size="xs"
-                                color="subdued"
-                                data-test-subj="significantEventsAppSourceFlyoutQueryValidating"
-                              >
-                                {VALIDATING_QUERY_LABEL}
-                              </EuiText>
-                            )
-                          }
-                          helpText={QUERY_HELP_TEXT}
-                          isInvalid={queryError !== undefined}
-                          error={queryError}
-                          data-test-subj="significantEventsAppSourceFlyoutQueryRow"
-                        >
-                          <ESQLLangEditor
-                            dataTestSubj="significantEventsAppSourceFlyoutQueryEditor"
-                            query={{ esql: field.value }}
-                            onTextLangQueryChange={({ esql }) => {
-                              // A run error is set by hand, so it would otherwise outlive the edit.
-                              clearErrors('esql');
-                              field.onChange(esql);
-                            }}
-                            onTextLangQuerySubmit={async (query) => {
-                              if (query) {
-                                runPreview(query.esql);
-                              }
-                            }}
-                            disableAutoFocus
-                            editorIsInline
-                            expandToFitQueryOnMount
-                            hasOutline
-                            // Replaced by the Run query button below, which lines up with the form.
-                            hideRunQueryButton
-                            isDisabled={readOnly}
-                            warning={
-                              queryValidation.status === 'valid' && !queryValidation.indexExists
-                                ? NO_INDEX_WARNING
-                                : undefined
-                            }
-                            // Without it the editor only shows the warning for a submitted query.
-                            mergeExternalMessages
-                          />
-                        </EuiFormRow>
-                      );
-                    }}
-                  />
-                  <EuiFlexGroup justifyContent="flexEnd">
-                    <EuiFlexItem grow={false}>
-                      <EuiButton
-                        data-test-subj="significantEventsAppSourceFlyoutRunQueryButton"
-                        size="s"
-                        iconType="play"
-                        onClick={() => runPreview(getValues('esql'))}
-                      >
-                        {RUN_QUERY_LABEL}
-                      </EuiButton>
-                    </EuiFlexItem>
-                  </EuiFlexGroup>
-                  {!source && !onSubmit && (
-                    <Controller
-                      name="enabled"
-                      control={control}
-                      render={({ field }) => (
-                        <EuiFormRow helpText={field.value ? ENABLED_HELP_TEXT : DISABLED_HELP_TEXT}>
-                          <EuiSwitch
-                            data-test-subj="significantEventsAppSourceFlyoutEnabledSwitch"
-                            label={ENABLED_LABEL}
-                            checked={field.value}
-                            onChange={(event) => field.onChange(event.target.checked)}
-                          />
-                        </EuiFormRow>
-                      )}
-                    />
-                  )}
-                </EuiForm>
-              </EuiResizablePanel>
-              <EuiResizableButton indicator="border" />
-              <EuiResizablePanel
-                initialSize={isMobile ? 40 : 60}
-                minSize={isMobile ? '20%' : '300px'}
-                paddingSize="l"
-                tabIndex={0}
-              >
-                <SourcePreview esql={preview.esql} runId={preview.runId} />
-              </EuiResizablePanel>
-            </>
-          )}
-        </EuiResizableContainer>
-        <EuiFlyoutFooter>
-          <EuiFlexGroup justifyContent="spaceBetween">
-            <EuiButtonEmpty
-              data-test-subj="significantEventsAppSourceFlyoutCancelButton"
-              iconType="cross"
-              flush="left"
-              onClick={onClose}
+                )}
+              </EuiForm>
+            </EuiResizablePanel>
+            <EuiResizableButton indicator="border" />
+            <EuiResizablePanel
+              initialSize={isMobile ? 40 : 60}
+              minSize={isMobile ? '20%' : '300px'}
+              paddingSize="l"
+              tabIndex={0}
             >
-              {readOnly ? CLOSE_LABEL : CANCEL_LABEL}
-            </EuiButtonEmpty>
-            {!readOnly && (
-              <EuiButton
-                data-test-subj="significantEventsAppSourceFlyoutSaveButton"
-                fill
-                isLoading={formState.isSubmitting}
-                isDisabled={!canSave}
-                onClick={save}
-              >
-                {source || initialValues ? SAVE_LABEL : onSubmit ? ADD_LABEL : CREATE_LABEL}
-              </EuiButton>
-            )}
-          </EuiFlexGroup>
-        </EuiFlyoutFooter>
-      </EuiFlyout>
+              <SourcePreview esql={preview.esql} runId={preview.runId} />
+            </EuiResizablePanel>
+          </>
+        )}
+      </EuiResizableContainer>
+      <EuiFlyoutFooter>
+        <EuiFlexGroup justifyContent="spaceBetween">
+          <EuiButtonEmpty
+            data-test-subj="significantEventsAppSourceFlyoutCancelButton"
+            iconType="cross"
+            flush="left"
+            onClick={onClose}
+          >
+            {readOnly ? CLOSE_LABEL : CANCEL_LABEL}
+          </EuiButtonEmpty>
+          {!readOnly && (
+            <EuiButton
+              data-test-subj="significantEventsAppSourceFlyoutSaveButton"
+              fill
+              isLoading={formState.isSubmitting}
+              isDisabled={!canSave}
+              onClick={save}
+            >
+              {isDraft
+                ? CREATE_LABEL
+                : source || initialValues
+                  ? SAVE_LABEL
+                  : onSubmit
+                    ? ADD_LABEL
+                    : CREATE_LABEL}
+            </EuiButton>
+          )}
+        </EuiFlexGroup>
+      </EuiFlyoutFooter>
       {source && pendingQueryChange && (
         <ConfirmSourceActionModal
           action="changeQuery"

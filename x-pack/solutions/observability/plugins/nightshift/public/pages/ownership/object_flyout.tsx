@@ -1,9 +1,17 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
 import {
   EuiButtonIcon,
   EuiFieldText,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
+  EuiLink,
   EuiNotificationBadge,
   EuiSpacer,
   EuiText,
@@ -15,6 +23,9 @@ import { FlyoutTemplate, type FlyoutFooterMenuPanel } from '@kbn/flyout-template
 import { i18n } from '@kbn/i18n';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useHistory } from 'react-router-dom';
+import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { SERVICES_PATH, TEAMS_PATH } from '../../common/ownership_urls';
+import { useKibana } from '../../hooks/use_kibana';
 import type { ApiTarget } from './api_flyout';
 import { EvidenceTab, type EvidenceItem } from '../../components/ui/evidence_tab';
 import { FlyoutSection, oneLine, shrinkable } from './flyout_section';
@@ -22,9 +33,11 @@ import { FlyoutMenuActionsContext } from './flyout_stack';
 import { KIND_ICONS, useKindColors } from '../knowledge/wiki/kind_style';
 import { HeaderSources, HeaderUpdated } from './header_badges';
 import { ObjectFlyoutContext, type ObjectRef } from './object_navigation';
+import { OpenEvidenceContext } from './signal_badges';
 import type { EditTab } from './record_edit_tabs';
 
 export { HeaderBadge, HeaderSources, HeaderUpdated } from './header_badges';
+import type { KnowledgeFilter } from './knowledge_card';
 export {
   ObjectFlyoutContext,
   RelatedLink,
@@ -47,16 +60,14 @@ export {
 export const EVIDENCE_HASH = '#evidence';
 export const SERVICES_HASH = '#services';
 export const SUGGESTIONS_HASH = '#suggestions';
-export const KNOWLEDGE_HASH = '#knowledge';
 
-export type ObjectTab = 'overview' | 'services' | 'suggestions' | 'evidence' | 'knowledge';
+export type ObjectTab = 'overview' | 'services' | 'suggestions' | 'evidence';
 
 const TAB_HASH: Record<ObjectTab, string> = {
   overview: '',
   services: SERVICES_HASH,
   suggestions: SUGGESTIONS_HASH,
   evidence: EVIDENCE_HASH,
-  knowledge: KNOWLEDGE_HASH,
 };
 
 /**
@@ -74,9 +85,7 @@ export const useObjectTabs = (startOn?: ObjectTab) => {
         ? 'services'
         : hash === SUGGESTIONS_HASH
           ? 'suggestions'
-          : hash === KNOWLEDGE_HASH
-            ? 'knowledge'
-            : (startOn ?? 'overview')
+          : (startOn ?? 'overview')
   );
   const setTab = (next: ObjectTab) => {
     setTabState(next);
@@ -101,6 +110,10 @@ export interface ObjectHeaderProps {
   updatedAt?: string;
   /** Ids of the sources that reported it, shown as logos. */
   sources?: string[];
+  /** The team or service the sources are about: each source badge then opens the wiki on it. */
+  about?: { filter: KnowledgeFilter; name: string };
+  /** The wiki link with its entry count: a {@link HeaderWikiLink}. */
+  wiki?: React.ReactNode;
   /** Opens the record's API or its YAML ("Manage with the API", "View as code"). */
   onEdit?: (tab: Exclude<EditTab, 'form'>) => void;
   /** Renames the record: a pencil beside the name edits it in place. */
@@ -163,6 +176,8 @@ export interface ObjectFlyoutLayoutProps {
   testSubject: string;
   /** "Team", "Service", a wiki entry's kind. */
   typeLabel: string;
+  /** Where the type label links to (a team's or service's list page), with a new-window icon. */
+  typePath?: string;
   /** A small icon before the type label (the wiki entry's kind). */
   typeIcon?: React.ReactNode;
   name: string;
@@ -208,12 +223,21 @@ const typeLineCss = {
 export const recencyMeta = ({
   updatedAt,
   sources,
+  about,
+  onSelectSource,
 }: {
   updatedAt?: string;
   sources?: string[];
+  about?: { filter: KnowledgeFilter; name: string };
+  onSelectSource?: (sourceId: string) => void;
 }): ObjectMeta[] => [
   ...(sources && sources.length > 0
-    ? [{ key: 'sources', content: <HeaderSources sources={sources} /> }]
+    ? [
+        {
+          key: 'sources',
+          content: <HeaderSources sources={sources} about={about} onSelect={onSelectSource} />,
+        },
+      ]
     : []),
   ...(updatedAt ? [{ key: 'updated', content: <HeaderUpdated value={updatedAt} /> }] : []),
 ];
@@ -385,6 +409,7 @@ export const ObjectFlyoutLayout = ({
   onClose,
   testSubject,
   typeLabel,
+  typePath,
   typeIcon,
   name,
   meta = [],
@@ -399,6 +424,10 @@ export const ObjectFlyoutLayout = ({
   onRename,
 }: ObjectFlyoutLayoutProps) => {
   const { euiTheme } = useEuiTheme();
+  const { application } = useKibana().services;
+  const typeHref = typePath
+    ? application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: typePath })
+    : undefined;
   const ownMenuActions = useMenuActions(menuActions);
   // Fixed at mount: EUI re-registers a flyout whose menu title changes.
   const [standaloneTitle] = useState(name);
@@ -469,7 +498,7 @@ export const ObjectFlyoutLayout = ({
               size="xs"
               color="subdued"
               component="span"
-              aria-hidden
+              aria-hidden={typeHref ? undefined : true}
               css={[typeLineCss, { marginBlockEnd: euiTheme.size.s }]}
               data-test-subj={`${testSubject}TypeLine`}
             >
@@ -480,7 +509,19 @@ export const ObjectFlyoutLayout = ({
                   </EuiFlexItem>
                 ) : null}
                 <EuiFlexItem data-test-subj={`${testSubject}TypeLabel`} css={oneLine}>
-                  {typeLabel}
+                  {typeHref ? (
+                    <EuiLink
+                      href={typeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      color="subdued"
+                      data-test-subj={`${testSubject}TypeLink`}
+                    >
+                      {typeLabel} <EuiIcon type="external" size="s" aria-hidden />
+                    </EuiLink>
+                  ) : (
+                    typeLabel
+                  )}
                 </EuiFlexItem>
               </EuiFlexGroup>
             </EuiText>
@@ -644,8 +685,15 @@ const DETAILS = i18n.translate('xpack.nightshift.objectFlyout.details', {
 /**
  * "Details": every field of the object as a row (see FieldRow), whether or not it has a value.
  */
-export const DetailsSection = ({ children }: { children: React.ReactNode }) => (
-  <FlyoutSection title={DETAILS} testSubject="nightshiftObjectDetails">
+export const DetailsSection = ({
+  children,
+  extraAction,
+}: {
+  children: React.ReactNode;
+  /** A small action beside the heading, such as "Help me populate details". */
+  extraAction?: React.ReactNode;
+}) => (
+  <FlyoutSection title={DETAILS} extraAction={extraAction} testSubject="nightshiftObjectDetails">
     {children}
   </FlyoutSection>
 );
@@ -675,7 +723,6 @@ export interface ObjectFlyoutProps {
   /** A team's services: its own tab, "Services (N)", between Overview and Evidence. */
   servicesTab?: { count: number; content: React.ReactNode };
   /** Wiki entries about the object: its own tab after Evidence. */
-  knowledgeTab?: { count: number; content: React.ReactNode };
   /** Everything suggested about the object: its own tab, between Services and Evidence. */
   suggestionsTab?: { count: number; content: React.ReactNode };
   evidence: EvidenceItem[];
@@ -684,6 +731,8 @@ export interface ObjectFlyoutProps {
   tabs: ReturnType<typeof useObjectTabs>;
   /** "Help me update": the footer's sparkles button, which opens the agent; absent without it. */
   onHelpUpdate?: () => void;
+  /** "Onboard this team": the footer's sparkles button, in place of "Help me update". */
+  onOnboard?: () => void;
 }
 
 /**
@@ -700,13 +749,13 @@ export const ObjectFlyout = ({
   related,
   investigations,
   servicesTab,
-  knowledgeTab,
   suggestionsTab,
   evidence,
   evidenceViewAll,
   evidenceEmptyReason,
   tabs,
   onHelpUpdate,
+  onOnboard,
 }: ObjectFlyoutProps) => {
   const kindColors = useKindColors();
   const overview = (
@@ -716,10 +765,13 @@ export const ObjectFlyout = ({
       {investigations ? <Section name="investigations">{investigations}</Section> : null}
     </>
   );
+  const [evidenceSource, setEvidenceSource] = useState('');
+  const openEvidence = (sourceId: string) => {
+    setEvidenceSource(sourceId);
+    tabs.setTab('evidence');
+  };
   const tab =
-    (tabs.tab === 'services' && !servicesTab) ||
-    (tabs.tab === 'suggestions' && !suggestionsTab) ||
-    (tabs.tab === 'knowledge' && !knowledgeTab)
+    (tabs.tab === 'services' && !servicesTab) || (tabs.tab === 'suggestions' && !suggestionsTab)
       ? 'overview'
       : tabs.tab;
   const tabSpecs: ObjectTabSpec[] = [
@@ -747,17 +799,6 @@ export const ObjectFlyout = ({
       }),
       count: evidence.length,
     },
-    ...(knowledgeTab
-      ? [
-          {
-            id: 'knowledge',
-            label: i18n.translate('xpack.nightshift.objectFlyout.knowledgeTab', {
-              defaultMessage: 'Knowledge',
-            }),
-            count: knowledgeTab.count,
-          },
-        ]
-      : []),
     ...(suggestionsTab
       ? [
           {
@@ -788,7 +829,15 @@ export const ObjectFlyout = ({
         ]
       : []),
     ...(header.confidence ? [{ key: 'confidence', content: header.confidence }] : []),
-    ...recencyMeta({ updatedAt: header.updatedAt, sources: header.sources }),
+    ...recencyMeta({
+      updatedAt: header.updatedAt,
+      sources: header.sources,
+      about: header.about,
+      onSelectSource: replaceBody ? undefined : openEvidence,
+    }),
+    ...(header.wiki
+      ? [{ key: 'wiki', testSubject: `${testSubject}Wiki`, content: header.wiki }]
+      : []),
   ];
   const { onEdit, onDismiss, api } = header;
   const actions: ObjectAction[] = replaceBody
@@ -833,6 +882,13 @@ export const ObjectFlyout = ({
       onClose={onClose}
       testSubject={testSubject}
       typeLabel={header.typeLabel}
+      typePath={
+        header.typeKind === 'team'
+          ? TEAMS_PATH
+          : header.typeKind === 'service'
+            ? SERVICES_PATH
+            : undefined
+      }
       typeIcon={
         header.typeKind ? (
           <EuiIcon
@@ -848,36 +904,47 @@ export const ObjectFlyout = ({
       selectedTab={tab}
       onTabChange={(id) => tabs.setTab(id as ObjectTab)}
       secondaryAction={
-        onHelpUpdate && !replaceBody
+        onOnboard && !replaceBody
           ? {
-              label: i18n.translate('xpack.nightshift.objectFlyout.helpUpdate', {
-                defaultMessage: 'Help me update',
+              label: i18n.translate('xpack.nightshift.objectFlyout.onboardTeam', {
+                defaultMessage: 'Onboard this team',
               }),
               iconType: 'sparkles',
-              onClick: onHelpUpdate,
-              testSubject: 'nightshiftObjectHelpUpdate',
+              onClick: onOnboard,
+              testSubject: 'nightshiftObjectOnboard',
             }
-          : undefined
+          : onHelpUpdate && !replaceBody
+            ? {
+                label: i18n.translate('xpack.nightshift.objectFlyout.helpUpdate', {
+                  defaultMessage: 'Help me update',
+                }),
+                iconType: 'sparkles',
+                onClick: onHelpUpdate,
+                testSubject: 'nightshiftObjectHelpUpdate',
+              }
+            : undefined
       }
       actions={actions}
       onRename={replaceBody ? undefined : header.onRename}
     >
-      {replaceBody ??
-        (tab === 'evidence' ? (
-          <EvidenceTab
-            items={evidence}
-            viewAll={evidenceViewAll}
-            emptyReason={evidenceEmptyReason}
-          />
-        ) : tab === 'services' && servicesTab ? (
-          servicesTab.content
-        ) : tab === 'knowledge' && knowledgeTab ? (
-          knowledgeTab.content
-        ) : tab === 'suggestions' && suggestionsTab ? (
-          suggestionsTab.content
-        ) : (
-          overview
-        ))}
+      <OpenEvidenceContext.Provider value={replaceBody ? undefined : openEvidence}>
+        {replaceBody ??
+          (tab === 'evidence' ? (
+            <EvidenceTab
+              items={evidence}
+              source={evidenceSource}
+              onSourceChange={setEvidenceSource}
+              viewAll={evidenceViewAll}
+              emptyReason={evidenceEmptyReason}
+            />
+          ) : tab === 'services' && servicesTab ? (
+            servicesTab.content
+          ) : tab === 'suggestions' && suggestionsTab ? (
+            suggestionsTab.content
+          ) : (
+            overview
+          ))}
+      </OpenEvidenceContext.Provider>
     </ObjectFlyoutLayout>
   );
 };

@@ -6,11 +6,13 @@
  */
 
 import type { AgentBuilderPluginSetup, ToolAvailabilityConfig } from '@kbn/agent-builder-server';
+import { gatherContextSkill } from './gather_context_skill';
 import { onboardTeamSkill } from './onboard_team_skill';
 import { teamAutomationsSkill } from './team_automations_skill';
 import { teamDetectionsSkill } from './team_detections_skill';
 import { updateWikiSkill } from './update_wiki_skill';
 
+export { GATHER_CONTEXT_SKILL_ID } from './gather_context_skill';
 export { ONBOARD_TEAM_SKILL_ID } from './onboard_team_skill';
 export { TEAM_AUTOMATIONS_SKILL_ID } from './team_automations_skill';
 export { TEAM_DETECTIONS_SKILL_ID } from './team_detections_skill';
@@ -28,6 +30,7 @@ export const registerNightshiftSkills = ({
     onboardTeamSkill,
     teamDetectionsSkill,
     updateWikiSkill,
+    gatherContextSkill,
   ]) {
     agentBuilder.skills.register({ ...skill, availability });
   }

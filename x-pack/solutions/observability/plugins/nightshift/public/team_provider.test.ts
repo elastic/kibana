@@ -124,21 +124,6 @@ describe('registerNightshiftTeamProvider routing', () => {
     });
   });
 
-  it('lists ownership suggestions from the records, without the search of the data', async () => {
-    const http = {
-      get: jest.fn(async (path: string) =>
-        path === '/internal/ownership/teams' ? { teams: [] } : { services: [] }
-      ),
-    };
-    const { provider } = setup(undefined, http);
-
-    await provider.listOwnershipSuggestions!({ teams: ['web'], services: ['frontend'] });
-
-    expect(http.get).toHaveBeenCalledWith('/internal/ownership/services', {
-      query: { seen_in_data: 'false' },
-    });
-  });
-
   it('asks the agent with a drafted message, not sent', async () => {
     const openChat = jest.fn();
     const { provider } = setup(

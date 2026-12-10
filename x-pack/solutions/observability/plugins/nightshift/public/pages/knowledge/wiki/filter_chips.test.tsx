@@ -201,6 +201,6 @@ describe('EntryLayout actions', () => {
     );
     expect(screen.queryByTestId('nightshiftKnowledgeArticleAsk')).not.toBeInTheDocument();
     fireEvent.click(within(footer).getByTestId('nightshiftKnowledgeHelpUpdate'));
-    expect(onAskGap).toHaveBeenCalledWith('Help me update Proxy 502s');
+    expect(onAskGap).toHaveBeenCalledWith('Help me populate details for Proxy 502s');
   });
 });

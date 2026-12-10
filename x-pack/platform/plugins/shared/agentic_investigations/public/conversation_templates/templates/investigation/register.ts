@@ -205,7 +205,7 @@ export const investigationTemplate: TemplateDefinition = {
           { fallback: null },
           React.createElement(LazyInvestigationLiveState, props)
         ),
-      // Hand-off, ownership 2×2 card, and "Who's involved" open the Overview tab. Inside the
+      // Hand-off, and ownership 2×2 card open the Overview tab. Inside the
       // flyout the module is loaded and the flyout's provider is around the tab, so it renders at once.
       compactHeader: true,
       renderBelowBlocks: ({ conversationId, conversation }) =>

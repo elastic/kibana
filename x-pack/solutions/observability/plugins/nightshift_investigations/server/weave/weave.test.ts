@@ -349,9 +349,12 @@ describe('weave: stricter rules', () => {
     const kept = state.teams.find(({ slug }) => slug === 'cloud')!;
     expect(kept.same_as_suggestions).toBeUndefined();
     expect(kept.dismissed_same_as).toEqual(['cloud-security-posture']);
-    expect(
-      state.teams.find(({ slug }) => slug === 'search-indexer-order')!.same_as_suggestions
-    ).toEqual([expect.objectContaining({ id: 'order-search-indexer' })]);
+    // Two suggested teams with the same words in another order are one team: merged.
+    const searchTeams = state.teams.filter(({ name }) =>
+      /^(Search Indexer Order|Order Search Indexer)$/.test(name)
+    );
+    expect(searchTeams).toHaveLength(1);
+    expect(searchTeams[0].aliases.join(' ')).toMatch(/Search Indexer Order|Order Search Indexer/);
     expect(
       state.services.find(({ name }) => name === 'cloud')!.same_as_suggestions
     ).toBeUndefined();

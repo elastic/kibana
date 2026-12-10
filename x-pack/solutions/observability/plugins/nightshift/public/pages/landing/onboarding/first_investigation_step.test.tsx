@@ -9,10 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { OnboardingSuggestionsExecution } from '@kbn/nightshift-investigations-plugin/common';
-import {
-  AutomationStepCandidates,
-  OnboardingFirstInvestigationStep,
-} from './first_investigation_step';
+import { OnboardingFirstInvestigationStep } from './first_investigation_step';
 
 const mockStartInvestigation = jest.fn();
 const mockRegenerate = jest.fn();
@@ -211,39 +208,6 @@ describe('OnboardingFirstInvestigationStep', () => {
       expect(rows[0]).toHaveTextContent('Brand new');
       expect(screen.getByTestId('nightshiftOnboardingCheckForNewButton')).toBeEnabled();
       expect(mockRegenerate).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('AutomationStepCandidates while an investigation runs', () => {
-    const execution: OnboardingSuggestionsExecution = {
-      execution_id: 'e1',
-      status: 'succeeded',
-      suggestions: [suggestion('Suggestion 0', 0), suggestion('Suggestion 1', 1)],
-    };
-    const renderCandidates = (isInvestigationRunning: boolean) =>
-      render(
-        <I18nProvider>
-          <AutomationStepCandidates
-            execution={execution}
-            isInvestigationRunning={isInvestigationRunning}
-            onInvestigationStarted={jest.fn()}
-          />
-        </I18nProvider>
-      );
-
-    it('folds the suggestions away and brings them back on request', () => {
-      renderCandidates(true);
-
-      expect(screen.queryByTestId('nightshiftOnboardingCandidates')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByTestId('nightshiftOnboardingShowSuggestions'));
-      expect(screen.getAllByTestId('nightshiftOnboardingSuggestion')).toHaveLength(2);
-    });
-
-    it('lists the suggestions when nothing is running', () => {
-      renderCandidates(false);
-
-      expect(screen.getAllByTestId('nightshiftOnboardingSuggestion')).toHaveLength(2);
-      expect(screen.queryByTestId('nightshiftOnboardingShowSuggestions')).not.toBeInTheDocument();
     });
   });
 });

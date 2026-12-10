@@ -7,6 +7,7 @@
 
 import {
   SERVICE_FIELDS,
+  MAX_NAME_LENGTH,
   MAX_SERVICE_LOCATIONS,
   MAX_SUMMARY_LENGTH,
   TEAM_FIELDS,
@@ -24,6 +25,7 @@ import {
   markCreated,
   entriesOf,
   findStandalone,
+  cleanAliases,
   matchTeam,
   record,
   resolveServiceName,
@@ -49,6 +51,13 @@ export interface ObservationInput {
   connector_name?: string;
   /** A short line saying what was seen, under 120 characters. */
   summary?: string;
+  /** A link to the evidence in its system (an http(s) address); anything else is dropped. */
+  url?: string;
+  /**
+   * Other names the team goes by in this source (a GitHub team slug). A team found only by one of
+   * them is the same team; when nobody has confirmed it yet it takes this input's name.
+   */
+  aliases?: string[];
   /**
    * Facts read from the data about a service (the data scan): where it runs, and observations of
    * other things it was seen with (environments, version, what it calls). Kept as observations
@@ -66,13 +75,18 @@ export interface ServiceFacts {
 
 /** What the record keeps beside the evidence text: the system, connector, and a short line. */
 const sourceDetails = (
-  input: Pick<ObservationInput, 'evidence_source' | 'summary' | 'connector_id' | 'connector_name'>
+  input: Pick<
+    ObservationInput,
+    'evidence_source' | 'summary' | 'connector_id' | 'connector_name' | 'url'
+  >
 ) => {
   const evidenceSource = normalizeEvidenceSource(input.evidence_source);
   const summary = input.summary?.trim().slice(0, MAX_SUMMARY_LENGTH);
   const connectorId = input.connector_id?.trim();
   const connectorName = input.connector_name?.trim();
+  const url = input.url?.trim();
   return {
+    ...(url && /^https?:\/\/\S+$/i.test(url) && url.length <= 500 ? { url } : {}),
     ...(evidenceSource ? { evidence_source: evidenceSource } : {}),
     ...(connectorId ? { connector_id: connectorId } : {}),
     ...(connectorName ? { connector_name: connectorName } : {}),
@@ -159,19 +173,60 @@ const requireField = (field: string | undefined, allowed: readonly string[], ent
   }
 };
 
+/**
+ * The team an observation names. One found only through an alias is the same team, and while it is
+ * still a suggestion it takes the name the source gives it (a display name beats a slug). Aliases
+ * the source gave are kept, so the next observation finds the team by either name.
+ */
+const teamForObservation = (
+  state: OwnershipState,
+  ctx: WriteContext,
+  name: string,
+  aliases: string[] | undefined,
+  source: string
+): Team | undefined => {
+  const wanted = cleanAliases(aliases);
+  let team = matchTeam(state, name);
+  if (!team) {
+    for (const alias of wanted) {
+      const found = matchTeam(state, alias);
+      if (found) {
+        if (found.status === 'suggested' && found.name !== name.trim()) {
+          const previous = found.name;
+          found.name = name.trim().slice(0, MAX_NAME_LENGTH);
+          wanted.push(previous, found.name);
+          record(found, ctx, `renamed from ${previous}${source ? ` by ${source}` : ''}`);
+        }
+        team = found;
+        break;
+      }
+    }
+  }
+  if (team && wanted.length > 0) {
+    const merged = cleanAliases([...team.aliases, ...wanted]).filter(
+      (alias) => teamSlug(alias) !== team!.slug
+    );
+    if (merged.length !== team.aliases.length) {
+      team.aliases = merged;
+    }
+  }
+  return team;
+};
+
 const observeTeam = (state: OwnershipState, ctx: WriteContext, input: ObservationInput) => {
   requireField(input.field, TEAM_FIELDS, 'Team');
   const slug = teamSlug(input.name);
   if (!slug) {
     throw new OwnershipValidationError('A team needs a name.');
   }
-  let team = matchTeam(state, input.name);
+  let team = teamForObservation(state, ctx, input.name, input.aliases, input.source);
   let created: 'team' | undefined;
   if (!team) {
     team = upsertTeam(state, ctx, undefined, {
       name: input.name,
       status: 'suggested',
       source: input.source,
+      aliases: input.aliases,
     });
     created = 'team';
   } else if (!reopen(team, input.source)) {
@@ -203,15 +258,20 @@ export const observeOwner = (
   evidence?: string,
   extra: Pick<
     ObservationInput,
-    'evidence_source' | 'summary' | 'connector_id' | 'connector_name'
+    'evidence_source' | 'summary' | 'connector_id' | 'connector_name' | 'aliases' | 'url'
   > = {}
 ): ObservationResult & { linked?: boolean } => {
   const details = sourceDetails(extra);
   const service = resolveServiceName(state, seenAs);
-  let team = matchTeam(state, teamName);
+  let team = teamForObservation(state, ctx, teamName, extra.aliases, source);
   let created: 'team' | undefined;
   if (!team) {
-    team = upsertTeam(state, ctx, undefined, { name: teamName, status: 'suggested', source });
+    team = upsertTeam(state, ctx, undefined, {
+      name: teamName,
+      status: 'suggested',
+      source,
+      aliases: extra.aliases,
+    });
     created = 'team';
   }
   const entries = entriesOf(state, service);

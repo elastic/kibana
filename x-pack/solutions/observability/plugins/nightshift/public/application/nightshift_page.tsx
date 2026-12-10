@@ -21,6 +21,7 @@ import {
   SETTINGS_TAB_IDS,
 } from '@kbn/nightshift-shared';
 import { NIGHTSHIFT_APP_ROUTE } from '../../common/constants';
+import { useAgentActivity } from '../pages/knowledge/wiki/use_agent_activity';
 import { getNightshiftPageBackground } from '../common/page_background';
 import {
   DETECTION_PAGE_TITLE,
@@ -212,6 +213,12 @@ export const DetectionRoute = ({
   return <DetectionPage headerProps={headerProps} tab={tab} />;
 };
 
+/** Mounts the agent-activity refresh, which needs the query client the app provides. */
+const AgentActivityWatcher = (): null => {
+  useAgentActivity();
+  return null;
+};
+
 export function NightshiftPage(): React.ReactElement | null {
   const { euiTheme } = useEuiTheme();
   const isMobile = useIsMobile();
@@ -224,6 +231,7 @@ export function NightshiftPage(): React.ReactElement | null {
     serverless,
     observabilityShared,
     nightshiftInvestigations,
+    agentBuilder,
   } = useKibana().services;
   const { PageTemplate: ObservabilityPageTemplate } = observabilityShared.navigation;
   const { pathname, search } = useLocation();
@@ -293,7 +301,6 @@ export function NightshiftPage(): React.ReactElement | null {
 
   const onboarding = useOnboardingVisibility({
     isEnabled: canManage && nightshiftInvestigations?.investigationsClient != null,
-    canUseAutomations,
     forceOnboarding: new URLSearchParams(search).get('onboarding') === '1',
   });
   const { dismiss: dismissOnboarding } = onboarding;
@@ -444,165 +451,184 @@ export function NightshiftPage(): React.ReactElement | null {
   }
 
   return (
-    <ObservabilityPageTemplate
-      data-test-subj="nightshiftPage"
-      restrictWidth={false}
-      css={
-        isDetectionWorkspaceFixedHeight
-          ? css`
-              height: 100%;
-              min-height: 0;
-              overflow: hidden;
-            `
-          : undefined
-      }
-      pageSectionProps={{
-        paddingSize: 'none',
-        css: css`
-          background: ${pageBackground};
-          ${
-            isDetectionWorkspaceFixedHeight
-              ? `
+    <>
+      {/* What an agent chat writes (suggestions, wiki entries) shows on whatever page is open. */}
+      {agentBuilder?.events ? <AgentActivityWatcher /> : null}
+      <ObservabilityPageTemplate
+        data-test-subj="nightshiftPage"
+        restrictWidth={false}
+        css={
+          isDetectionWorkspaceFixedHeight
+            ? css`
+                height: 100%;
+                min-height: 0;
+                overflow: hidden;
+              `
+            : undefined
+        }
+        pageSectionProps={{
+          paddingSize: 'none',
+          css: css`
+            background: ${pageBackground};
+            ${
+              isDetectionWorkspaceFixedHeight
+                ? `
             min-height: 0;
             overflow: hidden;
           `
-              : ''
-          }
-        `,
-        ...(isDetectionWorkspaceFixedHeight
-          ? {
-              contentProps: {
-                css: css`
-                  display: flex;
-                  flex: 1 1 auto;
-                  flex-direction: column;
-                  min-height: 0;
-                  height: 100%;
-                `,
-              },
+                : ''
             }
-          : {}),
-      }}
-    >
-      {isSettingsPage ? (
-        <Routes>
-          <Route path="/settings/:tab?">
-            <SettingsPage
-              headerProps={{
-                onCustomContextClick: canViewCustomContext ? openCustomContextFlyout : undefined,
-              }}
-            />
-          </Route>
-        </Routes>
-      ) : isDetectionPage ? (
-        <Routes>
-          <Route path="/detections/:tab?">
-            <DetectionRoute
-              headerProps={{
-                onSourcesClick: navigateToSources,
-                sourcesHref,
-                onSettingsClick: canManageAndConfigure ? navigateToDetectionSettings : undefined,
-                settingsHref: canManageAndConfigure ? detectionSettingsHref : undefined,
-              }}
-            />
-          </Route>
-        </Routes>
-      ) : isSourcesPage ? (
-        <Routes>
-          <Route path="/sources/:sourceId?">
-            <SourcesPage headerProps={{}} />
-          </Route>
-        </Routes>
-      ) : isTeamsPage || isServicesPage ? (
-        <OwnershipPage page={isTeamsPage ? 'teams' : 'services'} />
-      ) : isKnowledgePage ? (
-        <Routes>
-          <Route path="/knowledge/:tab?">
-            <KnowledgePage />
-          </Route>
-        </Routes>
-      ) : (
-        <>
-          <NightshiftAppHeader
-            page={
-              isInvestigationsPage
-                ? 'investigations'
-                : canUseAutomationsPage
-                  ? 'automations'
-                  : 'landing'
-            }
-            onSettingsClick={
-              canManageAndConfigure
-                ? canUseAutomationsPage
-                  ? navigateToInvestigationSettings
-                  : navigateToSettings
-                : undefined
-            }
-            settingsHref={
-              canManageAndConfigure
-                ? canUseAutomationsPage
-                  ? investigationSettingsHref
-                  : settingsHref
-                : undefined
-            }
-            onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
-            actions={
-              canUseAutomationsPage && suggestAutomationsAction
-                ? [suggestAutomationsAction]
-                : undefined
-            }
-          />
-          <EuiPageTemplate.Section
-            component="div"
-            color="transparent"
-            paddingSize={sectionPaddingSize}
-            restrictWidth={
-              canUseAutomationsPage || isInvestigationsPage
-                ? false
-                : isOnboarding || onboarding.isLoading
-                  ? ONBOARDING_MAX_WIDTH
-                  : '1000px'
-            }
-          >
-            {isInvestigationsPage ? (
-              <Routes>
-                <Route path="/investigations" component={InvestigationsPage} />
-              </Routes>
-            ) : canUseAutomationsPage ? (
-              <Routes>
-                <Route path="/automations/:id/runs" component={AutomationsPage} />
-                <Route path="/automations/:id" component={AutomationsPage} />
-                <Route path="/automations" component={AutomationsPage} />
-              </Routes>
-            ) : isOnboarding ? (
-              <NightshiftOnboarding
-                latestInvestigation={onboarding.latestInvestigation}
-                automationsHref={canUseAutomations ? automationsHref : undefined}
-                onFinish={finishOnboarding}
-                introBannerDismissal={introBannerDismissal}
+          `,
+          ...(isDetectionWorkspaceFixedHeight
+            ? {
+                contentProps: {
+                  css: css`
+                    display: flex;
+                    flex: 1 1 auto;
+                    flex-direction: column;
+                    min-height: 0;
+                    height: 100%;
+                  `,
+                },
+              }
+            : {}),
+        }}
+      >
+        {isSettingsPage ? (
+          <Routes>
+            <Route path="/settings/:tab?">
+              <SettingsPage
+                headerProps={{
+                  onCustomContextClick: canViewCustomContext ? openCustomContextFlyout : undefined,
+                }}
               />
-            ) : onboarding.isLoading ? (
-              <EuiFlexGroup justifyContent="center" data-test-subj="nightshiftOnboardingLoading">
-                <EuiLoadingSpinner size="xl" />
-              </EuiFlexGroup>
-            ) : (
-              <NightshiftApp
-                hideDetectionSetupBanner={onboardingFinishedThisLoad}
-                onStartInvestigation={canStartInvestigation ? toggleStartInvestigation : undefined}
-                onCreateAutomation={
-                  canUseAutomations && canManage ? navigateToAutomations : undefined
-                }
+            </Route>
+          </Routes>
+        ) : isDetectionPage ? (
+          <Routes>
+            <Route path="/detections/:tab?">
+              <DetectionRoute
+                headerProps={{
+                  onSourcesClick: navigateToSources,
+                  sourcesHref,
+                  onSettingsClick: canManageAndConfigure ? navigateToDetectionSettings : undefined,
+                  settingsHref: canManageAndConfigure ? detectionSettingsHref : undefined,
+                }}
               />
-            )}
-          </EuiPageTemplate.Section>
-        </>
-      )}
-      {canStartInvestigation && isStartInvestigationOpen && (
-        <StartInvestigationPanel onClose={closeStartInvestigation} />
-      )}
-      {canViewCustomContext && isCustomContextFlyoutOpen && (
-        <CustomContextFlyout canEdit={canManage} onClose={closeCustomContextFlyout} />
-      )}
-    </ObservabilityPageTemplate>
+            </Route>
+          </Routes>
+        ) : isSourcesPage ? (
+          <Routes>
+            <Route path="/sources/:sourceId?">
+              <SourcesPage headerProps={{}} />
+            </Route>
+          </Routes>
+        ) : isTeamsPage || isServicesPage ? (
+          <OwnershipPage page={isTeamsPage ? 'teams' : 'services'} />
+        ) : isKnowledgePage ? (
+          <Routes>
+            <Route path="/knowledge/:tab?">
+              <KnowledgePage />
+            </Route>
+          </Routes>
+        ) : (
+          <>
+            <NightshiftAppHeader
+              page={
+                isInvestigationsPage
+                  ? 'investigations'
+                  : canUseAutomationsPage
+                    ? 'automations'
+                    : 'landing'
+              }
+              onSettingsClick={
+                canManageAndConfigure
+                  ? canUseAutomationsPage
+                    ? navigateToInvestigationSettings
+                    : navigateToSettings
+                  : undefined
+              }
+              settingsHref={
+                canManageAndConfigure
+                  ? canUseAutomationsPage
+                    ? investigationSettingsHref
+                    : settingsHref
+                  : undefined
+              }
+              onStartInvestigationClick={
+                canStartInvestigation ? toggleStartInvestigation : undefined
+              }
+              primaryAction={
+                canUseAutomationsPage && canManage
+                  ? {
+                      id: 'nightshiftAutomationsCreate',
+                      label: i18n.translate('xpack.nightshift.automations.header.create', {
+                        defaultMessage: 'Create automation',
+                      }),
+                      iconType: 'plus',
+                      testId: 'nightshiftAutomationsPageButton',
+                      onClick: () => history.push('/automations/new'),
+                    }
+                  : undefined
+              }
+              actions={
+                canUseAutomationsPage && suggestAutomationsAction
+                  ? [suggestAutomationsAction]
+                  : undefined
+              }
+            />
+            <EuiPageTemplate.Section
+              component="div"
+              color="transparent"
+              paddingSize={sectionPaddingSize}
+              restrictWidth={
+                canUseAutomationsPage || isInvestigationsPage
+                  ? false
+                  : isOnboarding || onboarding.isLoading
+                    ? ONBOARDING_MAX_WIDTH
+                    : '1000px'
+              }
+            >
+              {isInvestigationsPage ? (
+                <Routes>
+                  <Route path="/investigations" component={InvestigationsPage} />
+                </Routes>
+              ) : canUseAutomationsPage ? (
+                <Routes>
+                  <Route path="/automations/:id/runs" component={AutomationsPage} />
+                  <Route path="/automations/:id" component={AutomationsPage} />
+                  <Route path="/automations" component={AutomationsPage} />
+                </Routes>
+              ) : isOnboarding ? (
+                <NightshiftOnboarding
+                  onFinish={finishOnboarding}
+                  introBannerDismissal={introBannerDismissal}
+                />
+              ) : onboarding.isLoading ? (
+                <EuiFlexGroup justifyContent="center" data-test-subj="nightshiftOnboardingLoading">
+                  <EuiLoadingSpinner size="xl" />
+                </EuiFlexGroup>
+              ) : (
+                <NightshiftApp
+                  hideDetectionSetupBanner={onboardingFinishedThisLoad}
+                  onStartInvestigation={
+                    canStartInvestigation ? toggleStartInvestigation : undefined
+                  }
+                  onCreateAutomation={
+                    canUseAutomations && canManage ? navigateToAutomations : undefined
+                  }
+                />
+              )}
+            </EuiPageTemplate.Section>
+          </>
+        )}
+        {canStartInvestigation && isStartInvestigationOpen && (
+          <StartInvestigationPanel onClose={closeStartInvestigation} />
+        )}
+        {canViewCustomContext && isCustomContextFlyoutOpen && (
+          <CustomContextFlyout canEdit={canManage} onClose={closeCustomContextFlyout} />
+        )}
+      </ObservabilityPageTemplate>
+    </>
   );
 }

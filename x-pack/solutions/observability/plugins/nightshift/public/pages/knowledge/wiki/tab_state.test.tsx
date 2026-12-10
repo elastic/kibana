@@ -181,12 +181,15 @@ const LocationProbe = () => {
   search = useLocation().search;
   return null;
 };
+// The graph is the default view; these tests are about the list unless they ask for a view.
+const withList = (query: string) =>
+  /[?&]view=/.test(query) ? query : `${query ? `${query}&` : '?'}view=list`;
 const renderTab = (query: string) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <EuiProvider>
         <I18nProvider>
-          <MemoryRouter initialEntries={[`/knowledge/wiki${query}`]}>
+          <MemoryRouter initialEntries={[`/knowledge/wiki${withList(query)}`]}>
             <WikiTab />
             <LocationProbe />
           </MemoryRouter>
@@ -273,5 +276,14 @@ describe('WikiTab: state on teams and services', () => {
     renderTab('?group=none&learned_in=scan-1&state=confirmed');
     // Cloud was added by a person, so the scan did not write it.
     expect(rowIds()).toEqual(['service:billing']);
+  });
+});
+
+describe('WikiTab: the overview strip only filters the wiki', () => {
+  it('a Team type chip filters the wiki, never leaving for another page', () => {
+    renderTab('?group=none');
+    // The mocked app services have no navigateToApp: leaving the wiki would throw.
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeTypeChip-team'));
+    expect(params().getAll('type')).toEqual(['team']);
   });
 });

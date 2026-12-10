@@ -6,7 +6,7 @@
  */
 
 import { badRequest, conflict, notFound } from '@hapi/boom';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
   DATA_SCAN_CONNECTOR_ID,
@@ -25,6 +25,7 @@ import { createNightshiftInvestigationsServerRoute } from './create_server_route
 import { resolveImportConnector } from './import_connector';
 import { wikiWritePrivileges } from './write_wiki_page';
 import { connectorDataScanSearch, elasticsearchCheckParams } from '../data_scan/connector_search';
+import { withRateLimitRetry } from '../github/rate_limit';
 import { createPagerDutyClient } from '../pagerduty/pagerduty_client';
 import { createRootlyClient } from '../rootly/rootly_client';
 import {
@@ -60,7 +61,7 @@ const esConnectorNotFound = (id: string) =>
     `Connector "${id}" was not found, or it is not an Elasticsearch connector you can use.`
   );
 
-const sourceParam = z.enum(SCAN_SOURCES);
+const sourceParam = lazySchema(() => z.enum(SCAN_SOURCES));
 
 export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/sources/{source}/_scan',
@@ -71,18 +72,20 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
       'Starts the first pass over GitHub, Rootly or PagerDuty in the background and returns at once with a scan id. One scan runs per source at a time: while one is running its status is returned instead. Read its progress with GET on the same path. The source elasticsearch is the data scan: it reads services, where they run and what they call from the telemetry in this cluster, as the caller, over the last 24 hours; without connector_id it reads this cluster as the caller (once per space at a time); with the id of an External Elasticsearch connector (.elasticsearch) it runs the same searches on that remote cluster through the connector, once per connector.',
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
-  params: z.object({
-    path: z.object({ source: sourceParam }),
-    body: z
-      .object({
-        connector_id: z.string().min(1).max(200).optional(),
-        orgs: z
-          .array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/))
-          .max(5)
-          .optional(),
-      })
-      .optional(),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ source: sourceParam }),
+      body: z
+        .object({
+          connector_id: z.string().min(1).max(200).optional(),
+          orgs: z
+            .array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/))
+            .max(5)
+            .optional(),
+        })
+        .optional(),
+    })
+  ),
   handler: async ({
     request,
     context,
@@ -110,6 +113,24 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
       logger: scanLogger,
       // The weave after the scan links names seen in the data too (cached, a few seconds at most).
       getObservedNames: async () => (await getSeenServices(request)).map(({ name }) => name),
+      // After the weave, services still without an owner are looked up in the person's GitHub.
+      getGithubOwnerLookup: async () => {
+        const connector = (await listSandboxConnectors(request)).find(
+          ({ connector_type_id: type }) => type === '.github'
+        );
+        return connector
+          ? {
+              connectorId: connector.id,
+              connectorName: connector.name,
+              callTool: withRateLimitRetry((name: string, args: Record<string, unknown>) =>
+                executeConnector(request, connector.id, {
+                  subAction: 'callTool',
+                  subActionParams: { name, arguments: args },
+                })
+              ),
+            }
+          : undefined;
+      },
     };
     const getWikiStore = () => getWikiPageStore(request);
 
@@ -181,11 +202,13 @@ export const startSourceScanRoute = createNightshiftInvestigationsServerRoute({
           connectorId: connector.id,
           connectorName: connector.name,
           options: { orgs: params.body?.orgs },
-          callTool: (name, args) =>
+          // GitHub's MCP endpoint rate limits a scan this size; a limited call is tried again.
+          callTool: withRateLimitRetry((name, args) =>
             executeConnector(request, connector.id, {
               subAction: 'callTool',
               subActionParams: { name, arguments: args },
-            }),
+            })
+          ),
         }),
       });
     }
@@ -233,10 +256,12 @@ export const checkSourceRoute = createNightshiftInvestigationsServerRoute({
       'Makes one small read-only request (Elasticsearch a size 0 search, PagerDuty GET /abilities, Rootly GET /teams?page[size]=1, GitHub a one-result repository search) with the connector credentials and answers ok, auth_failed (401 or 403, with a hint) or unreachable (timeout or server error: go on and scan). Never returns the credentials.',
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
-  params: z.object({
-    path: z.object({ source: sourceParam }),
-    body: z.object({ connector_id: z.string().min(1).max(200) }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ source: sourceParam }),
+      body: z.object({ connector_id: z.string().min(1).max(200) }),
+    })
+  ),
   handler: async ({
     request,
     params,
@@ -312,7 +337,7 @@ export const getSourceScanRoute = createNightshiftInvestigationsServerRoute({
       'Returns the latest scan of any connector of the source in this space: running (with what it has found so far), done, failed, stopped or interrupted. Null when none has run.',
   },
   security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
-  params: z.object({ path: z.object({ source: sourceParam }) }),
+  params: lazySchema(() => z.object({ path: z.object({ source: sourceParam }) })),
   handler: async ({
     request,
     params,
@@ -338,9 +363,11 @@ export const stopSourceScanRoute = createNightshiftInvestigationsServerRoute({
       'Stops a running scan between two pages or batches: what it wrote so far stays, and its state becomes stopped. A scan that already ended is returned as it is.',
   },
   security: { authz: { requiredPrivileges: wikiWritePrivileges } },
-  params: z.object({
-    path: z.object({ source: sourceParam, scan_id: z.string().min(1).max(100) }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ source: sourceParam, scan_id: z.string().min(1).max(100) }),
+    })
+  ),
   handler: async ({
     request,
     params,
@@ -393,13 +420,15 @@ export const scanFeedRoute = createNightshiftInvestigationsServerRoute({
       'Returns the teams, services, incidents and wiki entries the given scans added since the cursor, the same record merged into one node across scans and sources, with a cursor to pass back. Kept in memory while a scan runs and shortly after; empty after a restart.',
   },
   security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
-  params: z.object({
-    query: z.object({
-      scan_ids: z.string().min(1).max(1000),
-      since: z.string().max(20).optional(),
-      limit: z.coerce.number().int().min(1).max(SCAN_FEED_PAGE_SIZE).optional(),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      query: z.object({
+        scan_ids: z.string().min(1).max(1000),
+        since: z.string().max(20).optional(),
+        limit: z.coerce.number().int().min(1).max(SCAN_FEED_PAGE_SIZE).optional(),
+      }),
+    })
+  ),
   handler: async ({
     request,
     params,
@@ -436,7 +465,7 @@ export const getScanRoute = createNightshiftInvestigationsServerRoute({
     description: 'Returns one scan of this space with what it found, by kind.',
   },
   security: { authz: { requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read] } },
-  params: z.object({ path: z.object({ scan_id: z.string().min(1).max(100) }) }),
+  params: lazySchema(() => z.object({ path: z.object({ scan_id: z.string().min(1).max(100) }) })),
   handler: async ({
     request,
     params,

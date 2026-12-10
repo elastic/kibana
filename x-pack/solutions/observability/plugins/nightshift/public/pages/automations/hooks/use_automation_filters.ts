@@ -8,6 +8,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import type { Automation } from '../../../data/automations/use_automations';
+import { useOwnershipServices } from '../../../data/ownership/use_ownership_api';
 import { TRIGGER_LABEL_ORDER } from '../utils/trigger_display';
 import {
   countFilterValues,
@@ -41,6 +42,34 @@ export const useAutomationFilters = (
     },
     [history]
   );
+  const services = useMemo(
+    () => new URLSearchParams(search).getAll('service').filter(Boolean),
+    [search]
+  );
+  const setServices = useCallback(
+    (next: string[]) => {
+      const params = new URLSearchParams(history.location.search);
+      const before = params.toString();
+      params.delete('service');
+      next.forEach((service) => params.append('service', service));
+      if (params.toString() !== before) {
+        history.push({ search: params.toString() });
+      }
+    },
+    [history]
+  );
+  // Automations belong to teams, so a service narrows the list to the team that owns it.
+  const { data: ownershipServices } = useOwnershipServices({ enabled: services.length > 0 });
+  const serviceTeams = useMemo(
+    () =>
+      new Set(
+        services.flatMap((name) => {
+          const owner = ownershipServices?.services.find((record) => record.name === name)?.owner;
+          return owner ? [owner.team] : [];
+        })
+      ),
+    [services, ownershipServices]
+  );
   const facets = automations.map(getFacets);
   const options = {
     statuses: countFilterValues(
@@ -64,6 +93,7 @@ export const useAutomationFilters = (
     statuses: available(filters.statuses, options.statuses),
     tags: available(filters.tags, options.tags),
     teams,
+    services,
     authors: available(filters.authors, options.authors),
     triggers: available(filters.triggers, options.triggers),
   };
@@ -72,24 +102,30 @@ export const useAutomationFilters = (
     filters: activeFilters,
     setFilter: <K extends keyof AutomationFilters>(key: K, value: AutomationFilters[K]) => {
       if (key === 'teams') setTeams(value as string[]);
+      else if (key === 'services') setServices(value as string[]);
       else setFilters((current) => ({ ...current, [key]: value }));
     },
     showOnlyStatus: (status: string) => {
       setTeams([]);
+      setServices([]);
       setFilters({ ...EMPTY_FILTERS, statuses: [status] });
     },
     clearFilterSelections: () => {
       setTeams([]);
+      setServices([]);
       setFilters((current) => ({ ...EMPTY_FILTERS, search: current.search }));
     },
     clearSearchAndFilters: () => {
       setTeams([]);
+      setServices([]);
       setFilters(EMPTY_FILTERS);
     },
     hasFilterSelections: hasFilterSelections(activeFilters),
     hasActiveFilters: hasActiveFilters(activeFilters),
-    visibleAutomations: automations.filter((automation, index) =>
-      matchesFilters(automation, facets[index], activeFilters)
+    visibleAutomations: automations.filter(
+      (automation, index) =>
+        matchesFilters(automation, facets[index], activeFilters) &&
+        (services.length === 0 || facets[index].teams.some((team) => serviceTeams.has(team)))
     ),
     options,
   };

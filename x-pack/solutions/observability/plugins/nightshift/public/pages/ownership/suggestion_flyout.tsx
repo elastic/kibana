@@ -66,7 +66,7 @@ interface SuggestionSource {
  * shown only as "via Nightshift agent". The worked-out source is the shared helper's.
  */
 export const suggestionSource = (
-  view: Pick<SuggestionView, 'source' | 'evidence' | 'evidenceSource'>,
+  view: Pick<SuggestionView, 'source' | 'evidence' | 'evidenceSource' | 'url'>,
   resolve: (id: string) => { id: string; name: string; icon: IconType },
   toConnector: (source: string) => string | undefined
 ): SuggestionSource => {
@@ -74,12 +74,13 @@ export const suggestionSource = (
     source: view.source ?? 'unknown',
     evidence_source: view.evidenceSource,
     evidence: view.evidence,
+    url: view.url,
   });
   // An agent that names no system is the reporter, not a source.
   if (found.id === AGENT_ID) {
     return {
       label: i18n.translate('xpack.nightshift.suggestionFlyout.unknownSource', {
-        defaultMessage: 'Unknown source',
+        defaultMessage: 'Not recorded',
       }),
       logo: 'question',
       viaAgent: found.viaAgent,
@@ -222,7 +223,7 @@ export const SuggestionFlyout = ({
   const name = fieldName(view.field);
   const answers = asyncAnswersFor(view.item, actions);
   const reporter = suggestionSource(view, resolve, toConnector);
-  const link = linkInEvidence(view.evidence);
+  const link = view.url ?? linkInEvidence(view.evidence);
   const reason =
     view.evidence ??
     i18n.translate('xpack.nightshift.suggestionFlyout.noReason', {
@@ -376,7 +377,7 @@ export const SuggestionFlyout = ({
                 data-test-subj="nightshiftSuggestionSourceLink"
               >
                 {i18n.translate('xpack.nightshift.suggestionFlyout.view', {
-                  defaultMessage: 'View in {source}',
+                  defaultMessage: 'Open in {source}',
                   values: { source: reporter.label },
                 })}
               </EuiLink>

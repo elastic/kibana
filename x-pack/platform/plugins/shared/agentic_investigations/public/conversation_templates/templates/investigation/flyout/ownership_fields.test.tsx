@@ -220,14 +220,64 @@ describe('Responsible', () => {
     });
     fireEvent.click(await within(list).findByText('Platform Billing'));
 
-    // Optimistic: the badge changes before the server answers.
-    expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent(
+    // Optimistic, and added beside the first: the badge of the new team shows before the server
+    // answers, and the one already responsible keeps its place.
+    expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana');
+    expect(screen.getByTestId('investigationResponsibleBadge-billing')).toHaveTextContent(
       'Platform Billing'
     );
     await waitFor(() =>
-      expect(teams.setResponsible).toHaveBeenCalledWith('c1', { team: 'billing' })
+      expect(teams.setResponsible).toHaveBeenCalledWith('c1', { add: ['billing'] })
     );
   });
+
+  it('keeps every team responsible when several are picked one after another', async () => {
+    // The first write is still on its way when the second pick is made.
+    let finishFirst!: () => void;
+    const setResponsible = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirst = resolve;
+          })
+      )
+      .mockResolvedValue(undefined);
+    const teams = provider({ setResponsible });
+    registerTeamProvider(teams);
+    wrap(field(ResponsibleField, routed));
+
+    fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
+    const list = await screen.findByTestId('investigationResponsibleTeams');
+    fireEvent.click(await within(list).findByText('Platform Billing'));
+    fireEvent.click(await within(list).findByText('Web'));
+
+    // Both are shown at once, and the second is not sent over the first.
+    expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent('Kibana');
+    expect(screen.getByTestId('investigationResponsibleBadge-billing')).toBeInTheDocument();
+    expect(screen.getByTestId('investigationResponsibleBadge-web')).toBeInTheDocument();
+    expect(setResponsible).toHaveBeenCalledTimes(1);
+
+    await act(async () => finishFirst());
+    await waitFor(() => expect(setResponsible).toHaveBeenCalledTimes(2));
+    expect(setResponsible).toHaveBeenNthCalledWith(1, 'c1', { add: ['billing'] });
+    expect(setResponsible).toHaveBeenNthCalledWith(2, 'c1', { add: ['web'] });
+  });
+
+  it('has an add button beside the responsible teams, and each extra team has a remove cross', async () => {
+    const setResponsible = jest.fn().mockResolvedValue(undefined);
+    registerTeamProvider(provider({ setResponsible }));
+    wrap(field(ResponsibleField, routed));
+
+    fireEvent.click(screen.getByTestId('investigationResponsibleAdd'));
+    const list = await screen.findByTestId('investigationResponsibleTeams');
+    fireEvent.click(await within(list).findByText('Platform Billing'));
+    const extra = screen.getByTestId('investigationResponsibleBadge-billing');
+    expect(
+      within(extra.parentElement as HTMLElement).getByLabelText(/Remove .* as responsible/)
+    ).toBeInTheDocument();
+    await waitFor(() => expect(setResponsible).toHaveBeenCalledWith('c1', { add: ['billing'] }));
+  }, 20000);
 
   it('owner not confirmed: a hollow "Name?" whose suggestion tick confirms the owner', async () => {
     const teams = provider();
@@ -251,7 +301,7 @@ describe('Responsible', () => {
 
     await waitFor(() =>
       expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
-        team: 'billing',
+        add: ['billing'],
         service: 'frontend',
         confirmLink: true,
       })
@@ -293,9 +343,7 @@ describe('Responsible', () => {
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
     const flyout = await screen.findByTestId('investigationOwnerEvidenceFlyout');
     expect(flyout).toHaveTextContent('Kibana');
-    expect(screen.getByTestId('investigationOwnerEvidenceSource')).toHaveTextContent(
-      'From GitHub'
-    );
+    expect(screen.getByTestId('investigationOwnerEvidenceSource')).toHaveTextContent('From GitHub');
     expect(screen.getByTestId('investigationOwnerEvidenceWhy')).toHaveTextContent(
       'CODEOWNERS lists @elastic/kibana'
     );
@@ -333,7 +381,7 @@ describe('Responsible', () => {
 
     await waitFor(() =>
       expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
-        team: 'kibana',
+        add: ['kibana'],
         service: 'kibana',
         confirmLink: true,
       })
@@ -475,9 +523,13 @@ describe('Responsible', () => {
     registerTeamProvider(provider());
     wrap(field(ResponsibleField, { services: ['frontend'], suggested_owners: ['billing', 'web'] }));
 
-    expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent(
-      '2 possible owners'
+    // One dashed badge for each possible owner.
+    await waitFor(() =>
+      expect(screen.getByTestId('investigationResponsibleBadge')).toHaveTextContent(
+        'Platform Billing?'
+      )
     );
+    expect(screen.getByTestId('investigationResponsibleSuggested-web')).toHaveTextContent('Web?');
     fireEvent.click(screen.getByTestId('investigationResponsibleBadge'));
     expect(await screen.findByTestId('investigationOwnerEvidenceFlyout')).toBeInTheDocument();
     expect(screen.getByTestId('investigationOwnerEvidenceOther-web')).toBeInTheDocument();
@@ -521,7 +573,7 @@ describe('Responsible', () => {
 
     await waitFor(() =>
       expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
-        team: 'kibana',
+        add: ['kibana'],
         service: 'kibana',
         confirmLink: true,
       })
@@ -552,7 +604,7 @@ describe('Responsible', () => {
     );
     await waitFor(() =>
       expect(teams.setResponsible).toHaveBeenCalledWith('c1', {
-        team: 'web',
+        add: ['web'],
         service: 'frontend',
         confirmLink: true,
       })

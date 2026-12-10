@@ -6,7 +6,7 @@
  */
 
 import { css } from '@emotion/react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -68,6 +68,11 @@ const SOURCE_MARKS: Record<OnboardingSuggestion['source'], { icon: IconType; isL
 };
 
 const SUGGESTIONS_PAGE_SIZE = 5;
+
+export const INVESTIGATE_SECTION_TITLE = i18n.translate(
+  'xpack.nightshift.onboarding.investigate.sectionTitle',
+  { defaultMessage: 'Try first investigation' }
+);
 
 const INVESTIGATE_LABEL = i18n.translate('xpack.nightshift.onboarding.investigate.button', {
   defaultMessage: 'Investigate',
@@ -133,6 +138,9 @@ export function OnboardingFirstInvestigationStep({
           gap: ${euiTheme.size.xl};
         `}
       >
+        <EuiTitle size="xs">
+          <h3 data-test-subj="nightshiftOnboardingStepTitle">{INVESTIGATE_SECTION_TITLE}</h3>
+        </EuiTitle>
         <AnalyzingBanner />
         <section data-test-subj="nightshiftOnboardingAnalyzingSources">
           <EuiTitle size="xs">
@@ -165,6 +173,7 @@ export function OnboardingFirstInvestigationStep({
         startingPrompt={startingPrompt}
         onInvestigate={(suggestion) => start(suggestion.prompt, suggestion.title)}
         investigationsHref={investigationsHref}
+        title={INVESTIGATE_SECTION_TITLE}
       />
       {compose}
     </div>
@@ -233,7 +242,10 @@ export function InvestigationCandidates({
   startingPrompt,
   onInvestigate,
   investigationsHref,
+  title,
 }: {
+  /** Shown at the start of the row that has the refresh button. */
+  title?: string;
   /** The candidates to list, kept by the caller while a refresh runs. */
   suggestions: OnboardingSuggestion[];
   refresh: ReturnType<typeof useCandidateRefresh>;
@@ -257,11 +269,16 @@ export function InvestigationCandidates({
         css={css`
           display: flex;
           align-items: center;
-          justify-content: flex-end;
+          justify-content: ${title ? 'space-between' : 'flex-end'};
           gap: ${euiTheme.size.s};
           margin-bottom: ${euiTheme.size.s};
         `}
       >
+        {title && (
+          <EuiTitle size="xs">
+            <h3 data-test-subj="nightshiftOnboardingStepTitle">{title}</h3>
+          </EuiTitle>
+        )}
         <EuiButtonEmpty
           size="xs"
           color="text"
@@ -309,67 +326,6 @@ export function InvestigationCandidates({
         </>
       )}
     </section>
-  );
-}
-
-/** The candidates on the automation step, above the investigation that already ran. */
-export function AutomationStepCandidates({
-  execution,
-  excludeTitle,
-  investigationsHref,
-  isInvestigationRunning = false,
-  onInvestigationStarted,
-}: {
-  execution: OnboardingSuggestionsExecution;
-  excludeTitle?: string;
-  investigationsHref?: string;
-  /** While true the suggestions fold away so the running investigation has the room. */
-  isInvestigationRunning?: boolean;
-  onInvestigationStarted: (investigationId: string) => void;
-}): React.ReactElement {
-  const [startingPrompt, setStartingPrompt] = useState<string | undefined>();
-  const { startInvestigation, isStarting } = useStartInvestigation({
-    onStarted: onInvestigationStarted,
-  });
-  const retained = useRetainedSuggestions(execution);
-  const refresh = useCandidateRefresh(execution);
-  const suggestions = useMemo(
-    () => retained.filter((suggestion) => suggestion.title !== excludeTitle),
-    [retained, excludeTitle]
-  );
-  const [showWhileRunning, setShowWhileRunning] = useState(false);
-  // A new run folds the list again, even if the last one was opened.
-  useEffect(() => {
-    if (isInvestigationRunning) setShowWhileRunning(false);
-  }, [isInvestigationRunning, excludeTitle]);
-  if (isInvestigationRunning && !showWhileRunning) {
-    return (
-      <EuiButtonEmpty
-        size="xs"
-        iconType="arrowDown"
-        flush="left"
-        onClick={() => setShowWhileRunning(true)}
-        data-test-subj="nightshiftOnboardingShowSuggestions"
-      >
-        {i18n.translate('xpack.nightshift.onboarding.candidates.show', {
-          defaultMessage: 'Show suggestions',
-        })}
-      </EuiButtonEmpty>
-    );
-  }
-  return (
-    <InvestigationCandidates
-      suggestions={suggestions}
-      refresh={refresh}
-      isStarting={isStarting}
-      startingPrompt={startingPrompt}
-      investigationsHref={investigationsHref}
-      onInvestigate={(suggestion) => {
-        if (isStarting) return;
-        setStartingPrompt(suggestion.prompt);
-        startInvestigation(suggestion.prompt, suggestion.title);
-      }}
-    />
   );
 }
 

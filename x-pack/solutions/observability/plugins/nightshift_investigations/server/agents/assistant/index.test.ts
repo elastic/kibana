@@ -97,6 +97,7 @@ describe('Nightshift assistant agent type', () => {
       'nightshift-onboard-team',
       'nightshift-team-detections',
       'nightshift-update-wiki',
+      'nightshift-gather-context',
     ]);
     expect(investigator.skill_ids).toEqual([]);
   });

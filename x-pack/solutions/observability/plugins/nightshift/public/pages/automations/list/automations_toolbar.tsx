@@ -6,12 +6,10 @@
  */
 
 import { getEbtProps } from '@kbn/ebt-click';
-import React, { useState } from 'react';
+import React from 'react';
 import {
   EuiAvatar,
-  EuiButton,
   EuiButtonEmpty,
-  EuiButtonIcon,
   EuiFieldSearch,
   EuiFilterGroup,
   EuiFlexGroup,
@@ -19,9 +17,7 @@ import {
   EuiIcon,
   EuiSpacer,
   EuiText,
-  EuiToolTip,
   useEuiTheme,
-  useResizeObserver,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -33,12 +29,12 @@ import {
   type FilterOption,
 } from '../utils/filter_automations';
 import { getTriggerIcon } from '../utils/trigger_display';
+import { ServiceFilter } from '../../../components/ui/service_filter';
 import { AutomationFilter } from './automation_filter';
 import { AutomationTeamFilter } from './automation_team_filter';
 import { AutomationsTimeRangePicker } from './time_range_picker';
 import { listLabels } from './translations';
 
-const COLLAPSE_CREATE_BELOW_PX = 900;
 const SEARCH_MIN_WIDTH_PX = 200;
 
 export interface AutomationFilterOptions {
@@ -64,8 +60,6 @@ export const AutomationsToolbar = ({
   onClearFilters,
   onRangeChange,
   onRefresh,
-  onCreate,
-  createDisabledReason,
 }: {
   filters: AutomationFilters;
   options: AutomationFilterOptions;
@@ -79,14 +73,8 @@ export const AutomationsToolbar = ({
   onClearFilters: () => void;
   onRangeChange: (range: TimeRange, label: string) => void;
   onRefresh: () => void;
-  onCreate?: () => void;
-  /** Shows the create action disabled, with this reason, instead of hiding it. */
-  createDisabledReason?: string;
 }) => {
   const { euiTheme } = useEuiTheme();
-  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
-  const { width } = useResizeObserver(toolbar);
-  const isCompact = width > 0 && width < COLLAPSE_CREATE_BELOW_PX;
   const statusIcons: Record<string, React.ReactNode> = {
     [statusLabels.enabled]: <EuiIcon type="play" color="success" aria-hidden={true} />,
     [statusLabels.paused]: <EuiIcon type="pause" color="subdued" aria-hidden={true} />,
@@ -114,7 +102,7 @@ export const AutomationsToolbar = ({
 
   return (
     <>
-      <div ref={setToolbar}>
+      <div>
         <EuiFlexGroup gutterSize="s" responsive={false} wrap>
           <EuiFlexItem grow={true} css={css({ minWidth: SEARCH_MIN_WIDTH_PX })}>
             <EuiFieldSearch
@@ -156,6 +144,13 @@ export const AutomationsToolbar = ({
                 selected={filters.teams}
                 onChange={(teams) => onFilterChange('teams', teams)}
                 testSubject="automationTeamFilter"
+                ownershipOnly
+              />
+              <ServiceFilter
+                bare
+                selected={filters.services}
+                onChange={(services) => onFilterChange('services', services)}
+                testSubject="automationServiceFilter"
               />
               <AutomationFilter
                 label={listLabels.author}
@@ -186,64 +181,6 @@ export const AutomationsToolbar = ({
           <EuiFlexItem grow={false}>
             <AutomationsTimeRangePicker onRangeChange={onRangeChange} onRefresh={onRefresh} />
           </EuiFlexItem>
-          {createDisabledReason && (
-            <EuiFlexItem grow={false} css={css({ flexShrink: 0 })}>
-              <EuiToolTip content={createDisabledReason}>
-                {isCompact ? (
-                  <EuiButtonIcon
-                    display="fill"
-                    iconType="plus"
-                    aria-label={listLabels.create}
-                    isDisabled
-                    data-test-subj="nightshiftAutomationsPageButton"
-                  />
-                ) : (
-                  <EuiButton
-                    data-test-subj="nightshiftAutomationsPageButton"
-                    fill
-                    size="s"
-                    iconType="plus"
-                    isDisabled
-                  >
-                    {listLabels.create}
-                  </EuiButton>
-                )}
-              </EuiToolTip>
-            </EuiFlexItem>
-          )}
-          {onCreate && !createDisabledReason && (
-            <EuiFlexItem grow={false} css={css({ flexShrink: 0 })}>
-              {isCompact ? (
-                <EuiToolTip content={listLabels.create} disableScreenReaderOutput>
-                  <EuiButtonIcon
-                    display="fill"
-                    iconType="plus"
-                    aria-label={listLabels.create}
-                    onClick={onCreate}
-                    data-test-subj="nightshiftAutomationsPageButton"
-                    {...getEbtProps({
-                      action: NIGHTSHIFT_EBT_ACTIONS.CREATE_AUTOMATION,
-                      element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
-                    })}
-                  />
-                </EuiToolTip>
-              ) : (
-                <EuiButton
-                  data-test-subj="nightshiftAutomationsPageButton"
-                  fill
-                  size="s"
-                  iconType="plus"
-                  onClick={onCreate}
-                  {...getEbtProps({
-                    action: NIGHTSHIFT_EBT_ACTIONS.CREATE_AUTOMATION,
-                    element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_LIST,
-                  })}
-                >
-                  {listLabels.create}
-                </EuiButton>
-              )}
-            </EuiFlexItem>
-          )}
         </EuiFlexGroup>
       </div>
       {visibleCount > 0 && (

@@ -88,13 +88,29 @@ export interface EvidenceRow {
     summary?: string;
     /** The evidence text, shown folded. */
     evidence?: string;
+    /** The link to the evidence in its system. */
+    url?: string;
   };
 }
 
 const URL_IN_TEXT = /https?:\/\/[^\s)]+/;
 
-const linkFromText = (text: string | undefined): EvidenceLink[] => {
-  const url = text?.match(URL_IN_TEXT)?.[0];
+/** An `owner/repo` the text mentions, with nothing before it that makes it part of a longer path. */
+const GITHUB_REPO =
+  /(?:^|[\s("'])([A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*)(?=$|[\s)"',;:]|\.(?:\s|$))/;
+
+/**
+ * The link to the evidence, in this order: the stored `url`, the first address in the evidence
+ * text, and for GitHub evidence an `owner/repo` the text names (as the repository's page).
+ */
+const linkFromText = (
+  text: string | undefined,
+  stored?: string,
+  system?: string
+): EvidenceLink[] => {
+  const repo = system === 'github' ? text?.match(GITHUB_REPO)?.[1] : undefined;
+  const url =
+    stored ?? text?.match(URL_IN_TEXT)?.[0] ?? (repo ? `https://github.com/${repo}` : undefined);
   return url
     ? [{ label: i18n.translate('xpack.nightshift.evidence.open', { defaultMessage: 'Open' }), url }]
     : [];
@@ -173,6 +189,13 @@ const ownerConfirmedTitle = (mark: RecordMark) =>
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** How one observation was learned: the run that saw it (each keeps its own, not the record's). */
+const methodOfRun = (learned: LearnedIn | undefined): EvidenceMethod | undefined =>
+  learned &&
+  (learned.kind === 'scan' || learned.kind === 'chat' || learned.kind === 'investigation')
+    ? { kind: learned.kind, label: learned.label, id: learned.id }
+    : undefined;
+
 const isInvestigation = (reporter: string) => /investigation/i.test(reporter);
 
 /**
@@ -222,6 +245,7 @@ const sourceRows = (
           source: reporter,
           evidence_source: o.evidence_source,
           evidence: o.evidence,
+          url: o.url,
         })
       )
       .find(({ origin, id }) => origin !== 'reporter' && id !== AGENT_ID);
@@ -247,15 +271,16 @@ const sourceRows = (
     groups.set(system, group);
   }
 
-  const evidenceFrom = (group: Group) =>
-    [
-      ...observations
-        .filter((o) => group.reporters.some((r) => same(o.source, r)))
-        .map((o) => o.evidence),
-      ...(suggestions ?? [])
-        .filter((s) => group.reporters.some((r) => same(s.source, r)))
-        .map((s) => s.evidence),
-    ].find((text) => text && URL_IN_TEXT.test(text));
+  const evidenceFrom = (group: Group): string | undefined => {
+    const mine = [
+      ...observations.filter((o) => group.reporters.some((r) => same(o.source, r))),
+      ...(suggestions ?? []).filter((s) => group.reporters.some((r) => same(s.source, r))),
+    ];
+    return (
+      mine.find(({ url }) => url)?.url ??
+      mine.map(({ evidence }) => evidence).find((text) => text && URL_IN_TEXT.test(text))
+    );
+  };
   // When it was last seen there: its newest observation or suggestion, else when it was found.
   const seenAt = (group: Group) =>
     [
@@ -286,7 +311,8 @@ const sourceRows = (
     const names = parsed.filter(
       (alias) => alias.source && group.reporters.some((r) => same(alias.source!, r))
     );
-    const url = evidenceFrom(group)?.match(URL_IN_TEXT)?.[0];
+    const found = evidenceFrom(group);
+    const url = found?.match(URL_IN_TEXT)?.[0] ?? undefined;
     const system = label(group.system);
     const viaAgent = group.reporters.some((r) => /agent/i.test(r));
     const imported = IMPORTS.includes(group.system.trim().toLowerCase()) && !fromRun;
@@ -481,6 +507,26 @@ export const buildEvidenceRows = ({
           ? { kind: 'investigation', label: learnedIn.label, id: learnedIn.id }
           : undefined;
 
+  const systemOf = (o: {
+    source: string;
+    evidence_source?: string;
+    evidence?: string;
+    url?: string;
+  }) => resolveObservationSource(o).id;
+  // An observation's own run wins. The record's latest run only stands in when it could have
+  // written the row: a scan of one system did not read another system's evidence.
+  const methodFor = (o: {
+    source: string;
+    evidence_source?: string;
+    evidence?: string;
+    url?: string;
+    learned_in?: LearnedIn;
+  }): EvidenceMethod | undefined =>
+    methodOfRun(o.learned_in) ??
+    (learnedIn?.kind === 'scan' && normalizeEvidenceSource(learnedIn.source) !== systemOf(o)
+      ? undefined
+      : learnedMethod);
+
   for (const [field, fieldMeta] of Object.entries(meta ?? {})) {
     const lastSet = fieldMeta.last_set;
     // Who set a field and how lives here, not under the field's value.
@@ -527,7 +573,7 @@ export const buildEvidenceRows = ({
       rows.push({
         key: `observed:${field}`,
         source: observation.source,
-        method: learnedMethod,
+        method: methodFor(observation),
         text: [
           i18n.translate('xpack.nightshift.evidence.reported', {
             defaultMessage: '{source} reported {field} {value}',
@@ -538,8 +584,9 @@ export const buildEvidenceRows = ({
           .filter(Boolean)
           .join(' — '),
         at: observation.seen_at,
-        links: linkFromText(observation.evidence),
+        links: linkFromText(observation.evidence, observation.url, systemOf(observation)),
         observed: {
+          url: observation.url,
           field,
           value: observation.value,
           evidenceSource: observation.evidence_source,
@@ -572,11 +619,12 @@ export const buildEvidenceRows = ({
       key: `linked:${index}`,
       source: observation.source,
       actor: observation.by,
-      method: learnedMethod,
+      method: methodFor(observation),
       text: [text, observation.evidence].filter(Boolean).join(' — '),
       at: observation.seen_at,
-      links: linkFromText(observation.evidence),
+      links: linkFromText(observation.evidence, observation.url, systemOf(observation)),
       observed: {
+        url: observation.url,
         field: observation.field,
         value: observation.value,
         evidenceSource: observation.evidence_source,
@@ -588,15 +636,18 @@ export const buildEvidenceRows = ({
     });
   }
   for (const suggestion of suggestions ?? []) {
-    if (suggestion.evidence) {
+    if (suggestion.evidence || suggestion.url) {
       rows.push({
         key: `suggested:${suggestion.id}`,
         source: suggestion.source,
-        method: learnedMethod,
-        text: `${suggestion.source} suggested ${labelOf(suggestion.field)} ${suggestion.value} — ${suggestion.evidence}`,
+        method: methodFor(suggestion),
+        text: `${suggestion.source} suggested ${labelOf(suggestion.field)} ${suggestion.value}${
+          suggestion.evidence ? ` — ${suggestion.evidence}` : ''
+        }`,
         at: suggestion.seen_at,
-        links: linkFromText(suggestion.evidence),
+        links: linkFromText(suggestion.evidence, suggestion.url, systemOf(suggestion)),
         observed: {
+          url: suggestion.url,
           field: suggestion.field,
           value: suggestion.value,
           evidenceSource: suggestion.evidence_source,
@@ -691,5 +742,11 @@ export const buildEvidenceRows = ({
         : [],
     });
   }
-  return rows;
+  // How it was learned is a column of the rows that name a system, so an investigation row of its
+  // own only stays when nothing else says where this came from.
+  const placed = rows.some(
+    ({ key, source }) =>
+      /^(source|observed|suggested|linked|data):/.test(key) && source !== 'unknown'
+  );
+  return placed ? rows.filter(({ key }) => key !== 'learned:investigation') : rows;
 };

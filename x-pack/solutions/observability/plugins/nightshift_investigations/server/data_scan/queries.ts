@@ -46,6 +46,14 @@ export const OWNER_LABEL_FIELDS: readonly string[] = [
   'service.owner',
   'kubernetes.labels.team',
   'k8s.labels.team',
+  'labels.team_name',
+  'labels.squad',
+  'labels.owner_team',
+  'kubernetes.namespace_labels.team',
+  'kubernetes.deployment.labels.team',
+  'resource.attributes.team',
+  'resource.attributes.owner',
+  'attributes.team',
 ];
 
 /** Fields that name what a span calls, the APM ones first. */

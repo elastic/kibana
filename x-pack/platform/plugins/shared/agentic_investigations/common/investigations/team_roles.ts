@@ -14,12 +14,13 @@ export const INVESTIGATION_TEAM_ROLES = ['responsible', 'affected'] as const;
 export type InvestigationTeamRoleName = (typeof INVESTIGATION_TEAM_ROLES)[number];
 
 /**
- * Why a team has its role: it owns the alerted-on service, the cause looks like its service (a
- * person accepted the hand-off), it is the space's fallback team, it owns an impacted service, or
- * a person chose it.
+ * Why a team has its role: it owns the alerted-on service, it owns a causal service, the cause
+ * looks like its service (a person accepted the hand-off), it is the space's fallback team, it owns
+ * an impacted service, or a person chose it.
  */
 export const INVESTIGATION_TEAM_ROLE_REASONS = [
   'alerted_on',
+  'causal',
   'likely_cause',
   'fallback',
   'impact',
@@ -175,6 +176,8 @@ export interface InvestigationOwnerEvidence {
   summary?: string;
   /** The source's own words, which may carry a link. */
   evidence?: string;
+  /** A link to the evidence in its system, when the source sent one. */
+  url?: string;
   seen_at?: string;
   /** The Nightshift work that found it (investigation, scan, chat), when known. */
   learned_in?: { kind: string; id: string; label: string; at: string; source?: string };

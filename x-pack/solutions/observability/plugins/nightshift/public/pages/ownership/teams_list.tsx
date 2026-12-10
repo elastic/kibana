@@ -46,6 +46,7 @@ import {
   teamNeedsReview,
   type TeamFilters,
   type TeamRow,
+  teamState,
 } from './ownership_model';
 import { GroupedSections, ResultsToolbar, SourceIcon, groupKey } from './grouped_sections';
 import { ReviewCell } from './review_cell';
@@ -61,9 +62,11 @@ import {
 import { STATE_LABELS } from './state_badge';
 import { SeenInLogos, sourceOptionsFor } from './seen_in_sources';
 import { teamSameAsRows } from './same_as';
+import { RejectedSection } from './rejected_section';
 import { SameAsGroup } from './same_as_group';
 import {
   DEFAULT_SORT,
+  DISCOVERED_SORT,
   TEAM_SORT_KEYS,
   formatSort,
   parseSort,
@@ -76,7 +79,7 @@ import {
 import { useRunDecisions } from './use_run_decisions';
 import { LearnedInFilter } from './learned_in_filter';
 import { carrierOf, countByKind, learnedInFromParams } from '../knowledge/wiki/learned_in';
-import { DISCOVER_TEAMS_PROMPT } from './ask_missing';
+import { MANAGE_TEAMS_PROMPT } from './ask_missing';
 import { useAskNightshiftMessage } from '../knowledge/wiki/use_ask_nightshift';
 
 /** Teams: the ones a person confirmed, and suggestions found in GitHub, PagerDuty and Rootly. */
@@ -85,7 +88,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     useKibana().services.application.capabilities.nightshift
   );
   const ask = useAskNightshiftMessage();
-  const discover = ask ? () => ask(DISCOVER_TEAMS_PROMPT) : undefined;
+  const discover = ask ? () => ask(MANAGE_TEAMS_PROMPT) : undefined;
   const { data, isLoading } = useOwnershipTeams();
   const { acceptTeam, dismissTeam } = useOwnershipApiActions();
   const runDecisions = useRunDecisions();
@@ -122,6 +125,7 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
     });
   const rows = useMemo(() => buildTeamRows(data?.teams ?? [], toConnector), [data, toConnector]);
   const sameAs = useMemo(() => teamSameAsRows(data?.teams ?? []), [data]);
+  const rejectedTeams = (data?.teams ?? []).filter((team) => teamState(team) === 'dismissed');
   const known = inView(rows, 'known');
   const suggestions = inView(rows, 'suggestions');
   const inThisView = view === 'known' ? known : suggestions;
@@ -130,8 +134,11 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
   const sortFields = Object.keys(TEAM_SORT_KEYS) as TeamSortField[];
   const sort: SortSpec =
     parseSort(params.get('sort'), sortFields) ??
-    readStoredSort('teams', sortFields) ??
-    DEFAULT_SORT;
+    // Discovered teams: the ones with the most services first, the best to confirm. A sort
+    // chosen there is in the URL; the stored one is for the Active view.
+    (view === 'suggestions'
+      ? DISCOVERED_SORT
+      : (readStoredSort('teams', sortFields) ?? DEFAULT_SORT));
   const changeSort = (next: SortSpec) => {
     storeSort('teams', next);
     set({ sort: formatSort(next) });
@@ -468,6 +475,24 @@ export const TeamsList = ({ onAdd }: { onAdd?: () => void } = {}) => {
           )}
         </>
       )}
+      {view === 'suggestions' ? (
+        <RejectedSection
+          items={rejectedTeams.map((team) => ({ key: team.slug, name: team.name }))}
+          canManage={canManage}
+          onRestore={({ key }) =>
+            runDecisions(
+              [{ slug: key }],
+              (item) => acceptTeam.mutateAsync({ id: item.slug }),
+              () =>
+                i18n.translate('xpack.nightshift.teamsList.restored', {
+                  defaultMessage: 'Restored {name}',
+                  values: { name: key },
+                })
+            )
+          }
+          testSubject="nightshiftTeams"
+        />
+      ) : null}
       <OwnershipFlyouts allowTeamMain />
     </div>
   );

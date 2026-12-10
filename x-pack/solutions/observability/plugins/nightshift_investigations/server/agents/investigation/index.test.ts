@@ -18,6 +18,7 @@ import {
 } from '.';
 import { TIME_CONVERTER_TOOL_ID } from '../../tools/time_converter/tool';
 import { OWNERSHIP_REPORT_TOOL_ID } from '../../tools/ownership_report/tool';
+import { OWNERSHIP_FIND_IN_GITHUB_TOOL_ID } from '../../tools/ownership_find_in_github/tool';
 import { WIKI_WRITE_TOOL_ID } from '../../tools/wiki_write/tool';
 import { OWNERSHIP_LOOKUP_TOOL_ID } from '../../tools/ownership_lookup/tool';
 import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
@@ -75,6 +76,7 @@ describe('Nightshift investigation agent type', () => {
       platformSignificantEventsTools.searchEvent,
       SLACK_READ_TOOL_ID,
       OWNERSHIP_REPORT_TOOL_ID,
+      OWNERSHIP_FIND_IN_GITHUB_TOOL_ID,
       OWNERSHIP_LOOKUP_TOOL_ID,
       WIKI_WRITE_TOOL_ID,
     ]);
@@ -98,6 +100,7 @@ describe('Nightshift investigation agent type', () => {
     );
 
     expect(base.instructions).toContain('report it with `ownership.report`');
+    expect(base.instructions).toContain('call `ownership.find_in_github`');
     expect(base.instructions).toContain('`ownership.lookup`');
     expect(base.instructions).toContain('impacted');
     expect(base.instructions).toContain('/workspace/.connector-docs/ownership.md');
@@ -253,6 +256,7 @@ describe('Nightshift investigation agent type', () => {
       platformSignificantEventsTools.searchEvent,
       SLACK_READ_TOOL_ID,
       OWNERSHIP_REPORT_TOOL_ID,
+      OWNERSHIP_FIND_IN_GITHUB_TOOL_ID,
       OWNERSHIP_LOOKUP_TOOL_ID,
       WIKI_WRITE_TOOL_ID,
     ]);
@@ -280,6 +284,7 @@ describe('Nightshift investigation agent type', () => {
       platformSignificantEventsTools.searchEvent,
       SLACK_READ_TOOL_ID,
       OWNERSHIP_REPORT_TOOL_ID,
+      OWNERSHIP_FIND_IN_GITHUB_TOOL_ID,
       OWNERSHIP_LOOKUP_TOOL_ID,
       WIKI_WRITE_TOOL_ID,
     ]);

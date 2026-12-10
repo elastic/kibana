@@ -40,7 +40,7 @@ const FALLBACK_ICON: IconType = 'plugs';
 const UNKNOWN_SOURCE = {
   id: 'unknown',
   label: i18n.translate('xpack.nightshift.evidenceItems.unknownSource', {
-    defaultMessage: 'Unknown source',
+    defaultMessage: 'Not recorded',
   }),
   icon: 'question' as IconType,
 };
@@ -232,7 +232,20 @@ export const toEvidenceItems = (
           ? NIGHTSHIFT_SOURCE
           : { id: resolved.id, label, icon };
     const note = isAgentOnly ? NIGHTSHIFT_AGENT_LABEL : (resolved.viaAgent ?? row.reportedBy);
-    const links = row.links.map((link) =>
+    // An investigation that learned it is how, not where: its link sits with the evidence's own.
+    const runLinks: EvidenceLink[] =
+      row.method?.kind === 'investigation' && row.method.id && !isData
+        ? [
+            {
+              label: i18n.translate('xpack.nightshift.evidenceItems.openInvestigation', {
+                defaultMessage: 'Open investigation',
+              }),
+              app: 'nightshift',
+              path: `/investigations?investigationId=${encodeURIComponent(row.method.id)}&rangeFrom=now-90d`,
+            },
+          ]
+        : [];
+    const links = [...row.links, ...runLinks].map((link) =>
       link.url && source.id !== 'unknown'
         ? linkOf({
             ...link,
@@ -254,10 +267,7 @@ export const toEvidenceItems = (
       : row.key;
     const detail =
       observed?.evidence && observed.evidence.trim() !== title ? observed.evidence : undefined;
-    const connector =
-      observed?.connectorName?.trim() ||
-      observed?.connectorId?.trim() ||
-      undefined;
+    const connector = observed?.connectorName?.trim() || observed?.connectorId?.trim() || undefined;
     const item: EvidenceItem = {
       key,
       title,

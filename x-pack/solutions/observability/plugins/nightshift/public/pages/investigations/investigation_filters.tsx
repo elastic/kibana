@@ -13,8 +13,9 @@ import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_
 import { useOwnershipServices, useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { NO_TEAM_VALUE } from '../../components/ui/team_filter';
 import { FilterDropdown, type FilterDropdownOption } from '../ownership/filter_dropdown';
-import { useFilterEmptyStates } from '../ownership/filter_empty_states';
-import { serviceState, teamState } from '../ownership/ownership_model';
+import { useCreateAction, useFilterEmptyStates } from '../ownership/filter_empty_states';
+import { buildOwnershipTeamFilterOptions } from '../ownership/team_filter_options';
+import { buildOwnershipServiceFilterOptions } from '../ownership/service_filter_options';
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.investigationFilters.team', {
   defaultMessage: 'Team',
@@ -30,19 +31,27 @@ interface Props {
   selected: string[];
   onChange: (selected: string[]) => void;
   testSubject: string;
+  /** Inside a parent's EuiFilterGroup: no group of its own. */
+  bare?: boolean;
 }
 
 /**
  * Team filter for Investigations: teams responsible for or impacted by an investigation, many at
  * a time, each with its ownership state mark. A team no ownership record knows about has no mark.
  */
-export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Props) => {
+export const InvestigationTeamFilter = ({
+  selected,
+  onChange,
+  testSubject,
+  bare = false,
+}: Props) => {
   // Options are fetched when the list first opens (or at once, to name a picked team).
   const [opened, setOpened] = useState(false);
   const enabled = opened || selected.length > 0;
   const { counts, none, isLoading: countsLoading } = useFetchInvestigationTeams({ enabled });
   const { data, isLoading: recordsLoading } = useOwnershipTeams({ enabled });
   const empty = useFilterEmptyStates();
+  const createTeam = useCreateAction('team');
 
   const options = useMemo<FilterDropdownOption[]>(() => {
     // The route counts teams as investigations spell them; fold name spellings into the slug.
@@ -52,38 +61,20 @@ export const InvestigationTeamFilter = ({ selected, onChange, testSubject }: Pro
       const slug = resolveTeam(team, known);
       countOf.set(slug, (countOf.get(slug) ?? 0) + count);
     }
-    const records = new Map<string, FilterDropdownOption>();
-    for (const team of known) {
-      const state = teamState(team);
-      if (state !== 'dismissed') {
-        records.set(team.slug, {
-          value: team.slug,
-          label: team.name,
-          group: state,
-          count: countOf.get(team.slug) ?? 0,
-        });
-      }
-    }
-    // Teams investigations mention, and picked ones, stay listed even with no record.
-    const extra = [...countOf.keys(), ...selected].filter(
-      (slug) => slug !== NO_TEAM_VALUE && !records.has(slug)
-    );
-    return [
-      { value: NO_TEAM_VALUE, label: NO_TEAM, count: none, pinned: true },
-      ...[...records.values()],
-      ...[...new Set(extra)].map((slug) => ({
-        value: slug,
-        label: slug,
-        group: 'other' as const,
-        count: countOf.get(slug) ?? 0,
-      })),
-    ];
+    return buildOwnershipTeamFilterOptions({
+      teams: known,
+      counts: countOf,
+      selected,
+      noTeam: { label: NO_TEAM, count: none },
+    });
   }, [counts, data?.teams, none, selected]);
 
   return (
     <FilterDropdown
+      bare={bare}
       label={TEAM_LABEL}
       emptyState={empty.team}
+      createAction={createTeam}
       optionActions="team"
       options={options}
       isLoading={countsLoading || recordsLoading}
@@ -164,49 +155,38 @@ export const matchesTeamFilter = (
 };
 
 /**
- * Service filter for Investigations: ownership records with a state mark; a service only
- * investigations mention has no mark.
+ * Service filter for Home and Investigations: the shared ownership service list, with how many
+ * investigations each has (0 when none). Names only investigations mention are not listed until
+ * they are recorded as a discovered service.
  */
-export const InvestigationServiceFilter = ({ selected, onChange, testSubject }: Props) => {
+export const InvestigationServiceFilter = ({
+  selected,
+  onChange,
+  testSubject,
+  bare = false,
+}: Props) => {
   const [opened, setOpened] = useState(false);
   const enabled = opened || selected.length > 0;
   const { services, isLoading: countsLoading } = useFetchInvestigationServices({ enabled });
   const { data, isLoading: recordsLoading } = useOwnershipServices({ enabled });
   const empty = useFilterEmptyStates();
+  const createService = useCreateAction('service');
 
-  const options = useMemo<FilterDropdownOption[]>(() => {
-    const countOf = new Map(services.map(({ service, count }) => [service, count]));
-    const records = new Map<string, FilterDropdownOption>();
-    for (const service of data?.services ?? []) {
-      const state = serviceState(service);
-      if (state !== 'dismissed') {
-        records.set(service.name, {
-          value: service.name,
-          label: service.name,
-          group: state,
-          count: countOf.get(service.name) ?? 0,
-        });
-      }
-    }
-    const extra = [...new Set([...countOf.keys(), ...selected])].filter(
-      (name) => !records.has(name)
-    );
-    return [
-      // Every service the ownership records know, with its investigation count (0 when none).
-      ...records.values(),
-      ...extra.map((name) => ({
-        value: name,
-        label: name,
-        group: 'other' as const,
-        count: countOf.get(name) ?? 0,
-      })),
-    ];
-  }, [services, data?.services, selected]);
+  const options = useMemo(
+    () =>
+      buildOwnershipServiceFilterOptions(
+        data?.services ?? [],
+        new Map(services.map(({ service, count }) => [service, count]))
+      ),
+    [services, data?.services]
+  );
 
   return (
     <FilterDropdown
+      bare={bare}
       label={SERVICE_LABEL}
       emptyState={empty.service}
+      createAction={createService}
       optionActions="service"
       options={options}
       isLoading={countsLoading || recordsLoading}

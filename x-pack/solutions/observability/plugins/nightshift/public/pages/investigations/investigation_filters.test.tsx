@@ -92,12 +92,12 @@ const rows = (panel: string) =>
   );
 
 describe('InvestigationTeamFilter', () => {
-  it('reads Team: Any and lists teams flat with a state mark, by count', () => {
+  it('reads Team: Any and lists team records flat with a state mark, by count, not teams only investigations name', () => {
     wrap(<InvestigationTeamFilter selected={[]} onChange={jest.fn()} testSubject="team" />);
     expect(screen.getByTestId('team')).toHaveTextContent('Team: Any');
     fireEvent.click(screen.getByTestId('team'));
 
-    expect(rows('teamPanel')).toEqual(['No team3', 'Payments5', 'Search2', 'ghost1']);
+    expect(rows('teamPanel')).toEqual(['No team3', 'Payments5', 'Search2']);
     expect(screen.queryByTestId('teamGroup-active')).not.toBeInTheDocument();
     expect(screen.queryByTestId('teamGroup-suggested')).not.toBeInTheDocument();
     expect(screen.getByTestId('teamMark-payments')).toBeInTheDocument();
@@ -232,15 +232,16 @@ describe('View in the filters', () => {
 });
 
 describe('InvestigationServiceFilter', () => {
-  it('lists services flat with a state mark, by count', () => {
+  it('lists ownership services flat with a state mark, by count — not investigation-only names', () => {
     wrap(<InvestigationServiceFilter selected={[]} onChange={jest.fn()} testSubject="svc" />);
     expect(screen.getByTestId('svc')).toHaveTextContent('Service: Any');
     fireEvent.click(screen.getByTestId('svc'));
 
-    expect(rows('svcPanel')).toEqual(['checkout5', 'indexer2', 'orphan1', 'seen1', 'idle0']);
+    // orphan is only on investigations; ownership is the shared list, so it stays out.
+    expect(rows('svcPanel')).toEqual(['checkout5', 'indexer2', 'seen1', 'idle0']);
     expect(screen.getByTestId('svcMark-checkout')).toBeInTheDocument();
     expect(screen.getByTestId('svcMark-indexer')).toBeInTheDocument();
-    expect(screen.queryByTestId('svcMark-orphan')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('svcOption-orphan')).not.toBeInTheDocument();
   });
 });
 

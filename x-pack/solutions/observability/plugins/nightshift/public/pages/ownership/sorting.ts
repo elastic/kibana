@@ -55,6 +55,9 @@ export type ServiceSortField = keyof typeof SERVICE_SORT_KEYS;
 
 export const DEFAULT_SORT = { field: 'name', direction: 'asc' } as const;
 
+/** Discovered teams, until a sort is chosen: the most services first. */
+export const DISCOVERED_SORT = { field: 'serviceCount', direction: 'desc' } as const;
+
 const compare = (a: string | number, b: string | number) =>
   typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b));
 

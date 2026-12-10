@@ -10,8 +10,8 @@ import React, { useMemo } from 'react';
 import { useFetchInvestigationTeams } from '../../data/investigations/use_fetch_investigation_teams';
 import { useOwnershipTeams } from '../../data/ownership/use_ownership_api';
 import { FilterDropdown, type FilterDropdownOption } from '../../pages/ownership/filter_dropdown';
-import { useFilterEmptyStates } from '../../pages/ownership/filter_empty_states';
-import { teamState } from '../../pages/ownership/ownership_model';
+import { useCreateAction, useFilterEmptyStates } from '../../pages/ownership/filter_empty_states';
+import { buildOwnershipTeamFilterOptions } from '../../pages/ownership/team_filter_options';
 
 const TEAM_LABEL = i18n.translate('xpack.nightshift.teamFilter.label', { defaultMessage: 'Team' });
 const NO_TEAM = i18n.translate('xpack.nightshift.teamFilter.noTeam', {
@@ -25,51 +25,37 @@ interface TeamFilterProps {
   selected: string[];
   onChange: (selected: string[]) => void;
   testSubject: string;
+  /** Inside a parent's EuiFilterGroup: no group of its own. */
+  bare?: boolean;
 }
 
 /**
- * Filter by team on Home: every ownership team with its state mark and how many investigations it
+ * Filter by team on Home: every team record with its state mark and how many investigations it
  * has (0 when none), plus "No team" — the same options as the Investigations Team filter.
  */
-export const TeamFilter = ({ selected, onChange, testSubject }: TeamFilterProps) => {
+export const TeamFilter = ({ selected, onChange, testSubject, bare = false }: TeamFilterProps) => {
   const { counts, none, isLoading: countsLoading } = useFetchInvestigationTeams();
   const { data, isLoading: recordsLoading } = useOwnershipTeams();
   const empty = useFilterEmptyStates();
+  const createTeam = useCreateAction('team');
 
-  const options = useMemo<FilterDropdownOption[]>(() => {
-    const countOf = new Map(counts.map(({ team, count }) => [team, count]));
-    const records = new Map<string, FilterDropdownOption>();
-    for (const team of data?.teams ?? []) {
-      const state = teamState(team);
-      if (state !== 'dismissed') {
-        records.set(team.slug, {
-          value: team.slug,
-          label: team.name,
-          group: state,
-          count: countOf.get(team.slug) ?? 0,
-        });
-      }
-    }
-    // Teams investigations mention, and picked ones, stay listed even with no record.
-    const extra = [...countOf.keys(), ...selected].filter(
-      (slug) => slug !== NO_TEAM_VALUE && !records.has(slug)
-    );
-    return [
-      { value: NO_TEAM_VALUE, label: NO_TEAM, count: none, pinned: true },
-      ...[...records.values()],
-      ...[...new Set(extra)].map((slug) => ({
-        value: slug,
-        label: slug,
-        group: 'other' as const,
-        count: countOf.get(slug) ?? 0,
-      })),
-    ];
-  }, [counts, data?.teams, none, selected]);
+  const options = useMemo<FilterDropdownOption[]>(
+    () =>
+      buildOwnershipTeamFilterOptions({
+        teams: data?.teams ?? [],
+        counts: new Map(counts.map(({ team, count }) => [team, count])),
+        selected,
+        noTeam: { label: NO_TEAM, count: none },
+      }),
+    [counts, data?.teams, none, selected]
+  );
 
   return (
     <FilterDropdown
+      bare={bare}
       label={TEAM_LABEL}
       emptyState={empty.team}
+      createAction={createTeam}
       optionActions="team"
       options={options}
       isLoading={countsLoading || recordsLoading}

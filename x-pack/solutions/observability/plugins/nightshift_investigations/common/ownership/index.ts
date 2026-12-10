@@ -75,6 +75,8 @@ export interface Observation {
   connector_name?: string;
   /** A short line (under 120 characters) saying what was seen. */
   summary?: string;
+  /** A link to the evidence in its system (a file in GitHub, a service in PagerDuty). */
+  url?: string;
   /** The Nightshift work that saw it (investigation, scan or chat); none for a person or script. */
   learned_in?: LearnedIn;
 }
@@ -107,6 +109,8 @@ export interface FieldSuggestion {
   connector_id?: string;
   connector_name?: string;
   summary?: string;
+  /** A link to the evidence in its system, as on an Observation. */
+  url?: string;
   seen_at: string;
   /** The Nightshift work that suggested it, as on an Observation. */
   learned_in?: LearnedIn;

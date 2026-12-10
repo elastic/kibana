@@ -6,12 +6,13 @@
  */
 
 import { notFound } from '@hapi/boom';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import type { InvestigationRoutingView } from '@kbn/agentic-investigations-plugin/common';
 import { MAX_NAME_LENGTH } from '../../common/ownership';
 import {
   decideHandover,
   getRoutingView,
+  onOwnerAccepted,
   setAffectedTeams,
   setInvestigationServices,
   setResponsibleTeam,
@@ -25,7 +26,7 @@ import { manageSecurity, readSecurity, rethrow } from './ownership';
  * service's owner, and a person's answers (confirm the owner, choose a team, accept a hand-off).
  */
 
-const idParam = z.object({ id: z.string().min(1).max(256) });
+const idParam = lazySchema(() => z.object({ id: z.string().min(1).max(256) }));
 
 const withDeps = async (
   getRoutingDeps: (request: never) => Promise<RoutingDeps | undefined>,
@@ -42,7 +43,7 @@ export const getInvestigationRoutingRoute = createNightshiftInvestigationsServer
   endpoint: 'GET /internal/nightshift/investigations/{id}/routing',
   options: { access: 'internal', summary: 'Who an investigation goes to, and why' },
   security: readSecurity,
-  params: z.object({ path: idParam }),
+  params: lazySchema(() => z.object({ path: idParam })),
   handler: async ({ request, params, getRoutingDeps }): Promise<InvestigationRoutingView> => {
     try {
       return await getRoutingView(await withDeps(getRoutingDeps, request), params.path.id);
@@ -56,26 +57,40 @@ export const setResponsibleTeamRoute = createNightshiftInvestigationsServerRoute
   endpoint: 'POST /internal/nightshift/investigations/{id}/_responsible',
   options: {
     access: 'internal',
-    summary: 'Make a team responsible for an investigation',
+    summary: 'Make a team responsible for an investigation, or add or remove responsible teams',
     description:
-      'With confirm_link, also confirms that the team owns the service (and so the team and the service). Other investigations are not re-routed.',
+      'team makes it the only responsible team; add and remove change the list and keep the others. With confirm_link, also confirms that the team owns the service (and so the team and the service). The other open investigations of that service are routed again.',
   },
   security: manageSecurity,
-  params: z.object({
-    path: idParam,
-    body: z.object({
-      team: z.string().min(1).max(200),
-      service: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
-      confirm_link: z.boolean().optional(),
-    }),
-  }),
-  handler: async ({ request, params, getRoutingDeps }) => {
+  params: lazySchema(() =>
+    z.object({
+      path: idParam,
+      body: z.object({
+        team: z.string().min(1).max(200).optional(),
+        add: z.array(z.string().min(1).max(200)).max(50).optional(),
+        remove: z.array(z.string().min(1).max(200)).max(50).optional(),
+        service: z.string().min(1).max(MAX_NAME_LENGTH).optional(),
+        confirm_link: z.boolean().optional(),
+      }),
+    })
+  ),
+  handler: async ({ request, params, getRoutingDeps, reapplyOwnership, logger }) => {
     try {
       await setResponsibleTeam(await withDeps(getRoutingDeps, request), params.path.id, {
         team: params.body.team,
+        add: params.body.add,
+        remove: params.body.remove,
         service: params.body.service,
         confirmLink: params.body.confirm_link,
       });
+      if (params.body.confirm_link && params.body.service) {
+        await onOwnerAccepted({
+          reapply: reapplyOwnership,
+          request,
+          service: params.body.service,
+          logger,
+        });
+      }
       return { acknowledged: true };
     } catch (error) {
       return rethrow(error);
@@ -90,7 +105,7 @@ export const decideHandoverRoute = createNightshiftInvestigationsServerRoute({
     summary: 'Accept or decline the hand-off to the team that owns the cause',
   },
   security: manageSecurity,
-  params: z.object({ path: idParam, body: z.object({ accept: z.boolean() }) }),
+  params: lazySchema(() => z.object({ path: idParam, body: z.object({ accept: z.boolean() }) })),
   handler: async ({ request, params, getRoutingDeps }) => {
     try {
       await decideHandover(
@@ -105,7 +120,7 @@ export const decideHandoverRoute = createNightshiftInvestigationsServerRoute({
   },
 });
 
-const teamSlug = z.string().min(1).max(200);
+const teamSlug = lazySchema(() => z.string().min(1).max(200));
 
 export const setAffectedTeamsRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/investigations/{id}/_affected',
@@ -116,17 +131,19 @@ export const setAffectedTeamsRoute = createNightshiftInvestigationsServerRoute({
       'Impacted teams are told for their information and never route the investigation. A removed team is not added back by the findings.',
   },
   security: manageSecurity,
-  params: z.object({
-    path: idParam,
-    body: z
-      .object({
-        add: z.array(teamSlug).max(50).optional(),
-        remove: z.array(teamSlug).max(50).optional(),
-      })
-      .refine(({ add, remove }) => (add?.length ?? 0) + (remove?.length ?? 0) > 0, {
-        message: 'Say which teams to add or remove.',
-      }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: idParam,
+      body: z
+        .object({
+          add: z.array(teamSlug).max(50).optional(),
+          remove: z.array(teamSlug).max(50).optional(),
+        })
+        .refine(({ add, remove }) => (add?.length ?? 0) + (remove?.length ?? 0) > 0, {
+          message: 'Say which teams to add or remove.',
+        }),
+    })
+  ),
   handler: async ({ request, params, getRoutingDeps }) => {
     try {
       await setAffectedTeams(await withDeps(getRoutingDeps, request), params.path.id, {
@@ -140,7 +157,7 @@ export const setAffectedTeamsRoute = createNightshiftInvestigationsServerRoute({
   },
 });
 
-const serviceName = z.string().min(1).max(MAX_NAME_LENGTH);
+const serviceName = lazySchema(() => z.string().min(1).max(MAX_NAME_LENGTH));
 
 export const setInvestigationServicesRoute = createNightshiftInvestigationsServerRoute({
   endpoint: 'POST /internal/nightshift/investigations/{id}/_services',
@@ -151,13 +168,15 @@ export const setInvestigationServicesRoute = createNightshiftInvestigationsServe
       'Neither list routes: nothing here changes who the investigation goes to. A causal service owned by another team offers a hand-off for a person to accept.',
   },
   security: manageSecurity,
-  params: z.object({
-    path: idParam,
-    body: z.object({
-      causal: z.array(serviceName).max(50),
-      impacted: z.array(serviceName).max(50),
-    }),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: idParam,
+      body: z.object({
+        causal: z.array(serviceName).max(50),
+        impacted: z.array(serviceName).max(50),
+      }),
+    })
+  ),
   handler: async ({ request, params, getRoutingDeps }) => {
     try {
       await setInvestigationServices(await withDeps(getRoutingDeps, request), params.path.id, {

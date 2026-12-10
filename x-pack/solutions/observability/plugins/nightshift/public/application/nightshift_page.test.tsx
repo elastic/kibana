@@ -580,7 +580,6 @@ describe('NightshiftPage', () => {
       expect(mockUseOnboardingVisibility).toHaveBeenCalledWith(
         expect.objectContaining({
           isEnabled: true,
-          canUseAutomations: true,
           forceOnboarding: false,
         })
       );

@@ -171,7 +171,8 @@ describe('the canvas component', () => {
       </EuiProvider>
     );
     flushFrames();
-    expect(recorded.calls.arc ?? 0).toBeGreaterThanOrEqual(300);
+    // The owner-less bubble draws a sample of 30, so fewer circles than the whole graph.
+    expect(recorded.calls.arc ?? 0).toBeGreaterThanOrEqual(100);
     // Laid out now: it is measured again and still draws.
     rect.mockImplementation(() => ({ width: 1200, height: HEIGHT, top: 0, left: 0 }) as DOMRect);
     act(() => {

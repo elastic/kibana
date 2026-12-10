@@ -58,7 +58,7 @@ describe('OwnershipPurgeSection', () => {
 
     expect(useOwnershipPurgePreview).toHaveBeenLastCalledWith(true);
     expect(screen.getByTestId('nightshiftOwnershipPurgeCounts')).toHaveTextContent(
-      '3 teams and 12 services, including their suggestions, evidence and who accepted what, will be deleted for this space. Wiki pages, connectors and scan history are not touched. This cannot be undone.'
+      '3 teams and 12 services, including their suggestions, evidence and who accepted what, will be deleted for this space. Team assignments on automations are cleared. Wiki pages, connectors and scan history are not touched. This cannot be undone.'
     );
     const confirm = screen.getByTestId('confirmModalConfirmButton');
     expect(confirm).toBeDisabled();

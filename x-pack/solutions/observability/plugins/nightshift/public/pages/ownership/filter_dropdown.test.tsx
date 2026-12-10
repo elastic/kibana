@@ -21,7 +21,7 @@ const open = (ui: React.ReactElement) => {
 };
 
 describe('FilterDropdown empty states', () => {
-  it('shows the given title, description and action link when there are no options', () => {
+  it('shows the given title, description and action button when there are no options', () => {
     const onClick = jest.fn();
     open(
       <FilterDropdown
@@ -67,7 +67,41 @@ describe('FilterDropdown empty states', () => {
   it('shows a spinner, not the empty state, while loading', () => {
     open(<FilterDropdown label="Thing" options={[]} isLoading testSubject="fd" />);
     expect(screen.getByTestId('fdLoading')).toHaveTextContent('Loading');
+    expect(screen.getByTestId('fdLoading').querySelector('.euiLoadingSpinner')).not.toBeNull();
     expect(screen.queryByTestId('fdEmpty')).not.toBeInTheDocument();
+  });
+
+  it('shows the loading panel, not a lone "No team" row, while a team list loads', () => {
+    open(
+      <FilterDropdown
+        label="Team"
+        options={[{ value: 'none', label: 'No team', count: 0, pinned: true }]}
+        isLoading
+        grouped
+        multiple
+        testSubject="fd"
+      />
+    );
+    expect(screen.getByTestId('fdLoading')).toBeInTheDocument();
+    expect(screen.queryByTestId('fdOption-none')).not.toBeInTheDocument();
+  });
+
+  it('offers to create what the search did not find, with the typed name', () => {
+    const onCreate = jest.fn();
+    const options = Array.from({ length: 9 }, (_, i) => ({ value: `a${i}`, label: `Alpha ${i}` }));
+    open(
+      <FilterDropdown
+        label="Team"
+        options={options}
+        multiple
+        testSubject="fd"
+        createAction={{ label: 'Create team', onCreate }}
+      />
+    );
+    expect(screen.queryByTestId('fdCreate')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByTestId('fdSearch'), { target: { value: 'checkout' } });
+    fireEvent.click(screen.getAllByTestId('fdCreate')[0]);
+    expect(onCreate).toHaveBeenCalledWith('checkout');
   });
 
   it('says no matches with a Clear search link that restores the list', () => {
@@ -91,5 +125,20 @@ describe('FilterDropdown empty states', () => {
     );
     expect(screen.getByTestId('fdOption-a')).toBeInTheDocument();
     expect(screen.queryByTestId('fdEmpty')).not.toBeInTheDocument();
+  });
+
+  it('keeps a placeholder-only list at the compact width, not the grouped wide panel', () => {
+    open(
+      <FilterDropdown
+        label="Team"
+        options={[{ value: 'none', label: 'No team', count: 0, pinned: true }]}
+        multiple
+        grouped
+        testSubject="fd"
+      />
+    );
+    const panel = screen.getByTestId('fdPanel');
+    expect(panel).toHaveStyle({ width: '280px', minWidth: '280px' });
+    expect(screen.getByTestId('fdOption-none')).toBeInTheDocument();
   });
 });
