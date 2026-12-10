@@ -140,7 +140,7 @@ describe('buildAttributeValuesQuery', () => {
       ]);
     });
 
-    it('accepts any of several metrics, and ignores the counts when a metric has a value', () => {
+    it('accepts any of several metrics, the count fields included, as the list does', () => {
       const esql = buildWithMetrics([
         { name: 'cpu', field: 'k8s.cpu.usage', agg: 'last' },
         { name: 'memory', field: 'k8s.memory.usage', agg: 'avg' },
@@ -148,9 +148,8 @@ describe('buildAttributeValuesQuery', () => {
       ])?.esql;
 
       expect(esql).toContain(
-        '    AND (`k8s.cpu.usage` IS NOT NULL OR `k8s.memory.usage` IS NOT NULL)'
+        '    AND (`k8s.cpu.usage` IS NOT NULL OR `k8s.memory.usage` IS NOT NULL OR `k8s.pod.name` IS NOT NULL)'
       );
-      expect(esql).not.toContain('`k8s.pod.name` IS NOT NULL');
     });
 
     it('applies together with the other selections and produces a query that parses', () => {
