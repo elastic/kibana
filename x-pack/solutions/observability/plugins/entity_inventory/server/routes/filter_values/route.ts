@@ -46,7 +46,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
           from: instantParam,
           to: instantParam,
           limit: listLimitParam,
-          search: z.string().max(MAX_FILTER_VALUE_LENGTH).optional(),
+          search: z.string().trim().max(MAX_FILTER_VALUE_LENGTH).optional(),
         })
         .strict()
         .refine(isFromEarlierThanTo, dateRangeRefinement),

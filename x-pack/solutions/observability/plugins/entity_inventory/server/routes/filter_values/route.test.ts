@@ -123,6 +123,25 @@ describe(ENDPOINT, () => {
       expect(parseRequest(VALID)?.success).toBe(true);
     });
 
+    it('trims the text, so every layer sees the same search', () => {
+      expect(parseRequest({ ...VALID, search: '  prod-eu ' })).toMatchObject({
+        success: true,
+        data: { body: { search: 'prod-eu' } },
+      });
+    });
+
+    it('turns a text of only spaces into an empty search, which means no search', () => {
+      expect(parseRequest({ ...VALID, search: '   ' })).toMatchObject({
+        success: true,
+        data: { body: { search: '' } },
+      });
+    });
+
+    it('counts the length after trimming the text', () => {
+      expect(parseRequest({ ...VALID, search: ` ${'a'.repeat(256)} ` })?.success).toBe(true);
+      expect(parseRequest({ ...VALID, search: ` ${'a'.repeat(257)} ` })?.success).toBe(false);
+    });
+
     it('accepts an empty search, which means no search', () => {
       expect(parseRequest({ ...VALID, search: '' })?.success).toBe(true);
     });

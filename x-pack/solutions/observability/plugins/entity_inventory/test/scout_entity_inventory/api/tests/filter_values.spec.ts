@@ -264,6 +264,20 @@ apiTest.describe(
       }
     );
 
+    apiTest('treats a search of only spaces as no search', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: '   ',
+        selected: ['gone'],
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['checkout', 'platform']);
+      expect(response.body.invalidSelections).toStrictEqual(['gone']);
+      expect(response.body.errors).toStrictEqual([]);
+    });
+
     apiTest(
       'searches the values of documents that live only in the time-series index, through the TS plan',
       async ({ apiClient }) => {

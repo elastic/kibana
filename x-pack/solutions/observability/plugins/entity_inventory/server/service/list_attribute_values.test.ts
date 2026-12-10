@@ -349,6 +349,20 @@ describe('listAttributeValues', () => {
       valuesQueries(esClient).forEach(({ query }) => expect(query).not.toContain('?search'));
     });
 
+    it('treats an empty search as no search, and reports the selected values that are no longer offered', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] } });
+
+      const response = await listAttributeValues(
+        dependencies,
+        request({ search: '', selected: ['eu', 'us'] })
+      );
+
+      valuesQueries(esClient).forEach(({ query }) => expect(query).not.toContain('?search'));
+      expect(response.values).toEqual(['eu']);
+      expect(response.invalidSelections).toEqual(['us']);
+    });
+
     it('does not report a selected value as no longer offered, as it may only be outside the search', async () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
       answerByPattern(esClient, { [KUBELET]: { values: ['eu'] } });
