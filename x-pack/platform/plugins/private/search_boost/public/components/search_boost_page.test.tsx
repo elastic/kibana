@@ -26,10 +26,12 @@ import {
 import { getProfileDeletedRulesApiPath, getRuleFallbacksApiPath } from '../../common/api_paths';
 import type {
   BoostProfile,
+  BoostRuleInput,
   GetBoostLimitsResponse,
   GetBoostTargetsResponse,
   GetProfileDeletedRulesResponse,
   GetRuleFallbacksResponse,
+  SimulateBoostResponse,
 } from '../../common/types';
 import type { DatastreamFlyoutProps } from '@kbn/index-management-shared-types';
 import { isDefaultRule } from '../../common/rules';
@@ -63,11 +65,8 @@ const PERIOD_SIZES = { recent: 2_147_483_648, standard: 524_288_000, background:
 
 const TARGETS: GetBoostTargetsResponse = {
   targets: {
-    indices: [
-      { name: 'catalog-products', storageSizeInBytes: 1_200_000_000 },
-      { name: 'catalog-archive-2025', storageSizeInBytes: 70_000_000_000 },
-    ],
-    data_streams: [{ name: 'logs-nginx-default', storageSizeInBytes: 21_000_000_000 }],
+    indices: [{ name: 'catalog-products' }, { name: 'catalog-archive-2025' }],
+    data_streams: [{ name: 'logs-nginx-default' }],
   },
 };
 
@@ -119,7 +118,11 @@ const createHttp = ({ rules = mockRules, failingPath }: CreateHttpOptions = {}) 
   });
   http.post.mockImplementation(async (path: unknown, options?: unknown) => {
     if (path === SIMULATE_API_PATH) {
-      return { periodSizes: PERIOD_SIZES, storageSizes: {} };
+      return {
+        periodSizes: PERIOD_SIZES,
+        storageSizes: { 'catalog-products': 1_200_000_000, 'catalog-reviews': 340_000_000 },
+        outrankedByRuleNames: {},
+      };
     }
     if (path === PROFILES_API_PATH) {
       profiles.push({ ...JSON.parse(readBody(options)), is_builtin: false });
@@ -385,6 +388,7 @@ describe('SearchBoostPage', () => {
     const http = createHttp();
     http.post.mockResolvedValue({
       storageSizes: { 'catalog-products': 1_048_576, 'catalog-reviews': 2_097_152 },
+      outrankedByRuleNames: {},
     });
     renderPage({ http, initialPath: '/rules/catalog' });
 
@@ -977,6 +981,7 @@ describe('SearchBoostPage', () => {
       expect(within(flyout).getByTestId('searchBoostAppliesToCount')).toHaveTextContent(
         '2 indices'
       );
+      expect(within(flyout).getByTestId('searchBoostAppliesToSize')).toHaveTextContent('1.4 GB');
 
       await userEvent.click(within(flyout).getByTestId('searchBoostProfileFlyoutSave-saveChanges'));
 
@@ -1016,6 +1021,20 @@ describe('SearchBoostPage', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('shows what a profile applies to while its size loads', async () => {
+      const http = createHttp();
+      http.post.mockReturnValue(new Promise(() => {}));
+      renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostDetailsEditProfile'));
+
+      const flyout = await screen.findByTestId('searchBoostProfileFlyout');
+      expect(await within(flyout).findByTestId('searchBoostAppliesToCount')).toHaveTextContent(
+        '2 indices'
+      );
+      expect(within(flyout).getByTestId('searchBoostAppliesToSize')).toHaveTextContent('—');
+    });
+
     it('edits a rule from its details page', async () => {
       renderPage({ initialPath: '/rules/catalog', canEdit: true });
 
@@ -1031,6 +1050,149 @@ describe('SearchBoostPage', () => {
 
       await findRuleForm();
       expect(getProfileInput()).toHaveValue('archive-cheap');
+    });
+
+    const mockRuleSimulations = (
+      http: ReturnType<typeof createHttp>,
+      simulate: (rule: BoostRuleInput) => SimulateBoostResponse | Promise<never> | undefined
+    ) =>
+      http.post.mockImplementation(async (_path: unknown, options?: unknown) => {
+        const body = JSON.parse(readBody(options) || '{}');
+        if (!('rule' in body)) {
+          return { storageSizes: {}, outrankedByRuleNames: {} };
+        }
+        return simulate(body.rule) ?? new Promise(() => {});
+      });
+
+    const getRuleSimulations = (http: ReturnType<typeof createHttp>) =>
+      http.post.mock.calls
+        .filter(([path]: unknown[]) => path === SIMULATE_API_PATH)
+        .map(([, options]: unknown[]) => JSON.parse(readBody(options)))
+        .filter((body) => 'rule' in body);
+
+    const enterPattern = async (ruleForm: ReturnType<typeof within>, pattern: string) => {
+      const field = ruleForm.getByTestId('searchBoostRuleFlyoutIndexPattern');
+      await userEvent.clear(field);
+      await userEvent.click(field);
+      await userEvent.paste(pattern);
+    };
+
+    const CATALOG_SIMULATION: SimulateBoostResponse = {
+      storageSizes: { 'catalog-products': 1_200_000_000 },
+      outrankedByRuleNames: { 'catalog-archive-2025': 'old-archives' },
+    };
+
+    it('simulates the rule as entered, to show what it applies to', async () => {
+      const http = createHttp();
+      mockRuleSimulations(http, ({ index_pattern: pattern }) =>
+        pattern === 'catalog-*' ? CATALOG_SIMULATION : undefined
+      );
+      renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostProfileCreateRule'));
+      const ruleForm = await findRuleForm();
+      await enterPattern(ruleForm, 'catalog-*');
+
+      await waitFor(() =>
+        expect(ruleForm.getByTestId('searchBoostAppliesToSize')).toHaveTextContent('1.1 GB')
+      );
+      expect(ruleForm.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('1 index');
+      expect(ruleForm.getByTestId('searchBoostRuleTargetOutrankedBy')).toHaveTextContent(
+        'old-archives'
+      );
+      expect(getRuleSimulations(http).at(-1)).toEqual({
+        rule: {
+          name: expect.stringMatching(/^search-boost-new-rule-[0-9a-f-]{36}$/),
+          boost_profile: 'catalog-fast',
+          index_pattern: 'catalog-*',
+          priority: 0,
+        },
+      });
+    });
+
+    it('stops showing what outranks the rule once it changes, until it is simulated again', async () => {
+      const http = createHttp();
+      mockRuleSimulations(http, ({ index_pattern: pattern, priority }) =>
+        pattern === 'catalog-*' && priority === 0 ? CATALOG_SIMULATION : undefined
+      );
+      renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostProfileCreateRule'));
+      const ruleForm = await findRuleForm();
+      await enterPattern(ruleForm, 'catalog-*');
+      expect(await ruleForm.findByTestId('searchBoostRuleTargetOutrankedBy')).toHaveTextContent(
+        'old-archives'
+      );
+
+      await userEvent.type(ruleForm.getByTestId('searchBoostRuleFlyoutPriority'), '9');
+
+      expect(ruleForm.queryByTestId('searchBoostRuleTargetOutrankedBy')).not.toBeInTheDocument();
+      expect(ruleForm.getByTestId('searchBoostAppliesToLoading')).toBeInTheDocument();
+    });
+
+    it('shows a tie on the priority as soon as simulating the rule finds it', async () => {
+      const http = createHttp();
+      mockRuleSimulations(http, () =>
+        Promise.reject(
+          createFetchError({
+            response: new Response(null, { status: 400 }),
+            body: {
+              message: 'tie',
+              attributes: { code: 'priority_tie', tiedRuleName: 'catalog-wide' },
+            },
+          })
+        )
+      );
+      renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostProfileCreateRule'));
+      const ruleForm = await findRuleForm();
+      await enterPattern(ruleForm, 'catalog-*');
+
+      expect(await ruleForm.findByText('Ties with rule "catalog-wide".')).toBeInTheDocument();
+      expect(ruleForm.queryByTestId('searchBoostAppliesToFooter')).not.toBeInTheDocument();
+    });
+
+    it('shows "—" for what the rule applies to when it cannot be simulated', async () => {
+      const http = createHttp();
+      mockRuleSimulations(http, () =>
+        Promise.reject(fetchError({ statusCode: 400, message: 'Bad request' }))
+      );
+      renderPage({ http, initialPath: '/profiles/catalog-fast', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostProfileCreateRule'));
+      const ruleForm = await findRuleForm();
+      await enterPattern(ruleForm, 'catalog-*');
+
+      await waitFor(() =>
+        expect(ruleForm.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('—')
+      );
+      expect(ruleForm.getByTestId('searchBoostAppliesToSize')).toHaveTextContent('—');
+    });
+
+    it('stops showing the totals once the rule changes, until it is simulated again', async () => {
+      const http = createHttp();
+      mockRuleSimulations(http, ({ index_pattern: pattern }) =>
+        pattern === 'logs-*'
+          ? {
+              storageSizes: { 'logs-nginx-default': PERIOD_SIZES.recent },
+              periodSizes: { ...PERIOD_SIZES, standard: 0 },
+              outrankedByRuleNames: {},
+            }
+          : undefined
+      );
+      renderPage({ http, initialPath: '/profiles/logs-recent-week', canEdit: true });
+
+      await userEvent.click(await screen.findByTestId('searchBoostProfileCreateRule'));
+      const ruleForm = await findRuleForm();
+      await enterPattern(ruleForm, 'logs-*');
+      const getRecentSize = () => ruleForm.getByTestId('searchBoostTimeline-period-recent-size');
+      await waitFor(() => expect(getRecentSize()).toHaveTextContent('2 GB'));
+
+      await enterPattern(ruleForm, 'logs-nginx-*');
+
+      expect(getRecentSize()).toHaveTextContent('—');
+      expect(ruleForm.getByTestId('searchBoostAppliesToLoading')).toBeInTheDocument();
     });
 
     it('creates a profile in place of the rule form, then goes back to the rule with it selected', async () => {

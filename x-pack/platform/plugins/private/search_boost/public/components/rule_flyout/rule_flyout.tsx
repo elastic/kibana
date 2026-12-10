@@ -36,10 +36,13 @@ import type {
   BoostRuleInput,
   BoostRuleListItem,
   BoostRuleMatch,
+  SimulateBoostResponse,
 } from '../../../common/types';
 import { validateIndexPattern, validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
+import type { AppliesToStatus } from '../applies_to_footer/applies_to_footer';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
+import { getUsage, withStorageSizes } from '../usage';
 import { IndexPatternField } from './index_pattern_field';
 import { PriorityField, parsePriority } from './priority_field';
 import { ProfilePicker } from './profile_picker';
@@ -67,6 +70,8 @@ import {
 
 export type { BoostRuleInput } from '../../../common/types';
 
+export type RuleDraft = Omit<BoostRuleInput, 'name'>;
+
 /** What the rule flyout knows when "Create profile" is clicked. */
 export interface CreateProfileForRuleContext {
   /** The type of the rule's selected profile, which the new profile starts with. */
@@ -92,6 +97,12 @@ export interface RuleFlyoutProps {
   isNameTaken?: boolean;
   /** Passed when Elasticsearch rejects the current rule for a tie on save. */
   tiedRuleName?: string;
+  /** Called with the rule as entered, once it can be simulated. */
+  onDraftChange?: (draft: RuleDraft | undefined) => void;
+  simulation?: SimulateBoostResponse;
+  simulationStatus?: AppliesToStatus;
+  /** The rule that the rule as entered ties with, found by simulating it before save. */
+  simulationTiedRuleName?: string;
   /**
    * Opens the profile form. Resolves with the name of the profile it creates, which then gets
    * selected, and focus returns to the "Create profile" link.
@@ -134,6 +145,10 @@ export const RuleFlyoutContent = ({
   isSaving = false,
   isNameTaken = false,
   tiedRuleName,
+  onDraftChange,
+  simulation,
+  simulationStatus,
+  simulationTiedRuleName,
   titleId,
   onCreateProfile,
   onSave,
@@ -207,7 +222,10 @@ export const RuleFlyoutContent = ({
     control,
     name: 'priority',
   });
-  const isTied = priorityState.error?.type === 'tie';
+  const priorityError =
+    priorityState.error?.message ??
+    (simulationTiedRuleName ? getPriorityTieError(simulationTiedRuleName) : undefined);
+  const isTied = priorityState.error?.type === 'tie' || simulationTiedRuleName !== undefined;
 
   // Waits for saving to end, since the field is disabled until then and can't take focus.
   useEffect(() => {
@@ -236,16 +254,36 @@ export const RuleFlyoutContent = ({
   const selectedProfile = profiles.find(({ name }) => name === profileField.value);
   const type = selectedProfile?.type;
 
-  const matchedTargets = useMemo(
-    () => (type ? matchTargets(indexPatternField.value, targets[type]) : []),
-    [type, indexPatternField.value, targets]
+  const draft = useMemo(
+    (): RuleDraft | undefined =>
+      type && !validateIndexPattern(indexPatternField.value)
+        ? {
+            boost_profile: profileField.value,
+            index_pattern: indexPatternField.value,
+            priority: parsePriority(priorityField.value),
+          }
+        : undefined,
+    [type, profileField.value, indexPatternField.value, priorityField.value]
   );
+
+  useEffect(() => {
+    onDraftChange?.(draft);
+  }, [draft, onDraftChange]);
+
+  const matchedTargets = useMemo(() => {
+    const matched = type ? matchTargets(indexPatternField.value, targets[type]) : [];
+    const outrankedBy = new Map(Object.entries(simulation?.outrankedByRuleNames ?? {}));
+    return withStorageSizes(
+      matched.map((target) =>
+        target.matchType === 'exact'
+          ? { ...target, outrankedByRuleName: outrankedBy.get(target.name) }
+          : target
+      ),
+      simulation?.storageSizes
+    );
+  }, [type, indexPatternField.value, targets, simulation]);
   const exactMatches = matchedTargets.filter(({ matchType }) => matchType === 'exact');
-  const appliedMatches = exactMatches.filter(({ outrankedByRuleName }) => !outrankedByRuleName);
-  const appliedSizeInBytes = appliedMatches.reduce(
-    (total, { storageSizeInBytes = 0 }) => total + storageSizeInBytes,
-    0
-  );
+  const { storageSizeInBytes } = getUsage(exactMatches);
 
   const createProfile = async () => {
     const ruleName = rule?.name ?? nameField.value.trim();
@@ -354,13 +392,13 @@ export const RuleFlyoutContent = ({
           <EuiFlexItem grow={false} css={getPriorityStyles(euiTheme)}>
             <EuiFormRow
               label={PRIORITY_LABEL}
-              isInvalid={Boolean(priorityState.error)}
-              error={priorityState.error?.message}
+              isInvalid={Boolean(priorityError)}
+              error={priorityError}
             >
               <PriorityField
                 value={priorityField.value}
                 isDisabled={isSaving}
-                isInvalid={Boolean(priorityState.error)}
+                isInvalid={Boolean(priorityError)}
                 inputRef={priorityField.ref}
                 onChange={priorityField.onChange}
                 onBlur={priorityField.onBlur}
@@ -377,19 +415,22 @@ export const RuleFlyoutContent = ({
               pattern={indexPatternField.value}
               targets={matchedTargets}
               isDisabled={isSaving}
+              isUnresolved={simulationStatus === 'failed'}
               onSelect={indexPatternField.onChange}
             />
           </>
         ) : null}
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        {type && appliedMatches.length > 0 && !isTied ? (
+        {type && exactMatches.length > 0 && !isTied ? (
           <>
             <AppliesToFooter
               type={type}
               matches={exactMatches}
-              storageSizeInBytes={appliedSizeInBytes}
+              storageSizeInBytes={storageSizeInBytes}
+              periodSizes={simulation?.periodSizes ?? {}}
               profile={selectedProfile}
+              status={simulationStatus}
             />
             <EuiHorizontalRule margin="m" />
           </>

@@ -8,7 +8,7 @@
 import React, { useMemo } from 'react';
 import { EuiFlyout, useGeneratedHtmlId } from '@elastic/eui';
 import type { BoostProfile, BoostRuleListItem, BoostRuleMatch } from '../../../common/types';
-import { useBoostLimits, useBoostLists } from '../../api';
+import { useBoostLimits, useBoostLists, useBoostSimulation } from '../../api';
 import { useSearchBoostServices } from '../../services_context';
 import { SAVE_CHANGES_BUTTON_LABEL } from '../../translations';
 import { FLYOUT_PADDING_SIZE } from '../profile_flyout/form_layout';
@@ -20,27 +20,27 @@ import {
   SAVE_BUTTON_LABEL,
   getEditTitle,
 } from '../profile_flyout/translations';
-import { getUsage } from '../usage';
+import { getUsage, withStorageSizes } from '../usage';
 import { FlyoutLoadState } from './flyout_load_state';
 import { useProfileSave } from './use_save';
 
 interface AppliesTo {
   matches: BoostRuleMatch[];
-  storageSizeInBytes: number;
+  storageSizeInBytes?: number;
 }
 
 /** What the rules using the profile apply to, once they apply to anything. */
 const getAppliesTo = (
   profileName: string,
-  rules: readonly BoostRuleListItem[]
+  rules: readonly BoostRuleListItem[],
+  storageSizes?: Record<string, number>
 ): AppliesTo | undefined => {
-  const matches = rules
-    .filter(({ boost_profile: name }) => name === profileName)
-    .flatMap((rule) => rule.matches);
+  const matches = withStorageSizes(
+    rules.filter(({ boost_profile: name }) => name === profileName).flatMap((rule) => rule.matches),
+    storageSizes
+  );
   const { appliesTo, storageSizeInBytes } = getUsage(matches);
-  return appliesTo > 0 && storageSizeInBytes !== undefined
-    ? { matches, storageSizeInBytes }
-    : undefined;
+  return appliesTo > 0 ? { matches, storageSizeInBytes } : undefined;
 };
 
 export interface SaveProfileFlyoutProps {
@@ -60,13 +60,17 @@ export const SaveProfileFlyout = ({ profile, onCreateRule, onClose }: SaveProfil
   const titleId = useGeneratedHtmlId({ prefix: 'searchBoostProfileFlyoutTitle' });
   const limitsQuery = useBoostLimits(http);
   const { data: lists } = useBoostLists(http);
+  const { data: simulation } = useBoostSimulation(http, profile && { profile });
   const { isSaving, isNameTaken, save } = useProfileSave();
   const isNew = profile === undefined;
   const title = profile ? getEditTitle(profile.name) : CREATE_TITLE;
 
   const appliesTo = useMemo(
-    () => (profile && lists ? getAppliesTo(profile.name, lists.rules) : undefined),
-    [profile, lists]
+    () =>
+      profile && lists
+        ? getAppliesTo(profile.name, lists.rules, simulation?.storageSizes)
+        : undefined,
+    [profile, lists, simulation]
   );
 
   const saveThen =

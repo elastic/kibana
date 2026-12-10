@@ -137,6 +137,8 @@ export interface SimulateBoostResponse {
   /** Left out if any data stream couldn't be sized. */
   periodSizes?: BoostPeriodSizes;
   storageSizes: Record<string, number>;
+  /** Empty when simulating a profile. */
+  outrankedByRuleNames: Record<string, string>;
 }
 
 export interface AffectedTarget {
