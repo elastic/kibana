@@ -54,12 +54,11 @@ const NAVIGATION_KEYS = new Set<string>([
 const EDGE_INSET = 4;
 const ANCHOR_GAP = 4;
 const MIN_INLINE_SIZE = 300;
-const MAX_INLINE_SIZE = 600;
 const MAX_BLOCK_SIZE = 400;
 
 // Opens below the anchor, or above it when there is no room below, aligned to the cell's inline end
-// and kept inside the boundary. It is at least as wide as its cell and readable in a narrow one, so
-// next to the boundary's inline start it extends past the cell's inline end instead.
+// and kept inside the boundary. It is as wide as its cell, and wide enough to read in a narrow one,
+// so next to the boundary's inline start it extends past the cell's inline end instead.
 const placePanel = (
   panel: HTMLElement,
   cell: HTMLElement,
@@ -71,24 +70,16 @@ const placePanel = (
   const isRtl = getComputedStyle(cell).direction === 'rtl';
   const viewportWidth = document.documentElement.clientWidth;
 
-  const maxInlineSize = Math.min(
-    MAX_INLINE_SIZE,
+  const panelWidth = Math.min(
+    Math.max(cellRect.width - 2 * EDGE_INSET, MIN_INLINE_SIZE),
     Math.max(boundary.right - boundary.left - 2 * EDGE_INSET, 0)
   );
-  const minInlineSize = Math.min(
-    Math.max(cellRect.width - 2 * EDGE_INSET, MIN_INLINE_SIZE),
-    maxInlineSize
-  );
   const availableBlockSize = Math.max(boundary.bottom - boundary.top - 2 * EDGE_INSET, 0);
-  // Measured against the boundary's far inline edge, where only its content and limits set its width.
   Object.assign(panel.style, {
-    minInlineSize: `${minInlineSize}px`,
-    maxInlineSize: `${maxInlineSize}px`,
+    inlineSize: `${panelWidth}px`,
     maxBlockSize: `${Math.min(MAX_BLOCK_SIZE, availableBlockSize)}px`,
-    left: isRtl ? `${boundary.left + EDGE_INSET}px` : '',
-    right: isRtl ? '' : `${viewportWidth - boundary.right + EDGE_INSET}px`,
   });
-  const { offsetWidth: panelWidth, offsetHeight: panelHeight } = panel;
+  const { offsetHeight: panelHeight } = panel;
 
   const below = anchorRect.bottom + ANCHOR_GAP;
   const above = anchorRect.top - ANCHOR_GAP - panelHeight;
