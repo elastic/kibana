@@ -67,7 +67,8 @@ export interface ActivityError {
 }
 
 interface ActivityStatusLineProps {
-  status: ActivityStatus;
+  /** Unset for a node with nothing to measure, which shows no line. */
+  status: ActivityStatus | undefined;
   variant: ActivityLineVariant;
   /** The code and the reason of a failed measurement. Shown in a tooltip on Something went wrong. */
   error?: ActivityError;

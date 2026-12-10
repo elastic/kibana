@@ -20,16 +20,11 @@ import {
 } from '../../../../../services/unit_stats_client/format_stats';
 import { SLOT_STATS_STATUS } from '../../../../unit_stats/state_management/get_slot_stats';
 import { useSlotStats } from '../../../../unit_stats/state_management/use_stats_manager';
-import { useUnitHealth } from '../../../../unit_stats/unit_health/unit_health_provider';
-import {
-  ACTIVITY_NODE_KIND,
-  ACTIVITY_STATUS,
-  deriveActivityStatus,
-} from '../activity/activity_status';
 import { ACTIVITY_LINE_VARIANT, ActivityStatusLine } from '../activity/activity_status_line';
-import { NODE_ACTIVITY_STATE, readSlotActivity } from '../activity/node_activity_state';
-import { NEW_COMPONENT_KIND } from '../activity/new_components';
-import { useIsNewComponent } from '../activity/use_is_new_component';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
+import { NoDataRate } from '../activity/no_data_rate';
+import { readSlotActivity } from '../activity/node_activity_state';
+import { useNodeActivity } from '../activity/use_node_activity';
 import { useCanvasPersistedUnit, useCanvasUnitDefinition } from '../state_management';
 import { StatsProblemIcon } from './stats_problem_icon';
 
@@ -49,24 +44,16 @@ export function ProcessingNodeStats({ slot }: ProcessingNodeStatsProps) {
   const { euiTheme } = useEuiTheme();
   const savedUnit = useCanvasPersistedUnit();
   const stagedUnit = useCanvasUnitDefinition();
-  const health = useUnitHealth();
-  const isNew = useIsNewComponent(NEW_COMPONENT_KIND.slot, processingNodeId(slot));
   const processorIds = useMemo(
     () => (isSlotSaved(savedUnit, stagedUnit, slot) ? getSlotProcessorIds(savedUnit, slot) : []),
     [savedUnit, stagedUnit, slot]
   );
   const stats = useSlotStats({ ref: slot, processorIds });
-  const activity = readSlotActivity(stats, processorIds.length > 0);
-  const status =
-    activity &&
-    deriveActivityStatus({
-      nodeKind: ACTIVITY_NODE_KIND.unitComponent,
-      health,
-      activity,
-      isNew,
-    });
-  const isRunning = status === ACTIVITY_STATUS.running;
-  const isNoData = status === ACTIVITY_STATUS.noData;
+  const { status, error, isRunning, isNoData } = useNodeActivity({
+    componentKind: COMPONENT_WITH_ACTIVITY_KIND.processing,
+    id: processingNodeId(slot),
+    activity: readSlotActivity(stats, processorIds.length > 0),
+  });
   const staleIcon = stats.status === SLOT_STATS_STATUS.stale && (
     <EuiFlexItem grow={false}>
       <StatsProblemIcon problem="stale" dataTestSubj="streamsCanvasProcessingNodeStale" />
@@ -83,20 +70,16 @@ export function ProcessingNodeStats({ slot }: ProcessingNodeStatsProps) {
         min-height: ${euiTheme.size.xl};
       `}
     >
-      {status && !isRunning && !isNoData && (
-        <ActivityStatusLine
-          status={status}
-          variant={ACTIVITY_LINE_VARIANT.compact}
-          error={activity.state === NODE_ACTIVITY_STATE.error ? activity : undefined}
-          dataTestSubj="streamsCanvasProcessingNodeStatus"
-        />
-      )}
+      <ActivityStatusLine
+        status={status}
+        variant={ACTIVITY_LINE_VARIANT.compact}
+        error={error}
+        dataTestSubj="streamsCanvasProcessingNodeStatus"
+      />
       {isNoData && (
         <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
           <EuiFlexItem grow={false}>
-            <EuiText size="xs" color="subdued" data-test-subj="streamsCanvasProcessingNodeRate">
-              {formatEventsRate(0)}
-            </EuiText>
+            <NoDataRate dataTestSubj="streamsCanvasProcessingNodeRate" />
           </EuiFlexItem>
           {staleIcon}
         </EuiFlexGroup>

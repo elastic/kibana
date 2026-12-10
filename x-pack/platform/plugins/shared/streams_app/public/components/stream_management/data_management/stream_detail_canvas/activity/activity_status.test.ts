@@ -10,13 +10,11 @@ import {
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
+import { ACTIVITY_STATUS, deriveActivityStatus, type ActivityStatus } from './activity_status';
 import {
-  ACTIVITY_NODE_KIND,
-  ACTIVITY_STATUS,
-  deriveActivityStatus,
-  type ActivityNodeKind,
-  type ActivityStatus,
-} from './activity_status';
+  COMPONENT_WITH_ACTIVITY_KIND,
+  type ComponentWithActivityKind,
+} from './component_with_activity_kind';
 import {
   NODE_ACTIVITY_DATA,
   NODE_ACTIVITY_LOADING,
@@ -26,9 +24,16 @@ import {
 } from './node_activity_state';
 
 const { somethingWentWrong, loading, running, waiting, noData } = ACTIVITY_STATUS;
-const { unitComponent, source } = ACTIVITY_NODE_KIND;
 const { up, down, noHeartbeat } = LIVENESS_STATE;
 const { failed, pending, notFound } = HEALTH_REQUEST_STATE;
+
+/** Destinations and processing nodes run in the unit collector. */
+const UNIT_COMPONENTS: ComponentWithActivityKind[] = [
+  COMPONENT_WITH_ACTIVITY_KIND.destination,
+  COMPONENT_WITH_ACTIVITY_KIND.processing,
+];
+/** A source is counted by the ingest collector, apart from the unit. */
+const SOURCE: ComponentWithActivityKind[] = [COMPONENT_WITH_ACTIVITY_KIND.source];
 
 const ERROR: NodeActivityState = {
   state: NODE_ACTIVITY_STATE.error,
@@ -44,28 +49,36 @@ const EITHER = [false, true];
 
 interface Case {
   name: string;
-  nodeKind: ActivityNodeKind;
+  componentKinds: ComponentWithActivityKind[];
   health: UnitHealth[];
   isNew: boolean[];
   expected: ActivityStatus;
 }
 
-/** Each case checks its status for every listed health and every listed value of `isNew`. */
+/** Each case checks its status for every listed kind, health and value of `isNew`. */
 const expectStatuses = (activity: NodeActivityState) => (testCase: Case) => {
-  const { nodeKind, health, isNew, expected } = testCase;
+  const { componentKinds, health, isNew, expected } = testCase;
 
-  for (const healthValue of health) {
-    for (const isNewValue of isNew) {
-      expect({
-        health: healthValue,
-        isNew: isNewValue,
-        status: deriveActivityStatus({
-          nodeKind,
+  for (const componentKind of componentKinds) {
+    for (const healthValue of health) {
+      for (const isNewValue of isNew) {
+        expect({
+          componentKind,
           health: healthValue,
-          activity,
           isNew: isNewValue,
-        }),
-      }).toEqual({ health: healthValue, isNew: isNewValue, status: expected });
+          status: deriveActivityStatus({
+            componentKind,
+            health: healthValue,
+            activity,
+            isNew: isNewValue,
+          }),
+        }).toEqual({
+          componentKind,
+          health: healthValue,
+          isNew: isNewValue,
+          status: expected,
+        });
+      }
     }
   }
 };
@@ -75,21 +88,21 @@ describe('deriveActivityStatus', () => {
     it.each<Case>([
       {
         name: 'unit component, unit not down',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: NOT_DOWN,
         isNew: EITHER,
         expected: loading,
       },
       {
         name: 'unit component, unit down',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: [down],
         isNew: EITHER,
         expected: somethingWentWrong,
       },
       {
         name: 'source, any unit health',
-        nodeKind: source,
+        componentKinds: SOURCE,
         health: ANY_HEALTH,
         isNew: EITHER,
         expected: loading,
@@ -101,42 +114,42 @@ describe('deriveActivityStatus', () => {
     it.each<Case>([
       {
         name: 'unit component, unit answered and not down, not new',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: SETTLED,
         isNew: [false],
         expected: noData,
       },
       {
         name: 'unit component, unit answered and not down, new',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: SETTLED,
         isNew: [true],
         expected: waiting,
       },
       {
         name: 'unit component, no health response yet',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: [pending],
         isNew: EITHER,
         expected: loading,
       },
       {
         name: 'unit component, unit down',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: [down],
         isNew: EITHER,
         expected: somethingWentWrong,
       },
       {
         name: 'source, not new, any unit health',
-        nodeKind: source,
+        componentKinds: SOURCE,
         health: ANY_HEALTH,
         isNew: [false],
         expected: noData,
       },
       {
         name: 'source, new, any unit health',
-        nodeKind: source,
+        componentKinds: SOURCE,
         health: ANY_HEALTH,
         isNew: [true],
         expected: waiting,
@@ -148,21 +161,21 @@ describe('deriveActivityStatus', () => {
     it.each<Case>([
       {
         name: 'unit component, unit not down',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: NOT_DOWN,
         isNew: EITHER,
         expected: running,
       },
       {
         name: 'unit component, unit down',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: [down],
         isNew: EITHER,
         expected: somethingWentWrong,
       },
       {
         name: 'source, any unit health',
-        nodeKind: source,
+        componentKinds: SOURCE,
         health: ANY_HEALTH,
         isNew: EITHER,
         expected: running,
@@ -174,14 +187,14 @@ describe('deriveActivityStatus', () => {
     it.each<Case>([
       {
         name: 'unit component, any unit health',
-        nodeKind: unitComponent,
+        componentKinds: UNIT_COMPONENTS,
         health: ANY_HEALTH,
         isNew: EITHER,
         expected: somethingWentWrong,
       },
       {
         name: 'source, any unit health',
-        nodeKind: source,
+        componentKinds: SOURCE,
         health: ANY_HEALTH,
         isNew: EITHER,
         expected: somethingWentWrong,

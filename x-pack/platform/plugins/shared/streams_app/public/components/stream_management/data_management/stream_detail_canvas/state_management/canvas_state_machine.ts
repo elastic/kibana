@@ -42,7 +42,7 @@ import {
 } from '../../../../../services/unit_repository';
 import { diffUnits } from '../../../../../services/unit_changes';
 import { getUnitProblems } from '../../../../../services/unit_problems';
-import { getAddedComponents, recordNewComponents } from '../activity/new_components';
+import { getNewComponents, recordNewComponents } from '../activity/new_components';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
 import {
   getProcessingDiagnostics,
@@ -288,7 +288,7 @@ export const canvasStateMachine = setup({
       return {
         newComponents: recordNewComponents(
           context.newComponents,
-          getAddedComponents(context.unit, saved),
+          getNewComponents(context.unit, saved),
           Date.now()
         ),
       };

@@ -6,7 +6,8 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
-import { NEW_COMPONENT_KIND, NEW_COMPONENT_PERIOD_MS } from './new_components';
+import { COMPONENT_WITH_ACTIVITY_KIND } from './component_with_activity_kind';
+import { NEW_COMPONENT_PERIOD_MS } from './new_components';
 import { useIsNewComponent } from './use_is_new_component';
 
 const mockUseCanvasNewComponentSavedAt = jest.fn();
@@ -32,10 +33,10 @@ describe('useIsNewComponent', () => {
   it('asks the canvas state for the kind and the key', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(undefined);
 
-    renderHook(() => useIsNewComponent(NEW_COMPONENT_KIND.destination, 'es-prod'));
+    renderHook(() => useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.destination, 'es-prod'));
 
     expect(mockUseCanvasNewComponentSavedAt).toHaveBeenCalledWith(
-      NEW_COMPONENT_KIND.destination,
+      COMPONENT_WITH_ACTIVITY_KIND.destination,
       'es-prod'
     );
   });
@@ -43,7 +44,9 @@ describe('useIsNewComponent', () => {
   it('is false for a component that no save added', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(undefined);
 
-    const { result } = renderHook(() => useIsNewComponent(NEW_COMPONENT_KIND.source, 'a'));
+    const { result } = renderHook(() =>
+      useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.source, 'a')
+    );
 
     expect(result.current).toBe(false);
   });
@@ -51,7 +54,9 @@ describe('useIsNewComponent', () => {
   it('is true for a component that a save just added', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(NOW);
 
-    const { result } = renderHook(() => useIsNewComponent(NEW_COMPONENT_KIND.source, 'a'));
+    const { result } = renderHook(() =>
+      useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.source, 'a')
+    );
 
     expect(result.current).toBe(true);
   });
@@ -59,14 +64,18 @@ describe('useIsNewComponent', () => {
   it('is false for a component whose period has ended', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(NOW - NEW_COMPONENT_PERIOD_MS);
 
-    const { result } = renderHook(() => useIsNewComponent(NEW_COMPONENT_KIND.source, 'a'));
+    const { result } = renderHook(() =>
+      useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.source, 'a')
+    );
 
     expect(result.current).toBe(false);
   });
 
   it('turns false by itself when the period ends, and not before', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(NOW);
-    const { result } = renderHook(() => useIsNewComponent(NEW_COMPONENT_KIND.source, 'a'));
+    const { result } = renderHook(() =>
+      useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.source, 'a')
+    );
 
     act(() => {
       jest.advanceTimersByTime(NEW_COMPONENT_PERIOD_MS - 1);
@@ -82,7 +91,7 @@ describe('useIsNewComponent', () => {
   it('turns true again when a later save adds the component again', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(NOW);
     const { result, rerender } = renderHook(() =>
-      useIsNewComponent(NEW_COMPONENT_KIND.source, 'a')
+      useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.source, 'a')
     );
     act(() => {
       jest.advanceTimersByTime(NEW_COMPONENT_PERIOD_MS);
@@ -98,14 +107,16 @@ describe('useIsNewComponent', () => {
   it('sets no timer for a component that is not new', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(undefined);
 
-    renderHook(() => useIsNewComponent(NEW_COMPONENT_KIND.source, 'a'));
+    renderHook(() => useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.source, 'a'));
 
     expect(jest.getTimerCount()).toBe(0);
   });
 
   it('clears its timer on unmount', () => {
     mockUseCanvasNewComponentSavedAt.mockReturnValue(NOW);
-    const { unmount } = renderHook(() => useIsNewComponent(NEW_COMPONENT_KIND.source, 'a'));
+    const { unmount } = renderHook(() =>
+      useIsNewComponent(COMPONENT_WITH_ACTIVITY_KIND.source, 'a')
+    );
     expect(jest.getTimerCount()).toBe(1);
 
     unmount();

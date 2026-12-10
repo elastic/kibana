@@ -16,7 +16,7 @@ import {
   LIVENESS_STATE,
   type UnitHealth,
 } from '../../../../unit_stats/unit_health/unit_health_stream';
-import { NEW_COMPONENT_KIND } from '../activity/new_components';
+import { COMPONENT_WITH_ACTIVITY_KIND } from '../activity/component_with_activity_kind';
 import { ProcessingNodeStats } from './processing_node_stats';
 
 const mockUseSlotStats = jest.fn();
@@ -178,7 +178,7 @@ describe('ProcessingNodeStats', () => {
       renderRow(ROUTE_SLOT, UNKNOWN);
 
       expect(mockUseIsNewComponent).toHaveBeenCalledWith(
-        NEW_COMPONENT_KIND.slot,
+        COMPONENT_WITH_ACTIVITY_KIND.processing,
         expect.stringContaining('main')
       );
     });
