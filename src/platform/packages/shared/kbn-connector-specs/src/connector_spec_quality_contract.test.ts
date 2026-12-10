@@ -13,6 +13,7 @@ import { REPO_ROOT } from '@kbn/repo-info';
 import { z, normalizeJsonSchemaTypeArrays } from '@kbn/zod/v4';
 import * as connectorsSpecs from './all_specs';
 import type { ConnectorSpec } from './connector_spec';
+import { isRecord } from './lib/is_record';
 import { OUTBOUND_ENABLED_CONFIG_KEY } from './outbound_actions';
 
 type JsonSchema = Record<string, unknown>;
@@ -44,9 +45,6 @@ const WORKFLOW_USE_CLAIM =
 const INTERNAL_VOCABULARY =
   /\b(custom connectors?|MCP-native|connector specs?|stack connectors?)\b/gi;
 const UNION_KEYS = ['anyOf', 'oneOf', 'allOf'] as const;
-
-const isJsonSchema = (value: unknown): value is JsonSchema =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Mirrors the id-to-page derivation in `getDocsUrlFromSpec` (kbn-alerts-ui-shared). */
 const getDocsPagePath = (spec: ConnectorSpec): string | undefined => {
@@ -100,8 +98,8 @@ const resolveRef = (ref: string, root: JsonSchema): JsonSchema => {
   }
   const [, defsKey, name] = /^#\/(\$defs|definitions)\/(.+)$/.exec(ref) ?? [];
   const defs = defsKey === undefined ? undefined : root[defsKey];
-  const target = isJsonSchema(defs) ? defs[name] : undefined;
-  if (!isJsonSchema(target)) {
+  const target = isRecord(defs) ? defs[name] : undefined;
+  if (!isRecord(target)) {
     throw new Error(`Cannot resolve input schema $ref "${ref}"`);
   }
   return target;
@@ -139,27 +137,27 @@ const walkInputSchema = (
     violations.unboundedArrays.push(schemaPath);
   }
 
-  if (isJsonSchema(schema.properties)) {
+  if (isRecord(schema.properties)) {
     for (const [name, property] of Object.entries(schema.properties)) {
-      if (isJsonSchema(property)) {
+      if (isRecord(property)) {
         walkInputSchema(property, `${schemaPath}.${name}`, true, context);
       }
     }
   }
-  if (isJsonSchema(schema.items)) {
+  if (isRecord(schema.items)) {
     walkInputSchema(schema.items, `${schemaPath}[]`, false, context);
   }
-  if (isJsonSchema(schema.propertyNames)) {
+  if (isRecord(schema.propertyNames)) {
     walkInputSchema(schema.propertyNames, `${schemaPath}{key}`, false, context);
   }
-  if (isJsonSchema(schema.additionalProperties)) {
+  if (isRecord(schema.additionalProperties)) {
     walkInputSchema(schema.additionalProperties, `${schemaPath}{value}`, false, context);
   }
   for (const unionKey of UNION_KEYS) {
     const branches = schema[unionKey];
     if (Array.isArray(branches)) {
       branches.forEach((branch, index) => {
-        if (isJsonSchema(branch)) {
+        if (isRecord(branch)) {
           walkInputSchema(branch, `${schemaPath}.${unionKey}[${index}]`, false, context);
         }
       });
