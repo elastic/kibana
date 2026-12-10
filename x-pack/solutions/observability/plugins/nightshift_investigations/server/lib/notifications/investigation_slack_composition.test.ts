@@ -7,6 +7,7 @@
 
 import type { NotifiableInvestigation } from './notification_delivery';
 import { testIsomerRuntime as runtime } from './notification_routing.mock';
+import { CHART_CAPTION_BLOCK_ID } from './evidence_chart_slack_block';
 import type { SlackBlock } from './investigation_slack_composition';
 import { renderInvestigationSlackMessage } from './investigation_slack_composition';
 
@@ -52,6 +53,109 @@ const detailsOf = ({ blocks }: ReturnType<typeof render>): string =>
   JSON.stringify(blocks.find(({ type }) => type === 'container'));
 
 describe('renderInvestigationSlackMessage', () => {
+  const impactWithChart = (seriesName: string) =>
+    completed({
+      impact: {
+        summary: 'Checkout errors for 12% of users.',
+        chart: {
+          type: 'line',
+          title: 'Checkout error rate',
+          x_axis: { type: 'time' },
+          y_axis: { unit: 'percent' },
+          series: [
+            {
+              name: seriesName,
+              points: [
+                { x: '2026-11-03T14:00:00Z', y: 1 },
+                { x: '2026-11-03T14:05:00Z', y: 12 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+
+  it('draws an impact chart Slack can draw between the impact lead and the rest, outside the details', () => {
+    const message = render({ investigation: impactWithChart('checkout') });
+    const { blocks } = message;
+    const chart = blocks.findIndex(({ type }) => type === 'data_visualization');
+    const container = blocks.findIndex(({ type }) => type === 'container');
+
+    expect(chart).toBeGreaterThan(-1);
+    expect(chart).toBeLessThan(container);
+    expect(JSON.stringify(blocks[chart - 2])).toContain('Checkout errors for 12% of users.');
+    expect(message.text).not.toContain('nightshift-chart-slot');
+    expect(JSON.stringify(blocks.slice(0, chart))).toContain('Checkout errors for 12% of users.');
+    expect(JSON.stringify(blocks.slice(chart + 1, container))).toContain('Conclusion');
+    expect(blocks.filter(({ type }) => type === 'data_visualization')).toHaveLength(1);
+  });
+
+  it('captions the chart with its annotations in a context block right under it', () => {
+    const base = impactWithChart('checkout');
+    const message = render({
+      investigation: {
+        ...base,
+        impact: {
+          ...base.impact!,
+          chart: {
+            ...base.impact!.chart!,
+            annotations: [{ x: '2026-11-03T14:03:00Z', label: 'checkout v2.14.3 deploy' }],
+          },
+        },
+      },
+    });
+    const chart = message.blocks.findIndex(({ type }) => type === 'data_visualization');
+
+    expect(message.blocks[chart + 1]).toEqual({
+      type: 'context',
+      block_id: CHART_CAPTION_BLOCK_ID,
+      elements: [{ type: 'mrkdwn', text: '▲ 14:03 UTC · checkout v2.14.3 deploy', verbatim: true }],
+    });
+  });
+
+  it('swaps only the chart slot, not authored text that names it', () => {
+    const message = render({
+      investigation: {
+        ...impactWithChart('checkout'),
+        summary: 'Saw nightshift-chart-slot in logs.',
+      },
+    });
+    const chart = message.blocks.findIndex(({ type }) => type === 'data_visualization');
+
+    expect(JSON.stringify(message.blocks.slice(0, chart))).toContain(
+      'Saw nightshift-chart-slot in logs.'
+    );
+    expect(JSON.stringify(message.blocks.slice(chart))).not.toContain('nightshift-chart-slot');
+    expect(message.text).toContain('Saw nightshift-chart-slot in logs.');
+  });
+
+  it('draws the chart when the impact lead repeats the summary and moves into the details', () => {
+    const message = render({
+      investigation: {
+        ...impactWithChart('checkout'),
+        summary: 'Checkout errors for 12% of users.',
+      },
+    });
+
+    expect(message.blocks.some(({ type }) => type === 'data_visualization')).toBe(true);
+  });
+
+  it('keeps the header of an investigation titled like the chart placeholder', () => {
+    const message = render({
+      investigation: { ...impactWithChart('checkout'), title: 'nightshift-chart-slot' },
+    });
+
+    expect(message.blocks[0].type).toBe('header');
+    expect(message.blocks.filter(({ type }) => type === 'data_visualization')).toHaveLength(1);
+  });
+
+  it('leaves an impact chart Slack cannot draw out of the message', () => {
+    const message = render({ investigation: impactWithChart('') });
+
+    expect(message.blocks.some(({ type }) => type === 'data_visualization')).toBe(false);
+    expect(JSON.stringify(message.blocks)).not.toContain('nightshift-chart-slot');
+  });
+
   it('shows a spaced lead sentence per finding, and the rest in one closed full-width card', () => {
     const message = render({ automationName: 'Prod critical alerts' });
     const { blocks } = message;

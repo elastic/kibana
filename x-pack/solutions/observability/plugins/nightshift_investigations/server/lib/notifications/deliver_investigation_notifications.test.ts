@@ -25,7 +25,7 @@ const investigation: NotifiableInvestigation = {
   summary: 'CPU was saturated',
   recommendations: [{ title: 'Scale the service' }],
 };
-const setup = (spaceId = 'default') => {
+const setup = (spaceId = 'default', subject: NotifiableInvestigation = investigation) => {
   const context = createRoutingTestContext(spaceId);
   const controller = new AbortController();
   const execute = jest.fn(async (_execution: NotificationExecution) => ({
@@ -42,7 +42,7 @@ const setup = (spaceId = 'default') => {
     signal = controller.signal
   ) =>
     deliverInvestigationNotifications({
-      investigation,
+      investigation: subject,
       executionId,
       workflowId: 'system-nightshift-investigation',
       phase,
@@ -227,6 +227,47 @@ describe('investigation notification lifecycle', () => {
         status: 'sent',
         message_ts: '1.000001',
       });
+    });
+
+    it('retries without the chart before dropping every block', async () => {
+      const { send, execute } = setup('default', {
+        ...investigation,
+        impact: {
+          summary: 'Checkout errors for 12% of users.',
+          chart: {
+            type: 'line',
+            title: 'Checkout error rate',
+            annotations: [{ x: '2026-11-03T14:03:00Z', label: 'checkout deploy' }],
+            x_axis: { type: 'time' },
+            y_axis: { unit: 'percent' },
+            series: [
+              {
+                name: 'checkout',
+                points: [
+                  { x: '2026-11-03T14:00:00Z', y: 1 },
+                  { x: '2026-11-03T14:05:00Z', y: 12 },
+                ],
+              },
+            ],
+          },
+        },
+      });
+      const blocksOf = (call: number) =>
+        (execute.mock.calls[call][0].params.subActionParams as { blocks: Array<{ type: string }> })
+          .blocks;
+      await send('started', 'exec-1', [input]);
+      execute.mockResolvedValueOnce({
+        status: 'error',
+        message: 'failed to post outbound message',
+      } as never);
+      await send('completed', 'exec-1', [input]);
+
+      expect(execute).toHaveBeenCalledTimes(3);
+      expect(blocksOf(1).some(({ type }) => type === 'data_visualization')).toBe(true);
+      expect(JSON.stringify(blocksOf(1))).toContain('checkout deploy');
+      expect(blocksOf(2).length).toBeGreaterThan(0);
+      expect(blocksOf(2).some(({ type }) => type === 'data_visualization')).toBe(false);
+      expect(JSON.stringify(blocksOf(2))).not.toContain('checkout deploy');
     });
 
     it('posts a terminal reply when the started reply was not confirmed', async () => {

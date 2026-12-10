@@ -127,7 +127,7 @@ const truncate = (text: string, max: number): string =>
 type RawEvidence = NonNullable<FindingsOutput['impact_evidence']>;
 
 /** At most `max` items spread evenly over the whole list, always including the first and last. */
-const spreadEvenly = <T>(items: readonly T[], max: number): T[] =>
+export const spreadEvenly = <T>(items: readonly T[], max: number): T[] =>
   items.length <= max
     ? [...items]
     : Array.from(
@@ -359,11 +359,11 @@ const EVIDENCE_JSON_SCHEMA = {
         stacked: { type: 'boolean' },
         series: {
           type: 'array',
-          description: 'Up to 5 series of at most about 30 points each.',
+          description: 'Up to 5 series of 8 to 20 points each.',
           items: {
             type: 'object',
             properties: {
-              name: { type: 'string' },
+              name: { type: 'string', description: '20 characters or fewer.' },
               points: {
                 type: 'array',
                 items: {
