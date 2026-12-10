@@ -1,5 +1,5 @@
 {
-  "sha1": "e470fb6dbdfac7187205984480950994e3ab24eb",
+  "sha1": "0e17b1db519fd4b27e7ae7feed1c952e26669509",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -987,6 +987,20 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/fixtures/artifact_list_item_scoped_suite.ts",
         "line": 165,
         "column": 17
+      }
+    },
+    {
+      "id": "2a23e35c95bfb24-1e4806cbb4dc26e",
+      "title": "Artifact list page — Trusted applications read-only role a user with only trusted applications read can view items but cannot add, edit, or delete",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_artifacts/ui/parallel_tests/trusted_apps_list_page.spec.ts",
+        "line": 24,
+        "column": 36
       }
     },
     {
