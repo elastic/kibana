@@ -18,7 +18,6 @@ import {
   parseScriptOutput,
   pollJob,
   REMOTE_JOB_MAX_RUNTIME_MS,
-  REMOTE_STREAM_CAP_BYTES,
   RemoteHostUnreachableError,
   startJob,
   wrapUserScript,
@@ -219,7 +218,7 @@ describe('startJob', () => {
   /** The probe script creates the job dir. Other execs get `result`. */
   const mockLauncherResult = (result: { stdout: string; stderr: string; code: number }) => {
     mockedExecScript.mockImplementation(async (_ctx, script) => {
-      if (script.includes('mkdir -m 700') ) {
+      if (script.includes('mkdir -m 700')) {
         return { stdout: prepareStdout, stderr: '', code: 0 };
       }
       if (script.includes('base64 -d >')) {
@@ -252,9 +251,11 @@ describe('startJob', () => {
     const staged = mockedExecScript.mock.calls
       .map((call) => String(call[1]))
       .find((script) => script.includes('base64 -d >'));
-    expect(Buffer.from(staged?.match(/printf '%s' '([A-Za-z0-9+/=]+)'/)?.[1] ?? '', 'base64').toString('utf8')).toContain(
-      'echo hi'
-    );
+    expect(
+      Buffer.from(staged?.match(/printf '%s' '([A-Za-z0-9+/=]+)'/)?.[1] ?? '', 'base64').toString(
+        'utf8'
+      )
+    ).toContain('echo hi');
     expect(mockedExecScript).toHaveBeenCalledWith(
       ctx,
       expect.stringContaining('TIMEOUT=20'),
